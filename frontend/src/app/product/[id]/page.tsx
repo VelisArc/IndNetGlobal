@@ -1,55 +1,67 @@
-export const runtime = 'edge';
+import Link from "next/link";
+import { apiFetch } from "@/lib/api";
+import type { Product } from "@/lib/types";
 
-export default function ProductDetailsPage({ params }: { params: { id: string } }) {
+export const dynamic = "force-dynamic";
+
+type ProductPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export default async function ProductDetailsPage({ params }: ProductPageProps) {
+  const { id } = await params;
+  const product = await apiFetch<Product>(`/api/v1/catalog/products/${id}`);
+
+  if (!product) {
+    return (
+      <div style={{ maxWidth: 960, margin: "0 auto", padding: "48px 24px" }}>
+        <div className="card">
+          <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 10 }}>Product not found</h1>
+          <Link href="/search" className="btn-secondary" style={{ textDecoration: "none" }}>
+            Back to search
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="flex flex-col md:flex-row gap-12">
-        {/* Product Images */}
-        <div className="w-full md:w-1/2">
-          <div className="bg-gray-200 w-full h-96 rounded-lg mb-4 flex items-center justify-center text-gray-500">
-            Main Image
-          </div>
-          <div className="flex gap-4 overflow-x-auto">
-            <div className="bg-gray-200 w-24 h-24 rounded flex-shrink-0"></div>
-            <div className="bg-gray-200 w-24 h-24 rounded flex-shrink-0"></div>
-            <div className="bg-gray-200 w-24 h-24 rounded flex-shrink-0"></div>
+    <div style={{ maxWidth: 1200, margin: "0 auto", padding: "40px 24px 64px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 30 }}>
+        <div className="card" style={{ minHeight: 340, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ fontSize: 64, marginBottom: 10 }}>CATALOG</div>
+            <div style={{ color: "var(--text-muted)" }}>Image and datasheet gallery placeholder</div>
           </div>
         </div>
 
-        {/* Product Info */}
-        <div className="w-full md:w-1/2">
-          <div className="mb-2 text-sm text-blue-600 font-medium">Category Name</div>
-          <h1 className="text-3xl font-bold mb-4">Industrial Grade Steel Pipe {params.id}</h1>
-
-          <div className="flex items-center gap-4 mb-6 pb-6 border-b">
-            <div className="font-semibold text-gray-700">Supplier: <span className="text-blue-600">SteelCo Manufacturing</span></div>
-            <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded font-medium">Verified Supplier</span>
+        <div>
+          <div className="badge badge-info" style={{ marginBottom: 12 }}>
+            {product.category?.name || "Catalog item"}
           </div>
-
-          <div className="mb-8">
-            <div className="text-3xl font-bold text-gray-900 mb-2">$45.00 <span className="text-sm font-normal text-gray-500">/ unit</span></div>
-            <div className="flex gap-8 text-sm text-gray-600">
-              <div><span className="font-medium text-gray-900">MOQ:</span> 500 units</div>
-              <div><span className="font-medium text-gray-900">Lead Time:</span> 14 days</div>
+          <h1 style={{ fontSize: 34, fontWeight: 700, marginBottom: 12 }}>{product.name}</h1>
+          <div style={{ color: "var(--text-secondary)", marginBottom: 18 }}>
+            Supplier:{" "}
+            <Link href={`/supplier/${product.org_id}`} style={{ color: "var(--accent-cyan)", textDecoration: "none" }}>
+              {product.organization?.name || "Supplier profile"}
+            </Link>
+          </div>
+          <div className="card" style={{ padding: 18, marginBottom: 18 }}>
+            <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 6 }}>
+              ${Number(product.base_price).toFixed(2)}
             </div>
+            <div style={{ color: "var(--text-secondary)" }}>Base unit price</div>
           </div>
-
-          <div className="mb-8">
-            <h3 className="font-semibold text-lg mb-3">Key Specifications</h3>
-            <ul className="space-y-2 text-sm">
-              <li className="flex border-b pb-2"><span className="w-1/3 text-gray-500">Material</span><span className="w-2/3 font-medium">Stainless Steel 304</span></li>
-              <li className="flex border-b pb-2"><span className="w-1/3 text-gray-500">Diameter</span><span className="w-2/3 font-medium">2 inches</span></li>
-              <li className="flex border-b pb-2"><span className="w-1/3 text-gray-500">Thickness</span><span className="w-2/3 font-medium">5mm</span></li>
-            </ul>
+          <div style={{ display: "grid", gap: 10, color: "var(--text-secondary)", marginBottom: 24 }}>
+            <div>MOQ: {product.moq.toLocaleString()}</div>
+            <div>Lead time: {product.lead_time_days} days</div>
+            <div>Category hierarchy: {product.category?.hierarchy || product.category?.name || "N/A"}</div>
           </div>
-
-          <div className="flex gap-4">
-            <button className="flex-1 bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition">
-              Request Quote (RFQ)
-            </button>
-            <button className="flex-1 border border-gray-300 py-3 rounded-lg font-medium hover:bg-gray-50 transition">
-              Contact Supplier
-            </button>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <button className="btn-primary">Request Quote</button>
+            <Link href="/workspace/rfqs" className="btn-secondary" style={{ textDecoration: "none" }}>
+              Compare in Workspace
+            </Link>
           </div>
         </div>
       </div>

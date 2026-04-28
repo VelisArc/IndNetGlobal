@@ -37,3 +37,29 @@ The documentation is organized into the following key deliverables, located in t
 * [AI Agent Design](docs/ai_design.md)
 * [MVP Implementation Plan](docs/mvp_plan.md)
 * [Phased Roadmap](docs/roadmap.md)
+
+## Render Deployment
+
+This repo is prepared for Render with:
+
+1. `indnetglobal-backend` as a Node web service
+2. `indnetglobal-frontend` as a Node web service
+3. `indnetglobal-db` as a free Render Postgres database
+
+The deployment blueprint is defined in `render.yaml`.
+
+### Important environment variables
+
+* Frontend: `NEXT_PUBLIC_API_URL`
+* Backend: `FRONTEND_ORIGIN`
+* Backend: `JWT_SECRET`
+* Backend: `DATABASE_URL`
+
+### Database mode
+
+* Local development defaults to SQLite.
+* Hosted deployment automatically switches to PostgreSQL when `DATABASE_URL` is present.
+
+### Free-tier note
+
+Render's free Postgres is suitable for testing and hobby use, but it expires after 30 days.

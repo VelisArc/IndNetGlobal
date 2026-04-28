@@ -1,49 +1,127 @@
-export const runtime = 'edge';
+import Link from "next/link";
+import { apiFetch } from "@/lib/api";
+import type { Category, Product } from "@/lib/types";
 
-export default function CategoryPage({ params }: { params: { slug: string } }) {
+export const dynamic = "force-dynamic";
+
+type CategoryPageProps = {
+  params: Promise<{ slug: string }>;
+};
+
+function slugify(value: string) {
+  return value.toLowerCase().replace(/\s+/g, "-");
+}
+
+export default async function CategoryPage({ params }: CategoryPageProps) {
+  const { slug } = await params;
+  const [products, categories] = await Promise.all([
+    apiFetch<Product[]>("/api/v1/catalog/products"),
+    apiFetch<Category[]>("/api/v1/catalog/categories"),
+  ]);
+
+  const allProducts = products ?? [];
+  const allCategories = categories ?? [];
+
+  const category =
+    allCategories.find((item) => slugify(item.name) === slug) ??
+    allCategories.find((item) =>
+      item.children?.some((child) => slugify(child.name) === slug),
+    );
+
+  const matchingProducts = allProducts.filter((product) => {
+    const categoryName = product.category?.name ?? "";
+    const hierarchy = product.category?.hierarchy ?? "";
+    return slugify(categoryName) === slug || slugify(hierarchy).includes(slug);
+  });
+
   return (
-    <div className="container mx-auto px-4 py-8">
-      {/* Breadcrumbs */}
-      <div className="text-sm text-gray-500 mb-6">
-        Home &gt; Categories &gt; <span className="text-gray-900 font-medium">{params.slug}</span>
+    <div style={{ maxWidth: 1280, margin: "0 auto", padding: "40px 24px 64px" }}>
+      <div style={{ fontSize: 14, color: "var(--text-muted)", marginBottom: 16 }}>
+        <Link href="/" style={{ color: "inherit", textDecoration: "none" }}>
+          Home
+        </Link>{" "}
+        /{" "}
+        <Link href="/categories" style={{ color: "inherit", textDecoration: "none" }}>
+          Categories
+        </Link>{" "}
+        / {category?.name ?? slug}
       </div>
 
-      <h1 className="text-3xl font-bold mb-8 capitalize">{params.slug.replace('-', ' ')}</h1>
+      <div style={{ marginBottom: 28 }}>
+        <h1 style={{ fontSize: 34, fontWeight: 700, marginBottom: 8 }}>
+          {category?.name ?? slug.replace(/-/g, " ")}
+        </h1>
+        <p style={{ color: "var(--text-secondary)", lineHeight: 1.7 }}>
+          {category?.hierarchy || "Marketplace discovery category"} with product and
+          supplier visibility connected to RFQ and workspace flows.
+        </p>
+      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {/* Subcategories sidebar */}
-        <div className="md:col-span-1 border-r pr-4">
-          <h2 className="font-semibold text-lg mb-4">Subcategories</h2>
-          <ul className="space-y-2 text-gray-600">
-            <li className="hover:text-blue-600 cursor-pointer">Subcategory 1</li>
-            <li className="hover:text-blue-600 cursor-pointer">Subcategory 2</li>
-            <li className="hover:text-blue-600 cursor-pointer">Subcategory 3</li>
-          </ul>
-        </div>
-
-        {/* Category Products */}
-        <div className="md:col-span-3">
-          <div className="flex justify-between items-center mb-6">
-            <span className="text-gray-600">Showing 24 products</span>
-            <select className="border rounded p-2 text-sm">
-              <option>Sort by: Popular</option>
-              <option>Price: Low to High</option>
-              <option>Price: High to Low</option>
-            </select>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "280px minmax(0, 1fr)",
+          gap: 24,
+        }}
+      >
+        <aside className="card">
+          <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 14 }}>Subcategories</h2>
+          <div style={{ display: "grid", gap: 10 }}>
+            {(category?.children ?? []).map((child) => (
+              <Link
+                key={child.id}
+                href={`/categories/${slugify(child.name)}`}
+                style={{ color: "var(--text-secondary)", textDecoration: "none" }}
+              >
+                {child.name}
+              </Link>
+            ))}
+            {(category?.children ?? []).length === 0 && (
+              <div style={{ color: "var(--text-muted)" }}>No nested subcategories yet.</div>
+            )}
           </div>
+        </aside>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {/* Mock Product */}
-            <div className="border rounded-lg p-4 shadow-sm hover:shadow-md transition">
-              <div className="bg-gray-200 h-48 rounded mb-4 flex items-center justify-center text-gray-500">
-                Product Image
-              </div>
-              <h3 className="font-medium text-lg mb-1">{params.slug} Item</h3>
-              <p className="text-sm text-gray-500 mb-3">Supplier Name</p>
-              <p className="font-bold text-lg">$99.00</p>
+        <section>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 18, gap: 16, flexWrap: "wrap" }}>
+            <div style={{ color: "var(--text-muted)" }}>
+              Showing {matchingProducts.length} catalog items
             </div>
+            <Link href="/search" className="btn-secondary" style={{ textDecoration: "none" }}>
+              Open Full Search
+            </Link>
           </div>
-        </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+              gap: 18,
+            }}
+          >
+            {matchingProducts.map((product) => (
+              <Link
+                key={product.id}
+                href={`/product/${product.id}`}
+                style={{ textDecoration: "none" }}
+              >
+                <div className="card">
+                  <div style={{ fontSize: 18, fontWeight: 600, color: "var(--text-primary)", marginBottom: 8 }}>
+                    {product.name}
+                  </div>
+                  <div style={{ color: "var(--text-muted)", marginBottom: 12 }}>
+                    {product.organization?.name || "Supplier"}
+                  </div>
+                  <div style={{ display: "grid", gap: 6, color: "var(--text-secondary)" }}>
+                    <div>Base price: ${Number(product.base_price).toFixed(2)}</div>
+                    <div>MOQ: {product.moq.toLocaleString()}</div>
+                    <div>Lead time: {product.lead_time_days} days</div>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

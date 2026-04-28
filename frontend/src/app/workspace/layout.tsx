@@ -1,45 +1,153 @@
-import React from 'react';
-import Link from 'next/link';
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const navItems = [
+  { href: "/workspace", label: "Dashboard" },
+  { href: "/workspace/products", label: "Products and BOM" },
+  { href: "/workspace/suppliers", label: "Suppliers" },
+  { href: "/workspace/rfqs", label: "RFQs" },
+  { href: "/workspace/orders", label: "Orders" },
+  { href: "/workspace/chat", label: "Chat" },
+  { href: "/workspace/documents", label: "Documents" },
+  { href: "/workspace/approvals", label: "Approvals" },
+  { href: "/workspace/analytics", label: "Analytics" },
+  { href: "/workspace/settings", label: "Settings" },
+];
 
 export default function WorkspaceLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+
   return (
-    <div className="flex h-screen bg-gray-50">
-      {/* Sidebar Navigation */}
-      <aside className="w-64 bg-white border-r border-gray-200">
-        <div className="h-16 flex items-center px-6 border-b border-gray-200">
-          <h1 className="text-xl font-bold text-gray-800">Private Workspace</h1>
+    <div style={{ display: "flex", minHeight: "100vh", background: "var(--bg-primary)" }}>
+      <aside className="sidebar" style={{ width: collapsed ? 88 : 260, transition: "width 0.3s ease" }}>
+        <div
+          style={{
+            padding: "20px 16px",
+            borderBottom: "1px solid var(--border-color)",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+          }}
+        >
+          <Link href="/" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: "var(--gradient-primary)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: 800,
+                fontSize: 14,
+                color: "white",
+                flexShrink: 0,
+              }}
+            >
+              IN
+            </div>
+            {!collapsed && (
+              <span style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
+                IndNetGlobal
+              </span>
+            )}
+          </Link>
+          <button
+            onClick={() => setCollapsed((current) => !current)}
+            style={{
+              marginLeft: "auto",
+              background: "none",
+              border: "none",
+              color: "var(--text-muted)",
+              cursor: "pointer",
+              fontSize: 16,
+            }}
+          >
+            {collapsed ? ">" : "<"}
+          </button>
         </div>
-        <nav className="p-4 space-y-1">
-          <Link href="/workspace" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-md">
-            Overview
-          </Link>
-          <Link href="/workspace/products" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-md">
-            Products (BOM)
-          </Link>
-          <Link href="/workspace/suppliers" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-md">
-            Suppliers
-          </Link>
-          <Link href="/workspace/rfqs" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-md">
-            RFQs
-          </Link>
-        </nav>
+
+        <div style={{ padding: "12px 8px", display: "flex", flexDirection: "column", gap: 2 }}>
+          {navItems.map((item) => {
+            const isActive = pathname === item.href;
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`sidebar-link ${isActive ? "active" : ""}`}
+                style={{
+                  padding: collapsed ? "12px 10px" : "10px 16px",
+                  justifyContent: collapsed ? "center" : "flex-start",
+                  borderLeft: collapsed ? "none" : undefined,
+                }}
+              >
+                {collapsed ? item.label.slice(0, 2) : item.label}
+              </Link>
+            );
+          })}
+        </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto">
-        <header className="h-16 bg-white border-b border-gray-200 flex items-center px-8">
-          <div className="flex-1"></div>
-          <div className="flex items-center space-x-4">
-            <span className="text-sm font-medium text-gray-700">User Profile</span>
+      <main style={{ flex: 1, marginLeft: collapsed ? 88 : 260, transition: "margin-left 0.3s ease" }}>
+        <header
+          style={{
+            minHeight: 64,
+            borderBottom: "1px solid var(--border-color)",
+            background: "var(--bg-surface)",
+            display: "flex",
+            alignItems: "center",
+            padding: "12px 32px",
+            justifyContent: "space-between",
+            gap: 16,
+            position: "sticky",
+            top: 0,
+            zIndex: 30,
+            flexWrap: "wrap",
+          }}
+        >
+          <input
+            className="input"
+            placeholder="Search workspace..."
+            style={{ width: 320, maxWidth: "100%", background: "var(--bg-secondary)" }}
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+            <Link href="/search" style={{ color: "var(--text-muted)", textDecoration: "none", fontSize: 13 }}>
+              Marketplace
+            </Link>
+            <Link href="/geo" style={{ color: "var(--text-muted)", textDecoration: "none", fontSize: 13 }}>
+              Geo
+            </Link>
+            <Link href="/admin" style={{ color: "var(--text-muted)", textDecoration: "none", fontSize: 13 }}>
+              Admin
+            </Link>
+            <div
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: "50%",
+                background: "var(--gradient-primary)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              RK
+            </div>
           </div>
         </header>
-        <div className="p-8">
-          {children}
-        </div>
+        <div style={{ padding: 32 }}>{children}</div>
       </main>
     </div>
   );

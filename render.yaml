@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: indnetglobal-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: DATABASE_URL
+        fromDatabase:
+          name: indnetglobal-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "false"
+      - key: TYPEORM_SYNC
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_ORIGIN
+        sync: false
+
+  - type: web
+    name: indnetglobal-frontend
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- --hostname 0.0.0.0 --port $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+
+databases:
+  - name: indnetglobal-db
+    plan: free
+    databaseName: indnetglobal
+    postgresMajorVersion: "18"

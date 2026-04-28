@@ -6,8 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "start:render": "next start -H 0.0.0.0 -p $PORT",
     "lint": "eslint",
     "pages:build": "npx @cloudflare/next-on-pages"
+  },
+  "engines": {
+    "node": ">=20 <23"
   },
   "dependencies": {
     "next": "16.2.4",

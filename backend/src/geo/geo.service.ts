@@ -1,0 +1,598 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
+import { GeoEntity, GeoListing, GeoLead } from './entities';
+
+export interface GeoSearchOptions {
+  type?: string;
+  parentId?: string;
+  search?: string;
+  listingType?: string;
+  purpose?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  zoningType?: string;
+  page?: number;
+  limit?: number;
+}
+
+@Injectable()
+export class GeoService {
+  private readonly logger = new Logger(GeoService.name);
+
+  constructor(
+    @InjectRepository(GeoEntity)
+    private readonly geoRepo: Repository<GeoEntity>,
+    @InjectRepository(GeoListing)
+    private readonly listingRepo: Repository<GeoListing>,
+    @InjectRepository(GeoLead) private readonly leadRepo: Repository<GeoLead>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  // ============================================================
+  // Geo Entity Operations (Hierarchical)
+  // ============================================================
+
+  async getGeoHierarchy(
+    type?: string,
+    parentId?: string,
+  ): Promise<GeoEntity[]> {
+    const where: any = {};
+    if (type) where.type = type;
+    if (parentId) {
+      where.parent_id = parentId;
+    } else {
+      where.parent_id = null;
+    }
+    return this.geoRepo.find({ where, order: { name: 'ASC' } });
+  }
+
+  async getGeoPath(entityId: string): Promise<GeoEntity[]> {
+    const path: GeoEntity[] = [];
+    let current = await this.geoRepo.findOne({ where: { id: entityId } });
+
+    while (current) {
+      path.unshift(current);
+      if (current.parent_id) {
+        current = await this.geoRepo.findOne({
+          where: { id: current.parent_id },
+        });
+      } else {
+        break;
+      }
+    }
+
+    return path;
+  }
+
+  async getGeoEntity(id: string): Promise<GeoEntity | undefined> {
+    return this.geoRepo.findOne({ where: { id }, relations: ['children'] });
+  }
+
+  async createGeoEntity(data: {
+    type: string;
+    name: string;
+    parent_id?: string;
+    code?: string;
+    boundary_geojson?: any;
+    center_lat?: number;
+    center_lng?: number;
+  }): Promise<GeoEntity> {
+    const entity = this.geoRepo.create(data);
+    return this.geoRepo.save(entity);
+  }
+
+  async updateGeoEntity(
+    id: string,
+    data: Partial<GeoEntity>,
+  ): Promise<GeoEntity> {
+    const entity = await this.geoRepo.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException('Geo entity not found');
+
+    Object.assign(entity, data);
+    return this.geoRepo.save(entity);
+  }
+
+  async deleteGeoEntity(id: string): Promise<void> {
+    const entity = await this.geoRepo.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException('Geo entity not found');
+
+    await this.geoRepo.remove(entity);
+  }
+
+  // ============================================================
+  // Listing Operations
+  // ============================================================
+
+  async searchListings(
+    options: GeoSearchOptions,
+  ): Promise<{ listings: GeoListing[]; total: number }> {
+    const {
+      type,
+      parentId,
+      search,
+      listingType,
+      purpose,
+      minPrice,
+      maxPrice,
+      zoningType,
+      page = 1,
+      limit = 20,
+    } = options;
+
+    const query = this.listingRepo
+      .createQueryBuilder('l')
+      .leftJoinAndSelect('l.geo_entity', 'geo')
+      .where('l.status = :status', { status: 'active' });
+
+    if (type || parentId) {
+      const geoQuery = this.geoRepo.createQueryBuilder('g');
+      if (type) geoQuery.andWhere('g.type = :type', { type });
+      if (parentId) geoQuery.andWhere('g.parent_id = :parentId', { parentId });
+
+      const geoEntities = await geoQuery.getMany();
+      const geoIds = geoEntities.map((g) => g.id);
+
+      if (geoIds.length > 0) {
+        query.andWhere('l.geo_entity_id IN (:...ids)', { ids: geoIds });
+      } else {
+        return { listings: [], total: 0 };
+      }
+    }
+
+    if (search) {
+      query.andWhere('(l.title LIKE :search OR l.description LIKE :search)', {
+        search: `%${search}%`,
+      });
+    }
+
+    if (listingType)
+      query.andWhere('l.listing_type = :lt', { lt: listingType });
+    if (purpose) query.andWhere('l.purpose = :pur', { pur: purpose });
+    if (minPrice !== undefined)
+      query.andWhere('l.price >= :min', { min: minPrice });
+    if (maxPrice !== undefined)
+      query.andWhere('l.price <= :max', { max: maxPrice });
+    if (zoningType) query.andWhere('l.zoning_type = :zt', { zt: zoningType });
+
+    const total = await query.getCount();
+    query
+      .orderBy('l.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit);
+    const listings = await query.getMany();
+
+    return { listings, total };
+  }
+
+  async getListing(id: string): Promise<GeoListing | undefined> {
+    return this.listingRepo.findOne({
+      where: { id },
+      relations: ['geo_entity'],
+    });
+  }
+
+  async createListing(
+    data: {
+      geo_entity_id: string;
+      organization_id?: string;
+      title: string;
+      description?: string;
+      listing_type?: string;
+      purpose?: string;
+      price?: number;
+      currency?: string;
+      area_sqft?: number;
+      area_unit?: string;
+      zoning_type?: string;
+      images?: string[];
+      listed_by_name?: string;
+      listed_by_email?: string;
+      listed_by_phone?: string;
+      amenities?: string[];
+      additional_details?: string;
+    },
+    actorId?: string,
+  ): Promise<GeoListing> {
+    const listing = this.listingRepo.create(data);
+    const saved = await this.listingRepo.save(listing);
+
+    if (actorId && data.geo_entity_id) {
+      await this.auditService.log({
+        organization_id: data.organization_id || '',
+        actor_user_id: actorId,
+        action: 'geo_listing.create',
+        resource_type: 'geo_listing',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async updateListing(
+    id: string,
+    data: Partial<GeoListing>,
+    actorId?: string,
+  ): Promise<GeoListing> {
+    const listing = await this.listingRepo.findOne({ where: { id } });
+    if (!listing) throw new NotFoundException('Listing not found');
+
+    Object.assign(listing, data);
+    listing.updated_at = new Date();
+    const saved = await this.listingRepo.save(listing);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: listing.organization_id || '',
+        actor_user_id: actorId,
+        action: 'geo_listing.update',
+        resource_type: 'geo_listing',
+        resource_id: id,
+      });
+    }
+
+    return saved;
+  }
+
+  async deleteListing(id: string, actorId?: string): Promise<void> {
+    const listing = await this.listingRepo.findOne({ where: { id } });
+    if (!listing) throw new NotFoundException('Listing not found');
+
+    listing.status = 'deleted';
+    listing.updated_at = new Date();
+    await this.listingRepo.save(listing);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: listing.organization_id || '',
+        actor_user_id: actorId,
+        action: 'geo_listing.delete',
+        resource_type: 'geo_listing',
+        resource_id: id,
+      });
+    }
+  }
+
+  // ============================================================
+  // Lead Operations
+  // ============================================================
+
+  async submitLead(data: {
+    geo_listing_id: string;
+    name: string;
+    email: string;
+    phone?: string;
+    message?: string;
+    source?: string;
+  }): Promise<GeoLead> {
+    const lead = this.leadRepo.create(data);
+    const saved = await this.leadRepo.save(lead);
+
+    await this.listingRepo.update(data.geo_listing_id, {
+      lead_count: () => 'lead_count + 1',
+    });
+
+    this.logger.log(`New lead submitted for listing ${data.geo_listing_id}`);
+    return saved;
+  }
+
+  async getListingLeads(listingId: string): Promise<GeoLead[]> {
+    return this.leadRepo.find({
+      where: { geo_listing_id: listingId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  // ============================================================
+  // Radius Search (Haversine)
+  // ============================================================
+
+  async radiusSearch(data: {
+    center_lat: number;
+    center_lng: number;
+    radius_km: number;
+    type?: string;
+    listing_type?: string;
+  }): Promise<any[]> {
+    const { center_lat, center_lng, radius_km, type, listing_type } = data;
+    const query = this.listingRepo
+      .createQueryBuilder('l')
+      .leftJoin(GeoEntity, 'g', 'g.id = l.geo_entity_id')
+      .addSelect('g.center_lat', 'g_center_lat')
+      .addSelect('g.center_lng', 'g_center_lng')
+      .addSelect('g.name', 'g_name')
+      .where('l.status = :status', { status: 'active' })
+      .andWhere(
+        `(
+        6371 * acos(
+          cos(radians(:lat)) * cos(radians(g.center_lat)) *
+          cos(radians(g.center_lng) - radians(:lng)) +
+          sin(radians(:lat)) * sin(radians(g.center_lat))
+        )
+      ) <= :radius`,
+        { lat: center_lat, lng: center_lng, radius: radius_km },
+      );
+    if (type) query.andWhere('g.type = :type', { type });
+    if (listing_type)
+      query.andWhere('l.listing_type = :lt', { lt: listing_type });
+    query.orderBy('l.created_at', 'DESC').limit(100);
+    const results = await query.getRawAndEntities();
+    return results.entities.map((l, i) => {
+      const raw = results.raw[i];
+      return {
+        ...l,
+        distance_km: this.haversineDistance(
+          center_lat,
+          center_lng,
+          Number(raw.g_center_lat) || 0,
+          Number(raw.g_center_lng) || 0,
+        ),
+        geo_name: raw.g_name,
+      };
+    });
+  }
+
+  private haversineDistance(
+    lat1: number,
+    lng1: number,
+    lat2: number,
+    lng2: number,
+  ): number {
+    const toRad = (v: number) => (v * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) *
+        Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) *
+        Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 100) / 100;
+  }
+
+  // ============================================================
+  // Geocoding (mocked)
+  // ============================================================
+
+  async geocode(address: string): Promise<{
+    address: string;
+    lat: number;
+    lng: number;
+    formatted_address: string;
+    components: any;
+    confidence: number;
+  }> {
+    const mockGeocoder: Record<
+      string,
+      {
+        lat: number;
+        lng: number;
+        formatted: string;
+        country: string;
+        state: string;
+        city: string;
+      }
+    > = {
+      mumbai: {
+        lat: 19.076,
+        lng: 72.8777,
+        formatted: 'Mumbai, Maharashtra, India',
+        country: 'IN',
+        state: 'Maharashtra',
+        city: 'Mumbai',
+      },
+      delhi: {
+        lat: 28.6139,
+        lng: 77.209,
+        formatted: 'Delhi, India',
+        country: 'IN',
+        state: 'Delhi',
+        city: 'New Delhi',
+      },
+      bangalore: {
+        lat: 12.9716,
+        lng: 77.5946,
+        formatted: 'Bengaluru, Karnataka, India',
+        country: 'IN',
+        state: 'Karnataka',
+        city: 'Bengaluru',
+      },
+      chennai: {
+        lat: 13.0827,
+        lng: 80.2707,
+        formatted: 'Chennai, Tamil Nadu, India',
+        country: 'IN',
+        state: 'Tamil Nadu',
+        city: 'Chennai',
+      },
+      pune: {
+        lat: 18.5204,
+        lng: 73.8567,
+        formatted: 'Pune, Maharashtra, India',
+        country: 'IN',
+        state: 'Maharashtra',
+        city: 'Pune',
+      },
+      hyderabad: {
+        lat: 17.385,
+        lng: 78.4867,
+        formatted: 'Hyderabad, Telangana, India',
+        country: 'IN',
+        state: 'Telangana',
+        city: 'Hyderabad',
+      },
+      kolkata: {
+        lat: 22.5726,
+        lng: 88.3639,
+        formatted: 'Kolkata, West Bengal, India',
+        country: 'IN',
+        state: 'West Bengal',
+        city: 'Kolkata',
+      },
+      ahmedabad: {
+        lat: 23.0225,
+        lng: 72.5714,
+        formatted: 'Ahmedabad, Gujarat, India',
+        country: 'IN',
+        state: 'Gujarat',
+        city: 'Ahmedabad',
+      },
+    };
+    const normalized = address.toLowerCase().trim();
+    for (const [key, value] of Object.entries(mockGeocoder)) {
+      if (normalized.includes(key)) {
+        return {
+          address,
+          lat: value.lat,
+          lng: value.lng,
+          formatted_address: value.formatted,
+          components: {
+            country: value.country,
+            state: value.state,
+            city: value.city,
+          },
+          confidence: 0.85,
+        };
+      }
+    }
+    const hash = this.simpleHash(normalized);
+    const lat = 8 + (hash % 3000) / 100;
+    const lng = 68 + (hash % 3000) / 100;
+    return {
+      address,
+      lat,
+      lng,
+      formatted_address: address,
+      components: { country: 'IN', state: 'Unknown', city: 'Unknown' },
+      confidence: 0.4,
+    };
+  }
+
+  private simpleHash(s: string): number {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+
+  async reverseGeocode(lat: number, lng: number): Promise<any> {
+    return {
+      lat,
+      lng,
+      formatted_address: `Lat ${lat.toFixed(4)}, Lng ${lng.toFixed(4)} (estimated location)`,
+      components: { country: 'IN' },
+      confidence: 0.5,
+    };
+  }
+
+  // ============================================================
+  // Lead Workflow
+  // ============================================================
+
+  async qualifyLead(
+    leadId: string,
+    data: {
+      score: number;
+      status: 'qualified' | 'unqualified' | 'follow_up';
+      notes?: string;
+    },
+    actorId?: string,
+  ): Promise<GeoLead> {
+    const lead = await this.leadRepo.findOne({ where: { id: leadId } });
+    if (!lead) throw new NotFoundException('Lead not found');
+    (lead as any).score = data.score;
+    (lead as any).qualification_status = data.status;
+    (lead as any).qualification_notes = data.notes;
+    (lead as any).qualified_at = new Date();
+    (lead as any).qualified_by = actorId;
+    return this.leadRepo.save(lead);
+  }
+
+  async assignLead(
+    leadId: string,
+    assigneeUserId: string,
+    actorId?: string,
+  ): Promise<GeoLead> {
+    const lead = await this.leadRepo.findOne({ where: { id: leadId } });
+    if (!lead) throw new NotFoundException('Lead not found');
+    (lead as any).assigned_to = assigneeUserId;
+    (lead as any).assigned_at = new Date();
+    return this.leadRepo.save(lead);
+  }
+
+  async getLeadsByStatus(orgId: string, status: string): Promise<GeoLead[]> {
+    return this.leadRepo
+      .createQueryBuilder('l')
+      .leftJoinAndSelect('l.geo_listing', 'gl')
+      .where('gl.organization_id = :orgId', { orgId })
+      .andWhere('l.qualification_status = :status', { status })
+      .getMany();
+  }
+
+  // ============================================================
+  // Saved Searches
+  // ============================================================
+
+  private readonly savedSearches: Map<
+    string,
+    Array<{
+      id: string;
+      user_id: string;
+      name: string;
+      filters: GeoSearchOptions;
+      created_at: Date;
+    }>
+  > = new Map();
+
+  saveSearch(userId: string, name: string, filters: GeoSearchOptions): any {
+    const id = `ss-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+    const search = {
+      id,
+      user_id: userId,
+      name,
+      filters,
+      created_at: new Date(),
+    };
+    if (!this.savedSearches.has(userId)) this.savedSearches.set(userId, []);
+    this.savedSearches.get(userId).push(search);
+    return search;
+  }
+
+  listSavedSearches(userId: string): any[] {
+    return this.savedSearches.get(userId) || [];
+  }
+
+  deleteSavedSearch(userId: string, searchId: string): boolean {
+    const searches = this.savedSearches.get(userId) || [];
+    const idx = searches.findIndex((s) => s.id === searchId);
+    if (idx >= 0) {
+      searches.splice(idx, 1);
+      return true;
+    }
+    return false;
+  }
+
+  // ============================================================
+  // Verification
+  // ============================================================
+
+  async verifyListing(
+    id: string,
+    verifierId: string,
+    data: { verified: boolean; notes?: string },
+  ): Promise<GeoListing> {
+    const listing = await this.listingRepo.findOne({ where: { id } });
+    if (!listing) throw new NotFoundException('Listing not found');
+    (listing as any).is_verified = data.verified;
+    (listing as any).verification_status = data.verified
+      ? 'verified'
+      : 'rejected';
+    (listing as any).verified_at = new Date();
+    (listing as any).verified_by = verifierId;
+    (listing as any).verification_notes = data.notes;
+    return this.listingRepo.save(listing);
+  }
+}

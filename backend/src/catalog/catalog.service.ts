@@ -1,0 +1,380 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Brackets, Repository } from 'typeorm';
+import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
+import { extname, join, resolve } from 'path';
+import { randomUUID } from 'crypto';
+import { AuditService } from '../audit/audit.service';
+import { Category } from './entities/category.entity';
+import { Product } from './entities/product.entity';
+import { ProductImage } from './entities/product-image.entity';
+
+const defaultIndustryCategories = [
+  'Agriculture & Farming',
+  'Automotive & Transportation',
+  'Building & Construction',
+  'Chemicals & Materials',
+  'Electrical Equipment',
+  'Electronics & Components',
+  'Energy & Power',
+  'Food & Beverage',
+  'Healthcare & Medical',
+  'Industrial Machinery',
+  'Metals & Mining',
+  'Packaging & Printing',
+  'Plastics & Rubber',
+  'Safety & Security',
+  'Textiles & Apparel',
+  'Tools & Hardware',
+  'Water & Environment',
+];
+
+@Injectable()
+export class CatalogService {
+  private readonly storageRoot = resolve(
+    process.env.PRIVATE_STORAGE_PATH || join(process.cwd(), 'private-storage'),
+    'products',
+  );
+
+  constructor(
+    @InjectRepository(Category)
+    private readonly categoryRepo: Repository<Category>,
+    @InjectRepository(Product)
+    private readonly productRepo: Repository<Product>,
+    @InjectRepository(ProductImage)
+    private readonly imageRepo: Repository<ProductImage>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async ensureDefaultCategories(organizationId: string): Promise<void> {
+    const existing = await this.categoryRepo.count({
+      where: { organization_id: organizationId },
+    });
+    if (existing > 0) return;
+    await this.categoryRepo.save(
+      defaultIndustryCategories.map((name, sort_order) =>
+        this.categoryRepo.create({
+          name,
+          slug: this.slugify(name),
+          description: `${name} products and industrial supplies`,
+          organization_id: organizationId,
+          sort_order,
+          level: 0,
+          status: 'active',
+        }),
+      ),
+    );
+  }
+
+  async getCategoryTree(organizationId?: string): Promise<Category[]> {
+    const where: any = { status: 'active' };
+    if (organizationId) where.organization_id = organizationId;
+    const categories = await this.categoryRepo.find({
+      where,
+      order: { sort_order: 'ASC', name: 'ASC' },
+    });
+    const byParent = new Map<string | null, Category[]>();
+    for (const category of categories) {
+      const key = category.parent_id || null;
+      byParent.set(key, [...(byParent.get(key) || []), category]);
+    }
+    const attach = (parentId: string | null): Category[] =>
+      (byParent.get(parentId) || []).map((category) => ({
+        ...category,
+        children: attach(category.id),
+      }));
+    return attach(null);
+  }
+
+  async createCategory(
+    organizationId: string,
+    data: Partial<Category>,
+    actorId?: string,
+  ): Promise<Category> {
+    const name = data.name?.trim();
+    if (!name) throw new BadRequestException('Category name is required');
+    const duplicate = await this.categoryRepo.findOne({
+      where: { organization_id: organizationId, name },
+    });
+    if (duplicate) throw new ConflictException('Category already exists');
+    const category = await this.categoryRepo.save(
+      this.categoryRepo.create({
+        ...data,
+        name,
+        slug: data.slug || this.slugify(name),
+        organization_id: organizationId,
+        level: data.level || 0,
+        status: data.status || 'active',
+      }),
+    );
+    await this.audit(organizationId, actorId, 'catalog.category.create', 'category', category.id);
+    return category;
+  }
+
+  async getPublicProducts(query: any) {
+    const page = Math.max(Number(query.page || 1), 1);
+    const limit = Math.min(Math.max(Number(query.limit || 20), 1), 100);
+    const qb = this.productRepo
+      .createQueryBuilder('product')
+      .leftJoinAndSelect('product.category', 'category')
+      .leftJoinAndSelect('product.organization', 'organization')
+      .leftJoinAndSelect('product.images', 'images', 'images.is_active = :imageActive', {
+        imageActive: true,
+      })
+      .where('product.is_active = :active', { active: true })
+      .andWhere('product.visibility = :visibility', { visibility: 'public' })
+      .andWhere('product.status = :status', { status: 'active' });
+    if (query.q || query.search) {
+      const term = `%${query.q || query.search}%`;
+      const searchVal = (query.q || query.search).trim();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchVal);
+
+      qb.andWhere(
+        new Brackets((sub) => {
+          sub.where('product.name LIKE :term', { term })
+            .orWhere('product.description LIKE :term', { term })
+            .orWhere('product.sku LIKE :term', { term })
+            .orWhere('organization.name LIKE :term', { term });
+
+          if (isUuid) {
+            sub.orWhere('product.id = :exactId', { exactId: searchVal });
+          }
+        }),
+      );
+    }
+    if (query.companyName) {
+      qb.andWhere('organization.name LIKE :companyName', { companyName: `%${query.companyName}%` });
+    }
+    if (query.categoryId) {
+      const category = await this.categoryRepo.findOne({ where: { id: query.categoryId } });
+      if (category) {
+        qb.andWhere('category.slug = :categorySlug', { categorySlug: category.slug });
+      } else {
+        qb.andWhere('product.category_id = :categoryId', { categoryId: query.categoryId });
+      }
+    }
+    if (query.orgId) qb.andWhere('product.organization_id = :orgId', { orgId: query.orgId });
+    if (query.country) qb.andWhere('product.origin_country = :country', { country: query.country });
+    if (query.currency) qb.andWhere('product.currency = :currency', { currency: query.currency });
+    if (query.minPrice) qb.andWhere('product.base_price >= :minPrice', { minPrice: Number(query.minPrice) });
+    if (query.maxPrice) qb.andWhere('product.base_price <= :maxPrice', { maxPrice: Number(query.maxPrice) });
+    const [products, total] = await qb
+      .orderBy('product.is_featured', 'DESC')
+      .addOrderBy('product.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { products, total, page, totalPages: Math.ceil(total / limit) };
+  }
+
+  async getPublicProduct(id: string): Promise<Product> {
+    const product = await this.productRepo.findOne({
+      where: { id, is_active: true, visibility: 'public', status: 'active' },
+      relations: ['category', 'organization', 'images', 'variants', 'specifications', 'price_tiers'],
+    });
+    if (!product) throw new NotFoundException('Product not found');
+    product.images = (product.images || []).filter((image) => image.is_active);
+    return product;
+  }
+
+  async getAdminProducts(organizationId: string): Promise<Product[]> {
+    return this.productRepo.find({
+      where: { organization_id: organizationId, is_active: true },
+      relations: ['category', 'images', 'variants', 'specifications', 'price_tiers'],
+      order: { updated_at: 'DESC' },
+    });
+  }
+
+  async createProduct(
+    organizationId: string,
+    data: Partial<Product>,
+    actorId?: string,
+  ): Promise<Product> {
+    if (!data.name?.trim()) throw new BadRequestException('Product name is required');
+    await this.assertCategoryOwnership(data.category_id, organizationId);
+    const product = await this.productRepo.save(
+      this.productRepo.create({
+        ...data,
+        name: data.name.trim(),
+        organization_id: organizationId,
+        status: data.status || 'draft',
+        visibility: data.visibility || 'public',
+        is_active: true,
+      }),
+    );
+    await this.audit(organizationId, actorId, 'catalog.product.create', 'product', product.id);
+    return this.getAdminProduct(product.id, organizationId);
+  }
+
+  async updateProduct(
+    id: string,
+    organizationId: string,
+    data: Partial<Product>,
+    actorId?: string,
+  ): Promise<Product> {
+    const product = await this.getOwnedProduct(id, organizationId);
+    await this.assertCategoryOwnership(data.category_id, organizationId);
+    Object.assign(product, data, { id, organization_id: organizationId });
+    await this.productRepo.save(product);
+    await this.audit(organizationId, actorId, 'catalog.product.update', 'product', id);
+    return this.getAdminProduct(id, organizationId);
+  }
+
+  async duplicateProduct(id: string, organizationId: string, actorId?: string): Promise<Product> {
+    const source = await this.getAdminProduct(id, organizationId);
+    const copy = this.productRepo.create({
+      ...source,
+      id: undefined,
+      name: `${source.name} Copy`,
+      sku: source.sku ? `${source.sku}-COPY-${Date.now()}` : undefined,
+      status: 'draft',
+      images: [],
+      organization_id: organizationId,
+    });
+    const saved = await this.productRepo.save(copy);
+    await this.audit(organizationId, actorId, 'catalog.product.duplicate', 'product', saved.id);
+    return saved;
+  }
+
+  async deleteProduct(id: string, organizationId: string, actorId?: string): Promise<void> {
+    const product = await this.getOwnedProduct(id, organizationId);
+    const images = await this.imageRepo.find({ where: { product_id: id } });
+    for (const image of images) await this.removeStoredImage(image.storage_path);
+    await this.imageRepo.remove(images);
+    product.is_active = false;
+    product.status = 'archived';
+    await this.productRepo.save(product);
+    await this.audit(organizationId, actorId, 'catalog.product.delete', 'product', id);
+  }
+
+  async uploadProductImage(
+    productId: string,
+    organizationId: string,
+    file: Express.Multer.File,
+    actorId?: string,
+  ): Promise<ProductImage> {
+    if (!file) throw new BadRequestException('Image file is required');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+      throw new BadRequestException('Only JPG, PNG and WebP images are allowed');
+    }
+    const product = await this.getOwnedProduct(productId, organizationId);
+    const extension = extname(file.originalname).toLowerCase() || this.extensionForMime(file.mimetype);
+    const directory = resolve(this.storageRoot, organizationId, productId);
+    await mkdir(directory, { recursive: true });
+    const storagePath = resolve(directory, `${randomUUID()}${extension}`);
+    await writeFile(storagePath, file.buffer, { flag: 'wx' });
+    const imageId = randomUUID();
+    const apiBase = (process.env.API_PUBLIC_URL || 'http://localhost:3001').replace(/\/$/, '');
+    const existingCount = await this.imageRepo.count({ where: { product_id: productId, is_active: true } });
+    const image = await this.imageRepo.save(
+      this.imageRepo.create({
+        id: imageId,
+        product_id: productId,
+        url: `${apiBase}/api/v1/public/catalog/products/${productId}/images/${imageId}/content`,
+        storage_path: storagePath,
+        original_name: file.originalname,
+        mime_type: file.mimetype,
+        size_bytes: file.size,
+        sort_order: existingCount,
+        is_primary: existingCount === 0,
+        is_active: true,
+      }),
+    );
+    await this.audit(product.organization_id, actorId, 'catalog.product_image.upload', 'product_image', image.id);
+    return image;
+  }
+
+  async getPublicProductImage(productId: string, imageId: string) {
+    const image = await this.imageRepo.findOne({
+      where: { id: imageId, product_id: productId, is_active: true },
+      relations: ['product'],
+    });
+    if (
+      !image ||
+      !image.storage_path ||
+      !image.product?.is_active ||
+      image.product.visibility !== 'public' ||
+      image.product.status !== 'active'
+    ) {
+      throw new NotFoundException('Image not found');
+    }
+    return { buffer: await readFile(image.storage_path), mimeType: image.mime_type || 'application/octet-stream' };
+  }
+
+  async deleteProductImage(
+    productId: string,
+    imageId: string,
+    organizationId: string,
+    actorId?: string,
+  ): Promise<void> {
+    await this.getOwnedProduct(productId, organizationId);
+    const image = await this.imageRepo.findOne({ where: { id: imageId, product_id: productId } });
+    if (!image) throw new NotFoundException('Image not found');
+    await this.removeStoredImage(image.storage_path);
+    await this.imageRepo.remove(image);
+    await this.audit(organizationId, actorId, 'catalog.product_image.delete', 'product_image', imageId);
+  }
+
+  private async getAdminProduct(id: string, organizationId: string): Promise<Product> {
+    const product = await this.productRepo.findOne({
+      where: { id, organization_id: organizationId, is_active: true },
+      relations: ['category', 'images', 'variants', 'specifications', 'price_tiers'],
+    });
+    if (!product) throw new NotFoundException('Product not found');
+    return product;
+  }
+
+  private async getOwnedProduct(id: string, organizationId: string): Promise<Product> {
+    const product = await this.productRepo.findOne({
+      where: { id, organization_id: organizationId, is_active: true },
+    });
+    if (!product) throw new NotFoundException('Product not found');
+    return product;
+  }
+
+  private async assertCategoryOwnership(categoryId: string | undefined, organizationId: string) {
+    if (!categoryId) return;
+    const category = await this.categoryRepo.findOne({ where: { id: categoryId, organization_id: organizationId } });
+    if (!category) throw new BadRequestException('Invalid category');
+  }
+
+  private async removeStoredImage(storagePath?: string): Promise<void> {
+    if (!storagePath) return;
+    const resolvedPath = resolve(storagePath);
+    if (!resolvedPath.startsWith(`${this.storageRoot}\\`) && resolvedPath !== this.storageRoot) return;
+    try {
+      await unlink(resolvedPath);
+    } catch (error: any) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
+  }
+
+  private extensionForMime(mimeType: string): string {
+    return mimeType === 'image/png' ? '.png' : mimeType === 'image/webp' ? '.webp' : '.jpg';
+  }
+
+  private slugify(value: string): string {
+    return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  }
+
+  private async audit(
+    organizationId: string,
+    actorId: string | undefined,
+    action: string,
+    resourceType: string,
+    resourceId: string,
+  ) {
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: actorId,
+      action,
+      resource_type: resourceType,
+      resource_id: resourceId,
+    });
+  }
+}

@@ -1,0 +1,1173 @@
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
+import { CompanyProfile } from './entities/company-profile.entity';
+import { CompanyAddress } from './entities/company-address.entity';
+import { CompanyContact } from './entities/company-contact.entity';
+import { CompanyCertification } from './entities/company-certification.entity';
+import { CompanyDocument } from './entities/company-document.entity';
+import { Review } from './entities/review.entity';
+import { VerificationCase } from './entities/verification-case.entity';
+import { SupplierProfile } from './entities/supplier-profile.entity';
+import { ProductSpecialization } from './entities/product-specialization.entity';
+import { Capability } from './entities/capability.entity';
+import { Organization } from '../iam/entities/organization.entity';
+
+import {
+  CreateCompanyProfileDto,
+  UpdateCompanyProfileDto,
+  AddAddressDto,
+  AddContactDto,
+  AddCertificationDto,
+  UploadDocumentDto,
+  SubmitVerificationDto,
+  SubmitReviewDto,
+  SearchSuppliersDto,
+} from './dto/index';
+
+export interface CompanyProfileWithRelations extends CompanyProfile {
+  addresses: CompanyAddress[];
+  contacts: CompanyContact[];
+  certifications: CompanyCertification[];
+  documents: CompanyDocument[];
+  reviews: Review[];
+}
+
+@Injectable()
+export class PublicProfileService {
+  private readonly logger = new Logger(PublicProfileService.name);
+
+  constructor(
+    @InjectRepository(CompanyProfile)
+    private readonly profileRepo: Repository<CompanyProfile>,
+    @InjectRepository(CompanyAddress)
+    private readonly addressRepo: Repository<CompanyAddress>,
+    @InjectRepository(CompanyContact)
+    private readonly contactRepo: Repository<CompanyContact>,
+    @InjectRepository(CompanyCertification)
+    private readonly certRepo: Repository<CompanyCertification>,
+    @InjectRepository(CompanyDocument)
+    private readonly docRepo: Repository<CompanyDocument>,
+    @InjectRepository(Review) private readonly reviewRepo: Repository<Review>,
+    @InjectRepository(VerificationCase)
+    private readonly verificationRepo: Repository<VerificationCase>,
+    @InjectRepository(SupplierProfile)
+    private readonly supplierProfileRepo: Repository<SupplierProfile>,
+    @InjectRepository(ProductSpecialization)
+    private readonly specRepo: Repository<ProductSpecialization>,
+    @InjectRepository(Capability)
+    private readonly capabilityRepo: Repository<Capability>,
+    @InjectRepository(Organization)
+    private readonly orgRepo: Repository<Organization>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  // ============================================================
+  // Company Profile CRUD
+  // ============================================================
+
+  async createProfile(
+    orgId: string,
+    data: CreateCompanyProfileDto,
+    actorId?: string,
+  ): Promise<CompanyProfile> {
+    const existing = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (existing)
+      throw new ConflictException(
+        'Company profile already exists for this organization',
+      );
+
+    // Enforce free tier associated companies limit (max 1 branch)
+    if (data.associated_companies && data.associated_companies.length > 1) {
+      throw new BadRequestException(
+        'Free tier is limited to 1 associated branch location. Upgrade to Premium for unlimited locations.',
+      );
+    }
+
+    const profile = this.profileRepo.create({
+      ...data,
+      org_id: orgId,
+      status: (data.status || 'draft') as any,
+      verification_status: 'unverified',
+      trust_score: 0,
+      is_premium: false,
+      is_active: true,
+    } as any);
+    const saved = (await this.profileRepo.save(
+      profile,
+    )) as unknown as CompanyProfile;
+
+    // Sync logo and cover image to Organization
+    await this.orgRepo.update(orgId, {
+      logo_url: saved.logo_url || null,
+      cover_image_url: saved.cover_image_url || null,
+    });
+
+    if (data.address_line_1 && data.city && data.country) {
+      await this.addAddress(
+        orgId,
+        {
+          address_type: data.address_type || 'headquarters',
+          address_line_1: data.address_line_1,
+          city: data.city,
+          state: data.state || '',
+          country: data.country,
+          pin_code: data.pin_code || '',
+          district: '',
+          is_primary: true,
+        },
+        actorId,
+      );
+    }
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'company_profile.create',
+        resource_type: 'company_profile',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async getProfile(orgId: string): Promise<CompanyProfileWithRelations | null> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+      relations: [
+        'addresses',
+        'contacts',
+        'certifications',
+        'documents',
+        'reviews',
+      ],
+    });
+
+    if (!profile) {
+      try {
+        const supplier = await this.supplierProfileRepo.findOne({
+          where: { org_id: orgId },
+        });
+        console.log('--- fallback lookup supplier found:', !!supplier);
+        if (!supplier) return null;
+
+        const capabilitiesObj = supplier.capabilities;
+        const certificationsList = supplier.certifications || [];
+
+        const mappedProfile: any = {
+          id: supplier.id,
+          org_id: supplier.id,
+          company_name: supplier.company_name,
+          company_type: capabilitiesObj?.manufacturing ? 'manufacturer' : capabilitiesObj?.oem ? 'oem' : 'Supplier',
+          description: supplier.description,
+          website: supplier.company_website,
+          logo_url: null,
+          founded_year: supplier.years_in_business ? (new Date().getFullYear() - supplier.years_in_business) : null,
+          employee_count_range: supplier.employee_count ? String(supplier.employee_count) : null,
+          revenue_range: supplier.annual_revenue ? `$${(supplier.annual_revenue / 1000000).toFixed(1)}M` : null,
+          trust_score: supplier.trust_score || supplier.reliability_score || 0,
+          is_premium: !!supplier.is_premium,
+          verification_status: supplier.verification_status || (supplier.is_verified ? 'verified' : 'unverified'),
+          associated_companies: [],
+          addresses: [
+            {
+              id: 'addr-1',
+              address_line_1: 'Primary Industrial Facility',
+              address_line_2: '',
+              city: supplier.city || '',
+              state: supplier.state || '',
+              country: supplier.country || 'Global',
+              pin_code: '',
+              type: 'primary',
+              is_primary: true,
+            }
+          ],
+          contacts: [],
+          certifications: certificationsList.map((c: any, idx: number) => ({
+            id: `cert-${idx}`,
+            type: c.name,
+            number: c.number || 'N/A',
+            issuing_body: 'Accredited Body',
+            document_url: null,
+          })),
+          documents: [],
+          reviews: [],
+        };
+
+        try {
+          const reviews = await this.reviewRepo.find({
+            where: { company_id: orgId },
+          });
+          mappedProfile.reviews = reviews;
+        } catch (err) {
+          console.error('Error fetching reviews in fallback:', err);
+        }
+
+        return mappedProfile;
+      } catch (err) {
+        console.error('Error in getProfile fallback lookup:', err);
+        return null;
+      }
+    }
+
+    if (!profile.trust_score || profile.trust_score === 0) {
+      await this.calculateTrustScore(profile);
+    }
+
+    return profile;
+  }
+
+  async getProfileById(profileId: string): Promise<CompanyProfile | undefined> {
+    return this.profileRepo.findOne({ where: { id: profileId } });
+  }
+
+  async updateProfile(
+    orgId: string,
+    data: UpdateCompanyProfileDto,
+    actorId?: string,
+  ): Promise<CompanyProfile> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    // Enforce free tier associated companies limit (max 1 branch)
+    if (data.associated_companies && !profile.is_premium && data.associated_companies.length > 1) {
+      throw new BadRequestException(
+        'Free tier is limited to 1 associated branch location. Upgrade to Premium for unlimited locations.',
+      );
+    }
+
+    Object.assign(profile, data);
+    profile.updated_at = new Date();
+    const saved = await this.profileRepo.save(profile);
+
+    // Sync logo and cover image to Organization
+    await this.orgRepo.update(orgId, {
+      logo_url: saved.logo_url || null,
+      cover_image_url: saved.cover_image_url || null,
+    });
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'company_profile.update',
+        resource_type: 'company_profile',
+        resource_id: profile.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async updateStatus(
+    orgId: string,
+    status: string,
+    actorId?: string,
+  ): Promise<CompanyProfile> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    profile.status = status as any;
+    const saved = await this.profileRepo.save(profile);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'company_profile.status_change',
+        resource_type: 'company_profile',
+        resource_id: profile.id,
+        metadata: { new_status: status },
+      });
+    }
+
+    return saved;
+  }
+
+  // ============================================================
+  // Address Operations
+  // ============================================================
+
+  async addAddress(
+    orgId: string,
+    data: AddAddressDto,
+    actorId?: string,
+  ): Promise<CompanyAddress> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    // Enforce free tier address limit (max 1 address)
+    if (!profile.is_premium) {
+      const activeCount = await this.addressRepo.count({
+        where: { company_id: profile.id, is_active: true },
+      });
+      if (activeCount >= 1) {
+        throw new BadRequestException(
+          'Free tier is limited to 1 address location. Upgrade to Premium for unlimited locations.',
+        );
+      }
+    }
+
+    if (data.is_primary) {
+      await this.addressRepo.update(
+        { company_id: profile.id, is_primary: true },
+        { is_primary: false },
+      );
+    }
+
+    const address = this.addressRepo.create({
+      ...data,
+      company_id: profile.id,
+    });
+    const saved = await this.addressRepo.save(address);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'address.add',
+        resource_type: 'company_address',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async getAddresses(orgId: string): Promise<CompanyAddress[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.addressRepo.find({
+      where: { company_id: profile.id, is_active: true },
+    });
+  }
+
+  async updateAddress(
+    orgId: string,
+    addressId: string,
+    data: Partial<AddAddressDto>,
+    actorId?: string,
+  ): Promise<CompanyAddress> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const address = await this.addressRepo.findOne({
+      where: { id: addressId, company_id: profile.id },
+    });
+    if (!address) throw new NotFoundException('Address not found');
+
+    if (data.is_primary) {
+      await this.addressRepo.update(
+        { company_id: profile.id, is_primary: true },
+        { is_primary: false },
+      );
+    }
+
+    Object.assign(address, data);
+    const saved = await this.addressRepo.save(address);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'address.update',
+        resource_type: 'company_address',
+        resource_id: addressId,
+      });
+    }
+
+    return saved;
+  }
+
+  async deleteAddress(
+    orgId: string,
+    addressId: string,
+    actorId?: string,
+  ): Promise<{ message: string }> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const address = await this.addressRepo.findOne({
+      where: { id: addressId, company_id: profile.id },
+    });
+    if (!address) throw new NotFoundException('Address not found');
+
+    address.is_active = false;
+    await this.addressRepo.save(address);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'address.delete',
+        resource_type: 'company_address',
+        resource_id: addressId,
+      });
+    }
+
+    return { message: 'Address deleted successfully' };
+  }
+
+  // ============================================================
+  // Contact Operations
+  // ============================================================
+
+  async addContact(
+    orgId: string,
+    data: AddContactDto,
+    actorId?: string,
+  ): Promise<CompanyContact> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    if (data.is_primary) {
+      await this.contactRepo.update(
+        { company_id: profile.id, is_primary: true },
+        { is_primary: false },
+      );
+    }
+
+    const contact = this.contactRepo.create({
+      ...data,
+      company_id: profile.id,
+    });
+    const saved = await this.contactRepo.save(contact);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'contact.add',
+        resource_type: 'company_contact',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async getContacts(orgId: string): Promise<CompanyContact[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.contactRepo.find({
+      where: { company_id: profile.id, is_active: true },
+    });
+  }
+
+  async updateContact(
+    orgId: string,
+    contactId: string,
+    data: Partial<AddContactDto>,
+    actorId?: string,
+  ): Promise<CompanyContact> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const contact = await this.contactRepo.findOne({
+      where: { id: contactId, company_id: profile.id },
+    });
+    if (!contact) throw new NotFoundException('Contact not found');
+
+    if (data.is_primary) {
+      await this.contactRepo.update(
+        { company_id: profile.id, is_primary: true },
+        { is_primary: false },
+      );
+    }
+
+    Object.assign(contact, data);
+    const saved = await this.contactRepo.save(contact);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'contact.update',
+        resource_type: 'company_contact',
+        resource_id: contactId,
+      });
+    }
+
+    return saved;
+  }
+
+  async deleteContact(
+    orgId: string,
+    contactId: string,
+    actorId?: string,
+  ): Promise<{ message: string }> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const contact = await this.contactRepo.findOne({
+      where: { id: contactId, company_id: profile.id },
+    });
+    if (!contact) throw new NotFoundException('Contact not found');
+
+    contact.is_active = false;
+    await this.contactRepo.save(contact);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'contact.delete',
+        resource_type: 'company_contact',
+        resource_id: contactId,
+      });
+    }
+
+    return { message: 'Contact deleted successfully' };
+  }
+
+  // ============================================================
+  // Certification Operations
+  // ============================================================
+
+  async addCertification(
+    orgId: string,
+    data: AddCertificationDto,
+    actorId?: string,
+  ): Promise<CompanyCertification> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const cert = this.certRepo.create({
+      ...data,
+      company_id: profile.id,
+      is_active: true,
+    });
+    const saved = await this.certRepo.save(cert);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'certification.add',
+        resource_type: 'company_certification',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async getCertifications(orgId: string): Promise<CompanyCertification[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.certRepo.find({
+      where: { company_id: profile.id, is_active: true },
+    });
+  }
+
+  async updateCertification(
+    orgId: string,
+    certId: string,
+    data: Partial<AddCertificationDto>,
+    actorId?: string,
+  ): Promise<CompanyCertification> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const cert = await this.certRepo.findOne({
+      where: { id: certId, company_id: profile.id },
+    });
+    if (!cert) throw new NotFoundException('Certification not found');
+
+    Object.assign(cert, data);
+    const saved = await this.certRepo.save(cert);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'certification.update',
+        resource_type: 'company_certification',
+        resource_id: certId,
+      });
+    }
+
+    return saved;
+  }
+
+  async deleteCertification(
+    orgId: string,
+    certId: string,
+    actorId?: string,
+  ): Promise<{ message: string }> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const cert = await this.certRepo.findOne({
+      where: { id: certId, company_id: profile.id },
+    });
+    if (!cert) throw new NotFoundException('Certification not found');
+
+    cert.is_active = false;
+    await this.certRepo.save(cert);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'certification.delete',
+        resource_type: 'company_certification',
+        resource_id: certId,
+      });
+    }
+
+    return { message: 'Certification deleted successfully' };
+  }
+
+  // ============================================================
+  // Document Operations
+  // ============================================================
+
+  async uploadDocument(
+    orgId: string,
+    data: UploadDocumentDto,
+    actorId?: string,
+  ): Promise<CompanyDocument> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const doc = this.docRepo.create({ ...data, company_id: profile.id });
+    const saved = await this.docRepo.save(doc);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'document.upload',
+        resource_type: 'company_document',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async getDocuments(orgId: string): Promise<CompanyDocument[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.docRepo.find({
+      where: { company_id: profile.id, is_active: true },
+    });
+  }
+
+  async deleteDocument(
+    orgId: string,
+    docId: string,
+    actorId?: string,
+  ): Promise<{ message: string }> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const doc = await this.docRepo.findOne({
+      where: { id: docId, company_id: profile.id },
+    });
+    if (!doc) throw new NotFoundException('Document not found');
+
+    doc.is_active = false;
+    await this.docRepo.save(doc);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'document.delete',
+        resource_type: 'company_document',
+        resource_id: docId,
+      });
+    }
+
+    return { message: 'Document deleted successfully' };
+  }
+
+  // ============================================================
+  // Verification Operations
+  // ============================================================
+
+  async submitVerification(
+    orgId: string,
+    data: SubmitVerificationDto,
+    actorId?: string,
+  ): Promise<VerificationCase> {
+    const existing = await this.verificationRepo.findOne({
+      where: { org_id: orgId, status: In(['pending', 'in_review']) },
+    });
+    if (existing)
+      throw new ConflictException('A verification case is already pending');
+
+    const case_ = this.verificationRepo.create({
+      org_id: orgId,
+      status: 'pending',
+      verification_type: data.verification_type,
+      evidence_docs: data.evidence_docs,
+      notes: data.notes,
+      submitted_by: actorId,
+      submitted_at: new Date(),
+    });
+    const saved = await this.verificationRepo.save(case_);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'verification.submit',
+        resource_type: 'verification_case',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async getVerificationStatus(orgId: string): Promise<VerificationCase[]> {
+    return this.verificationRepo.find({
+      where: { org_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async reviewVerification(
+    caseId: string,
+    status: 'approved' | 'rejected',
+    notes: string,
+    reviewerId: string,
+  ): Promise<VerificationCase> {
+    const case_ = await this.verificationRepo.findOne({
+      where: { id: caseId },
+    });
+    if (!case_) throw new NotFoundException('Verification case not found');
+
+    case_.status = status;
+    case_.reviewed_by = reviewerId;
+    case_.reviewed_at = new Date();
+    case_.notes = notes;
+
+    if (status === 'approved') {
+      const org = await this.orgRepo.findOne({ where: { id: case_.org_id } });
+      if (org) {
+        org.verification_status = 'verified';
+        await this.orgRepo.save(org);
+      }
+
+      const profile = await this.profileRepo.findOne({
+        where: { org_id: case_.org_id },
+      });
+      if (profile) {
+        profile.verification_status = 'verified';
+        profile.is_verified = true;
+        await this.profileRepo.save(profile);
+      }
+    }
+
+    return this.verificationRepo.save(case_);
+  }
+
+  // ============================================================
+  // Review Operations
+  // ============================================================
+
+  async submitReview(
+    orgId: string,
+    data: SubmitReviewDto,
+    actorId?: string,
+  ): Promise<Review> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const review = this.reviewRepo.create({
+      ...data,
+      company_id: profile.id,
+      reviewer_id: actorId || 'anonymous',
+      reviewer_name: 'User',
+      is_verified: !!actorId,
+      is_approved: true,
+    });
+    const saved = await this.reviewRepo.save(review);
+
+    const reviews = await this.reviewRepo.find({
+      where: { company_id: profile.id, is_approved: true },
+    });
+    const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+    profile.rating = Math.round(avg * 10) / 10;
+    profile.total_reviews = reviews.length;
+    await this.profileRepo.save(profile);
+
+    return saved;
+  }
+
+  async getReviews(orgId: string): Promise<Review[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.reviewRepo.find({
+      where: { company_id: profile.id, is_approved: true },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  // ============================================================
+  // Product Specialization Operations
+  // ============================================================
+
+  async getSpecializations(orgId: string): Promise<ProductSpecialization[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.specRepo.find({ where: { company_id: profile.id } });
+  }
+
+  async addSpecialization(
+    orgId: string,
+    data: Partial<ProductSpecialization>,
+    actorId?: string,
+  ): Promise<ProductSpecialization> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const spec = this.specRepo.create({
+      ...data,
+      company_id: profile.id,
+    } as any);
+    const saved = (await this.specRepo.save(
+      spec,
+    )) as unknown as ProductSpecialization;
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'specialization.add',
+        resource_type: 'product_specialization',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async updateSpecialization(
+    orgId: string,
+    specId: string,
+    data: Partial<ProductSpecialization>,
+    actorId?: string,
+  ): Promise<ProductSpecialization> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const spec = await this.specRepo.findOne({
+      where: { id: specId, company_id: profile.id },
+    });
+    if (!spec) throw new NotFoundException('Product specialization not found');
+
+    Object.assign(spec, data);
+    const saved = await this.specRepo.save(spec);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'specialization.update',
+        resource_type: 'product_specialization',
+        resource_id: specId,
+      });
+    }
+
+    return saved;
+  }
+
+  async deleteSpecialization(
+    orgId: string,
+    specId: string,
+    actorId?: string,
+  ): Promise<{ message: string }> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const spec = await this.specRepo.findOne({
+      where: { id: specId, company_id: profile.id },
+    });
+    if (!spec) throw new NotFoundException('Product specialization not found');
+
+    await this.specRepo.remove(spec);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'specialization.delete',
+        resource_type: 'product_specialization',
+        resource_id: specId,
+      });
+    }
+
+    return { message: 'Product specialization deleted successfully' };
+  }
+
+  // ============================================================
+  // Capability Operations
+  // ============================================================
+
+  async getCapabilities(orgId: string): Promise<Capability[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.capabilityRepo.find({
+      where: { organization_id: orgId, is_active: true },
+    });
+  }
+
+  async addCapability(
+    orgId: string,
+    data: Partial<Capability>,
+    actorId?: string,
+  ): Promise<Capability> {
+    const cap = this.capabilityRepo.create({
+      ...data,
+      organization_id: orgId,
+    } as any);
+    const saved = (await this.capabilityRepo.save(
+      cap,
+    )) as unknown as Capability;
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'capability.add',
+        resource_type: 'capability',
+        resource_id: saved.id,
+      });
+    }
+
+    return saved;
+  }
+
+  async updateCapability(
+    orgId: string,
+    capId: string,
+    data: Partial<Capability>,
+    actorId?: string,
+  ): Promise<Capability> {
+    const cap = await this.capabilityRepo.findOne({
+      where: { id: capId, organization_id: orgId },
+    });
+    if (!cap) throw new NotFoundException('Capability not found');
+
+    Object.assign(cap, data);
+    const saved = await this.capabilityRepo.save(cap);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'capability.update',
+        resource_type: 'capability',
+        resource_id: capId,
+      });
+    }
+
+    return saved;
+  }
+
+  async deleteCapability(
+    orgId: string,
+    capId: string,
+    actorId?: string,
+  ): Promise<{ message: string }> {
+    const cap = await this.capabilityRepo.findOne({
+      where: { id: capId, organization_id: orgId },
+    });
+    if (!cap) throw new NotFoundException('Capability not found');
+
+    cap.is_active = false;
+    await this.capabilityRepo.save(cap);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'capability.delete',
+        resource_type: 'capability',
+        resource_id: capId,
+      });
+    }
+
+    return { message: 'Capability deleted successfully' };
+  }
+
+  // ============================================================
+  // Supplier Discovery
+  // ============================================================
+
+  async searchSuppliers(
+    options: SearchSuppliersDto,
+  ): Promise<{ suppliers: any[]; total: number; totalPages: number }> {
+    const {
+      q,
+      category,
+      location,
+      verification_status,
+      min_rating,
+      type,
+      has_certification,
+      page = 1,
+      limit = 20,
+      sort_by,
+      sort_order,
+    } = options;
+
+    // Search-first: require search query for scalability — don't load all companies
+    if (!q || q.trim().length < 2) {
+      return { suppliers: [], total: 0, totalPages: 0 };
+    }
+
+    const query = this.profileRepo
+      .createQueryBuilder('p')
+      .leftJoinAndSelect('p.organization', 'org')
+      .leftJoinAndSelect('p.certifications', 'certs')
+      .leftJoin('catalog_products', 'prod', 'prod.organization_id = org.id')
+      .where('p.is_active = true AND org.is_active = true')
+      .andWhere("org.type != 'personal'");
+
+    // Search company name OR product name
+    if (q)
+      query.andWhere('(p.company_name LIKE :q OR org.name LIKE :q OR prod.name LIKE :q)', {
+        q: `%${q}%`,
+      });
+    if (location)
+      query.andWhere('org.state LIKE :loc OR org.country LIKE :loc', {
+        loc: `%${location}%`,
+      });
+    if (verification_status)
+      query.andWhere('p.verification_status = :vs', {
+        vs: verification_status,
+      });
+    if (min_rating) query.andWhere('p.rating >= :mr', { mr: min_rating });
+    if (type) query.andWhere('org.type = :type', { type });
+    if (has_certification) query.andWhere('certs.id IS NOT NULL');
+
+    // Deduplicate results when joining products (one company may have many products matching)
+    query.distinct(true);
+
+    const total = await query.getCount();
+
+    query
+      .orderBy(
+        sort_by === 'rating' ? 'p.rating' : 'p.created_at',
+        sort_order || 'DESC',
+      )
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    const suppliers = await query.getMany();
+
+    const totalPages = Math.ceil(total / limit);
+    return { suppliers, total, totalPages };
+  }
+
+  async getSupplierDiscovery(
+    orgId: string,
+  ): Promise<CompanyProfileWithRelations | null> {
+    return this.getProfile(orgId);
+  }
+
+  async calculateTrustScore(profile: CompanyProfile): Promise<void> {
+    let score = 0;
+    const weights: Record<string, number> = {
+      basic_info: 10,
+      certifications: 20,
+      contacts: 10,
+      verification: 30,
+      reviews: 20,
+    };
+
+    if (profile.company_name && profile.description)
+      score += weights.basic_info;
+    else if (profile.company_name) score += weights.basic_info * 0.5;
+
+    if (profile.certifications && profile.certifications.length > 0) {
+      score += Math.min(
+        weights.certifications,
+        weights.certifications * (profile.certifications.length / 3),
+      );
+    }
+
+    if (profile.contacts && profile.contacts.length > 0)
+      score += weights.contacts;
+
+    if (profile.verification_status === 'verified')
+      score += weights.verification;
+    else if (profile.verification_status === 'pending')
+      score += weights.verification * 0.3;
+
+    if (profile.reviews && profile.reviews.length > 0) {
+      const avgRating =
+        profile.reviews.reduce((s, r) => s + r.rating, 0) /
+        profile.reviews.length;
+      score += weights.reviews * (avgRating / 5);
+    }
+
+    profile.trust_score = Math.round(score * 100) / 100;
+    await this.profileRepo.save(profile);
+  }
+}

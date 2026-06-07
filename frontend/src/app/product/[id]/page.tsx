@@ -1,0 +1,867 @@
+'use client';
+
+export const runtime = 'edge';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, Loader2, AlertTriangle, UserCircle } from 'lucide-react';
+import { apiGet, apiPost } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth-store';
+import { Avatar } from '@/components/ui/avatar';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge, getStatusBadge } from '@/components/ui/badge';
+import { Modal } from '@/components/ui/modal';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs } from '@/components/ui/tabs';
+import { PublicHeader } from '@/components/public-header';
+import { PublicFooter } from '@/components/public-footer';
+import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
+import { Toaster, toast } from 'sonner';
+import type { Product } from '@/lib/types';
+import { getFullImageUrl } from '@/lib/utils';
+
+const productTabs = [
+  { id: 'specs', label: 'Specifications' },
+  { id: 'variants', label: 'Variants' },
+  { id: 'reviews', label: 'Reviews' },
+  { id: 'quote', label: 'Request Quote' },
+];
+
+const formatProductPrice = (price: number | string, currency: string = 'INR') => {
+  const symbols: Record<string, string> = {
+    INR: '₹',
+    USD: '$',
+    EUR: '€',
+    GBP: '£',
+    AED: 'AED ',
+    JPY: '¥',
+    CNY: '¥',
+    CAD: 'CA$',
+    AUD: 'A$',
+    SGD: 'S$',
+  };
+  const symbol = symbols[currency.toUpperCase()] || `${currency} `;
+  const formattedPrice = Number(price || 0).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  return `${symbol}${formattedPrice}`;
+};
+
+export default function ProductDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('specs');
+  const [selectedImage, setSelectedImage] = useState(0);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [quoteSending, setQuoteSending] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<string>('not_connected');
+  const [connectionLoading, setConnectionLoading] = useState(true);
+  const [connectionActionLoading, setConnectionActionLoading] = useState(false);
+  const [supplierProfile, setSupplierProfile] = useState<any>(null);
+  const { user } = useAuthStore();
+  const [profileGateOpen, setProfileGateOpen] = useState(false);
+  const [companyProfileGateOpen, setCompanyProfileGateOpen] = useState(false);
+
+  // Check if user profile is complete for quoting (phone + locations)
+  const isProfileComplete = (): boolean => {
+    if (!user) return false;
+    const hasPhone = user.phone && user.phone.trim().length > 0 && user.country_code && user.country_code.trim().length > 0;
+    const hasLocations = user.locations && user.locations.length > 0;
+    return !!(hasPhone && hasLocations);
+  };
+
+  const handleRequestQuote = () => {
+    if (!user) {
+      toast.error('Please log in to request a quote.');
+      router.push('/login');
+      return;
+    }
+    if (!isProfileComplete()) {
+      setProfileGateOpen(true);
+      return;
+    }
+    setQuoteOpen(true);
+  };
+
+  useEffect(() => {
+    const saved = localStorage.getItem('favorites');
+    if (saved) { try { setFavorites(JSON.parse(saved)); } catch {} }
+    const fetchProduct = async () => {
+      try {
+        const data = await apiGet<Product>(`/public/catalog/products/${params.id}`);
+        setProduct(data);
+        const orgId = data.organization_id || data.organization?.id;
+        if (orgId) {
+          try {
+            const profileData = await apiGet<any>(`/orgs/${orgId}`);
+            setSupplierProfile(profileData);
+          } catch (err) {
+            console.error('Failed to load supplier profile for branch mapping:', err);
+          }
+          try {
+            const res = await apiGet<{ status: string }>(`/private/iam/connections/status/${orgId}`);
+            setConnectionStatus(res.status || 'not_connected');
+          } catch {
+            setConnectionStatus('not_connected');
+          }
+        }
+      } catch {
+        toast.error('Product not found');
+        router.push('/search');
+      } finally { 
+        setLoading(false); 
+        setConnectionLoading(false);
+      }
+    };
+    if (params.id) fetchProduct();
+  }, [params.id, router]);
+
+  const isFav = product ? favorites.includes(product.id) : false;
+
+  const toggleFav = () => {
+    if (!product) return;
+    const next = isFav ? favorites.filter((id) => id !== product.id) : [...favorites, product.id];
+    setFavorites(next);
+    localStorage.setItem('favorites', JSON.stringify(next));
+    toast.success(isFav ? 'Removed from favorites' : 'Added to favorites');
+  };
+
+  const handleConnect = async () => {
+    if (!product) return;
+    if (!user) {
+      toast.error('Please log in to connect with this company.');
+      router.push('/login');
+      return;
+    }
+    const orgId = product.organization_id || product.organization?.id;
+    if (!orgId) return;
+    if (!user.organization_id) {
+      setCompanyProfileGateOpen(true);
+      return;
+    }
+    setConnectionActionLoading(true);
+    try {
+      const myOrg = await apiGet<any>(`/public/organizations/${user.organization_id}`);
+      if (!myOrg || myOrg.type === 'personal') {
+        setCompanyProfileGateOpen(true);
+        return;
+      }
+      const res = await apiPost<{ status: string }>('/private/iam/connections', { receiver_org_id: orgId });
+      setConnectionStatus(res.status || 'pending');
+      toast.success('Connection request sent successfully! Awaiting approval.');
+    } catch {
+      toast.error('Failed to send connection request');
+    } finally {
+      setConnectionActionLoading(false);
+    }
+  };
+
+  const handleViewCompanyProfile = async () => {
+    if (!product) return;
+    if (!user) {
+      toast.error('Please log in to view company profiles.');
+      router.push('/login');
+      return;
+    }
+    if (!user.organization_id) {
+      setCompanyProfileGateOpen(true);
+      return;
+    }
+    try {
+      const myOrg = await apiGet<any>(`/public/organizations/${user.organization_id}`);
+      if (!myOrg || myOrg.type === 'personal') {
+        setCompanyProfileGateOpen(true);
+        return;
+      }
+      router.push(`/supplier/${product.organization?.id || product.organization_id}`);
+    } catch {
+      setCompanyProfileGateOpen(true);
+    }
+  };
+
+  const resolvedLocations = useMemo(() => {
+    if (!product || !product.locations || product.locations.length === 0 || !supplierProfile) {
+      return [];
+    }
+
+    const list: { id: string; name: string; type: string; details: string; latitude?: number; longitude?: number }[] = [];
+
+    // 1. Check virtual/actual HQ
+    const displayAddresses = [...(supplierProfile.addresses || [])];
+    const hasHq = displayAddresses.some(
+      (a: any) => a.is_primary || a.address_type?.toLowerCase() === 'headquarters' || a.type?.toLowerCase() === 'primary'
+    );
+    
+    let hqVirtualItem: any = null;
+    if (!hasHq && supplierProfile.latitude && supplierProfile.longitude) {
+      hqVirtualItem = {
+        id: 'hq-virtual',
+        name: 'Headquarters',
+        type: 'Headquarters',
+        details: `${supplierProfile.city || 'Primary Location'}${supplierProfile.country ? `, ${supplierProfile.country}` : ''}`,
+        latitude: parseFloat(supplierProfile.latitude),
+        longitude: parseFloat(supplierProfile.longitude),
+      };
+    }
+
+    product.locations.forEach((locId) => {
+      // Is it virtual HQ?
+      if (locId === 'hq-virtual' && hqVirtualItem) {
+        list.push(hqVirtualItem);
+        return;
+      }
+      
+      // Is it one of the profile addresses?
+      const addr = displayAddresses.find((a: any) => a.id === locId);
+      if (addr) {
+        list.push({
+          id: addr.id,
+          name: `${addr.address_type || 'Branch'} - ${addr.city || ''}`,
+          type: addr.address_type || 'Branch',
+          details: `${addr.address_line_1 || ''}${addr.city ? `, ${addr.city}` : ''}`,
+          latitude: addr.latitude ? parseFloat(addr.latitude) : undefined,
+          longitude: addr.longitude ? parseFloat(addr.longitude) : undefined,
+        });
+        return;
+      }
+
+      // Is it one of the associated companies?
+      if (supplierProfile.associated_companies) {
+        const comp = supplierProfile.associated_companies.find((c: any) => c.id === locId);
+        if (comp) {
+          list.push({
+            id: comp.id,
+            name: comp.name,
+            type: 'Associated Branch Site',
+            details: comp.location_name || 'Branch Site Location',
+            latitude: comp.latitude ? parseFloat(comp.latitude) : undefined,
+            longitude: comp.longitude ? parseFloat(comp.longitude) : undefined,
+          });
+        }
+      }
+    });
+
+    return list;
+  }, [product, supplierProfile]);
+
+  const supplierLocations = useMemo(() => {
+    const list: { id: string; name: string; type: string; details: string; latitude?: number; longitude?: number }[] = [];
+
+    if (!supplierProfile) {
+      if (product?.organization) {
+        const org = product.organization;
+        if (org.address || org.city || org.country) {
+          list.push({
+            id: 'hq-virtual',
+            name: 'Headquarters',
+            type: 'Headquarters',
+            details: [org.address, org.city, org.state, org.country].filter(Boolean).join(', '),
+            latitude: org.latitude ? parseFloat(org.latitude) : undefined,
+            longitude: org.longitude ? parseFloat(org.longitude) : undefined,
+          });
+        }
+      }
+      return list;
+    }
+
+    const displayAddresses = [...(supplierProfile.addresses || [])];
+    const hasHq = displayAddresses.some(
+      (a: any) => a.is_primary || a.address_type?.toLowerCase() === 'headquarters' || a.type?.toLowerCase() === 'primary'
+    );
+    
+    let hqVirtualItem: any = null;
+    if (!hasHq && supplierProfile.latitude && supplierProfile.longitude) {
+      hqVirtualItem = {
+        id: 'hq-virtual',
+        name: 'Headquarters',
+        type: 'Headquarters',
+        details: [supplierProfile.address, supplierProfile.city, supplierProfile.state, supplierProfile.country].filter(Boolean).join(', ') || `${supplierProfile.city || 'Primary Location'}${supplierProfile.country ? `, ${supplierProfile.country}` : ''}`,
+        latitude: parseFloat(supplierProfile.latitude),
+        longitude: parseFloat(supplierProfile.longitude),
+      };
+      list.push(hqVirtualItem);
+    }
+
+    displayAddresses.forEach((addr: any) => {
+      list.push({
+        id: addr.id,
+        name: `${addr.address_type || 'Branch'} - ${addr.city || ''}`,
+        type: addr.address_type || 'Branch',
+        details: `${addr.address_line_1 || ''}${addr.address_line_2 ? `, ${addr.address_line_2}` : ''}${addr.city ? `, ${addr.city}` : ''}${addr.state ? `, ${addr.state}` : ''}${addr.pin_code ? ` - ${addr.pin_code}` : ''}${addr.country ? `, ${addr.country}` : ''}`,
+        latitude: addr.latitude ? parseFloat(addr.latitude) : undefined,
+        longitude: addr.longitude ? parseFloat(addr.longitude) : undefined,
+      });
+    });
+
+    if (supplierProfile.associated_companies) {
+      supplierProfile.associated_companies.forEach((comp: any) => {
+        list.push({
+          id: comp.id,
+          name: comp.name,
+          type: 'Associated Branch Site',
+          details: comp.location_name || 'Branch Site Location',
+          latitude: comp.latitude ? parseFloat(comp.latitude) : undefined,
+          longitude: comp.longitude ? parseFloat(comp.longitude) : undefined,
+        });
+      });
+    }
+
+    return list;
+  }, [product, supplierProfile]);
+
+  const dynamicTabs = useMemo(() => {
+    return [
+      { id: 'specs', label: 'Specifications' },
+      { id: 'variants', label: 'Variants' },
+      { id: 'reviews', label: 'Reviews' },
+      { id: 'quote', label: 'Request Quote' },
+      { id: 'locations', label: 'Address & Locations' },
+    ];
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-surface-muted">
+        <PublicHeader />
+        <div className="page-shell py-6">
+          <div className="grid lg:grid-cols-3 gap-5">
+            <div className="lg:col-span-2 space-y-6">
+              <Skeleton variant="card" className="h-96" />
+              <Skeleton variant="card" className="h-48" />
+            </div>
+            <div className="space-y-4"><Skeleton variant="card" className="h-64" /><Skeleton variant="card" className="h-32" /></div>
+          </div>
+        </div>
+        <PublicFooter />
+      </div>
+    );
+  }
+
+  if (!product) return null;
+
+  return (
+    <div className="min-h-screen bg-surface-muted">
+      <Toaster position="top-right" />
+      <PublicHeader />
+
+      <div className="page-shell py-6">
+        <Link href="/search" className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary-600 mb-4">
+          <ArrowLeft className="w-4 h-4" /> Back to search
+        </Link>
+
+        <div className="grid lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 space-y-5">
+            <Card className="p-0 overflow-hidden">
+              <div className="aspect-[16/9] bg-surface-muted flex items-center justify-center">
+                {product.images && product.images.length > 0 ? (
+                  <img src={product.images[selectedImage]?.url} alt={product.name} className="w-full h-full object-contain p-6" />
+                ) : (
+                  <Package className="w-20 h-20 text-text-light" />
+                )}
+              </div>
+              {product.images && product.images.length > 1 && (
+                <div className="flex gap-2 p-4 border-t border-border">
+                  {product.images.map((img, i) => (
+                    <button key={i} onClick={() => setSelectedImage(i)}
+                      className={`w-16 h-16 rounded-lg overflow-hidden border-2 ${i === selectedImage ? 'border-primary-500' : 'border-transparent'} bg-surface-muted`}>
+                      <img src={img.url} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <h1 className="text-3xl font-extrabold text-text font-display tracking-tight leading-tight">{product.name}</h1>
+                    {getStatusBadge(product.status || 'active')}
+                  </div>
+                  <div className="flex items-center gap-2 mt-2 bg-slate-50 border border-slate-200 px-2 py-1 rounded text-xs text-text-muted w-fit font-mono">
+                    <span>Product ID: {product.id}</span>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(product.id);
+                        toast.success('Product ID copied to clipboard');
+                      }}
+                      className="text-primary-650 hover:text-primary-700 hover:underline font-bold text-[10px] font-sans"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-3 flex-wrap mt-2">
+                    {product.brand && <Badge variant="info">{product.brand.name}</Badge>}
+                    {(product as any).is_premium && (
+                      <Badge variant="primary"><Shield className="w-3 h-3 mr-1" /> Premium</Badge>
+                    )}
+                  </div>
+                </div>
+                <button onClick={() => navigator.clipboard?.writeText(window.location.href)}
+                  className="p-2 text-text-light hover:text-text hover:bg-surface-hover rounded-lg transition-colors" title="Copy link">
+                  <Share2 className="w-5 h-5" />
+                </button>
+              </div>
+
+              {product.description && (
+                <p className="text-sm text-text-muted leading-relaxed mb-5 mt-3">{product.description}</p>
+              )}
+
+              <Tabs tabs={dynamicTabs} activeTab={activeTab} onChange={setActiveTab} />
+
+              <div className="mt-5">
+                {activeTab === 'specs' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    {[
+                      { label: 'Min Order Qty', value: `${product.moq || product.min_order_quantity || 'N/A'} ${product.moq_unit || ''}`.trim() },
+                      { label: 'Base Price', value: product.base_price ? formatProductPrice(product.base_price, product.currency) : 'Request quote' },
+                      { label: 'Lead Time', value: product.lead_time_days ? `${product.lead_time_days} days` : 'N/A' },
+                      { label: 'Origin Country', value: product.origin_country || 'N/A' },
+                      { label: 'HS Code', value: (product as any).hs_code || 'N/A' },
+                      { label: 'Weight', value: (product as any).weight_kg ? `${(product as any).weight_kg} kg` : 'N/A' },
+                      { label: 'Category', value: product.category?.name || 'N/A' },
+                    ].map((spec) => (
+                      <div key={spec.label} className="flex justify-between p-3 bg-surface-muted rounded-md">
+                        <span className="text-sm text-text-muted">{spec.label}</span>
+                        <span className="text-sm font-medium text-text">{spec.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === 'locations' && (
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    {supplierLocations.map((loc: any) => {
+                      const isProductStocked = !product.locations || product.locations.includes(loc.id);
+                      return (
+                        <div key={loc.id} className="p-4 bg-surface-muted rounded-lg border border-border relative flex flex-col justify-between">
+                          <div>
+                            <div className="flex justify-between items-start gap-4">
+                              <span className="text-[9px] font-semibold text-primary-700 bg-primary-50 px-1.5 py-0.2 rounded border border-primary-100 uppercase tracking-wider">
+                                {loc.type}
+                              </span>
+                              {product.locations && (
+                                <Badge variant={isProductStocked ? 'success' : 'default'} className="text-[9px] uppercase font-bold rounded-none">
+                                  {isProductStocked ? 'In Stock' : 'Not Stocked Here'}
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="font-bold text-text text-sm flex items-center gap-1.5 pr-14 mt-2">
+                              <MapPin className="w-4 h-4 text-primary-600 shrink-0" />
+                              {loc.name}
+                            </p>
+                            <p className="text-xs text-text-muted mt-2 pl-5.5 leading-relaxed">{loc.details}</p>
+                          </div>
+                          {loc.latitude && loc.longitude && (
+                            <div className="mt-3.5 pt-2.5 border-t border-border-light pl-5.5">
+                              <Link
+                                href={`/workspace/geo?lat=${loc.latitude}&lng=${loc.longitude}&name=${encodeURIComponent(product.name + ' - ' + loc.name)}`}
+                                className="inline-flex items-center gap-1 text-xs text-indigo-650 hover:underline font-bold"
+                              >
+                                <Globe className="w-3.5 h-3.5 shrink-0" /> Locate on GIS Map
+                              </Link>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activeTab === 'variants' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {product.variants?.map((v: any) => (
+                      <div key={v.id} className="p-4 border border-border rounded-lg flex justify-between items-center">
+                        <div>
+                          <p className="font-medium text-text">{v.name || 'Variant'}</p>
+                          <p className="text-sm text-text-muted">{v.sku || 'No SKU'}</p>
+                        </div>
+                        <span className="text-sm font-semibold">{v.price ? formatProductPrice(v.price, product.currency) : '-'}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {activeTab === 'reviews' && (
+                  <p className="text-text-muted text-sm py-8 text-center">No reviews yet for this product.</p>
+                )}
+                {activeTab === 'quote' && (
+                  <div>
+                    {(!user || !isProfileComplete()) ? (
+                      <div className="py-8 text-center space-y-3">
+                        <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
+                        <h3 className="text-base font-extrabold text-text font-display">Complete Your Profile First</h3>
+                        <p className="text-sm text-text-muted max-w-md mx-auto">
+                          To send a quote request, you need to add your <strong>phone number</strong> (with country code) and at least one <strong>delivery location</strong> to your profile.
+                        </p>
+                        <Button
+                          onClick={() => router.push('/workspace/account?tab=profile')}
+                          className="mt-2"
+                          leftIcon={<MapPin className="w-4 h-4" />}
+                        >
+                          Go to Profile Settings
+                        </Button>
+                      </div>
+                    ) : (
+                  <form onSubmit={async (e) => {
+                    e.preventDefault(); setQuoteSending(true);
+                    const formElement = e.currentTarget;
+                    const fd = new FormData(formElement);
+                    const quantityVal = fd.get('quantity') ? Number(fd.get('quantity')) : undefined;
+                    const messageVal = fd.get('message') as string;
+                    try {
+                      await apiPost('/inquiries', {
+                        supplier_org_id: product.organization_id || product.organization?.id,
+                        subject: `Quote Request for ${product.name}`,
+                        message: messageVal,
+                        product_name: product.name,
+                        quantity: quantityVal,
+                        unit: product.moq_unit || 'units'
+                      });
+                      toast.success('Quote request sent!');
+                      formElement.reset();
+                    }
+                    catch { toast.error('Failed to send'); } finally { setQuoteSending(false); }
+                  }} className="space-y-4 py-4 max-w-lg mx-auto">
+                    <Input label="Quantity Required" name="quantity" type="number" min={product.moq || product.min_order_quantity || 1} required placeholder="e.g., 1000" />
+                    <Textarea label="Your Requirements" name="message" placeholder="Describe what you need..." showCount maxLength={1000} />
+                    <Button type="submit" className="w-full" isLoading={quoteSending}>Send Quote Request</Button>
+                  </form>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </div>
+
+          <div className="space-y-3">
+            {product.organization ? (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Building2 className="w-5 h-5 text-primary-600" />
+                    Supplier Profile
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4 text-sm">
+                  {/* Supplier identity header */}
+                  <div className="flex items-start gap-3">
+                    <Avatar
+                      src={getFullImageUrl(supplierProfile?.logo_url || product.organization?.logo_url) || undefined}
+                      initials={product.organization.name?.[0] || 'S'}
+                      size="lg"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-bold text-text truncate text-sm">{product.organization.name}</h4>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        {getStatusBadge(product.organization.verification_status || 'unverified')}
+                        <span className="text-[10px] text-text-muted capitalize bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                          {product.organization.type || 'Supplier'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Company Description */}
+                  {product.organization.description && (
+                    <p className="text-xs text-text-muted leading-relaxed line-clamp-3 italic pt-1 border-t border-slate-100">
+                      &ldquo;{product.organization.description}&rdquo;
+                    </p>
+                  )}
+
+                  {/* Public details list */}
+                  <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
+                    {/* Location */}
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-medium text-text-muted">Location</p>
+                        <p className="text-text mt-0.5">
+                          {[
+                            product.organization.address,
+                            product.organization.city,
+                            product.organization.state,
+                            product.organization.country || product.origin_country
+                          ].filter(Boolean).join(', ') || 'Location details not filled'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Website */}
+                    {product.organization.website && (
+                      <div className="flex items-start gap-2">
+                        <Globe className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-medium text-text-muted">Website</p>
+                          <a href={product.organization.website.startsWith('http') ? product.organization.website : `https://${product.organization.website}`}
+                            target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 hover:underline mt-0.5 block break-all">
+                            {product.organization.website}
+                          </a>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Contact Email */}
+                    {product.organization.email && (
+                      <div className="flex items-start gap-2">
+                        <Mail className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-medium text-text-muted">Email</p>
+                          <a href={`mailto:${product.organization.email}`} className="text-primary-600 hover:text-primary-700 hover:underline mt-0.5 block break-all">
+                            {product.organization.email}
+                          </a>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Contact Phone */}
+                    {product.organization.phone && (
+                      <div className="flex items-start gap-2">
+                        <Phone className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-medium text-text-muted">Phone</p>
+                          <p className="text-text mt-0.5">{product.organization.phone}</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Branch locations count indicator */}
+                    {resolvedLocations.length > 0 && (
+                      <div className="flex items-start gap-2">
+                        <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-medium text-text-muted">Available At</p>
+                          <button
+                            onClick={() => setActiveTab('locations')}
+                            className="text-primary-600 hover:text-primary-700 hover:underline text-xs font-bold text-left mt-0.5"
+                          >
+                            {resolvedLocations.length} branch location{resolvedLocations.length > 1 ? 's' : ''} (Click to view)
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Registration / Tax ID */}
+                    {(product.organization.registration_number || product.organization.tax_id) && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        {product.organization.registration_number && (
+                          <div>
+                            <p className="font-medium text-text-muted">Reg No.</p>
+                            <p className="text-text mt-0.5 font-mono text-[10px]">{product.organization.registration_number}</p>
+                          </div>
+                        )}
+                        {product.organization.tax_id && (
+                          <div>
+                            <p className="font-medium text-text-muted">Tax ID / GSTIN</p>
+                            <p className="text-text mt-0.5 font-mono text-[10px]">{product.organization.tax_id}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Trust Score & MOQ summary */}
+                  <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-[11px]">
+                    <div className="bg-slate-50 p-2 rounded border border-slate-200">
+                      <span className="text-text-muted block font-medium">Min Order Qty</span>
+                      <span className="font-semibold text-text mt-0.5 block">
+                        {product.moq || product.min_order_quantity || 'N/A'} {product.moq_unit || ''}
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 p-2 rounded border border-slate-200">
+                      <span className="text-text-muted block font-medium">Trust Score</span>
+                      <span className="font-semibold text-text mt-0.5 flex items-center gap-1">
+                        <Star className="w-3.5 h-3.5 text-warning-500 fill-current shrink-0" />
+                        {product.organization.trust_score?.toFixed(1) || (product as any).supplier_trust_score?.toFixed(1) || 'N/A'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Link to complete profile */}
+                  <div className="pt-2">
+                    <Button variant="outline" size="sm" className="w-full" onClick={handleViewCompanyProfile}>
+                      View Complete Company Profile
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-primary-600" />
+                    Supplier Information
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <div className="flex items-center justify-between py-2 border-b border-border">
+                    <span className="text-text-muted">Min Order Qty</span>
+                    <span className="font-medium text-text">{product.moq || product.min_order_quantity || 'N/A'} {product.moq_unit || ''}</span>
+                  </div>
+                  <div className="flex items-center justify-between py-2 border-b border-border">
+                    <span className="text-text-muted">Lead Time</span>
+                    <span className="font-medium text-text">{product.lead_time_days ? `${product.lead_time_days} days` : 'N/A'}</span>
+                  </div>
+                  <div className="flex items-center justify-between py-2 border-b border-border">
+                    <span className="text-text-muted">Origin</span>
+                    <span className="font-medium text-text">{product.origin_country || 'N/A'}</span>
+                  </div>
+                  <div className="flex items-center justify-between py-2">
+                    <span className="text-text-muted">Trust Score</span>
+                    <span className="flex items-center gap-1 font-medium text-text">
+                      <Star className="w-4 h-4 text-warning-500 fill-current" />
+                      {(product as any).supplier_trust_score?.toFixed(1) || 'N/A'}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            <div className="space-y-3">
+              {connectionStatus === 'accepted' ? (
+                <Button 
+                  className="w-full bg-emerald-600 text-white hover:bg-emerald-700 cursor-default" 
+                  size="lg" 
+                  disabled
+                  leftIcon={<Shield className="w-4 h-4" />}
+                >
+                  Connected
+                </Button>
+              ) : connectionStatus === 'pending' ? (
+                <Button 
+                  className="w-full" 
+                  variant="secondary" 
+                  size="lg" 
+                  disabled
+                  leftIcon={<Loader2 className="w-4 h-4 animate-spin text-slate-650" />}
+                >
+                  Connection Pending
+                </Button>
+              ) : (
+                <Button 
+                  className="w-full" 
+                  size="lg" 
+                  onClick={handleConnect}
+                  isLoading={connectionActionLoading}
+                  leftIcon={<Send className="w-4 h-4" />}
+                >
+                  Connect with Company
+                </Button>
+              )}
+
+              <Button className="w-full" variant="outline" size="lg" onClick={handleRequestQuote}
+                leftIcon={<Package className="w-4 h-4" />}>Request Quote</Button>
+              <Button className="w-full" variant="ghost" size="sm" onClick={toggleFav}
+                leftIcon={<Heart className={`w-4 h-4 ${isFav ? 'fill-red-500 text-red-500' : ''}`} />}>
+                {isFav ? 'Saved' : 'Save to Favorites'}
+              </Button>
+            </div>
+
+            <Card className="bg-primary-50 border-primary-200">
+              <div className="flex items-start gap-3">
+                <Shield className="w-5 h-5 text-primary-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-primary-800 text-sm">Verified Supplier</p>
+                  <p className="text-xs text-primary-600 mt-1">This supplier&apos;s profile has been verified by our team.</p>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </div>
+      </div>
+
+      <Modal isOpen={quoteOpen} onClose={() => setQuoteOpen(false)} title={`Request Quote - ${product.name}`}>
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          if (!isProfileComplete()) { setQuoteOpen(false); setProfileGateOpen(true); return; }
+          setQuoteSending(true);
+          const formElement = e.currentTarget;
+          const fd = new FormData(formElement);
+          const quantityVal = fd.get('quantity') ? Number(fd.get('quantity')) : undefined;
+          const deliveryLocationVal = fd.get('delivery_location') as string;
+          const messageVal = fd.get('message') as string;
+
+          let formattedMessage = messageVal || '';
+          if (deliveryLocationVal) {
+            formattedMessage += `\nDelivery Location: ${deliveryLocationVal}`;
+          }
+
+          try {
+            await apiPost('/inquiries', {
+              supplier_org_id: product.organization_id || product.organization?.id,
+              subject: `Quote Request for ${product.name}`,
+              message: formattedMessage,
+              product_name: product.name,
+              quantity: quantityVal,
+              unit: product.moq_unit || 'units'
+            });
+            toast.success('Quote request sent! Suppliers will respond shortly.');
+            setQuoteOpen(false);
+            formElement.reset();
+          }
+          catch { toast.error('Failed to send'); } finally { setQuoteSending(false); }
+        }} className="space-y-4">
+          <Input label="Quantity Needed" name="quantity" type="number" required min={1} placeholder="e.g., 500" />
+          <Input label="Delivery Location" name="delivery_location" placeholder="City, Country" />
+          <Textarea label="Additional Requirements" name="message" placeholder="Specifications, quality requirements, timeline..." showCount maxLength={2000} />
+          <div className="flex justify-end gap-3">
+            <Button variant="outline" onClick={() => setQuoteOpen(false)}>Cancel</Button>
+            <Button type="submit" isLoading={quoteSending}>Submit Quote Request</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Profile Incomplete Gate Modal */}
+      <Modal isOpen={profileGateOpen} onClose={() => setProfileGateOpen(false)} title="Profile Incomplete">
+        <div className="text-center py-4 space-y-4">
+          <div className="mx-auto w-16 h-16 rounded-full bg-amber-50 border-2 border-amber-200 flex items-center justify-center">
+            <UserCircle className="w-9 h-9 text-amber-500" />
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-lg font-extrabold text-text font-display tracking-tight">Complete Your Profile Details</h3>
+            <p className="text-sm text-text-muted leading-relaxed max-w-sm mx-auto">
+              Before sending a quote request, please complete your profile by adding your <strong>phone number</strong> with country code and at least one <strong>delivery location</strong>.
+            </p>
+            <p className="text-xs text-text-light">
+              Once your profile is complete, come back here and submit your request.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 pt-2">
+            <Button
+              className="w-full"
+              size="lg"
+              onClick={() => {
+                setProfileGateOpen(false);
+                router.push('/workspace/account?tab=profile');
+              }}
+              leftIcon={<MapPin className="w-4 h-4" />}
+            >
+              Enter Profile Settings
+            </Button>
+            <button
+              type="button"
+              onClick={() => setProfileGateOpen(false)}
+              className="text-xs text-text-muted hover:text-text transition-colors py-1"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+        </Modal>
+
+      <CompanyProfileRequiredModal
+        isOpen={companyProfileGateOpen}
+        onClose={() => setCompanyProfileGateOpen(false)}
+      />
+
+        <PublicFooter />
+      </div>
+  );
+}

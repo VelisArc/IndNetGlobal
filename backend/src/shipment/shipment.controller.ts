@@ -1,0 +1,223 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Param,
+  Body,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ShipmentService } from './shipment.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Public } from '../auth/decorators/public.decorator';
+
+@Controller('api/v1')
+@UseGuards(JwtAuthGuard)
+export class ShipmentController {
+  constructor(private readonly shipmentService: ShipmentService) {}
+
+  // ============================================================
+  // CRUD
+  // ============================================================
+
+  @Post('private/shipments')
+  async create(@Body() body: any, @Req() req: any) {
+    return this.shipmentService.createShipment(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Get('private/shipments')
+  async list(
+    @Req() req: any,
+    @Query('po_id') poId: string,
+    @Query('status') status: string,
+    @Query('carrier') carrier: string,
+  ) {
+    return this.shipmentService.getShipments(req.user.organization_id, {
+      po_id: poId,
+      status,
+      carrier,
+    });
+  }
+
+  @Get('private/shipments/:id')
+  async getOne(@Req() req: any, @Param('id') id: string) {
+    return this.shipmentService.getShipment(req.user.organization_id, id);
+  }
+
+  // ============================================================
+  // Tracking
+  // ============================================================
+
+  @Public()
+  @Get('public/tracking/:trackingNumber')
+  async trackPublic(@Param('trackingNumber') trackingNumber: string) {
+    return this.shipmentService.getByTrackingNumber(trackingNumber);
+  }
+
+  @Post('private/shipments/:id/status')
+  async updateStatus(
+    @Param('id') id: string,
+    @Body() body: { status: string; location: string; description: string },
+    @Req() req: any,
+  ) {
+    return this.shipmentService.updateStatus(
+      req.user.organization_id,
+      id,
+      body.status,
+      body.location,
+      body.description,
+      req.user.id,
+    );
+  }
+
+  @Get('private/shipments/:id/tracking')
+  async getTracking(@Req() req: any, @Param('id') id: string) {
+    return this.shipmentService.getTrackingHistory(
+      req.user.organization_id,
+      id,
+    );
+  }
+
+  // ============================================================
+  // Container & Freight
+  // ============================================================
+
+  @Post('private/shipments/:id/container')
+  async createContainer(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      container_type:
+        | '20ft_std'
+        | '40ft_std'
+        | '40ft_hc'
+        | '20ft_refrigerated'
+        | '40ft_refrigerated';
+      container_number?: string;
+      seal_number?: string;
+    },
+    @Req() req: any,
+  ) {
+    return this.shipmentService.createContainer(
+      req.user.organization_id,
+      id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Get('private/shipments/:id/manifest')
+  async getManifest(@Req() req: any, @Param('id') id: string) {
+    return this.shipmentService.generateManifest(req.user.organization_id, id);
+  }
+
+  @Post('private/shipments/:id/freight')
+  async setFreight(
+    @Param('id') id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.shipmentService.setFreightDetails(
+      req.user.organization_id,
+      id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Post('private/shipments/:id/customs')
+  async setCustoms(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      hs_code: string;
+      declared_value: number;
+      duty_paid: number;
+      cleared_at?: string;
+    },
+    @Req() req: any,
+  ) {
+    return this.shipmentService.setCustomsInfo(req.user.organization_id, id, {
+      ...body,
+      cleared_at: body.cleared_at ? new Date(body.cleared_at) : undefined,
+    });
+  }
+
+  // ============================================================
+  // Quotes & Rates
+  // ============================================================
+
+  @Post('private/shipments/rates')
+  async getRates(
+    @Body()
+    body: {
+      carrier?: string;
+      weight_kg: number;
+      volume_cbm: number;
+      origin_country: string;
+      destination_country: string;
+      service_level?: string;
+    },
+  ) {
+    return { rates: this.shipmentService.calculateRates(body) };
+  }
+
+  @Get('private/carriers')
+  listCarriers() {
+    return { carriers: this.shipmentService.listCarriers() };
+  }
+
+  @Get('private/incoterms')
+  listIncoterms() {
+    return { incoterms: this.shipmentService.listIncoterms() };
+  }
+
+  @Get('private/shipments/:id/expedite-quote')
+  async expediteQuote(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Query('level') level: 'express' | 'overnight',
+  ) {
+    return this.shipmentService.getExpeditedShippingQuote(
+      req.user.organization_id,
+      id,
+      level || 'express',
+    );
+  }
+
+  // ============================================================
+  // Returns
+  // ============================================================
+
+  @Post('private/shipments/:id/return')
+  async initiateReturn(
+    @Param('id') id: string,
+    @Body() body: { reason: string },
+    @Req() req: any,
+  ) {
+    return this.shipmentService.initiateReturn(
+      req.user.organization_id,
+      id,
+      body.reason,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Analytics
+  // ============================================================
+
+  @Get('private/shipments/analytics/carrier-performance')
+  async carrierPerformance(@Req() req: any, @Query('days') days: string) {
+    return this.shipmentService.getCarrierPerformance(
+      req.user.organization_id,
+      days ? parseInt(days, 10) : 90,
+    );
+  }
+}

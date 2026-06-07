@@ -1,0 +1,911 @@
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
+import { Invoice, PaymentTransaction, PaymentTerm } from './entities';
+import { Organization } from '../iam/entities/organization.entity';
+
+export interface CreateInvoiceDto {
+  organization_id: string;
+  po_id: string;
+  invoice_number: string;
+  invoice_date: string;
+  due_date?: string;
+  subtotal: number;
+  tax_amount?: number;
+  shipping_amount?: number;
+  discount_amount?: number;
+  total_amount: number;
+  currency?: string;
+  notes?: string;
+  line_items?: any[];
+  type?: string;
+  supplier_name?: string;
+  shipping_cost?: number;
+  discount?: number;
+}
+
+export interface RecordPaymentDto {
+  organization_id: string;
+  invoice_id?: string;
+  po_id?: string;
+  amount: number;
+  currency?: string;
+  payment_method: string;
+  transaction_reference: string;
+  bank_reference?: string;
+  payment_date?: Date;
+  notes?: string;
+  reference?: string;
+  transaction_type?: string;
+}
+
+@Injectable()
+export class PaymentService {
+  private readonly logger = new Logger(PaymentService.name);
+  private readonly exchangeRates: Map<string, number> = new Map([
+    ['USD_INR', 83.12],
+    ['EUR_INR', 90.45],
+    ['GBP_INR', 105.32],
+    ['INR_USD', 0.012],
+    ['INR_EUR', 0.011],
+    ['INR_GBP', 0.0095],
+    ['USD_EUR', 0.92],
+    ['EUR_USD', 1.09],
+  ]);
+  private readonly recurringSchedules: Map<string, any> = new Map();
+
+  constructor(
+    @InjectRepository(Invoice)
+    private readonly invoiceRepo: Repository<Invoice>,
+    @InjectRepository(PaymentTransaction)
+    private readonly txnRepo: Repository<PaymentTransaction>,
+    @InjectRepository(PaymentTerm)
+    private readonly termRepo: Repository<PaymentTerm>,
+    @InjectRepository(Organization)
+    private readonly orgRepo: Repository<Organization>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  // ============================================================
+  // Payment Term Operations
+  // ============================================================
+
+  async createPaymentTerm(data: {
+    organization_id: string;
+    name: string;
+    type: string;
+    days: number;
+    is_default?: boolean;
+  }): Promise<PaymentTerm> {
+    if (data.is_default) {
+      await this.termRepo.update(
+        { organization_id: data.organization_id, is_default: true },
+        { is_default: false },
+      );
+    }
+    const term = this.termRepo.create(data as any);
+    const saved = (await this.termRepo.save(term)) as unknown as PaymentTerm;
+    await this.auditService.log({
+      organization_id: data.organization_id,
+      action: 'payment_term.create',
+      resource_type: 'payment_term',
+      resource_id: saved.id,
+    });
+    return saved;
+  }
+
+  async getPaymentTerms(orgId: string): Promise<PaymentTerm[]> {
+    return this.termRepo.find({
+      where: { organization_id: orgId },
+      order: { is_default: 'DESC', name: 'ASC' },
+    });
+  }
+
+  async getPaymentTermById(id: string): Promise<PaymentTerm> {
+    const term = await this.termRepo.findOne({ where: { id } });
+    if (!term) throw new NotFoundException('Payment term not found');
+    return term;
+  }
+
+  async updatePaymentTerm(
+    id: string,
+    data: Partial<PaymentTerm>,
+    actorId?: string,
+  ): Promise<PaymentTerm> {
+    const term = await this.getPaymentTermById(id);
+    if (data.is_default) {
+      await this.termRepo.update(
+        { organization_id: term.organization_id, is_default: true },
+        { is_default: false },
+      );
+    }
+    Object.assign(term, data);
+    const saved = await this.termRepo.save(term);
+    await this.auditService.log({
+      organization_id: term.organization_id,
+      actor_user_id: actorId,
+      action: 'payment_term.update',
+      resource_type: 'payment_term',
+      resource_id: id,
+    });
+    return saved;
+  }
+
+  async deletePaymentTerm(id: string, actorId?: string): Promise<void> {
+    const term = await this.getPaymentTermById(id);
+    await this.termRepo.remove(term);
+    await this.auditService.log({
+      organization_id: term.organization_id,
+      actor_user_id: actorId,
+      action: 'payment_term.delete',
+      resource_type: 'payment_term',
+      resource_id: id,
+    });
+  }
+
+  // ============================================================
+  // Invoice Operations
+  // ============================================================
+
+  async createInvoice(
+    dto: CreateInvoiceDto,
+    actorId?: string,
+  ): Promise<Invoice> {
+    const invoice = this.invoiceRepo.create({
+      ...dto,
+      currency: dto.currency || 'INR',
+      status: 'draft',
+      amount_paid: 0,
+      amount_remaining: dto.total_amount,
+    } as any);
+    const saved = (await this.invoiceRepo.save(invoice)) as unknown as Invoice;
+    await this.auditService.log({
+      organization_id: dto.organization_id,
+      actor_user_id: actorId,
+      action: 'invoice.create',
+      resource_type: 'invoice',
+      resource_id: saved.id,
+      metadata: { po_id: dto.po_id, total: dto.total_amount },
+    });
+    return saved;
+  }
+
+  async getInvoices(
+    orgId: string,
+    filters: { status?: string; poId?: string } = {},
+  ): Promise<Invoice[]> {
+    const where: any = { organization_id: orgId };
+    if (filters.status) where.status = filters.status;
+    if (filters.poId) where.po_id = filters.poId;
+    return this.invoiceRepo.find({ where, order: { created_at: 'DESC' } });
+  }
+
+  async getInvoiceById(id: string): Promise<Invoice> {
+    const invoice = await this.invoiceRepo.findOne({ where: { id } });
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    return invoice;
+  }
+
+  async updateInvoiceStatus(
+    id: string,
+    status: string,
+    actorId?: string,
+  ): Promise<Invoice> {
+    const invoice = await this.getInvoiceById(id);
+    invoice.status = status;
+    if (status === 'paid') invoice.paid_at = new Date();
+    const saved = await this.invoiceRepo.save(invoice);
+    await this.auditService.log({
+      organization_id: invoice.organization_id,
+      actor_user_id: actorId,
+      action: `invoice.${status}`,
+      resource_type: 'invoice',
+      resource_id: id,
+    });
+    return saved;
+  }
+
+  // ============================================================
+  // Payment Transaction Operations
+  // ============================================================
+
+  async recordPayment(
+    dto: RecordPaymentDto,
+    actorId?: string,
+  ): Promise<PaymentTransaction> {
+    const txn = this.txnRepo.create({
+      ...dto,
+      status: 'completed',
+      payment_date: dto.payment_date || new Date(),
+    } as any);
+    const saved = (await this.txnRepo.save(
+      txn,
+    )) as unknown as PaymentTransaction;
+    if (dto.invoice_id) {
+      const invoice = await this.invoiceRepo.findOne({
+        where: { id: dto.invoice_id },
+      });
+      if (invoice) {
+        invoice.amount_paid = (invoice.amount_paid || 0) + dto.amount;
+        invoice.amount_remaining =
+          (invoice.total_amount || 0) - (invoice.amount_paid || 0);
+        invoice.status = invoice.amount_remaining <= 0 ? 'paid' : 'partial';
+        await this.invoiceRepo.save(invoice);
+      }
+    }
+    await this.auditService.log({
+      organization_id: dto.organization_id,
+      actor_user_id: actorId,
+      action: 'payment.record',
+      resource_type: 'payment_transaction',
+      resource_id: saved.id,
+      metadata: {
+        amount: dto.amount,
+        method: dto.payment_method,
+        invoice_id: dto.invoice_id,
+      },
+    });
+    return saved;
+  }
+
+  async getPayments(
+    orgId: string,
+    filters: { invoiceId?: string; poId?: string } = {},
+  ): Promise<PaymentTransaction[]> {
+    const where: any = { organization_id: orgId };
+    if (filters.invoiceId) where.invoice_id = filters.invoiceId;
+    if (filters.poId) where.po_id = filters.poId;
+    return this.txnRepo.find({ where, order: { payment_date: 'DESC' } });
+  }
+
+  async getPaymentById(id: string): Promise<PaymentTransaction> {
+    const txn = await this.txnRepo.findOne({ where: { id } });
+    if (!txn) throw new NotFoundException('Payment transaction not found');
+    return txn;
+  }
+
+  // ============================================================
+  // Credit Notes
+  // ============================================================
+
+  async createCreditNote(
+    orgId: string,
+    data: {
+      original_invoice_id: string;
+      amount: number;
+      reason: string;
+      notes?: string;
+      line_items?: any[];
+    },
+    actorId?: string,
+  ): Promise<Invoice> {
+    const original = await this.invoiceRepo.findOne({
+      where: { id: data.original_invoice_id, organization_id: orgId },
+    });
+    if (!original) throw new NotFoundException('Original invoice not found');
+    const creditNote = this.invoiceRepo.create({
+      organization_id: orgId,
+      po_id: original.po_id,
+      invoice_number: `CN-${original.invoice_number}-${Date.now()}`,
+      type: 'credit_note',
+      original_invoice_id: original.id,
+      supplier_name: original.supplier_name,
+      subtotal: -Math.abs(data.amount),
+      tax_amount: 0,
+      total_amount: -Math.abs(data.amount),
+      amount_paid: 0,
+      amount_remaining: -Math.abs(data.amount),
+      status: 'issued',
+      invoice_date: new Date().toISOString().split('T')[0],
+      due_date: new Date().toISOString().split('T')[0],
+      notes: data.notes,
+      line_items: data.line_items,
+      reason: data.reason,
+    } as any);
+    const saved = (await this.invoiceRepo.save(
+      creditNote,
+    )) as unknown as Invoice;
+    original.amount_paid = (Number(original.amount_paid) || 0) + data.amount;
+    original.amount_remaining =
+      (Number(original.total_amount) || 0) - original.amount_paid;
+    if (original.amount_remaining <= 0) original.status = 'paid';
+    else original.status = 'partial';
+    await this.invoiceRepo.save(original);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'invoice.credit_note',
+      resource_type: 'invoice',
+      resource_id: saved.id,
+      metadata: {
+        original_invoice: original.id,
+        amount: data.amount,
+        reason: data.reason,
+      },
+    });
+    return saved;
+  }
+
+  async createDebitNote(
+    orgId: string,
+    data: {
+      original_invoice_id: string;
+      amount: number;
+      reason: string;
+      notes?: string;
+    },
+    actorId?: string,
+  ): Promise<Invoice> {
+    const original = await this.invoiceRepo.findOne({
+      where: { id: data.original_invoice_id, organization_id: orgId },
+    });
+    if (!original) throw new NotFoundException('Original invoice not found');
+    const debitNote = this.invoiceRepo.create({
+      organization_id: orgId,
+      po_id: original.po_id,
+      invoice_number: `DN-${original.invoice_number}-${Date.now()}`,
+      type: 'debit_note',
+      original_invoice_id: original.id,
+      supplier_name: original.supplier_name,
+      subtotal: Math.abs(data.amount),
+      tax_amount: 0,
+      total_amount: Math.abs(data.amount),
+      amount_paid: 0,
+      amount_remaining: Math.abs(data.amount),
+      status: 'issued',
+      invoice_date: new Date().toISOString().split('T')[0],
+      due_date: new Date().toISOString().split('T')[0],
+      notes: data.notes,
+      reason: data.reason,
+    } as any);
+    const saved = (await this.invoiceRepo.save(
+      debitNote,
+    )) as unknown as Invoice;
+    original.amount_remaining =
+      (Number(original.total_amount) || 0) + Math.abs(data.amount);
+    await this.invoiceRepo.save(original);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'invoice.debit_note',
+      resource_type: 'invoice',
+      resource_id: saved.id,
+      metadata: {
+        original_invoice: original.id,
+        amount: data.amount,
+        reason: data.reason,
+      },
+    });
+    return saved;
+  }
+
+  // ============================================================
+  // Refunds
+  // ============================================================
+
+  async refundPayment(
+    orgId: string,
+    transactionId: string,
+    data: { amount: number; reason: string },
+    actorId?: string,
+  ): Promise<PaymentTransaction> {
+    const original = await this.txnRepo.findOne({
+      where: { id: transactionId, organization_id: orgId },
+    });
+    if (!original) throw new NotFoundException('Original payment not found');
+    if (data.amount > Number(original.amount))
+      throw new BadRequestException('Refund amount exceeds original payment');
+    const refund = this.txnRepo.create({
+      organization_id: orgId,
+      invoice_id: original.invoice_id,
+      po_id: original.po_id,
+      transaction_type: 'refund',
+      payment_method: original.payment_method,
+      amount: -Math.abs(data.amount),
+      currency: original.currency,
+      status: 'completed',
+      transaction_reference: `REFUND-${original.reference || original.id}`,
+      reference: `REFUND-${original.reference || original.id}`,
+      reference_transaction_id: original.id,
+      notes: data.reason,
+    } as any);
+    const savedRefund = (await this.txnRepo.save(
+      refund,
+    )) as unknown as PaymentTransaction;
+    if (data.amount === Number(original.amount)) {
+      original.status = 'refunded';
+      await this.txnRepo.save(original);
+    }
+    if (original.invoice_id) {
+      const invoice = await this.invoiceRepo.findOne({
+        where: { id: original.invoice_id },
+      });
+      if (invoice) {
+        invoice.amount_paid = (Number(invoice.amount_paid) || 0) - data.amount;
+        invoice.amount_remaining =
+          (Number(invoice.total_amount) || 0) - invoice.amount_paid;
+        if (invoice.amount_paid <= 0) invoice.status = 'issued';
+        await this.invoiceRepo.save(invoice);
+      }
+    }
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'payment.refund',
+      resource_type: 'payment_transaction',
+      resource_id: savedRefund.id,
+      metadata: {
+        original_txn: transactionId,
+        amount: data.amount,
+        reason: data.reason,
+      },
+    });
+    return savedRefund;
+  }
+
+  // ============================================================
+  // Tax Line Items
+  // ============================================================
+
+  async addTaxLineItem(
+    orgId: string,
+    invoiceId: string,
+    data: {
+      tax_type: string;
+      tax_rate: number;
+      taxable_amount: number;
+      notes?: string;
+    },
+    actorId?: string,
+  ): Promise<Invoice> {
+    const invoice = await this.invoiceRepo.findOne({
+      where: { id: invoiceId, organization_id: orgId },
+    });
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    const taxAmount = (data.taxable_amount * data.tax_rate) / 100;
+    const items = Array.isArray(invoice.line_items) ? invoice.line_items : [];
+    items.push({
+      type: 'tax',
+      tax_type: data.tax_type,
+      tax_rate: data.tax_rate,
+      taxable_amount: data.taxable_amount,
+      tax_amount: taxAmount,
+      notes: data.notes,
+      added_at: new Date().toISOString(),
+    });
+    invoice.line_items = items;
+    invoice.tax_amount = (Number(invoice.tax_amount) || 0) + taxAmount;
+    invoice.total_amount =
+      (Number(invoice.subtotal) || 0) +
+      invoice.tax_amount +
+      (Number(invoice.shipping_cost) || 0) -
+      (Number(invoice.discount) || 0);
+    invoice.amount_remaining =
+      invoice.total_amount - (Number(invoice.amount_paid) || 0);
+    const saved = await this.invoiceRepo.save(invoice);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'invoice.tax_line',
+      resource_type: 'invoice',
+      resource_id: invoiceId,
+      metadata: {
+        tax_type: data.tax_type,
+        tax_rate: data.tax_rate,
+        amount: taxAmount,
+      },
+    });
+    return saved;
+  }
+
+  // ============================================================
+  // Aging Report
+  // ============================================================
+
+  async getAgingReport(orgId: string, asOfDate?: string): Promise<any> {
+    const asOf = asOfDate ? new Date(asOfDate) : new Date();
+    const invoices = await this.invoiceRepo.find({
+      where: { organization_id: orgId, status: 'sent' },
+    });
+    const buckets = {
+      current: 0,
+      days_1_30: 0,
+      days_31_60: 0,
+      days_61_90: 0,
+      days_90_plus: 0,
+    };
+    const detail: any[] = [];
+    for (const inv of invoices) {
+      const dueDate = inv.due_date ? new Date(inv.due_date) : null;
+      if (!dueDate) continue;
+      const daysOverdue = Math.floor(
+        (asOf.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24),
+      );
+      const amount = Number(inv.amount_remaining) || 0;
+      if (daysOverdue <= 0) buckets.current += amount;
+      else if (daysOverdue <= 30) buckets.days_1_30 += amount;
+      else if (daysOverdue <= 60) buckets.days_31_60 += amount;
+      else if (daysOverdue <= 90) buckets.days_61_90 += amount;
+      else buckets.days_90_plus += amount;
+      detail.push({
+        invoice_id: inv.id,
+        invoice_number: inv.invoice_number,
+        due_date: inv.due_date,
+        days_overdue: daysOverdue,
+        amount,
+      });
+    }
+    const total =
+      buckets.current +
+      buckets.days_1_30 +
+      buckets.days_31_60 +
+      buckets.days_61_90 +
+      buckets.days_90_plus;
+    return {
+      as_of_date: asOf.toISOString().split('T')[0],
+      total_outstanding: total,
+      buckets,
+      invoices: detail,
+    };
+  }
+
+  // ============================================================
+  // Dunning
+  // ============================================================
+
+  async runDunning(
+    orgId: string,
+    actorId?: string,
+  ): Promise<{ reminders_sent: number; notices: any[] }> {
+    const invoices = await this.invoiceRepo.find({
+      where: { organization_id: orgId, status: 'sent' },
+    });
+    const notices: any[] = [];
+    for (const inv of invoices) {
+      const dueDate = inv.due_date ? new Date(inv.due_date) : null;
+      if (!dueDate) continue;
+      const daysOverdue = Math.floor(
+        (Date.now() - dueDate.getTime()) / (1000 * 60 * 60 * 24),
+      );
+      if (daysOverdue <= 0) continue;
+      let level: string = 'reminder';
+      if (daysOverdue > 60) level = 'final_notice';
+      else if (daysOverdue > 30) level = 'second_notice';
+      else if (daysOverdue > 7) level = 'first_notice';
+      notices.push({
+        invoice_id: inv.id,
+        invoice_number: inv.invoice_number,
+        days_overdue: daysOverdue,
+        level,
+        amount: inv.amount_remaining,
+        supplier: inv.supplier_name,
+      });
+    }
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'payment.dunning_run',
+      resource_type: 'invoice',
+      resource_id: 'batch',
+      metadata: {
+        notices: notices.length,
+        levels: notices.reduce((a: any, n: any) => {
+          a[n.level] = (a[n.level] || 0) + 1;
+          return a;
+        }, {}),
+      },
+    });
+    return { reminders_sent: notices.length, notices };
+  }
+
+  // ============================================================
+  // Currency Conversion
+  // ============================================================
+
+  async convertCurrency(
+    amount: number,
+    from: string,
+    to: string,
+    rates?: Record<string, number>,
+  ): Promise<{
+    amount: number;
+    from: string;
+    to: string;
+    rate: number;
+    converted: number;
+    timestamp: string;
+  }> {
+    if (from === to)
+      return {
+        amount,
+        from,
+        to,
+        rate: 1,
+        converted: amount,
+        timestamp: new Date().toISOString(),
+      };
+    const rate = rates
+      ? rates[`${from}_${to}`]
+      : this.exchangeRates.get(`${from}_${to}`);
+    if (!rate)
+      throw new BadRequestException(
+        `No exchange rate available for ${from} to ${to}`,
+      );
+    return {
+      amount,
+      from,
+      to,
+      rate,
+      converted: amount * rate,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  // ============================================================
+  // Prepayments
+  // ============================================================
+
+  async createPrepayment(
+    orgId: string,
+    data: {
+      po_id: string;
+      supplier_name: string;
+      amount: number;
+      currency?: string;
+      notes?: string;
+    },
+    actorId?: string,
+  ): Promise<PaymentTransaction> {
+    const prepayment = this.txnRepo.create({
+      organization_id: orgId,
+      po_id: data.po_id,
+      transaction_type: 'prepayment',
+      payment_method: 'bank_transfer',
+      amount: -Math.abs(data.amount),
+      currency: data.currency || 'INR',
+      status: 'completed',
+      transaction_reference: `PREPAY-${data.po_id}-${Date.now()}`,
+      reference: `PREPAY-${data.po_id}-${Date.now()}`,
+      notes: data.notes || `Prepayment to ${data.supplier_name}`,
+    } as any);
+    const saved = (await this.txnRepo.save(
+      prepayment,
+    )) as unknown as PaymentTransaction;
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'payment.prepayment',
+      resource_type: 'payment_transaction',
+      resource_id: saved.id,
+      metadata: { po_id: data.po_id, amount: data.amount },
+    });
+    return saved;
+  }
+
+  // ============================================================
+  // Reconciliation
+  // ============================================================
+
+  async reconcilePayments(
+    orgId: string,
+    bankTransactions: Array<{
+      reference: string;
+      amount: number;
+      date: string;
+      counterparty?: string;
+    }>,
+    actorId?: string,
+  ): Promise<{ matched: any[]; unmatched: any[]; ambiguous: any[] }> {
+    const txns = await this.txnRepo.find({
+      where: { organization_id: orgId, status: 'completed' },
+    });
+    const matched: any[] = [];
+    const unmatched: any[] = [];
+    const ambiguous: any[] = [];
+    for (const bt of bankTransactions) {
+      const candidates = txns.filter((t) => {
+        const amt = Number(t.amount);
+        return Math.abs(amt - bt.amount) < 0.01;
+      });
+      if (candidates.length === 1) {
+        matched.push({
+          bank: bt,
+          transaction: candidates[0],
+          match_type: 'exact_amount',
+        });
+      } else if (candidates.length > 1) {
+        const refMatch = candidates.find(
+          (inv) =>
+            bt.reference &&
+            inv.reference &&
+            inv.reference.includes(bt.reference),
+        );
+        if (refMatch)
+          matched.push({
+            bank: bt,
+            transaction: refMatch,
+            match_type: 'reference',
+          });
+        else
+          ambiguous.push({
+            bank: bt,
+            candidates: candidates.map((c) => ({
+              id: c.id,
+              amount: c.amount,
+              reference: c.reference,
+            })),
+          });
+      } else {
+        unmatched.push({ bank: bt, reason: 'No matching transaction found' });
+      }
+    }
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'payment.reconcile',
+      resource_type: 'payment_transaction',
+      resource_id: 'batch',
+      metadata: {
+        matched: matched.length,
+        unmatched: unmatched.length,
+        ambiguous: ambiguous.length,
+      },
+    });
+    return { matched, unmatched, ambiguous };
+  }
+
+  // ============================================================
+  // Recurring Invoices
+  // ============================================================
+
+  async createRecurringInvoice(
+    orgId: string,
+    data: {
+      template_invoice_id: string;
+      frequency: 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+      start_date: string;
+      end_date?: string;
+      day_of_month?: number;
+      supplier_name?: string;
+    },
+    actorId?: string,
+  ): Promise<any> {
+    const template = await this.invoiceRepo.findOne({
+      where: { id: data.template_invoice_id, organization_id: orgId },
+    });
+    if (!template) throw new NotFoundException('Template invoice not found');
+    const id = `REC-${orgId}-${Date.now()}`;
+    const schedule = {
+      id,
+      organization_id: orgId,
+      template_invoice_id: template.id,
+      frequency: data.frequency,
+      start_date: data.start_date,
+      end_date: data.end_date,
+      day_of_month: data.day_of_month,
+      supplier_name: data.supplier_name || template.supplier_name,
+      next_run: data.start_date,
+      last_run: null,
+      runs_count: 0,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    this.recurringSchedules.set(id, schedule);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'invoice.recurring_create',
+      resource_type: 'recurring_invoice',
+      resource_id: id,
+      metadata: { template: template.id, frequency: data.frequency },
+    });
+    return schedule;
+  }
+
+  async processRecurringInvoices(): Promise<{ generated: number }> {
+    let generated = 0;
+    for (const schedule of this.recurringSchedules.values()) {
+      if (!schedule.is_active) continue;
+      const template = await this.invoiceRepo.findOne({
+        where: { id: schedule.template_invoice_id },
+      });
+      if (!template) continue;
+      const nextDate = new Date(schedule.next_run);
+      if (nextDate > new Date()) continue;
+      const inv = this.invoiceRepo.create({
+        organization_id: schedule.organization_id,
+        po_id: template.po_id,
+        invoice_number: `${template.invoice_number}-R${schedule.runs_count + 1}`,
+        type: 'recurring',
+        supplier_name: schedule.supplier_name,
+        subtotal: template.subtotal,
+        tax_amount: template.tax_amount,
+        shipping_cost: template.shipping_cost,
+        discount: template.discount,
+        total_amount: template.total_amount,
+        currency: template.currency,
+        status: 'issued',
+        invoice_date: new Date().toISOString().split('T')[0],
+        due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .split('T')[0],
+        line_items: template.line_items,
+        amount_paid: 0,
+        amount_remaining: template.total_amount,
+      } as any);
+      await this.invoiceRepo.save(inv);
+      schedule.runs_count += 1;
+      schedule.last_run = new Date().toISOString();
+      const next = new Date(nextDate);
+      if (schedule.frequency === 'weekly') next.setDate(next.getDate() + 7);
+      else if (schedule.frequency === 'monthly')
+        next.setMonth(next.getMonth() + 1);
+      else if (schedule.frequency === 'quarterly')
+        next.setMonth(next.getMonth() + 3);
+      else if (schedule.frequency === 'yearly')
+        next.setFullYear(next.getFullYear() + 1);
+      schedule.next_run = next.toISOString();
+      if (schedule.end_date && next > new Date(schedule.end_date))
+        schedule.is_active = false;
+      generated += 1;
+    }
+    return { generated };
+  }
+
+  // ============================================================
+  // Invoice Receipt
+  // ============================================================
+
+  async generateInvoiceReceipt(orgId: string, invoiceId: string): Promise<any> {
+    const invoice = await this.invoiceRepo.findOne({
+      where: { id: invoiceId, organization_id: orgId },
+    });
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    const payments = await this.txnRepo.find({
+      where: {
+        organization_id: orgId,
+        invoice_id: invoiceId,
+        status: 'completed',
+      },
+    });
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    return {
+      receipt_id: `RCP-${invoice.invoice_number}-${Date.now()}`,
+      generated_at: new Date().toISOString(),
+      organization: org ? { id: org.id, name: (org as any).name } : null,
+      invoice: {
+        id: invoice.id,
+        number: invoice.invoice_number,
+        type: invoice.type,
+        date: invoice.invoice_date,
+        due_date: invoice.due_date,
+        status: invoice.status,
+        line_items: invoice.line_items,
+      },
+      amounts: {
+        subtotal: invoice.subtotal,
+        tax: invoice.tax_amount,
+        shipping: invoice.shipping_cost,
+        discount: invoice.discount,
+        total: invoice.total_amount,
+        paid: invoice.amount_paid,
+        remaining: invoice.amount_remaining,
+        currency: invoice.currency,
+      },
+      payments: payments.map((p) => ({
+        id: p.id,
+        date: p.payment_date,
+        amount: p.amount,
+        method: p.payment_method,
+        reference: p.reference || p.transaction_reference,
+      })),
+      notes: invoice.notes,
+    };
+  }
+}

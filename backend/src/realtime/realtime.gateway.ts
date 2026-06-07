@@ -1,0 +1,306 @@
+import {
+  WebSocketGateway,
+  WebSocketServer,
+  SubscribeMessage,
+  MessageBody,
+  ConnectedSocket,
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  OnGatewayInit,
+} from '@nestjs/websockets';
+import { Server, Socket } from 'socket.io';
+import { Logger, OnApplicationShutdown } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { appConfig } from '../config/app.config';
+import Redis from 'ioredis';
+import { createAdapter } from '@socket.io/redis-adapter';
+
+interface AuthenticatedSocket extends Socket {
+  user_id?: string;
+  organization_id?: string;
+  user_name?: string;
+  avatar_url?: string;
+}
+
+const wsCorsOrigins = (
+  process.env.WS_CORS_ORIGINS ||
+  process.env.CORS_ORIGINS ||
+  process.env.CORS_ORIGIN ||
+  process.env.FRONTEND_URL ||
+  'http://localhost:3000'
+)
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+@WebSocketGateway({
+  cors: { origin: wsCorsOrigins, credentials: true },
+  namespace: '/ws',
+  transports: ['websocket', 'polling'],
+})
+export class RealtimeGateway
+  implements
+    OnGatewayInit,
+    OnGatewayConnection,
+    OnGatewayDisconnect,
+    OnApplicationShutdown
+{
+  @WebSocketServer() server: Server;
+  private readonly logger = new Logger(RealtimeGateway.name);
+  private readonly onlineUsers: Map<string, Set<string>> = new Map();
+  private readonly userSockets: Map<string, Set<string>> = new Map();
+  private redisPublisher?: Redis;
+  private redisSubscriber?: Redis;
+
+  constructor(private readonly jwtService: JwtService) {}
+
+  afterInit() {
+    this.logger.log('Realtime WebSocket gateway initialized');
+    void this.configureRedisAdapter().catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Realtime Redis adapter unavailable; continuing with single-instance sockets: ${message}`,
+      );
+    });
+    this.server.use((socket: AuthenticatedSocket, next) => {
+      try {
+        const token =
+          socket.handshake.auth?.token || socket.handshake.query?.token;
+        if (token) {
+          const payload = this.jwtService.verify(token, {
+            secret: appConfig.jwtSecret,
+          });
+          socket.user_id = payload.sub;
+          socket.organization_id = payload.organization_id;
+          socket.user_name = payload.name;
+          socket.avatar_url = payload.avatar_url;
+        }
+        next();
+      } catch (err) {
+        next();
+      }
+    });
+  }
+
+  private async configureRedisAdapter() {
+    const redisUrl = process.env.REDIS_URL;
+    if (!redisUrl) {
+      this.logger.log('Realtime Redis adapter disabled; using single-instance adapter.');
+      return;
+    }
+
+    const options = {
+      lazyConnect: true,
+      maxRetriesPerRequest: null,
+      enableReadyCheck: true,
+    };
+    this.redisPublisher = new Redis(redisUrl, options);
+    this.redisSubscriber = this.redisPublisher.duplicate();
+    this.redisPublisher.on('error', (error) => {
+      this.logger.warn(`Realtime Redis publisher error: ${error.message}`);
+    });
+    this.redisSubscriber.on('error', (error) => {
+      this.logger.warn(`Realtime Redis subscriber error: ${error.message}`);
+    });
+
+    await Promise.all([
+      this.redisPublisher.connect(),
+      this.redisSubscriber.connect(),
+    ]);
+
+    this.server.adapter(
+      createAdapter(this.redisPublisher, this.redisSubscriber),
+    );
+    this.logger.log('Realtime Redis adapter enabled for multi-instance sockets.');
+  }
+
+  async onApplicationShutdown() {
+    await Promise.allSettled([
+      this.redisPublisher?.quit(),
+      this.redisSubscriber?.quit(),
+    ]);
+  }
+
+  handleConnection(socket: AuthenticatedSocket) {
+    if (!socket.user_id) {
+      socket.emit('error', {
+        code: 'unauthorized',
+        message: 'No valid authentication token',
+      });
+      socket.disconnect();
+      return;
+    }
+    const userId = socket.user_id;
+    const orgId = socket.organization_id;
+    if (!this.userSockets.has(userId)) this.userSockets.set(userId, new Set());
+    this.userSockets.get(userId).add(socket.id);
+    if (orgId) {
+      if (!this.onlineUsers.has(orgId)) this.onlineUsers.set(orgId, new Set());
+      this.onlineUsers.get(orgId).add(userId);
+      socket.join(`org:${orgId}`);
+    }
+    socket.join(`user:${userId}`);
+    this.logger.log(`User ${userId} connected (socket ${socket.id})`);
+    if (orgId) {
+      this.server
+        .to(`org:${orgId}`)
+        .emit('user:online', { user_id: userId, online_at: new Date() });
+    }
+  }
+
+  handleDisconnect(socket: AuthenticatedSocket) {
+    if (!socket.user_id) return;
+    const userId = socket.user_id;
+    const orgId = socket.organization_id;
+    this.userSockets.get(userId)?.delete(socket.id);
+    const remainingSockets = this.userSockets.get(userId)?.size || 0;
+    if (remainingSockets === 0) {
+      this.userSockets.delete(userId);
+      if (orgId) {
+        this.onlineUsers.get(orgId)?.delete(userId);
+      }
+      this.server
+        .to(`org:${orgId}`)
+        .emit('user:offline', { user_id: userId, offline_at: new Date() });
+    }
+    this.logger.log(`User ${userId} disconnected (socket ${socket.id})`);
+  }
+
+  @SubscribeMessage('typing:start')
+  handleTypingStart(
+    @MessageBody() data: { conversation_id: string },
+    @ConnectedSocket() socket: AuthenticatedSocket,
+  ) {
+    socket.to(`conversation:${data.conversation_id}`).emit('typing:start', {
+      user_id: socket.user_id,
+      conversation_id: data.conversation_id,
+      user_name: socket.user_name,
+      started_at: new Date(),
+    });
+  }
+
+  @SubscribeMessage('typing:stop')
+  handleTypingStop(
+    @MessageBody() data: { conversation_id: string },
+    @ConnectedSocket() socket: AuthenticatedSocket,
+  ) {
+    socket.to(`conversation:${data.conversation_id}`).emit('typing:stop', {
+      user_id: socket.user_id,
+      conversation_id: data.conversation_id,
+    });
+  }
+
+  @SubscribeMessage('conversation:join')
+  handleJoinConversation(
+    @MessageBody() data: { conversation_id: string },
+    @ConnectedSocket() socket: AuthenticatedSocket,
+  ) {
+    socket.join(`conversation:${data.conversation_id}`);
+    socket
+      .to(`conversation:${data.conversation_id}`)
+      .emit('conversation:user_joined', {
+        user_id: socket.user_id,
+        user_name: socket.user_name,
+        conversation_id: data.conversation_id,
+      });
+  }
+
+  @SubscribeMessage('conversation:leave')
+  handleLeaveConversation(
+    @MessageBody() data: { conversation_id: string },
+    @ConnectedSocket() socket: AuthenticatedSocket,
+  ) {
+    socket.leave(`conversation:${data.conversation_id}`);
+    socket
+      .to(`conversation:${data.conversation_id}`)
+      .emit('conversation:user_left', {
+        user_id: socket.user_id,
+        conversation_id: data.conversation_id,
+      });
+  }
+
+  @SubscribeMessage('message:read')
+  handleMessageRead(
+    @MessageBody() data: { conversation_id: string; message_id: string },
+    @ConnectedSocket() socket: AuthenticatedSocket,
+  ) {
+    socket.to(`conversation:${data.conversation_id}`).emit('message:read', {
+      user_id: socket.user_id,
+      message_id: data.message_id,
+      read_at: new Date(),
+    });
+  }
+
+  @SubscribeMessage('presence:check')
+  handlePresenceCheck(
+    @MessageBody() data: { user_ids: string[] },
+    @ConnectedSocket() socket: AuthenticatedSocket,
+  ) {
+    const result: Record<string, boolean> = {};
+    for (const userId of data.user_ids) {
+      result[userId] = (this.userSockets.get(userId)?.size || 0) > 0;
+    }
+    return { online: result };
+  }
+
+  @SubscribeMessage('rfq:broadcast')
+  handleRfqBroadcast(
+    @MessageBody()
+    data: { rfq_id: string; title: string; target_suppliers: string[] },
+    @ConnectedSocket() socket: AuthenticatedSocket,
+  ) {
+    for (const supplierId of data.target_suppliers) {
+      this.server.to(`user:${supplierId}`).emit('rfq:new', {
+        rfq_id: data.rfq_id,
+        title: data.title,
+        from_org: socket.organization_id,
+        broadcast_at: new Date(),
+      });
+    }
+  }
+
+  // ============================================================
+  // Server-side emitters (called by services via injected server)
+  // ============================================================
+
+  emitNewMessage(conversationId: string, message: any) {
+    this.server
+      .to(`conversation:${conversationId}`)
+      .emit('message:new', message);
+  }
+
+  emitNotification(userId: string, notification: any) {
+    this.server.to(`user:${userId}`).emit('notification:new', notification);
+  }
+
+  emitOrgEvent(orgId: string, event: string, payload: any) {
+    this.server.to(`org:${orgId}`).emit(event, payload);
+  }
+
+  emitPoStatusUpdate(
+    orgId: string,
+    update: { po_id: string; status: string; supplier_name: string },
+  ) {
+    this.server.to(`org:${orgId}`).emit('po:status_update', update);
+  }
+
+  emitInventoryAlert(
+    orgId: string,
+    alert: {
+      item_id: string;
+      item_name: string;
+      current_stock: number;
+      reorder_point: number;
+    },
+  ) {
+    this.server.to(`org:${orgId}`).emit('inventory:alert', alert);
+  }
+
+  isUserOnline(userId: string): boolean {
+    return (this.userSockets.get(userId)?.size || 0) > 0;
+  }
+
+  getOnlineUsers(orgId: string): string[] {
+    return Array.from(this.onlineUsers.get(orgId) || []);
+  }
+}

@@ -1,0 +1,137 @@
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 30000,
+});
+
+let refreshPromise: Promise<string> | null = null;
+
+function clearSession() {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+  localStorage.removeItem('user');
+  localStorage.removeItem('organization_id');
+  window.dispatchEvent(new Event('indnet-auth-changed'));
+}
+
+async function refreshAccessToken(): Promise<string> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const refreshToken = localStorage.getItem('refresh_token');
+      if (!refreshToken) {
+        throw new Error('No refresh token available');
+      }
+
+      const response = await axios.post(`${API_BASE_URL}/auth/refresh-token`, {
+        refresh_token: refreshToken,
+      });
+      const { access_token, refresh_token } = response.data;
+      localStorage.setItem('access_token', access_token);
+      if (refresh_token) {
+        localStorage.setItem('refresh_token', refresh_token);
+      }
+      return access_token;
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+
+  return refreshPromise;
+}
+
+function isTokenExpiring(token: string, thresholdSeconds = 30): boolean {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return true;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = base64.length % 4;
+    const padded = pad ? base64 + '='.repeat(4 - pad) : base64;
+    const payload = JSON.parse(atob(padded));
+    return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now() + thresholdSeconds * 1000;
+  } catch {
+    return true;
+  }
+}
+
+api.interceptors.request.use(
+  async (config: InternalAxiosRequestConfig) => {
+    if (typeof window !== 'undefined') {
+      let token = localStorage.getItem('access_token');
+      if (token && isTokenExpiring(token) && localStorage.getItem('refresh_token')) {
+        try {
+          token = await refreshAccessToken();
+        } catch {
+          clearSession();
+          token = null;
+        }
+      }
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+      const orgId = localStorage.getItem('organization_id');
+      if (orgId && config.headers) {
+        config.headers['x-org-id'] = orgId;
+      }
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error: AxiosError) => {
+    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      originalRequest._retry = true;
+
+      if (typeof window !== 'undefined') {
+        try {
+          const accessToken = await refreshAccessToken();
+          if (originalRequest.headers) {
+            originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+          }
+          return api(originalRequest);
+        } catch {
+          clearSession();
+          if (!window.location.pathname.startsWith('/login')) {
+            window.location.href = '/login';
+          }
+        }
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
+
+export default api;
+
+export async function apiGet<T>(url: string, params?: Record<string, any>): Promise<T> {
+  const response = await api.get<T>(url, { params });
+  return response.data;
+}
+
+export async function apiPost<T>(url: string, data?: any): Promise<T> {
+  const response = await api.post<T>(url, data);
+  return response.data;
+}
+
+export async function apiPut<T>(url: string, data?: any): Promise<T> {
+  const response = await api.put<T>(url, data);
+  return response.data;
+}
+
+export async function apiDelete<T>(url: string): Promise<T> {
+  const response = await api.delete<T>(url);
+  return response.data;
+}
+
+export async function apiUpload<T>(url: string, formData: FormData): Promise<T> {
+  const response = await api.post<T>(url, formData);
+  return response.data;
+}

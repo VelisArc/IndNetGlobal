@@ -1,0 +1,41 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Index,
+} from 'typeorm';
+import { Organization } from './organization.entity';
+
+@Entity('iam_organization_connections')
+@Index(['sender_org_id', 'receiver_org_id'], { unique: true })
+export class OrganizationConnection {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  sender_org_id: string;
+
+  @Column()
+  receiver_org_id: string;
+
+  @Column({ length: 50, default: 'pending' })
+  status: string; // 'pending', 'accepted', 'rejected'
+
+  @ManyToOne(() => Organization, { createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'sender_org_id' })
+  sender_organization: Organization;
+
+  @ManyToOne(() => Organization, { createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'receiver_org_id' })
+  receiver_organization: Organization;
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}

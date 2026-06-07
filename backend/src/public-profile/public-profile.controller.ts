@@ -1,0 +1,445 @@
+import {
+  Controller,
+  Get,
+  Put,
+  Post,
+  Delete,
+  Param,
+  Body,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+} from '@nestjs/common';
+import { PublicProfileService } from './public-profile.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/guards/roles.guard';
+import { Role } from '../auth/dto/login.dto';
+import { Public } from '../auth/decorators/public.decorator';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname, join } from 'path';
+import { v4 as uuidv4 } from 'uuid';
+import { existsSync, mkdirSync } from 'fs';
+
+@Controller('api/v1')
+export class PublicProfileController {
+  constructor(private readonly publicProfileService: PublicProfileService) {}
+
+  // ============================================================
+  // Public Profile Endpoints
+  // ============================================================
+
+  @Public()
+  @Get('orgs/:id')
+  async getOrgProfile(@Param('id') id: string) {
+    return this.publicProfileService.getProfile(id);
+  }
+
+  @Public()
+  @Get('suppliers')
+  async searchSuppliers(@Query() query: any) {
+    return this.publicProfileService.searchSuppliers({
+      q: query.q,
+      category: query.category,
+      location: query.location,
+      verification_status: query.verification_status,
+      min_rating: query.min_rating ? parseFloat(query.min_rating) : undefined,
+      type: query.type,
+      has_certification: query.has_certification === 'true',
+      page: parseInt(query.page || '1', 10),
+      limit: parseInt(query.limit || '20', 10),
+      sort_by: query.sort_by,
+      sort_order: query.sort_order,
+    });
+  }
+
+  @Public()
+  @Get('suppliers/search')
+  async searchSuppliersAlias(@Query() query: any) {
+    return this.publicProfileService.searchSuppliers({
+      q: query.search || query.q,
+      category: query.category,
+      location: query.location,
+      verification_status: query.verification_status,
+      page: parseInt(query.page || '1', 10),
+      limit: parseInt(query.limit || '20', 10),
+      sort_by: query.sort_by,
+      sort_order: query.sort_order,
+    });
+  }
+
+  @Public()
+  @Get('suppliers/:id')
+  async getSupplier(@Param('id') id: string) {
+    return this.publicProfileService.getSupplierDiscovery(id);
+  }
+
+  @Public()
+  @Post('orgs/:id/review')
+  async submitReview(
+    @Param('id') orgId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.submitReview(orgId, body, req.user?.id);
+  }
+
+  @Public()
+  @Get('orgs/:id/reviews')
+  async getReviews(@Param('id') orgId: string) {
+    return this.publicProfileService.getReviews(orgId);
+  }
+
+  // ============================================================
+  // Own Profile
+  // ============================================================
+
+  @Get('me/profile')
+  @UseGuards(JwtAuthGuard)
+  async getOwnProfile(@Req() req: any) {
+    return this.publicProfileService.getProfile(req.user.organization_id);
+  }
+
+  @Put('me/profile')
+  @UseGuards(JwtAuthGuard)
+  async updateOwnProfile(@Body() body: any, @Req() req: any) {
+    const orgId = req.user.organization_id;
+    const existing = await this.publicProfileService.getProfile(orgId);
+    if (existing) {
+      return this.publicProfileService.updateProfile(orgId, body, req.user.id);
+    }
+    return this.publicProfileService.createProfile(
+      orgId,
+      {
+        company_name: body.company_name || req.user.organization_name,
+        ...body,
+      },
+      req.user.id,
+    );
+  }
+
+  @Post('me/profile/logo')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (req: any, file: any, cb: any) => {
+          const dir = join(process.cwd(), 'uploads', 'logos');
+          if (!existsSync(dir)) {
+            mkdirSync(dir, { recursive: true });
+          }
+          cb(null, dir);
+        },
+        filename: (req: any, file: any, cb: any) => {
+          const uniqueName = `${uuidv4()}${extname(file.originalname)}`;
+          cb(null, uniqueName);
+        },
+      }),
+      limits: {
+        fileSize: 2 * 1024 * 1024, // 2MB limit
+      },
+    }),
+  )
+  async uploadLogo(@UploadedFile() file: any) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    return { logo_url: `/uploads/logos/${file.filename}` };
+  }
+
+  @Put('me/profile/status')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ORG_ADMIN)
+  async updateStatus(@Body() body: { status: string }, @Req() req: any) {
+    return this.publicProfileService.updateStatus(
+      req.user.organization_id,
+      body.status,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Address Management
+  // ============================================================
+
+  @Get('me/profile/addresses')
+  @UseGuards(JwtAuthGuard)
+  async getAddresses(@Req() req: any) {
+    return this.publicProfileService.getAddresses(req.user.organization_id);
+  }
+
+  @Post('me/profile/addresses')
+  @UseGuards(JwtAuthGuard)
+  async addAddress(@Body() body: any, @Req() req: any) {
+    return this.publicProfileService.addAddress(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Put('me/profile/addresses/:addressId')
+  @UseGuards(JwtAuthGuard)
+  async updateAddress(
+    @Param('addressId') addressId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.updateAddress(
+      req.user.organization_id,
+      addressId,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('me/profile/addresses/:addressId')
+  @UseGuards(JwtAuthGuard)
+  async deleteAddress(@Param('addressId') addressId: string, @Req() req: any) {
+    return this.publicProfileService.deleteAddress(
+      req.user.organization_id,
+      addressId,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Contact Management
+  // ============================================================
+
+  @Get('me/profile/contacts')
+  @UseGuards(JwtAuthGuard)
+  async getContacts(@Req() req: any) {
+    return this.publicProfileService.getContacts(req.user.organization_id);
+  }
+
+  @Post('me/profile/contacts')
+  @UseGuards(JwtAuthGuard)
+  async addContact(@Body() body: any, @Req() req: any) {
+    return this.publicProfileService.addContact(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Put('me/profile/contacts/:contactId')
+  @UseGuards(JwtAuthGuard)
+  async updateContact(
+    @Param('contactId') contactId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.updateContact(
+      req.user.organization_id,
+      contactId,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('me/profile/contacts/:contactId')
+  @UseGuards(JwtAuthGuard)
+  async deleteContact(@Param('contactId') contactId: string, @Req() req: any) {
+    return this.publicProfileService.deleteContact(
+      req.user.organization_id,
+      contactId,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Certification Management
+  // ============================================================
+
+  @Get('me/profile/certifications')
+  @UseGuards(JwtAuthGuard)
+  async getCertifications(@Req() req: any) {
+    return this.publicProfileService.getCertifications(
+      req.user.organization_id,
+    );
+  }
+
+  @Post('me/profile/certifications')
+  @UseGuards(JwtAuthGuard)
+  async addCertification(@Body() body: any, @Req() req: any) {
+    return this.publicProfileService.addCertification(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Put('me/profile/certifications/:certId')
+  @UseGuards(JwtAuthGuard)
+  async updateCertification(
+    @Param('certId') certId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.updateCertification(
+      req.user.organization_id,
+      certId,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('me/profile/certifications/:certId')
+  @UseGuards(JwtAuthGuard)
+  async deleteCertification(@Param('certId') certId: string, @Req() req: any) {
+    return this.publicProfileService.deleteCertification(
+      req.user.organization_id,
+      certId,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Document Management
+  // ============================================================
+
+  @Get('me/profile/documents')
+  @UseGuards(JwtAuthGuard)
+  async getDocuments(@Req() req: any) {
+    return this.publicProfileService.getDocuments(req.user.organization_id);
+  }
+
+  @Post('me/profile/documents')
+  @UseGuards(JwtAuthGuard)
+  async uploadDocument(@Body() body: any, @Req() req: any) {
+    return this.publicProfileService.uploadDocument(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('me/profile/documents/:docId')
+  @UseGuards(JwtAuthGuard)
+  async deleteDocument(@Param('docId') docId: string, @Req() req: any) {
+    return this.publicProfileService.deleteDocument(
+      req.user.organization_id,
+      docId,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Product Specialization Management
+  // ============================================================
+
+  @Get('me/profile/specializations')
+  @UseGuards(JwtAuthGuard)
+  async getSpecializations(@Req() req: any) {
+    return this.publicProfileService.getSpecializations(
+      req.user.organization_id,
+    );
+  }
+
+  @Post('me/profile/specializations')
+  @UseGuards(JwtAuthGuard)
+  async addSpecialization(@Body() body: any, @Req() req: any) {
+    return this.publicProfileService.addSpecialization(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Put('me/profile/specializations/:specId')
+  @UseGuards(JwtAuthGuard)
+  async updateSpecialization(
+    @Param('specId') specId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.updateSpecialization(
+      req.user.organization_id,
+      specId,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('me/profile/specializations/:specId')
+  @UseGuards(JwtAuthGuard)
+  async deleteSpecialization(@Param('specId') specId: string, @Req() req: any) {
+    return this.publicProfileService.deleteSpecialization(
+      req.user.organization_id,
+      specId,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Capability Management
+  // ============================================================
+
+  @Get('me/profile/capabilities')
+  @UseGuards(JwtAuthGuard)
+  async getCapabilities(@Req() req: any) {
+    return this.publicProfileService.getCapabilities(req.user.organization_id);
+  }
+
+  @Post('me/profile/capabilities')
+  @UseGuards(JwtAuthGuard)
+  async addCapability(@Body() body: any, @Req() req: any) {
+    return this.publicProfileService.addCapability(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Put('me/profile/capabilities/:capId')
+  @UseGuards(JwtAuthGuard)
+  async updateCapability(
+    @Param('capId') capId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.updateCapability(
+      req.user.organization_id,
+      capId,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('me/profile/capabilities/:capId')
+  @UseGuards(JwtAuthGuard)
+  async deleteCapability(@Param('capId') capId: string, @Req() req: any) {
+    return this.publicProfileService.deleteCapability(
+      req.user.organization_id,
+      capId,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
+  // Verification
+  // ============================================================
+
+  @Post('me/profile/verify')
+  @UseGuards(JwtAuthGuard)
+  async submitVerification(@Body() body: any, @Req() req: any) {
+    return this.publicProfileService.submitVerification(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Get('me/profile/verification')
+  @UseGuards(JwtAuthGuard)
+  async getVerificationStatus(@Req() req: any) {
+    return this.publicProfileService.getVerificationStatus(
+      req.user.organization_id,
+    );
+  }
+}

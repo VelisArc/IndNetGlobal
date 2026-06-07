@@ -1,0 +1,626 @@
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import * as nodemailer from 'nodemailer';
+import { Notification } from '../entities/notification.entity';
+import { User } from '../../iam/entities/user.entity';
+
+export interface SendOptions {
+  to: string | string[];
+  subject: string;
+  template?: string;
+  context?: Record<string, any>;
+  html?: string;
+  text?: string;
+}
+
+@Injectable()
+export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+
+  constructor(
+    @InjectRepository(Notification)
+    private readonly notificationRepo: Repository<Notification>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
+  ) {}
+
+  async sendInApp(
+    userId: string,
+    data: {
+      title: string;
+      body: string;
+      type: string;
+      action?: string;
+      priority?: string;
+      metadata?: Record<string, any>;
+    },
+  ): Promise<boolean> {
+    try {
+      const notification = this.notificationRepo.create({
+        user_id: userId,
+        type: data.type,
+        title: data.title,
+        body: data.body,
+        priority: data.priority || 'normal',
+        action_data:
+          data.action || data.metadata
+            ? { ...(data.metadata || {}), action: data.action }
+            : undefined,
+      });
+      await this.notificationRepo.save(notification);
+      return true;
+    } catch (err) {
+      this.logger.error(`Failed to send in-app notification: ${err.message}`);
+      return false;
+    }
+  }
+
+  async sendEmail(options: SendOptions): Promise<boolean> {
+    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+      this.logger.warn('Email notification skipped because SMTP is not configured');
+      return false;
+    }
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    });
+    await transporter.sendMail({
+      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+      to: Array.isArray(options.to) ? options.to.join(',') : options.to,
+      subject: options.subject,
+      text: options.text,
+      html: options.html,
+    });
+    return true;
+  }
+
+  async sendSms(phone: string, message: string): Promise<boolean> {
+    if (!process.env.SMS_WEBHOOK_URL) {
+      this.logger.warn(`SMS notification skipped for ${phone}: provider not configured`);
+      return false;
+    }
+    const response = await fetch(process.env.SMS_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, message }),
+    });
+    return response.ok;
+  }
+
+  async notifyVerificationChange(
+    userId: string,
+    status: string,
+  ): Promise<void> {
+    await this.sendInApp(userId, {
+      title: 'Verification Status Updated',
+      body: `Your organization verification status has been changed to: ${status}`,
+      type: 'verification_update',
+    });
+  }
+
+  async notifyNewQuote(organizationId: string, rfqId: string): Promise<void> {
+    await this.sendInApp(organizationId, {
+      title: 'New Quote Received',
+      body: `A new quote has been submitted for RFQ ${rfqId}`,
+      type: 'new_quote',
+      action: `/workspace/quotes/${rfqId}`,
+    });
+  }
+
+  async notifyApprovalRequest(
+    organizationId: string,
+    resourceType: string,
+    approverId: string,
+  ): Promise<void> {
+    await this.sendInApp(approverId, {
+      title: 'Approval Required',
+      body: `A new ${resourceType} requires your approval.`,
+      type: 'approval_request',
+      action: '/workspace/approvals',
+    });
+  }
+
+  async getUserNotifications(
+    userId: string,
+    unreadOnly: boolean = false,
+  ): Promise<Notification[]> {
+    const where: any = { user_id: userId };
+    if (unreadOnly) where.is_read = false;
+    return this.notificationRepo.find({
+      where,
+      order: { created_at: 'DESC' },
+      take: 50,
+    });
+  }
+
+  async getUnreadCount(userId: string): Promise<number> {
+    return this.notificationRepo.count({
+      where: { user_id: userId, is_read: false },
+    });
+  }
+
+  async createNotification(data: {
+    user_id: string;
+    type: string;
+    title: string;
+    body: string;
+    priority?: string;
+    action_data?: Record<string, any>;
+  }): Promise<Notification> {
+    const notification = this.notificationRepo.create({
+      ...data,
+      priority: data.priority || 'normal',
+    });
+    return this.notificationRepo.save(notification);
+  }
+
+  async markAsRead(notificationId: string, userId: string): Promise<Notification> {
+    const notification = await this.notificationRepo.findOne({
+      where: { id: notificationId },
+    });
+    if (!notification) throw new NotFoundException('Notification not found');
+    if (notification.user_id !== userId) {
+      throw new ForbiddenException('Not authorized to update this notification');
+    }
+
+    notification.is_read = true;
+    notification.read_at = new Date();
+    return this.notificationRepo.save(notification);
+  }
+
+  async markAllAsRead(userId: string): Promise<void> {
+    await this.notificationRepo.update(
+      { user_id: userId, is_read: false },
+      { is_read: true, read_at: new Date() },
+    );
+  }
+
+  async deleteNotification(
+    notificationId: string,
+    userId: string,
+  ): Promise<void> {
+    const notification = await this.notificationRepo.findOne({
+      where: { id: notificationId },
+    });
+    if (!notification) throw new NotFoundException('Notification not found');
+    if (notification.user_id !== userId)
+      throw new ForbiddenException(
+        'Not authorized to delete this notification',
+      );
+
+    await this.notificationRepo.remove(notification);
+  }
+
+  // ============================================================
+  // Notification Templates
+  // ============================================================
+
+  private readonly templates: Map<
+    string,
+    {
+      title: string;
+      body: string;
+      channels: ('in_app' | 'email' | 'sms' | 'push')[];
+      default_priority: string;
+    }
+  > = new Map([
+    [
+      'rfq_received',
+      {
+        title: 'New RFQ Available',
+        body: 'A new RFQ matching your products has been posted: {{rfq_title}}',
+        channels: ['in_app', 'email', 'push'],
+        default_priority: 'high',
+      },
+    ],
+    [
+      'quote_received',
+      {
+        title: 'New Quote Received',
+        body: 'You received a new quote from {{supplier_name}} for RFQ {{rfq_id}}',
+        channels: ['in_app', 'email'],
+        default_priority: 'normal',
+      },
+    ],
+    [
+      'po_approved',
+      {
+        title: 'PO Approved',
+        body: 'Purchase Order {{po_number}} has been approved and sent to supplier',
+        channels: ['in_app', 'email', 'push'],
+        default_priority: 'high',
+      },
+    ],
+    [
+      'po_rejected',
+      {
+        title: 'PO Rejected',
+        body: 'Purchase Order {{po_number}} was rejected by {{approver_name}}. Reason: {{reason}}',
+        channels: ['in_app', 'email'],
+        default_priority: 'high',
+      },
+    ],
+    [
+      'payment_received',
+      {
+        title: 'Payment Received',
+        body: 'Payment of {{amount}} {{currency}} received from {{payer_name}}',
+        channels: ['in_app', 'email'],
+        default_priority: 'normal',
+      },
+    ],
+    [
+      'payment_overdue',
+      {
+        title: 'Payment Overdue',
+        body: 'Invoice {{invoice_number}} is {{days_overdue}} days overdue',
+        channels: ['in_app', 'email', 'sms'],
+        default_priority: 'high',
+      },
+    ],
+    [
+      'low_stock',
+      {
+        title: 'Low Stock Alert',
+        body: 'Item {{item_name}} is below reorder point ({{current_stock}} {{unit}} remaining)',
+        channels: ['in_app', 'push'],
+        default_priority: 'high',
+      },
+    ],
+    [
+      'shipment_delivered',
+      {
+        title: 'Shipment Delivered',
+        body: 'Shipment {{tracking_number}} has been delivered to {{destination}}',
+        channels: ['in_app', 'email', 'push'],
+        default_priority: 'normal',
+      },
+    ],
+    [
+      'supplier_verified',
+      {
+        title: 'Supplier Verified',
+        body: '{{supplier_name}} has been verified successfully',
+        channels: ['in_app', 'email'],
+        default_priority: 'normal',
+      },
+    ],
+    [
+      'mention',
+      {
+        title: 'You were mentioned',
+        body: '{{user_name}} mentioned you in {{context}}',
+        channels: ['in_app', 'push'],
+        default_priority: 'normal',
+      },
+    ],
+    [
+      'approval_required',
+      {
+        title: 'Approval Required',
+        body: 'A new {{resource_type}} is awaiting your approval',
+        channels: ['in_app', 'email', 'push'],
+        default_priority: 'high',
+      },
+    ],
+    [
+      'contract_expiring',
+      {
+        title: 'Contract Expiring Soon',
+        body: 'Contract {{contract_number}} expires in {{days_remaining}} days',
+        channels: ['in_app', 'email'],
+        default_priority: 'normal',
+      },
+    ],
+  ]);
+
+  renderTemplate(
+    templateKey: string,
+    context: Record<string, any>,
+  ): {
+    title: string;
+    body: string;
+    channels: string[];
+    priority: string;
+  } | null {
+    const tpl = this.templates.get(templateKey);
+    if (!tpl) return null;
+    let title = tpl.title;
+    let body = tpl.body;
+    for (const [key, value] of Object.entries(context)) {
+      const placeholder = new RegExp(`{{${key}}}`, 'g');
+      title = title.replace(placeholder, String(value));
+      body = body.replace(placeholder, String(value));
+    }
+    return {
+      title,
+      body,
+      channels: tpl.channels,
+      priority: tpl.default_priority,
+    };
+  }
+
+  listTemplates(): Array<{
+    key: string;
+    title: string;
+    body: string;
+    channels: string[];
+    priority: string;
+  }> {
+    return Array.from(this.templates.entries()).map(([key, tpl]) => ({
+      key,
+      title: tpl.title,
+      body: tpl.body,
+      channels: tpl.channels,
+      priority: tpl.default_priority,
+    }));
+  }
+
+  // ============================================================
+  // Notification Preferences
+  // ============================================================
+
+  private readonly userPreferences: Map<
+    string,
+    {
+      email_enabled: boolean;
+      sms_enabled: boolean;
+      push_enabled: boolean;
+      in_app_enabled: boolean;
+      digest_frequency: 'realtime' | 'hourly' | 'daily' | 'weekly' | 'off';
+      digest_time?: string;
+      quiet_hours?: { start: string; end: string };
+      per_type: Record<
+        string,
+        { email: boolean; sms: boolean; push: boolean; in_app: boolean }
+      >;
+    }
+  > = new Map();
+
+  async getUserPreferences(userId: string): Promise<any> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    const persisted = user?.preferences?.notifications;
+    return (
+      persisted ||
+      this.userPreferences.get(userId) || {
+        email_enabled: true,
+        sms_enabled: false,
+        push_enabled: true,
+        in_app_enabled: true,
+        digest_frequency: 'realtime',
+        per_type: this.getDefaultPerTypePrefs(),
+      }
+    );
+  }
+
+  private getDefaultPerTypePrefs(): Record<
+    string,
+    { email: boolean; sms: boolean; push: boolean; in_app: boolean }
+  > {
+    const prefs: Record<
+      string,
+      { email: boolean; sms: boolean; push: boolean; in_app: boolean }
+    > = {};
+    for (const key of this.templates.keys()) {
+      prefs[key] = { email: true, sms: false, push: true, in_app: true };
+    }
+    return prefs;
+  }
+
+  async updateUserPreferences(userId: string, prefs: any): Promise<any> {
+    const current = await this.getUserPreferences(userId);
+    const updated = { ...current, ...prefs };
+    this.userPreferences.set(userId, updated);
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (user) {
+      user.preferences = {
+        ...(user.preferences || {}),
+        notifications: updated,
+      };
+      await this.userRepo.save(user);
+    }
+    return updated;
+  }
+
+  // ============================================================
+  // Digest Generation
+  // ============================================================
+
+  async generateDigest(
+    userId: string,
+    period: 'hourly' | 'daily' | 'weekly' = 'daily',
+  ): Promise<any> {
+    const cutoff = new Date();
+    if (period === 'hourly') cutoff.setHours(cutoff.getHours() - 1);
+    else if (period === 'daily') cutoff.setDate(cutoff.getDate() - 1);
+    else cutoff.setDate(cutoff.getDate() - 7);
+    const notifications = await this.notificationRepo
+      .createQueryBuilder('n')
+      .where('n.user_id = :userId', { userId })
+      .andWhere('n.created_at >= :cutoff', { cutoff: cutoff.toISOString() })
+      .orderBy('n.created_at', 'DESC')
+      .getMany();
+    const byType: Record<string, number> = {};
+    for (const n of notifications) {
+      byType[n.type] = (byType[n.type] || 0) + 1;
+    }
+    return {
+      period,
+      user_id: userId,
+      since: cutoff,
+      until: new Date(),
+      total_notifications: notifications.length,
+      unread_count: notifications.filter((n) => !n.is_read).length,
+      by_type: byType,
+      top_notifications: notifications.slice(0, 10),
+    };
+  }
+
+  // ============================================================
+  // Push Notifications
+  // ============================================================
+
+  async sendPush(
+    userId: string,
+    payload: {
+      title: string;
+      body: string;
+      icon?: string;
+      click_action?: string;
+      data?: any;
+    },
+  ): Promise<{ sent: boolean; device_count: number; message_id: string }> {
+    const prefs = await this.getUserPreferences(userId);
+    const devices = prefs.push_devices || [];
+    if (devices.length === 0) {
+      await this.sendInApp(userId, {
+        title: payload.title,
+        body: payload.body,
+        type: 'push_fallback',
+        action: payload.click_action,
+        metadata: payload.data,
+      });
+      return { sent: false, device_count: 0, message_id: '' };
+    }
+    await this.sendInApp(userId, {
+      title: payload.title,
+      body: payload.body,
+      type: 'push',
+      action: payload.click_action,
+      metadata: payload.data,
+    });
+    return {
+      sent: true,
+      device_count: devices.length,
+      message_id: `push-${Date.now()}`,
+    };
+  }
+
+  async registerPushDevice(
+    userId: string,
+    deviceData: {
+      token: string;
+      platform: 'ios' | 'android' | 'web';
+      device_name?: string;
+    },
+  ): Promise<{ registered: boolean; device_id: string }> {
+    const prefs = await this.getUserPreferences(userId);
+    const deviceId = `${deviceData.platform}-${Buffer.from(deviceData.token)
+      .toString('base64url')
+      .slice(0, 16)}`;
+    const devices = (prefs.push_devices || []).filter(
+      (device: any) => device.device_id !== deviceId,
+    );
+    devices.push({
+      device_id: deviceId,
+      ...deviceData,
+      registered_at: new Date().toISOString(),
+    });
+    await this.updateUserPreferences(userId, {
+      ...prefs,
+      push_devices: devices,
+    });
+    return { registered: true, device_id: deviceId };
+  }
+
+  // ============================================================
+  // Real-time notification broadcaster
+  // ============================================================
+
+  async broadcast(
+    orgId: string,
+    notification: {
+      type: string;
+      title: string;
+      body: string;
+      priority?: string;
+      metadata?: any;
+    },
+  ): Promise<{ sent: number }> {
+    const users = await this.userRepo.find({
+      where: { organization_id: orgId, status: 'active' },
+      select: ['id'],
+    });
+    if (users.length === 0) return { sent: 0 };
+    const rows = users.map((user) =>
+      this.notificationRepo.create({
+        user_id: user.id,
+        type: notification.type,
+        title: notification.title,
+        body: notification.body,
+        priority: notification.priority || 'normal',
+        action_data: notification.metadata,
+      }),
+    );
+    await this.notificationRepo.save(rows);
+    return { sent: rows.length };
+  }
+
+  // ============================================================
+  // Multi-channel dispatch
+  // ============================================================
+
+  async dispatch(
+    userId: string,
+    type: string,
+    context: Record<string, any>,
+  ): Promise<{ channels_dispatched: string[]; rendered: any }> {
+    const rendered = this.renderTemplate(type, context);
+    if (!rendered) return { channels_dispatched: [], rendered: null };
+    const prefs = await this.getUserPreferences(userId);
+    const perType = prefs.per_type?.[type] || {
+      email: true,
+      sms: false,
+      push: true,
+      in_app: true,
+    };
+    const channelsDispatched: string[] = [];
+    if (perType.in_app && prefs.in_app_enabled) {
+      await this.sendInApp(userId, {
+        title: rendered.title,
+        body: rendered.body,
+        type,
+        action: context.action,
+      });
+      channelsDispatched.push('in_app');
+    }
+    if (perType.email && prefs.email_enabled) {
+      const user = await this.userRepo.findOne({ where: { id: userId } });
+      const emailTo = context.email || user?.email;
+      if (emailTo) {
+      await this.sendEmail({
+        to: emailTo,
+        subject: rendered.title,
+        text: rendered.body,
+        html: `<p>${rendered.body}</p>`,
+      });
+      channelsDispatched.push('email');
+      }
+    }
+    if (perType.sms && prefs.sms_enabled && context.phone) {
+      await this.sendSms(context.phone, rendered.body);
+      channelsDispatched.push('sms');
+    }
+    if (perType.push && prefs.push_enabled) {
+      await this.sendPush(userId, {
+        title: rendered.title,
+        body: rendered.body,
+        click_action: context.action,
+        data: context,
+      });
+      channelsDispatched.push('push');
+    }
+    return { channels_dispatched: channelsDispatched, rendered };
+  }
+}

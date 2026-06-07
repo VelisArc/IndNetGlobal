@@ -1,0 +1,44 @@
+'use client';
+
+import React from 'react';
+
+interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  error?: string;
+  helperText?: string;
+  leftIcon?: React.ReactNode;
+}
+
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(
+  ({ label, error, helperText, leftIcon, className = '', ...props }, ref) => {
+    return (
+      <div className="w-full">
+        {label && (
+          <label className="block text-xs font-semibold text-text mb-1.5">
+            {label}
+          </label>
+        )}
+        <div className="relative">
+          {leftIcon && (
+              <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-text-light">
+              {leftIcon}
+            </div>
+          )}
+          <input
+            ref={ref}
+            className={`w-full rounded-lg border bg-white px-3.5 py-3 text-base transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:bg-surface-muted disabled:text-text-muted ${
+              error
+                ? 'border-danger-300 focus-visible:outline-danger-500'
+                : 'border-border hover:border-border-dark focus:border-primary-400 focus:shadow-button'
+            } ${leftIcon ? 'pl-9' : ''} ${className}`}
+            {...props}
+          />
+        </div>
+        {error && <p className="mt-1.5 text-sm text-danger-600">{error}</p>}
+        {helperText && !error && <p className="mt-1.5 text-sm text-text-muted">{helperText}</p>}
+      </div>
+    );
+  }
+);
+
+Input.displayName = 'Input';

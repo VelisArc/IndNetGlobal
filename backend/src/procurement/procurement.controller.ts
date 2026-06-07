@@ -1,0 +1,723 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Query,
+  Req,
+  UseGuards,
+  UsePipes,
+  ValidationPipe,
+  ParseUUIDPipe,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
+import { ProcurementService } from './procurement.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role, SearchQueryDto } from '../auth/dto/login.dto';
+
+@Controller('api/v1/private/procurement')
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+@UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+export class ProcurementController {
+  constructor(private readonly procurementService: ProcurementService) {}
+
+  private retiredQuoteRequestWorkflow(): never {
+    throw new HttpException(
+      'Legacy quote request workflow has been retired. Use Product Inquiries and Supplier Quotes for sourcing.',
+      HttpStatus.GONE,
+    );
+  }
+
+  private getOrgId(@Req() req: any): string {
+    return req.user.organization_id;
+  }
+
+  private getActorId(@Req() req: any): string {
+    return req.user.id;
+  }
+
+  // ============================================================
+  // Blueprints
+  // ============================================================
+
+  @Post('blueprints')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PRODUCT_DESIGNER)
+  async createBlueprint(@Body() dto: any, @Req() req: any) {
+    return this.procurementService.createBlueprint(
+      this.getOrgId(req),
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('blueprints')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async listBlueprints(@Req() req: any) {
+    return this.procurementService.listBlueprints(this.getOrgId(req));
+  }
+
+  @Get('blueprints/:id')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async getBlueprint(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.getBlueprint(this.getOrgId(req), id);
+  }
+
+  @Put('blueprints/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updateBlueprint(
+    @Param('id') id: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.updateBlueprint(
+      this.getOrgId(req),
+      id,
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Delete('blueprints/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async deleteBlueprint(@Param('id') id: string, @Req() req: any) {
+    await this.procurementService.deleteBlueprint(
+      this.getOrgId(req),
+      id,
+      this.getActorId(req),
+    );
+    return { success: true };
+  }
+
+  // ============================================================
+  // BOM Items
+  // ============================================================
+
+  @Post('blueprints/:blueprintId/bom-items')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async addBomItem(
+    @Param('blueprintId') blueprintId: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.addBomItem(
+      this.getOrgId(req),
+      blueprintId,
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('bom-items/:bomItemId')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async getBomItems(@Param('bomItemId') blueprintId: string) {
+    return this.procurementService.getBomItems(blueprintId);
+  }
+
+  @Delete('bom-items/:bomItemId')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async deleteBomItem(@Param('bomItemId') bomItemId: string, @Req() req: any) {
+    await this.procurementService.deleteBomItem(
+      this.getOrgId(req),
+      bomItemId,
+      this.getActorId(req),
+    );
+    return { success: true };
+  }
+
+  // ============================================================
+  // Supplier Matching
+  // ============================================================
+
+  @Post('bom-items/:bomItemId/supplier-matches')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async addSupplierMatch(
+    @Param('bomItemId') bomItemId: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.addSupplierMatch(
+      this.getOrgId(req),
+      bomItemId,
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('bom-items/:bomItemId/supplier-matches')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async getSupplierMatches(@Param('bomItemId') bomItemId: string) {
+    return this.procurementService.getSupplierMatches(bomItemId);
+  }
+
+  // ============================================================
+  // Suppliers
+  // ============================================================
+
+  @Get('suppliers')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async listSuppliers(@Req() req: any) {
+    return this.procurementService.listSuppliers(this.getOrgId(req));
+  }
+
+  // ============================================================
+  // Retired legacy quote request workflow
+  // ============================================================
+
+  @Post('quote-requests')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createQuoteRequest(@Body() dto: any, @Req() req: any) {
+    return this.retiredQuoteRequestWorkflow();
+  }
+
+  @Get('quote-requests')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async listQuoteRequests(@Req() req: any) {
+    return this.retiredQuoteRequestWorkflow();
+  }
+
+  @Post('quote-requests/:rfqId/send')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async sendQuoteRequest(
+    @Param('rfqId') rfqId: string,
+    @Body() body: { supplier_ids?: string[] },
+    @Req() req: any,
+  ) {
+    return this.retiredQuoteRequestWorkflow();
+  }
+
+  // ============================================================
+  // Quotes
+  // ============================================================
+
+  @Post('quotes')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async submitQuote(@Body() dto: any, @Req() req: any) {
+    return this.procurementService.submitQuote(
+      this.getOrgId(req),
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('quote-requests/:rfqId/quotes')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async listQuotesForRfq(@Param('rfqId') rfqId: string, @Req() req: any) {
+    return this.retiredQuoteRequestWorkflow();
+  }
+
+  @Get('quotes')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async listQuotes(@Req() req: any) {
+    return this.procurementService.listQuotes(this.getOrgId(req));
+  }
+
+  @Get('quotes/:id')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async getQuote(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.getQuote(this.getOrgId(req), id);
+  }
+
+  @Get('quote-requests/:rfqId/compare')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async compareQuotes(@Param('rfqId') rfqId: string, @Req() req: any) {
+    return this.retiredQuoteRequestWorkflow();
+  }
+
+  @Post('quotes/:id/accept')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async acceptQuote(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.acceptQuote(
+      this.getOrgId(req),
+      id,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('quotes/:id/reject')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async rejectQuote(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+    @Req() req: any,
+  ) {
+    return this.procurementService.rejectQuote(
+      this.getOrgId(req),
+      id,
+      body.reason,
+      this.getActorId(req),
+    );
+  }
+
+  @Put('quotes/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async updateQuote(
+    @Param('id') id: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.updateQuote(
+      this.getOrgId(req),
+      id,
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // Approvals
+  // ============================================================
+
+  @Post('approvals')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async requestApproval(@Body() dto: any, @Req() req: any) {
+    return this.procurementService.requestApproval(
+      this.getOrgId(req),
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('approvals')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async listApprovals(@Query('status') status: string, @Req() req: any) {
+    return this.procurementService.listApprovals(this.getOrgId(req), status);
+  }
+
+  @Post('approvals/:id/decision')
+  @Roles(Role.ORG_ADMIN, Role.APPROVER)
+  async decideApproval(
+    @Param('id') id: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.decideApproval(
+      this.getOrgId(req),
+      id,
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // Approval Policies
+  // ============================================================
+
+  @Post('approval-policies')
+  @Roles(Role.ORG_ADMIN)
+  async createApprovalPolicy(@Body() dto: any, @Req() req: any) {
+    return this.procurementService.createApprovalPolicy(
+      this.getOrgId(req),
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('approval-policies')
+  @Roles(Role.ORG_ADMIN)
+  async getApprovalPolicies(@Req() req: any) {
+    return this.procurementService.getApprovalPolicies(this.getOrgId(req));
+  }
+
+  // ============================================================
+  // Purchase Orders
+  // ============================================================
+
+  @Post('purchase-orders/from-quote')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createPoFromQuote(@Body() dto: any, @Req() req: any) {
+    return this.procurementService.createPoFromQuote(
+      this.getOrgId(req),
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('purchase-orders')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async listPos(@Req() req: any) {
+    return this.procurementService.listPos(this.getOrgId(req));
+  }
+
+  @Get('purchase-orders/:id')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async getPoDetails(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.getPoDetails(this.getOrgId(req), id);
+  }
+
+  @Put('purchase-orders/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updatePo(@Param('id') id: string, @Body() dto: any, @Req() req: any) {
+    return this.procurementService.updatePo(
+      this.getOrgId(req),
+      id,
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // Shipments
+  // ============================================================
+
+  @Post('shipments')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createShipment(@Body() dto: any, @Req() req: any) {
+    return this.procurementService.createShipment(
+      this.getOrgId(req),
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('shipments/:shipmentId/items')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async addShipmentItem(
+    @Param('shipmentId') shipmentId: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.addShipmentItem(
+      this.getOrgId(req),
+      shipmentId,
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('shipments')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async getShipments(@Req() req: any, @Query('poId') poId?: string) {
+    return this.procurementService.getShipments(this.getOrgId(req), poId);
+  }
+
+  // ============================================================
+  // Deliveries
+  // ============================================================
+
+  @Post('deliveries')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async recordDelivery(@Body() dto: any, @Req() req: any) {
+    return this.procurementService.recordDelivery(
+      this.getOrgId(req),
+      dto,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // Budgets
+  // ============================================================
+
+  @Post('budgets')
+  async createBudget(@Body() body: any, @Req() req: any) {
+    return this.procurementService.createBudget(
+      this.getOrgId(req),
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('budgets')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async listBudgets(@Req() req: any) {
+    return this.procurementService.listBudgets(this.getOrgId(req));
+  }
+
+  @Get('budgets/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async getBudget(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.getBudget(this.getOrgId(req), id);
+  }
+
+  @Put('budgets/:id')
+  @Roles(Role.ORG_ADMIN, Role.FINANCE_VIEWER)
+  async updateBudget(
+    @Param('id') id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.updateBudget(
+      this.getOrgId(req),
+      id,
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('budgets/check')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async checkBudget(
+    @Body() body: { amount: number; cost_center_id?: string },
+    @Req() req: any,
+  ) {
+    return this.procurementService.checkBudgetAvailability(
+      this.getOrgId(req),
+      body.amount,
+      body.cost_center_id,
+    );
+  }
+
+  // ============================================================
+  // Cost Centers
+  // ============================================================
+
+  @Post('cost-centers')
+  @Roles(Role.ORG_ADMIN, Role.FINANCE_VIEWER)
+  async createCostCenter(@Body() body: any, @Req() req: any) {
+    return this.procurementService.createCostCenter(
+      this.getOrgId(req),
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('cost-centers')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async listCostCenters(@Req() req: any) {
+    return this.procurementService.listCostCenters(this.getOrgId(req));
+  }
+
+  // ============================================================
+  // Blanket / Contract POs
+  // ============================================================
+
+  @Post('purchase-orders/blanket')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createBlanketPo(@Body() body: any, @Req() req: any) {
+    return this.procurementService.createBlanketPo(
+      this.getOrgId(req),
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('purchase-orders/:blanketPoId/release')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async releaseBlanketPo(
+    @Param('blanketPoId') blanketPoId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.releaseFromBlanket(
+      this.getOrgId(req),
+      blanketPoId,
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // PO Lifecycle
+  // ============================================================
+
+  @Post('purchase-orders/:id/acknowledge')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async acknowledgePo(
+    @Param('id') id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.acknowledgePo(
+      this.getOrgId(req),
+      id,
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('purchase-orders/:id/cancel')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async cancelPo(
+    @Param('id') id: string,
+    @Body() body: { reason: string },
+    @Req() req: any,
+  ) {
+    return this.procurementService.cancelPo(
+      this.getOrgId(req),
+      id,
+      body.reason,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('purchase-orders/:id/close')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async closePo(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.closePo(
+      this.getOrgId(req),
+      id,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('purchase-orders/bulk-status')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async bulkUpdatePoStatus(
+    @Body() body: { po_ids: string[]; status: string },
+    @Req() req: any,
+  ) {
+    return this.procurementService.bulkUpdatePoStatus(
+      this.getOrgId(req),
+      body.po_ids,
+      body.status,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // 3-Way Match
+  // ============================================================
+
+  @Get('purchase-orders/:id/three-way-match')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async threeWayMatch(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.performThreeWayMatch(
+      this.getOrgId(req),
+      id,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // Supplier Scorecard & Blacklist
+  // ============================================================
+
+  @Get('suppliers/:supplierId/scorecard')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async getSupplierScorecard(
+    @Param('supplierId') supplierId: string,
+    @Req() req: any,
+  ) {
+    return this.procurementService.getSupplierScorecard(
+      this.getOrgId(req),
+      supplierId,
+    );
+  }
+
+  @Post('suppliers/:supplierId/blacklist')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async blacklistSupplier(
+    @Param('supplierId') supplierId: string,
+    @Body() body: { reason: string },
+    @Req() req: any,
+  ) {
+    return this.procurementService.blacklistSupplier(
+      this.getOrgId(req),
+      supplierId,
+      body.reason,
+      this.getActorId(req),
+    );
+  }
+
+  @Delete('suppliers/:supplierId/blacklist')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async unblacklistSupplier(
+    @Param('supplierId') supplierId: string,
+    @Req() req: any,
+  ) {
+    return this.procurementService.unblacklistSupplier(
+      this.getOrgId(req),
+      supplierId,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // Approval Delegation & Escalation
+  // ============================================================
+
+  @Post('approvals/:id/delegate')
+  @Roles(Role.ORG_ADMIN, Role.APPROVER)
+  async delegateApproval(
+    @Param('id') id: string,
+    @Body() body: { delegate_to_user_id: string },
+    @Req() req: any,
+  ) {
+    return this.procurementService.delegateApproval(
+      this.getOrgId(req),
+      id,
+      body.delegate_to_user_id,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('approvals/:id/escalate')
+  @Roles(Role.ORG_ADMIN, Role.APPROVER)
+  async escalateApproval(
+    @Param('id') id: string,
+    @Body() body: { reason: string },
+    @Req() req: any,
+  ) {
+    return this.procurementService.escalateApproval(
+      this.getOrgId(req),
+      id,
+      body.reason,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
+  // Retired bulk quote request workflow
+  // ============================================================
+
+  @Post('quote-requests/bulk')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async bulkCreateQuoteRequests(
+    @Body() body: { items: any[] },
+    @Req() req: any,
+  ) {
+    return this.retiredQuoteRequestWorkflow();
+  }
+}

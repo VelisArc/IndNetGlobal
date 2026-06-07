@@ -1,0 +1,243 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Query,
+  Body,
+  Param,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { GeoService } from './geo.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Public } from '../auth/decorators/public.decorator';
+
+@Controller('api/v1/geo')
+export class GeoController {
+  constructor(private readonly geoService: GeoService) {}
+
+  // ============================================================
+  // Public Geo Endpoints
+  // ============================================================
+
+  @Public()
+  @Get('hierarchy')
+  async getHierarchy(
+    @Query('type') type?: string,
+    @Query('parentId') parentId?: string,
+  ) {
+    return this.geoService.getGeoHierarchy(type, parentId);
+  }
+
+  @Public()
+  @Get('path/:id')
+  async getPath(@Param('id') id: string) {
+    return this.geoService.getGeoPath(id);
+  }
+
+  @Public()
+  @Get('entities/:id')
+  async getEntity(@Param('id') id: string) {
+    return this.geoService.getGeoEntity(id);
+  }
+
+  @Public()
+  @Get('listings')
+  async searchListings(@Query() query: any) {
+    return this.geoService.searchListings({
+      type: query.type,
+      parentId: query.parentId,
+      search: query.q,
+      listingType: query.listingType,
+      purpose: query.purpose,
+      minPrice: query.minPrice ? parseFloat(query.minPrice) : undefined,
+      maxPrice: query.maxPrice ? parseFloat(query.maxPrice) : undefined,
+      zoningType: query.zoningType,
+      page: parseInt(query.page || '1', 10),
+      limit: parseInt(query.limit || '20', 10),
+    });
+  }
+
+  @Public()
+  @Get('listings/:id')
+  async getListing(@Param('id') id: string) {
+    return this.geoService.getListing(id);
+  }
+
+  // ============================================================
+  // Authenticated Geo Entity CRUD
+  // ============================================================
+
+  @Post('entities')
+  @UseGuards(JwtAuthGuard)
+  async createEntity(@Body() body: any) {
+    return this.geoService.createGeoEntity(body);
+  }
+
+  @Put('entities/:id')
+  @UseGuards(JwtAuthGuard)
+  async updateEntity(@Param('id') id: string, @Body() body: any) {
+    return this.geoService.updateGeoEntity(id, body);
+  }
+
+  @Delete('entities/:id')
+  @UseGuards(JwtAuthGuard)
+  async deleteEntity(@Param('id') id: string) {
+    await this.geoService.deleteGeoEntity(id);
+    return { message: 'Geo entity deleted successfully' };
+  }
+
+  // ============================================================
+  // Authenticated Listing CRUD
+  // ============================================================
+
+  @Post('listings')
+  @UseGuards(JwtAuthGuard)
+  async createListing(@Body() body: any, @Req() req: any) {
+    return this.geoService.createListing(body, req.user.id);
+  }
+
+  @Put('listings/:id')
+  @UseGuards(JwtAuthGuard)
+  async updateListing(
+    @Param('id') id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.geoService.updateListing(id, body, req.user.id);
+  }
+
+  @Delete('listings/:id')
+  @UseGuards(JwtAuthGuard)
+  async deleteListing(@Param('id') id: string, @Req() req: any) {
+    await this.geoService.deleteListing(id, req.user.id);
+    return { message: 'Listing deleted successfully' };
+  }
+
+  // ============================================================
+  // Leads
+  // ============================================================
+
+  @Public()
+  @Post('listings/:id/leads')
+  async submitLead(@Param('id') listingId: string, @Body() body: any) {
+    return this.geoService.submitLead({ ...body, geo_listing_id: listingId });
+  }
+
+  @Get('listings/:id/leads')
+  @UseGuards(JwtAuthGuard)
+  async getLeads(@Param('id') listingId: string) {
+    return this.geoService.getListingLeads(listingId);
+  }
+
+  // ============================================================
+  // Radius Search
+  // ============================================================
+
+  @Public()
+  @Post('listings/radius')
+  async radiusSearch(
+    @Body()
+    body: {
+      center_lat: number;
+      center_lng: number;
+      radius_km: number;
+      type?: string;
+      listing_type?: string;
+    },
+  ) {
+    return { results: await this.geoService.radiusSearch(body) };
+  }
+
+  // ============================================================
+  // Geocoding
+  // ============================================================
+
+  @Public()
+  @Get('geocode')
+  async geocode(@Query('address') address: string) {
+    return this.geoService.geocode(address);
+  }
+
+  @Public()
+  @Get('reverse-geocode')
+  async reverseGeocode(@Query('lat') lat: string, @Query('lng') lng: string) {
+    return this.geoService.reverseGeocode(parseFloat(lat), parseFloat(lng));
+  }
+
+  // ============================================================
+  // Lead Workflow
+  // ============================================================
+
+  @Post('leads/:id/qualify')
+  @UseGuards(JwtAuthGuard)
+  async qualifyLead(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      score: number;
+      status: 'qualified' | 'unqualified' | 'follow_up';
+      notes?: string;
+    },
+    @Req() req: any,
+  ) {
+    return this.geoService.qualifyLead(id, body, req.user.id);
+  }
+
+  @Post('leads/:id/assign')
+  @UseGuards(JwtAuthGuard)
+  async assignLead(
+    @Param('id') id: string,
+    @Body() body: { assignee_user_id: string },
+    @Req() req: any,
+  ) {
+    return this.geoService.assignLead(id, body.assignee_user_id, req.user.id);
+  }
+
+  @Get('leads/by-status/:status')
+  @UseGuards(JwtAuthGuard)
+  async leadsByStatus(@Req() req: any, @Param('status') status: string) {
+    return this.geoService.getLeadsByStatus(req.user.organization_id, status);
+  }
+
+  // ============================================================
+  // Saved Searches
+  // ============================================================
+
+  @Post('saved-searches')
+  @UseGuards(JwtAuthGuard)
+  async saveSearch(
+    @Body() body: { name: string; filters: any },
+    @Req() req: any,
+  ) {
+    return this.geoService.saveSearch(req.user.id, body.name, body.filters);
+  }
+
+  @Get('saved-searches')
+  @UseGuards(JwtAuthGuard)
+  async listSavedSearches(@Req() req: any) {
+    return this.geoService.listSavedSearches(req.user.id);
+  }
+
+  @Delete('saved-searches/:id')
+  @UseGuards(JwtAuthGuard)
+  async deleteSavedSearch(@Req() req: any, @Param('id') id: string) {
+    return { deleted: this.geoService.deleteSavedSearch(req.user.id, id) };
+  }
+
+  // ============================================================
+  // Verification
+  // ============================================================
+
+  @Post('listings/:id/verify')
+  @UseGuards(JwtAuthGuard)
+  async verifyListing(
+    @Param('id') id: string,
+    @Body() body: { verified: boolean; notes?: string },
+    @Req() req: any,
+  ) {
+    return this.geoService.verifyListing(id, req.user.id, body);
+  }
+}

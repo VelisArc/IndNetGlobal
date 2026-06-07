@@ -137,15 +137,63 @@ export default function WorkspaceLayout({
   useEffect(() => {
     if (!hasHydrated || isLoading) return;
     if (isAuthenticated) return;
-    const timer = window.setTimeout(() => {
+
+    const debugSnapshot = () => {
       const token = localStorage.getItem('access_token');
       const userStr = localStorage.getItem('user');
-      if (!token || !userStr) {
+      let userShapeOk = false;
+      try {
+        const u = userStr ? JSON.parse(userStr) : null;
+        userShapeOk = !!(u && u.id && u.email);
+      } catch {}
+      // eslint-disable-next-line no-console
+      console.log('[workspace] auth state', {
+        pathname: window.location.pathname,
+        isAuthenticated,
+        hasHydrated,
+        hasToken: !!token,
+        hasUserBlob: !!userStr,
+        userShapeOk,
+      });
+    };
+    debugSnapshot();
+
+    let resyncTimer: number | undefined;
+    const onAuthChanged = () => {
+      loadUser();
+    };
+    window.addEventListener('indnet-auth-changed', onAuthChanged);
+
+    const token = localStorage.getItem('access_token');
+    const userStr = localStorage.getItem('user');
+    if (token && userStr) {
+      try {
+        const u = JSON.parse(userStr);
+        if (u && u.id && u.email) {
+          loadUser();
+          return () => {
+            window.removeEventListener('indnet-auth-changed', onAuthChanged);
+            if (resyncTimer) window.clearTimeout(resyncTimer);
+          };
+        }
+      } catch {}
+    }
+
+    resyncTimer = window.setTimeout(() => {
+      const t = localStorage.getItem('access_token');
+      const u = localStorage.getItem('user');
+      if (!t || !u) {
         router.replace('/login');
+      } else {
+        loadUser();
       }
     }, 50);
-    return () => window.clearTimeout(timer);
-  }, [hasHydrated, isAuthenticated, isLoading, router]);
+
+    return () => {
+      window.removeEventListener('indnet-auth-changed', onAuthChanged);
+      if (resyncTimer) window.clearTimeout(resyncTimer);
+    };
+  }, [hasHydrated, isAuthenticated, isLoading, router, loadUser]);
 
   if (isLoading || !hasHydrated) {
     return (

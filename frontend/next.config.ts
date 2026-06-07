@@ -2,7 +2,15 @@ import type { NextConfig } from "next";
 
 const isDevelopment = process.env.NODE_ENV !== 'production';
 
-const backendUrl = process.env.NEXT_PUBLIC_API_ORIGIN || 'http://localhost:3001';
+const apiUrl =
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  (isDevelopment
+    ? 'http://localhost:3001/api/v1'
+    : 'https://indnetglobal-backend.onrender.com/api/v1');
+const backendUrl =
+  process.env.NEXT_PUBLIC_API_ORIGIN ||
+  apiUrl.replace(/\/api\/v1\/?$/, '');
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://indnetglobal.com';
 
 const contentSecurityPolicy = [

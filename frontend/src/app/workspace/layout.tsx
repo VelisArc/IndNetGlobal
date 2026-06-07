@@ -14,7 +14,7 @@ export default function WorkspaceLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const { isAuthenticated, isLoading, loadUser } = useAuthStore();
+  const { isAuthenticated, isLoading, hasHydrated, loadUser } = useAuthStore();
   // Workspace UI state
   const [settings, setSettings] = useState({
     // General
@@ -135,15 +135,15 @@ export default function WorkspaceLayout({
   }, [loadUser]);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (hasHydrated && !isLoading && !isAuthenticated) {
       const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
       if (!token) {
-        router.push('/login');
+        router.replace('/login');
       }
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [hasHydrated, isAuthenticated, isLoading, router]);
 
-  if (isLoading) {
+  if (isLoading || !hasHydrated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
         <LoadingIndicator />

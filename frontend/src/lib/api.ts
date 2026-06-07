@@ -1,6 +1,11 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  (process.env.NODE_ENV === 'production'
+    ? 'https://indnetglobal-backend.onrender.com/api/v1'
+    : 'http://localhost:3001/api/v1');
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -10,8 +15,10 @@ const api = axios.create({
 let refreshPromise: Promise<string> | null = null;
 
 function clearSession() {
+  if (typeof window === 'undefined') return;
   localStorage.removeItem('access_token');
   localStorage.removeItem('refresh_token');
+  localStorage.removeItem('session_id');
   localStorage.removeItem('user');
   localStorage.removeItem('organization_id');
   window.dispatchEvent(new Event('indnet-auth-changed'));
@@ -28,10 +35,14 @@ async function refreshAccessToken(): Promise<string> {
       const response = await axios.post(`${API_BASE_URL}/auth/refresh-token`, {
         refresh_token: refreshToken,
       });
-      const { access_token, refresh_token } = response.data;
+      const { access_token, refresh_token, sessionId, session_id } = response.data;
       localStorage.setItem('access_token', access_token);
       if (refresh_token) {
         localStorage.setItem('refresh_token', refresh_token);
+      }
+      const nextSessionId = sessionId || session_id;
+      if (nextSessionId) {
+        localStorage.setItem('session_id', nextSessionId);
       }
       return access_token;
     })().finally(() => {
@@ -74,6 +85,10 @@ api.interceptors.request.use(
       const orgId = localStorage.getItem('organization_id');
       if (orgId && config.headers) {
         config.headers['x-org-id'] = orgId;
+      }
+      const sessionId = localStorage.getItem('session_id');
+      if (sessionId && config.headers) {
+        config.headers['x-session-id'] = sessionId;
       }
     }
     return config;

@@ -19,8 +19,10 @@ export default function LoginPage() {
   const onSubmit = async (data: { email: string; password: string }) => {
     try {
       clearError();
-      await login(data.email, data.password);
-      router.push('/workspace');
+      const result = await login(data.email, data.password);
+      if (!result.requires2FA) {
+        router.replace('/workspace');
+      }
     } catch {}
   };
 

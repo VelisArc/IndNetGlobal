@@ -191,9 +191,7 @@ export class AuthService {
         .createHash('sha256')
         .update(tokenPair.access_token)
         .digest('hex'),
-      expires_at: new Date(
-        Date.now() + this.parseExpiry(appConfig.jwtExpiresIn),
-      ),
+      expires_at: this.getExpiryDate(appConfig.jwtExpiresIn),
     });
     await this.sessionRepository.save(session);
 
@@ -318,9 +316,7 @@ export class AuthService {
         .createHash('sha256')
         .update(tokenPair.access_token)
         .digest('hex'),
-      expires_at: new Date(
-        Date.now() + this.parseExpiry(appConfig.jwtExpiresIn),
-      ),
+      expires_at: this.getExpiryDate(appConfig.jwtExpiresIn),
     });
     await this.sessionRepository.save(session);
 
@@ -349,6 +345,7 @@ export class AuthService {
     refresh_token: string;
     expires_in: number;
     token_type: 'Bearer';
+    sessionId: string;
   }> {
     let payload: JwtPayload;
     try {
@@ -374,11 +371,12 @@ export class AuthService {
       session_id: newSessionId,
     });
 
-    // Invalidate old session and create new one
-    await this.sessionRepository.update(
-      { user_id: user.id },
-      { is_active: false },
-    );
+    if (payload.session_id) {
+      await this.sessionRepository.update(
+        { id: payload.session_id, user_id: user.id },
+        { is_active: false },
+      );
+    }
 
     const session = this.sessionRepository.create({
       id: newSessionId,
@@ -388,9 +386,7 @@ export class AuthService {
         .createHash('sha256')
         .update(newTokenPair.access_token)
         .digest('hex'),
-      expires_at: new Date(
-        Date.now() + this.parseExpiry(appConfig.jwtExpiresIn),
-      ),
+      expires_at: this.getExpiryDate(appConfig.jwtExpiresIn),
     });
     await this.sessionRepository.save(session);
 
@@ -399,6 +395,7 @@ export class AuthService {
       refresh_token: newTokenPair.refresh_token,
       expires_in: this.parseExpiry(appConfig.jwtExpiresIn),
       token_type: 'Bearer',
+      sessionId: newSessionId,
     };
   }
 
@@ -1091,5 +1088,9 @@ export class AuthService {
       default:
         return 900;
     }
+  }
+
+  private getExpiryDate(expiry: string): Date {
+    return new Date(Date.now() + this.parseExpiry(expiry) * 1000);
   }
 }

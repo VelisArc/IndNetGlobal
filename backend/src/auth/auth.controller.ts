@@ -86,6 +86,7 @@ export class AuthController {
     refresh_token: string;
     expires_in: number;
     token_type: 'Bearer';
+    sessionId: string;
   }> {
     return this.authService.refreshToken(dto.refresh_token);
   }

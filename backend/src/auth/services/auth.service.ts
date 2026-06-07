@@ -561,6 +561,8 @@ export class AuthService {
 
     const passwordHash = hashPassword(newPassword);
     fullUser.password_hash = passwordHash;
+    fullUser.failed_login_attempts = 0;
+    fullUser.locked_until = null;
 
     await this.userRepository.save(fullUser);
 

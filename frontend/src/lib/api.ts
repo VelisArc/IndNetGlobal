@@ -16,11 +16,15 @@ let refreshPromise: Promise<string> | null = null;
 
 function clearSession() {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem('access_token');
-  localStorage.removeItem('refresh_token');
-  localStorage.removeItem('session_id');
-  localStorage.removeItem('user');
-  localStorage.removeItem('organization_id');
+  try {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('session_id');
+    localStorage.removeItem('user');
+    localStorage.removeItem('organization_id');
+  } catch (err) {
+    console.error('Failed to clear session:', err);
+  }
   window.dispatchEvent(new Event('indnet-auth-changed'));
 }
 
@@ -35,14 +39,29 @@ async function refreshAccessToken(): Promise<string> {
       const response = await axios.post(`${API_BASE_URL}/auth/refresh-token`, {
         refresh_token: refreshToken,
       });
-      const { access_token, refresh_token, sessionId, session_id } = response.data;
-      localStorage.setItem('access_token', access_token);
+      const { access_token, refresh_token, sessionId, session_id } = response.data || {};
+      if (!access_token) {
+        throw new Error('Refresh response missing access_token');
+      }
+      try {
+        localStorage.setItem('access_token', access_token);
+      } catch (err) {
+        console.error('Failed to persist access_token:', err);
+      }
       if (refresh_token) {
-        localStorage.setItem('refresh_token', refresh_token);
+        try {
+          localStorage.setItem('refresh_token', refresh_token);
+        } catch (err) {
+          console.error('Failed to persist refresh_token:', err);
+        }
       }
       const nextSessionId = sessionId || session_id;
       if (nextSessionId) {
-        localStorage.setItem('session_id', nextSessionId);
+        try {
+          localStorage.setItem('session_id', nextSessionId);
+        } catch (err) {
+          console.error('Failed to persist session_id:', err);
+        }
       }
       return access_token;
     })().finally(() => {
@@ -70,10 +89,20 @@ function isTokenExpiring(token: string, thresholdSeconds = 30): boolean {
 api.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     if (typeof window !== 'undefined') {
-      let token = localStorage.getItem('access_token');
-      if (token && isTokenExpiring(token) && localStorage.getItem('refresh_token')) {
+      let token: string | null = null;
+      try {
+        token = localStorage.getItem('access_token');
+      } catch {
+        token = null;
+      }
+      if (token && isTokenExpiring(token)) {
         try {
-          token = await refreshAccessToken();
+          const refreshToken = localStorage.getItem('refresh_token');
+          if (refreshToken) {
+            token = await refreshAccessToken();
+          } else {
+            token = null;
+          }
         } catch {
           clearSession();
           token = null;
@@ -82,13 +111,17 @@ api.interceptors.request.use(
       if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`;
       }
-      const orgId = localStorage.getItem('organization_id');
-      if (orgId && config.headers) {
-        config.headers['x-org-id'] = orgId;
-      }
-      const sessionId = localStorage.getItem('session_id');
-      if (sessionId && config.headers) {
-        config.headers['x-session-id'] = sessionId;
+      try {
+        const orgId = localStorage.getItem('organization_id');
+        if (orgId && config.headers) {
+          config.headers['x-org-id'] = orgId;
+        }
+        const sessionId = localStorage.getItem('session_id');
+        if (sessionId && config.headers) {
+          config.headers['x-session-id'] = sessionId;
+        }
+      } catch (err) {
+        console.error('Failed to read auth context:', err);
       }
     }
     return config;
@@ -101,7 +134,7 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
 
       if (typeof window !== 'undefined') {
@@ -111,9 +144,17 @@ api.interceptors.response.use(
             originalRequest.headers.Authorization = `Bearer ${accessToken}`;
           }
           return api(originalRequest);
-        } catch {
+        } catch (refreshErr) {
+          console.error('Token refresh failed:', refreshErr);
           clearSession();
-          if (!window.location.pathname.startsWith('/login')) {
+          if (
+            !window.location.pathname.startsWith('/login') &&
+            !window.location.pathname.startsWith('/register') &&
+            !window.location.pathname.startsWith('/forgot-password') &&
+            !window.location.pathname.startsWith('/reset-password') &&
+            !window.location.pathname.startsWith('/verify-otp') &&
+            !window.location.pathname.startsWith('/verify-email')
+          ) {
             window.location.href = '/login';
           }
         }

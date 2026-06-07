@@ -135,12 +135,16 @@ export default function WorkspaceLayout({
   }, [loadUser]);
 
   useEffect(() => {
-    if (hasHydrated && !isLoading && !isAuthenticated) {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
-      if (!token) {
+    if (!hasHydrated || isLoading) return;
+    if (isAuthenticated) return;
+    const timer = window.setTimeout(() => {
+      const token = localStorage.getItem('access_token');
+      const userStr = localStorage.getItem('user');
+      if (!token || !userStr) {
         router.replace('/login');
       }
-    }
+    }, 50);
+    return () => window.clearTimeout(timer);
   }, [hasHydrated, isAuthenticated, isLoading, router]);
 
   if (isLoading || !hasHydrated) {

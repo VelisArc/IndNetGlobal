@@ -39,15 +39,24 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ isLoading: false });
         return { requires2FA: true };
       }
-      localStorage.setItem('access_token', result.tokens.access_token);
+      const safeSet = (key: string, value: string) => {
+        try {
+          localStorage.setItem(key, value);
+        } catch (err) {
+          console.error(`Failed to persist ${key}:`, err);
+        }
+      };
+      safeSet('access_token', result.tokens.access_token);
       if (result.tokens.refresh_token) {
-        localStorage.setItem('refresh_token', result.tokens.refresh_token);
+        safeSet('refresh_token', result.tokens.refresh_token);
       }
       if (result.sessionId) {
-        localStorage.setItem('session_id', result.sessionId);
+        safeSet('session_id', result.sessionId);
       }
-      localStorage.setItem('user', JSON.stringify(result.user));
-      localStorage.setItem('organization_id', result.user.organization_id);
+      safeSet('user', JSON.stringify(result.user));
+      if (result.user.organization_id) {
+        safeSet('organization_id', result.user.organization_id);
+      }
       set({ user: result.user, isAuthenticated: true, isLoading: false });
       window.dispatchEvent(new Event('indnet-auth-changed'));
       return { requires2FA: false };
@@ -62,15 +71,24 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ isLoading: true, error: null });
     try {
       const result = await apiPost<AuthResult>('/auth/register', data);
-      localStorage.setItem('access_token', result.tokens.access_token);
+      const safeSet = (key: string, value: string) => {
+        try {
+          localStorage.setItem(key, value);
+        } catch (err) {
+          console.error(`Failed to persist ${key}:`, err);
+        }
+      };
+      safeSet('access_token', result.tokens.access_token);
       if (result.tokens.refresh_token) {
-        localStorage.setItem('refresh_token', result.tokens.refresh_token);
+        safeSet('refresh_token', result.tokens.refresh_token);
       }
       if (result.sessionId) {
-        localStorage.setItem('session_id', result.sessionId);
+        safeSet('session_id', result.sessionId);
       }
-      localStorage.setItem('user', JSON.stringify(result.user));
-      localStorage.setItem('organization_id', result.user.organization_id);
+      safeSet('user', JSON.stringify(result.user));
+      if (result.user.organization_id) {
+        safeSet('organization_id', result.user.organization_id);
+      }
       set({ user: result.user, isAuthenticated: true, isLoading: false });
       window.dispatchEvent(new Event('indnet-auth-changed'));
     } catch (error: any) {
@@ -81,26 +99,35 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('session_id');
-    localStorage.removeItem('user');
-    localStorage.removeItem('organization_id');
-    set({ user: null, isAuthenticated: false });
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('session_id');
+      localStorage.removeItem('user');
+      localStorage.removeItem('organization_id');
+    }
+    set({ user: null, isAuthenticated: false, hasHydrated: true });
     window.dispatchEvent(new Event('indnet-auth-changed'));
   },
 
   loadUser: () => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined') {
+      set({ hasHydrated: true });
+      return;
+    }
     const token = localStorage.getItem('access_token');
     const userStr = localStorage.getItem('user');
     if (token && userStr) {
       try {
         const user = JSON.parse(userStr) as User;
-        if (user.organization_id) {
-          localStorage.setItem('organization_id', user.organization_id);
+        if (user && typeof user === 'object' && user.id && user.email) {
+          if (user.organization_id) {
+            localStorage.setItem('organization_id', user.organization_id);
+          }
+          set({ user, isAuthenticated: true, hasHydrated: true });
+          return;
         }
-        set({ user, isAuthenticated: true, hasHydrated: true });
+        throw new Error('Invalid user payload');
       } catch {
         localStorage.removeItem('user');
         localStorage.removeItem('access_token');

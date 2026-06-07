@@ -20,10 +20,13 @@ export default function LoginPage() {
     try {
       clearError();
       const result = await login(data.email, data.password);
-      if (!result.requires2FA) {
-        router.replace('/workspace');
+      if (result?.requires2FA) {
+        return;
       }
-    } catch {}
+      router.replace('/workspace');
+    } catch (err) {
+      console.error('Login failed:', err);
+    }
   };
 
   return (

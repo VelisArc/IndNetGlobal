@@ -195,9 +195,6 @@ export class AuthService {
     });
     await this.sessionRepository.save(session);
 
-    // Send email verification
-    await this.sendEmailVerification(savedUser);
-
     return {
       user: {
         id: savedUser.id,

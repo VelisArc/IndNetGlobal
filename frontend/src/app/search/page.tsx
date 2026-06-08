@@ -272,9 +272,13 @@ export default function SearchPage() {
                       {/* ── Supplier Footer ── */}
                       <div className="px-2 sm:px-2.5 pb-2 sm:pb-2.5 mt-auto">
                         <div className="border-t border-slate-100 pt-1.5 flex items-center gap-1.5">
-                          {/* Supplier initial avatar (no company logos in search) */}
-                          <div className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                            {getInitial(product.organization?.name)}
+                          {/* Supplier logo or initial fallback */}
+                          <div className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                            {product.organization?.logo_url ? (
+                              <img src={product.organization.logo_url} alt={product.organization?.name || 'Supplier'} className="w-full h-full object-cover" />
+                            ) : (
+                              <img src="/logo.png" alt="IndNetGlobal" className="w-5 h-5 object-contain" />
+                            )}
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-0.5">

@@ -37,7 +37,7 @@ export const appConfig = {
   awsAccessKeyId: getEnv('AWS_ACCESS_KEY_ID', ''),
   awsSecretAccessKey: getEnv('AWS_SECRET_ACCESS_KEY', ''),
   awsS3Bucket: getEnv('AWS_S3_BUCKET', 'indnetglobal-uploads'),
-  emailFrom: getEnv('EMAIL_FROM', 'noreply@indnetglobal.com'),
+  emailFrom: getEnv('EMAIL_FROM', 'noreply@indnet.in'),
   resendApiKey: getEnv('RESEND_API_KEY', ''),
   smtpHost: getEnv('SMTP_HOST', ''),
   smtpPort: parseInt(getEnv('SMTP_PORT', '587'), 10),
@@ -46,7 +46,7 @@ export const appConfig = {
   twilioSid: getEnv('TWILIO_SID', ''),
   twilioToken: getEnv('TWILIO_TOKEN', ''),
   twilioFrom: getEnv('TWILIO_FROM', ''),
-  adminEmail: getEnv('ADMIN_EMAIL', 'admin@indnetglobal.com'),
+  adminEmail: getEnv('ADMIN_EMAIL', 'admin@indnet.in'),
   passwordResetTokenExpiryMinutes: parseInt(
     getEnv('PASSWORD_RESET_TOKEN_EXPIRY_MINUTES', '10'),
     10,

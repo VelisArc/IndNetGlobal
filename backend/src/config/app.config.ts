@@ -48,7 +48,7 @@ export const appConfig = {
   twilioFrom: getEnv('TWILIO_FROM', ''),
   adminEmail: getEnv('ADMIN_EMAIL', 'admin@indnetglobal.com'),
   passwordResetTokenExpiryMinutes: parseInt(
-    getEnv('PASSWORD_RESET_TOKEN_EXPIRY_MINUTES', '2'),
+    getEnv('PASSWORD_RESET_TOKEN_EXPIRY_MINUTES', '10'),
     10,
   ),
   emailVerificationTokenExpiryMinutes: parseInt(

@@ -289,7 +289,7 @@ export class EmailService {
 <div style="background:#f3f4f6;border:1px dashed #9ca3af;border-radius:8px;padding:20px;margin:24px 0;text-align:center;">
   <span style="font-family:'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:6px;color:#1f2937;">${otp}</span>
 </div>
-<p>This code expires in <strong>2 minutes</strong>.</p>
+<p>This code expires in <strong>10 minutes</strong>.</p>
 <p>Or click the link below to enter the code:</p>
 <p style="margin:20px 0;"><a href="${resetUrl}" style="background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">Enter Reset Code</a></p>
 <p style="word-break:break-all;color:#6b7280;">${resetUrl}</p>

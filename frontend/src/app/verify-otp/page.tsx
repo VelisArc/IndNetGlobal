@@ -10,7 +10,7 @@ import api from '@/lib/api';
 import { Toaster, toast } from 'sonner';
 
 const RESEND_COOLDOWN = 30;
-const OTP_TTL_SECONDS = 120;
+const OTP_TTL_SECONDS = 600;
 
 function storageKey(email: string) {
   return `indnet_pwreset_otp_meta_${email.toLowerCase()}`;

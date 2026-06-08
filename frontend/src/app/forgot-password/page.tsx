@@ -20,6 +20,7 @@ export default function ForgotPasswordPage() {
     const trimmed = email.trim().toLowerCase();
     if (!trimmed) return;
     setSending(true);
+    let succeeded = false;
     try {
       await api.post('/auth/forgot-password', { email: trimmed });
       localStorage.setItem(
@@ -27,11 +28,19 @@ export default function ForgotPasswordPage() {
         String(Date.now()),
       );
       toast.success('Reset code sent! Check your email.');
-    } catch {
-      toast.success('If this email is registered, you will receive a reset code.');
+      succeeded = true;
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'Failed to send reset code. Please try again.';
+      toast.error(Array.isArray(msg) ? msg[0] : String(msg));
     } finally {
       setSending(false);
-      router.push(`/verify-otp?email=${encodeURIComponent(trimmed)}`);
+      if (succeeded) {
+        router.push(`/verify-otp?email=${encodeURIComponent(trimmed)}`);
+      }
     }
   };
 

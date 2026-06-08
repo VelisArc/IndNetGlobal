@@ -475,6 +475,12 @@ export class AuthService {
       `forgotPassword: email send result for ${user.email} = ${sent ? 'SENT' : 'FAILED'}`,
     );
 
+    if (!sent) {
+      this.logger.error(
+        `forgotPassword: email FAILED for ${user.email}. Check Render logs for Resend error details above.`,
+      );
+    }
+
     return {
       message:
         'If an account with this email exists, a reset code has been sent.',

@@ -175,8 +175,12 @@ export class EmailService {
           text: options.text,
         });
         if ((result as any).error) {
+          const errDetail = JSON.stringify((result as any).error);
           this.logger.error(
-            `Resend error: ${JSON.stringify((result as any).error)}`,
+            `Resend API error sending to ${options.to}: ${errDetail}`,
+          );
+          this.logger.error(
+            `Resend hint: verify domain "${appConfig.emailFrom.split('@')[1]}" in Resend dashboard → Domains → Add Domain`,
           );
           return false;
         }
@@ -185,6 +189,11 @@ export class EmailService {
         return true;
       } catch (err: any) {
         this.logger.error(`Resend send failed: ${err.message}`);
+        if (err.message?.includes('ENOTFOUND') || err.message?.includes('ECONNREFUSED')) {
+          this.logger.error(
+            `Resend hint: outbound HTTPS may be blocked. Ensure RESEND_API_KEY is set (not SMTP fallback).`,
+          );
+        }
         return false;
       }
     }

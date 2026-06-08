@@ -45,7 +45,10 @@ export function PublicHeader() {
           <Link href="/" className="flex items-center gap-2.5 group min-w-0">
             <img src="/logo.png" alt="IndNetGlobal Logo" className="h-8 w-8 sm:h-9 sm:w-9 object-contain transition-transform duration-300 group-hover:scale-105 shrink-0" />
             <div className="leading-tight min-w-0">
-              <span className="block text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">IndNetGlobal</span>
+              <div className="flex items-center gap-1.5">
+                <span className="block text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">IndNetGlobal</span>
+                <span className="inline-flex items-center rounded-none bg-amber-100 border border-amber-300 px-1.5 py-px text-[8px] font-black uppercase tracking-wider text-amber-700 shrink-0">Beta</span>
+              </div>
               <span className="hidden text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-500 sm:block">B2B operating network</span>
             </div>
           </Link>

@@ -135,7 +135,10 @@ export function Sidebar() {
       <div className="fixed left-0 right-0 top-0 z-50 flex h-12 items-center justify-between border-b border-slate-200 bg-white px-3 lg:hidden">
         <Link href="/workspace" className="flex items-center gap-2">
           <img src="/logo.png" alt="IndNetGlobal" className="h-7 w-7 object-contain" />
-          <span className="text-sm font-bold text-slate-900">IndNetGlobal</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm font-bold text-slate-900">IndNetGlobal</span>
+            <span className="inline-flex items-center rounded-none bg-amber-100 border border-amber-300 px-1.5 py-px text-[8px] font-black uppercase tracking-wider text-amber-700 shrink-0">Beta</span>
+          </div>
         </Link>
         <div className="flex items-center gap-1">
           <Link href="/search" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-none animate-fade-in" aria-label="Search">
@@ -242,7 +245,10 @@ export function Sidebar() {
           <Link href="/" className="flex items-center gap-2.5">
             <img src="/logo.png" alt="IndNetGlobal" className="h-9 w-9 rounded-none object-contain" />
             <div>
-              <span className="block text-sm font-extrabold tracking-tight text-slate-900">IndNetGlobal</span>
+              <div className="flex items-center gap-1.5">
+                <span className="block text-sm font-extrabold tracking-tight text-slate-900">IndNetGlobal</span>
+                <span className="inline-flex items-center rounded-none bg-amber-100 border border-amber-300 px-1.5 py-px text-[8px] font-black uppercase tracking-wider text-amber-700 shrink-0">Beta</span>
+              </div>
               <span className="block text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-400">Business Workspace</span>
             </div>
           </Link>

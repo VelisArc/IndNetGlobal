@@ -111,6 +111,7 @@ export function Sidebar() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={item.href === '/workspace/subscriptions' ? false : undefined}
                   onClick={() => mobile && setMobileOpen(false)}
                   className={`group/item relative flex items-center gap-3 rounded-none px-3 py-2 text-sm transition-all duration-150 ${
                     active

@@ -138,26 +138,6 @@ export default function WorkspaceLayout({
     if (!hasHydrated || isLoading) return;
     if (isAuthenticated) return;
 
-    const debugSnapshot = () => {
-      const token = localStorage.getItem('access_token');
-      const userStr = localStorage.getItem('user');
-      let userShapeOk = false;
-      try {
-        const u = userStr ? JSON.parse(userStr) : null;
-        userShapeOk = !!(u && u.id && u.email);
-      } catch {}
-      // eslint-disable-next-line no-console
-      console.log('[workspace] auth state', {
-        pathname: window.location.pathname,
-        isAuthenticated,
-        hasHydrated,
-        hasToken: !!token,
-        hasUserBlob: !!userStr,
-        userShapeOk,
-      });
-    };
-    debugSnapshot();
-
     let resyncTimer: number | undefined;
     const onAuthChanged = () => {
       loadUser();

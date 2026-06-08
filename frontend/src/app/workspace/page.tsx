@@ -129,7 +129,7 @@ export default function WorkspaceOverviewPage() {
         </div>
         <div className="relative z-10 shrink-0">
           {plan === 'free' ? (
-            <Link href="/workspace/subscriptions">
+            <Link href="/workspace/subscriptions" prefetch={false}>
               <Button size="sm" className="font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-none shadow-none" leftIcon={<Crown className="w-4 h-4 text-amber-500 fill-amber-500" />}>
                 Upgrade to Premium
               </Button>

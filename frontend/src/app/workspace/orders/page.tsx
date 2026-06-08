@@ -60,6 +60,7 @@ export default function OrdersPage() {
   }, []);
 
   const cancelPO = async (poId: string) => {
+    if (!window.confirm('Are you sure you want to cancel this purchase order? This action cannot be undone.')) return;
     try {
       await apiPost(`/private/procurement/purchase-orders/${poId}/cancel`, {
         reason: 'Cancelled from purchase order workspace',

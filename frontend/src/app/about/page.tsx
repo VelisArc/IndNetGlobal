@@ -1,6 +1,20 @@
 import { Building2, Globe, Shield, Target, Users } from 'lucide-react';
+import type { Metadata } from 'next';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
+
+export const metadata: Metadata = {
+  title: 'About IndNetGlobal - India\'s Trusted B2B Supplier Network',
+  description:
+    'Learn about IndNetGlobal, India\'s trusted B2B platform connecting verified suppliers with buyers for procurement, product inquiries, and supply chain management.',
+  alternates: { canonical: '/about' },
+  openGraph: {
+    title: 'About IndNetGlobal',
+    description: 'India\'s trusted B2B supplier network and procurement operating system.',
+    url: '/about',
+    type: 'website',
+  },
+};
 
 const stats = [
   { value: '50,000+', label: 'Verified Suppliers' },

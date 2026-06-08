@@ -20,6 +20,18 @@ export const metadata: Metadata = {
   title: 'Verified B2B Supplier Network and Procurement OS',
   description:
     'Discover verified B2B suppliers, manage private procurement workflows, run product inquiries and quotes, protect documents, and map geo-commerce opportunities with IndNetGlobal.',
+  keywords: [
+    'B2B marketplace India',
+    'verified suppliers',
+    'procurement OS',
+    'supplier discovery',
+    'product inquiries',
+    'B2B quotes',
+    'purchase orders',
+    'geo commerce',
+    'industrial procurement',
+    'supply chain platform',
+  ],
   alternates: {
     canonical: '/',
   },
@@ -29,6 +41,13 @@ export const metadata: Metadata = {
       'A secure B2B operating network for supplier discovery, product inquiries, BOM procurement, documents, approvals, and geo-commerce.',
     url: '/',
     type: 'website',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'IndNetGlobal B2B Platform' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'IndNetGlobal | Verified B2B Supplier Network and Procurement OS',
+    description: 'A secure B2B operating network for supplier discovery, procurement, and geo-commerce.',
+    images: ['/og-image.png'],
   },
 };
 
@@ -62,26 +81,47 @@ const categories = [
 ];
 
 export default function HomePage() {
-  const structuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'IndNetGlobal',
-    applicationCategory: 'BusinessApplication',
-    operatingSystem: 'Web',
-    description:
-      'Secure B2B supplier discovery and procurement operating system for verified profiles, product inquiries, documents, approvals, and geo-commerce.',
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'INR',
-      category: 'Free registration with paid upgrades',
-    },
-    publisher: {
-      '@type': 'Organization',
+  const structuredData = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
       name: 'IndNetGlobal',
-      url: 'https://indnetglobal.com',
+      url: 'https://indnet.in',
+      description: 'Verified B2B supplier network and procurement operating system',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: {
+          '@type': 'EntryPoint',
+          urlTemplate: 'https://indnet.in/search?q={search_term_string}',
+        },
+        'query-input': 'required name=search_term_string',
+      },
     },
-  };
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'IndNetGlobal',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: 'https://indnet.in',
+      description:
+        'Secure B2B supplier discovery and procurement operating system for verified profiles, product inquiries, documents, approvals, and geo-commerce.',
+      offers: {
+        '@type': 'AggregateOffer',
+        lowPrice: '0',
+        highPrice: '4999',
+        priceCurrency: 'INR',
+        offerCount: '3',
+        category: 'Free registration with paid upgrades',
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'IndNetGlobal',
+        url: 'https://indnet.in',
+        logo: 'https://indnet.in/logo.png',
+      },
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans">

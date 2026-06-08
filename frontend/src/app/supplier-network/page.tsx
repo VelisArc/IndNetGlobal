@@ -1,5 +1,19 @@
 import { Award, Building2, CheckCircle, Factory, Handshake, Search, Shield, Users } from 'lucide-react';
+import type { Metadata } from 'next';
 import { SolutionPage } from '@/components/solution-page';
+
+export const metadata: Metadata = {
+  title: 'Supplier Network - Find Verified B2B Suppliers',
+  description:
+    'Discover verified B2B suppliers, evaluate capabilities, certifications, and trust signals. Connect directly with manufacturers and distributors worldwide.',
+  alternates: { canonical: '/supplier-network' },
+  openGraph: {
+    title: 'Supplier Network - IndNetGlobal',
+    description: 'Find and connect with verified B2B suppliers across industries.',
+    url: '/supplier-network',
+    type: 'website',
+  },
+};
 
 export default function SupplierNetworkPage() {
   return (

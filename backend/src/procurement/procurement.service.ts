@@ -1984,13 +1984,14 @@ export class ProcurementService {
     status: string,
     actorId?: string,
   ): Promise<{ updated: number }> {
-    const result = await this.poRepo.update(
-      {
-        id: poIds.length === 1 ? poIds[0] : undefined,
-        organization_id: orgId,
-      },
-      { status: status },
-    );
+    if (!poIds || poIds.length === 0) return { updated: 0 };
+    const result = await this.poRepo
+      .createQueryBuilder()
+      .update()
+      .set({ status })
+      .where('id IN (:...poIds)', { poIds })
+      .andWhere('organization_id = :orgId', { orgId })
+      .execute();
     await this.audit(
       orgId,
       actorId,

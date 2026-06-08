@@ -312,7 +312,7 @@ export class SubscriptionService {
     });
     const saved = await this.replyRepo.save(reply);
 
-    if (inquiry.status === 'pending') {
+    if (inquiry.status === 'pending' && orgId !== inquiry.buyer_org_id) {
       inquiry.status = 'responded';
       await this.inquiryRepo.save(inquiry);
     }
@@ -352,6 +352,10 @@ export class SubscriptionService {
     inquiryId: string,
     status: string,
   ): Promise<Inquiry> {
+    const allowedStatuses = ['pending', 'viewed', 'responded', 'closed'];
+    if (!allowedStatuses.includes(status)) {
+      throw new Error(`Invalid status: ${status}. Allowed: ${allowedStatuses.join(', ')}`);
+    }
     const inquiry = await this.getInquiryDetails(orgId, inquiryId);
     inquiry.status = status;
     return this.inquiryRepo.save(inquiry);

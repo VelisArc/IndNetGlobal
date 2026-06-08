@@ -17,7 +17,7 @@ const footerSections = [
     links: [
       { href: '/search', label: 'Supplier Search' },
       { href: '/geo-commerce', label: 'Geo Commerce' },
-      { href: '/workspace/documents', label: 'Document Vault' },
+      { href: '/pricing', label: 'Pricing' },
     ],
   },
   {
@@ -28,6 +28,8 @@ const footerSections = [
       { href: '/security', label: 'Security' },
       { href: '/privacy', label: 'Privacy' },
       { href: '/terms', label: 'Terms' },
+      { href: '/refund', label: 'Refund Policy' },
+      { href: '/shipping', label: 'Shipping Policy' },
     ],
   },
 ];

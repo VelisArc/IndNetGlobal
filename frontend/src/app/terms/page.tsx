@@ -10,6 +10,12 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/terms',
   },
+  openGraph: {
+    title: 'Terms of Service - IndNetGlobal',
+    description: 'IndNetGlobal platform terms and conditions for B2B users.',
+    url: '/terms',
+    type: 'website',
+  },
 };
 
 const sections = [

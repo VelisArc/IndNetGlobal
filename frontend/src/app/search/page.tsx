@@ -57,7 +57,7 @@ export default function SearchPage() {
     try {
       const params: any = { q: query, limit: 20, page };
       if (filters.category) params.categoryId = filters.category;
-      if (filters.origin_country) params.originCountry = filters.origin_country;
+      if (filters.origin_country) params.country = filters.origin_country;
       if (filters.currency) params.currency = filters.currency;
       if (filters.min_price) params.minPrice = filters.min_price;
       if (filters.max_price) params.maxPrice = filters.max_price;

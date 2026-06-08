@@ -376,6 +376,8 @@ export default function InquiriesPage() {
       toast.success('Vendor Quote submitted and registered successfully!');
       setShowQuoteModal(false);
       setQuoteUnitPrice('');
+      setQuoteShipping('0');
+      setQuoteTax('0');
       setQuoteNotes('');
       await fetchReplies(selectedInquiry.id);
       await fetchAllData();

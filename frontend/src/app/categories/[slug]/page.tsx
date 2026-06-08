@@ -119,7 +119,7 @@ export default function CategoryPage() {
                     <h3 className="font-semibold text-text mb-1 line-clamp-1">{product.name}</h3>
                     <p className="text-sm text-text-muted mb-2">{product.brand?.name || 'Unknown'}</p>
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-text-light">MOQ: {product.min_order_quantity || 'N/A'}</span>
+                      <span className="text-text-light">MOQ: {product.moq || product.min_order_quantity || 'N/A'}</span>
                       {product.origin_country && <span className="flex items-center gap-1 text-text-light"><MapPin className="w-3 h-3" />{product.origin_country}</span>}
                     </div>
                   </div>

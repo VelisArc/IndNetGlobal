@@ -28,7 +28,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://indnetglobal.com'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'),
   applicationName: 'IndNetGlobal',
   title: {
     default: 'IndNetGlobal | Verified B2B Supplier Network and Procurement OS',
@@ -40,31 +40,42 @@ export const metadata: Metadata = {
     'B2B marketplace',
     'supplier discovery',
     'procurement software',
-    'Quote management',
+    'quote management',
     'supplier verification',
     'India B2B platform',
     'geo commerce',
     'BOM procurement',
+    'product inquiries',
+    'purchase orders',
+    'supplier quotes',
+    'B2B connections',
+    'verified suppliers India',
+    'industrial procurement',
+    'supply chain management',
   ],
   authors: [{ name: 'IndNetGlobal' }],
   creator: 'IndNetGlobal',
   publisher: 'IndNetGlobal',
+  formatDetection: { telephone: false },
   alternates: {
     canonical: '/',
   },
   openGraph: {
     type: 'website',
     siteName: 'IndNetGlobal',
+    locale: 'en_IN',
     title: 'IndNetGlobal | Verified B2B Supplier Network and Procurement OS',
     description:
       'Discover verified suppliers and run private procurement, product inquiries, quotes, documents, approvals, and geo-commerce in one secure B2B workspace.',
     url: '/',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'IndNetGlobal - B2B Supplier Network' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'IndNetGlobal | Verified B2B Supplier Network and Procurement OS',
     description:
       'A secure B2B supplier discovery and procurement operating system for modern sourcing teams.',
+    images: ['/og-image.png'],
   },
   robots: {
     index: true,
@@ -76,6 +87,14 @@ export const metadata: Metadata = {
       'max-snippet': -1,
       'max-video-preview': -1,
     },
+  },
+  icons: {
+    icon: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
+  },
+  manifest: '/manifest.json',
+  other: {
+    'theme-color': '#0f172a',
   },
 };
 
@@ -90,6 +109,31 @@ export default function RootLayout({
       className={`${inter.variable} ${jetbrainsMono.variable} ${outfit.variable} ${plusJakartaSans.variable} h-full antialiased`}
       data-scroll-behavior="smooth"
     >
+      <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'Organization',
+              name: 'IndNetGlobal',
+              url: 'https://indnet.in',
+              logo: 'https://indnet.in/logo.png',
+              description: 'India\'s trusted B2B supplier network and procurement operating system.',
+              sameAs: [],
+              contactPoint: {
+                '@type': 'ContactPoint',
+                contactType: 'customer service',
+                availableLanguage: 'English',
+              },
+              address: {
+                '@type': 'PostalAddress',
+                addressCountry: 'IN',
+              },
+            }),
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col font-sans">
         <Script
           id="canvas-patch"

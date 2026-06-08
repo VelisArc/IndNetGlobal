@@ -1,5 +1,19 @@
 import { BarChart3, CheckCircle, FileText, Package, Shield, Truck } from 'lucide-react';
+import type { Metadata } from 'next';
 import { SolutionPage } from '@/components/solution-page';
+
+export const metadata: Metadata = {
+  title: 'Procurement OS - BOM, Quotes, Orders & Approvals',
+  description:
+    'Run BOM management, product inquiries, supplier quotes, purchase orders, and approval workflows in one secure B2B procurement workspace.',
+  alternates: { canonical: '/procurement' },
+  openGraph: {
+    title: 'Procurement OS - IndNetGlobal',
+    description: 'Complete B2B procurement operating system for sourcing teams.',
+    url: '/procurement',
+    type: 'website',
+  },
+};
 
 export default function ProcurementPage() {
   return (

@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://indnetglobal.com';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in';
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -8,7 +8,16 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/workspace/', '/api/'],
+        disallow: [
+          '/workspace/',
+          '/api/',
+          '/login',
+          '/register',
+          '/forgot-password',
+          '/reset-password',
+          '/verify-email',
+          '/verify-otp',
+        ],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

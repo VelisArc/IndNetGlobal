@@ -84,6 +84,7 @@ export default function ApprovalsPage() {
         <div className="space-y-4">
           {approvals.map((a) => {
             const amount = Number(a.metadata?.amount || 0);
+            const currency = a.metadata?.currency || 'INR';
             const hasAmount = Number.isFinite(amount) && amount > 0;
             const requiresDualApproval = hasAmount && amount > config.limit;
             const resourceLabel = a.resource_type === 'purchase_order' || a.resource_type === 'po' 
@@ -122,7 +123,7 @@ export default function ApprovalsPage() {
                     </div>
 
                     <div className="flex items-center gap-4 text-xs text-text-muted mt-2 border-t border-dashed border-border/50 pt-2">
-                      <span>Value: <strong className="text-primary-700">{hasAmount ? `INR ${amount.toLocaleString()}` : 'Not available'}</strong></span>
+                      <span>Value: <strong className="text-primary-700">{hasAmount ? `${currency} ${amount.toLocaleString()}` : 'Not available'}</strong></span>
                       <span><Clock className="w-3.5 h-3.5 inline mr-1 text-text-light" />{new Date(a.created_at).toLocaleDateString()}</span>
                       {a.comment && <span className="line-clamp-1 italic text-text-light">&quot;{a.comment}&quot;</span>}
                     </div>
@@ -172,7 +173,7 @@ export default function ApprovalsPage() {
             <div className="grid grid-cols-2 gap-4 p-4 bg-surface-muted rounded-lg text-sm">
               <div><span className="text-text-muted">Requested by</span><p className="font-medium text-text">{(selected as any).requested_by_name || 'N/A'}</p></div>
               <div><span className="text-text-muted">Date</span><p className="font-medium text-text">{new Date(selected.created_at).toLocaleDateString()}</p></div>
-              <div><span className="text-text-muted">Sourcing Value</span><p className="font-medium text-text font-semibold text-primary-700">{(selected as any).amount ? `INR ${(selected as any).amount.toLocaleString()}` : 'Not available'}</p></div>
+              <div><span className="text-text-muted">Sourcing Value</span><p className="font-medium text-text font-semibold text-primary-700">{(selected as any).amount ? `${(selected as any).metadata?.currency || 'INR'} ${(selected as any).amount.toLocaleString()}` : 'Not available'}</p></div>
               <div><span className="text-text-muted">Compliance Gate Status</span><p className="font-medium text-text">{config.strict ? 'Mandatory Verification Verified' : 'Standard Auto-Approve'}</p></div>
               
               {selected.metadata?.po_number && (
@@ -191,7 +192,7 @@ export default function ApprovalsPage() {
             {(selected as any).amount && (selected as any).amount > config.limit && selected.status === 'pending' && (
               <div className="p-3 bg-amber-50 border border-amber-300 rounded text-xs text-amber-800 space-y-1">
                 <p className="font-bold">Dual-approval validation</p>
-                <p>This transaction value exceeds the configured threshold of INR {config.limit.toLocaleString()}. A secondary department lead approval is required upon sign-off.</p>
+                <p>This transaction value exceeds the configured threshold of {(selected as any).metadata?.currency || 'INR'} {config.limit.toLocaleString()}. A secondary department lead approval is required upon sign-off.</p>
               </div>
             )}
 

@@ -1,8 +1,22 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { ArrowRight, CheckCircle, Crown, Shield, Sparkles, Users, Zap } from 'lucide-react';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
 import { Card } from '@/components/ui/card';
+
+export const metadata: Metadata = {
+  title: 'Pricing - B2B Supplier Network Plans',
+  description:
+    'Explore IndNetGlobal pricing plans for B2B supplier discovery, procurement workflows, product inquiries, and geo-commerce. Free tier available.',
+  alternates: { canonical: '/pricing' },
+  openGraph: {
+    title: 'IndNetGlobal Pricing',
+    description: 'B2B supplier network and procurement OS pricing plans.',
+    url: '/pricing',
+    type: 'website',
+  },
+};
 
 const plans = [
   {

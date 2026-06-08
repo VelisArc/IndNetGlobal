@@ -10,6 +10,12 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/privacy',
   },
+  openGraph: {
+    title: 'Privacy Policy - IndNetGlobal',
+    description: 'How IndNetGlobal collects, uses, and protects your data.',
+    url: '/privacy',
+    type: 'website',
+  },
 };
 
 const sections = [

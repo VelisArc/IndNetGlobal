@@ -10,6 +10,12 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/security',
   },
+  openGraph: {
+    title: 'Security - IndNetGlobal',
+    description: 'Enterprise-grade security for B2B procurement and supplier data.',
+    url: '/security',
+    type: 'website',
+  },
 };
 
 const controls = [

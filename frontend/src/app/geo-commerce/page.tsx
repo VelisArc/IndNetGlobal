@@ -1,6 +1,20 @@
 import { Building2, Compass, Factory, LandPlot, Map, MapPin, Route, Users } from 'lucide-react';
+import type { Metadata } from 'next';
 import { OpenLayersMap } from '@/components/openlayers-map';
 import { SolutionPage } from '@/components/solution-page';
+
+export const metadata: Metadata = {
+  title: 'Geo Commerce - Industrial Clusters & Supplier Locations',
+  description:
+    'Map industrial clusters, supplier locations, warehouses, and trade corridors. Discover geo-commerce opportunities and regional supply chain networks.',
+  alternates: { canonical: '/geo-commerce' },
+  openGraph: {
+    title: 'Geo Commerce - IndNetGlobal',
+    description: 'Map industrial areas, supplier clusters, and trade opportunities by geography.',
+    url: '/geo-commerce',
+    type: 'website',
+  },
+};
 
 const geoPreviewLocations = [
   { id: 'pune-belt', title: 'Pune Industrial Belt', type: 'Supplier Cluster', region: 'Maharashtra', size: '84 suppliers', leads: 12, status: 'Hot', coordinates: [73.8567, 18.5204] as [number, number] },

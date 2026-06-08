@@ -426,7 +426,7 @@ export default function ProductDetailPage() {
                       { label: 'Lead Time', value: product.lead_time_days ? `${product.lead_time_days} days` : 'N/A' },
                       { label: 'Origin Country', value: product.origin_country || 'N/A' },
                       { label: 'HS Code', value: (product as any).hs_code || 'N/A' },
-                      { label: 'Weight', value: (product as any).weight_kg ? `${(product as any).weight_kg} kg` : 'N/A' },
+                      { label: 'Weight', value: (product as any).weight ? `${(product as any).weight} ${(product as any).weight_unit || 'kg'}` : 'N/A' },
                       { label: 'Category', value: product.category?.name || 'N/A' },
                     ].map((spec) => (
                       <div key={spec.label} className="flex justify-between p-3 bg-surface-muted rounded-md">

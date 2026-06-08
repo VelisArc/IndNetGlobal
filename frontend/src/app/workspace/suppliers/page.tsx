@@ -70,6 +70,7 @@ export default function SuppliersPage() {
   };
 
   const fetchConnections = async () => {
+    setLoading(true);
     try {
       const data = await apiGet<any[]>('/private/iam/connections');
       setConnections(data || []);
@@ -78,6 +79,8 @@ export default function SuppliersPage() {
       }
     } catch {
       console.error('Failed to load connections');
+    } finally {
+      setLoading(false);
     }
   };
 

@@ -88,13 +88,6 @@ export const metadata: Metadata = {
       'max-video-preview': -1,
     },
   },
-  icons: {
-    icon: [
-      { url: '/favicon.ico' },
-      { url: '/icon.png', type: 'image/png' },
-    ],
-    apple: '/apple-touch-icon.png',
-  },
   manifest: '/manifest.json',
   other: {
     'theme-color': '#0f172a',

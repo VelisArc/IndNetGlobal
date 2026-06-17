@@ -52,28 +52,6 @@ export class PaymentGatewayService {
         key_id: process.env.RAZORPAY_KEY_ID,
         key_secret: process.env.RAZORPAY_KEY_SECRET,
       });
-    } else if (process.env.NODE_ENV !== 'production') {
-      // Mock Razorpay client for development orders
-      this.razorpayClient = {
-        orders: {
-          create: async (options: any) => {
-            const mockId = `order_mock_${Math.random().toString(36).substring(2, 12)}`;
-            return {
-              id: mockId,
-              entity: 'order',
-              amount: options.amount,
-              amount_paid: 0,
-              amount_due: options.amount,
-              currency: options.currency,
-              receipt: options.receipt,
-              status: 'created',
-              attempts: 0,
-              notes: options.notes || {},
-              created_at: Math.floor(Date.now() / 1000),
-            };
-          },
-        },
-      } as any;
     }
     this.registerDefaultProviders();
   }
@@ -81,7 +59,7 @@ export class PaymentGatewayService {
   private registerDefaultProviders(): void {
     const razorpayConfigured = Boolean(
       process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET,
-    ) || (process.env.NODE_ENV !== 'production');
+    );
     const stripeConfigured = Boolean(
       process.env.STRIPE_PUBLIC_KEY && process.env.STRIPE_SECRET_KEY,
     );
@@ -89,9 +67,9 @@ export class PaymentGatewayService {
     const upiConfigured = Boolean(process.env.UPI_VPA);
     const bankConfigured = Boolean(
       process.env.BANK_ACCOUNT_NAME &&
-        process.env.BANK_ACCOUNT_NUMBER &&
-        process.env.BANK_IFSC &&
-        process.env.BANK_NAME,
+      process.env.BANK_ACCOUNT_NUMBER &&
+      process.env.BANK_IFSC &&
+      process.env.BANK_NAME,
     );
 
     this.providers.set('razorpay', {
@@ -313,26 +291,13 @@ export class PaymentGatewayService {
     if (!provider?.enabled) {
       throw new BadRequestException('Razorpay is not configured');
     }
-    return process.env.RAZORPAY_KEY_ID || 'rzp_test_mockkeyid12345';
+    if (!process.env.RAZORPAY_KEY_ID) {
+      throw new BadRequestException('Razorpay checkout key is not configured');
+    }
+    return process.env.RAZORPAY_KEY_ID;
   }
 
   async fetchRazorpayPayment(paymentId: string): Promise<any> {
-    if (!process.env.RAZORPAY_KEY_SECRET && process.env.NODE_ENV !== 'production') {
-      const mockOrder = Array.from(this.orders.values()).find(
-        (o) => o.provider === 'razorpay' && o.status === 'created',
-      );
-      return {
-        id: paymentId,
-        entity: 'payment',
-        amount: mockOrder ? Math.round(Number(mockOrder.amount) * 100) : 299900,
-        currency: mockOrder?.currency || 'INR',
-        status: 'captured',
-        order_id: mockOrder?.order_id || 'mock_order_id',
-        method: 'card',
-        captured: true,
-        created_at: Math.floor(Date.now() / 1000),
-      };
-    }
     return this.getRazorpayClient().payments.fetch(paymentId);
   }
 
@@ -341,14 +306,6 @@ export class PaymentGatewayService {
     amountSubunits: number,
     currency: string,
   ): Promise<any> {
-    if (!process.env.RAZORPAY_KEY_SECRET && process.env.NODE_ENV !== 'production') {
-      return {
-        id: paymentId,
-        status: 'captured',
-        amount: amountSubunits,
-        currency,
-      };
-    }
     return this.getRazorpayClient().payments.capture(
       paymentId,
       amountSubunits,
@@ -362,9 +319,6 @@ export class PaymentGatewayService {
     signature: string,
   ): boolean {
     if (!process.env.RAZORPAY_KEY_SECRET) {
-      if (process.env.NODE_ENV !== 'production') {
-        return true;
-      }
       return false;
     }
     const expected = crypto

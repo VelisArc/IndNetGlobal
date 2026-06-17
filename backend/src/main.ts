@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './filters/all-exceptions.filter';
 import { EmailService } from './auth/services/email.service';
@@ -9,6 +9,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 
 async function bootstrap() {
+  const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
 
@@ -97,29 +98,29 @@ async function bootstrap() {
   const port = process.env.PORT ?? 3001;
   await app.listen(port);
   const server = app.getHttpServer();
-  server.keepAliveTimeout = Number(process.env.HTTP_KEEP_ALIVE_TIMEOUT_MS || 65000);
+  server.keepAliveTimeout = Number(
+    process.env.HTTP_KEEP_ALIVE_TIMEOUT_MS || 65000,
+  );
   server.headersTimeout = Number(process.env.HTTP_HEADERS_TIMEOUT_MS || 66000);
   server.requestTimeout = Number(process.env.HTTP_REQUEST_TIMEOUT_MS || 300000);
-  console.log(`IndNetGlobal Backend running on http://localhost:${port}`);
-  console.log(`API Documentation: http://localhost:${port}/api/v1`);
+  logger.log(`IndNetGlobal Backend running on http://localhost:${port}`);
+  logger.log(`API Documentation: http://localhost:${port}/api/v1`);
 
   const emailService = app.get(EmailService);
   const cfg = emailService.getConfig();
-  console.log(
+  logger.log(
     `[boot] EmailService: configured=${cfg.configured} host=${cfg.host} port=${cfg.port} user=${cfg.user} from=${cfg.from} templates=${cfg.templateCount}`,
   );
   emailService
     .verifyConnection()
     .then((res) =>
-      console.log(
+      logger.log(
         `[boot] SMTP verify() result: ${res.ok ? 'OK' : 'FAILED'} ${
-          res.error ? '— ' + res.error : ''
+          res.error ? '- ' + res.error : ''
         }`,
       ),
     )
-    .catch((err) =>
-      console.error(`[boot] SMTP verify() threw: ${err.message}`),
-    );
+    .catch((err) => logger.error(`[boot] SMTP verify() threw: ${err.message}`));
 }
 
 bootstrap();

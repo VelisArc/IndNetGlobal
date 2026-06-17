@@ -159,7 +159,6 @@ export class PublicProfileService {
         const supplier = await this.supplierProfileRepo.findOne({
           where: { org_id: orgId },
         });
-        console.log('--- fallback lookup supplier found:', !!supplier);
         if (!supplier) return null;
 
         const capabilitiesObj = supplier.capabilities;
@@ -169,16 +168,28 @@ export class PublicProfileService {
           id: supplier.id,
           org_id: supplier.id,
           company_name: supplier.company_name,
-          company_type: capabilitiesObj?.manufacturing ? 'manufacturer' : capabilitiesObj?.oem ? 'oem' : 'Supplier',
+          company_type: capabilitiesObj?.manufacturing
+            ? 'manufacturer'
+            : capabilitiesObj?.oem
+              ? 'oem'
+              : 'Supplier',
           description: supplier.description,
           website: supplier.company_website,
           logo_url: null,
-          founded_year: supplier.years_in_business ? (new Date().getFullYear() - supplier.years_in_business) : null,
-          employee_count_range: supplier.employee_count ? String(supplier.employee_count) : null,
-          revenue_range: supplier.annual_revenue ? `$${(supplier.annual_revenue / 1000000).toFixed(1)}M` : null,
+          founded_year: supplier.years_in_business
+            ? new Date().getFullYear() - supplier.years_in_business
+            : null,
+          employee_count_range: supplier.employee_count
+            ? String(supplier.employee_count)
+            : null,
+          revenue_range: supplier.annual_revenue
+            ? `$${(supplier.annual_revenue / 1000000).toFixed(1)}M`
+            : null,
           trust_score: supplier.trust_score || supplier.reliability_score || 0,
           is_premium: !!supplier.is_premium,
-          verification_status: supplier.verification_status || (supplier.is_verified ? 'verified' : 'unverified'),
+          verification_status:
+            supplier.verification_status ||
+            (supplier.is_verified ? 'verified' : 'unverified'),
           associated_companies: [],
           addresses: [
             {
@@ -191,7 +202,7 @@ export class PublicProfileService {
               pin_code: '',
               type: 'primary',
               is_primary: true,
-            }
+            },
           ],
           contacts: [],
           certifications: certificationsList.map((c: any, idx: number) => ({
@@ -243,7 +254,11 @@ export class PublicProfileService {
     if (!profile) throw new NotFoundException('Company profile not found');
 
     // Enforce free tier associated companies limit (max 1 branch)
-    if (data.associated_companies && !profile.is_premium && data.associated_companies.length > 1) {
+    if (
+      data.associated_companies &&
+      !profile.is_premium &&
+      data.associated_companies.length > 1
+    ) {
       throw new BadRequestException(
         'Free tier is limited to 1 associated branch location. Upgrade to Premium for unlimited locations.',
       );
@@ -1091,9 +1106,12 @@ export class PublicProfileService {
 
     // Search company name OR product name
     if (q)
-      query.andWhere('(p.company_name LIKE :q OR org.name LIKE :q OR prod.name LIKE :q)', {
-        q: `%${q}%`,
-      });
+      query.andWhere(
+        '(p.company_name LIKE :q OR org.name LIKE :q OR prod.name LIKE :q)',
+        {
+          q: `%${q}%`,
+        },
+      );
     if (location)
       query.andWhere('org.state LIKE :loc OR org.country LIKE :loc', {
         loc: `%${location}%`,

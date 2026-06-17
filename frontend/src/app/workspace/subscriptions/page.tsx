@@ -1,19 +1,28 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState } from 'react';
-import { BarChart3, Check, Crown, Package, Users, Database, CreditCard, ShieldCheck } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Toaster, toast } from 'sonner';
+import React, { useEffect, useState } from "react";
+import {
+  BarChart3,
+  Check,
+  Crown,
+  Package,
+  Users,
+  Database,
+  CreditCard,
+  ShieldCheck,
+} from "lucide-react";
+import { apiGet, apiPost } from "@/lib/api";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Toaster, toast } from "sonner";
 
 interface Plan {
   id: string;
   name: string;
   price: number;
   currency: string;
-  interval: 'monthly' | 'yearly';
+  interval: "monthly" | "yearly";
   features: string[];
   limits: Record<string, number>;
 }
@@ -22,11 +31,15 @@ interface Subscription {
   plan: string;
   status: string;
   end_date?: string;
-  billing?: { interval?: string; next_billing_date?: string; cancel_at_period_end?: boolean };
+  billing?: {
+    interval?: string;
+    next_billing_date?: string;
+    cancel_at_period_end?: boolean;
+  };
 }
 
 interface RazorpayCheckout {
-  provider: 'razorpay';
+  provider: "razorpay";
   key_id: string;
   order_id: string;
   amount: number;
@@ -34,7 +47,7 @@ interface RazorpayCheckout {
   currency: string;
   name: string;
   description: string;
-  plan: { id: string; name: string; interval: 'monthly' | 'yearly' };
+  plan: { id: string; name: string; interval: "monthly" | "yearly" };
 }
 
 interface RazorpaySuccessResponse {
@@ -45,7 +58,7 @@ interface RazorpaySuccessResponse {
 
 interface RazorpayInstance {
   open: () => void;
-  on: (event: 'payment.failed', handler: (response: any) => void) => void;
+  on: (event: "payment.failed", handler: (response: any) => void) => void;
 }
 
 interface RazorpayOptions {
@@ -72,109 +85,115 @@ interface UsageResponse {
   utilization: Record<string, number>;
 }
 
-const usageLabels: Record<string, { label: string; icon: React.ElementType }> = {
-  products: { label: 'Products', icon: Package },
-  inquiries: { label: 'Monthly Inquiries', icon: BarChart3 },
-  team_members: { label: 'Team Members', icon: Users },
-  storage_mb: { label: 'Storage', icon: Database },
-};
+const usageLabels: Record<string, { label: string; icon: React.ElementType }> =
+  {
+    products: { label: "Products", icon: Package },
+    inquiries: { label: "Monthly Inquiries", icon: BarChart3 },
+    team_members: { label: "Team Members", icon: Users },
+    storage_mb: { label: "Storage", icon: Database },
+  };
 
-const readable = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-const limitText = (key: string, value: number) => value === -1 ? 'Unlimited' : key === 'max_storage_mb' ? `${value} MB` : String(value);
-const getErrorMessage = (error: any, fallback: string) => error?.response?.data?.message || error?.message || fallback;
+const readable = (value: string) =>
+  value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const limitText = (key: string, value: number) =>
+  value === -1
+    ? "Unlimited"
+    : key === "max_storage_mb"
+      ? `${value} MB`
+      : String(value);
+const getErrorMessage = (error: any, fallback: string) =>
+  error?.response?.data?.message || error?.message || fallback;
 
-const loadRazorpayScript = () => new Promise<void>((resolve, reject) => {
-  if (typeof window === 'undefined') return reject(new Error('Checkout is unavailable'));
-  if (window.Razorpay) return resolve();
-  const existingScript = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
-  if (existingScript) {
-    existingScript.addEventListener('load', () => resolve(), { once: true });
-    existingScript.addEventListener('error', () => reject(new Error('Razorpay Checkout failed to load')), { once: true });
-    return;
-  }
-  const script = document.createElement('script');
-  script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-  script.async = true;
-  script.onload = () => resolve();
-  script.onerror = () => reject(new Error('Razorpay Checkout failed to load'));
-  document.body.appendChild(script);
-});
+const loadRazorpayScript = () =>
+  new Promise<void>((resolve, reject) => {
+    if (typeof window === "undefined")
+      return reject(new Error("Checkout is unavailable"));
+    if (window.Razorpay) return resolve();
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+    );
+    if (existingScript) {
+      existingScript.addEventListener("load", () => resolve(), { once: true });
+      existingScript.addEventListener(
+        "error",
+        () => reject(new Error("Razorpay Checkout failed to load")),
+        { once: true },
+      );
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () =>
+      reject(new Error("Razorpay Checkout failed to load"));
+    document.body.appendChild(script);
+  });
 
 export default function SubscriptionsPage() {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
-  const [interval, setInterval] = useState<'monthly' | 'yearly'>('monthly');
+  const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [loading, setLoading] = useState(true);
-  const [acting, setActing] = useState('');
+  const [acting, setActing] = useState("");
 
   const loadBilling = async () => {
     setLoading(true);
     try {
       const [sub, planData, usageData] = await Promise.all([
-        apiGet<Subscription>('/subscription'),
-        apiGet<{ plans: Plan[] }>('/plans'),
-        apiGet<UsageResponse>('/subscription/usage'),
+        apiGet<Subscription>("/subscription"),
+        apiGet<{ plans: Plan[] }>("/plans"),
+        apiGet<UsageResponse>("/subscription/usage"),
       ]);
       setSubscription(sub);
       setPlans(planData.plans || []);
       setUsage(usageData);
-      setInterval((sub.billing?.interval as 'monthly' | 'yearly') || 'monthly');
+      setInterval((sub.billing?.interval as "monthly" | "yearly") || "monthly");
     } catch {
-      toast.error('Failed to load billing ecosystem');
+      toast.error("Failed to load billing ecosystem");
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { loadBilling(); }, []);
+  useEffect(() => {
+    loadBilling();
+  }, []);
 
-  const runAction = async (name: string, url: string, body?: any, success?: string) => {
+  const runAction = async (
+    name: string,
+    url: string,
+    body?: any,
+    success?: string,
+  ) => {
     setActing(name);
     try {
       await apiPost(url, body);
-      toast.success(success || 'Subscription updated');
+      toast.success(success || "Subscription updated");
       await loadBilling();
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Subscription action failed'));
+      toast.error(getErrorMessage(error, "Subscription action failed"));
     } finally {
-      setActing('');
+      setActing("");
     }
   };
 
   const startRazorpayCheckout = async (plan: Plan) => {
     setActing(plan.id);
     try {
-      const checkout = await apiPost<RazorpayCheckout>('/subscription/checkout/razorpay', {
-        plan_id: plan.id,
-        interval,
-      });
-
-      // Simulated local checkout for development if key is a mock key
-      if (checkout.key_id === 'rzp_test_mockkeyid12345') {
-        toast.info('Simulated Payment Checkout in progress...');
-        await new Promise<void>((resolve, reject) => {
-          setTimeout(async () => {
-            try {
-              await apiPost('/subscription/checkout/razorpay/verify', {
-                razorpay_order_id: checkout.order_id,
-                razorpay_payment_id: `pay_mock_${Math.random().toString(36).substring(2, 12)}`,
-                razorpay_signature: 'mock_signature_verification',
-              });
-              toast.success(`${plan.name} activated via Simulated Payment!`);
-              await loadBilling();
-              resolve();
-            } catch (error) {
-              reject(error);
-            }
-          }, 1500);
-        });
-        return;
-      }
+      const checkout = await apiPost<RazorpayCheckout>(
+        "/subscription/checkout/razorpay",
+        {
+          plan_id: plan.id,
+          interval,
+        },
+      );
 
       await loadRazorpayScript();
       const RazorpayConstructor = window.Razorpay;
-      if (!RazorpayConstructor) throw new Error('Razorpay Checkout failed to load');
+      if (!RazorpayConstructor)
+        throw new Error("Razorpay Checkout failed to load");
 
       await new Promise<void>((resolve, reject) => {
         const razorpay = new RazorpayConstructor({
@@ -186,7 +205,7 @@ export default function SubscriptionsPage() {
           order_id: checkout.order_id,
           handler: async (response) => {
             try {
-              await apiPost('/subscription/checkout/razorpay/verify', response);
+              await apiPost("/subscription/checkout/razorpay/verify", response);
               toast.success(`${plan.name} activated`);
               await loadBilling();
               resolve();
@@ -195,19 +214,23 @@ export default function SubscriptionsPage() {
             }
           },
           modal: {
-            ondismiss: () => reject(new Error('Payment cancelled')),
+            ondismiss: () => reject(new Error("Payment cancelled")),
           },
-          theme: { color: '#0f172a' },
+          theme: { color: "#0f172a" },
         });
-        razorpay.on('payment.failed', (response) => {
-          reject(new Error(response?.error?.description || 'Razorpay payment failed'));
+        razorpay.on("payment.failed", (response) => {
+          reject(
+            new Error(
+              response?.error?.description || "Razorpay payment failed",
+            ),
+          );
         });
         razorpay.open();
       });
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Payment could not be completed'));
+      toast.error(getErrorMessage(error, "Payment could not be completed"));
     } finally {
-      setActing('');
+      setActing("");
     }
   };
 
@@ -216,16 +239,27 @@ export default function SubscriptionsPage() {
       <Toaster position="top-right" />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-text">Subscription & Billing</h2>
-          <p className="mt-1 text-sm text-text-muted">Manage plan lifecycle, utilization and billing controls.</p>
+          <h2 className="text-2xl font-bold text-text">
+            Subscription & Billing
+          </h2>
+          <p className="mt-1 text-sm text-text-muted">
+            Manage plan lifecycle, utilization and billing controls.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600">
-            <ShieldCheck className="h-3.5 w-3.5 text-success-600" /> Razorpay secured
+            <ShieldCheck className="h-3.5 w-3.5 text-success-600" /> Razorpay
+            secured
           </div>
           <div className="flex rounded-md border border-border bg-white p-1">
-            {(['monthly', 'yearly'] as const).map((value) => (
-              <button key={value} onClick={() => setInterval(value)} className={`rounded px-3 py-1.5 text-xs font-semibold capitalize ${interval === value ? 'bg-primary-600 text-white' : 'text-text-muted'}`}>{value}</button>
+            {(["monthly", "yearly"] as const).map((value) => (
+              <button
+                key={value}
+                onClick={() => setInterval(value)}
+                className={`rounded px-3 py-1.5 text-xs font-semibold capitalize ${interval === value ? "bg-primary-600 text-white" : "text-text-muted"}`}
+              >
+                {value}
+              </button>
             ))}
           </div>
         </div>
@@ -235,19 +269,80 @@ export default function SubscriptionsPage() {
         <Card>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-md bg-primary-50"><Crown className="h-6 w-6 text-primary-700" /></div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-md bg-primary-50">
+                <Crown className="h-6 w-6 text-primary-700" />
+              </div>
               <div>
-                <div className="flex items-center gap-2"><h3 className="text-lg font-bold capitalize text-text">{subscription.plan} Plan</h3><Badge variant="success">{subscription.status}</Badge></div>
-                <p className="text-sm text-text-muted">{subscription.billing?.next_billing_date ? `Next billing date: ${subscription.billing.next_billing_date}` : 'No paid billing cycle is active.'}</p>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold capitalize text-text">
+                    {subscription.plan} Plan
+                  </h3>
+                  <Badge variant="success">{subscription.status}</Badge>
+                </div>
+                <p className="text-sm text-text-muted">
+                  {subscription.billing?.next_billing_date
+                    ? `Next billing date: ${subscription.billing.next_billing_date}`
+                    : "No paid billing cycle is active."}
+                </p>
               </div>
             </div>
             <div className="flex gap-2">
-              {subscription.plan !== 'free' && !subscription.billing?.cancel_at_period_end && <Button variant="outline" onClick={() => runAction('cancel', '/subscription/cancel', { immediately: false }, 'Cancellation scheduled')} disabled={acting === 'cancel'}>Cancel at period end</Button>}
-              {subscription.billing?.cancel_at_period_end && <Button onClick={() => runAction('resume', '/subscription/resume', {}, 'Subscription resumed')} disabled={acting === 'resume'}>Resume Subscription</Button>}
-              {subscription.plan === 'free' && <Button variant="outline" onClick={() => runAction('trial', '/subscription/trial', { duration_days: 14, plan_id: 'premium' }, 'Premium trial started')} disabled={acting === 'trial'}>Start 14-day Trial</Button>}
+              {subscription.plan !== "free" &&
+                !subscription.billing?.cancel_at_period_end && (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      runAction(
+                        "cancel",
+                        "/subscription/cancel",
+                        { immediately: false },
+                        "Cancellation scheduled",
+                      )
+                    }
+                    disabled={acting === "cancel"}
+                  >
+                    Cancel at period end
+                  </Button>
+                )}
+              {subscription.billing?.cancel_at_period_end && (
+                <Button
+                  onClick={() =>
+                    runAction(
+                      "resume",
+                      "/subscription/resume",
+                      {},
+                      "Subscription resumed",
+                    )
+                  }
+                  disabled={acting === "resume"}
+                >
+                  Resume Subscription
+                </Button>
+              )}
+              {subscription.plan === "free" && (
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    runAction(
+                      "trial",
+                      "/subscription/trial",
+                      { duration_days: 14, plan_id: "premium" },
+                      "Premium trial started",
+                    )
+                  }
+                  disabled={acting === "trial"}
+                >
+                  Start 14-day Trial
+                </Button>
+              )}
             </div>
           </div>
-          {subscription.billing?.cancel_at_period_end && <p className="mt-4 rounded-md bg-warning-50 px-3 py-2 text-xs font-medium text-warning-700">Your subscription will remain active until the current billing period ends.</p>}
+          {subscription.billing?.cancel_at_period_end && (
+            <p className="mt-4 rounded-md bg-warning-50 px-3 py-2 text-xs font-medium text-warning-700">
+              Your subscription will remain active until the current billing
+              period ends.
+            </p>
+          )}
         </Card>
       )}
 
@@ -256,14 +351,34 @@ export default function SubscriptionsPage() {
           <h3 className="mb-3 text-lg font-bold text-text">Live Usage</h3>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {Object.keys(usageLabels).map((key) => {
-              const item = usageLabels[key]; const Icon = item.icon;
-              const current = usage.usage[key] || 0; const limit = usage.limits[`max_${key}`];
-              const percent = limit === -1 ? 0 : Math.min(usage.utilization[key] || 0, 100);
-              return <Card key={key}>
-                <div className="flex items-center gap-2"><Icon className="h-4 w-4 text-primary-700" /><p className="text-xs font-semibold text-text-muted">{item.label}</p></div>
-                <p className="mt-2 text-xl font-bold text-text">{key === 'storage_mb' ? `${current} MB` : current} <span className="text-xs font-medium text-text-light">/ {limitText(`max_${key}`, limit)}</span></p>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-active"><div className="h-full rounded-full bg-primary-600" style={{ width: `${percent}%` }} /></div>
-              </Card>;
+              const item = usageLabels[key];
+              const Icon = item.icon;
+              const current = usage.usage[key] || 0;
+              const limit = usage.limits[`max_${key}`];
+              const percent =
+                limit === -1 ? 0 : Math.min(usage.utilization[key] || 0, 100);
+              return (
+                <Card key={key}>
+                  <div className="flex items-center gap-2">
+                    <Icon className="h-4 w-4 text-primary-700" />
+                    <p className="text-xs font-semibold text-text-muted">
+                      {item.label}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-xl font-bold text-text">
+                    {key === "storage_mb" ? `${current} MB` : current}{" "}
+                    <span className="text-xs font-medium text-text-light">
+                      / {limitText(`max_${key}`, limit)}
+                    </span>
+                  </p>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-active">
+                    <div
+                      className="h-full rounded-full bg-primary-600"
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                </Card>
+              );
             })}
           </div>
         </div>
@@ -274,23 +389,79 @@ export default function SubscriptionsPage() {
         <div className="grid gap-5 md:grid-cols-3">
           {plans.map((plan) => {
             const active = subscription?.plan === plan.id;
-            const price = interval === 'yearly' ? Math.round(plan.price * 10) : plan.price;
+            const price =
+              interval === "yearly" ? Math.round(plan.price * 10) : plan.price;
             const paid = price > 0;
-            return <Card key={plan.id} className={plan.id === 'premium' ? 'border-2 border-primary-500' : ''}>
-              <div className="flex items-start justify-between"><div><h4 className="text-lg font-bold text-text">{plan.name}</h4><p className="mt-1 text-2xl font-bold text-text">{plan.currency} {price.toLocaleString()}<span className="text-xs font-medium text-text-muted"> / {interval}</span></p></div>{active && <Badge variant="success">Current</Badge>}</div>
-              <div className="mt-5 space-y-2">{plan.features.map((feature) => <div key={feature} className="flex gap-2 text-sm text-text-muted"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success-500" /><span>{readable(feature)}</span></div>)}</div>
-              <div className="mt-5 border-t border-border-light pt-4 text-xs text-text-muted">{Object.entries(plan.limits).map(([key, value]) => <p key={key}>{readable(key.replace('max_', ''))}: <strong className="text-text">{limitText(key, value)}</strong></p>)}</div>
-              <Button
-                className="mt-5 w-full"
-                variant={active ? 'outline' : 'primary'}
-                disabled={active || acting === plan.id}
-                isLoading={acting === plan.id}
-                leftIcon={!active && paid ? <CreditCard className="h-4 w-4" /> : undefined}
-                onClick={() => paid ? startRazorpayCheckout(plan) : runAction(plan.id, '/subscription/switch-plan', { plan_id: plan.id, interval }, `Switched to ${plan.name}`)}
+            return (
+              <Card
+                key={plan.id}
+                className={
+                  plan.id === "premium" ? "border-2 border-primary-500" : ""
+                }
               >
-                {active ? 'Current Plan' : paid ? `Pay & Choose ${plan.name}` : `Choose ${plan.name}`}
-              </Button>
-            </Card>;
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="text-lg font-bold text-text">{plan.name}</h4>
+                    <p className="mt-1 text-2xl font-bold text-text">
+                      {plan.currency} {price.toLocaleString()}
+                      <span className="text-xs font-medium text-text-muted">
+                        {" "}
+                        / {interval}
+                      </span>
+                    </p>
+                  </div>
+                  {active && <Badge variant="success">Current</Badge>}
+                </div>
+                <div className="mt-5 space-y-2">
+                  {plan.features.map((feature) => (
+                    <div
+                      key={feature}
+                      className="flex gap-2 text-sm text-text-muted"
+                    >
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-success-500" />
+                      <span>{readable(feature)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-5 border-t border-border-light pt-4 text-xs text-text-muted">
+                  {Object.entries(plan.limits).map(([key, value]) => (
+                    <p key={key}>
+                      {readable(key.replace("max_", ""))}:{" "}
+                      <strong className="text-text">
+                        {limitText(key, value)}
+                      </strong>
+                    </p>
+                  ))}
+                </div>
+                <Button
+                  className="mt-5 w-full"
+                  variant={active ? "outline" : "primary"}
+                  disabled={active || acting === plan.id}
+                  isLoading={acting === plan.id}
+                  leftIcon={
+                    !active && paid ? (
+                      <CreditCard className="h-4 w-4" />
+                    ) : undefined
+                  }
+                  onClick={() =>
+                    paid
+                      ? startRazorpayCheckout(plan)
+                      : runAction(
+                          plan.id,
+                          "/subscription/switch-plan",
+                          { plan_id: plan.id, interval },
+                          `Switched to ${plan.name}`,
+                        )
+                  }
+                >
+                  {active
+                    ? "Current Plan"
+                    : paid
+                      ? `Pay & Choose ${plan.name}`
+                      : `Choose ${plan.name}`}
+                </Button>
+              </Card>
+            );
           })}
         </div>
       </div>

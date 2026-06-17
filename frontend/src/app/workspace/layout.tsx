@@ -138,11 +138,13 @@ export default function WorkspaceLayout({
     if (!hasHydrated || isLoading) return;
     if (isAuthenticated) return;
 
-    let resyncTimer: number | undefined;
     const onAuthChanged = () => {
       loadUser();
     };
     window.addEventListener('indnet-auth-changed', onAuthChanged);
+    const removeAuthListener = () => {
+      window.removeEventListener('indnet-auth-changed', onAuthChanged);
+    };
 
     const token = localStorage.getItem('access_token');
     const userStr = localStorage.getItem('user');
@@ -151,15 +153,12 @@ export default function WorkspaceLayout({
         const u = JSON.parse(userStr);
         if (u && u.id && u.email) {
           loadUser();
-          return () => {
-            window.removeEventListener('indnet-auth-changed', onAuthChanged);
-            if (resyncTimer) window.clearTimeout(resyncTimer);
-          };
+          return removeAuthListener;
         }
       } catch {}
     }
 
-    resyncTimer = window.setTimeout(() => {
+    const resyncTimer = window.setTimeout(() => {
       const t = localStorage.getItem('access_token');
       const u = localStorage.getItem('user');
       if (!t || !u) {
@@ -170,8 +169,8 @@ export default function WorkspaceLayout({
     }, 50);
 
     return () => {
-      window.removeEventListener('indnet-auth-changed', onAuthChanged);
-      if (resyncTimer) window.clearTimeout(resyncTimer);
+      removeAuthListener();
+      window.clearTimeout(resyncTimer);
     };
   }, [hasHydrated, isAuthenticated, isLoading, router, loadUser]);
 

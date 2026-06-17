@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
@@ -355,7 +360,7 @@ export class GeoService {
   }
 
   // ============================================================
-  // Geocoding (mocked)
+  // Geocoding
   // ============================================================
 
   async geocode(address: string): Promise<{
@@ -366,7 +371,17 @@ export class GeoService {
     components: any;
     confidence: number;
   }> {
-    const mockGeocoder: Record<
+    const query = address?.trim();
+    if (!query) {
+      throw new BadRequestException('Address is required');
+    }
+
+    const onlineResult = await this.lookupNominatim(query);
+    if (onlineResult) {
+      return onlineResult;
+    }
+
+    const cityFallbacks: Record<
       string,
       {
         lat: number;
@@ -442,11 +457,12 @@ export class GeoService {
         city: 'Ahmedabad',
       },
     };
-    const normalized = address.toLowerCase().trim();
-    for (const [key, value] of Object.entries(mockGeocoder)) {
+
+    const normalized = query.toLowerCase();
+    for (const [key, value] of Object.entries(cityFallbacks)) {
       if (normalized.includes(key)) {
         return {
-          address,
+          address: query,
           lat: value.lat,
           lng: value.lng,
           formatted_address: value.formatted,
@@ -459,26 +475,157 @@ export class GeoService {
         };
       }
     }
-    const hash = this.simpleHash(normalized);
-    const lat = 8 + (hash % 3000) / 100;
-    const lng = 68 + (hash % 3000) / 100;
-    return {
-      address,
-      lat,
-      lng,
-      formatted_address: address,
-      components: { country: 'IN', state: 'Unknown', city: 'Unknown' },
-      confidence: 0.4,
-    };
+
+    throw new NotFoundException('Unable to geocode address');
   }
 
-  private simpleHash(s: string): number {
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-    return Math.abs(h);
+  private async lookupNominatim(address: string): Promise<
+    | {
+        address: string;
+        lat: number;
+        lng: number;
+        formatted_address: string;
+        components: any;
+        confidence: number;
+      }
+    | undefined
+  > {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+
+    try {
+      const params = new URLSearchParams({
+        q: address,
+        format: 'jsonv2',
+        addressdetails: '1',
+        limit: '1',
+      });
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'Accept-Language': 'en',
+            'User-Agent': 'IndNetGlobal/1.0 (https://indnetglobal.com)',
+          },
+          signal: controller.signal,
+        },
+      );
+      if (!response.ok) {
+        this.logger.warn(`Geocoding provider returned ${response.status}`);
+        return undefined;
+      }
+
+      const [result] = (await response.json()) as Array<{
+        lat: string;
+        lon: string;
+        display_name?: string;
+        importance?: number;
+        address?: Record<string, string>;
+      }>;
+      if (!result) return undefined;
+
+      const lat = Number(result.lat);
+      const lng = Number(result.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
+
+      const resultAddress = result.address || {};
+      return {
+        address,
+        lat,
+        lng,
+        formatted_address: result.display_name || address,
+        components: {
+          ...resultAddress,
+          country: resultAddress.country_code?.toUpperCase(),
+          state: resultAddress.state,
+          city:
+            resultAddress.city ||
+            resultAddress.town ||
+            resultAddress.village ||
+            resultAddress.county,
+        },
+        confidence: Math.min(Math.max(result.importance || 0.6, 0.5), 0.99),
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Geocoding provider lookup failed: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+      return undefined;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   async reverseGeocode(lat: number, lng: number): Promise<any> {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      throw new BadRequestException(
+        'Valid latitude and longitude are required',
+      );
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const params = new URLSearchParams({
+        lat: String(lat),
+        lon: String(lng),
+        format: 'jsonv2',
+        addressdetails: '1',
+      });
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?${params.toString()}`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'Accept-Language': 'en',
+            'User-Agent': 'IndNetGlobal/1.0 (https://indnetglobal.com)',
+          },
+          signal: controller.signal,
+        },
+      );
+
+      if (response.ok) {
+        const result = (await response.json()) as {
+          display_name?: string;
+          address?: Record<string, string>;
+        };
+        const resultAddress = result.address || {};
+        if (result.display_name) {
+          return {
+            lat,
+            lng,
+            formatted_address: result.display_name,
+            components: {
+              ...resultAddress,
+              country: resultAddress.country_code?.toUpperCase(),
+              state: resultAddress.state,
+              city:
+                resultAddress.city ||
+                resultAddress.town ||
+                resultAddress.village ||
+                resultAddress.county,
+            },
+            confidence: 0.8,
+          };
+        }
+      } else {
+        this.logger.warn(
+          `Reverse geocoding provider returned ${response.status}`,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Reverse geocoding provider lookup failed: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+
     return {
       lat,
       lng,

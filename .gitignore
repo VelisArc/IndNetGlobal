@@ -4,8 +4,10 @@ node_modules/
 # Build outputs
 backend/dist/
 frontend/.next/
+frontend/.open-next/
 frontend/out/
 frontend/.vercel/
+frontend/.wrangler/
 
 # Environment files
 .env

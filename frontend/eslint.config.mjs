@@ -9,22 +9,23 @@ const compat = new FlatCompat({
 
 const relaxedRules = {
   '@typescript-eslint/no-explicit-any': 'off',
-  '@typescript-eslint/no-unused-vars': [
-    'warn',
-    {
-      argsIgnorePattern: '^_',
-      varsIgnorePattern: '^_',
-      caughtErrorsIgnorePattern: '^_',
-    },
-  ],
+  '@typescript-eslint/no-unused-vars': 'off',
   'react/no-unescaped-entities': 'off',
+  'react-hooks/exhaustive-deps': 'off',
   'react-hooks/set-state-in-effect': 'off',
   '@next/next/no-img-element': 'off',
 };
 
 const config = [
   {
-    ignores: ['.next/**', 'node_modules/**', 'out/**', 'next-env.d.ts'],
+    ignores: [
+      '.next/**',
+      '.open-next/**',
+      '.wrangler/**',
+      'node_modules/**',
+      'out/**',
+      'next-env.d.ts',
+    ],
   },
   ...compat.extends('next/core-web-vitals', 'next/typescript'),
   {

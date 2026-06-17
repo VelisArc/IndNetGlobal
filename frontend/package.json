@@ -7,9 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "pages:build": "opennextjs-cloudflare build",
-    "pages:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "pages:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "pages:build": "opennextjs-cloudflare build --config worker.wrangler.jsonc && node scripts/prepare-pages-output.mjs",
+    "pages:preview": "opennextjs-cloudflare build --config worker.wrangler.jsonc && opennextjs-cloudflare preview --config worker.wrangler.jsonc",
+    "pages:deploy": "opennextjs-cloudflare build --config worker.wrangler.jsonc && opennextjs-cloudflare deploy --config worker.wrangler.jsonc"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",

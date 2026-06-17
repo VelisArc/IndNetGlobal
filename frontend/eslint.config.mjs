@@ -21,6 +21,7 @@ const config = [
     ignores: [
       '.next/**',
       '.open-next/**',
+      '.vercel/**',
       '.wrangler/**',
       'node_modules/**',
       'out/**',

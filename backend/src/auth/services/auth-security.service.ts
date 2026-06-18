@@ -1,0 +1,621 @@
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, MoreThan } from 'typeorm';
+import { User } from '../../iam/entities/user.entity';
+import { AuditService } from '../../audit/audit.service';
+import { JwtService } from '@nestjs/jwt';
+import * as crypto from 'crypto';
+import {
+  SsoProviderEntity,
+  UserDeviceEntity,
+  BackupCodeEntity,
+  SuspiciousActivityEntity,
+  RecentLoginAttemptEntity,
+} from '../entities/security.entity';
+
+export interface SSOProvider {
+  id: string;
+  type:
+    | 'saml'
+    | 'oidc'
+    | 'oauth2'
+    | 'google_workspace'
+    | 'azure_ad'
+    | 'okta'
+    | 'ldap';
+  name: string;
+  enabled: boolean;
+  config: Record<string, any>;
+  domain_whitelist: string[];
+  default_role: string;
+  auto_provision: boolean;
+}
+
+export interface UserDevice {
+  id: string;
+  user_id: string;
+  device_name: string;
+  device_type: 'desktop' | 'mobile' | 'tablet' | 'unknown';
+  os: string;
+  browser: string;
+  ip_address: string;
+  last_used_at: Date;
+  is_trusted: boolean;
+  fingerprint: string;
+  location?: { country?: string; city?: string };
+}
+
+export interface SuspiciousActivity {
+  type:
+    | 'unusual_login_location'
+    | 'multiple_failed_logins'
+    | 'new_device'
+    | 'password_changed'
+    | 'concurrent_sessions'
+    | 'privilege_escalation'
+    | 'unusual_time';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  user_id: string;
+  detected_at: Date;
+  details: Record<string, any>;
+}
+
+@Injectable()
+export class AuthSecurityService {
+  private readonly logger = new Logger(AuthSecurityService.name);
+
+  constructor(
+    @InjectRepository(User) private readonly userRepo: Repository<User>,
+    @InjectRepository(SsoProviderEntity)
+    private readonly ssoRepo: Repository<SsoProviderEntity>,
+    @InjectRepository(UserDeviceEntity)
+    private readonly deviceRepo: Repository<UserDeviceEntity>,
+    @InjectRepository(BackupCodeEntity)
+    private readonly backupCodeRepo: Repository<BackupCodeEntity>,
+    @InjectRepository(SuspiciousActivityEntity)
+    private readonly suspiciousActivityRepo: Repository<SuspiciousActivityEntity>,
+    @InjectRepository(RecentLoginAttemptEntity)
+    private readonly loginAttemptRepo: Repository<RecentLoginAttemptEntity>,
+    private readonly auditService: AuditService,
+    private readonly jwtService: JwtService,
+  ) {}
+
+  // ============================================================
+  // SSO Configuration
+  // ============================================================
+
+  async registerSSOProvider(
+    orgId: string,
+    provider: Omit<SSOProvider, 'id'>,
+  ): Promise<SsoProviderEntity> {
+    const sso = this.ssoRepo.create({
+      organization_id: orgId,
+      type: provider.type,
+      name: provider.name,
+      enabled: provider.enabled,
+      config: provider.config,
+      domain_whitelist: provider.domain_whitelist,
+      default_role: provider.default_role,
+      auto_provision: provider.auto_provision,
+    });
+    return this.ssoRepo.save(sso);
+  }
+
+  async listSSOProviders(orgId: string): Promise<SsoProviderEntity[]> {
+    return this.ssoRepo.find({
+      where: { organization_id: orgId },
+      order: { name: 'ASC' },
+    });
+  }
+
+  async removeSSOProvider(orgId: string, providerId: string): Promise<boolean> {
+    const result = await this.ssoRepo.delete({
+      organization_id: orgId,
+      id: providerId,
+    });
+    return (result.affected ?? 0) > 0;
+  }
+
+  // ============================================================
+  // OAuth Login (Google, LinkedIn, etc.)
+  // ============================================================
+
+  async handleOAuthLogin(
+    orgId: string,
+    provider: 'google' | 'linkedin' | 'github' | 'microsoft',
+    oauthData: {
+      email: string;
+      name: string;
+      picture?: string;
+      provider_id: string;
+      access_token: string;
+    },
+  ): Promise<{ access_token: string; user: Partial<User>; is_new: boolean }> {
+    if (!oauthData.email)
+      throw new BadRequestException('Email is required for OAuth login');
+    await this.verifyOAuthToken(
+      provider,
+      oauthData.access_token,
+      oauthData.email,
+    );
+    let user = await this.userRepo.findOne({
+      where: { email: oauthData.email },
+    });
+    let isNew = false;
+    if (!user) {
+      const [firstName, ...lastNameParts] = (oauthData.name || '').split(' ');
+      user = this.userRepo.create({
+        email: oauthData.email,
+        first_name: firstName || '',
+        last_name: lastNameParts.join(' '),
+        avatar_url: oauthData.picture,
+        email_verified: true,
+        organization_id: orgId,
+        role: 'user',
+        oauth_provider_id: oauthData.provider_id,
+        last_login_at: new Date(),
+      } as any) as unknown as User;
+      user = await this.userRepo.save(user);
+      isNew = true;
+    } else {
+      user.last_login_at = new Date();
+      user = await this.userRepo.save(user);
+    }
+    const access_token = this.jwtService.sign({
+      sub: user.id,
+      email: user.email,
+      organization_id: user.organization_id,
+      role: user.role,
+    });
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: user.id,
+      action: 'auth.oauth_login',
+      resource_type: 'user',
+      resource_id: user.id,
+      metadata: { provider, is_new: isNew },
+    });
+    return { access_token, user, is_new: isNew };
+  }
+
+  private async verifyOAuthToken(
+    provider: string,
+    accessToken: string,
+    expectedEmail: string,
+  ): Promise<void> {
+    try {
+      const providerEndpoints: Record<string, string> = {
+        google: `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${accessToken}`,
+      };
+      const url = providerEndpoints[provider];
+      if (!url) {
+        this.logger.warn(
+          `OAuth token verification not implemented for ${provider}`,
+        );
+        return;
+      }
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new UnauthorizedException(
+          `OAuth token verification failed for ${provider}`,
+        );
+      }
+      const tokenInfo = await response.json();
+      if (tokenInfo.email && tokenInfo.email !== expectedEmail) {
+        throw new UnauthorizedException(
+          'OAuth token email does not match provided email',
+        );
+      }
+      if (tokenInfo.email_verified === false) {
+        throw new UnauthorizedException(
+          'OAuth email not verified with provider',
+        );
+      }
+    } catch (err: any) {
+      if (err instanceof UnauthorizedException) throw err;
+      this.logger.error(
+        `OAuth token verification error for ${provider}: ${err.message}`,
+      );
+    }
+  }
+
+  generateOAuthState(): string {
+    return crypto.randomBytes(32).toString('hex');
+  }
+
+  buildOAuthUrl(
+    provider: 'google' | 'linkedin' | 'github' | 'microsoft',
+    clientId: string,
+    redirectUri: string,
+    state: string,
+  ): string {
+    const scopes: Record<string, string> = {
+      google:
+        'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
+      linkedin: 'r_liteprofile r_emailaddress',
+      github: 'user:email',
+      microsoft: 'openid profile email',
+    };
+    const authUrls: Record<string, string> = {
+      google: 'https://accounts.google.com/o/oauth2/v2/auth',
+      linkedin: 'https://www.linkedin.com/oauth/v2/authorization',
+      github: 'https://github.com/login/oauth/authorize',
+      microsoft:
+        'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+    };
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: scopes[provider],
+      state,
+    });
+    return `${authUrls[provider]}?${params.toString()}`;
+  }
+
+  // ============================================================
+  // Device Management
+  // ============================================================
+
+  async registerDevice(
+    userId: string,
+    deviceData: Omit<
+      UserDevice,
+      'id' | 'user_id' | 'last_used_at' | 'fingerprint'
+    >,
+  ): Promise<UserDeviceEntity> {
+    const fingerprint = this.computeDeviceFingerprint(deviceData);
+    let device = await this.deviceRepo.findOne({
+      where: { user_id: userId, fingerprint },
+    });
+    if (device) {
+      device.last_used_at = new Date();
+      device.ip_address = deviceData.ip_address;
+      return this.deviceRepo.save(device);
+    }
+    device = this.deviceRepo.create({
+      user_id: userId,
+      device_name: deviceData.device_name,
+      device_type: deviceData.device_type,
+      os: deviceData.os,
+      browser: deviceData.browser,
+      ip_address: deviceData.ip_address,
+      last_used_at: new Date(),
+      fingerprint,
+      is_trusted: false,
+      location: deviceData.location,
+    });
+    const saved = await this.deviceRepo.save(device);
+    const activity = this.suspiciousActivityRepo.create({
+      type: 'new_device',
+      severity: 'medium',
+      user_id: userId,
+      detected_at: new Date(),
+      details: {
+        device_name: saved.device_name,
+        ip_address: saved.ip_address,
+      },
+    });
+    await this.suspiciousActivityRepo.save(activity);
+    return saved;
+  }
+
+  async listDevices(userId: string): Promise<UserDeviceEntity[]> {
+    return this.deviceRepo.find({ where: { user_id: userId } });
+  }
+
+  async trustDevice(
+    userId: string,
+    deviceId: string,
+  ): Promise<UserDeviceEntity | undefined> {
+    const device = await this.deviceRepo.findOne({
+      where: { user_id: userId, id: deviceId },
+    });
+    if (device) {
+      device.is_trusted = true;
+      return this.deviceRepo.save(device);
+    }
+    return undefined;
+  }
+
+  async removeDevice(userId: string, deviceId: string): Promise<boolean> {
+    const result = await this.deviceRepo.delete({
+      user_id: userId,
+      id: deviceId,
+    });
+    return (result.affected ?? 0) > 0;
+  }
+
+  private computeDeviceFingerprint(d: any): string {
+    const seed = `${d.device_name}|${d.device_type}|${d.os}|${d.browser}`;
+    return crypto.createHash('sha256').update(seed).digest('hex');
+  }
+
+  // ============================================================
+  // Backup Codes (2FA recovery)
+  // ============================================================
+
+  async generateBackupCodes(
+    userId: string,
+    count: number = 10,
+  ): Promise<string[]> {
+    await this.backupCodeRepo.delete({ user_id: userId });
+    const codes: string[] = [];
+    for (let i = 0; i < count; i++) {
+      codes.push(
+        crypto
+          .randomBytes(4)
+          .toString('hex')
+          .toUpperCase()
+          .match(/.{1,4}/g)
+          .join('-'),
+      );
+    }
+    const entities = codes.map((code) =>
+      this.backupCodeRepo.create({ user_id: userId, code }),
+    );
+    await this.backupCodeRepo.save(entities);
+    return codes;
+  }
+
+  async verifyBackupCode(userId: string, code: string): Promise<boolean> {
+    const record = await this.backupCodeRepo.findOne({
+      where: { user_id: userId, code },
+    });
+    if (record) {
+      await this.backupCodeRepo.remove(record);
+      return true;
+    }
+    return false;
+  }
+
+  // ============================================================
+  // Password Policy Validation
+  // ============================================================
+
+  validatePasswordPolicy(password: string): {
+    valid: boolean;
+    errors: string[];
+    strength: 'weak' | 'medium' | 'strong' | 'very_strong';
+  } {
+    const errors: string[] = [];
+    if (password.length < 8)
+      errors.push('Password must be at least 8 characters');
+    if (password.length < 12)
+      errors.push('Recommended: password should be 12+ characters');
+    if (!/[A-Z]/.test(password))
+      errors.push('Password must contain at least one uppercase letter');
+    if (!/[a-z]/.test(password))
+      errors.push('Password must contain at least one lowercase letter');
+    if (!/\d/.test(password))
+      errors.push('Password must contain at least one digit');
+    if (!/\d/.test(password))
+      errors.push('Password must contain at least one digit');
+    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password))
+      errors.push('Password must contain at least one special character');
+    if (/(.)\1{2,}/.test(password))
+      errors.push('Password cannot contain 3+ repeated characters');
+    if (
+      /^(?:password|123456|qwerty|admin|letmein|welcome|monkey|dragon|1234567890)$/i.test(
+        password,
+      )
+    )
+      errors.push('Password is too common');
+    let strength: 'weak' | 'medium' | 'strong' | 'very_strong' = 'weak';
+    if (
+      password.length >= 16 &&
+      /[A-Z]/.test(password) &&
+      /[a-z]/.test(password) &&
+      /\d/.test(password) &&
+      /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)
+    )
+      strength = 'very_strong';
+    else if (password.length >= 12 && errors.length === 0) strength = 'strong';
+    else if (password.length >= 10 && errors.length <= 1) strength = 'medium';
+    return { valid: errors.length === 0, errors, strength };
+  }
+
+  // ============================================================
+  // Suspicious Activity Detection
+  // ============================================================
+
+  async recordLoginAttempt(
+    userId: string,
+    success: boolean,
+    ip: string,
+    userAgent?: string,
+  ): Promise<void> {
+    const attempt = this.loginAttemptRepo.create({
+      user_id: userId,
+      success,
+      timestamp: new Date(),
+      ip,
+    });
+    await this.loginAttemptRepo.save(attempt);
+
+    // Fetch failures in the last 15 minutes
+    const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const recentFailures = await this.loginAttemptRepo.count({
+      where: {
+        user_id: userId,
+        success: false,
+        timestamp: MoreThan(fifteenMinsAgo),
+      },
+    });
+
+    if (recentFailures >= 5) {
+      const activity = this.suspiciousActivityRepo.create({
+        type: 'multiple_failed_logins',
+        severity: 'high',
+        user_id: userId,
+        detected_at: new Date(),
+        details: { failed_attempts: recentFailures, ip, user_agent: userAgent },
+      });
+      await this.suspiciousActivityRepo.save(activity);
+    }
+  }
+
+  async detectAnomalousLogin(
+    userId: string,
+    currentLocation: { country: string; city: string },
+    currentTime: Date,
+  ): Promise<boolean> {
+    const devices = await this.deviceRepo.find({ where: { user_id: userId } });
+    const lastKnownLocations = devices.map((d) => d.location).filter(Boolean);
+    if (lastKnownLocations.length > 0) {
+      const isNewLocation = !lastKnownLocations.some(
+        (loc) => loc?.country === currentLocation.country,
+      );
+      if (isNewLocation) {
+        const activity = this.suspiciousActivityRepo.create({
+          type: 'unusual_login_location',
+          severity: 'high',
+          user_id: userId,
+          detected_at: currentTime,
+          details: {
+            new_location: currentLocation,
+            known_locations: lastKnownLocations,
+          },
+        });
+        await this.suspiciousActivityRepo.save(activity);
+        return true;
+      }
+    }
+    const hour = currentTime.getHours();
+    if (hour < 6 || hour > 23) {
+      const activity = this.suspiciousActivityRepo.create({
+        type: 'unusual_time',
+        severity: 'low',
+        user_id: userId,
+        detected_at: currentTime,
+        details: { hour, location: currentLocation },
+      });
+      await this.suspiciousActivityRepo.save(activity);
+    }
+    return false;
+  }
+
+  async getSuspiciousActivities(
+    userId?: string,
+    since?: Date,
+  ): Promise<SuspiciousActivityEntity[]> {
+    const where: any = {};
+    if (userId) where.user_id = userId;
+    if (since) where.detected_at = MoreThan(since);
+    return this.suspiciousActivityRepo.find({
+      where,
+      order: { detected_at: 'DESC' },
+    });
+  }
+
+  // ============================================================
+  // GDPR Data Export
+  // ============================================================
+
+  async exportUserDataGDPR(userId: string): Promise<any> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException('User not found');
+    const devices = await this.listDevices(userId);
+    const suspicious = await this.getSuspiciousActivities(userId);
+    const backupCodesCount = await this.backupCodeRepo.count({
+      where: { user_id: userId },
+    });
+    return {
+      export_date: new Date().toISOString(),
+      user_data: {
+        id: user.id,
+        email: user.email,
+        name: `${user.first_name} ${user.last_name}`.trim(),
+        role: user.role,
+        organization_id: user.organization_id,
+        created_at: user.created_at,
+        last_login_at: user.last_login_at,
+        is_email_verified: user.email_verified,
+        avatar_url: user.avatar_url,
+        phone: (user as any).phone,
+        timezone: (user as any).timezone,
+        locale: (user as any).locale,
+      },
+      sessions: {
+        device_count: devices.length,
+        devices: devices.map((d) => ({
+          name: d.device_name,
+          last_used: d.last_used_at,
+          trusted: d.is_trusted,
+        })),
+      },
+      security: { suspicious_activities: suspicious },
+      backup_codes_remaining: backupCodesCount,
+      note: 'This export contains all personal data we hold about you. Contact privacy@indnetglobal.com to request deletion.',
+    };
+  }
+
+  async deleteUserDataGDPR(
+    userId: string,
+  ): Promise<{ deleted: boolean; anonymized_fields: string[] }> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException('User not found');
+    const anonymizedFields: string[] = [];
+    user.email = `deleted-${Date.now()}@anonymized.local`;
+    user.first_name = 'Deleted';
+    user.last_name = 'User';
+    user.avatar_url = null;
+    (user as any).phone = null;
+    (user as any).is_deleted = true;
+    (user as any).deleted_at = new Date();
+    anonymizedFields.push(
+      'email',
+      'first_name',
+      'last_name',
+      'avatar_url',
+      'phone',
+    );
+    await this.userRepo.save(user);
+    await this.deviceRepo.delete({ user_id: userId });
+    await this.backupCodeRepo.delete({ user_id: userId });
+    await this.loginAttemptRepo.delete({ user_id: userId });
+    await this.suspiciousActivityRepo.delete({ user_id: userId });
+
+    await this.auditService.log({
+      organization_id: user.organization_id,
+      actor_user_id: userId,
+      action: 'gdpr.delete',
+      resource_type: 'user',
+      resource_id: userId,
+      metadata: { anonymized_fields: anonymizedFields },
+    });
+    return { deleted: true, anonymized_fields: anonymizedFields };
+  }
+
+  // ============================================================
+  // Login History
+  // ============================================================
+
+  async getLoginHistory(
+    userId: string,
+    limit: number = 50,
+  ): Promise<
+    Array<{
+      timestamp: Date;
+      ip: string;
+      success: boolean;
+      user_agent?: string;
+    }>
+  > {
+    const attempts = await this.loginAttemptRepo.find({
+      where: { user_id: userId },
+      order: { timestamp: 'DESC' },
+      take: limit,
+    });
+    return attempts.map((a) => ({
+      timestamp: a.timestamp,
+      ip: a.ip,
+      success: a.success,
+    }));
+  }
+}

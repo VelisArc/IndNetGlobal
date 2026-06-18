@@ -1,0 +1,25 @@
+export const appConfig = {
+  appName: process.env.NEXT_PUBLIC_APP_NAME || 'IndNetGlobal',
+  appUrl: process.env.NEXT_PUBLIC_APP_URL || 'https://indnet.in',
+  apiUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@indnet.in',
+  supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+91-1800-123-4567',
+  companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'IndNetGlobal',
+  theme: {
+    primaryColor: process.env.NEXT_PUBLIC_PRIMARY_COLOR || '#2563eb',
+    borderRadius: process.env.NEXT_PUBLIC_BORDER_RADIUS || '0px',
+    animationEnabled: process.env.NEXT_PUBLIC_ANIMATIONS !== 'false',
+  },
+  features: {
+    enable2FA: process.env.NEXT_PUBLIC_ENABLE_2FA !== 'false',
+    enableChat: process.env.NEXT_PUBLIC_ENABLE_CHAT !== 'false',
+    enableGeoCommerce: process.env.NEXT_PUBLIC_ENABLE_GEO !== 'false',
+    enableProcurement: process.env.NEXT_PUBLIC_ENABLE_PROCUREMENT !== 'false',
+    enableSupplierNetwork: process.env.NEXT_PUBLIC_ENABLE_SUPPLIER_NETWORK !== 'false',
+    enableAnalytics: process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== 'false',
+  },
+  pagination: {
+    defaultPageSize: parseInt(process.env.NEXT_PUBLIC_DEFAULT_PAGE_SIZE || '20'),
+    maxPageSize: parseInt(process.env.NEXT_PUBLIC_MAX_PAGE_SIZE || '100'),
+  },
+};

@@ -1,0 +1,34 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+@Entity('auth_password_resets')
+export class PasswordReset {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  user_id: string;
+
+  @Column()
+  token: string;
+
+  @Column({ default: false })
+  is_used: boolean;
+
+  @Column()
+  expires_at: Date;
+
+  @Column({ nullable: true })
+  used_at: Date;
+
+  @Column({ nullable: true })
+  ip_address: string;
+
+  @CreateDateColumn()
+  created_at: Date;
+}

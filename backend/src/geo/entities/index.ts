@@ -1,0 +1,196 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+  ManyToOne,
+  JoinColumn,
+  OneToMany,
+} from 'typeorm';
+
+@Entity('geo_entities')
+@Index(['parent_id'])
+@Index(['type'])
+export class GeoEntity {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 20 })
+  type: string; // country, state, district, city, area, pincode, parcel
+
+  @Column({ length: 200 })
+  name: string;
+
+  @Column({ nullable: true })
+  parent_id: string;
+
+  @Column({ nullable: true, length: 20 })
+  code: string;
+
+  @Column({ type: 'simple-json', nullable: true })
+  boundary_geojson: any;
+
+  @Column({ nullable: true })
+  center_lat: number;
+
+  @Column({ nullable: true })
+  center_lng: number;
+
+  @Column({ default: true })
+  is_active: boolean;
+
+  @OneToMany(() => GeoEntity, (entity) => entity.parent)
+  children: GeoEntity[];
+
+  @ManyToOne(() => GeoEntity)
+  @JoinColumn({ name: 'parent_id' })
+  parent: GeoEntity;
+
+  @CreateDateColumn()
+  created_at: Date;
+}
+
+@Entity('geo_listings')
+@Index(['organization_id'])
+@Index(['status'])
+export class GeoListing {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @ManyToOne(() => GeoEntity)
+  @JoinColumn({ name: 'geo_entity_id' })
+  @Index()
+  geo_entity: GeoEntity;
+
+  @Column()
+  geo_entity_id: string;
+
+  @Column({ nullable: true })
+  organization_id: string;
+
+  @Column({ length: 300 })
+  title: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ length: 50, default: 'land' })
+  listing_type: string; // land, building, warehouse, factory, farm
+
+  @Column({ length: 50, default: 'sale' })
+  purpose: string; // sale, lease, rent, lease_to_own
+
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  price: number;
+
+  @Column({ nullable: true, length: 20 })
+  currency: string;
+
+  @Column('decimal', { precision: 12, scale: 6, nullable: true })
+  area_sqft: number;
+
+  @Column({ nullable: true, length: 20 })
+  area_unit: string;
+
+  @Column({ nullable: true, length: 100 })
+  zoning_type: string; // agricultural, residential, commercial, industrial, mixed_use, sez
+
+  @Column({ default: 'draft', length: 50 })
+  status: string;
+
+  @Column({ nullable: true, type: 'simple-json' })
+  images: string[];
+
+  @Column({ nullable: true, length: 50 })
+  listed_by_name: string;
+
+  @Column({ nullable: true, length: 255 })
+  listed_by_email: string;
+
+  @Column({ nullable: true, length: 30 })
+  listed_by_phone: string;
+
+  @Column({ default: false })
+  is_verified: boolean;
+
+  @Column({ default: 0 })
+  lead_count: number;
+
+  @Column({ type: 'simple-json', nullable: true })
+  amenities: string[];
+
+  @Column({ type: 'text', nullable: true })
+  additional_details: string;
+
+  @Column({ length: 50, nullable: true })
+  verification_status: string;
+
+  @Column({ nullable: true })
+  verified_at: Date;
+
+  @Column({ nullable: true })
+  verified_by: string;
+
+  @Column({ type: 'text', nullable: true })
+  verification_notes: string;
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}
+
+@Entity('geo_leads')
+@Index(['geo_listing_id'])
+export class GeoLead {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  geo_listing_id: string;
+
+  @Column()
+  name: string;
+
+  @Column()
+  email: string;
+
+  @Column({ nullable: true })
+  phone: string;
+
+  @Column({ type: 'text', nullable: true })
+  message: string;
+
+  @Column({ length: 100 })
+  source: string;
+
+  @Column({ default: 'new', length: 50 })
+  status: string;
+
+  @Column({ default: 0 })
+  score: number;
+
+  @Column({ length: 50, nullable: true })
+  qualification_status: string;
+
+  @Column({ type: 'text', nullable: true })
+  qualification_notes: string;
+
+  @Column({ nullable: true })
+  qualified_at: Date;
+
+  @Column({ nullable: true })
+  qualified_by: string;
+
+  @Column({ nullable: true })
+  assigned_to: string;
+
+  @Column({ nullable: true })
+  assigned_at: Date;
+
+  @CreateDateColumn()
+  created_at: Date;
+}

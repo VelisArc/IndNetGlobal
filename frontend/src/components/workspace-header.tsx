@@ -1,0 +1,241 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuthStore } from '@/stores/auth-store';
+import { Breadcrumbs } from './ui/breadcrumbs';
+import { Bell, LogOut, Search, Settings, Building2, Heart } from 'lucide-react';
+import { getAvatarGradient } from '@/lib/utils';
+import { LogoutConfirmModal } from './logout-confirm-modal';
+import { apiGet, apiPost } from '@/lib/api';
+import { CompanyProfileGate } from './company-profile-gate';
+
+interface HeaderNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  priority: string;
+  is_read: boolean;
+  action_data?: { action?: string };
+  created_at: string;
+}
+
+export function WorkspaceHeader() {
+  const router = useRouter();
+  const { user, logout } = useAuthStore();
+  const [dropdownOpen, setDropdownOpen] = React.useState(false);
+  const [notifOpen, setNotifOpen] = React.useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = React.useState(false);
+  const [notifications, setNotifications] = React.useState<HeaderNotification[]>([]);
+  const [unreadCount, setUnreadCount] = React.useState(0);
+
+  const loadNotifications = React.useCallback(async () => {
+    try {
+      const [items, count] = await Promise.all([
+        apiGet<HeaderNotification[]>('/private/notifications').catch(() => [] as HeaderNotification[]),
+        apiGet<{ unread_count: number }>('/private/notifications/count').catch(() => ({ unread_count: 0 })),
+      ]);
+      setNotifications(items || []);
+      setUnreadCount(count.unread_count || 0);
+    } catch {
+      setNotifications([]);
+      setUnreadCount(0);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadNotifications();
+    const id = window.setInterval(loadNotifications, 60000);
+    return () => window.clearInterval(id);
+  }, [loadNotifications]);
+
+  const openNotification = async (notification: HeaderNotification) => {
+    try {
+      if (!notification.is_read) {
+        await apiPost(`/private/notifications/${notification.id}/read`, {});
+      }
+    } catch {
+      // notification read failed silently
+    }
+    setNotifOpen(false);
+    await loadNotifications();
+    const action = notification.action_data?.action;
+    if (action) router.push(action);
+  };
+
+  React.useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        router.push('/search');
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [router]);
+
+  return (
+    <header className="hidden h-18 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-6 shadow-none lg:flex">
+      <Breadcrumbs />
+
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => router.push('/search')}
+          className="hidden min-w-72 cursor-pointer items-center gap-2.5 rounded-none border border-slate-200 bg-white px-3 py-2 text-slate-500 transition-all duration-150 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50/50 md:flex"
+        >
+          <Search className="w-4 h-4 text-slate-400" />
+          <span className="text-xs font-semibold">Search marketplace...</span>
+          <span className="ml-auto rounded-none border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-500 font-mono">Ctrl K</span>
+        </button>
+
+        <div className="relative">
+          <button
+            onClick={() => setNotifOpen(!notifOpen)}
+            className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-none transition-colors relative"
+            aria-label="Notifications"
+          >
+            <Bell className="w-5 h-5" />
+            {unreadCount > 0 && (
+              <span className="absolute -right-1 -top-1 min-w-5 border border-white bg-slate-900 px-1 text-[10px] font-bold text-white">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+          {notifOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setNotifOpen(false)} />
+              <div className="absolute right-0 top-full z-20 mt-1 w-72 rounded-none border border-slate-300 bg-white py-2 shadow-none animate-fade-in">
+                <div className="px-4 py-2 border-b border-slate-200">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-bold text-slate-900">Notifications</p>
+                    {unreadCount > 0 && (
+                      <button
+                        onClick={async () => {
+                          await apiPost('/private/notifications/read-all', {});
+                          await loadNotifications();
+                        }}
+                        className="text-[10px] font-bold text-slate-500 hover:text-slate-900"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {notifications.length === 0 ? (
+                  <div className="p-4 text-center text-sm text-slate-500">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-none bg-slate-100 text-slate-700 mx-auto mb-2 border border-slate-200">
+                      <Bell className="w-5 h-5" />
+                    </div>
+                    <p className="font-bold text-slate-700">No new notifications</p>
+                    <p className="text-xs mt-1 text-slate-400">Manage preferences in Settings</p>
+                  </div>
+                ) : (
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                    {notifications.slice(0, 8).map((notification) => (
+                      <button
+                        key={notification.id}
+                        onClick={() => openNotification(notification)}
+                        className="block w-full px-4 py-3 text-left hover:bg-slate-50"
+                      >
+                        <div className="flex items-start gap-2">
+                          <span className={`mt-1 h-2 w-2 shrink-0 ${notification.is_read ? 'bg-slate-200' : 'bg-slate-900'}`} />
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-slate-900">
+                              {notification.title}
+                            </p>
+                            <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
+                              {notification.body}
+                            </p>
+                            <p className="mt-1 text-[10px] font-semibold text-slate-400">
+                              {new Date(notification.created_at).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Link href="/workspace/settings" className="block px-4 py-2 text-xs text-slate-900 font-bold hover:bg-slate-50 hover:text-slate-950 transition-colors text-center border-t border-slate-200">
+                  Notification Settings
+                </Link>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="relative">
+          <button
+            onClick={() => setDropdownOpen(!dropdownOpen)}
+            className="flex items-center gap-2 p-1 hover:bg-slate-100 rounded-full transition-colors"
+          >
+            <div className={`flex h-8 w-8 items-center justify-center rounded-full overflow-hidden ${user?.avatar_url ? 'bg-white' : getAvatarGradient(user?.first_name, user?.last_name)} font-bold text-xs border border-slate-200 shadow-sm`}>
+              {user?.avatar_url ? (
+                <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+              ) : (
+                <span>
+                  {user?.first_name?.[0]}{user?.last_name?.[0]}
+                </span>
+              )}
+            </div>
+            <div className="hidden sm:block text-left pr-1">
+              <p className="text-sm font-bold text-slate-900 leading-tight">
+                {user?.first_name} {user?.last_name}
+              </p>
+              <p className="text-[10px] font-semibold text-slate-500">{user?.email}</p>
+            </div>
+          </button>
+
+          {dropdownOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setDropdownOpen(false)} />
+              <div className="absolute right-0 top-full mt-1.5 w-56 bg-white rounded-none border border-slate-300 py-1.5 z-20 animate-fade-in">
+                <div className="px-4 py-2 border-b border-slate-200">
+                  <p className="text-sm font-bold text-slate-900 truncate">
+                    {user?.first_name} {user?.last_name}
+                  </p>
+                  <p className="text-xs text-slate-500 truncate">{user?.email}</p>
+                </div>
+                <CompanyProfileGate
+                  organizationId={user?.organization_id}
+                  onBeforeOpen={() => setDropdownOpen(false)}
+                  className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none border-b border-slate-100"
+                >
+                  <Building2 className="w-4 h-4 text-slate-400" /> View Company Profile
+                </CompanyProfileGate>
+                <a
+                  href="/workspace/favorites"
+                  className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none border-b border-slate-100"
+                >
+                  <Heart className="w-4 h-4 text-slate-400 animate-pulse" /> Favorite Products
+                </a>
+                <a
+                  href="/workspace/settings"
+                  className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none"
+                >
+                  <Settings className="w-4 h-4 text-slate-400" /> Settings
+                </a>
+                <button
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    setLogoutConfirmOpen(true);
+                  }}
+                  className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-red-50 hover:text-red-600 transition-colors w-full text-left rounded-none"
+                >
+                  <LogOut className="w-4 h-4 text-slate-400" /> Sign Out
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <LogoutConfirmModal 
+        isOpen={logoutConfirmOpen} 
+        onClose={() => setLogoutConfirmOpen(false)} 
+        onConfirm={logout} 
+      />
+    </header>
+  );
+}

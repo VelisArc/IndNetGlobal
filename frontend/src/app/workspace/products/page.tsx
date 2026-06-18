@@ -1,0 +1,840 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  ArrowRight,
+  Boxes,
+  Eye,
+  ImageIcon,
+  Pencil,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+  Coins,
+  Layers,
+  Globe,
+  Clock3,
+  Hash,
+  Copy,
+  Check,
+  Tag,
+  Building,
+  Sparkles,
+  Info,
+  Star
+} from 'lucide-react';
+import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '@/lib/api';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { getStatusBadge } from '@/components/ui/badge';
+import { Modal } from '@/components/ui/modal';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Select } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import type { Blueprint, Category, Product } from '@/lib/types';
+import { Toaster, toast } from 'sonner';
+import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, UNIT_OPTIONS } from '@/lib/catalog-options';
+
+const formatProductPrice = (price: number | string, currency: string = 'INR') => {
+  const symbols: Record<string, string> = {
+    INR: '₹',
+    USD: '$',
+    EUR: '€',
+    GBP: '£',
+    AED: 'AED ',
+    JPY: '¥',
+    CNY: '¥',
+    CAD: 'CA$',
+    AUD: 'A$',
+    SGD: 'S$',
+  };
+  const symbol = symbols[currency.toUpperCase()] || `${currency} `;
+  const formattedPrice = Number(price || 0).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  return `${symbol}${formattedPrice}`;
+};
+
+interface CatalogProduct extends Product {
+  base_price?: number;
+  currency?: string;
+  moq?: number;
+  moq_unit?: string;
+  visibility?: string;
+  hs_code?: string;
+  tags?: string[];
+}
+
+interface ProductListingForm {
+  name: string;
+  sku: string;
+  description: string;
+  category_id: string;
+  base_price: string;
+  currency: string;
+  moq: string;
+  moq_unit: string;
+  lead_time_days: string;
+  origin_country: string;
+  hs_code: string;
+  visibility: string;
+  status: string;
+  tags: string;
+  locations: string[];
+}
+
+interface BlueprintForm {
+  name: string;
+  description: string;
+  estimated_cost: string;
+  target_completion_date: string;
+  tags: string;
+  assembly_workflow: string;
+  qc_checkpoints: string;
+  packaging_info: string;
+}
+
+const emptyListing: ProductListingForm = {
+  name: '', sku: '', description: '', category_id: '', base_price: '', currency: 'INR',
+  moq: '', moq_unit: 'pcs', lead_time_days: '', origin_country: 'India', hs_code: '',
+  visibility: 'public', status: 'active', tags: '', locations: [],
+};
+
+const emptyBlueprint: BlueprintForm = {
+  name: '', description: '', estimated_cost: '', target_completion_date: '', tags: '',
+  assembly_workflow: '', qc_checkpoints: '', packaging_info: '',
+};
+
+function flattenCategories(items: Category[]): Category[] {
+  return items.flatMap((item) => [item, ...(item.children ? flattenCategories(item.children) : [])]);
+}
+
+export default function ProductsPage() {
+  const [activeTab, setActiveTab] = useState('catalog');
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
+  const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showListing, setShowListing] = useState(false);
+  const [showBlueprint, setShowBlueprint] = useState(false);
+  const [showCategory, setShowCategory] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [categoryName, setCategoryName] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'product' | 'blueprint'; id: string } | null>(null);
+  const [listingForm, setListingForm] = useState<ProductListingForm>(emptyListing);
+  const [listingImage, setListingImage] = useState<File | null>(null);
+  const [listingImagePreview, setListingImagePreview] = useState('');
+  const [blueprintForm, setBlueprintForm] = useState<BlueprintForm>(emptyBlueprint);
+  const [query, setQuery] = useState('');
+  const [profile, setProfile] = useState<any>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const triggerCopy = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    toast.success('Copied to clipboard');
+    setTimeout(() => {
+      setCopiedId(null);
+    }, 1500);
+  };
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [catalogResult, bpResult, categoryTreeResult, profileResult] = await Promise.allSettled([
+        apiGet<any>('/public/catalog/admin/products'),
+        apiGet<Blueprint[]>('/private/procurement/blueprints'),
+        apiGet<Category[]>('/public/catalog/admin/categories'),
+        apiGet<any>('/me/profile'),
+      ]);
+
+      if (catalogResult.status === 'fulfilled') {
+        const value = catalogResult.value;
+        setCatalogProducts(Array.isArray(value) ? value : (value?.products || []));
+      } else {
+        console.error('Failed to load catalog products:', catalogResult.reason);
+        setCatalogProducts([]);
+      }
+
+      if (bpResult.status === 'fulfilled') {
+        setBlueprints(bpResult.value || []);
+      } else {
+        console.error('Failed to load blueprints:', bpResult.reason);
+        setBlueprints([]);
+      }
+
+      if (categoryTreeResult.status === 'fulfilled') {
+        setCategories(flattenCategories(categoryTreeResult.value || []));
+      } else {
+        console.error('Failed to load categories:', categoryTreeResult.reason);
+        setCategories([]);
+        toast.error('Failed to load category list');
+      }
+
+      if (profileResult.status === 'fulfilled') {
+        setProfile(profileResult.value || null);
+      } else {
+        console.error('Failed to load company profile:', profileResult.reason);
+        setProfile(null);
+      }
+    } catch (err) {
+      console.error('Unexpected error loading product ecosystem:', err);
+      toast.error('Failed to load product ecosystem');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const locationOptions = useMemo(() => {
+    if (!profile) return [];
+    const list: { id: string; name: string; type: string; details: string }[] = [];
+    
+    const displayAddresses = [...(profile.addresses || [])];
+    const hasHq = displayAddresses.some(
+      (a: any) => a.is_primary || a.address_type?.toLowerCase() === 'headquarters' || a.type?.toLowerCase() === 'primary'
+    );
+    
+    if (!hasHq && profile.latitude && profile.longitude) {
+      list.push({
+        id: 'hq-virtual',
+        name: 'Headquarters',
+        type: 'Headquarters',
+        details: `${profile.city || 'Primary Location'}${profile.country ? `, ${profile.country}` : ''}`,
+      });
+    }
+
+    displayAddresses.forEach((addr: any) => {
+      list.push({
+        id: addr.id,
+        name: `${addr.address_type || 'Branch'} - ${addr.city || ''}`,
+        type: addr.address_type || 'Branch',
+        details: `${addr.address_line_1 || ''}${addr.city ? `, ${addr.city}` : ''}`,
+      });
+    });
+
+    if (profile.associated_companies && profile.associated_companies.length > 0) {
+      profile.associated_companies.forEach((comp: any) => {
+        list.push({
+          id: comp.id,
+          name: comp.name,
+          type: 'Associated Branch Site',
+          details: comp.location_name || 'Branch Site Location',
+        });
+      });
+    }
+
+    return list;
+  }, [profile]);
+
+  const handleLocationToggle = (locationId: string) => {
+    setListingForm((current) => {
+      const currentLocs = current.locations || [];
+      const updatedLocs = currentLocs.includes(locationId)
+        ? currentLocs.filter((id) => id !== locationId)
+        : [...currentLocs, locationId];
+      return { ...current, locations: updatedLocs };
+    });
+  };
+
+  const updateListing = (key: keyof ProductListingForm, value: any) => {
+    setListingForm((current) => ({ ...current, [key]: value }));
+  };
+
+  const updateBlueprint = (key: keyof BlueprintForm, value: string) => {
+    setBlueprintForm((current) => ({ ...current, [key]: value }));
+  };
+
+  const createListing = async (event: React.FormEvent) => {
+    event.preventDefault();
+    try {
+      const payload = {
+        name: listingForm.name,
+        sku: listingForm.sku || undefined,
+        description: listingForm.description || undefined,
+        category_id: listingForm.category_id || undefined,
+        base_price: Number(listingForm.base_price || 0),
+        currency: listingForm.currency,
+        moq: Number(listingForm.moq || 0),
+        moq_unit: listingForm.moq_unit,
+        lead_time_days: Number(listingForm.lead_time_days || 0),
+        origin_country: listingForm.origin_country || undefined,
+        hs_code: listingForm.hs_code || undefined,
+        visibility: listingForm.visibility,
+        status: listingForm.status,
+        tags: listingForm.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+        locations: listingForm.locations || [],
+      };
+      const product = editingProductId
+        ? await apiPut<CatalogProduct>(`/public/catalog/admin/products/${editingProductId}`, payload)
+        : await apiPost<CatalogProduct>('/public/catalog/admin/products', payload);
+      if (listingImage) {
+        const formData = new FormData();
+        formData.append('file', listingImage);
+        await apiUpload(`/public/catalog/admin/products/${product.id}/images/upload`, formData);
+      }
+      toast.success(editingProductId ? 'Product listing updated' : 'Marketplace product listed');
+      setListingForm(emptyListing);
+      setEditingProductId(null);
+      setListingImage(null);
+      setListingImagePreview('');
+      setShowListing(false);
+      loadData();
+    } catch {
+      toast.error('Failed to list product. Check SKU and required fields.');
+    }
+  };
+
+  const openNewListing = () => {
+    setEditingProductId(null);
+    setListingForm(emptyListing);
+    setListingImage(null);
+    setListingImagePreview('');
+    setShowListing(true);
+  };
+
+  const openEditListing = (product: CatalogProduct) => {
+    setEditingProductId(product.id);
+    setListingForm({
+      name: product.name || '',
+      sku: product.sku || '',
+      description: product.description || '',
+      category_id: product.category_id || '',
+      base_price: String(product.base_price || ''),
+      currency: product.currency || 'INR',
+      moq: String(product.moq || ''),
+      moq_unit: product.moq_unit || 'pcs',
+      lead_time_days: String(product.lead_time_days || ''),
+      origin_country: product.origin_country || 'India',
+      hs_code: product.hs_code || '',
+      visibility: product.visibility || 'public',
+      status: product.status || 'draft',
+      tags: product.tags?.join(', ') || '',
+      locations: (product as any).locations || [],
+    });
+    setListingImage(null);
+    setListingImagePreview(product.images?.[0]?.url || '');
+    setShowListing(true);
+  };
+
+  const selectListingImage = (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Only JPG, PNG and WebP images are allowed');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Image must be smaller than 10 MB');
+      return;
+    }
+    setListingImage(file);
+    setListingImagePreview(URL.createObjectURL(file));
+  };
+
+  const createCategory = async (event: React.FormEvent) => {
+    event.preventDefault();
+    try {
+      const category = await apiPost<Category>('/public/catalog/admin/categories', {
+        name: categoryName,
+        description: `${categoryName} products and supplies`,
+      });
+      toast.success('Category created');
+      setCategoryName('');
+      setShowCategory(false);
+      setListingForm((current) => ({ ...current, category_id: category.id }));
+      loadData();
+    } catch {
+      toast.error('Failed to create category');
+    }
+  };
+
+  const createBlueprint = async (event: React.FormEvent) => {
+    event.preventDefault();
+    try {
+      await apiPost('/private/procurement/blueprints', {
+        name: blueprintForm.name,
+        description: blueprintForm.description || undefined,
+        estimated_cost: Number(blueprintForm.estimated_cost || 0),
+        target_completion_date: blueprintForm.target_completion_date || undefined,
+        tags: blueprintForm.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+        assembly_workflow: blueprintForm.assembly_workflow || undefined,
+        qc_checkpoints: blueprintForm.qc_checkpoints || undefined,
+        packaging_info: blueprintForm.packaging_info || undefined,
+      });
+      toast.success('Private BOM blueprint created');
+      setBlueprintForm(emptyBlueprint);
+      setShowBlueprint(false);
+      loadData();
+    } catch {
+      toast.error('Failed to create blueprint');
+    }
+  };
+
+  const deleteItem = async () => {
+    if (!deleteTarget) return;
+    try {
+      const url = deleteTarget.type === 'product'
+        ? `/public/catalog/admin/products/${deleteTarget.id}`
+        : `/private/procurement/blueprints/${deleteTarget.id}`;
+      await apiDelete(url);
+      toast.success(deleteTarget.type === 'product' ? 'Product removed' : 'Blueprint deleted');
+      setDeleteTarget(null);
+      loadData();
+    } catch {
+      toast.error('Failed to delete item');
+    }
+  };
+
+  const filteredProducts = useMemo(() => {
+    const term = query.toLowerCase();
+    return catalogProducts.filter((product) => `${product.name} ${product.sku || ''} ${product.origin_country || ''}`.toLowerCase().includes(term));
+  }, [catalogProducts, query]);
+
+  const filteredBlueprints = useMemo(() => {
+    const term = query.toLowerCase();
+    return blueprints.filter((bp) => `${bp.name} ${bp.description || ''}`.toLowerCase().includes(term));
+  }, [blueprints, query]);
+
+  return (
+    <div className="space-y-3">
+      <Toaster position="top-right" />
+      
+      {/* Highly compact title, action buttons, and tabs row */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200/80 pb-0.5 bg-transparent">
+        <div className="flex flex-wrap items-center gap-3 pb-2 md:pb-0">
+          <h1 className="text-base font-bold tracking-tight text-text">
+            Products & BOM
+          </h1>
+          <div className="flex items-center gap-1.5">
+            <Link href="/search">
+              <button className="!rounded-none h-6 px-2 text-[10px] font-bold border border-slate-300 bg-white hover:bg-slate-50 text-text flex items-center gap-1 transition-colors cursor-pointer">
+                <Search className="h-3 w-3 text-slate-500" />
+                <span>Find Products</span>
+              </button>
+            </Link>
+            {activeTab === 'catalog' ? (
+              <button 
+                onClick={openNewListing} 
+                className="!rounded-none h-6 px-2 text-[10px] font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                <span>List Product</span>
+              </button>
+            ) : (
+              <button 
+                onClick={() => setShowBlueprint(true)} 
+                className="!rounded-none h-6 px-2 text-[10px] font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Create Blueprint</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Tab buttons blended with layout background */}
+        <div className="flex bg-transparent -mb-[1px]">
+          {[
+            { id: 'catalog', label: 'Marketplace Catalog', count: catalogProducts.length },
+            { id: 'blueprints', label: 'Private BOM Blueprints', count: blueprints.length },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setActiveTab(tab.id);
+              }}
+              className={`px-3 py-2 text-[11px] font-bold transition-all duration-150 uppercase tracking-wider !rounded-none border-b-2 cursor-pointer ${
+                activeTab === tab.id
+                  ? 'border-slate-900 text-slate-900 bg-transparent'
+                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-100/40'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className="ml-1 text-[9px] font-normal text-slate-500">
+                ({tab.count})
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Compact filter bar directly on background */}
+      <div className="bg-transparent py-1">
+        <div className="max-w-md">
+          <Input 
+            value={query} 
+            onChange={(event) => setQuery(event.target.value)} 
+            leftIcon={<Search className="h-3.5 w-3.5 text-slate-400" />} 
+            placeholder="Search products, SKU, category..." 
+            className="!rounded-none border-slate-300 hover:border-slate-400 bg-slate-100/60 focus:bg-white text-xs h-8"
+          />
+        </div>
+      </div>
+
+      {/* Main content lists directly on page background */}
+      <div className="bg-transparent">
+        {loading ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <Card key={i} className="!rounded-none p-4 border border-slate-200 bg-white/70 shadow-none">
+                <div className="flex items-center gap-3">
+                  <Skeleton variant="circle" className="h-8 w-8 !rounded-none shrink-0" />
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton variant="text" className="w-1/2 h-3 !rounded-none" />
+                    <Skeleton variant="text" className="w-3/4 h-2.5 !rounded-none" />
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : activeTab === 'catalog' ? (
+          filteredProducts.length === 0 ? (
+            <EmptyState 
+              icon={<Package className="h-12 w-12 text-slate-355" />} 
+              title="No products listed in catalog" 
+              description="List your verified products with pricing, MOQ, lead times, HS codes, and branch office availability." 
+              action={{ label: 'List New Product', onClick: openNewListing }} 
+              className="!rounded-none border border-slate-200 bg-white/70 shadow-none"
+            />
+          ) : (
+            <div className="workspace-product-list divide-y divide-slate-200/60 bg-transparent">
+              {filteredProducts.map((product) => (
+                <div 
+                  key={product.id} 
+                  className="flex flex-col gap-4 py-4 md:flex-row md:items-center bg-transparent border-b border-slate-200/60"
+                >
+                  <div className="flex items-center gap-3.5 md:w-[28%] min-w-0 bg-transparent">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden !rounded-none border border-slate-200 bg-white/80 shadow-none">
+                      {product.images?.[0]?.url ? (
+                        <img src={product.images[0].url} alt={product.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <ImageIcon className="h-5 w-5 text-slate-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5 bg-transparent">
+                      <div className="flex items-center gap-2">
+                        <h3 className="truncate font-bold text-slate-850 leading-tight text-sm">{product.name}</h3>
+                        {React.cloneElement(getStatusBadge(product.status), {
+                          className: '!rounded-none uppercase tracking-wider text-[9px] px-2 py-0.5'
+                        })}
+                      </div>
+                      <p className="truncate text-xs text-slate-500 leading-normal">{product.description || 'No description added'}</p>
+                      
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pt-0.5 bg-transparent">
+                        <button
+                          type="button"
+                          onClick={() => triggerCopy(product.sku || '', `sku-${product.id}`)}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-slate-900 cursor-pointer"
+                        >
+                          {copiedId === `sku-${product.id}` ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-500" />
+                              <span className="text-emerald-600 font-extrabold">SKU Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>SKU: {product.sku || 'Not assigned'}</span>
+                              <Copy className="h-2.5 w-2.5" />
+                            </>
+                          )}
+                        </button>
+                        
+                        <span className="text-slate-300 text-[10px] font-bold">•</span>
+                        
+                        <button
+                          type="button"
+                          onClick={() => triggerCopy(product.id, `id-${product.id}`)}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-slate-900 cursor-pointer"
+                        >
+                          {copiedId === `id-${product.id}` ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-500" />
+                              <span className="text-emerald-600 font-extrabold">ID Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="font-mono">ID: {product.id.slice(0, 8)}...</span>
+                              <Copy className="h-2.5 w-2.5" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Specifications matrix grid */}
+                  <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3.5 text-xs sm:grid-cols-3 md:grid-cols-6 lg:border-l lg:border-slate-150 lg:pl-5 bg-transparent">
+                    {/* Price */}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 leading-none">
+                        <Coins className="h-3.5 w-3.5 text-slate-500 shrink-0" /> Price
+                      </p>
+                      <p className="font-extrabold text-slate-800 truncate">{formatProductPrice(product.base_price || 0, product.currency)}</p>
+                    </div>
+
+                    {/* MOQ */}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 leading-none">
+                        <Layers className="h-3.5 w-3.5 text-slate-500 shrink-0" /> MOQ
+                      </p>
+                      <p className="font-extrabold text-slate-800 truncate">{product.moq || 0} {product.moq_unit || 'pcs'}</p>
+                    </div>
+
+                    {/* Category */}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 leading-none">
+                        <Tag className="h-3.5 w-3.5 text-slate-500 shrink-0" /> Category
+                      </p>
+                      <p className="font-bold text-slate-700 truncate">{product.category?.name || 'Uncategorized'}</p>
+                    </div>
+
+                    {/* Origin */}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 leading-none">
+                        <Globe className="h-3.5 w-3.5 text-slate-500 shrink-0" /> Origin
+                      </p>
+                      <p className="font-bold text-slate-700 truncate">{product.origin_country || 'Not specified'}</p>
+                    </div>
+
+                    {/* Lead Time */}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 leading-none">
+                        <Clock3 className="h-3.5 w-3.5 text-slate-500 shrink-0" /> Lead
+                      </p>
+                      <p className="font-bold text-slate-700 truncate">{product.lead_time_days || 0} days</p>
+                    </div>
+
+                    {/* HS Code */}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 leading-none">
+                        <Hash className="h-3.5 w-3.5 text-slate-400 shrink-0" /> HS Code
+                      </p>
+                      <p className="font-bold text-slate-700 truncate">{product.hs_code || 'Not added'}</p>
+                    </div>
+                  </div>
+
+                  {/* Actions and Tags Section */}
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5 md:border-l md:border-t-0 md:pl-4 md:pt-0 shrink-0 bg-transparent">
+                    <div className="hidden max-w-28 flex-wrap gap-1 xl:flex">
+                      {(product.tags || []).slice(0, 2).map((tag) => (
+                        <span key={tag} className="!rounded-none bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[0.62rem] font-bold text-slate-600 tracking-wide">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Link 
+                        title="Public Sourcing View" 
+                        href={`/product/${product.id}`} 
+                        className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 !rounded-none transition-colors"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Link>
+                      <button 
+                        title="Edit Catalog product" 
+                        onClick={() => openEditListing(product)} 
+                        className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 !rounded-none transition-colors cursor-pointer"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button 
+                        title="Remove from Catalog" 
+                        onClick={() => setDeleteTarget({ type: 'product', id: product.id })} 
+                        className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 !rounded-none transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : filteredBlueprints.length === 0 ? (
+          <EmptyState 
+            icon={<Boxes className="h-12 w-12 text-slate-355" />} 
+            title="No private BOM blueprints" 
+            description="Create blueprint assemblies to plan internal product bills, estimate component pricing, map suppliers, and secure supply workflows." 
+            action={{ label: 'Create Blueprint', onClick: () => setShowBlueprint(true) }} 
+            className="!rounded-none border border-slate-200 bg-white/70 shadow-none"
+          />
+        ) : (
+          <div className="workspace-product-list divide-y divide-slate-200/60 bg-transparent">
+            {filteredBlueprints.map((bp) => (
+              <div
+                key={bp.id}
+                className="flex flex-col gap-4 py-4 md:flex-row md:items-center justify-between bg-transparent border-b border-slate-200/60"
+              >
+                <div className="min-w-0 flex-1 space-y-1 bg-transparent">
+                  <div className="flex items-start gap-2.5 bg-transparent">
+                    <h3 className="font-bold text-slate-805 truncate text-sm">{bp.name}</h3>
+                    {React.cloneElement(getStatusBadge(bp.status), {
+                      className: '!rounded-none uppercase tracking-wider text-[9px] px-2 py-0.5'
+                    })}
+                  </div>
+                  <p className="text-xs text-slate-500 leading-normal max-w-xl bg-transparent">{bp.description || 'No description added'}</p>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs md:w-[35%] shrink-0 bg-transparent">
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide leading-none">BOM items</p>
+                    <p className="font-extrabold text-slate-700 mt-1 flex items-center gap-1.5">
+                      <span className="h-1.5 w-1.5 !rounded-none bg-slate-500"></span>
+                      {bp.bom_items?.length || 0} component{bp.bom_items?.length === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide leading-none">Estimated cost</p>
+                    <p className="font-extrabold text-slate-800 mt-1">INR {Number(bp.estimated_cost || 0).toLocaleString()}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0 border-t border-slate-100 pt-2.5 md:border-l md:border-t-0 md:pl-4 md:pt-0 bg-transparent">
+                  <Link href={`/workspace/products/${bp.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline">
+                    Open BOM Assembly 
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  
+                  <button 
+                    onClick={() => setDeleteTarget({ type: 'blueprint', id: bp.id })} 
+                    className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 !rounded-none transition-colors cursor-pointer"
+                    title="Delete Blueprint"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Modal isOpen={showListing} onClose={() => setShowListing(false)} title={editingProductId ? 'Edit Marketplace Product' : 'List Product in Marketplace'} size="lg" className="!rounded-none">
+        <form onSubmit={createListing} className="space-y-5">
+          <div><p className="text-xs font-bold uppercase tracking-wider text-slate-700">Identity</p><p className="text-xs text-text-muted">What buyers will search and recognize.</p></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Product Name" required value={listingForm.name} onChange={(e) => updateListing('name', e.target.value)} placeholder="Industrial Control Panel" className="!rounded-none" />
+            <Input label="SKU" value={listingForm.sku} onChange={(e) => updateListing('sku', e.target.value)} placeholder="ICP-2026-001" className="!rounded-none" />
+            <div>
+              <Select label="Category" required value={listingForm.category_id} onChange={(e) => updateListing('category_id', e.target.value)} placeholder="Select industry category" options={categories.map((c) => ({ value: c.id, label: c.name }))} className="!rounded-none" />
+              <button type="button" onClick={() => setShowCategory(true)} className="mt-1.5 text-xs font-semibold text-slate-700 hover:text-slate-800 cursor-pointer">+ Create custom category</button>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-text">Primary Product Image</label>
+              <label className="flex cursor-pointer items-center gap-3 !rounded-none border border-dashed border-border bg-surface-muted px-3 py-3 transition hover:border-primary-400 select-none">
+                {listingImagePreview ? <img src={listingImagePreview} alt="Product preview" className="h-12 w-12 !rounded-none object-cover" /> : <ImageIcon className="h-6 w-6 text-text-light" />}
+                <span className="text-xs text-text-muted"><strong className="text-slate-900">Upload image</strong><br />JPG, PNG or WebP, maximum 10 MB</span>
+                <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp" onChange={(event) => selectListingImage(event.target.files?.[0])} />
+              </label>
+              <p className="mt-1 text-[0.7rem] text-text-light">Stored in private product storage and removed when the product is deleted.</p>
+            </div>
+          </div>
+          <Textarea label="Description" required value={listingForm.description} onChange={(e) => updateListing('description', e.target.value)} placeholder="Explain product use, capability, material and buyer value." className="!rounded-none" />
+
+          <div><p className="text-xs font-bold uppercase tracking-wider text-slate-700">Commercial Terms</p><p className="text-xs text-text-muted">Pricing and order expectations shown to buyers.</p></div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Input label="Base Price" type="number" required value={listingForm.base_price} onChange={(e) => updateListing('base_price', e.target.value)} placeholder="25000" className="!rounded-none" />
+            <Select label="Currency" value={listingForm.currency} onChange={(e) => updateListing('currency', e.target.value)} options={CURRENCY_OPTIONS} className="!rounded-none" />
+            <Input label="Minimum Order Qty" type="number" value={listingForm.moq} onChange={(e) => updateListing('moq', e.target.value)} placeholder="10" className="!rounded-none" />
+            <Select label="MOQ Unit" value={listingForm.moq_unit} onChange={(e) => updateListing('moq_unit', e.target.value)} options={UNIT_OPTIONS} className="!rounded-none" />
+            <Input label="Lead Time (days)" type="number" value={listingForm.lead_time_days} onChange={(e) => updateListing('lead_time_days', e.target.value)} placeholder="14" className="!rounded-none" />
+            <Select label="Origin Country" required value={listingForm.origin_country} onChange={(e) => updateListing('origin_country', e.target.value)} placeholder="Select country" options={COUNTRY_OPTIONS} className="!rounded-none" />
+          </div>
+
+          <div><p className="text-xs font-bold uppercase tracking-wider text-slate-700">Trade & Publishing</p><p className="text-xs text-text-muted">Control discoverability and export-ready metadata.</p></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="HS Code" value={listingForm.hs_code} onChange={(e) => updateListing('hs_code', e.target.value)} placeholder="8537.10" className="!rounded-none" />
+            <Input label="Tags" value={listingForm.tags} onChange={(e) => updateListing('tags', e.target.value)} placeholder="electrical, control panel, OEM" className="!rounded-none" />
+            <Select label="Visibility" value={listingForm.visibility} onChange={(e) => updateListing('visibility', e.target.value)} options={[{ value: 'public', label: 'Public marketplace' }, { value: 'restricted', label: 'Restricted' }, { value: 'private', label: 'Private' }]} className="!rounded-none" />
+            <Select label="Status" value={listingForm.status} onChange={(e) => updateListing('status', e.target.value)} options={[{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }]} className="!rounded-none" />
+          </div>
+
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-700">Branch Locations Availability</p>
+            <p className="text-xs text-text-muted">Select the offices, warehouses, or factories where this product is available for procurement/inspection.</p>
+          </div>
+          {locationOptions.length === 0 ? (
+            <div className="!rounded-none border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              No office locations or branches configured in your company profile. Go to <Link href="/workspace/account" className="font-bold underline hover:text-amber-900">Account Settings</Link> to add your offices and associated sites.
+            </div>
+          ) : (
+            <div className="grid gap-3.5 sm:grid-cols-2 max-h-56 overflow-y-auto p-2 border border-border-light !rounded-none bg-surface-muted/30">
+              {locationOptions.map((option) => {
+                const isChecked = (listingForm.locations || []).includes(option.id);
+                return (
+                  <label
+                    key={option.id}
+                    className={`flex items-start gap-2.5 p-2.5 border !rounded-none cursor-pointer transition hover:bg-white select-none ${
+                      isChecked
+                        ? 'border-slate-400 bg-slate-100/50'
+                        : 'border-border bg-white/70'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded-none border-border text-slate-900 focus:ring-slate-900 shrink-0"
+                      checked={isChecked}
+                      onChange={() => handleLocationToggle(option.id)}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 truncate">{option.name}</p>
+                      <p className="text-[10px] text-slate-500 truncate mt-0.5">{option.details}</p>
+                      <span className="inline-block mt-1 text-[8.5px] font-semibold text-slate-700 bg-slate-100 px-1 py-0.2 !rounded-none capitalize">
+                        {option.type}
+                      </span>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3"><Button type="button" variant="outline" className="!rounded-none" onClick={() => setShowListing(false)}>Cancel</Button><Button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none">{editingProductId ? 'Save Changes' : 'Publish Product'}</Button></div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={showCategory} onClose={() => setShowCategory(false)} title="Create Product Category" size="sm" className="!rounded-none">
+        <form onSubmit={createCategory} className="space-y-4">
+          <p className="text-sm text-text-muted">Use a custom category only when the standard industry categories do not fit your product.</p>
+          <Input label="Category Name" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g., Precision Robotics" className="!rounded-none" />
+          <div className="flex justify-end gap-3"><Button type="button" variant="outline" className="!rounded-none" onClick={() => setShowCategory(false)}>Cancel</Button><Button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none">Create Category</Button></div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={showBlueprint} onClose={() => setShowBlueprint(false)} title="Create Private BOM Blueprint" size="lg" className="!rounded-none">
+        <form onSubmit={createBlueprint} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Blueprint Name" required value={blueprintForm.name} onChange={(e) => updateBlueprint('name', e.target.value)} placeholder="Control Panel Alpha" className="!rounded-none" />
+            <Input label="Estimated Cost" type="number" value={blueprintForm.estimated_cost} onChange={(e) => updateBlueprint('estimated_cost', e.target.value)} placeholder="500000" className="!rounded-none" />
+            <Input label="Target Completion Date" type="date" value={blueprintForm.target_completion_date} onChange={(e) => updateBlueprint('target_completion_date', e.target.value)} className="!rounded-none" />
+            <Input label="Tags" value={blueprintForm.tags} onChange={(e) => updateBlueprint('tags', e.target.value)} placeholder="electrical, export, q3" className="!rounded-none" />
+          </div>
+          <Textarea label="Description" value={blueprintForm.description} onChange={(e) => updateBlueprint('description', e.target.value)} placeholder="Internal product plan and sourcing objective." className="!rounded-none" />
+          <Textarea label="Assembly Workflow" value={blueprintForm.assembly_workflow} onChange={(e) => updateBlueprint('assembly_workflow', e.target.value)} placeholder="Describe major assembly stages." className="!rounded-none" />
+          <Textarea label="Quality Checkpoints" value={blueprintForm.qc_checkpoints} onChange={(e) => updateBlueprint('qc_checkpoints', e.target.value)} placeholder="List inspection and testing checkpoints." className="!rounded-none" />
+          <Textarea label="Packaging Information" value={blueprintForm.packaging_info} onChange={(e) => updateBlueprint('packaging_info', e.target.value)} placeholder="Packaging, labeling and dispatch requirements." className="!rounded-none" />
+          <div className="flex justify-end gap-3"><Button type="button" variant="outline" className="!rounded-none" onClick={() => setShowBlueprint(false)}>Cancel</Button><Button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none">Create Blueprint</Button></div>
+        </form>
+      </Modal>
+
+      <ConfirmationDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={deleteItem}
+        title={deleteTarget?.type === 'product' ? 'Remove Product Listing' : 'Delete Blueprint'}
+        message="This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+      />
+    </div>
+  );
+}

@@ -1,0 +1,214 @@
+import { create } from 'zustand';
+import { apiPost, apiGet } from '@/lib/api';
+import type { User, AuthResult } from '@/lib/types';
+
+function safeSet(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    console.error(`Failed to persist ${key}:`, err);
+    return false;
+  }
+}
+
+function persistAuthSession(result: AuthResult): boolean {
+  const allPersisted =
+    safeSet('access_token', result.tokens.access_token) &&
+    (result.tokens.refresh_token ? safeSet('refresh_token', result.tokens.refresh_token) : true) &&
+    (result.sessionId ? safeSet('session_id', result.sessionId) : true) &&
+    safeSet('user', JSON.stringify(result.user)) &&
+    (result.user.organization_id ? safeSet('organization_id', result.user.organization_id) : true);
+
+  if (allPersisted) {
+    window.dispatchEvent(new Event('indnet-auth-changed'));
+  }
+
+  return allPersisted;
+}
+
+interface RefreshTokenResult {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  token_type: string;
+  sessionId: string;
+}
+
+interface AuthState {
+  user: User | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  hasHydrated: boolean;
+  error: string | null;
+  login: (email: string, password: string, mfaToken?: string) => Promise<{ requires2FA: boolean }>;
+  register: (data: {
+    email: string;
+    password: string;
+    first_name: string;
+    last_name: string;
+    organization_name?: string;
+    organization_type?: string;
+    phone?: string;
+  }) => Promise<{ requires2FA: boolean }>;
+  logout: () => Promise<void>;
+  loadUser: () => void;
+  clearError: () => void;
+  updateUser: (user: User) => void;
+  tokenRefresh: () => Promise<void>;
+  verify2FA: (code: string, rememberDevice?: boolean) => Promise<void>;
+}
+
+export const useAuthStore = create<AuthState>((set) => ({
+  user: null,
+  isAuthenticated: false,
+  isLoading: false,
+  hasHydrated: false,
+  error: null,
+
+  login: async (email: string, password: string, mfaToken?: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiPost<AuthResult>('/auth/login', {
+        email,
+        password,
+        ...(mfaToken ? { mfa_token: mfaToken } : {}),
+      });
+      if (result.requires2FA) {
+        set({ isLoading: false });
+        return { requires2FA: true };
+      }
+      if (!persistAuthSession(result)) {
+        set({ isLoading: false, error: 'Failed to save session. Please try again.' });
+        throw new Error('Session persistence failed');
+      }
+      set({ user: result.user, isAuthenticated: true, isLoading: false, hasHydrated: true });
+      return { requires2FA: false };
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Login failed';
+      set({ isLoading: false, error: Array.isArray(message) ? message[0] : message });
+      throw error;
+    }
+  },
+
+  register: async (data) => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiPost<AuthResult>('/auth/register', data);
+      if (result.requires2FA) {
+        set({ isLoading: false });
+        return { requires2FA: true };
+      }
+      if (!persistAuthSession(result)) {
+        set({ isLoading: false, error: 'Failed to save session. Please try again.' });
+        throw new Error('Session persistence failed');
+      }
+      set({ user: result.user, isAuthenticated: true, isLoading: false, hasHydrated: true });
+      return { requires2FA: false };
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Registration failed';
+      set({ isLoading: false, error: Array.isArray(message) ? message[0] : message });
+      throw error;
+    }
+  },
+
+  logout: async () => {
+    try {
+      await apiPost('/auth/logout');
+    } catch {
+      // Server-side logout is best-effort
+    }
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('session_id');
+      localStorage.removeItem('user');
+      localStorage.removeItem('organization_id');
+    }
+    set({ user: null, isAuthenticated: false, hasHydrated: false });
+    window.dispatchEvent(new Event('indnet-auth-changed'));
+  },
+
+  loadUser: () => {
+    if (useAuthStore.getState().hasHydrated) return;
+    
+    if (typeof window === 'undefined') {
+      set({ hasHydrated: true });
+      return;
+    }
+    const token = localStorage.getItem('access_token');
+    const userStr = localStorage.getItem('user');
+    if (token && userStr) {
+      try {
+        const user = JSON.parse(userStr) as User;
+        if (user && typeof user === 'object' && user.id && user.email) {
+          if (user.organization_id) {
+            localStorage.setItem('organization_id', user.organization_id);
+          }
+          set({ user, isAuthenticated: true, hasHydrated: true });
+          return;
+        }
+        throw new Error('Invalid user payload');
+      } catch {
+        localStorage.removeItem('user');
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('session_id');
+        localStorage.removeItem('organization_id');
+        set({ user: null, isAuthenticated: false, hasHydrated: true });
+      }
+    } else {
+      set({ user: null, isAuthenticated: false, hasHydrated: true });
+    }
+  },
+
+  clearError: () => set({ error: null }),
+  updateUser: (user: User) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('user', JSON.stringify(user));
+      if (user.organization_id) {
+        localStorage.setItem('organization_id', user.organization_id);
+      }
+    }
+    set({ user });
+  },
+  tokenRefresh: async () => {
+    set({ isLoading: true });
+    try {
+      const refreshToken =
+        typeof window !== 'undefined' ? localStorage.getItem('refresh_token') : null;
+      if (!refreshToken) {
+        throw new Error('No refresh token available');
+      }
+      const result = await apiPost<RefreshTokenResult>('/auth/refresh-token', {
+        refresh_token: refreshToken,
+      });
+      safeSet('access_token', result.access_token);
+      safeSet('refresh_token', result.refresh_token);
+      safeSet('session_id', result.sessionId);
+      set({ isLoading: false });
+      window.dispatchEvent(new Event('indnet-auth-changed'));
+    } catch (error: any) {
+      const message = error.response?.data?.message || error.message || 'Session refresh failed';
+      set({ isLoading: false, error: Array.isArray(message) ? message[0] : message });
+      throw error;
+    }
+  },
+  verify2FA: async (code: string, rememberDevice?: boolean) => {
+    set({ isLoading: true });
+    try {
+      const result = await apiPost<{ verified: boolean }>('/auth/2fa/verify', {
+        code,
+        remember_device: rememberDevice,
+      });
+      if (!result.verified) {
+        throw new Error('Invalid 2FA code');
+      }
+      set({ isLoading: false });
+    } catch (error: any) {
+      const message = error.response?.data?.message || error.message || '2FA verification failed';
+      set({ isLoading: false, error: Array.isArray(message) ? message[0] : message });
+      throw error;
+    }
+  },
+}));

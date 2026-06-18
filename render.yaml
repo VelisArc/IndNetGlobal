@@ -1,0 +1,101 @@
+services:
+  - type: web
+    name: indnetglobal-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: npm ci --include=dev --no-audit && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: USE_SQLITE
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_LOGGING
+        value: "false"
+      - key: DB_MIGRATIONS_RUN
+        value: "true"
+      - key: DB_SSL
+        value: "true"
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      - key: OAUTH_STATE_SECRET
+        sync: false
+      - key: BCRYPT_SALT_ROUNDS
+        value: "12"
+      - key: FRONTEND_URL
+        value: https://indnet.in
+      - key: CORS_ORIGINS
+        value: https://indnet.in,https://www.indnet.in,https://indnetglobal.pages.dev,https://indnetglobal.com,https://www.indnetglobal.com
+      - key: CORS_ORIGIN
+        value: https://indnet.in
+      - key: BACKEND_URL
+        value: https://indnetglobal-backend.onrender.com
+      - key: API_PUBLIC_URL
+        value: https://indnetglobal-backend.onrender.com
+      - key: SMTP_HOST
+        value: smtp.resend.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        value: resend
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        value: noreply@indnet.in
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: WEBHOOK_BODY_LIMIT
+        value: 512kb
+      - key: UPLOAD_DIR
+        value: ./uploads
+      - key: MAX_FILE_SIZE
+        value: "10485760"
+      - key: PRIVATE_STORAGE_PATH
+        value: ./private-storage
+      - key: RATE_LIMIT_TTL
+        value: "60"
+      - key: RATE_LIMIT_MAX
+        value: "120"
+      - key: RATE_LIMIT_TTL_MS
+        value: "60000"
+      - key: HTTP_KEEP_ALIVE_TIMEOUT_MS
+        value: "65000"
+      - key: HTTP_HEADERS_TIMEOUT_MS
+        value: "66000"
+      - key: HTTP_REQUEST_TIMEOUT_MS
+        value: "300000"
+      - key: JSON_BODY_LIMIT
+        value: 1mb
+      - key: FORM_BODY_LIMIT
+        value: 1mb
+      - key: DOCUMENT_SIGNING_SECRET
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: CLEAN_LEGACY_SEEDED_DATA
+        value: "false"
+      - key: LOG_LEVEL
+        value: info

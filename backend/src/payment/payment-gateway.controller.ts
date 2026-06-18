@@ -1,0 +1,102 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Body,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { PaymentGatewayService } from './payment-gateway.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+
+@Controller('api/v1/private/payment/gateway')
+@UseGuards(JwtAuthGuard)
+export class PaymentGatewayController {
+  constructor(private readonly gatewayService: PaymentGatewayService) {}
+
+  @Get('providers')
+  listProviders() {
+    return { providers: this.gatewayService.listProviders() };
+  }
+
+  @Get('providers/:id')
+  getProvider(@Param('id') id: string) {
+    return this.gatewayService.getProvider(id);
+  }
+
+  @Post('orders')
+  async createOrder(
+    @Body()
+    body: {
+      provider: string;
+      amount: number;
+      currency: string;
+      customer_email?: string;
+      customer_phone?: string;
+      metadata?: Record<string, any>;
+    },
+    @Req() req: any,
+  ) {
+    return this.gatewayService.createOrder(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Get('orders/:orderId')
+  async getOrder(@Param('orderId') orderId: string, @Req() req: any) {
+    return this.gatewayService.getOrder(req.user.organization_id, orderId);
+  }
+
+  @Post('orders/:orderId/capture')
+  async captureOrder(
+    @Param('orderId') orderId: string,
+    @Body() body: { payment_id: string },
+    @Req() req: any,
+  ) {
+    return this.gatewayService.captureOrder(
+      req.user.organization_id,
+      orderId,
+      body.payment_id,
+      req.user.id,
+    );
+  }
+
+  @Post('orders/:orderId/cancel')
+  async cancelOrder(
+    @Param('orderId') orderId: string,
+    @Body() body: { reason: string },
+    @Req() req: any,
+  ) {
+    return this.gatewayService.cancelOrder(
+      req.user.organization_id,
+      orderId,
+      body.reason,
+      req.user.id,
+    );
+  }
+
+  @Post('refunds')
+  async refund(
+    @Body()
+    body: { original_transaction_id: string; amount: number; reason: string },
+    @Req() req: any,
+  ) {
+    return this.gatewayService.refundViaGateway(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Get('fees')
+  async fees(
+    @Query('provider') provider: string,
+    @Query('amount') amount: string,
+  ) {
+    return this.gatewayService.calculateFees(provider, Number(amount));
+  }
+}

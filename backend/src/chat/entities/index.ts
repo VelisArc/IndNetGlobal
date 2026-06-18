@@ -1,0 +1,208 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  OneToMany,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from 'typeorm';
+import { Organization } from '../../iam/entities/organization.entity';
+import { User } from '../../iam/entities/user.entity';
+
+@Entity('chat_conversations')
+@Index(['organization_id'])
+@Index(['created_at'])
+@Index(['type'])
+export class Conversation {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 50 })
+  type: string; // direct, group, project, supplier, rfq_thread, order_thread
+
+  @Column({ length: 300, nullable: true })
+  name: string;
+
+  @Column({ nullable: true })
+  organization_id: string;
+
+  @Column({ nullable: true })
+  created_by: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ default: true })
+  is_active: boolean;
+
+  @Column({ type: 'simple-json', nullable: true })
+  metadata: Record<string, any>;
+
+  @Column({ default: false })
+  is_archived: boolean;
+
+  @Column({ default: false })
+  is_pinned: boolean;
+
+  @Column({ nullable: true })
+  mute_until: Date;
+
+  @Column({ nullable: true })
+  avatar_url: string;
+
+  @Column({ type: 'simple-json', nullable: true })
+  settings: Record<string, any>;
+
+  @Column({ type: 'simple-json', nullable: true })
+  pinned_messages: Array<{
+    message_id: string;
+    pinned_by: string;
+    pinned_at: Date;
+  }>;
+
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @OneToMany(() => Message, (msg) => msg.conversation)
+  messages: Message[];
+
+  @OneToMany(
+    () => ConversationParticipant,
+    (participant) => participant.conversation,
+  )
+  participants: ConversationParticipant[];
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}
+
+@Entity('chat_messages')
+@Index(['conversation_id'])
+@Index(['created_at'])
+export class Message {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  conversation_id: string;
+
+  @Column()
+  sender_id: string;
+
+  @Column({ type: 'text' })
+  content: string;
+
+  @Column({ length: 20, default: 'text' })
+  message_type: string; // text, image, file, system, voice
+
+  @Column({ nullable: true, type: 'simple-json' })
+  attachments: any[];
+
+  @Column({ nullable: true, type: 'simple-json' })
+  reactions: any[];
+
+  @Column({ default: false })
+  is_edited: boolean;
+
+  @Column({ default: false })
+  is_deleted: boolean;
+
+  @Column({ nullable: true })
+  deleted_at: Date;
+
+  @ManyToOne(() => Conversation, (conv) => conv.messages)
+  @JoinColumn({ name: 'conversation_id' })
+  conversation: Conversation;
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}
+
+@Entity('chat_participants')
+@Index(['conversation_id', 'user_id'], { unique: true })
+@Index(['conversation_id'])
+@Index(['user_id'])
+export class ConversationParticipant {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  conversation_id: string;
+
+  @Column()
+  user_id: string;
+
+  @Column({ length: 20, default: 'member' })
+  role: string; // admin, moderator, member
+
+  @Column({ default: true })
+  is_active: boolean;
+
+  @Column({ default: false })
+  is_muted: boolean;
+
+  @Column({ nullable: true })
+  last_read_at: Date;
+
+  @Column({ nullable: true })
+  last_typing_at: Date;
+
+  @ManyToOne(() => Conversation, (conversation) => conversation.participants)
+  @JoinColumn({ name: 'conversation_id' })
+  conversation: Conversation;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'user_id' })
+  user: User;
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}
+
+@Entity('chat_notifications')
+@Index(['user_id'])
+@Index(['created_at'])
+export class ChatNotification {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  user_id: string;
+
+  @Column({ length: 100 })
+  type: string;
+
+  @Column({ length: 300 })
+  title: string;
+
+  @Column({ type: 'text' })
+  body: string;
+
+  @Column({ length: 50, default: 'normal' })
+  priority: string;
+
+  @Column({ default: false })
+  is_read: boolean;
+
+  @Column({ type: 'simple-json', nullable: true })
+  action_data: Record<string, any>;
+
+  @Column({ nullable: true })
+  read_at: Date;
+
+  @CreateDateColumn()
+  created_at: Date;
+}

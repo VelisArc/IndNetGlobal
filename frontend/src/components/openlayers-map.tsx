@@ -1,0 +1,530 @@
+'use client';
+
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import Feature from 'ol/Feature';
+import LineString from 'ol/geom/LineString';
+import Point from 'ol/geom/Point';
+import { circular as circularPolygon } from 'ol/geom/Polygon';
+import OlMap from 'ol/Map';
+import View from 'ol/View';
+import { defaults as defaultControls } from 'ol/control/defaults';
+import { isEmpty } from 'ol/extent';
+import TileLayer from 'ol/layer/Tile';
+import VectorLayer from 'ol/layer/Vector';
+import { fromLonLat, toLonLat } from 'ol/proj';
+import OSM from 'ol/source/OSM';
+import XYZ from 'ol/source/XYZ';
+import VectorSource from 'ol/source/Vector';
+import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
+import type { FeatureLike } from 'ol/Feature';
+
+import { Crosshair, Maximize2, Minimize2, Navigation } from 'lucide-react';
+
+// ============================================================
+// Types
+// ============================================================
+
+export type MarkerKind = 'my-org' | 'connected' | 'searched' | 'gps' | 'nearby' | 'default';
+
+export interface OpenLayersLocation {
+  id: string;
+  title: string;
+  type: string;
+  region: string;
+  coordinates: [number, number]; // [lng, lat]
+  status?: string;
+  size?: string;
+  leads?: number;
+  markerKind?: MarkerKind;
+  distance_km?: number | null;
+}
+
+interface OpenLayersMapProps {
+  locations: OpenLayersLocation[];
+  selectedId?: string | null;
+  onSelect?: (location: OpenLayersLocation) => void;
+  onMapClick?: (coordinates: [number, number]) => void; // [lng, lat]
+  center?: [number, number];
+  zoom?: number;
+  showCorridor?: boolean;
+  heightClassName?: string;
+  className?: string;
+  gpsPosition?: [number, number] | null; // [lng, lat]
+  gpsAccuracy?: number; // meters
+  setLocationMode?: boolean;
+}
+
+// ============================================================
+// Marker Palettes
+// ============================================================
+
+const kindColors: Record<MarkerKind, string> = {
+  'my-org': '#059669',     // emerald
+  'connected': '#2563eb',  // blue
+  'searched': '#f59e0b',   // amber
+  'gps': '#3b82f6',        // blue (pulsing)
+  'nearby': '#8b5cf6',     // violet
+  'default': '#64748b',    // slate
+};
+
+const statusColors: Record<string, string> = {
+  Hot: '#f59e0b',
+  New: '#0d9488',
+  Active: '#059669',
+  Mapped: '#0e7490',
+};
+
+const DEFAULT_CENTER: [number, number] = [20, 30];
+
+// ============================================================
+// Styles
+// ============================================================
+
+const corridorStyle = new Style({
+  stroke: new Stroke({
+    color: 'rgba(37, 99, 235, 0.45)',
+    width: 3,
+    lineDash: [8, 8],
+  }),
+});
+
+const distanceLineStyle = new Style({
+  stroke: new Stroke({
+    color: 'rgba(239, 68, 68, 0.7)',
+    width: 2.5,
+    lineDash: [6, 6],
+  }),
+});
+
+function getMarkerStyle(location: OpenLayersLocation, isActive: boolean) {
+  const kind = location.markerKind || 'default';
+  const color = kindColors[kind] || statusColors[location.status || ''] || '#2563eb';
+  
+  const cleanLabel = location.title
+    .replace(/ Warehouse Cluster/g, '')
+    .replace(/ Machine Tools Belt/g, '')
+    .replace(/ Industrial Plot/g, '')
+    .replace(/ Textile Corridor/g, '')
+    .replace(/ Hub| Cluster| Belt| Corridor| Plot/g, '');
+
+  const radius = isActive ? 10 : kind === 'my-org' ? 9 : 7;
+  const outerRadius = isActive ? 17 : kind === 'my-org' ? 15 : 12;
+
+  return [
+    new Style({
+      image: new CircleStyle({
+        radius,
+        fill: new Fill({ color }),
+        stroke: new Stroke({ color: '#ffffff', width: kind === 'my-org' ? 4 : 3 }),
+      }),
+    }),
+    new Style({
+      image: new CircleStyle({
+        radius: outerRadius,
+        fill: new Fill({ color: 'rgba(255,255,255,0)' }),
+        stroke: new Stroke({ color: `${color}44`, width: kind === 'my-org' ? 4 : 3 }),
+      }),
+      text: new Text({
+        text: cleanLabel.length > 18 ? cleanLabel.slice(0, 17) + '…' : cleanLabel,
+        offsetY: -24,
+        font: `${kind === 'my-org' ? '800' : '700'} 11px Inter, sans-serif`,
+        fill: new Fill({ color: kind === 'my-org' ? '#065f46' : '#102033' }),
+        stroke: new Stroke({ color: '#ffffff', width: 4 }),
+      }),
+    }),
+  ];
+}
+
+function getGpsMarkerStyle() {
+  return [
+    // Outer glow
+    new Style({
+      image: new CircleStyle({
+        radius: 20,
+        fill: new Fill({ color: 'rgba(59, 130, 246, 0.12)' }),
+        stroke: new Stroke({ color: 'rgba(59, 130, 246, 0.3)', width: 1.5 }),
+      }),
+    }),
+    // Inner dot
+    new Style({
+      image: new CircleStyle({
+        radius: 8,
+        fill: new Fill({ color: '#3b82f6' }),
+        stroke: new Stroke({ color: '#ffffff', width: 3 }),
+      }),
+    }),
+    // Label
+    new Style({
+      text: new Text({
+        text: 'My GPS',
+        offsetY: -28,
+        font: '800 10px Inter, sans-serif',
+        fill: new Fill({ color: '#1d4ed8' }),
+        stroke: new Stroke({ color: '#ffffff', width: 4 }),
+      }),
+    }),
+  ];
+}
+
+// ============================================================
+// Haversine (client-side)
+// ============================================================
+
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 100) / 100;
+}
+
+// ============================================================
+// Component
+// ============================================================
+
+export function OpenLayersMap({
+  locations,
+  selectedId,
+  onSelect,
+  onMapClick,
+  center = DEFAULT_CENTER,
+  zoom = 4.7,
+  showCorridor = true,
+  heightClassName = 'h-[24rem]',
+  className = '',
+  gpsPosition = null,
+  gpsAccuracy = 0,
+  setLocationMode = false,
+}: OpenLayersMapProps) {
+  const initialActiveId = selectedId ?? locations[0]?.id ?? null;
+  const mapElementRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<OlMap | null>(null);
+  const sourceRef = useRef<VectorSource | null>(null);
+  const layerRef = useRef<VectorLayer<VectorSource> | null>(null);
+  const gpsSourceRef = useRef<VectorSource | null>(null);
+  const activeIdRef = useRef<string | null>(initialActiveId);
+  
+  const [activeId, setActiveId] = useState<string | null>(initialActiveId);
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const [portalReady, setPortalReady] = useState(false);
+  const [map, setMap] = useState<OlMap | null>(null);
+
+  const setLocationModeRef = useRef(setLocationMode);
+  const onMapClickRef = useRef(onMapClick);
+
+  useEffect(() => {
+    setLocationModeRef.current = setLocationMode;
+  }, [setLocationMode]);
+
+  useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
+
+  // Distance measurement state
+  const distancePointsRef = useRef<[number, number][]>([]);
+
+  // Map customization
+  const [mapTileSetting, setMapTileSetting] = useState('osm');
+  const [boundaryThickness, setBoundaryThickness] = useState(2);
+  const [zoomSetting, setZoomSetting] = useState(zoom);
+
+  const loadMapConfig = () => {
+    if (typeof window !== 'undefined') {
+      try {
+        const theme = localStorage.getItem('indnet_map_theme') || localStorage.getItem('indnet_geo_tile') || 'standard';
+        setMapTileSetting(theme);
+        setBoundaryThickness(Number(localStorage.getItem('indnet_geo_thickness') || 2));
+        const storedZoom = localStorage.getItem('indnet_default_zoom');
+        if (storedZoom === 'focused') setZoomSetting(7.0);
+        else if (storedZoom === 'wide') setZoomSetting(2.0);
+      } catch {
+        // localStorage not available
+      }
+    }
+  };
+
+  useEffect(() => {
+    loadMapConfig();
+    setPortalReady(true);
+    const handleUpdate = (e: Event) => {
+      const ce = e as CustomEvent;
+      if (ce.detail?.reset || ['geoTile', 'mapTheme', 'geoThickness'].includes(ce.detail?.key)) loadMapConfig();
+    };
+    window.addEventListener('indnet-ecosystem-update', handleUpdate);
+    return () => window.removeEventListener('indnet-ecosystem-update', handleUpdate);
+  }, []);
+
+  // Sync selectedId
+  useEffect(() => {
+    if (selectedId !== undefined && selectedId !== null) {
+      activeIdRef.current = selectedId;
+      setActiveId(selectedId);
+      layerRef.current?.changed();
+      const loc = locations.find((l) => l.id === selectedId);
+      if (loc && mapRef.current) {
+        mapRef.current.getView().animate({ center: fromLonLat(loc.coordinates), zoom: 7.5, duration: 500 });
+      }
+    }
+  }, [selectedId, locations]);
+
+  useEffect(() => {
+    activeIdRef.current = activeId;
+    layerRef.current?.changed();
+  }, [activeId]);
+
+  // Full-screen
+  useEffect(() => {
+    const map = mapRef.current;
+    const el = mapElementRef.current;
+    if (!map || !el) return;
+    map.setTarget(el);
+    const prev = document.body.style.overflow;
+    if (isFullScreen) document.body.style.overflow = 'hidden';
+    const upd = () => map.updateSize();
+    const ro = new ResizeObserver(upd);
+    ro.observe(el);
+    window.addEventListener('resize', upd);
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsFullScreen(false); };
+    window.addEventListener('keydown', esc);
+    requestAnimationFrame(upd);
+    const t = window.setTimeout(upd, 180);
+    return () => { clearTimeout(t); ro.disconnect(); window.removeEventListener('resize', upd); window.removeEventListener('keydown', esc); document.body.style.overflow = prev; };
+  }, [isFullScreen]);
+
+  // Marker click events
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ce = e as CustomEvent<OpenLayersLocation>;
+      if (ce.detail) { setActiveId(ce.detail.id); onSelect?.(ce.detail); }
+    };
+    window.addEventListener('ol-map-click-marker', handler);
+    return () => window.removeEventListener('ol-map-click-marker', handler);
+  }, [onSelect]);
+
+  // GPS marker
+  const prevGpsRef = useRef<[number, number] | null>(null);
+  useEffect(() => {
+    const src = gpsSourceRef.current;
+    if (!src || !map) return;
+    if (!gpsPosition) { prevGpsRef.current = null; return; }
+    src.clear();
+    if (gpsPosition) {
+      const gpsFeature = new Feature({
+        geometry: new Point(fromLonLat(gpsPosition)),
+        kind: 'gps-marker',
+      });
+      gpsFeature.setStyle(getGpsMarkerStyle());
+      src.addFeature(gpsFeature);
+
+      if (gpsAccuracy > 0) {
+        const accCircle = new Feature({
+          geometry: circularPolygon(gpsPosition, gpsAccuracy).transform('EPSG:4326', 'EPSG:3857'),
+          kind: 'gps-accuracy',
+        });
+        accCircle.setStyle(new Style({
+          fill: new Fill({ color: 'rgba(59, 130, 246, 0.06)' }),
+          stroke: new Stroke({ color: 'rgba(59, 130, 246, 0.2)', width: 1 }),
+        }));
+        src.addFeature(accCircle);
+      }
+
+      // Auto-fly to GPS when first detected
+      if (!prevGpsRef.current) {
+        map.getView().animate({ center: fromLonLat(gpsPosition), zoom: 14, duration: 800 });
+      }
+      prevGpsRef.current = gpsPosition;
+    }
+  }, [map, gpsPosition, gpsAccuracy]);
+
+  // Initialize map
+  useEffect(() => {
+    if (!mapElementRef.current || mapRef.current) return;
+
+    const source = new VectorSource();
+    const layer = new VectorLayer({
+      source,
+      style: (feature: FeatureLike) => {
+        if (feature.get('kind') === 'corridor') return corridorStyle;
+        const loc = feature.get('location') as OpenLayersLocation | undefined;
+        if (!loc) return undefined;
+        return getMarkerStyle(loc, loc.id === activeIdRef.current);
+      },
+    });
+
+    const gpsSource = new VectorSource();
+    const gpsLayer = new VectorLayer({ source: gpsSource });
+
+    // No hard-coded country boundary — map works globally
+    const boundaryLayer = new VectorLayer({
+      source: new VectorSource(),
+    });
+
+    let tileSource;
+    if (mapTileSetting === 'satellite') {
+      tileSource = new XYZ({
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        attributions: 'Tiles &copy; Esri',
+        crossOrigin: 'anonymous',
+      });
+    } else if (mapTileSetting === 'streets') {
+      tileSource = new XYZ({
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        attributions: 'Tiles &copy; Esri &mdash; Sources: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, METI, Esri China (Hong Kong), Esri (Thailand), TomTom',
+        crossOrigin: 'anonymous',
+      });
+    } else if (mapTileSetting === 'topographic') {
+      tileSource = new XYZ({
+        url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
+        attributions: 'Kartendaten: &copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende, SRTM | Kartendarstellung: &copy; <a href="http://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)',
+        crossOrigin: 'anonymous',
+      });
+    } else {
+      tileSource = new OSM({ crossOrigin: 'anonymous' });
+    }
+
+    const mapInstance = new OlMap({
+      target: mapElementRef.current,
+      layers: [new TileLayer({ source: tileSource }), boundaryLayer, layer, gpsLayer],
+      view: new View({ center: fromLonLat(center), zoom: zoomSetting, minZoom: 2, maxZoom: 18 }),
+      controls: defaultControls({ rotate: false }),
+    });
+
+    // Click handler
+    mapInstance.on('click', (event) => {
+      const feature = mapInstance.forEachFeatureAtPixel(event.pixel, (c) => c);
+      const loc = feature?.get('location') as OpenLayersLocation | undefined;
+
+      if (setLocationModeRef.current) {
+        const coords = toLonLat(event.coordinate) as [number, number];
+        onMapClickRef.current?.(coords);
+        return;
+      }
+
+      if (!loc) {
+        window.dispatchEvent(new CustomEvent('ol-map-click-empty'));
+        return;
+      }
+
+      window.dispatchEvent(new CustomEvent('ol-map-click-marker', { detail: loc }));
+    });
+
+    sourceRef.current = source;
+    layerRef.current = layer;
+    gpsSourceRef.current = gpsSource;
+    mapRef.current = mapInstance;
+    setMap(mapInstance);
+
+    return () => { 
+      mapInstance.setTarget(undefined); 
+      mapRef.current = null; 
+      sourceRef.current = null; 
+      layerRef.current = null; 
+      gpsSourceRef.current = null; 
+      setMap(null); 
+    };
+  }, [center, zoomSetting, mapTileSetting, boundaryThickness]);
+
+  // Update features
+  useEffect(() => {
+    const source = sourceRef.current;
+    if (!source || !map) return;
+    source.clear();
+
+    if (showCorridor && locations.length > 1) {
+      const sorted = [...locations].sort((a, b) => b.coordinates[1] - a.coordinates[1]);
+      source.addFeature(new Feature({
+        geometry: new LineString(sorted.map((l) => fromLonLat(l.coordinates))),
+        kind: 'corridor',
+      }));
+    }
+
+    locations.forEach((loc) => {
+      source.addFeature(new Feature({
+        geometry: new Point(fromLonLat(loc.coordinates)),
+        location: loc,
+        kind: 'marker',
+      }));
+    });
+
+    if (locations.length > 0) {
+      const next = activeIdRef.current && locations.some((l) => l.id === activeIdRef.current) ? activeIdRef.current : locations[0].id;
+      activeIdRef.current = next;
+      setActiveId(next);
+      const ext = source.getExtent();
+      if (ext && !isEmpty(ext)) {
+        map.getView().fit(ext, { padding: [52, 42, 58, 42], duration: 350, maxZoom: locations.length === 1 ? 9 : 7 });
+      }
+    } else {
+      activeIdRef.current = null;
+      setActiveId(null);
+      map.getView().animate({ center: fromLonLat(center), zoom, duration: 300 });
+    }
+
+    layerRef.current?.changed();
+  }, [map, center, locations, showCorridor, zoom]);
+
+  // Fly-to GPS
+  const flyToGps = useCallback(() => {
+    if (gpsPosition && mapRef.current) {
+      mapRef.current.getView().animate({ center: fromLonLat(gpsPosition), zoom: 14, duration: 600 });
+    }
+  }, [gpsPosition]);
+
+  // ============================================================
+  // Render
+  // ============================================================
+
+  const cursorClass = setLocationMode ? 'cursor-crosshair' : '';
+
+  const mapPanel = (
+    <div className={
+      isFullScreen
+        ? 'fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col bg-white'
+        : `relative overflow-hidden rounded-lg border border-border bg-white shadow-card ${className}`
+    }>
+      <div 
+        ref={mapElementRef} 
+        className={`openlayers-map w-full ${isFullScreen ? 'min-h-0 flex-1' : heightClassName} ${cursorClass}`}
+        aria-label="OpenLayers geo commerce map" 
+      />
+
+      {/* Mode indicator badges */}
+      {setLocationMode && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-lg animate-pulse">
+            <Crosshair className="w-3.5 h-3.5" /> Click map to set location
+          </span>
+        </div>
+      )}
+
+      {/* Controls */}
+      <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2">
+        {gpsPosition && (
+          <button
+            onClick={flyToGps}
+            className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-2 text-xs font-bold text-blue-600 shadow-dropdown transition-colors hover:bg-blue-50 hover:border-blue-300"
+            title="Fly to my GPS location"
+          >
+            <Navigation className="w-4 h-4" />
+          </button>
+        )}
+        <button
+          onClick={() => setIsFullScreen(prev => !prev)}
+          className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-2 text-xs font-bold text-text shadow-dropdown transition-colors hover:border-primary-300 hover:text-primary-700"
+          title={isFullScreen ? "Exit Full Screen" : "Full Screen"}
+        >
+          {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        </button>
+      </div>
+
+
+    </div>
+  );
+
+  if (isFullScreen && portalReady) return createPortal(mapPanel, document.body);
+  return mapPanel;
+}

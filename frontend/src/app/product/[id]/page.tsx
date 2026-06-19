@@ -20,28 +20,7 @@ import { PublicFooter } from '@/components/public-footer';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
 import { Toaster, toast } from 'sonner';
 import type { Product } from '@/lib/types';
-import { getFullImageUrl } from '@/lib/utils';
-
-const formatProductPrice = (price: number | string, currency: string = 'INR') => {
-  const symbols: Record<string, string> = {
-    INR: '₹',
-    USD: '$',
-    EUR: '€',
-    GBP: '£',
-    AED: 'AED ',
-    JPY: '¥',
-    CNY: '¥',
-    CAD: 'CA$',
-    AUD: 'A$',
-    SGD: 'S$',
-  };
-  const symbol = symbols[currency.toUpperCase()] || `${currency} `;
-  const formattedPrice = Number(price || 0).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-  return `${symbol}${formattedPrice}`;
-};
+import { getFullImageUrl, formatProductPrice } from '@/lib/utils';
 
 export default function ProductDetailPage() {
   const params = useParams();

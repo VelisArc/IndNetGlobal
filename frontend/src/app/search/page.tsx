@@ -14,33 +14,11 @@ import { PublicFooter } from '@/components/public-footer';
 import { Toaster, toast } from 'sonner';
 import type { Product, Category } from '@/lib/types';
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS } from '@/lib/catalog-options';
-import { getFullImageUrl } from '@/lib/utils';
+import { getFullImageUrl, formatProductPrice } from '@/lib/utils';
 
 function flattenCategories(items: Category[]): Category[] {
   return items.flatMap((item) => [item, ...(item.children ? flattenCategories(item.children) : [])]);
 }
-
-// Helper: dynamic price formatting based on product currency
-const formatProductPrice = (price: number | string, currency: string = 'INR') => {
-  const symbols: Record<string, string> = {
-    INR: '₹',
-    USD: '$',
-    EUR: '€',
-    GBP: '£',
-    AED: 'AED ',
-    JPY: '¥',
-    CNY: '¥',
-    CAD: 'CA$',
-    AUD: 'A$',
-    SGD: 'S$',
-  };
-  const symbol = symbols[currency.toUpperCase()] || `${currency} `;
-  const formattedPrice = Number(price || 0).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-  return `${symbol}${formattedPrice}`;
-};
 
 export default function SearchPage() {
   const [query, setQuery] = useState('');

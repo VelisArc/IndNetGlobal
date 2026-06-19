@@ -28,7 +28,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
-import { getFullImageUrl } from '@/lib/utils';
+import { getFullImageUrl, formatProductPrice } from '@/lib/utils';
 
 interface Inquiry {
   id: string;
@@ -53,27 +53,6 @@ interface Inquiry {
     estimated_total?: number;
   };
 }
-
-const formatProductPrice = (price: number | string, currency: string = 'INR') => {
-  const symbols: Record<string, string> = {
-    INR: '₹',
-    USD: '$',
-    EUR: '€',
-    GBP: '£',
-    AED: 'AED ',
-    JPY: '¥',
-    CNY: '¥',
-    CAD: 'CA$',
-    AUD: 'A$',
-    SGD: 'S$',
-  };
-  const symbol = symbols[currency.toUpperCase()] || `${currency} `;
-  const formattedPrice = Number(price || 0).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-  return `${symbol}${formattedPrice}`;
-};
 
 const getInquiryCurrency = (inquiry?: Inquiry | null) =>
   inquiry?.metadata?.product_currency ||

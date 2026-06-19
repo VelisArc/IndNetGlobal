@@ -38,6 +38,27 @@ export function getAvatarGradient(firstName?: string, lastName?: string): string
   return gradients[Math.abs(hash) % gradients.length];
 }
 
+export function formatProductPrice(price: number | string, currency: string = 'INR'): string {
+  const symbols: Record<string, string> = {
+    INR: '₹',
+    USD: '$',
+    EUR: '€',
+    GBP: '£',
+    AED: 'AED ',
+    JPY: '¥',
+    CNY: '¥',
+    CAD: 'CA$',
+    AUD: 'A$',
+    SGD: 'S$',
+  };
+  const symbol = symbols[currency.toUpperCase()] || `${currency} `;
+  const formattedPrice = Number(price || 0).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  return `${symbol}${formattedPrice}`;
+}
+
 export function getFullImageUrl(url?: string | null): string {
   if (!url) return '';
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {

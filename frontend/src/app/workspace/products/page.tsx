@@ -40,27 +40,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import type { Blueprint, Category, Product } from '@/lib/types';
 import { Toaster, toast } from 'sonner';
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, UNIT_OPTIONS } from '@/lib/catalog-options';
-
-const formatProductPrice = (price: number | string, currency: string = 'INR') => {
-  const symbols: Record<string, string> = {
-    INR: '₹',
-    USD: '$',
-    EUR: '€',
-    GBP: '£',
-    AED: 'AED ',
-    JPY: '¥',
-    CNY: '¥',
-    CAD: 'CA$',
-    AUD: 'A$',
-    SGD: 'S$',
-  };
-  const symbol = symbols[currency.toUpperCase()] || `${currency} `;
-  const formattedPrice = Number(price || 0).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-  return `${symbol}${formattedPrice}`;
-};
+import { formatProductPrice } from '@/lib/utils';
 
 interface CatalogProduct extends Product {
   base_price?: number;

@@ -1,18 +1,19 @@
 import type { Metadata } from 'next';
-import { Database, Lock, Shield } from 'lucide-react';
+import { Database, Lock, Shield, Globe, Users, Bell, Eye } from 'lucide-react';
+import Link from 'next/link';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
   description:
-    'Read how IndNetGlobal collects, uses, protects, and retains personal data, business profile data, procurement records, documents, and platform activity.',
+    'Read how IndNetGlobal collects, uses, protects, and retains personal data, business profile data, procurement records, documents, and platform activity. Includes GDPR, CCPA, and DPDP compliance.',
   alternates: {
     canonical: '/privacy',
   },
   openGraph: {
     title: 'Privacy Policy - IndNetGlobal',
-    description: 'How IndNetGlobal collects, uses, and protects your data.',
+    description: 'How IndNetGlobal collects, uses, and protects your data across jurisdictions.',
     url: '/privacy',
     type: 'website',
   },
@@ -22,43 +23,82 @@ const sections = [
   {
     title: 'Data We Collect',
     content:
-      'We collect account details, organization profile information, supplier and buyer records, product inquiries, quote metadata, messages, uploaded documents, audit events, device/session data, and limited usage telemetry needed to operate and secure the platform.',
+      'We collect account details (name, email, phone, role), organization profile information (company name, address, GSTIN, PAN, business registration), supplier and buyer records, product catalogs, inquiries, quote metadata, messages, uploaded documents, audit events, device/session data, IP addresses, browser fingerprint signals for fraud prevention, and limited usage telemetry needed to operate and secure the platform.',
   },
   {
     title: 'How Data Is Used',
     content:
-      'Data is used to authenticate users, maintain company workspaces, support supplier discovery, route product inquiries and quote proposals, generate audit logs, enforce permissions, detect abuse, improve reliability, and comply with legal obligations.',
+      'Data is used to authenticate users, maintain company workspaces, support supplier discovery, route product inquiries and quote proposals, generate audit logs, enforce permissions, detect and prevent abuse, comply with legal obligations, improve reliability, and communicate platform updates. We do not use personal data for automated decision-making or profiling that produces legal effects.',
   },
   {
     title: 'Public vs Private Data',
     content:
-      'Public marketplace profile data is separated from private procurement data. BOMs, quotes, approvals, internal documents, chat records, supplier notes, budgets, and audit trails are scoped to the authorized organization workspace.',
+      'Public marketplace profile data is separated from private procurement data. BOMs, quotes, approvals, internal documents, chat records, supplier notes, budgets, and audit trails are scoped to the authorized organization workspace and are never publicly indexed or searchable.',
   },
   {
-    title: 'Sharing and Processors',
+    title: 'GDPR Compliance (EU/EEA Users)',
     content:
-      'We do not sell personal data. We share information only with authorized users, counterparties selected by your organization, infrastructure providers, payment processors, email providers, legal advisors, or authorities when required by law.',
+      'If you are located in the European Economic Area, you have additional rights under the General Data Protection Regulation (GDPR). We process your data based on: (a) consent for optional cookies and marketing, (b) contract necessity for platform services, (c) legal obligation for regulatory compliance, (d) legitimate interests for security and fraud prevention. You may request data portability, restriction of processing, and object to processing based on legitimate interests. Our Data Protection Officer can be reached at dpo@indnetglobal.com.',
   },
   {
-    title: 'Security Controls',
+    title: 'CCPA Compliance (California Users)',
     content:
-      'We use role-based access control, session validation, audit logging, transport security, request validation, rate limiting, secure password hashing, and restricted document access to reduce unauthorized access risk.',
+      'California residents have the right to know what personal information we collect, request deletion, opt out of the sale of personal information (we do not sell data), and non-discrimination for exercising these rights. To exercise your CCPA rights, contact privacy@indnetglobal.com with your account email and specify "CCPA Request" in the subject line. We will verify your identity before processing.',
   },
   {
-    title: 'Retention',
+    title: 'DPDP Act Compliance (India)',
     content:
-      'Records are retained while accounts or workspaces remain active, or longer where contracts, tax, audit, dispute, security, or legal requirements apply. Deleted workspace data is removed or anonymized according to operational retention needs.',
+      'As an India-based platform, we comply with the Digital Personal Data Protection Act, 2023. Data fiduciaries and principals may exercise their rights regarding personal data processing. Grievances may be addressed to our Grievance Officer at grievance@indnetglobal.com. We respond to all verified requests within the timelines prescribed under applicable law.',
+  },
+  {
+    title: 'International Data Transfers',
+    content:
+      'Your data may be transferred to and processed in countries other than your own. When we transfer personal data from the EEA, UK, or Switzerland, we rely on adequacy decisions, Standard Contractual Clauses (SCCs), or other approved transfer mechanisms. Infrastructure providers may store data in multiple regions. We ensure equivalent protection through contractual agreements.',
+  },
+  {
+    title: 'Third-Party Processors',
+    content:
+      'We engage trusted third-party service providers who process data on our behalf. These include: cloud infrastructure (hosting), email delivery services, payment processing (Razorpay), analytics providers, map tile services (OpenStreetMap), and error monitoring tools. Each processor is contractually bound to process data only for agreed purposes, maintain security, and comply with applicable data protection laws.',
+  },
+  {
+    title: 'Data Retention',
+    content:
+      'Records are retained while accounts or workspaces remain active, or longer where contracts, tax, audit, dispute, security, or legal requirements apply. Account data is retained for 90 days after account closure for recovery purposes, then anonymized or deleted within 180 days. Transaction and audit records may be retained for 7 years to comply with Indian tax and statutory requirements.',
+  },
+  {
+    title: 'Data Breach Notification',
+    content:
+      'In the event of a data breach that poses a risk to your rights and freedoms, we will notify affected users and relevant supervisory authorities within 72 hours of confirmation, as required under applicable law. Notifications will include the nature of the breach, categories of data affected, mitigation steps, and recommended actions.',
   },
   {
     title: 'Your Rights',
     content:
-      'Depending on applicable law, authorized users may request access, correction, export, restriction, deletion, or objection. Organization administrators may manage many records directly from the workspace.',
+      'Depending on applicable law (GDPR, CCPA, DPDP Act, or others), you may request: access to your data, correction of inaccuracies, deletion (right to be forgotten), restriction of processing, data portability, objection to processing, and withdrawal of consent. Organization administrators may manage many records directly from the workspace. Submit requests to privacy@indnetglobal.com.',
   },
   {
-    title: 'Contact',
+    title: 'Children Privacy',
     content:
-      'For privacy requests, security concerns, or data processing questions, contact privacy@indnetglobal.com. We may verify requester identity and authority before acting on a request.',
+      'IndNetGlobal is a B2B platform and is not directed at individuals under 18 years of age. We do not knowingly collect personal information from minors. If we become aware that a minor has provided personal data without parental consent, we will delete it promptly. If you believe a minor has submitted data, contact us immediately.',
   },
+  {
+    title: 'Cookies and Tracking',
+    content:
+      'We use essential cookies for authentication and security, preference cookies for platform customization, and analytics cookies to understand usage. You can manage preferences through your browser settings. See our full Cookie Policy for detailed information on cookie types, purpose, duration, and how to control them.',
+  },
+  {
+    title: 'Contact and Grievance',
+    content:
+      'For privacy requests, security concerns, data processing questions, or complaints: (a) Email privacy@indnetglobal.com, (b) Grievance Officer: grievance@indnetglobal.com, (c) DPO: dpo@indnetglobal.com. We may verify requester identity and authority before acting. We respond to all verified requests within 30 days (or shorter where required).',
+  },
+];
+
+const highlights = [
+  { icon: Globe, title: 'GDPR Compliant', text: 'Standard Contractual Clauses, DPO, data portability, and processing records for EU/EEA users.' },
+  { icon: Eye, title: 'CCPA Ready', text: 'California residents can access, delete, and opt out. We do not sell personal information.' },
+  { icon: Lock, title: 'India DPDP Act', text: 'Grievance officer, consent management, and data principal rights under Indian law.' },
+  { icon: Bell, title: 'Breach Notification', text: '72-hour breach notification to authorities and affected users under applicable law.' },
+  { icon: Users, title: 'Processor Controls', text: 'Contract-bound third-party processors with audit rights and data processing agreements.' },
+  { icon: Database, title: 'Retention Schedule', text: 'Structured retention, anonymization, and secure deletion across all data categories.' },
 ];
 
 export default function PrivacyPage() {
@@ -72,7 +112,7 @@ export default function PrivacyPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Privacy Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: June 5, 2026. This policy explains how IndNetGlobal handles data across public marketplace discovery and private company workspaces.
+            Last updated: June 19, 2026. This policy explains how IndNetGlobal handles personal data across public marketplace discovery and private company workspaces, in compliance with GDPR, CCPA, and India DPDP Act, 2023.
           </p>
         </div>
       </section>
@@ -85,7 +125,7 @@ export default function PrivacyPage() {
                 <Lock className="h-6 w-6 text-blue-600" />
                 <h2 className="mt-4 text-lg font-bold text-slate-900">Private Workspace Boundary</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Public supplier discovery and private procurement intelligence are intentionally separated.
+                  Public supplier discovery and private procurement intelligence are intentionally separated. Workspace data is never publicly indexed.
                 </p>
               </div>
               <div className="content-card p-6 bg-white rounded-2xl shadow-sm">
@@ -95,19 +135,41 @@ export default function PrivacyPage() {
                   Product inquiries, quotes, approvals, documents, messages, and audit events stay governed by organization permissions.
                 </p>
               </div>
+              <div className="content-card p-6 bg-white rounded-2xl shadow-sm">
+                <Link href="/cookie-policy" className="text-blue-600 hover:underline font-medium text-sm">View our Cookie Policy</Link>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  Learn how we use cookies and similar technologies for platform operation and analytics.
+                </p>
+              </div>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              {sections.map((section) => (
-                <article key={section.title} className="content-card p-6 bg-white rounded-2xl shadow-sm hover:shadow-md transition-shadow duration-200">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 border-b border-slate-100 pb-2">
-                    {section.title}
-                  </h2>
-                  <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                    {section.content}
-                  </p>
-                </article>
-              ))}
+            <div>
+              <div className="grid gap-4 md:grid-cols-2 mb-6">
+                {highlights.map((item) => (
+                  <div key={item.title} className="content-card p-4 bg-white rounded-2xl shadow-sm border border-slate-100">
+                    <div className="flex items-center gap-3">
+                      <item.icon className="h-5 w-5 shrink-0 text-blue-600" />
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
+                        <p className="text-xs leading-relaxed text-slate-500 mt-0.5">{item.text}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                {sections.map((section) => (
+                  <article key={section.title} className="content-card p-6 bg-white rounded-2xl shadow-sm hover:shadow-md transition-shadow duration-200">
+                    <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 border-b border-slate-100 pb-2">
+                      {section.title}
+                    </h2>
+                    <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                      {section.content}
+                    </p>
+                  </article>
+                ))}
+              </div>
             </div>
           </div>
         </div>

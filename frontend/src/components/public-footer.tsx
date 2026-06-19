@@ -29,6 +29,7 @@ const footerSections = [
       { href: '/security', label: 'Security' },
       { href: '/privacy', label: 'Privacy' },
       { href: '/terms', label: 'Terms' },
+      { href: '/cookie-policy', label: 'Cookies' },
       { href: '/refund', label: 'Refund Policy' },
       { href: '/shipping', label: 'Shipping Policy' },
     ],

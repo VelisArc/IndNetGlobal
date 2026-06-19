@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /workspace/
+Disallow: /api/
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /verify-otp
+
+Sitemap: https://indnet.in/sitemap.xml
+
+# Crawl-delay for polite crawling
+Crawl-delay: 1

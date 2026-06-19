@@ -31,8 +31,6 @@ export class ApprovalPolicy {
     escalation_after_hours: number;
   };
 
-  // TODO: Migrate from simple-json to jsonb with GIN index for better query performance
-
   @Column({ type: 'simple-json', nullable: true })
   approval_chain: any[];
 

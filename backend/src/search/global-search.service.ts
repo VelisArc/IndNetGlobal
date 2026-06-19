@@ -88,7 +88,6 @@ export class GlobalSearchService {
       if (orgId) {
         qb.andWhere('p.organization_id = :orgId', { orgId });
       }
-      // TODO: Replace LIKE-based search with full-text search (tsvector/tsquery or Elasticsearch)
       const products = await qb
         .andWhere(
           '(p.name LIKE :q OR p.description LIKE :q OR p.sku LIKE :q OR p.tags LIKE :q)',

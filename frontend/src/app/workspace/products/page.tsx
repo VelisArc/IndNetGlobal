@@ -26,6 +26,7 @@ import {
   Star
 } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { getStatusBadge } from '@/components/ui/badge';
@@ -158,21 +159,21 @@ export default function ProductsPage() {
         const value = catalogResult.value;
         setCatalogProducts(Array.isArray(value) ? value : (value?.products || []));
       } else {
-        console.error('Failed to load catalog products:', catalogResult.reason);
+        logger.error('Failed to load catalog products:', catalogResult.reason);
         setCatalogProducts([]);
       }
 
       if (bpResult.status === 'fulfilled') {
         setBlueprints(bpResult.value || []);
       } else {
-        console.error('Failed to load blueprints:', bpResult.reason);
+        logger.error('Failed to load blueprints:', bpResult.reason);
         setBlueprints([]);
       }
 
       if (categoryTreeResult.status === 'fulfilled') {
         setCategories(flattenCategories(categoryTreeResult.value || []));
       } else {
-        console.error('Failed to load categories:', categoryTreeResult.reason);
+        logger.error('Failed to load categories:', categoryTreeResult.reason);
         setCategories([]);
         toast.error('Failed to load category list');
       }
@@ -180,11 +181,11 @@ export default function ProductsPage() {
       if (profileResult.status === 'fulfilled') {
         setProfile(profileResult.value || null);
       } else {
-        console.error('Failed to load company profile:', profileResult.reason);
+        logger.error('Failed to load company profile:', profileResult.reason);
         setProfile(null);
       }
     } catch (err) {
-      console.error('Unexpected error loading product ecosystem:', err);
+      logger.error('Unexpected error loading product ecosystem:', err);
       toast.error('Failed to load product ecosystem');
     } finally {
       setLoading(false);

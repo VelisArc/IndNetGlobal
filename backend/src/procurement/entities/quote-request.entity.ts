@@ -74,7 +74,6 @@ export class QuoteRequest {
 
   @Column({ type: 'simple-json', nullable: true })
   invited_supplier_ids: string[];
-  // TODO: Migrate from simple-json to jsonb with GIN index for better query performance
 
   @Column({ nullable: true })
   sent_at: Date;

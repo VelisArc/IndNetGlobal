@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { logger } from './logger';
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -46,7 +47,7 @@ function clearSession() {
     localStorage.removeItem('user');
     localStorage.removeItem('organization_id');
   } catch (err) {
-    console.error('Failed to clear session:', err);
+    logger.error('Failed to clear session:', err);
   }
   window.dispatchEvent(new Event('indnet-auth-changed'));
 }
@@ -72,13 +73,13 @@ async function refreshAccessToken(): Promise<string> {
     try {
       localStorage.setItem('access_token', access_token);
     } catch (err) {
-      console.error('Failed to persist access_token:', err);
+        logger.error('Failed to persist access_token:', err);
     }
     if (refresh_token) {
       try {
         localStorage.setItem('refresh_token', refresh_token);
       } catch (err) {
-        console.error('Failed to persist refresh_token:', err);
+        logger.error('Failed to persist refresh_token:', err);
       }
     }
     const nextSessionId = sessionId || session_id;
@@ -86,7 +87,7 @@ async function refreshAccessToken(): Promise<string> {
       try {
         localStorage.setItem('session_id', nextSessionId);
       } catch (err) {
-        console.error('Failed to persist session_id:', err);
+        logger.error('Failed to persist session_id:', err);
       }
     }
     return access_token;
@@ -154,7 +155,7 @@ api.interceptors.request.use(
           config.headers['x-session-id'] = sessionId;
         }
       } catch (err) {
-        console.error('Failed to read auth context:', err);
+        logger.error('Failed to read auth context:', err);
       }
     }
     return config;
@@ -180,7 +181,7 @@ api.interceptors.response.use(
           }
           return api(originalRequest);
         } catch (refreshErr) {
-          console.error('Token refresh failed:', refreshErr);
+          logger.error('Token refresh failed:', refreshErr);
           clearSession();
           if (!inPaths(window.location.pathname, AUTH_PATHS)) {
             window.location.assign('/login');

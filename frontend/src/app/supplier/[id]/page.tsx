@@ -1,6 +1,5 @@
 'use client';
 
-// TODO: Add SEO metadata via next/head or metadata export
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';

@@ -25,6 +25,7 @@ import {
   X
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -316,7 +317,7 @@ export default function ChatPage() {
               myPubKey = await importPublicKeyHex(pubHex);
             }
           } catch (e) {
-            console.error('Failed to load existing keys, regenerating', e);
+            logger.error('Failed to load existing keys, regenerating', e);
             const keyPair = await window.crypto.subtle.generateKey(
               { name: 'ECDH', namedCurve: 'P-256' },
               true,
@@ -350,7 +351,7 @@ export default function ChatPage() {
         setMyPublicKey(myPubKey);
         setMyPublicKeyHex(pubHex);
       } catch (err) {
-        console.error('Failed to initialize ECDH keys', err);
+        logger.error('Failed to initialize ECDH keys', err);
         toast.error('ECDH key generation failed. Falling back to passphrase encryption.');
       }
     };
@@ -393,7 +394,7 @@ export default function ChatPage() {
         );
         setEcdhDerivedKey(derived);
       } catch (err) {
-        console.error('Failed to derive ECDH shared key', err);
+        logger.error('Failed to derive ECDH shared key', err);
         setEcdhDerivedKey(null);
       }
     };
@@ -485,7 +486,7 @@ export default function ChatPage() {
       setUnreadCount(unreadData?.unread_count || 0);
 
     } catch (err) {
-      console.error('Failed to load SCM conversations', err);
+      logger.error('Failed to load SCM conversations', err);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -619,7 +620,7 @@ export default function ChatPage() {
                   ['encrypt', 'decrypt']
                 );
               } catch (err) {
-                console.error(err);
+                logger.error(err);
               }
             }
           } else {
@@ -635,7 +636,7 @@ export default function ChatPage() {
                   ['encrypt', 'decrypt']
                 );
               } catch (err) {
-                console.error(err);
+                logger.error(err);
               }
             }
           }
@@ -655,7 +656,7 @@ export default function ChatPage() {
                 advertised.push(selected.id);
                 localStorage.setItem(`indnet_e2ee_advertised_convs_${user?.id}`, JSON.stringify(advertised));
               }
-            }).catch(e => console.error('Failed to post public key advertisement', e));
+            }).catch(e => logger.error('Failed to post public key advertisement', e));
           }
 
           // 8. Mark conversation messages as read
@@ -801,7 +802,7 @@ export default function ChatPage() {
         window.history.replaceState({}, '', cleanUrl);
       }
     } catch (err) {
-      console.error('Failed to resolve E2EE DM session from params', err);
+      logger.error('Failed to resolve E2EE DM session from params', err);
       toast.error('Failed to start secure chat session');
       // Clean query parameters from address bar silently
       if (typeof window !== 'undefined') {
@@ -927,7 +928,7 @@ export default function ChatPage() {
       await navigator.clipboard.writeText(b64);
       toast.success('Your E2EE Private Recovery Key has been copied to the clipboard! Store it securely.');
     } catch (err) {
-      console.error(err);
+      logger.error(err);
       toast.error('Failed to export private key.');
     }
   };
@@ -975,7 +976,7 @@ export default function ChatPage() {
       setBackupKeyInput('');
       toast.success('Successfully imported and restored E2EE security keys!');
     } catch (err) {
-      console.error(err);
+      logger.error(err);
       toast.error('Invalid recovery key format. Please make sure the key is correct.');
     }
   };
@@ -1006,7 +1007,7 @@ export default function ChatPage() {
       
       toast.success('Generated new security keys! Re-advertising to conversations.');
     } catch (err) {
-      console.error(err);
+      logger.error(err);
       toast.error('Failed to reset identity key.');
     }
   };

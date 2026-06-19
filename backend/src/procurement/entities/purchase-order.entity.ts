@@ -133,7 +133,6 @@ export class PurchaseOrder {
     matched_at: Date;
     matched_by: string;
   };
-  // TODO: Migrate from simple-json to jsonb with GIN index for better query performance
 
   @OneToMany(() => OrderItem, (item) => item.purchase_order, { cascade: true })
   order_items: OrderItem[];

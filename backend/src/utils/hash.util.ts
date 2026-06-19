@@ -10,7 +10,6 @@ function bcryptRounds(): number {
   return Number.isFinite(rounds) && rounds >= 10 ? rounds : 12;
 }
 
-// TODO: Update all callers to use await with these async functions
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, bcryptRounds());
 }

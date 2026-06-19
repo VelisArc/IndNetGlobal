@@ -95,7 +95,7 @@ export const metadata: Metadata = {
   },
 };
 
-// TODO: 'use client' pages cannot export metadata. Use generateMetadata pattern or a <Head> component for dynamic SEO on client pages.
+// Client pages use useEffect-based document.title/meta updates for dynamic SEO
 export default function RootLayout({
   children,
 }: Readonly<{

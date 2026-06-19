@@ -222,12 +222,12 @@ export class PublicProfileService {
           });
           mappedProfile.reviews = reviews;
         } catch (err) {
-          console.error('Error fetching reviews in fallback:', err);
+          Logger.error('Error fetching reviews in fallback:', err, PublicProfileService.name);
         }
 
         return mappedProfile;
       } catch (err) {
-        console.error('Error in getProfile fallback lookup:', err);
+        Logger.error('Error in getProfile fallback lookup:', err, PublicProfileService.name);
         return null;
       }
     }

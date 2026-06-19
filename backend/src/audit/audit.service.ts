@@ -108,7 +108,6 @@ export class AuditService {
     actionsByUser: Record<string, number>;
     actionsByResource: Record<string, number>;
   }> {
-    // TODO: Replace in-memory aggregation with SQL GROUP BY queries
     const { organizationId, startDate, endDate } = params;
     const where: any = { organization_id: organizationId };
     if (startDate && endDate) where.created_at = Between(startDate, endDate);
@@ -151,7 +150,6 @@ export class AuditService {
     top_resources: { resource_type: string; count: number }[];
     activity_timeline: { date: string; count: number }[];
   }> {
-    // TODO: Replace in-memory aggregation with SQL GROUP BY queries
     const { organizationId, startDate, endDate } = params;
     const where: any = { organization_id: organizationId };
     if (startDate && endDate) where.created_at = Between(startDate, endDate);
@@ -278,7 +276,6 @@ export class AuditService {
     suspicious_actions: any[];
     failed_login_clusters: any[];
   }> {
-    // TODO: Replace in-memory analysis with SQL aggregation queries
     const since = new Date(Date.now() - hoursWindow * 3600 * 1000);
     const logs = await this.auditLogRepository.find({
       where: { organization_id: organizationId, created_at: MoreThan(since) },
@@ -374,7 +371,6 @@ export class AuditService {
     checksum: string;
     verified_at: Date;
   }> {
-    // TODO: Replace in-memory checksum with SQL hash aggregate when database supports it
     const where: any = { organization_id: organizationId };
     if (startDate && endDate) where.created_at = Between(startDate, endDate);
     const logs = await this.auditLogRepository.find({

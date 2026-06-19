@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users } from 'lucide-react';
 import { apiGet } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -106,7 +107,7 @@ export default function WorkspaceOverviewPage() {
         })));
       }
     } catch (err) {
-      console.error('Error fetching dashboard overview metrics:', err);
+      logger.error('Error fetching dashboard overview metrics:', err);
     } finally {
       setLoading(false);
     }

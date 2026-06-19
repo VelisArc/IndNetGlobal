@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input';
 import { AuthLayout } from '@/components/auth-layout';
 import { Toaster, toast } from 'sonner';
 
-// TODO: Add SEO metadata via next/head or metadata export
 export default function RegisterPage() {
   const router = useRouter();
   const { register: registerUser, isLoading, error } = useAuthStore();

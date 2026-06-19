@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Heart, Trash2, MapPin, Package, Building2 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -45,7 +46,7 @@ export default function FavoritesPage() {
             setFavIds(ids);
           }
         } catch (e) {
-          console.error('Failed to parse favorites from localStorage', e);
+          logger.error('Failed to parse favorites from localStorage', e);
         }
       }
       setLoading(false);

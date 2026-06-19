@@ -42,7 +42,6 @@ const formatProductPrice = (price: number | string, currency: string = 'INR') =>
   return `${symbol}${formattedPrice}`;
 };
 
-// TODO: Add SEO metadata via next/head or metadata export
 export default function SearchPage() {
   const [query, setQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);

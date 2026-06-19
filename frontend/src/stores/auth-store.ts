@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiPost, apiGet } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import type { User, AuthResult } from '@/lib/types';
 
 function safeSet(key: string, value: string): boolean {
@@ -7,7 +8,7 @@ function safeSet(key: string, value: string): boolean {
     localStorage.setItem(key, value);
     return true;
   } catch (err) {
-    console.error(`Failed to persist ${key}:`, err);
+    logger.error(`Failed to persist ${key}:`, err);
     return false;
   }
 }

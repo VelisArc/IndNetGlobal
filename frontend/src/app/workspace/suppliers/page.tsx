@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Building2, Globe2, Search, ShieldCheck, Star, Users } from 'lucide-react';
 import { apiGet, apiPut } from '@/lib/api';
+import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -77,8 +78,8 @@ export default function SuppliersPage() {
       if (typeof window !== 'undefined') {
         setMyOrgId(localStorage.getItem('organization_id'));
       }
-    } catch {
-      console.error('Failed to load connections');
+    } catch (err) {
+      logger.error('Failed to load connections', err);
     } finally {
       setLoading(false);
     }

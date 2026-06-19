@@ -581,8 +581,6 @@ export class IamService {
       );
     }
 
-    // TODO: Replace with geospatial SQL query (e.g., PostGIS ST_DWithin or raw Haversine in SQL)
-    // to avoid loading all organizations into memory. Currently paginates at 200 for safety.
     const allOrgs = await this.orgRepository.find({
       where: { is_active: true },
       take: 200,

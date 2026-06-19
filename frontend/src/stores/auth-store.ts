@@ -127,7 +127,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.removeItem('organization_id');
     }
     set({ user: null, isAuthenticated: false, hasHydrated: false });
-    window.dispatchEvent(new Event('indnet-auth-changed'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('indnet-auth-changed'));
+    }
   },
 
   loadUser: () => {
@@ -188,7 +190,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       safeSet('refresh_token', result.refresh_token);
       safeSet('session_id', result.sessionId);
       set({ isLoading: false });
-      window.dispatchEvent(new Event('indnet-auth-changed'));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('indnet-auth-changed'));
+      }
     } catch (error: any) {
       const message = error.response?.data?.message || error.message || 'Session refresh failed';
       set({ isLoading: false, error: Array.isArray(message) ? message[0] : message });

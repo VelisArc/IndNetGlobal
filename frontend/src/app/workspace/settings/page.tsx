@@ -5,7 +5,7 @@ import { Bell, Shield, Sliders, Eye, Volume2, RotateCcw, Compass, Map, ShieldAle
 import { apiGet, apiPost, apiPut, apiDelete } from '@/lib/api';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-
+import { Modal } from '@/components/ui/modal';
 import { Tabs } from '@/components/ui/tabs';
 import { Toaster, toast } from 'sonner';
 
@@ -20,6 +20,10 @@ export default function SettingsPage() {
 
 
   const [sessions, setSessions] = useState<any[]>([]);
+
+  // 2FA State
+  const [showTwoFactorModal, setShowTwoFactorModal] = useState(false);
+  const [twoFactorData, setTwoFactorData] = useState<{ secret: string; qrCode: string } | null>(null);
 
   // Advanced Workspace Sourcing & Geo Commerce Customizations
   const [lmeRefresh, setLmeRefresh] = useState('fast');
@@ -297,11 +301,29 @@ export default function SettingsPage() {
               <p className="text-sm text-text-muted mb-4">Add an extra layer of security to your account.</p>
               <Button onClick={async () => {
                 try { const data = await apiPost<{ secret: string; qrCode: string }>('/auth/2fa/setup', {});
-                  toast.success('2FA configured via authenticator app'); }
+                  setTwoFactorData(data);
+                  setShowTwoFactorModal(true); }
                 catch { toast.error('Failed to setup 2FA'); }
               }} leftIcon={<Shield className="w-4 h-4" />}>
                 Enable 2FA
               </Button>
+              {showTwoFactorModal && twoFactorData && (
+                <Modal isOpen={showTwoFactorModal} onClose={() => setShowTwoFactorModal(false)} title="Two-Factor Authentication Setup">
+                  <div className="space-y-4">
+                    <p className="text-sm text-text-muted">Scan the QR code below with your authenticator app (e.g. Google Authenticator, Authy).</p>
+                    {twoFactorData.qrCode && (
+                      <div className="flex justify-center">
+                        <img src={twoFactorData.qrCode} alt="2FA QR Code" className="border border-border p-2" />
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-xs font-medium text-text mb-1">Or enter this secret manually:</label>
+                      <code className="block p-2 bg-surface-muted border border-border text-xs font-mono break-all select-all">{twoFactorData.secret}</code>
+                    </div>
+                    <Button onClick={() => setShowTwoFactorModal(false)} className="w-full">Done</Button>
+                  </div>
+                </Modal>
+              )}
             </div>
           </Card>
           <Card>

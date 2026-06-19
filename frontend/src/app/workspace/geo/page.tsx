@@ -76,7 +76,7 @@ export default function WorkspaceGeoPage() {
   const [savingCoords, setSavingCoords] = useState(false);
 
   // Modes
-  const [setLocationMode, setSetLocationMode] = useState(mode === 'pick-coordinate');
+  const [locationMode, setSetLocationMode] = useState(mode === 'pick-coordinate');
 
   // Manual Location Inputs
   const [showManualForm, setShowManualForm] = useState(false);
@@ -219,7 +219,7 @@ export default function WorkspaceGeoPage() {
   }, [gpsPosition, saveCompanyLocation]);
 
   const handleMapClick = useCallback((coords: [number, number]) => {
-    if (setLocationMode) {
+    if (locationMode) {
       if (mode === 'pick-coordinate') {
         const targetLat = coords[1].toFixed(7);
         const targetLng = coords[0].toFixed(7);
@@ -232,7 +232,7 @@ export default function WorkspaceGeoPage() {
         saveCompanyLocation(coords[1], coords[0]); // [lng,lat] to [lat,lng]
       }
     }
-  }, [setLocationMode, mode, companyIndex, saveCompanyLocation, router]);
+  }, [locationMode, mode, companyIndex, saveCompanyLocation, router]);
 
 
 
@@ -593,11 +593,11 @@ export default function WorkspaceGeoPage() {
             </button>
 
             <button
-              onClick={() => { setSetLocationMode(!setLocationMode); }}
-              className={`px-3 py-2 text-xs font-semibold rounded-md border flex items-center gap-1.5 transition-colors ${setLocationMode ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-white text-text-muted border-border hover:border-emerald-300 hover:text-emerald-600'}`}
+              onClick={() => { setSetLocationMode(!locationMode); }}
+              className={`px-3 py-2 text-xs font-semibold rounded-md border flex items-center gap-1.5 transition-colors ${locationMode ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-white text-text-muted border-border hover:border-emerald-300 hover:text-emerald-600'}`}
             >
               <Crosshair className="w-3.5 h-3.5" />
-              {setLocationMode ? 'Click Map...' : 'Set Location'}
+              {locationMode ? 'Click Map...' : 'Set Location'}
             </button>
 
             <button
@@ -827,7 +827,7 @@ export default function WorkspaceGeoPage() {
             zoom={2.5}
             gpsPosition={gpsPosition}
             gpsAccuracy={gpsAccuracy}
-            setLocationMode={setLocationMode}
+            setLocationMode={locationMode}
             showCorridor={true}
           />
 

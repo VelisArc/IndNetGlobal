@@ -1174,8 +1174,8 @@ export default function QuotesPage() {
             </Button>
             <Button
               onClick={async () => {
-                await handleDecision(confirmModal.quoteId, confirmModal.action);
                 setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                await handleDecision(confirmModal.quoteId, confirmModal.action);
               }}
               isLoading={actionLoading}
               className={confirmModal.action === 'accept' ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold' : 'bg-red-650 hover:bg-red-700 text-white font-bold'}

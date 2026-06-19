@@ -18,7 +18,7 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
-import { getAvatarGradient } from '@/lib/utils';
+import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
 
 const accountTabs = [
@@ -102,16 +102,6 @@ export default function AccountPage() {
 
   const associatedCount = associatedCompanies.length;
   const canAddAssociated = isPremium || associatedCount < 1;
-
-  const getFullImageUrl = (url: string) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-      return url;
-    }
-    const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
-    const backendBaseUrl = apiBaseUrl.replace('/api/v1', '');
-    return `${backendBaseUrl}${url}`;
-  };
 
   // Team management states
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
@@ -353,7 +343,7 @@ export default function AccountPage() {
   const [initCompanyName, setInitCompanyName] = useState('');
   const [initCompanyType, setInitCompanyType] = useState('manufacturer');
   const [initWebsite, setInitWebsite] = useState('');
-  const [initPhone] = useState('');
+  const [initPhone, setInitPhone] = useState('');
   const [initEmail, setInitEmail] = useState('');
   const [initFoundedYear, setInitFoundedYear] = useState('');
   const [initEmployeeCountRange, setInitEmployeeCountRange] = useState('<50');

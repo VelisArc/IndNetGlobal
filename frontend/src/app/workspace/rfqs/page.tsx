@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { useRouter } from 'next/navigation';
 import { Toaster, toast } from 'sonner';
 
 interface Rfq {
@@ -25,6 +26,7 @@ interface Rfq {
 }
 
 export default function RfqsPage() {
+  const router = useRouter();
   const [rfqs, setRfqs] = useState<Rfq[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -126,8 +128,8 @@ export default function RfqsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <Button variant="ghost" size="sm" leftIcon={<Eye className="w-3 h-3" />}>View</Button>
-                  <Button variant="ghost" size="sm" leftIcon={<Send className="w-3 h-3" />}>Send</Button>
+                  <Button variant="ghost" size="sm" leftIcon={<Eye className="w-3 h-3" />} onClick={() => router.push(`/workspace/rfqs/${rfq.id}`)}>View</Button>
+                  <Button variant="ghost" size="sm" leftIcon={<Send className="w-3 h-3" />} onClick={async () => { try { await apiPost(`/private/procurement/rfqs/${rfq.id}/send`); toast.success('RFQ sent to suppliers'); fetchRfqs(); } catch { toast.error('Failed to send RFQ'); } }}>Send</Button>
                   <button
                     onClick={() => setDeleteTarget(rfq.id)}
                     className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"

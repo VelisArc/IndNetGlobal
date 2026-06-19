@@ -66,7 +66,7 @@ export default function AuditLogPage() {
 
       const total = (data as any).total ?? (data.logs ?? []).length;
       setLogs(mappedLogs);
-      setTotalPages(data.totalPages ?? Math.ceil(total / 20) ?? 1);
+      setTotalPages((data.totalPages ?? Math.ceil(total / 20)) || 1);
     } catch {
       setLogs([]);
     } finally {

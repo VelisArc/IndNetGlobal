@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { Sidebar } from '@/components/sidebar';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { LoadingIndicator } from '@/components/ui/loading-indicator';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 
 
 export default function WorkspaceLayout({
@@ -163,7 +164,9 @@ export default function WorkspaceLayout({
         <div className={`flex-1 pt-16 overflow-y-auto lg:pt-6 ${
           settings.layoutDensity === 'compact' ? 'p-2 lg:p-3' : 'p-3 lg:p-4'
         } animate-slide-up`}>
-          {children}
+          <ErrorBoundary>
+            {children}
+          </ErrorBoundary>
         </div>
       </main>
 

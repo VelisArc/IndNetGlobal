@@ -3,6 +3,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './filters/all-exceptions.filter';
 import { EmailService } from './auth/services/email.service';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as express from 'express';
 import { join } from 'path';
 import helmet from 'helmet';
@@ -165,6 +166,24 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
 
   const port = process.env.PORT ?? 3001;
+
+  // Swagger / OpenAPI documentation
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('IndNetGlobal B2B Platform API')
+    .setDescription('API documentation for the IndNetGlobal industrial sourcing and B2B commerce platform')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .addTag('auth', 'Authentication endpoints')
+    .addTag('iam', 'Identity and Access Management')
+    .addTag('catalog', 'Product catalog')
+    .addTag('procurement', 'Procurement, RFQs, and quotes')
+    .addTag('geo', 'Geo-commerce and location services')
+    .addTag('shipment', 'Shipment and logistics')
+    .addTag('payment', 'Payments and invoicing')
+    .build();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, document);
+  logger.log(`Swagger UI: http://localhost:${port}/api/docs`);
   await app.listen(port);
   const server = app.getHttpServer();
   server.keepAliveTimeout = Number(

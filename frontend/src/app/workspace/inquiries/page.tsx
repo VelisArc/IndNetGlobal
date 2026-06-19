@@ -255,9 +255,10 @@ export default function InquiriesPage() {
   }, []);
 
   useEffect(() => {
+    setNowMs(Date.now());
     const timer = setInterval(() => {
       setNowMs(Date.now());
-    }, 1000);
+    }, 30000);
     return () => clearInterval(timer);
   }, []);
 

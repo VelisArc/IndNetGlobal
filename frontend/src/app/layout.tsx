@@ -69,7 +69,14 @@ export const metadata: Metadata = {
     description:
       'Discover verified suppliers and run private procurement, product inquiries, quotes, documents, approvals, and geo-commerce in one secure B2B workspace.',
     url: '/',
-    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'IndNetGlobal - B2B Supplier Network' }],
+    images: [
+      { 
+        url: '/og-image.png', 
+        width: 1200, 
+        height: 630, 
+        alt: 'IndNetGlobal - B2B Supplier Network and Procurement OS' 
+      }
+    ],
   },
   twitter: {
     card: 'summary_large_image',
@@ -77,6 +84,7 @@ export const metadata: Metadata = {
     description:
       'A secure B2B supplier discovery and procurement operating system for modern sourcing teams.',
     images: ['/og-image.png'],
+    creator: '@IndNetGlobal',
   },
   robots: {
     index: true,
@@ -90,6 +98,16 @@ export const metadata: Metadata = {
     },
   },
   manifest: '/manifest.json',
+  icons: {
+    icon: [
+      { url: '/icon.png', sizes: 'any' },
+      { url: '/icon-192.png', sizes: '192x192' },
+      { url: '/icon-512.png', sizes: '512x512' },
+    ],
+    apple: [
+      { url: '/icon.png', sizes: '180x180' },
+    ],
+  },
   other: {
     'theme-color': '#0f172a',
   },
@@ -117,13 +135,22 @@ export default function RootLayout({
             '@type': 'Organization',
             name: 'IndNetGlobal',
             url: process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in',
-            logo: 'https://indnet.in/logo.png',
+            logo: {
+              '@type': 'ImageObject',
+              url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/logo.png`,
+              width: 512,
+              height: 512,
+            },
             description: 'India\'s trusted B2B supplier network and procurement operating system.',
-            sameAs: [],
+            sameAs: [
+              'https://www.linkedin.com/company/indnetglobal',
+              'https://twitter.com/IndNetGlobal',
+            ],
             contactPoint: {
               '@type': 'ContactPoint',
               contactType: 'customer service',
               availableLanguage: 'English',
+              email: 'support@indnet.in',
             },
             address: {
               '@type': 'PostalAddress',

@@ -5,6 +5,8 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import { appConfig } from '../config/app.config';
+import { getClientIp } from '../utils/request-client.util';
 
 interface RateLimitRecord {
   count: number;
@@ -14,12 +16,8 @@ interface RateLimitRecord {
 @Injectable()
 export class RateLimitMiddleware implements NestMiddleware, OnModuleDestroy {
   private readonly logger = new Logger('RateLimit');
-  private readonly maxRequests = parseInt(
-    process.env.RATE_LIMIT_MAX || '100',
-    10,
-  );
-  private readonly windowMs =
-    parseInt(process.env.RATE_LIMIT_TTL || '60', 10) * 1000;
+  private readonly maxRequests = appConfig.rateLimitMaxRequests;
+  private readonly windowMs = appConfig.rateLimitWindowMs;
   private readonly cleanupIntervalMs = 60_000;
 
   private readonly store = new Map<string, RateLimitRecord>();
@@ -46,14 +44,14 @@ export class RateLimitMiddleware implements NestMiddleware, OnModuleDestroy {
   }
 
   use(req: Request, res: Response, next: NextFunction): void {
-    const ip = req.ip || req.connection.remoteAddress || 'unknown';
+    const clientIp = getClientIp(req);
     const now = Date.now();
 
-    let record = this.store.get(ip);
+    let record = this.store.get(clientIp);
 
     if (!record || now > record.resetTime) {
       record = { count: 1, resetTime: now + this.windowMs };
-      this.store.set(ip, record);
+      this.store.set(clientIp, record);
       res.setHeader('X-RateLimit-Limit', this.maxRequests);
       res.setHeader('X-RateLimit-Remaining', this.maxRequests - 1);
       return next();
@@ -63,6 +61,7 @@ export class RateLimitMiddleware implements NestMiddleware, OnModuleDestroy {
 
     if (record.count > this.maxRequests) {
       const retryAfter = Math.ceil((record.resetTime - now) / 1000);
+      this.logger.warn(`Rate limit exceeded for ${clientIp}`);
       res.setHeader('Retry-After', retryAfter);
       res.setHeader('X-RateLimit-Limit', this.maxRequests);
       res.setHeader('X-RateLimit-Remaining', 0);

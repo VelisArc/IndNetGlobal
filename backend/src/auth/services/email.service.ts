@@ -1,6 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import * as nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import * as Handlebars from 'handlebars';
@@ -72,6 +70,7 @@ export class EmailService {
         return { ok: false, error: err.message };
       }
     }
+
     if (!this.transporter) {
       return {
         ok: false,
@@ -79,9 +78,10 @@ export class EmailService {
           'No transport configured (set RESEND_API_KEY or SMTP_HOST+USER+PASS)',
       };
     }
+
     try {
       await this.transporter.verify();
-      this.logger.log('SMTP verify() succeeded — credentials & connection OK');
+      this.logger.log('SMTP verify() succeeded - credentials and connection OK');
       return { ok: true };
     } catch (err: any) {
       this.logger.error(`SMTP verify() FAILED: ${err.message}`);
@@ -93,11 +93,11 @@ export class EmailService {
     if (appConfig.resendApiKey) {
       this.resend = new Resend(appConfig.resendApiKey);
       this.logger.log(
-        `Resend HTTP API initialized (from=${appConfig.emailFrom}) — works on Render free tier (HTTPS 443, not blocked)`,
+        `Resend HTTP API initialized (from=${appConfig.emailFrom}) - uses outbound HTTPS 443`,
       );
       if (appConfig.smtpHost && appConfig.smtpUser && appConfig.smtpPass) {
         this.logger.log(
-          `SMTP env vars also set, but Resend HTTP API takes priority`,
+          'SMTP env vars also set, but Resend HTTP API takes priority',
         );
       }
       return;
@@ -115,13 +115,15 @@ export class EmailService {
         tls: {
           rejectUnauthorized: process.env.NODE_ENV === 'production',
         },
-      });
+        disableFileAccess: true,
+        disableUrlAccess: true,
+      } as any);
       this.logger.log(
-        `SMTP transporter initialized: ${appConfig.smtpHost}:${appConfig.smtpPort} as ${appConfig.smtpUser}, from=${appConfig.emailFrom} (NOTE: ports 25/465/587 blocked on Render free tier)`,
+        `SMTP transporter initialized: ${appConfig.smtpHost}:${appConfig.smtpPort} as ${appConfig.smtpUser}, from=${appConfig.emailFrom}`,
       );
     } else {
       this.logger.error(
-        `No email transport configured — set RESEND_API_KEY (recommended) or SMTP_HOST+USER+PASS. Emails will be logged only.`,
+        'No email transport configured - set RESEND_API_KEY (recommended) or SMTP_HOST+USER+PASS. Emails will be logged only.',
       );
     }
   }
@@ -132,7 +134,7 @@ export class EmailService {
     if (fs.existsSync(templatesPath)) {
       const files = fs
         .readdirSync(templatesPath)
-        .filter((f) => f.endsWith('.hbs'));
+        .filter((file) => file.endsWith('.hbs'));
       for (const file of files) {
         const name = path.basename(file, '.hbs');
         const content = fs.readFileSync(path.join(templatesPath, file), 'utf8');
@@ -145,7 +147,7 @@ export class EmailService {
     let html = options.html;
     if (options.template && this.templates.has(options.template)) {
       const compile = this.templates.get(options.template);
-      html = compile(options.context || {});
+      html = compile?.(options.context || {});
     }
 
     if (!html && !options.text) {
@@ -157,7 +159,7 @@ export class EmailService {
 
     if (!this.resend && !this.transporter) {
       this.logger.error(
-        `No transport configured — cannot send email to ${options.to} (subject=${options.subject}). Body logged below.`,
+        `No transport configured - cannot send email to ${options.to} (subject=${options.subject}). Body logged below.`,
       );
       this.logger.log(
         `EMAIL_BODY for ${options.to}: ${(html || options.text || '').slice(0, 500)}...`,
@@ -174,7 +176,7 @@ export class EmailService {
           from: fromAddress,
           to,
           subject: options.subject,
-          html: html || `<p>${options.text}</p>`,
+          html: html || `<p>${this.escapeHtml(options.text)}</p>`,
           text: options.text,
         });
         if ((result as any).error) {
@@ -183,7 +185,7 @@ export class EmailService {
             `Resend API error sending to ${options.to}: ${errDetail}`,
           );
           this.logger.error(
-            `Resend hint: verify domain "${appConfig.emailFrom.split('@')[1]}" in Resend dashboard → Domains → Add Domain`,
+            `Resend hint: verify domain "${appConfig.emailFrom.split('@')[1]}" in Resend dashboard -> Domains -> Add Domain`,
           );
           return false;
         }
@@ -197,7 +199,7 @@ export class EmailService {
           err.message?.includes('ECONNREFUSED')
         ) {
           this.logger.error(
-            `Resend hint: outbound HTTPS may be blocked. Ensure RESEND_API_KEY is set (not SMTP fallback).`,
+            'Resend hint: outbound HTTPS may be blocked. Ensure RESEND_API_KEY is set.',
           );
         }
         return false;
@@ -205,14 +207,20 @@ export class EmailService {
     }
 
     if (this.transporter) {
-      const mailOptions: nodemailer.SendMailOptions = {
+      const mailOptions: nodemailer.SendMailOptions & {
+        disableFileAccess?: boolean;
+        disableUrlAccess?: boolean;
+      } = {
         from: fromAddress,
         to: options.to,
         subject: options.subject,
-        html: html || `<p>${options.text}</p>`,
+        html: html || `<p>${this.escapeHtml(options.text)}</p>`,
         text: options.text,
         attachments: options.attachments,
+        disableFileAccess: true,
+        disableUrlAccess: true,
       };
+
       try {
         await this.transporter.sendMail(mailOptions);
         this.logger.log(`SMTP: email sent to ${options.to}`);
@@ -230,6 +238,19 @@ export class EmailService {
     if (!addr) return addr;
     if (addr.includes('<') && addr.includes('>')) return addr;
     return `IndNetGlobal <${addr}>`;
+  }
+
+  private escapeHtml(value?: string): string {
+    return (value || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private escapeAttribute(value?: string): string {
+    return this.escapeHtml(value).replace(/`/g, '&#96;');
   }
 
   async sendVerificationEmail(email: string, token: string): Promise<boolean> {
@@ -273,13 +294,16 @@ export class EmailService {
   }
 
   private fallbackVerifyEmail(verifyUrl: string, email: string): string {
+    const safeEmail = this.escapeHtml(email);
+    const safeVerifyUrl = this.escapeAttribute(verifyUrl);
+
     return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">
 <h2 style="color:#1f2937;">Verify your email</h2>
 <p>Hi,</p>
-<p>Please confirm your email address <strong>${email}</strong> by clicking the button below:</p>
-<p style="margin:30px 0;"><a href="${verifyUrl}" style="background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">Verify Email</a></p>
+<p>Please confirm your email address <strong>${safeEmail}</strong> by clicking the button below:</p>
+<p style="margin:30px 0;"><a href="${safeVerifyUrl}" style="background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">Verify Email</a></p>
 <p>Or copy and paste this URL into your browser:</p>
-<p style="word-break:break-all;color:#6b7280;">${verifyUrl}</p>
+<p style="word-break:break-all;color:#6b7280;">${safeVerifyUrl}</p>
 <p>This link expires in 24 hours.</p>
 <hr style="border:none;border-top:1px solid #e5e7eb;margin:30px 0;"/>
 <p style="color:#9ca3af;font-size:12px;">If you didn't create an account on IndNetGlobal, please ignore this email.</p>
@@ -291,18 +315,22 @@ export class EmailService {
     email: string,
     resetUrl: string,
   ): string {
+    const safeOtp = this.escapeHtml(otp);
+    const safeEmail = this.escapeHtml(email);
+    const safeResetUrl = this.escapeAttribute(resetUrl);
+
     return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">
 <h2 style="color:#1f2937;">Your password reset code</h2>
 <p>Hi,</p>
-<p>We received a request to reset the password for the account associated with <strong>${email}</strong>.</p>
+<p>We received a request to reset the password for the account associated with <strong>${safeEmail}</strong>.</p>
 <p>Enter the 6-digit code below on the verification page to continue:</p>
 <div style="background:#f3f4f6;border:1px dashed #9ca3af;border-radius:8px;padding:20px;margin:24px 0;text-align:center;">
-  <span style="font-family:'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:6px;color:#1f2937;">${otp}</span>
+  <span style="font-family:'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:6px;color:#1f2937;">${safeOtp}</span>
 </div>
 <p>This code expires in <strong>10 minutes</strong>.</p>
 <p>Or click the link below to enter the code:</p>
-<p style="margin:20px 0;"><a href="${resetUrl}" style="background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">Enter Reset Code</a></p>
-<p style="word-break:break-all;color:#6b7280;">${resetUrl}</p>
+<p style="margin:20px 0;"><a href="${safeResetUrl}" style="background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">Enter Reset Code</a></p>
+<p style="word-break:break-all;color:#6b7280;">${safeResetUrl}</p>
 <hr style="border:none;border-top:1px solid #e5e7eb;margin:30px 0;"/>
 <p style="color:#9ca3af;font-size:12px;">If you didn't request a password reset, please ignore this email. Your password will remain unchanged.</p>
 </body></html>`;
@@ -313,13 +341,17 @@ export class EmailService {
     orgName: string,
     email: string,
   ): string {
+    const safeInviteUrl = this.escapeAttribute(inviteUrl);
+    const safeOrgName = this.escapeHtml(orgName);
+    const safeEmail = this.escapeHtml(email);
+
     return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">
-<h2 style="color:#1f2937;">You're invited to join ${orgName}</h2>
+<h2 style="color:#1f2937;">You're invited to join ${safeOrgName}</h2>
 <p>Hi,</p>
-<p><strong>${orgName}</strong> has invited you (<strong>${email}</strong>) to join IndNetGlobal.</p>
-<p style="margin:30px 0;"><a href="${inviteUrl}" style="background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">Accept Invitation</a></p>
+<p><strong>${safeOrgName}</strong> has invited you (<strong>${safeEmail}</strong>) to join IndNetGlobal.</p>
+<p style="margin:30px 0;"><a href="${safeInviteUrl}" style="background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">Accept Invitation</a></p>
 <p>Or copy and paste this URL into your browser:</p>
-<p style="word-break:break-all;color:#6b7280;">${inviteUrl}</p>
+<p style="word-break:break-all;color:#6b7280;">${safeInviteUrl}</p>
 <p>This link expires in 7 days.</p>
 </body></html>`;
   }
@@ -335,10 +367,11 @@ export class EmailService {
   }
 
   async send2FACode(email: string, code: string): Promise<boolean> {
+    const safeCode = this.escapeHtml(code);
     return this.send({
       to: email,
       subject: 'Your 2FA Code - IndNetGlobal',
-      html: `<p>Your 2FA code is: <strong>${code}</strong></p><p>This code will expire in 10 minutes.</p>`,
+      html: `<p>Your 2FA code is: <strong>${safeCode}</strong></p><p>This code will expire in 10 minutes.</p>`,
     });
   }
 
@@ -347,10 +380,11 @@ export class EmailService {
     subject: string,
     message: string,
   ): Promise<boolean> {
+    const safeMessage = this.escapeHtml(message).replace(/\r?\n/g, '<br />');
     return this.send({
       to: email,
       subject,
-      html: `<p>${message}</p>`,
+      html: `<p>${safeMessage}</p>`,
     });
   }
 }

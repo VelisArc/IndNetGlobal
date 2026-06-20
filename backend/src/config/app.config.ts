@@ -56,6 +56,7 @@ export interface AppConfig {
   cacheTtlSeconds: number;
   rateLimitWindowMs: number;
   rateLimitMaxRequests: number;
+  trustProxyHops: number;
   maintenanceMode: boolean;
 }
 
@@ -127,7 +128,14 @@ export const appConfig: AppConfig = {
   defaultPageSize: getEnvInt('DEFAULT_PAGE_SIZE', 20),
   maxPageSize: getEnvInt('MAX_PAGE_SIZE', 100),
   cacheTtlSeconds: getEnvInt('CACHE_TTL_SECONDS', 300),
-  rateLimitWindowMs: getEnvInt('RATE_LIMIT_WINDOW_MS', 60000),
-  rateLimitMaxRequests: getEnvInt('RATE_LIMIT_MAX_REQUESTS', 100),
+  rateLimitWindowMs: getEnvInt(
+    'RATE_LIMIT_WINDOW_MS',
+    getEnvInt('RATE_LIMIT_TTL_MS', 60000),
+  ),
+  rateLimitMaxRequests: getEnvInt(
+    'RATE_LIMIT_MAX_REQUESTS',
+    getEnvInt('RATE_LIMIT_MAX', 120),
+  ),
+  trustProxyHops: getEnvInt('TRUST_PROXY_HOPS', 2),
   maintenanceMode: getEnvBool('MAINTENANCE_MODE', false),
 };

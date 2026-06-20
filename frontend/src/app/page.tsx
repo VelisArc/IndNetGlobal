@@ -204,7 +204,7 @@ export default function HomePage() {
           <div className="page-shell grid min-h-[calc(100svh-10rem)] items-center py-14 sm:py-16 lg:py-20">
             <div className="max-w-4xl">
               <div className="mb-7 inline-flex border border-slate-300 bg-white/85 px-4 py-2 text-xs font-medium text-slate-600">
-                B2B Operating Network · India-first supplier and procurement platform
+                B2B Operating Network - India-first supplier and procurement platform
               </div>
 
               <h1 className="max-w-3xl text-5xl font-semibold leading-tight text-slate-900 sm:text-6xl lg:text-7xl">

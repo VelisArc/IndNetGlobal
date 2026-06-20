@@ -194,10 +194,9 @@ export class AuthSecurityService {
       };
       const url = providerEndpoints[provider];
       if (!url) {
-        this.logger.warn(
-          `OAuth token verification not implemented for ${provider}`,
+        throw new UnauthorizedException(
+          `OAuth token verification is not configured for ${provider}`,
         );
-        return;
       }
       const response = await fetch(url);
       if (!response.ok) {
@@ -220,6 +219,9 @@ export class AuthSecurityService {
       if (err instanceof UnauthorizedException) throw err;
       this.logger.error(
         `OAuth token verification error for ${provider}: ${err.message}`,
+      );
+      throw new UnauthorizedException(
+        `OAuth token verification failed for ${provider}`,
       );
     }
   }
@@ -392,8 +394,6 @@ export class AuthSecurityService {
       errors.push('Password must contain at least one uppercase letter');
     if (!/[a-z]/.test(password))
       errors.push('Password must contain at least one lowercase letter');
-    if (!/\d/.test(password))
-      errors.push('Password must contain at least one digit');
     if (!/\d/.test(password))
       errors.push('Password must contain at least one digit');
     if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password))

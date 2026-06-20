@@ -28,6 +28,19 @@ export class ContactDto {
   message: string;
 }
 
+function escapeHtml(value?: string): string {
+  return (value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeEmailSubject(value?: string): string {
+  return (value || 'New Inquiry').replace(/[\r\n\t]+/g, ' ').trim();
+}
+
 @Controller()
 export class AppController {
   constructor(
@@ -45,19 +58,25 @@ export class AppController {
   @Post('api/v1/messages/contact')
   async contact(@Body() dto: ContactDto) {
     const { first_name, last_name, email, subject, message } = dto;
+    const emailSubject = sanitizeEmailSubject(subject);
+    const safeFirstName = escapeHtml(first_name);
+    const safeLastName = escapeHtml(last_name);
+    const safeEmail = escapeHtml(email);
+    const safeSubject = escapeHtml(emailSubject);
+    const safeMessage = escapeHtml(message).replace(/\r?\n/g, '<br />');
 
     const html = `
       <h2>New Contact Form Submission</h2>
-      <p><strong>Name:</strong> ${first_name || ''} ${last_name || ''}</p>
-      <p><strong>Email:</strong> ${email}</p>
-      <p><strong>Subject:</strong> ${subject || 'N/A'}</p>
+      <p><strong>Name:</strong> ${safeFirstName} ${safeLastName}</p>
+      <p><strong>Email:</strong> ${safeEmail}</p>
+      <p><strong>Subject:</strong> ${safeSubject}</p>
       <p><strong>Message:</strong></p>
-      <p>${message}</p>
+      <p>${safeMessage}</p>
     `;
 
     await this.emailService.send({
       to: process.env.ADMIN_EMAIL || 'admin@indnet.in',
-      subject: `[Contact] ${subject || 'New Inquiry'}`,
+      subject: `[Contact] ${emailSubject}`,
       html,
     });
 

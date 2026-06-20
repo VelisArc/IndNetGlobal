@@ -77,11 +77,12 @@ async function bootstrap() {
   logger.log(
     `[config] Rate Limit: window=${appConfig.rateLimitWindowMs}ms, max=${appConfig.rateLimitMaxRequests}`,
   );
+  logger.log(`[config] Trust proxy hops: ${appConfig.trustProxyHops}`);
 
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
 
-  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  app.getHttpAdapter().getInstance().set('trust proxy', appConfig.trustProxyHops);
   app.use(compression());
   app.use(
     helmet({

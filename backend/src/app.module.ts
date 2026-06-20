@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { IamModule } from './iam/iam.module';
 import { AuditModule } from './audit/audit.module';
@@ -30,6 +30,8 @@ import { HealthController } from './health.controller';
 import { AppService } from './app.service';
 import { databaseConfig } from './config/database.config';
 import { SeederService } from './shared/seeder.service';
+import { appConfig } from './config/app.config';
+import { ClientThrottlerGuard } from './guards/client-throttler.guard';
 
 @Module({
   imports: [
@@ -40,8 +42,8 @@ import { SeederService } from './shared/seeder.service';
     TypeOrmModule.forRoot(databaseConfig),
     ThrottlerModule.forRoot([
       {
-        ttl: Number(process.env.RATE_LIMIT_TTL_MS || 60000),
-        limit: Number(process.env.RATE_LIMIT_MAX || 120),
+        ttl: appConfig.rateLimitWindowMs,
+        limit: appConfig.rateLimitMaxRequests,
       },
     ]),
     // Core Modules
@@ -69,7 +71,7 @@ import { SeederService } from './shared/seeder.service';
   providers: [
     AppService,
     SeederService,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ClientThrottlerGuard },
   ],
 })
 export class AppModule {}

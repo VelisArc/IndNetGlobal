@@ -81,8 +81,16 @@ services:
         value: "120"
       - key: RATE_LIMIT_TTL_MS
         value: "60000"
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "60000"
       - key: HTTP_KEEP_ALIVE_TIMEOUT_MS
         value: "65000"
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: "120"
+      - key: TRUST_PROXY_HOPS
+        value: "2"
+      - key: RELEASE_VERSION
+        value: "2026-06-20-login-logo-backend-redeploy"
       - key: HTTP_HEADERS_TIMEOUT_MS
         value: "66000"
       - key: HTTP_REQUEST_TIMEOUT_MS

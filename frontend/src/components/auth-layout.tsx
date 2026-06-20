@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle, Shield } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -16,11 +16,11 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
         <div className="surface-grid absolute inset-0 opacity-20" />
         <div className="max-w-md relative">
           <div className="flex items-center gap-3 mb-6">
-            <img src="/logo.png" alt="IndNetGlobal Logo" className="w-11 h-11 object-contain rounded-lg shadow" />
+            <img src="/logo.png" alt="IndNetGlobal Logo" className="h-14 w-14 object-contain" />
             <span className="text-2xl font-bold text-text-inverse">IndNetGlobal</span>
           </div>
           <div className="inline-flex items-center gap-2 bg-white/10 text-white/90 px-3 py-1.5  text-sm mb-4">
-            <Shield className="w-4 h-4" /> India&apos;s Trusted B2B Platform
+            <img src="/logo.png" alt="" className="h-4 w-4 object-contain" /> India&apos;s Trusted B2B Platform
           </div>
           <h1 className="mb-4 text-4xl font-extrabold tracking-tight text-text-inverse">Global B2B Procurement Platform</h1>
           <p className="mb-8 text-base leading-7 text-white/70">

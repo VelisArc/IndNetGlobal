@@ -25,6 +25,7 @@ export class HealthController {
       uptime: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
       service: 'indnetglobal-backend',
+      release: process.env.RELEASE_VERSION || process.env.RENDER_GIT_COMMIT || null,
     };
   }
 

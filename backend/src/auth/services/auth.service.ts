@@ -29,6 +29,15 @@ import { Session } from '../entities/session.entity';
 import { Invitation } from '../entities/invitation.entity';
 import { EmailVerification } from '../entities/email-verification.entity';
 import { PasswordReset } from '../entities/password-reset.entity';
+import { Subscription } from '../../subscription/entities/subscription.entity';
+import {
+  FOUNDING_PRO_TRIAL_DAYS,
+  FOUNDING_PRO_TRIAL_EMAIL,
+  FOUNDING_PRO_TRIAL_SOURCE,
+  PLAN_FEATURES,
+  PLAN_LIMITS,
+  PREMIUM_MONTHLY_REQUEST_LIMIT,
+} from '../../subscription/subscription.constants';
 import { validateEmail, validatePhone } from '../../utils/validation.util';
 import { EmailService } from './email.service';
 
@@ -64,6 +73,8 @@ export class AuthService {
     private readonly emailVerificationRepository: Repository<EmailVerification>,
     @InjectRepository(PasswordReset)
     private readonly passwordResetRepository: Repository<PasswordReset>,
+    @InjectRepository(Subscription)
+    private readonly subscriptionRepository: Repository<Subscription>,
     private readonly jwtUtil: JwtUtil,
     private readonly emailService: EmailService,
   ) {}
@@ -176,6 +187,10 @@ export class AuthService {
       last_login_at: new Date(),
     });
     const savedUser = await this.userRepository.save(user);
+    await this.grantFoundingProTrialIfEligible(
+      savedUser.email,
+      savedUser.organization_id,
+    );
 
     // Create session and tokens
     const sessionId = uuidv4();
@@ -905,6 +920,10 @@ export class AuthService {
       last_login_at: new Date(),
     });
     const savedUser = await this.userRepository.save(user);
+    await this.grantFoundingProTrialIfEligible(
+      savedUser.email,
+      savedUser.organization_id,
+    );
 
     // Create session and tokens
     const sessionId = uuidv4();
@@ -1103,5 +1122,80 @@ export class AuthService {
 
   private getExpiryDate(expiry: string): Date {
     return new Date(Date.now() + this.parseExpiry(expiry) * 1000);
+  }
+
+  private async grantFoundingProTrialIfEligible(
+    email: string,
+    organizationId: string,
+  ): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (normalizedEmail !== FOUNDING_PRO_TRIAL_EMAIL) return;
+
+    const existing = await this.subscriptionRepository.findOne({
+      where: { organization_id: organizationId },
+    });
+    const existingGrant = existing?.billing?.trial_grant;
+    if (
+      existingGrant?.source === FOUNDING_PRO_TRIAL_SOURCE &&
+      existingGrant?.email === FOUNDING_PRO_TRIAL_EMAIL
+    ) {
+      return;
+    }
+
+    if (
+      existing &&
+      existing.plan !== 'free' &&
+      existing.status === 'active' &&
+      Number(existing.billing?.amount || 0) > 0
+    ) {
+      return;
+    }
+
+    const now = new Date();
+    const trialEndDate = new Date(now);
+    trialEndDate.setDate(trialEndDate.getDate() + FOUNDING_PRO_TRIAL_DAYS);
+    const periodStart = this.toDateOnly(now);
+    const periodEnd = this.toDateOnly(trialEndDate);
+
+    const subscription =
+      existing ||
+      this.subscriptionRepository.create({
+        organization_id: organizationId,
+      });
+    subscription.plan = 'premium';
+    subscription.status = 'trial';
+    subscription.start_date = periodStart;
+    subscription.end_date = periodEnd;
+    subscription.features = PLAN_FEATURES.premium;
+    subscription.limits = PLAN_LIMITS.premium;
+    subscription.billing = {
+      plan_id: 'premium',
+      amount: 0,
+      currency: 'INR',
+      interval: 'monthly',
+      next_billing_date: periodEnd,
+      purchased_at: now.toISOString(),
+      current_period_start: periodStart,
+      current_period_end: periodEnd,
+      paid_until: periodEnd,
+      trial_end: periodEnd,
+      trial_grant: {
+        source: FOUNDING_PRO_TRIAL_SOURCE,
+        email: FOUNDING_PRO_TRIAL_EMAIL,
+        granted_at: now.toISOString(),
+        duration_days: FOUNDING_PRO_TRIAL_DAYS,
+        request_limit_per_month: PREMIUM_MONTHLY_REQUEST_LIMIT,
+      },
+    };
+    subscription.notes =
+      'Founding Pro trial: 1Cr requests/month for one month.';
+    await this.subscriptionRepository.save(subscription);
+    this.logger.log(
+      `Founding Pro trial granted for ${normalizedEmail} on organization ${organizationId}`,
+    );
+  }
+
+  private toDateOnly(date: Date): string {
+    return date.toISOString().split('T')[0];
   }
 }

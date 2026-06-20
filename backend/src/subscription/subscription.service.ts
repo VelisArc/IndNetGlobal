@@ -17,61 +17,12 @@ import { NotificationService } from '../notifications/services/notification.serv
 import { Product } from '../catalog/entities/product.entity';
 import { ProductImage } from '../catalog/entities/product-image.entity';
 import { User } from '../iam/entities/user.entity';
-
-const PLAN_FEATURES: Record<string, string[]> = {
-  free: [
-    'browse_suppliers',
-    'view_profiles',
-    'send_3_inquiries_per_month',
-    'basic_search',
-  ],
-  premium: [
-    'browse_suppliers',
-    'view_profiles',
-    'unlimited_inquiries',
-    'advanced_search',
-    'priority_listing',
-    'verified_badge',
-    'analytics_dashboard',
-    'team_members_5',
-    'export_data',
-  ],
-  enterprise: [
-    'browse_suppliers',
-    'view_profiles',
-    'unlimited_inquiries',
-    'advanced_search',
-    'priority_listing',
-    'verified_badge',
-    'analytics_dashboard',
-    'team_members_unlimited',
-    'export_data',
-    'api_access',
-    'custom_branding',
-    'dedicated_support',
-  ],
-};
-
-const PLAN_LIMITS: Record<string, any> = {
-  free: {
-    max_products: 10,
-    max_inquiries: 3,
-    max_team_members: 1,
-    max_storage_mb: 100,
-  },
-  premium: {
-    max_products: 100,
-    max_inquiries: -1,
-    max_team_members: 5,
-    max_storage_mb: 5000,
-  },
-  enterprise: {
-    max_products: -1,
-    max_inquiries: -1,
-    max_team_members: -1,
-    max_storage_mb: 50000,
-  },
-};
+import {
+  FOUNDING_PRO_TRIAL_EMAIL,
+  FOUNDING_PRO_TRIAL_SOURCE,
+  PLAN_FEATURES,
+  PLAN_LIMITS,
+} from './subscription.constants';
 
 @Injectable()
 export class SubscriptionService {
@@ -128,6 +79,8 @@ export class SubscriptionService {
     let changed = false;
     const plan = this.getPlanOrNull(sub.plan);
     const isPaidPlan = Number(plan?.price || 0) > 0;
+    const hasValidTrialEntitlement =
+      this.hasValidFoundingProTrialEntitlement(sub);
 
     if (!plan) {
       sub.plan = 'free';
@@ -142,7 +95,11 @@ export class SubscriptionService {
       return true;
     }
 
-    if (isPaidPlan && !this.hasValidPaidEntitlement(sub)) {
+    if (
+      isPaidPlan &&
+      !this.hasValidPaidEntitlement(sub) &&
+      !hasValidTrialEntitlement
+    ) {
       sub.plan = 'free';
       sub.status = 'active';
       sub.end_date = null;
@@ -153,6 +110,45 @@ export class SubscriptionService {
         sub.billing?.interval,
       );
       changed = true;
+    }
+
+    if (hasValidTrialEntitlement) {
+      const trialEnd = this.dateOnlyFromValue(
+        sub.billing?.trial_end || sub.end_date,
+      );
+      const currentPeriodStart =
+        sub.billing?.current_period_start ||
+        sub.start_date ||
+        this.toDateOnly(new Date());
+      const nextBilling = {
+        ...(sub.billing || {}),
+        plan_id: 'premium',
+        amount: 0,
+        currency: sub.billing?.currency || 'INR',
+        interval: sub.billing?.interval || 'monthly',
+        next_billing_date: trialEnd,
+        current_period_start: currentPeriodStart,
+        current_period_end: trialEnd,
+        paid_until: trialEnd,
+        trial_end: trialEnd,
+      };
+      const hasTrialShape =
+        sub.plan === 'premium' &&
+        sub.status === 'trial' &&
+        sub.end_date === trialEnd &&
+        this.arraysMatch(sub.features || [], PLAN_FEATURES.premium) &&
+        JSON.stringify(sub.limits || {}) ===
+          JSON.stringify(PLAN_LIMITS.premium) &&
+        JSON.stringify(sub.billing || {}) === JSON.stringify(nextBilling);
+      if (!hasTrialShape) {
+        sub.plan = 'premium';
+        sub.status = 'trial';
+        sub.end_date = trialEnd;
+        sub.features = PLAN_FEATURES.premium;
+        sub.limits = PLAN_LIMITS.premium;
+        sub.billing = nextBilling;
+        changed = true;
+      }
     }
 
     if (sub.plan === 'free') {
@@ -216,6 +212,25 @@ export class SubscriptionService {
       billing?.next_billing_date ||
       sub.end_date;
     return this.isDateTodayOrFuture(paidUntil);
+  }
+
+  private hasValidFoundingProTrialEntitlement(sub: Subscription): boolean {
+    const grant = sub.billing?.trial_grant;
+    if (
+      sub.plan !== 'premium' ||
+      sub.status !== 'trial' ||
+      grant?.source !== FOUNDING_PRO_TRIAL_SOURCE ||
+      grant?.email !== FOUNDING_PRO_TRIAL_EMAIL
+    ) {
+      return false;
+    }
+
+    return this.isDateTodayOrFuture(
+      sub.billing?.trial_end ||
+        sub.billing?.current_period_end ||
+        sub.billing?.paid_until ||
+        sub.end_date,
+    );
   }
 
   private isDateTodayOrFuture(value?: string | null): boolean {
@@ -1056,6 +1071,12 @@ export class SubscriptionService {
 
   private toDateOnly(date: Date): string {
     return date.toISOString().split('T')[0];
+  }
+
+  private dateOnlyFromValue(value?: string | null): string {
+    if (!value) return this.toDateOnly(new Date());
+    const date = new Date(value.includes('T') ? value : `${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) ? this.toDateOnly(date) : value;
   }
 
   // ============================================================

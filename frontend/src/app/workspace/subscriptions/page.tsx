@@ -39,12 +39,6 @@ interface Subscription {
     current_period_start?: string;
     current_period_end?: string;
     paid_until?: string;
-    trial_end?: string;
-    trial_grant?: {
-      source?: string;
-      email?: string;
-      request_limit_per_month?: number;
-    };
     cancel_at_period_end?: boolean;
     last_payment?: {
       paid_at?: string;
@@ -116,8 +110,6 @@ const limitText = (key: string, value: number) =>
     ? "Unlimited"
     : key === "max_storage_mb"
       ? `${value} MB`
-      : key === "max_requests_per_month"
-        ? `${value.toLocaleString("en-IN")} req/mo`
       : String(value);
 const getErrorMessage = (error: any, fallback: string) => {
   const message =
@@ -142,7 +134,6 @@ const getPurchaseDate = (subscription?: Subscription | null) =>
   subscription?.billing?.purchased_at ||
   subscription?.billing?.last_payment?.paid_at;
 const getExpiryDate = (subscription?: Subscription | null) =>
-  subscription?.billing?.trial_end ||
   subscription?.billing?.current_period_end ||
   subscription?.billing?.paid_until ||
   subscription?.end_date ||
@@ -153,11 +144,6 @@ const hasPaidBilling = (subscription?: Subscription | null) =>
   Number(subscription.billing?.amount || 0) > 0 &&
   Boolean(getPurchaseDate(subscription)) &&
   Boolean(getExpiryDate(subscription));
-const hasTrialBilling = (subscription?: Subscription | null) =>
-  !!subscription &&
-  subscription.plan !== "free" &&
-  subscription.status === "trial" &&
-  Boolean(subscription.billing?.trial_end || subscription.end_date);
 
 const loadRazorpayScript = () =>
   new Promise<void>((resolve, reject) => {
@@ -289,20 +275,18 @@ export default function SubscriptionsPage() {
     }
   };
 
-  const trialBillingActive = hasTrialBilling(subscription);
   const paidBillingActive = hasPaidBilling(subscription);
-  const entitlementActive = paidBillingActive || trialBillingActive;
   const displayPlan = subscription
-    ? entitlementActive
+    ? paidBillingActive
       ? subscription.plan
       : "free"
     : "free";
-  const displayStatus = entitlementActive
+  const displayStatus = paidBillingActive
     ? subscription?.status || "active"
     : "active";
   const purchaseDate = getPurchaseDate(subscription);
   const expiryDate = getExpiryDate(subscription);
-  const currentPlanId = entitlementActive ? subscription?.plan : "free";
+  const currentPlanId = paidBillingActive ? subscription?.plan : "free";
 
   return (
     <div className="space-y-6">
@@ -349,18 +333,10 @@ export default function SubscriptionsPage() {
                   </h3>
                   <Badge variant="success">{displayStatus}</Badge>
                 </div>
-                {entitlementActive ? (
+                {paidBillingActive ? (
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-muted">
-                    {paidBillingActive && (
-                      <span>Purchased: {formatDate(purchaseDate)}</span>
-                    )}
-                    {trialBillingActive && (
-                      <span>Trial started: {formatDate(subscription.billing?.purchased_at)}</span>
-                    )}
-                    <span>
-                      {trialBillingActive ? "Trial ends" : "Expires"}:{" "}
-                      {formatDate(expiryDate)}
-                    </span>
+                    <span>Purchased: {formatDate(purchaseDate)}</span>
+                    <span>Expires: {formatDate(expiryDate)}</span>
                   </div>
                 ) : (
                   <p className="text-sm text-text-muted">

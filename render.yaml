@@ -90,7 +90,7 @@ services:
       - key: TRUST_PROXY_HOPS
         value: "2"
       - key: RELEASE_VERSION
-        value: "2026-06-20-founding-pro-trial"
+        value: "2026-06-20-remove-founding-trial"
       - key: HTTP_HEADERS_TIMEOUT_MS
         value: "66000"
       - key: HTTP_REQUEST_TIMEOUT_MS

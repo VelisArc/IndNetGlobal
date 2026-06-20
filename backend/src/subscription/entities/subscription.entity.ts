@@ -41,7 +41,6 @@ export class Subscription {
     max_inquiries: number;
     max_team_members: number;
     max_storage_mb: number;
-    max_requests_per_month?: number;
   };
 
   @Column({ type: 'simple-json', nullable: true })
@@ -65,13 +64,6 @@ export class Subscription {
     current_period_end?: string;
     paid_until?: string;
     trial_end?: string;
-    trial_grant?: {
-      source: string;
-      email: string;
-      granted_at: string;
-      duration_days: number;
-      request_limit_per_month: number;
-    };
     cancel_at_period_end?: boolean;
     cancelled_at?: string;
     pending_payment?: {

@@ -126,6 +126,13 @@ export default function RootLayout({
       data-scroll-behavior="smooth"
     >
       <Script
+        src="https://cdn.indnetshield.in/protect.js"
+        strategy="beforeInteractive"
+        data-api="https://cdn.indnetshield.in"
+        data-domain="indnet.in"
+        data-token="isk_fdca38391de64d2c97a8b73509b1b79e"
+      />
+      <Script
         id="schema-org"
         type="application/ld+json"
         strategy="lazyOnload"

@@ -35,7 +35,7 @@ export class FixGatewayOrderOrganizationId20260618133000 implements MigrationInt
         SET organization_id = CAST(metadata AS json)->>'org_id'
         WHERE organization_id IS NULL
           AND metadata IS NOT NULL
-          AND metadata LIKE '{%'
+          AND CAST(metadata AS text) LIKE '{%'
           AND CAST(metadata AS json)->>'org_id' IS NOT NULL
       `);
 

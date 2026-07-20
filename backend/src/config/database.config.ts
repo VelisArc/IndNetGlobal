@@ -22,7 +22,7 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
       ],
       migrationsRun: process.env.DB_MIGRATIONS_RUN === 'true',
       migrationsTransactionMode: 'each',
-      synchronize: process.env.NODE_ENV !== 'production',
+      synchronize: process.env.DB_SYNCHRONIZE === 'true' || process.env.NODE_ENV !== 'production',
       logging: process.env.DB_LOGGING === 'true',
       ssl:
         process.env.DB_SSL === 'true'

@@ -58,9 +58,6 @@ export const metadata: Metadata = {
   creator: 'IndNetGlobal',
   publisher: 'IndNetGlobal',
   formatDetection: { telephone: false },
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     type: 'website',
     siteName: 'IndNetGlobal',

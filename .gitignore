@@ -3,11 +3,16 @@ node_modules/
 
 # Build outputs
 backend/dist/
+backend/dist-*/
+backend/.build/
+backend/.verify-build/
+backend/.audit/
 frontend/.next/
 frontend/.open-next/
 frontend/out/
 frontend/.vercel/
 frontend/.wrangler/
+*.tsbuildinfo
 
 # Environment files
 .env
@@ -23,8 +28,10 @@ frontend/.env.production.local
 backend/data/
 *.sqlite
 
-# Uploads
+# Uploads and local backups
 backend/uploads/
+uploads/
+.backup_*/
 
 # OS files
 .DS_Store
@@ -48,6 +55,16 @@ coverage/
 
 # Misc
 .cache/
+
+# Local audit / build artifacts
+.backup_*/
+/uploads/
+/.audit/
+backend/.build/
+backend/.final-dist/
+backend/dist-*/
+backend/.verify-build/
+frontend/.verify-build/
 
 # Duplicate images
 frontend/Background.png

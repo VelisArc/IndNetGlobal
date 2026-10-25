@@ -296,13 +296,20 @@ database (port 3111).
 ```bash
 # backend (isolated SQLite)
 cd backend
-USE_SQLITE=true SQLITE_PATH=./data/final-verify.sqlite PORT=3101 node dist/main.js
+USE_SQLITE=true SQLITE_PATH=./data/final-verify.sqlite PORT=3101 \
+  JWT_SECRET=devsecret JWT_REFRESH_SECRET=devrefresh DB_SYNCHRONIZE=false \
+  DB_MIGRATIONS_RUN=true node dist/main.js
 
-# from the repository root
-node smoke-test.mjs
-BASE=http://localhost:3101/api/v1 node deep-audit.mjs
-BASE=http://localhost:3101/api/v1 node backend/scripts/auth-audit.mjs
+# stable checks
+curl -fsS http://localhost:3101/healthz
+curl -fsS http://localhost:3101/readyz
+cd backend && npm test
+cd ../frontend && npx tsc --noEmit && npm run build
 ```
+
+The runtime probe scripts used during the audit were disposable and are not
+shipped; the tables above record their results. No production data or
+configuration was touched.
 
 # Round 4 — Write-path validation, plan persistence & search autocomplete (2026-10-25)
 
@@ -374,3 +381,55 @@ the only non-2xx responses are deliberate 400/401/403/404/409 codes.
 | Public autocomplete (anonymity, 2-char minimum, `q`/`prefix`, empty query) | PASS |
 
 Run notes: verification used `USE_SQLITE=true SQLITE_PATH=./data/final-round4.sqlite PORT=3220` with the backend started from the isolated build output; no production data or configuration was touched.
+
+---
+
+# Round 5 — Chat authorization & BOM item contract (2026-10-25, final)
+
+A last pass re-checked every chat sub-resource and the procurement BOM routes
+after Round 4. Two residual defects were found and fixed.
+
+## Fixed
+
+### Chat conversation state (tenant boundary)
+The following endpoints accepted only a conversation/message UUID and did not
+verify that the caller participates in the conversation:
+
+- `POST /conversations/:id/archive|unarchive|pin|mute`
+- `GET /conversations/:id/typing`
+- `GET /conversations/:id/read-status`
+- `GET /messages/:id/read-receipts`
+- `POST /conversations/:id/mentions`
+- `POST/DELETE/GET /conversations/:id/pinned-messages`
+
+Any authenticated user could therefore archive, pin, mute, enumerate
+participants/typing state/read receipts, or read pinned messages for another
+tenant's conversation. All of them now call `assertParticipant` (404 on a
+foreign conversation, consistent with other chat endpoints). Mentions are also
+validated against the message's conversation and only notify active
+participants, so they cannot be used to spam arbitrary users.
+
+### BOM item lookup
+`GET /private/procurement/bom-items/:bomItemId` treated its parameter as a
+blueprint id, so it returned `404 Blueprint not found` for every real BOM item
+even though `DELETE` and the supplier-match routes on the same path use the
+item id. It now performs a tenant-scoped single-item lookup and returns the
+item with its supplier matches. Listing all items remains available at
+`GET /blueprints/:blueprintId/bom-items`.
+
+## Verification (Round 5)
+
+Fresh SQLite database (`data/verify-final2.sqlite`, port 3110), clean
+`nest build`:
+
+| Check | Result |
+| --- | --- |
+| Backend `nest build` | PASS |
+| Backend unit tests | 15/15 PASS |
+| Core regression suite | 58/58 PASS |
+| Inventory / payments / document e-signature / autocomplete / push flows | 24/24 PASS |
+| Chat cross-tenant isolation (archive, pin, mute, typing, read status, receipts, mentions, pinned messages) | 13/13 PASS |
+| BOM item lookup + supplier match create/list | PASS (200/201) |
+| Frontend `tsc --noEmit` + `next build` | PASS |
+| Public routes (`/`, `/search`, `/pricing`, `/supplier-network`, `/procurement`, `/geo-commerce`, `/login`, `/register`, `/product/:id`, `/sign/:token`, `/workspace`) | HTTP 200 |
+

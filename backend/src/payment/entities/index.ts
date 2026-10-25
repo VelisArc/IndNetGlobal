@@ -44,7 +44,10 @@ export class PaymentTerm {
 
 @Entity('payment_invoices')
 @Index(['organization_id'])
-@Index(['po_id'], { unique: true })
+// A purchase order can have multiple invoices (standard, credit note, debit
+// note, recurring). Uniqueness belongs to the invoice number, not the PO.
+@Index(['po_id'])
+@Index(['organization_id', 'invoice_number'], { unique: true })
 @Index(['status'])
 export class Invoice {
   @PrimaryGeneratedColumn('uuid')
@@ -53,7 +56,7 @@ export class Invoice {
   @Column()
   organization_id: string;
 
-  @Column()
+  @Column({ nullable: true })
   po_id: string;
 
   @Column({ length: 100 })

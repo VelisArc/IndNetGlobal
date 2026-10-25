@@ -25,6 +25,19 @@ import { diskStorage } from 'multer';
 import { extname, join } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { existsSync, mkdirSync } from 'fs';
+import {
+  IMAGE_EXTENSIONS,
+  removeFileQuietly,
+  validateUploadedFile,
+} from '../utils/upload-validation.util';
+import {
+  AddAddressDto,
+  AddCertificationDto,
+  AddContactDto,
+  SubmitReviewDto,
+  UploadDocumentDto,
+} from './dto';
+import { requireFields, requireString } from '../utils/validation.util';
 
 @Controller('api/v1')
 export class PublicProfileController {
@@ -37,7 +50,7 @@ export class PublicProfileController {
   @Public()
   @Get('orgs/:id')
   async getOrgProfile(@Param('id', ParseUUIDPipe) id: string) {
-    return this.publicProfileService.getProfile(id);
+    return this.publicProfileService.getProfile(id, true);
   }
 
   @Public()
@@ -56,6 +69,20 @@ export class PublicProfileController {
       sort_by: query.sort_by,
       sort_order: query.sort_order,
     });
+  }
+
+  // Public API aliases keep `/public/*` consistent across discovery endpoints
+  // (catalog and organizations already live under that prefix).
+  @Public()
+  @Get('public/suppliers')
+  async searchSuppliersPublic(@Query() query: any) {
+    return this.searchSuppliers(query);
+  }
+
+  @Public()
+  @Get('public/suppliers/search')
+  async searchSuppliersPublicAlias(@Query() query: any) {
+    return this.searchSuppliersAlias(query);
   }
 
   @Public()
@@ -79,14 +106,16 @@ export class PublicProfileController {
     return this.publicProfileService.getSupplierDiscovery(id);
   }
 
-  @Public()
   @Post('orgs/:id/review')
+  @UseGuards(JwtAuthGuard)
   async submitReview(
     @Param('id', ParseUUIDPipe) orgId: string,
-    @Body() body: any,
+    @Body() body: SubmitReviewDto,
     @Req() req: any,
   ) {
-    return this.publicProfileService.submitReview(orgId, body, req.user?.id);
+    // Reviews require an authenticated account; they are held for moderation
+    // so ratings cannot be manipulated by anonymous spam.
+    return this.publicProfileService.submitReview(orgId, body, req.user.id);
   }
 
   @Public()
@@ -115,10 +144,7 @@ export class PublicProfileController {
     }
     return this.publicProfileService.createProfile(
       orgId,
-      {
-        company_name: body.company_name || req.user.organization_name,
-        ...body,
-      },
+      body,
       req.user.id,
     );
   }
@@ -143,22 +169,84 @@ export class PublicProfileController {
       limits: {
         fileSize: 2 * 1024 * 1024, // 2MB limit
       },
+      fileFilter: (_req: any, file: any, cb: any) => {
+        const allowed = [
+          'image/png',
+          'image/jpeg',
+          'image/webp',
+          'image/gif',
+        ];
+        if (!allowed.includes(file.mimetype)) {
+          return cb(
+            new BadRequestException(
+              'Logo must be a PNG, JPEG, WEBP or GIF image',
+            ),
+            false,
+          );
+        }
+        cb(null, true);
+      },
     }),
   )
   async uploadLogo(@UploadedFile() file: any) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+    try {
+      await validateUploadedFile(file, {
+        allowedExtensions: IMAGE_EXTENSIONS,
+        maxBytes: 2 * 1024 * 1024,
+      });
+    } catch (error) {
+      await removeFileQuietly(file.path);
+      throw error;
+    }
     return { logo_url: `/uploads/logos/${file.filename}` };
   }
 
   @Put('me/profile/status')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN)
   async updateStatus(@Body() body: { status: string }, @Req() req: any) {
     return this.publicProfileService.updateStatus(
       req.user.organization_id,
       body.status,
+      req.user.id,
+    );
+  }
+
+  @Get('me/profile/reviews')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN)
+  async getReviewsForModeration(@Req() req: any) {
+    return this.publicProfileService.getReviewsForModeration(
+      req.user.organization_id,
+    );
+  }
+
+  @Put('me/profile/reviews/:reviewId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN)
+  async moderateReview(
+    @Param('reviewId', ParseUUIDPipe) reviewId: string,
+    @Body()
+    body: {
+      approve?: boolean;
+      approved?: boolean;
+      is_approved?: boolean;
+    },
+    @Req() req: any,
+  ) {
+    const decision = body?.approve ?? body?.approved ?? body?.is_approved;
+    if (typeof decision !== 'boolean') {
+      throw new BadRequestException(
+        'A boolean "approve" field is required to moderate a review',
+      );
+    }
+    return this.publicProfileService.moderateReview(
+      req.user.organization_id,
+      reviewId,
+      decision,
       req.user.id,
     );
   }
@@ -175,7 +263,7 @@ export class PublicProfileController {
 
   @Post('me/profile/addresses')
   @UseGuards(JwtAuthGuard)
-  async addAddress(@Body() body: any, @Req() req: any) {
+  async addAddress(@Body() body: AddAddressDto, @Req() req: any) {
     return this.publicProfileService.addAddress(
       req.user.organization_id,
       body,
@@ -223,7 +311,7 @@ export class PublicProfileController {
 
   @Post('me/profile/contacts')
   @UseGuards(JwtAuthGuard)
-  async addContact(@Body() body: any, @Req() req: any) {
+  async addContact(@Body() body: AddContactDto, @Req() req: any) {
     return this.publicProfileService.addContact(
       req.user.organization_id,
       body,
@@ -273,7 +361,7 @@ export class PublicProfileController {
 
   @Post('me/profile/certifications')
   @UseGuards(JwtAuthGuard)
-  async addCertification(@Body() body: any, @Req() req: any) {
+  async addCertification(@Body() body: AddCertificationDto, @Req() req: any) {
     return this.publicProfileService.addCertification(
       req.user.organization_id,
       body,
@@ -321,7 +409,7 @@ export class PublicProfileController {
 
   @Post('me/profile/documents')
   @UseGuards(JwtAuthGuard)
-  async uploadDocument(@Body() body: any, @Req() req: any) {
+  async uploadDocument(@Body() body: UploadDocumentDto, @Req() req: any) {
     return this.publicProfileService.uploadDocument(
       req.user.organization_id,
       body,
@@ -357,6 +445,11 @@ export class PublicProfileController {
   @Post('me/profile/specializations')
   @UseGuards(JwtAuthGuard)
   async addSpecialization(@Body() body: any, @Req() req: any) {
+    requireFields(body, ['category_name']);
+    requireString(body.category_name, 'category_name', {
+      min: 1,
+      max: 200,
+    });
     return this.publicProfileService.addSpecialization(
       req.user.organization_id,
       body,
@@ -405,6 +498,9 @@ export class PublicProfileController {
   @Post('me/profile/capabilities')
   @UseGuards(JwtAuthGuard)
   async addCapability(@Body() body: any, @Req() req: any) {
+    requireFields(body, ['name', 'category']);
+    requireString(body.name, 'name', { min: 1, max: 200 });
+    requireString(body.category, 'category', { min: 1, max: 100 });
     return this.publicProfileService.addCapability(
       req.user.organization_id,
       body,

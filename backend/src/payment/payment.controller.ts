@@ -13,9 +13,12 @@ import {
 } from '@nestjs/common';
 import { PaymentService } from './payment.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/dto/login.dto';
 
 @Controller('api/v1/private/payment')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}
 
@@ -24,6 +27,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('terms')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createTerm(@Body() body: any, @Req() req: any) {
     return this.paymentService.createPaymentTerm({
       organization_id: req.user.organization_id,
@@ -40,22 +44,36 @@ export class PaymentController {
   }
 
   @Get('terms/:id')
-  async getTermById(@Param('id', ParseUUIDPipe) id: string) {
-    return this.paymentService.getPaymentTermById(id);
+  async getTermById(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.paymentService.getPaymentTermById(
+      id,
+      req.user.organization_id,
+    );
   }
 
   @Put('terms/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async updateTerm(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
     @Req() req: any,
   ) {
-    return this.paymentService.updatePaymentTerm(id, body, req.user.id);
+    return this.paymentService.updatePaymentTerm(
+      id,
+      body,
+      req.user.id,
+      req.user.organization_id,
+    );
   }
 
   @Delete('terms/:id')
+  @Roles(Role.ORG_ADMIN)
   async deleteTerm(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    await this.paymentService.deletePaymentTerm(id, req.user.id);
+    await this.paymentService.deletePaymentTerm(
+      id,
+      req.user.id,
+      req.user.organization_id,
+    );
     return { message: 'Payment term deleted successfully' };
   }
 
@@ -64,6 +82,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('invoices')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createInvoice(@Body() body: any, @Req() req: any) {
     return this.paymentService.createInvoice(
       {
@@ -87,11 +106,15 @@ export class PaymentController {
   }
 
   @Get('invoices/:id')
-  async getInvoice(@Param('id', ParseUUIDPipe) id: string) {
-    return this.paymentService.getInvoiceById(id);
+  async getInvoice(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.paymentService.getInvoiceById(
+      id,
+      req.user.organization_id,
+    );
   }
 
   @Put('invoices/:id/status')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async updateInvoiceStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { status: string },
@@ -101,15 +124,22 @@ export class PaymentController {
       id,
       body.status,
       req.user.id,
+      req.user.organization_id,
     );
   }
 
   @Post('invoices/:id/pay')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async markInvoicePaid(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,
   ) {
-    return this.paymentService.updateInvoiceStatus(id, 'paid', req.user.id);
+    return this.paymentService.updateInvoiceStatus(
+      id,
+      'paid',
+      req.user.id,
+      req.user.organization_id,
+    );
   }
 
   // ============================================================
@@ -117,6 +147,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('payments')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async recordPayment(@Body() body: any, @Req() req: any) {
     return this.paymentService.recordPayment(
       {
@@ -140,8 +171,11 @@ export class PaymentController {
   }
 
   @Get('payments/:id')
-  async getPaymentById(@Param('id', ParseUUIDPipe) id: string) {
-    return this.paymentService.getPaymentById(id);
+  async getPaymentById(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.paymentService.getPaymentById(
+      id,
+      req.user.organization_id,
+    );
   }
 
   // ============================================================
@@ -149,6 +183,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('invoices/credit-note')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createCreditNote(
     @Body()
     body: {
@@ -168,6 +203,7 @@ export class PaymentController {
   }
 
   @Post('invoices/debit-note')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createDebitNote(
     @Body()
     body: {
@@ -190,6 +226,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('payments/:id/refund')
+  @Roles(Role.ORG_ADMIN)
   async refundPayment(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { amount: number; reason: string },
@@ -208,6 +245,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('invoices/:id/tax-line')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async addTaxLine(
     @Param('id', ParseUUIDPipe) id: string,
     @Body()
@@ -244,6 +282,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('dunning/run')
+  @Roles(Role.ORG_ADMIN)
   async runDunning(@Req() req: any) {
     return this.paymentService.runDunning(
       req.user.organization_id,
@@ -278,6 +317,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('prepayments')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createPrepayment(
     @Body()
     body: {
@@ -301,6 +341,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('reconcile')
+  @Roles(Role.ORG_ADMIN)
   async reconcilePayments(
     @Body()
     body: {
@@ -325,6 +366,7 @@ export class PaymentController {
   // ============================================================
 
   @Post('invoices/recurring')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createRecurringInvoice(
     @Body()
     body: {

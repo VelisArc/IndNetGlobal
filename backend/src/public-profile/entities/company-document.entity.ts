@@ -49,6 +49,12 @@ export class CompanyDocument {
   @Column({ default: true })
   is_active: boolean;
 
+  // Only documents explicitly marked public are exposed through the
+  // unauthenticated company profile endpoint. Sensitive KYC documents
+  // (GST/PAN/NDA/MOU) default to private.
+  @Column({ default: false })
+  is_public: boolean;
+
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
   file_size_mb: number;
 

@@ -47,6 +47,7 @@ export default function LoginPage() {
           pendingCredentials.email,
           pendingCredentials.password,
           mfaCode,
+          rememberMe,
         );
         if (!result?.requires2FA) {
           setPendingCredentials(null);
@@ -56,7 +57,7 @@ export default function LoginPage() {
         return;
       }
 
-      const result = await login(data.email, data.password);
+      const result = await login(data.email, data.password, undefined, rememberMe);
       if (result?.requires2FA) {
         setPendingCredentials(data);
         setTwoFactorPending(true);

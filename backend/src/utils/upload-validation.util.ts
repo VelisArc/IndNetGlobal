@@ -1,0 +1,126 @@
+import { BadRequestException } from '@nestjs/common';
+import { promises as fs } from 'fs';
+import { extname } from 'path';
+
+/**
+ * Server-side upload validation. The browser-supplied MIME type and filename
+ * are untrusted, so the file signature (magic bytes) is checked as well.
+ *
+ * This blocks stored-XSS payloads (HTML/SVG disguised as an image) and
+ * executable formats from ever becoming publicly servable.
+ */
+const SIGNATURES: Record<string, number[][]> = {
+  pdf: [[0x25, 0x50, 0x44, 0x46]], // %PDF
+  png: [[0x89, 0x50, 0x4e, 0x47]],
+  jpg: [
+    [0xff, 0xd8, 0xff],
+    [0x89, 0x50, 0x4e, 0x47], // some tools emit PNG
+  ],
+  jpeg: [[0xff, 0xd8, 0xff]],
+  gif: [[0x47, 0x49, 0x46, 0x38]],
+  webp: [[0x52, 0x49, 0x46, 0x46]], // RIFF....WEBP
+  doc: [[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]],
+  docx: [[0x50, 0x4b, 0x03, 0x04]],
+  xls: [[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]],
+  xlsx: [[0x50, 0x4b, 0x03, 0x04]],
+  ppt: [[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]],
+  pptx: [[0x50, 0x4b, 0x03, 0x04]],
+  txt: [],
+  csv: [],
+};
+
+const MIME_BY_EXT: Record<string, string[]> = {
+  pdf: ['application/pdf'],
+  png: ['image/png'],
+  jpg: ['image/jpeg', 'image/jpg'],
+  jpeg: ['image/jpeg', 'image/jpg'],
+  gif: ['image/gif'],
+  webp: ['image/webp'],
+  doc: ['application/msword'],
+  docx: [
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ],
+  xls: ['application/vnd.ms-excel'],
+  xlsx: [
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ],
+  ppt: ['application/vnd.ms-powerpoint'],
+  pptx: [
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ],
+  txt: ['text/plain'],
+  csv: ['text/csv', 'application/csv', 'text/plain'],
+};
+
+export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+export const DOCUMENT_EXTENSIONS = [
+  'pdf',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'txt',
+  'csv',
+];
+
+function startsWith(buffer: Buffer, bytes: number[]): boolean {
+  return bytes.every((byte, index) => buffer[index] === byte);
+}
+
+export async function validateUploadedFile(
+  file: { path?: string; originalname: string; mimetype?: string; size?: number },
+  options: {
+    allowedExtensions: string[];
+    maxBytes?: number;
+  },
+): Promise<{ extension: string }> {
+  const extension = extname(file.originalname || '').replace('.', '').toLowerCase();
+  if (!extension || !options.allowedExtensions.includes(extension)) {
+    throw new BadRequestException(
+      `Unsupported file type. Allowed: ${options.allowedExtensions.join(', ')}`,
+    );
+  }
+
+  if (options.maxBytes && Number(file.size || 0) > options.maxBytes) {
+    throw new BadRequestException('File is too large');
+  }
+
+  const expectedMimes = MIME_BY_EXT[extension] || [];
+  if (
+    file.mimetype &&
+    expectedMimes.length > 0 &&
+    !expectedMimes.includes(file.mimetype.toLowerCase())
+  ) {
+    throw new BadRequestException('File content type does not match its extension');
+  }
+
+  if (file.path && SIGNATURES[extension] && SIGNATURES[extension].length > 0) {
+    let handle: any;
+    try {
+      handle = await fs.open(file.path, 'r');
+      const header = Buffer.alloc(12);
+      await handle.read(header, 0, header.length, 0);
+      if (!SIGNATURES[extension].some((sig) => startsWith(header, sig))) {
+        throw new BadRequestException(
+          'File signature does not match its extension',
+        );
+      }
+    } finally {
+      await handle?.close();
+    }
+  }
+
+  return { extension };
+}
+
+export async function removeFileQuietly(path?: string): Promise<void> {
+  if (!path) return;
+  await fs.unlink(path).catch(() => undefined);
+}

@@ -20,6 +20,17 @@ export class PasswordReset {
   @Column({ default: false })
   is_used: boolean;
 
+  @Column({ default: 0 })
+  attempts: number;
+
+  // Identifier embedded in the short-lived reset JWT so that a token can be
+  // consumed exactly once.
+  @Column({ nullable: true })
+  reset_jti: string;
+
+  @Column({ default: false })
+  reset_jti_used: boolean;
+
   @Column()
   expires_at: Date;
 

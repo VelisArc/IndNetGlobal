@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, Not } from 'typeorm';
 import { Session } from '../entities/session.entity';
@@ -68,11 +68,18 @@ export class SessionService {
   }
 
   /**
-   * Revoke a session
+   * Revoke a session. Scoped by owner so a caller cannot revoke another
+   * user's session by supplying its id.
    */
-  async revoke(sessionId: string): Promise<void> {
-    await this.sessionRepository.update(sessionId, { is_active: false });
-    this.logger.log(`Session revoked: ${sessionId}`);
+  async revoke(sessionId: string, userId: string): Promise<void> {
+    const result = await this.sessionRepository.update(
+      { id: sessionId, user_id: userId },
+      { is_active: false },
+    );
+    if (!result.affected) {
+      throw new NotFoundException('Session not found');
+    }
+    this.logger.log(`Session revoked: ${sessionId} (user ${userId})`);
   }
 
   /**

@@ -10,13 +10,29 @@ services:
     environment:
       - NODE_ENV=production
       - USE_SQLITE=true
+      - SQLITE_PATH=/app/data/indnetglobal.sqlite
       - FRONTEND_URL=http://localhost:3000
       - CORS_ORIGINS=http://localhost:3000
+      # Production mode requires real secrets at startup. Override these via a
+      # local .env / shell before deploying anywhere reachable.
+      - JWT_SECRET=${JWT_SECRET:-local-compose-access-secret-change-me-0123456789abcdef}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-local-compose-refresh-secret-change-me-0123456789abcdef}
+      - DB_BOOTSTRAP_SCHEMA=true
+      - UPLOAD_DIR=/app/uploads
+      - PRIVATE_STORAGE_PATH=/app/private-storage
     volumes:
       - backend-data:/app/data
       - backend-uploads:/app/uploads
+      - backend-private:/app/private-storage
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
 volumes:
   backend-data:
   backend-uploads:
+  backend-private:

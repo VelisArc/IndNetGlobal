@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { Search as SearchIcon, MapPin, BadgeCheck, Package } from 'lucide-react';
+import { Search as SearchIcon, MapPin, BadgeCheck, Package, Building2, Star } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PublicHeader } from '@/components/public-header';
 import { PublicFooter } from '@/components/public-footer';
 import { Toaster, toast } from 'sonner';
-import type { Product, Category } from '@/lib/types';
+import type { Product, Category, SupplierProfile } from '@/lib/types';
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS } from '@/lib/catalog-options';
 import { getFullImageUrl, formatProductPrice } from '@/lib/utils';
 
@@ -23,34 +23,74 @@ function flattenCategories(items: Category[]): Category[] {
 export default function SearchPage() {
   const [query, setQuery] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierProfile[]>([]);
   const [loading, setLoading] = useState(false);
-  const type = 'products';
+  const [searchType, setSearchType] = useState<'products' | 'suppliers'>('products');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [categories, setCategories] = useState<Category[]>([]);
   const [filters, setFilters] = useState({ category: '', origin_country: '', min_price: '', max_price: '', company: '', sort_by: '', sort_order: '', currency: '' });
 
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialLoadRef = useRef(true);
+  const suggestionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suggestionSeqRef = useRef(0);
+  // Set while applying a suggestion so the input change does not immediately
+  // re-open the dropdown with the same term.
+  const suppressedTermRef = useRef<string | null>(null);
 
-  const executeSearch = useCallback(async (searchQuery?: string) => {
+  // `/search?type=suppliers` (linked from the workspace) switches the public
+  // search into supplier-discovery mode.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const type = new URLSearchParams(window.location.search).get('type');
+    if (type === 'suppliers') setSearchType('suppliers');
+  }, []);
+
+  const executeSearch = useCallback(async (searchQuery?: string, overrideType?: 'products' | 'suppliers') => {
     setLoading(true);
+    const activeType = overrideType ?? searchType;
+    const activePage = overrideType ? 1 : page;
     try {
       const q = searchQuery ?? query;
-      const params: any = { q, limit: 20, page };
-      if (filters.category) params.categoryId = filters.category;
-      if (filters.origin_country) params.country = filters.origin_country;
-      if (filters.currency) params.currency = filters.currency;
-      if (filters.min_price) params.minPrice = filters.min_price;
-      if (filters.max_price) params.maxPrice = filters.max_price;
-      if (filters.company) params.companyName = filters.company;
-      if (filters.sort_by) { params.sortBy = filters.sort_by; params.sortOrder = (filters.sort_order || 'ASC').toUpperCase(); }
-      const data = await apiGet<{ products: Product[]; total: number; page: number; totalPages: number }>('/public/catalog/products', params);
-      setProducts(data.products ?? []);
-      setTotalPages(data.totalPages ?? 1);
-    } catch { toast.error('Search failed'); }
+      if (activeType === 'suppliers') {
+        const data = await apiGet<{ suppliers: SupplierProfile[]; total: number; totalPages: number }>('/public/suppliers', {
+          q,
+          page: activePage,
+          limit: 20,
+          sort_by: filters.sort_by || 'rating',
+          sort_order: (filters.sort_order || 'DESC').toUpperCase(),
+        });
+        setSuppliers(data.suppliers ?? []);
+        setTotalPages(data.totalPages ?? 1);
+      } else {
+        const params: any = { q, limit: 20, page: activePage };
+        if (filters.category) params.categoryId = filters.category;
+        if (filters.origin_country) params.country = filters.origin_country;
+        if (filters.currency) params.currency = filters.currency;
+        if (filters.min_price) params.minPrice = filters.min_price;
+        if (filters.max_price) params.maxPrice = filters.max_price;
+        if (filters.company) params.companyName = filters.company;
+        if (filters.sort_by) { params.sortBy = filters.sort_by; params.sortOrder = (filters.sort_order || 'ASC').toUpperCase(); }
+        const data = await apiGet<{ products: Product[]; total: number; page: number; totalPages: number }>('/public/catalog/products', params);
+        setProducts(data.products ?? []);
+        setTotalPages(data.totalPages ?? 1);
+      }
+    } catch { toast.error(activeType === 'suppliers' ? 'Supplier search failed' : 'Search failed'); }
     finally { setLoading(false); }
-  }, [query, page, filters]);
+  }, [query, page, filters, searchType]);
+
+  const switchSearchType = (next: 'products' | 'suppliers') => {
+    if (next === searchType) return;
+    setSearchType(next);
+    setPage(1);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    void executeSearch(query, next);
+  };
 
   // Debounced search when query changes (300ms idle)
   useEffect(() => {
@@ -67,6 +107,59 @@ export default function SearchPage() {
   }, [page, filters]);
 
   useEffect(() => { setPage(1); }, [query]);
+
+  // Debounced catalogue autocomplete (public endpoint, no auth required).
+  useEffect(() => {
+    if (suggestionTimerRef.current) clearTimeout(suggestionTimerRef.current);
+    const term = query.trim();
+    if (term.length < 2) {
+      suggestionSeqRef.current += 1;
+      setSuggestions([]);
+      setShowSuggestions(false);
+      setActiveSuggestion(-1);
+      return;
+    }
+    if (suppressedTermRef.current !== null) {
+      const suppressed = suppressedTermRef.current;
+      suppressedTermRef.current = null;
+      if (term === suppressed) {
+        setSuggestions([]);
+        setShowSuggestions(false);
+        return;
+      }
+    }
+    const seq = ++suggestionSeqRef.current;
+    suggestionTimerRef.current = setTimeout(async () => {
+      try {
+        const data = await apiGet<{ suggestions: string[] }>('/public/search/autocomplete', {
+          q: term,
+          limit: 8,
+        });
+        if (seq !== suggestionSeqRef.current) return;
+        const list = Array.isArray(data?.suggestions)
+          ? data.suggestions.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          : [];
+        setSuggestions(list);
+        setActiveSuggestion(-1);
+        setShowSuggestions(list.length > 0);
+      } catch {
+        if (seq === suggestionSeqRef.current) {
+          setSuggestions([]);
+          setShowSuggestions(false);
+        }
+      }
+    }, 200);
+    return () => { if (suggestionTimerRef.current) clearTimeout(suggestionTimerRef.current); };
+  }, [query]);
+
+  const selectSuggestion = (value: string) => {
+    suppressedTermRef.current = value.trim();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setQuery(value);
+    setShowSuggestions(false);
+    setActiveSuggestion(-1);
+    // The query-change effect performs the debounced search.
+  };
 
   useEffect(() => {
     (async () => {
@@ -121,7 +214,7 @@ export default function SearchPage() {
                     </select>
                   </div>
                 )}
-                {type === 'products' && (
+                {searchType === 'products' && (
                   <>
                     <div>
                       <label className="block sidebar-item-text text-[11px] mb-1">Company</label>
@@ -165,7 +258,7 @@ export default function SearchPage() {
                   <select value={filters.sort_by} onChange={(e) => setFilters(f => ({ ...f, sort_by: e.target.value }))}
                     className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500">
                     <option value="">Relevance</option>
-                    {type === 'products' && <option value="price">Price</option>}
+                    {searchType === 'products' && <option value="price">Price</option>}
                     <option value="rating">Rating</option>
                     <option value="name">Name</option>
                   </select>
@@ -176,17 +269,91 @@ export default function SearchPage() {
 
           {/* ─── Main Content ─── */}
           <div className="flex-1 min-w-0">
+            {/* Type switcher */}
+            <div className="inline-flex border border-slate-200 bg-white mb-3">
+              {(['products', 'suppliers'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => switchSearchType(mode)}
+                  className={`px-4 py-1.5 text-xs font-medium capitalize transition-colors ${
+                    searchType === mode
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+
             {/* Search Bar */}
             <div className="flex gap-2 mb-4">
               <div className="flex-1">
-                <Input placeholder="Search products, suppliers, categories..." value={query}
-                  onChange={(e) => setQuery(e.target.value)} leftIcon={<SearchIcon className="w-4 h-4" />}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      if (debounceRef.current) clearTimeout(debounceRef.current);
-                      executeSearch();
-                    }
-                  }} />
+                <div className="relative">
+                  <Input placeholder="Search products, suppliers, categories..." value={query}
+                    onChange={(e) => setQuery(e.target.value)} leftIcon={<SearchIcon className="w-4 h-4" />}
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={showSuggestions && suggestions.length > 0}
+                    onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
+                    onBlur={() => {
+                      // Delay so a click on a suggestion still registers.
+                      setTimeout(() => setShowSuggestions(false), 120);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown' && suggestions.length > 0) {
+                        e.preventDefault();
+                        setShowSuggestions(true);
+                        setActiveSuggestion((i) => (i + 1) % suggestions.length);
+                        return;
+                      }
+                      if (e.key === 'ArrowUp' && suggestions.length > 0) {
+                        e.preventDefault();
+                        setActiveSuggestion((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+                        return;
+                      }
+                      if (e.key === 'Escape') {
+                        setShowSuggestions(false);
+                        setActiveSuggestion(-1);
+                        return;
+                      }
+                      if (e.key === 'Enter') {
+                        if (showSuggestions && activeSuggestion >= 0 && suggestions[activeSuggestion]) {
+                          e.preventDefault();
+                          selectSuggestion(suggestions[activeSuggestion]);
+                          return;
+                        }
+                        if (debounceRef.current) clearTimeout(debounceRef.current);
+                        setShowSuggestions(false);
+                        executeSearch();
+                      }
+                    }} />
+                  {showSuggestions && suggestions.length > 0 && (
+                    <ul
+                      role="listbox"
+                      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-auto border border-slate-200 bg-white py-1 shadow-lg"
+                    >
+                      {suggestions.map((suggestion, index) => (
+                        <li key={suggestion} role="option" aria-selected={index === activeSuggestion}>
+                          <button
+                            type="button"
+                            // Keep focus on the input so onClick fires before blur hides the list.
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => selectSuggestion(suggestion)}
+                            onMouseEnter={() => setActiveSuggestion(index)}
+                            className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs ${
+                              index === activeSuggestion ? 'bg-slate-100 text-slate-900' : 'text-slate-700'
+                            }`}
+                          >
+                            <SearchIcon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span className="truncate">{suggestion}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
               <Button onClick={() => {
                 if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -197,7 +364,9 @@ export default function SearchPage() {
             {/* Results header */}
             <div className="flex items-center justify-between mb-3">
               <p className="sidebar-item-text text-xs">
-                {loading ? 'Searching...' : `${products.length} product${products.length !== 1 ? 's' : ''} found`}
+                {loading ? 'Searching...' : searchType === 'suppliers'
+                  ? `${suppliers.length} supplier${suppliers.length !== 1 ? 's' : ''} found`
+                  : `${products.length} product${products.length !== 1 ? 's' : ''} found`}
               </p>
             </div>
 
@@ -217,6 +386,65 @@ export default function SearchPage() {
                   </div>
                 ))}
               </div>
+
+            /* ─── Supplier Results ─── */
+            ) : searchType === 'suppliers' ? (
+              suppliers.length === 0 ? (
+                <EmptyState icon={<Building2 className="w-8 h-8 text-text-light" />} title="No suppliers found"
+                  description="Try a company name, product or location"
+                  action={{ label: 'Clear Search', onClick: resetFilters }} />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {suppliers.map((supplier) => {
+                    const anySupplier = supplier as any;
+                    const org = anySupplier.organization || {};
+                    const location = [org.city, org.state, org.country].filter(Boolean).join(', ');
+                    const verification = supplier.verification_status || org.verification_status;
+                    const certCount = Array.isArray(anySupplier.certifications)
+                      ? anySupplier.certifications.length
+                      : 0;
+                    return (
+                      <Link key={supplier.id} href={`/supplier/${supplier.org_id}`} className="group">
+                        <div className="bg-white border border-slate-200 p-4 h-full flex flex-col transition-all duration-150 hover:shadow-lg hover:border-slate-900">
+                          <div className="flex items-start gap-3">
+                            <div className="w-12 h-12 border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                              {anySupplier.logo_url ? (
+                                <img src={anySupplier.logo_url} alt={supplier.company_name} className="w-full h-full object-cover" />
+                              ) : (
+                                <Building2 className="w-6 h-6 text-slate-300" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <h3 className="text-sm font-semibold text-slate-800 truncate group-hover:text-slate-950">
+                                {supplier.company_name}
+                              </h3>
+                              <div className="flex items-center gap-1 mt-1 text-[11px] text-slate-500">
+                                {verification === 'verified' && <BadgeCheck className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
+                                {location && (
+                                  <>
+                                    <MapPin className="w-3 h-3 shrink-0" />
+                                    <span className="truncate">{location}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          {supplier.description && (
+                            <p className="mt-3 text-xs text-slate-600 line-clamp-2">{supplier.description}</p>
+                          )}
+                          <div className="mt-auto pt-3 flex items-center justify-between border-t border-slate-100 text-[11px] text-slate-500">
+                            <span className="flex items-center gap-1">
+                              <Star className="w-3.5 h-3.5 text-amber-500 fill-current" />
+                              {Number(anySupplier.rating || 0).toFixed(1)} rating
+                            </span>
+                            <span>{certCount} certification{certCount === 1 ? '' : 's'}</span>
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )
 
             /* ─── Empty State ─── */
             ) : products.length === 0 ? (

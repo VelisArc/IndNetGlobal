@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import {
@@ -9,6 +15,12 @@ import {
 } from './entities';
 import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/services/notification.service';
+import { User } from '../iam/entities/user.entity';
+import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
+import {
+  requireEnum,
+  requireString,
+} from '../utils/validation.util';
 
 export interface SendMessageDto {
   conversationId: string;
@@ -41,18 +53,165 @@ export class ChatService {
     private readonly participantRepo: Repository<ConversationParticipant>,
     @InjectRepository(ChatNotification)
     private readonly notificationRepo: Repository<ChatNotification>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
+    @InjectRepository(OrganizationConnection)
+    private readonly connectionRepo: Repository<OrganizationConnection>,
     private readonly auditService: AuditService,
     private readonly notificationService: NotificationService,
   ) {}
+
+  // ============================================================
+  // Access control helpers
+  // ============================================================
+
+  async isParticipant(conversationId: string, userId: string): Promise<boolean> {
+    const participant = await this.participantRepo.findOne({
+      where: {
+        conversation_id: conversationId,
+        user_id: userId,
+        is_active: true,
+      },
+    });
+    return !!participant;
+  }
+
+  async assertParticipant(
+    conversationId: string,
+    userId: string,
+  ): Promise<ConversationParticipant> {
+    const participant = await this.participantRepo.findOne({
+      where: {
+        conversation_id: conversationId,
+        user_id: userId,
+        is_active: true,
+      },
+    });
+    if (!participant) {
+      // 404 avoids leaking conversation existence across tenants.
+      throw new NotFoundException('Conversation not found');
+    }
+    return participant;
+  }
+
+  async getMessageForUser(messageId: string, userId: string): Promise<Message> {
+    const message = await this.messageRepo.findOne({
+      where: { id: messageId },
+    });
+    if (!message) throw new NotFoundException('Message not found');
+    await this.assertParticipant(message.conversation_id, userId);
+    return message;
+  }
+
+  private async assertMessageOwner(
+    messageId: string,
+    userId: string,
+  ): Promise<Message> {
+    const message = await this.getMessageForUser(messageId, userId);
+    if (message.sender_id !== userId) {
+      throw new ForbiddenException('You can only modify your own messages');
+    }
+    return message;
+  }
+
+  private async assertUsersExist(userIds: string[]): Promise<void> {
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    const users = await this.userRepo.find({
+      where: { id: In(uniqueIds) },
+      select: ['id'],
+    });
+    if (users.length !== uniqueIds.length) {
+      throw new NotFoundException('One or more participants do not exist');
+    }
+  }
+
+  /**
+   * Cross-tenant chat is allowed only with an accepted organisation
+   * connection. Without this check any authenticated user could start a
+   * conversation (or a DM) with every other tenant just by guessing a UUID.
+   */
+  private async assertParticipantsAllowed(
+    actorUserId: string,
+    participantIds: string[],
+  ): Promise<void> {
+    const uniqueIds = Array.from(new Set(participantIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+
+    const actor = await this.userRepo.findOne({
+      where: { id: actorUserId },
+      select: ['id', 'organization_id'],
+    });
+    if (!actor) throw new NotFoundException('Acting user not found');
+
+    const users = await this.userRepo.find({
+      where: { id: In(uniqueIds) },
+      select: ['id', 'organization_id'],
+    });
+    if (users.length !== uniqueIds.length) {
+      throw new NotFoundException('One or more participants do not exist');
+    }
+
+    const foreignOrgIds = Array.from(
+      new Set(
+        users
+          .filter((user) => user.organization_id !== actor.organization_id)
+          .map((user) => user.organization_id)
+          .filter(Boolean),
+      ),
+    );
+    if (foreignOrgIds.length === 0) return;
+    if (!actor.organization_id) {
+      throw new ForbiddenException(
+        'Cross-organisation conversations require an organisation account',
+      );
+    }
+
+    const connections = await this.connectionRepo.find({
+      where: [
+        { sender_org_id: actor.organization_id, status: 'accepted' },
+        { receiver_org_id: actor.organization_id, status: 'accepted' },
+      ],
+    });
+    const allowedOrgIds = new Set(
+      connections.map((connection) =>
+        connection.sender_org_id === actor.organization_id
+          ? connection.receiver_org_id
+          : connection.sender_org_id,
+      ),
+    );
+    const blocked = foreignOrgIds.filter((orgId) => !allowedOrgIds.has(orgId));
+    if (blocked.length > 0) {
+      throw new ForbiddenException(
+        'You can only start conversations with your own organisation or accepted connections',
+      );
+    }
+  }
 
   // ============================================================
   // Conversation Operations
   // ============================================================
 
   async createConversation(dto: CreateConversationDto): Promise<Conversation> {
+    const type = requireEnum(dto.type, 'type', ['direct', 'group'] as const);
+    const name =
+      type === 'group'
+        ? requireString(dto.name, 'name', { min: 1, max: 300, required: true })
+        : requireString(dto.name, 'name', { max: 300 });
+    const participantIds = Array.isArray(dto.participantIds)
+      ? Array.from(new Set(dto.participantIds))
+      : [];
+    if (type === 'direct' && participantIds.length !== 1) {
+      // A direct conversation is exactly two people (creator + one peer).
+      throw new ForbiddenException(
+        'A direct conversation requires exactly one other participant',
+      );
+    }
+    await this.assertUsersExist([dto.createdBy, ...participantIds]);
+    await this.assertParticipantsAllowed(dto.createdBy, participantIds);
     const conv = this.conversationRepo.create({
-      type: dto.type,
-      name: dto.name,
+      type,
+      name,
       organization_id: dto.organizationId,
       created_by: dto.createdBy,
       description: dto.description,
@@ -60,9 +219,7 @@ export class ChatService {
     });
     const saved = await this.conversationRepo.save(conv);
 
-    const allParticipantIds = [
-      ...new Set([dto.createdBy, ...dto.participantIds]),
-    ];
+    const allParticipantIds = [...new Set([dto.createdBy, ...participantIds])];
     const participants = allParticipantIds.map((userId) =>
       this.participantRepo.create({
         conversation_id: saved.id,
@@ -75,7 +232,8 @@ export class ChatService {
     return saved;
   }
 
-  async getConversation(id: string): Promise<any> {
+  async getConversation(id: string, userId?: string): Promise<any> {
+    if (userId) await this.assertParticipant(id, userId);
     const conv = await this.conversationRepo.findOne({
       where: { id },
       relations: ['participants'],
@@ -109,16 +267,26 @@ export class ChatService {
   async addParticipants(
     conversationId: string,
     userIds: string[],
+    actorId: string,
   ): Promise<void> {
+    const actor = await this.assertParticipant(conversationId, actorId);
+    if (actor.role !== 'admin') {
+      throw new ForbiddenException(
+        'Only a conversation admin can add participants',
+      );
+    }
+    const requested = Array.isArray(userIds) ? userIds : [];
+    await this.assertUsersExist(requested);
+    await this.assertParticipantsAllowed(actorId, requested);
     const existing = await this.participantRepo.find({
-      where: userIds.map((userId) => ({
+      where: requested.map((userId) => ({
         conversation_id: conversationId,
         user_id: userId,
       })),
     });
     const existingUserIds = new Set(existing.map((p) => p.user_id));
 
-    const newParticipants = userIds
+    const newParticipants = requested
       .filter((userId) => !existingUserIds.has(userId))
       .map((userId) =>
         this.participantRepo.create({
@@ -136,7 +304,14 @@ export class ChatService {
   async removeParticipant(
     conversationId: string,
     userId: string,
+    actorId: string,
   ): Promise<void> {
+    const actor = await this.assertParticipant(conversationId, actorId);
+    if (actorId !== userId && actor.role !== 'admin') {
+      throw new ForbiddenException(
+        'Only a conversation admin can remove other participants',
+      );
+    }
     await this.participantRepo.delete({
       conversation_id: conversationId,
       user_id: userId,
@@ -148,12 +323,22 @@ export class ChatService {
   // ============================================================
 
   async sendMessage(dto: SendMessageDto): Promise<Message> {
+    await this.assertParticipant(dto.conversationId, dto.senderId);
+    const attachments = Array.isArray(dto.attachments)
+      ? dto.attachments
+      : [];
+    const content = requireString(dto.content, 'content', { max: 20000 });
+    if (!content && attachments.length === 0) {
+      throw new BadRequestException(
+        'A message needs text content or at least one attachment',
+      );
+    }
     const msg = this.messageRepo.create({
       conversation_id: dto.conversationId,
       sender_id: dto.senderId,
-      content: dto.content,
+      content: content || '',
       message_type: dto.messageType || 'text',
-      attachments: dto.attachments || [],
+      attachments,
     });
     const saved = await this.messageRepo.save(msg);
 
@@ -195,25 +380,35 @@ export class ChatService {
     conversationId: string,
     page = 1,
     limit = 50,
+    userId?: string,
   ): Promise<Message[]> {
+    if (userId) await this.assertParticipant(conversationId, userId);
+    const safePage = Math.max(1, Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1);
+    const safeLimit = Math.min(
+      100,
+      Math.max(1, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50),
+    );
     return this.messageRepo.find({
       where: { conversation_id: conversationId },
       order: { created_at: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
     });
   }
 
-  async editMessage(messageId: string, content: string): Promise<Message> {
-    const msg = await this.messageRepo.findOne({ where: { id: messageId } });
-    if (!msg) throw new NotFoundException('Message not found');
-
+  async editMessage(
+    messageId: string,
+    content: string,
+    userId: string,
+  ): Promise<Message> {
+    const msg = await this.assertMessageOwner(messageId, userId);
     msg.content = content;
     msg.is_edited = true;
     return this.messageRepo.save(msg);
   }
 
-  async deleteMessage(messageId: string): Promise<void> {
+  async deleteMessage(messageId: string, userId: string): Promise<void> {
+    await this.assertMessageOwner(messageId, userId);
     await this.messageRepo.update(messageId, {
       is_deleted: true,
       deleted_at: new Date(),
@@ -244,7 +439,7 @@ export class ChatService {
     });
 
     if (participations.length === 0) {
-      return { total: 0, conversations: [] };
+      return { total: 0, unread_count: 0, conversations: [] } as any;
     }
 
     const convIds = participations.map((p) => p.conversation_id);
@@ -279,7 +474,9 @@ export class ChatService {
     }));
     const total = result.reduce((sum, r) => sum + r.unread_count, 0);
 
-    return { total, conversations: result };
+    // `unread_count` is kept as an alias because older web clients read it
+    // directly; `total` is the canonical field.
+    return { total, unread_count: total, conversations: result } as any;
   }
 
   // ============================================================
@@ -310,11 +507,14 @@ export class ChatService {
     });
   }
 
-  async markAsRead(notificationId: string): Promise<void> {
-    await this.notificationRepo.update(notificationId, {
-      is_read: true,
-      read_at: new Date(),
-    });
+  async markAsRead(notificationId: string, userId: string): Promise<void> {
+    await this.notificationRepo.update(
+      { id: notificationId, user_id: userId },
+      {
+        is_read: true,
+        read_at: new Date(),
+      },
+    );
   }
 
   async markAllAsRead(userId: string): Promise<void> {
@@ -329,19 +529,28 @@ export class ChatService {
   // ============================================================
 
   async getOrCreateDM(userId1: string, userId2: string): Promise<Conversation> {
+    if (userId1 === userId2) {
+      throw new ForbiddenException('Cannot create a direct chat with yourself');
+    }
+    await this.assertUsersExist([userId1, userId2]);
+    await this.assertParticipantsAllowed(userId1, [userId2]);
     const existing = await this.conversationRepo
       .createQueryBuilder('c')
-      .innerJoin('chat_participants', 'p1', 'p1.conversation_id = c.id')
-      .innerJoin('chat_participants', 'p2', 'p2.conversation_id = c.id')
-      .where('p1.user_id = :uid1 AND p2.user_id = :uid2', {
-        uid1: userId1,
-        uid2: userId2,
-      })
-      .orWhere('p1.user_id = :uid2 AND p2.user_id = :uid1', {
-        uid1: userId1,
-        uid2: userId2,
-      })
-      .andWhere('c.type = :type', { type: 'direct' })
+      .innerJoin(
+        ConversationParticipant,
+        'p1',
+        'p1.conversation_id = c.id AND p1.is_active = true',
+      )
+      .innerJoin(
+        ConversationParticipant,
+        'p2',
+        'p2.conversation_id = c.id AND p2.is_active = true',
+      )
+      .where('c.type = :type', { type: 'direct' })
+      .andWhere(
+        '((p1.user_id = :uid1 AND p2.user_id = :uid2) OR (p1.user_id = :uid2 AND p2.user_id = :uid1))',
+        { uid1: userId1, uid2: userId2 },
+      )
       .getOne();
 
     if (existing) return existing;
@@ -349,7 +558,7 @@ export class ChatService {
     return this.createConversation({
       type: 'direct',
       createdBy: userId1,
-      participantIds: [userId1, userId2],
+      participantIds: [userId2],
     });
   }
 
@@ -362,8 +571,7 @@ export class ChatService {
     userId: string,
     emoji: string,
   ): Promise<Message> {
-    const msg = await this.messageRepo.findOne({ where: { id: messageId } });
-    if (!msg) throw new NotFoundException('Message not found');
+    const msg = await this.getMessageForUser(messageId, userId);
     const reactions = msg.reactions || [];
     const existing = reactions.find((r) => r.emoji === emoji);
     if (existing) {
@@ -383,8 +591,7 @@ export class ChatService {
     userId: string,
     emoji: string,
   ): Promise<Message> {
-    const msg = await this.messageRepo.findOne({ where: { id: messageId } });
-    if (!msg) throw new NotFoundException('Message not found');
+    const msg = await this.getMessageForUser(messageId, userId);
     const reactions = msg.reactions || [];
     const idx = reactions.findIndex((r) => r.emoji === emoji);
     if (idx >= 0) {
@@ -416,7 +623,9 @@ export class ChatService {
 
   async getTypingParticipants(
     conversationId: string,
+    userId?: string,
   ): Promise<{ user_id: string; expires_at: string }[]> {
+    if (userId) await this.assertParticipant(conversationId, userId);
     const cutoff = new Date(Date.now() - 10 * 1000);
     const participants = await this.participantRepo
       .createQueryBuilder('p')
@@ -441,18 +650,21 @@ export class ChatService {
       file_size?: number;
       mime_type?: string;
     },
+    userId?: string,
   ): Promise<Message> {
     const msg = await this.messageRepo.findOne({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found');
+    if (userId) await this.assertParticipant(msg.conversation_id, userId);
     const attachments = msg.attachments || [];
     attachments.push({ ...attachment, uploaded_at: new Date() });
     msg.attachments = attachments;
     return this.messageRepo.save(msg);
   }
 
-  async getAttachments(messageId: string): Promise<any[]> {
+  async getAttachments(messageId: string, userId?: string): Promise<any[]> {
     const msg = await this.messageRepo.findOne({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found');
+    if (userId) await this.assertParticipant(msg.conversation_id, userId);
     return msg.attachments || [];
   }
 
@@ -464,9 +676,34 @@ export class ChatService {
     conversationId: string,
     messageId: string,
     userIds: string[],
+    actorId?: string,
   ): Promise<any[]> {
+    if (actorId) await this.assertParticipant(conversationId, actorId);
+    const message = await this.messageRepo.findOne({
+      where: { id: messageId, conversation_id: conversationId },
+    });
+    if (!message) throw new NotFoundException('Message not found');
+
+    // Only participants of this conversation can be mentioned; this prevents
+    // notification spam towards arbitrary users in other organisations.
+    const requested = Array.from(
+      new Set((Array.isArray(userIds) ? userIds : []).filter(Boolean)),
+    );
+    const participants = requested.length
+      ? await this.participantRepo.find({
+          where: {
+            conversation_id: conversationId,
+            user_id: In(requested),
+            is_active: true,
+          },
+          select: ['user_id'],
+        })
+      : [];
+    const allowed = new Set(participants.map((p) => p.user_id));
+
     const mentions = [];
-    for (const userId of userIds) {
+    for (const userId of requested) {
+      if (!allowed.has(userId)) continue;
       const mention = this.notificationRepo.create({
         user_id: userId,
         type: 'mention',
@@ -496,26 +733,36 @@ export class ChatService {
 
   async getReadReceipts(
     messageId: string,
+    userId?: string,
   ): Promise<{ user_id: string; read_at: string }[]> {
-    const msg = await this.messageRepo
-      .createQueryBuilder('m')
-      .innerJoin(
-        'chat_participants',
-        'p',
-        'p.conversation_id = m.conversation_id',
-      )
-      .where('m.id = :id', { id: messageId })
-      .select(['p.user_id AS user_id', 'p.last_read_at AS read_at'])
-      .getRawMany();
-    return msg
+    const message = await this.messageRepo.findOne({
+      where: { id: messageId },
+    });
+    if (!message) throw new NotFoundException('Message not found');
+    if (userId) await this.assertParticipant(message.conversation_id, userId);
+
+    const participants = await this.participantRepo.find({
+      where: { conversation_id: message.conversation_id },
+      select: ['user_id', 'last_read_at'],
+    });
+
+    return participants
       .filter(
-        (r) =>
-          r.read_at && new Date(r.read_at) >= new Date(msg[0]?.created_at || 0),
+        (participant) =>
+          participant.last_read_at &&
+          new Date(participant.last_read_at) >= new Date(message.created_at),
       )
-      .map((r) => ({ user_id: r.user_id, read_at: r.read_at }));
+      .map((participant) => ({
+        user_id: participant.user_id,
+        read_at: participant.last_read_at as unknown as string,
+      }));
   }
 
-  async getConversationReadStatus(conversationId: string): Promise<any[]> {
+  async getConversationReadStatus(
+    conversationId: string,
+    userId?: string,
+  ): Promise<any[]> {
+    if (userId) await this.assertParticipant(conversationId, userId);
     return this.participantRepo.find({
       where: { conversation_id: conversationId },
       select: ['user_id', 'last_read_at'],
@@ -527,18 +774,28 @@ export class ChatService {
   // ============================================================
 
   async searchMessages(
-    orgId: string,
+    userId: string,
     query: string,
     conversationId?: string,
   ): Promise<Message[]> {
+    if (!query || !query.trim()) return [];
+
+    // Only search conversations the caller participates in. The previous
+    // implementation queried a non-existent `conversations` table (the real
+    // table is `chat_conversations`).
     const qb = this.messageRepo
       .createQueryBuilder('m')
-      .innerJoin('conversations', 'c', 'c.id = m.conversation_id')
-      .where('c.organization_id = :orgId', { orgId })
-      .andWhere('m.is_deleted = :isDeleted', { isDeleted: false })
-      .andWhere('m.content LIKE :query', { query: `%${query}%` });
-    if (conversationId)
+      .innerJoin(
+        ConversationParticipant,
+        'p',
+        'p.conversation_id = m.conversation_id AND p.user_id = :userId AND p.is_active = :active',
+        { userId, active: true },
+      )
+      .where('m.is_deleted = :isDeleted', { isDeleted: false })
+      .andWhere('m.content LIKE :query', { query: `%${query.trim()}%` });
+    if (conversationId) {
       qb.andWhere('m.conversation_id = :convId', { convId: conversationId });
+    }
     return qb.orderBy('m.created_at', 'DESC').take(50).getMany();
   }
 
@@ -554,7 +811,16 @@ export class ChatService {
       avatar_url?: string;
       settings?: any;
     },
+    actorId?: string,
   ): Promise<Conversation> {
+    if (actorId) {
+      const participant = await this.assertParticipant(id, actorId);
+      if (participant.role !== 'admin') {
+        throw new ForbiddenException(
+          'Only a conversation admin can update the conversation',
+        );
+      }
+    }
     const conv = await this.conversationRepo.findOne({ where: { id } });
     if (!conv) throw new NotFoundException('Conversation not found');
     if (updates.name !== undefined) conv.name = updates.name;
@@ -570,22 +836,39 @@ export class ChatService {
     return this.conversationRepo.save(conv);
   }
 
-  async archiveConversation(id: string): Promise<Conversation> {
+  async archiveConversation(
+    id: string,
+    userId?: string,
+  ): Promise<Conversation> {
+    if (userId) await this.assertParticipant(id, userId);
     await this.conversationRepo.update(id, { is_archived: true });
-    return this.getConversation(id);
+    return this.getConversation(id, userId);
   }
 
-  async unarchiveConversation(id: string): Promise<Conversation> {
+  async unarchiveConversation(
+    id: string,
+    userId?: string,
+  ): Promise<Conversation> {
+    if (userId) await this.assertParticipant(id, userId);
     await this.conversationRepo.update(id, { is_archived: false });
-    return this.getConversation(id);
+    return this.getConversation(id, userId);
   }
 
-  async pinConversation(id: string): Promise<Conversation> {
+  async pinConversation(
+    id: string,
+    userId?: string,
+  ): Promise<Conversation> {
+    if (userId) await this.assertParticipant(id, userId);
     await this.conversationRepo.update(id, { is_pinned: true });
-    return this.getConversation(id);
+    return this.getConversation(id, userId);
   }
 
-  async muteConversation(id: string, durationMinutes: number): Promise<any> {
+  async muteConversation(
+    id: string,
+    durationMinutes: number,
+    userId?: string,
+  ): Promise<any> {
+    if (userId) await this.assertParticipant(id, userId);
     const muteUntil =
       durationMinutes > 0
         ? new Date(Date.now() + durationMinutes * 60 * 1000)
@@ -598,6 +881,7 @@ export class ChatService {
     id: string,
     userId: string,
   ): Promise<{ message: string }> {
+    await this.assertParticipant(id, userId);
     await this.participantRepo.delete({ conversation_id: id, user_id: userId });
     return { message: 'Left conversation successfully' };
   }
@@ -611,10 +895,18 @@ export class ChatService {
     messageId: string,
     pinnedBy: string,
   ): Promise<any> {
+    if (!pinnedBy) throw new ForbiddenException('A user is required');
+    await this.assertParticipant(conversationId, pinnedBy);
     const conv = await this.conversationRepo.findOne({
       where: { id: conversationId },
     });
     if (!conv) throw new NotFoundException('Conversation not found');
+    const message = await this.messageRepo.findOne({
+      where: { id: messageId },
+    });
+    if (!message || message.conversation_id !== conversationId) {
+      throw new NotFoundException('Message not found');
+    }
     const pinned = (conv as any).pinned_messages || [];
     if (!pinned.find((p: any) => p.message_id === messageId)) {
       pinned.push({
@@ -628,7 +920,12 @@ export class ChatService {
     return { pinned: true, count: pinned.length };
   }
 
-  async unpinMessage(conversationId: string, messageId: string): Promise<any> {
+  async unpinMessage(
+    conversationId: string,
+    messageId: string,
+    userId?: string,
+  ): Promise<any> {
+    if (userId) await this.assertParticipant(conversationId, userId);
     const conv = await this.conversationRepo.findOne({
       where: { id: conversationId },
     });
@@ -641,7 +938,11 @@ export class ChatService {
     return { pinned: false, count: pinned.length };
   }
 
-  async getPinnedMessages(conversationId: string): Promise<any[]> {
+  async getPinnedMessages(
+    conversationId: string,
+    userId?: string,
+  ): Promise<any[]> {
+    if (userId) await this.assertParticipant(conversationId, userId);
     const conv = await this.conversationRepo.findOne({
       where: { id: conversationId },
     });
@@ -657,15 +958,22 @@ export class ChatService {
     userId: string,
     ids: string[],
   ): Promise<{ count: number }> {
+    const validIds = Array.isArray(ids)
+      ? ids.filter((id) => typeof id === 'string' && id.length > 0)
+      : [];
+    if (validIds.length === 0) return { count: 0 };
     const result = await this.notificationRepo.update(
-      { user_id: userId, id: In(ids), is_read: false },
+      { user_id: userId, id: In(validIds), is_read: false },
       { is_read: true, read_at: new Date() },
     );
     return { count: result.affected || 0 };
   }
 
-  async deleteNotification(id: string): Promise<{ message: string }> {
-    await this.notificationRepo.delete(id);
+  async deleteNotification(
+    id: string,
+    userId: string,
+  ): Promise<{ message: string }> {
+    await this.notificationRepo.delete({ id, user_id: userId });
     return { message: 'Notification deleted' };
   }
 

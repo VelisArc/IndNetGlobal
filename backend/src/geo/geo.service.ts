@@ -8,6 +8,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { GeoEntity, GeoListing, GeoLead } from './entities';
+import {
+  requireFields,
+  requireNumber,
+  requireString,
+  requireUuid,
+} from '../utils/validation.util';
+// NOTE: requireNumber is also used by radiusSearch.
 
 export interface GeoSearchOptions {
   type?: string;
@@ -150,6 +157,8 @@ export class GeoService {
       page = 1,
       limit = 20,
     } = options;
+    const safePage = Math.max(Number(page) || 1, 1);
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
     const query = this.listingRepo
       .createQueryBuilder('l')
@@ -189,8 +198,8 @@ export class GeoService {
     const total = await query.getCount();
     query
       .orderBy('l.created_at', 'DESC')
-      .skip((page - 1) * limit)
-      .take(limit);
+      .skip((safePage - 1) * safeLimit)
+      .take(safeLimit);
     const listings = await query.getMany();
 
     return { listings, total };
@@ -198,9 +207,48 @@ export class GeoService {
 
   async getListing(id: string): Promise<GeoListing | undefined> {
     return this.listingRepo.findOne({
-      where: { id },
+      where: { id, status: 'active' },
       relations: ['geo_entity'],
     });
+  }
+
+  private assertListingAccess(
+    listing: GeoListing,
+    organizationId?: string,
+    role?: string,
+  ): void {
+    if (!organizationId) return;
+    if (role === 'super_admin') return;
+    if (listing.organization_id !== organizationId) {
+      throw new NotFoundException('Listing not found');
+    }
+  }
+
+  private pickListingFields(data: Record<string, any>): Partial<GeoListing> {
+    const allowed = [
+      'geo_entity_id',
+      'title',
+      'description',
+      'listing_type',
+      'purpose',
+      'price',
+      'currency',
+      'area_sqft',
+      'area_unit',
+      'zoning_type',
+      'images',
+      'listed_by_name',
+      'listed_by_email',
+      'listed_by_phone',
+      'amenities',
+      'additional_details',
+      'status',
+    ];
+    const picked: Record<string, any> = {};
+    for (const key of allowed) {
+      if (data[key] !== undefined) picked[key] = data[key];
+    }
+    return picked as Partial<GeoListing>;
   }
 
   async createListing(
@@ -224,13 +272,55 @@ export class GeoService {
       additional_details?: string;
     },
     actorId?: string,
+    organizationId?: string,
   ): Promise<GeoListing> {
-    const listing = this.listingRepo.create(data);
+    const title = typeof data?.title === 'string' ? data.title.trim() : '';
+    if (!title) {
+      throw new BadRequestException('Listing title is required');
+    }
+    if (title.length > 200) {
+      throw new BadRequestException(
+        'Listing title must be 200 characters or fewer',
+      );
+    }
+    if (!data?.geo_entity_id) {
+      throw new BadRequestException(
+        'geo_entity_id is required. Choose a city/area before publishing a listing.',
+      );
+    }
+    const geoEntity = await this.geoRepo.findOne({
+      where: { id: data.geo_entity_id },
+    });
+    if (!geoEntity) {
+      throw new BadRequestException('Invalid geo_entity_id');
+    }
+    const ownerOrgId = organizationId || data.organization_id;
+    if (!ownerOrgId) {
+      throw new BadRequestException(
+        'An organisation is required to publish a listing',
+      );
+    }
+    if (
+      data.price !== undefined &&
+      data.price !== null &&
+      (!Number.isFinite(Number(data.price)) || Number(data.price) < 0)
+    ) {
+      throw new BadRequestException('Listing price cannot be negative');
+    }
+    const listing = this.listingRepo.create({
+      // Whitelist client fields so ids/timestamps/ownership cannot be injected.
+      ...this.pickListingFields(data as Record<string, any>),
+      geo_entity_id: data.geo_entity_id,
+      title,
+      // Never trust a client supplied organisation id: always bind the listing
+      // to the caller's organisation.
+      organization_id: ownerOrgId,
+    });
     const saved = await this.listingRepo.save(listing);
 
-    if (actorId && data.geo_entity_id) {
+    if (actorId) {
       await this.auditService.log({
-        organization_id: data.organization_id || '',
+        organization_id: ownerOrgId,
         actor_user_id: actorId,
         action: 'geo_listing.create',
         resource_type: 'geo_listing',
@@ -241,15 +331,78 @@ export class GeoService {
     return saved;
   }
 
+  /**
+   * Load a listing while enforcing tenant ownership. SUPER_ADMIN bypasses the
+   * tenant filter (platform moderation role).
+   */
+  private async requireListing(
+    id: string,
+    orgId?: string,
+    role?: string,
+  ): Promise<GeoListing> {
+    const listing = await this.listingRepo.findOne({
+      where:
+        orgId && role !== 'super_admin'
+          ? { id, organization_id: orgId }
+          : { id },
+    });
+    if (!listing) throw new NotFoundException('Listing not found');
+    return listing;
+  }
+
+  private async requireLead(
+    leadId: string,
+    orgId?: string,
+    role?: string,
+  ): Promise<GeoLead> {
+    const lead = await this.leadRepo.findOne({
+      where: { id: leadId },
+    });
+    if (!lead) throw new NotFoundException('Lead not found');
+    const listing = await this.listingRepo.findOne({
+      where: { id: lead.geo_listing_id },
+    });
+    if (
+      orgId &&
+      role !== 'super_admin' &&
+      listing?.organization_id !== orgId
+    ) {
+      throw new NotFoundException('Lead not found');
+    }
+    return lead;
+  }
+
   async updateListing(
     id: string,
     data: Partial<GeoListing>,
     actorId?: string,
+    orgId?: string,
+    role?: string,
   ): Promise<GeoListing> {
-    const listing = await this.listingRepo.findOne({ where: { id } });
-    if (!listing) throw new NotFoundException('Listing not found');
+    const listing = await this.requireListing(id, orgId, role);
 
-    Object.assign(listing, data);
+    // Whitelist mutable fields; organisation ownership must never move.
+    const allowed: Array<keyof GeoListing> = [
+      'title',
+      'description',
+      'listing_type',
+      'purpose',
+      'price',
+      'currency',
+      'area_sqft',
+      'area_unit',
+      'zoning_type',
+      'images',
+      'listed_by_name',
+      'listed_by_email',
+      'listed_by_phone',
+      'amenities',
+      'additional_details',
+      'status',
+    ];
+    for (const key of allowed) {
+      if (data[key] !== undefined) (listing as any)[key] = data[key];
+    }
     listing.updated_at = new Date();
     const saved = await this.listingRepo.save(listing);
 
@@ -266,9 +419,13 @@ export class GeoService {
     return saved;
   }
 
-  async deleteListing(id: string, actorId?: string): Promise<void> {
-    const listing = await this.listingRepo.findOne({ where: { id } });
-    if (!listing) throw new NotFoundException('Listing not found');
+  async deleteListing(
+    id: string,
+    actorId?: string,
+    orgId?: string,
+    role?: string,
+  ): Promise<void> {
+    const listing = await this.requireListing(id, orgId, role);
 
     listing.status = 'deleted';
     listing.updated_at = new Date();
@@ -297,7 +454,34 @@ export class GeoService {
     message?: string;
     source?: string;
   }): Promise<GeoLead> {
-    const lead = this.leadRepo.create(data);
+    requireFields(data, ['geo_listing_id', 'name', 'email']);
+    requireUuid(data.geo_listing_id, 'geo_listing_id');
+    const name = requireString(data.name, 'name', { min: 2, max: 200 })!;
+    const email = requireString(data.email, 'email', { max: 255 })!;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      throw new BadRequestException('A valid email is required');
+    }
+    const message = data.message
+      ? requireString(data.message, 'message', { max: 5000 })
+      : undefined;
+    const listing = await this.listingRepo.findOne({
+      where: { id: data.geo_listing_id },
+    });
+    if (!listing) throw new NotFoundException('Listing not found');
+    if (listing.status !== 'active') {
+      throw new BadRequestException('This listing is not accepting enquiries');
+    }
+
+    // Anonymous submissions must never control workflow fields such as
+    // status, score, assignment or qualification metadata.
+    const lead = this.leadRepo.create({
+      geo_listing_id: data.geo_listing_id,
+      name,
+      email,
+      phone: data.phone,
+      message,
+      source: data.source || 'website',
+    });
     const saved = await this.leadRepo.save(lead);
 
     await this.listingRepo.update(data.geo_listing_id, {
@@ -308,7 +492,12 @@ export class GeoService {
     return saved;
   }
 
-  async getListingLeads(listingId: string): Promise<GeoLead[]> {
+  async getListingLeads(
+    listingId: string,
+    orgId?: string,
+    role?: string,
+  ): Promise<GeoLead[]> {
+    await this.requireListing(listingId, orgId, role);
     return this.leadRepo.find({
       where: { geo_listing_id: listingId },
       order: { created_at: 'DESC' },
@@ -326,7 +515,22 @@ export class GeoService {
     type?: string;
     listing_type?: string;
   }): Promise<any[]> {
-    const { center_lat, center_lng, radius_km, type, listing_type } = data;
+    const center_lat = requireNumber(data.center_lat, 'center_lat', {
+      min: -90,
+      max: 90,
+      required: true,
+    })!;
+    const center_lng = requireNumber(data.center_lng, 'center_lng', {
+      min: -180,
+      max: 180,
+      required: true,
+    })!;
+    const radius_km = requireNumber(data.radius_km, 'radius_km', {
+      min: 0.1,
+      max: 20000,
+      required: true,
+    })!;
+    const { type, listing_type } = data;
     const query = this.listingRepo
       .createQueryBuilder('l')
       .leftJoin(GeoEntity, 'g', 'g.id = l.geo_entity_id')
@@ -672,9 +876,10 @@ export class GeoService {
       notes?: string;
     },
     actorId?: string,
+    orgId?: string,
+    role?: string,
   ): Promise<GeoLead> {
-    const lead = await this.leadRepo.findOne({ where: { id: leadId } });
-    if (!lead) throw new NotFoundException('Lead not found');
+    const lead = await this.requireLead(leadId, orgId, role);
     (lead as any).score = data.score;
     (lead as any).qualification_status = data.status;
     (lead as any).qualification_notes = data.notes;
@@ -687,9 +892,10 @@ export class GeoService {
     leadId: string,
     assigneeUserId: string,
     actorId?: string,
+    orgId?: string,
+    role?: string,
   ): Promise<GeoLead> {
-    const lead = await this.leadRepo.findOne({ where: { id: leadId } });
-    if (!lead) throw new NotFoundException('Lead not found');
+    const lead = await this.requireLead(leadId, orgId, role);
     (lead as any).assigned_to = assigneeUserId;
     (lead as any).assigned_at = new Date();
     return this.leadRepo.save(lead);
@@ -698,7 +904,7 @@ export class GeoService {
   async getLeadsByStatus(orgId: string, status: string): Promise<GeoLead[]> {
     return this.leadRepo
       .createQueryBuilder('l')
-      .leftJoinAndSelect('l.geo_listing', 'gl')
+      .innerJoin(GeoListing, 'gl', 'gl.id = l.geo_listing_id')
       .where('gl.organization_id = :orgId', { orgId })
       .andWhere('l.qualification_status = :status', { status })
       .getMany();
@@ -755,9 +961,13 @@ export class GeoService {
     id: string,
     verifierId: string,
     data: { verified: boolean; notes?: string },
+    scope?: { organizationId?: string; role?: string },
   ): Promise<GeoListing> {
-    const listing = await this.listingRepo.findOne({ where: { id } });
-    if (!listing) throw new NotFoundException('Listing not found');
+    const listing = await this.requireListing(
+      id,
+      scope?.organizationId,
+      scope?.role,
+    );
     (listing as any).is_verified = data.verified;
     (listing as any).verification_status = data.verified
       ? 'verified'

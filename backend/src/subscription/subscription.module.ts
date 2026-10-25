@@ -7,6 +7,7 @@ import {
   Inquiry,
   InquiryReply,
 } from './entities/subscription.entity';
+import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { AuditModule } from '../audit/audit.module';
 import { PaymentModule } from '../payment/payment.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -14,6 +15,7 @@ import { PublicProfileModule } from '../public-profile/public-profile.module';
 import { Product } from '../catalog/entities/product.entity';
 import { ProductImage } from '../catalog/entities/product-image.entity';
 import { User } from '../iam/entities/user.entity';
+import { Organization } from '../iam/entities/organization.entity';
 
 @Module({
   imports: [
@@ -25,9 +27,11 @@ import { User } from '../iam/entities/user.entity';
       Subscription,
       Inquiry,
       InquiryReply,
+      SubscriptionPlan,
       Product,
       ProductImage,
       User,
+      Organization,
     ]),
   ],
   controllers: [SubscriptionController],

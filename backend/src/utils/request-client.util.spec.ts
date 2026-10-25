@@ -4,7 +4,31 @@ import {
 } from './request-client.util';
 
 describe('request client utilities', () => {
-  it('prefers Cloudflare client IP over shared proxy addresses', () => {
+  const originalTrust = process.env.TRUST_PROXY_HEADERS;
+
+  afterEach(() => {
+    if (originalTrust === undefined) {
+      delete process.env.TRUST_PROXY_HEADERS;
+    } else {
+      process.env.TRUST_PROXY_HEADERS = originalTrust;
+    }
+  });
+
+  it('ignores spoofable proxy headers by default', () => {
+    delete process.env.TRUST_PROXY_HEADERS;
+    expect(
+      getClientIp({
+        headers: {
+          'cf-connecting-ip': '203.0.113.40',
+          'x-forwarded-for': '203.0.113.40, 198.51.100.10',
+        },
+        ip: '198.51.100.10',
+      }),
+    ).toBe('198.51.100.10');
+  });
+
+  it('prefers Cloudflare client IP when proxy headers are trusted', () => {
+    process.env.TRUST_PROXY_HEADERS = 'true';
     expect(
       getClientIp({
         headers: {
@@ -16,7 +40,8 @@ describe('request client utilities', () => {
     ).toBe('203.0.113.40');
   });
 
-  it('falls back to the first forwarded client address', () => {
+  it('falls back to the first forwarded address when trusted', () => {
+    process.env.TRUST_PROXY_HEADERS = 'true';
     expect(
       getClientIp({
         headers: {

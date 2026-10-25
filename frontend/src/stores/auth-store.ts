@@ -42,7 +42,7 @@ interface AuthState {
   isLoading: boolean;
   hasHydrated: boolean;
   error: string | null;
-  login: (email: string, password: string, mfaToken?: string) => Promise<{ requires2FA: boolean }>;
+  login: (email: string, password: string, mfaToken?: string, rememberMe?: boolean) => Promise<{ requires2FA: boolean }>;
   register: (data: {
     email: string;
     password: string;
@@ -51,6 +51,7 @@ interface AuthState {
     organization_name?: string;
     organization_type?: string;
     phone?: string;
+    invitation_token?: string;
   }) => Promise<{ requires2FA: boolean }>;
   logout: () => Promise<void>;
   loadUser: () => void;
@@ -67,13 +68,19 @@ export const useAuthStore = create<AuthState>((set) => ({
   hasHydrated: false,
   error: null,
 
-  login: async (email: string, password: string, mfaToken?: string) => {
+  login: async (
+    email: string,
+    password: string,
+    mfaToken?: string,
+    rememberMe = false,
+  ) => {
     set({ isLoading: true, error: null });
     try {
       const result = await apiPost<AuthResult>('/auth/login', {
         email,
         password,
         ...(mfaToken ? { mfa_token: mfaToken } : {}),
+        ...(rememberMe ? { remember_me: true } : {}),
       });
       if (result.requires2FA) {
         set({ isLoading: false });
@@ -133,8 +140,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   loadUser: () => {
-    if (useAuthStore.getState().hasHydrated) return;
-    
+    // Always reconcile with storage. Event listeners call this on login,
+    // logout (including in other tabs) and when a 401 clears the session, so
+    // an early `hasHydrated` return would leave the UI authenticated after
+    // the tokens had already been removed.
     if (typeof window === 'undefined') {
       set({ hasHydrated: true });
       return;
@@ -161,6 +170,14 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ user: null, isAuthenticated: false, hasHydrated: true });
       }
     } else {
+      if (token && !userStr) {
+        // Never keep an access token without its user payload: the next call
+        // would authenticate a user we cannot describe in the UI.
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('session_id');
+        localStorage.removeItem('organization_id');
+      }
       set({ user: null, isAuthenticated: false, hasHydrated: true });
     }
   },

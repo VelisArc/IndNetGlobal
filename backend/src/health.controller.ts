@@ -5,6 +5,7 @@ import {
   Get,
   Headers,
   Post,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -18,24 +19,41 @@ export class HealthController {
   constructor(private readonly dataSource: DataSource) {}
 
   @Public()
-  @Get('healthz')
+  @Get(['healthz', 'health', 'api/v1/health', 'api/v1/healthz'])
   health() {
     return {
       status: 'ok',
       uptime: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
       service: 'indnetglobal-backend',
-      release: process.env.RELEASE_VERSION || process.env.RENDER_GIT_COMMIT || null,
+      version: process.env.RELEASE_VERSION || null,
+      release:
+        process.env.RELEASE_VERSION || process.env.RENDER_GIT_COMMIT || null,
+      commit: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || null,
     };
   }
 
   @Public()
-  @Get('readyz')
+  @Get(['readyz', 'ready', 'api/v1/readyz', 'api/v1/ready'])
   async readiness() {
-    await this.dataSource.query('SELECT 1');
+    const startedAt = Date.now();
+    try {
+      await this.dataSource.query('SELECT 1');
+    } catch (error: any) {
+      throw new ServiceUnavailableException('Database is unavailable');
+    }
     return {
       status: 'ready',
       database: 'ok',
+      database_latency_ms: Date.now() - startedAt,
+      email_configured: Boolean(
+        process.env.RESEND_API_KEY ||
+          (process.env.SMTP_HOST &&
+            process.env.SMTP_USER &&
+            process.env.SMTP_PASS),
+      ),
+      redis_configured: Boolean(process.env.REDIS_URL),
+      uptime: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     };
   }

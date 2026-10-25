@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SearchSynonym, SearchHistory } from './entities/search.entity';
@@ -54,7 +58,7 @@ export class GlobalSearchService {
   // ============================================================
 
   async globalSearch(
-    orgId: string,
+    orgId: string | null,
     query: string,
     types?: ('product' | 'supplier')[],
     limit: number = 20,
@@ -62,24 +66,43 @@ export class GlobalSearchService {
     const normalizedQuery = (query || '').trim();
     if (!normalizedQuery) return [];
 
-    const expandedQuery = await this.expandQuery(normalizedQuery);
+    const safeLimit = Math.min(
+      100,
+      Math.max(
+        1,
+        Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 20,
+      ),
+    );
+    const expandedQuery = await this.expandQuery(normalizedQuery, orgId);
     const searchTypes = types || ['product', 'supplier'];
     const results: SearchResult[] = [];
 
     if (searchTypes.includes('product')) {
-      const products = await this.searchProducts(orgId, expandedQuery, limit);
+      const products = await this.searchProducts(
+        orgId,
+        expandedQuery,
+        safeLimit,
+      );
       results.push(...products);
     }
     if (searchTypes.includes('supplier')) {
-      const suppliers = await this.searchSuppliers(orgId, expandedQuery, limit);
+      const suppliers = await this.searchSuppliers(
+        orgId,
+        expandedQuery,
+        safeLimit,
+      );
       results.push(...suppliers);
     }
-    await this.recordSearch(orgId, normalizedQuery, results.length);
-    return results.sort((a, b) => b.score - a.score).slice(0, limit);
+    // Anonymous public searches are not persisted in organisation-scoped
+    // history (the column is non-nullable and has no tenant).
+    if (orgId) {
+      await this.recordSearch(orgId, normalizedQuery, results.length);
+    }
+    return results.sort((a, b) => b.score - a.score).slice(0, safeLimit);
   }
 
   private async searchProducts(
-    orgId: string,
+    orgId: string | null,
     query: string,
     limit: number,
   ): Promise<SearchResult[]> {
@@ -87,6 +110,11 @@ export class GlobalSearchService {
       const qb = this.productRepo.createQueryBuilder('p');
       if (orgId) {
         qb.andWhere('p.organization_id = :orgId', { orgId });
+      } else {
+        // Public catalogue: never surface drafts, inactive or private items.
+        qb.andWhere('p.status = :status', { status: 'active' })
+          .andWhere('p.is_active = :active', { active: true })
+          .andWhere('p.visibility = :visibility', { visibility: 'public' });
       }
       const products = await qb
         .andWhere(
@@ -120,7 +148,7 @@ export class GlobalSearchService {
   }
 
   private async searchSuppliers(
-    orgId: string,
+    orgId: string | null,
     query: string,
     limit: number,
   ): Promise<SearchResult[]> {
@@ -133,6 +161,9 @@ export class GlobalSearchService {
             : 's.verification_status = :verified',
           orgId ? { orgId, verified: 'verified' } : { verified: 'verified' },
         )
+        .andWhere('(s.is_blacklisted = :notBlacklisted OR s.is_blacklisted IS NULL)', {
+          notBlacklisted: false,
+        })
         .andWhere(
           '(s.company_name LIKE :q OR s.main_products LIKE :q OR s.region LIKE :q)',
           { q: `%${query}%` },
@@ -190,27 +221,42 @@ export class GlobalSearchService {
   // ============================================================
 
   async autocomplete(
-    orgId: string,
+    orgId: string | null,
     prefix: string,
     limit: number = 10,
   ): Promise<string[]> {
-    const trimmed = prefix.trim();
+    const trimmed = typeof prefix === 'string' ? prefix.trim() : '';
     if (trimmed.length < 2) return [];
-    const products = await this.productRepo
+    const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 25);
+    const productQuery = this.productRepo
       .createQueryBuilder('p')
       .select('DISTINCT p.name', 'name')
-      .where('p.organization_id = :orgId', { orgId })
-      .andWhere('p.name LIKE :prefix', { prefix: `${trimmed}%` })
-      .limit(limit)
-      .getRawMany();
+      .where('p.name LIKE :prefix', { prefix: `${trimmed}%` });
+    if (orgId) {
+      productQuery.andWhere('p.organization_id = :orgId', { orgId });
+    } else {
+      // Anonymous autocomplete must only expose the public catalogue.
+      productQuery
+        .andWhere('p.status = :status', { status: 'active' })
+        .andWhere('p.is_active = :active', { active: true })
+        .andWhere('p.visibility = :visibility', { visibility: 'public' });
+    }
+    const products = await productQuery.limit(safeLimit).getRawMany();
     const suggestions = products.map((p: any) => p.name);
-    const synonymSuggestions = await this.synonymRepo
+    const synonymQuery = this.synonymRepo
       .createQueryBuilder('s')
       .where('s.term LIKE :prefix OR s.synonyms LIKE :prefix', {
         prefix: `${trimmed}%`,
-      })
-      .limit(5)
-      .getMany();
+      });
+    if (!orgId) {
+      synonymQuery.andWhere('s.scope != :orgScope', { orgScope: 'org' });
+    } else {
+      synonymQuery.andWhere(
+        '(s.scope != :orgScope OR s.organization_id = :orgId)',
+        { orgScope: 'org', orgId },
+      );
+    }
+    const synonymSuggestions = await synonymQuery.limit(5).getMany();
     for (const syn of synonymSuggestions) {
       if (
         syn.term.toLowerCase().startsWith(trimmed.toLowerCase()) &&
@@ -219,7 +265,7 @@ export class GlobalSearchService {
         suggestions.push(syn.term);
       }
     }
-    return suggestions.slice(0, limit);
+    return suggestions.slice(0, safeLimit);
   }
 
   // ============================================================
@@ -229,11 +275,27 @@ export class GlobalSearchService {
   async addSynonym(
     term: string,
     synonyms: string[],
-    scope: 'global' | 'industry' | 'org' = 'global',
+    scope: 'global' | 'industry' | 'org' = 'org',
     industry?: string,
     orgId?: string,
   ): Promise<SearchSynonym> {
-    const existing = await this.synonymRepo.findOne({ where: { term, scope } });
+    if (!term?.trim()) {
+      throw new BadRequestException('Synonym term is required');
+    }
+    if (!Array.isArray(synonyms) || synonyms.length === 0) {
+      throw new BadRequestException('At least one synonym is required');
+    }
+    if (scope === 'org' && !orgId) {
+      throw new BadRequestException(
+        'Organisation scope requires an authenticated organisation',
+      );
+    }
+    const existing = await this.synonymRepo.findOne({
+      where:
+        scope === 'org'
+          ? { term, scope, organization_id: orgId }
+          : { term, scope },
+    });
     if (existing) {
       const existingSynonyms = existing.synonyms || [];
       existing.synonyms = Array.from(
@@ -251,15 +313,23 @@ export class GlobalSearchService {
     return this.synonymRepo.save(syn);
   }
 
-  async getSynonyms(term: string): Promise<string[]> {
-    const exact = await this.synonymRepo.find({ where: { term } });
+  async getSynonyms(term: string, orgId?: string | null): Promise<string[]> {
+    const normalizedTerm = typeof term === 'string' ? term.trim() : '';
+    if (!normalizedTerm) return [];
     const allRows = await this.synonymRepo.find();
-    const matching = allRows.filter(
+    // Global/industry synonyms are shared. Organisation-scoped synonyms must
+    // never leak into another tenant's query expansion.
+    const visible = allRows.filter(
       (s) =>
-        s.term === term ||
-        (Array.isArray(s.synonyms) && s.synonyms.includes(term)),
+        s.scope !== 'org' ||
+        (!!orgId && s.organization_id === orgId),
     );
-    const result = new Set<string>([term]);
+    const matching = visible.filter(
+      (s) =>
+        s.term === normalizedTerm ||
+        (Array.isArray(s.synonyms) && s.synonyms.includes(normalizedTerm)),
+    );
+    const result = new Set<string>([normalizedTerm]);
     for (const s of matching) {
       result.add(s.term);
       for (const syn of s.synonyms || []) result.add(syn);
@@ -267,14 +337,17 @@ export class GlobalSearchService {
     return Array.from(result);
   }
 
-  async expandQuery(query: string): Promise<string> {
+  async expandQuery(
+    query: string,
+    orgId?: string | null,
+  ): Promise<string> {
     const normalizedQuery = (query || '').trim();
     if (!normalizedQuery) return '';
 
     const words = normalizedQuery.split(/\s+/);
     const expanded = new Set<string>([normalizedQuery]);
     for (const word of words) {
-      const synonyms = await this.getSynonyms(word);
+      const synonyms = await this.getSynonyms(word, orgId);
       if (synonyms.length > 1) {
         const orGroup = synonyms.map((s) => `"${s}"`).join(' OR ');
         expanded.add(`(${orGroup})`);
@@ -288,21 +361,28 @@ export class GlobalSearchService {
   // ============================================================
 
   async recordSearch(
-    orgId: string,
+    orgId: string | null,
     query: string,
     resultCount: number,
     userId?: string,
   ): Promise<void> {
     const normalizedQuery = (query || '').trim().toLowerCase();
-    if (!normalizedQuery) return;
+    // Public/anonymous searches are not attributed to an organisation and must
+    // not be written to the tenant analytics table (organisation_id is NOT
+    // NULL there). Never let search analytics break the actual search.
+    if (!normalizedQuery || !orgId) return;
 
-    const history = this.historyRepo.create({
-      organization_id: orgId,
-      user_id: userId,
-      query: normalizedQuery,
-      result_count: resultCount,
-    });
-    await this.historyRepo.save(history);
+    try {
+      const history = this.historyRepo.create({
+        organization_id: orgId,
+        user_id: userId,
+        query: normalizedQuery,
+        result_count: resultCount,
+      });
+      await this.historyRepo.save(history);
+    } catch (err) {
+      this.logger.warn(`Search history write failed: ${(err as Error).message}`);
+    }
   }
 
   async getPopularSearches(

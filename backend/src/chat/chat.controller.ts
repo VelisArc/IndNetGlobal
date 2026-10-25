@@ -13,9 +13,10 @@ import {
 } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ChatAccessGuard } from './chat-access.guard';
 
 @Controller('api/v1/private/chat')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ChatAccessGuard)
 export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 
@@ -29,14 +30,21 @@ export class ChatController {
   }
 
   @Get('conversations/:id')
-  async getConversation(@Param('id', ParseUUIDPipe) id: string) {
-    return this.chatService.getConversation(id);
+  async getConversation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.getConversation(id, req.user.id);
   }
 
   @Post('conversations')
   async createConversation(@Body() body: any, @Req() req: any) {
     return this.chatService.createConversation({
       ...body,
+      organizationId: req.user.organization_id,
+      participantIds: Array.isArray(body.participantIds)
+        ? body.participantIds
+        : [],
       createdBy: req.user.id,
     });
   }
@@ -45,8 +53,13 @@ export class ChatController {
   async addParticipants(
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Body() body: { userIds: string[] },
+    @Req() req: any,
   ) {
-    await this.chatService.addParticipants(conversationId, body.userIds);
+    await this.chatService.addParticipants(
+      conversationId,
+      body.userIds || [],
+      req.user.id,
+    );
     return { message: 'Participants added successfully' };
   }
 
@@ -54,8 +67,13 @@ export class ChatController {
   async removeParticipant(
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Param('userId', ParseUUIDPipe) userId: string,
+    @Req() req: any,
   ) {
-    await this.chatService.removeParticipant(conversationId, userId);
+    await this.chatService.removeParticipant(
+      conversationId,
+      userId,
+      req.user.id,
+    );
     return { message: 'Participant removed successfully' };
   }
 
@@ -68,11 +86,13 @@ export class ChatController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query('page') page = '1',
     @Query('limit') limit = '50',
+    @Req() req?: any,
   ) {
     return this.chatService.getMessages(
       id,
       parseInt(page, 10),
       parseInt(limit, 10),
+      req?.user?.id,
     );
   }
 
@@ -95,13 +115,21 @@ export class ChatController {
   async editMessage(
     @Param('id', ParseUUIDPipe) messageId: string,
     @Body() body: any,
+    @Req() req: any,
   ) {
-    return this.chatService.editMessage(messageId, body.content);
+    return this.chatService.editMessage(
+      messageId,
+      body.content,
+      req.user.id,
+    );
   }
 
   @Delete('messages/:id')
-  async deleteMessage(@Param('id', ParseUUIDPipe) messageId: string) {
-    await this.chatService.deleteMessage(messageId);
+  async deleteMessage(
+    @Param('id', ParseUUIDPipe) messageId: string,
+    @Req() req: any,
+  ) {
+    await this.chatService.deleteMessage(messageId, req.user.id);
     return { message: 'Message deleted' };
   }
 
@@ -133,8 +161,11 @@ export class ChatController {
   }
 
   @Post('notifications/:id/read')
-  async markNotificationRead(@Param('id', ParseUUIDPipe) id: string) {
-    await this.chatService.markAsRead(id);
+  async markNotificationRead(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    await this.chatService.markAsRead(id, req.user.id);
     return { message: 'Notification marked as read' };
   }
 
@@ -191,8 +222,14 @@ export class ChatController {
   }
 
   @Get('conversations/:id/typing')
-  async getTyping(@Param('id', ParseUUIDPipe) conversationId: string) {
-    return this.chatService.getTypingParticipants(conversationId);
+  async getTyping(
+    @Param('id', ParseUUIDPipe) conversationId: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.getTypingParticipants(
+      conversationId,
+      req.user.id,
+    );
   }
 
   // ============================================================
@@ -209,13 +246,17 @@ export class ChatController {
       file_size?: number;
       mime_type?: string;
     },
+    @Req() req: any,
   ) {
-    return this.chatService.addAttachment(messageId, body);
+    return this.chatService.addAttachment(messageId, body, req.user.id);
   }
 
   @Get('messages/:id/attachments')
-  async getAttachments(@Param('id', ParseUUIDPipe) messageId: string) {
-    return this.chatService.getAttachments(messageId);
+  async getAttachments(
+    @Param('id', ParseUUIDPipe) messageId: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.getAttachments(messageId, req.user.id);
   }
 
   // ============================================================
@@ -226,11 +267,13 @@ export class ChatController {
   async addMentions(
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Body() body: { message_id: string; user_ids: string[] },
+    @Req() req: any,
   ) {
     return this.chatService.addMentions(
       conversationId,
       body.message_id,
       body.user_ids,
+      req.user.id,
     );
   }
 
@@ -244,15 +287,22 @@ export class ChatController {
   // ============================================================
 
   @Get('messages/:id/read-receipts')
-  async getReadReceipts(@Param('id', ParseUUIDPipe) messageId: string) {
-    return this.chatService.getReadReceipts(messageId);
+  async getReadReceipts(
+    @Param('id', ParseUUIDPipe) messageId: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.getReadReceipts(messageId, req.user.id);
   }
 
   @Get('conversations/:id/read-status')
   async getConversationReadStatus(
     @Param('id', ParseUUIDPipe) conversationId: string,
+    @Req() req: any,
   ) {
-    return this.chatService.getConversationReadStatus(conversationId);
+    return this.chatService.getConversationReadStatus(
+      conversationId,
+      req.user.id,
+    );
   }
 
   // ============================================================
@@ -266,7 +316,7 @@ export class ChatController {
     @Query('conversationId') conversationId?: string,
   ) {
     return this.chatService.searchMessages(
-      req.user.organization_id,
+      req.user.id,
       query,
       conversationId,
     );
@@ -286,31 +336,46 @@ export class ChatController {
       avatar_url?: string;
       settings?: any;
     },
+    @Req() req?: any,
   ) {
-    return this.chatService.updateConversation(id, body);
+    return this.chatService.updateConversation(id, body, req?.user?.id);
   }
 
   @Post('conversations/:id/archive')
-  async archiveConversation(@Param('id', ParseUUIDPipe) id: string) {
-    return this.chatService.archiveConversation(id);
+  async archiveConversation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.archiveConversation(id, req.user.id);
   }
 
   @Post('conversations/:id/unarchive')
-  async unarchiveConversation(@Param('id', ParseUUIDPipe) id: string) {
-    return this.chatService.unarchiveConversation(id);
+  async unarchiveConversation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.unarchiveConversation(id, req.user.id);
   }
 
   @Post('conversations/:id/pin')
-  async pinConversation(@Param('id', ParseUUIDPipe) id: string) {
-    return this.chatService.pinConversation(id);
+  async pinConversation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.pinConversation(id, req.user.id);
   }
 
   @Post('conversations/:id/mute')
   async muteConversation(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { duration_minutes?: number },
+    @Req() req: any,
   ) {
-    return this.chatService.muteConversation(id, body.duration_minutes || 0);
+    return this.chatService.muteConversation(
+      id,
+      body.duration_minutes || 0,
+      req.user.id,
+    );
   }
 
   @Post('conversations/:id/leave')
@@ -331,8 +396,11 @@ export class ChatController {
   }
 
   @Delete('notifications/:id')
-  async deleteNotification(@Param('id', ParseUUIDPipe) id: string) {
-    return this.chatService.deleteNotification(id);
+  async deleteNotification(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.deleteNotification(id, req.user.id);
   }
 
   @Get('notifications/preferences')
@@ -366,12 +434,23 @@ export class ChatController {
   async unpinMessage(
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Param('messageId', ParseUUIDPipe) messageId: string,
+    @Req() req: any,
   ) {
-    return this.chatService.unpinMessage(conversationId, messageId);
+    return this.chatService.unpinMessage(
+      conversationId,
+      messageId,
+      req.user.id,
+    );
   }
 
   @Get('conversations/:id/pinned-messages')
-  async getPinnedMessages(@Param('id', ParseUUIDPipe) conversationId: string) {
-    return this.chatService.getPinnedMessages(conversationId);
+  async getPinnedMessages(
+    @Param('id', ParseUUIDPipe) conversationId: string,
+    @Req() req: any,
+  ) {
+    return this.chatService.getPinnedMessages(
+      conversationId,
+      req.user.id,
+    );
   }
 }

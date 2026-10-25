@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -10,6 +11,10 @@ import {
 import { GlobalSearchService } from './global-search.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
+import {
+  requireFields,
+  requireString,
+} from '../utils/validation.util';
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard)
@@ -40,20 +45,44 @@ export class SearchController {
   async autocomplete(
     @Req() req: any,
     @Query('prefix') prefix: string,
+    @Query('q') q: string,
+    @Query('limit') limit: string,
+  ) {
+    // Accept `prefix` (canonical) and `q` (used by the search UI) so clients
+    // never hit a 500 just because they used the shorter parameter name.
+    return {
+      suggestions: await this.searchService.autocomplete(
+        req.user.organization_id,
+        prefix ?? q,
+        limit ? parseInt(limit, 10) : 10,
+      ),
+    };
+  }
+
+  @Public()
+  @Get('public/search/autocomplete')
+  async publicAutocomplete(
+    @Query('prefix') prefix: string,
+    @Query('q') q: string,
     @Query('limit') limit: string,
   ) {
     return {
       suggestions: await this.searchService.autocomplete(
-        req.user.organization_id,
-        prefix,
+        null,
+        prefix ?? q ?? '',
         limit ? parseInt(limit, 10) : 10,
       ),
     };
   }
 
   @Get('private/search/synonyms')
-  async synonyms(@Query('term') term: string) {
-    return { synonyms: await this.searchService.getSynonyms(term) };
+  async synonyms(@Query('term') term: string, @Req() req: any) {
+    return {
+      synonyms: await this.searchService.getSynonyms(
+        term,
+        req.user.organization_id,
+      ),
+    };
   }
 
   @Post('private/search/synonyms')
@@ -67,10 +96,19 @@ export class SearchController {
     },
     @Req() req: any,
   ) {
+    requireFields(body, ['term', 'synonyms']);
+    if (!Array.isArray(body.synonyms)) {
+      throw new BadRequestException('synonyms must be an array');
+    }
+    // Only platform administrators may publish shared synonyms; every other
+    // tenant is restricted to its own scope.
+    const requestedScope = body.scope || 'org';
+    const scope =
+      req.user.role === 'super_admin' ? requestedScope : 'org';
     return this.searchService.addSynonym(
-      body.term,
+      requireString(body.term, 'term', { max: 200 }),
       body.synonyms,
-      body.scope || 'org',
+      scope,
       body.industry,
       req.user.organization_id,
     );

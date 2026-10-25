@@ -13,7 +13,11 @@ import {
 } from '@nestjs/common';
 import { GeoService } from './geo.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { requireFields, requireString } from '../utils/validation.util';
 
 @Controller('api/v1/geo')
 export class GeoController {
@@ -72,13 +76,15 @@ export class GeoController {
   // ============================================================
 
   @Post('entities')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
   async createEntity(@Body() body: any) {
     return this.geoService.createGeoEntity(body);
   }
 
   @Put('entities/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
   async updateEntity(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -87,7 +93,8 @@ export class GeoController {
   }
 
   @Delete('entities/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
   async deleteEntity(@Param('id', ParseUUIDPipe) id: string) {
     await this.geoService.deleteGeoEntity(id);
     return { message: 'Geo entity deleted successfully' };
@@ -100,7 +107,11 @@ export class GeoController {
   @Post('listings')
   @UseGuards(JwtAuthGuard)
   async createListing(@Body() body: any, @Req() req: any) {
-    return this.geoService.createListing(body, req.user.id);
+    return this.geoService.createListing(
+      { ...body, organization_id: req.user.organization_id },
+      req.user.id,
+      req.user.organization_id,
+    );
   }
 
   @Put('listings/:id')
@@ -110,13 +121,24 @@ export class GeoController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    return this.geoService.updateListing(id, body, req.user.id);
+    return this.geoService.updateListing(
+      id,
+      body,
+      req.user.id,
+      req.user.organization_id,
+      req.user.role,
+    );
   }
 
   @Delete('listings/:id')
   @UseGuards(JwtAuthGuard)
   async deleteListing(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    await this.geoService.deleteListing(id, req.user.id);
+    await this.geoService.deleteListing(
+      id,
+      req.user.id,
+      req.user.organization_id,
+      req.user.role,
+    );
     return { message: 'Listing deleted successfully' };
   }
 
@@ -135,8 +157,12 @@ export class GeoController {
 
   @Get('listings/:id/leads')
   @UseGuards(JwtAuthGuard)
-  async getLeads(@Param('id', ParseUUIDPipe) listingId: string) {
-    return this.geoService.getListingLeads(listingId);
+  async getLeads(@Param('id', ParseUUIDPipe) listingId: string, @Req() req: any) {
+    return this.geoService.getListingLeads(
+      listingId,
+      req.user.organization_id,
+      req.user.role,
+    );
   }
 
   // ============================================================
@@ -190,7 +216,13 @@ export class GeoController {
     },
     @Req() req: any,
   ) {
-    return this.geoService.qualifyLead(id, body, req.user.id);
+    return this.geoService.qualifyLead(
+      id,
+      body,
+      req.user.id,
+      req.user.organization_id,
+      req.user.role,
+    );
   }
 
   @Post('leads/:id/assign')
@@ -200,7 +232,13 @@ export class GeoController {
     @Body() body: { assignee_user_id: string },
     @Req() req: any,
   ) {
-    return this.geoService.assignLead(id, body.assignee_user_id, req.user.id);
+    return this.geoService.assignLead(
+      id,
+      body.assignee_user_id,
+      req.user.id,
+      req.user.organization_id,
+      req.user.role,
+    );
   }
 
   @Get('leads/by-status/:status')
@@ -219,7 +257,12 @@ export class GeoController {
     @Body() body: { name: string; filters: any },
     @Req() req: any,
   ) {
-    return this.geoService.saveSearch(req.user.id, body.name, body.filters);
+    requireFields(body, ['name', 'filters']);
+    return this.geoService.saveSearch(
+      req.user.id,
+      requireString(body.name, 'name', { min: 1, max: 200 })!,
+      body.filters,
+    );
   }
 
   @Get('saved-searches')
@@ -242,12 +285,16 @@ export class GeoController {
   // ============================================================
 
   @Post('listings/:id/verify')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN)
   async verifyListing(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { verified: boolean; notes?: string },
     @Req() req: any,
   ) {
-    return this.geoService.verifyListing(id, req.user.id, body);
+    return this.geoService.verifyListing(id, req.user.id, body, {
+      organizationId: req.user.organization_id,
+      role: req.user.role,
+    });
   }
 }

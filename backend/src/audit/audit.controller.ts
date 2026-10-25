@@ -27,6 +27,7 @@ export class AuditController {
   async listLogs(@Query() query: any, @Req() req: any) {
     const result = await this.auditService.findByOrganization({
       organizationId: req.user.organization_id,
+      q: query.q,
       actorUserId: query.actor_user_id,
       action: query.action,
       resourceType: query.resource_type,

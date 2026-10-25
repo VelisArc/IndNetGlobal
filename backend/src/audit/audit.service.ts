@@ -9,6 +9,8 @@ export interface AuditLogQuery {
   action?: string;
   resourceType?: string;
   resourceId?: string;
+  /** Free-text search across action, resource type and resource id. */
+  q?: string;
   startDate?: Date;
   endDate?: Date;
   page?: number;
@@ -58,27 +60,45 @@ export class AuditService {
       action,
       resourceType,
       resourceId,
+      q,
       startDate,
       endDate,
       page = 1,
       limit = 50,
     } = params;
 
-    const where: any = { organization_id: organizationId };
+    const qb = this.auditLogRepository
+      .createQueryBuilder('log')
+      .where('log.organization_id = :organizationId', { organizationId });
 
-    if (actorUserId) where.actor_user_id = actorUserId;
-    if (action) where.action = action;
-    if (resourceType) where.resource_type = resourceType;
-    if (resourceId) where.resource_id = resourceId;
-    if (startDate && endDate) where.created_at = Between(startDate, endDate);
-    else if (startDate) where.created_at = MoreThan(startDate);
+    if (actorUserId)
+      qb.andWhere('log.actor_user_id = :actorUserId', { actorUserId });
+    if (action) qb.andWhere('log.action = :action', { action });
+    if (resourceType)
+      qb.andWhere('log.resource_type = :resourceType', { resourceType });
+    if (resourceId)
+      qb.andWhere('log.resource_id = :resourceId', { resourceId });
+    if (startDate && endDate) {
+      qb.andWhere('log.created_at BETWEEN :startDate AND :endDate', {
+        startDate,
+        endDate,
+      });
+    } else if (startDate) {
+      qb.andWhere('log.created_at > :startDate', { startDate });
+    }
+    if (q && q.trim()) {
+      const term = `%${q.trim()}%`;
+      qb.andWhere(
+        '(log.action LIKE :term OR log.resource_type LIKE :term OR log.resource_id LIKE :term)',
+        { term },
+      );
+    }
 
-    const [logs, total] = await this.auditLogRepository.findAndCount({
-      where,
-      order: { created_at: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    const [logs, total] = await qb
+      .orderBy('log.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
 
     return { logs, total };
   }
@@ -236,7 +256,9 @@ export class AuditService {
     ];
     const escape = (v: any) => {
       if (v == null) return '';
-      const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+      let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+      // Neutralise spreadsheet formula injection on export.
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
       return /[,"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const rows = logs.map((l) =>

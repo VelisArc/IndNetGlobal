@@ -507,16 +507,49 @@ export class PaymentGatewayService {
       throw new BadRequestException('payment_id is required');
     }
 
-    if (order.provider === 'razorpay') {
-      await this.captureRazorpayPayment(
-        paymentId,
-        this.toCurrencySubunits(Number(order.amount)),
-        order.currency,
-      );
-    } else if (!['bank_transfer', 'upi', 'manual'].includes(order.provider)) {
+    // Atomically claim the order before calling an external gateway. Without
+    // this two concurrent capture requests could both pass the status check
+    // and capture the same payment twice.
+    const previousStatus = order.status;
+    const claim = await this.gatewayOrderRepo
+      .createQueryBuilder()
+      .update(GatewayOrderEntity)
+      .set({ status: 'authorized' })
+      .where(
+        'id = :id AND organization_id = :orgId AND status IN (:...allowed)',
+        {
+          id: order.id,
+          orgId,
+          allowed: ['created', 'pending'],
+        },
+      )
+      .execute();
+    if (!claim.affected) {
       throw new BadRequestException(
-        `Capture is not supported for provider ${order.provider}`,
+        `Order ${orderId} is already being processed`,
       );
+    }
+
+    try {
+      if (order.provider === 'razorpay') {
+        await this.captureRazorpayPayment(
+          paymentId,
+          this.toCurrencySubunits(Number(order.amount)),
+          order.currency,
+        );
+      } else if (
+        !['bank_transfer', 'upi', 'manual'].includes(order.provider)
+      ) {
+        throw new BadRequestException(
+          `Capture is not supported for provider ${order.provider}`,
+        );
+      }
+    } catch (error) {
+      // Release the claim so the operator can retry after a gateway failure.
+      await this.gatewayOrderRepo.update(order.id, {
+        status: previousStatus as any,
+      });
+      throw error;
     }
 
     order.status = 'captured';
@@ -617,16 +650,35 @@ export class PaymentGatewayService {
       throw new BadRequestException(
         `Original transaction ${data.original_transaction_id} not found`,
       );
-    if (data.amount > Number(order.amount))
-      throw new BadRequestException(
-        'Refund amount exceeds original order amount',
-      );
-    if (data.amount <= 0) {
-      throw new BadRequestException('Refund amount must be greater than zero');
+    const refundAmount = Number(data.amount);
+    if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+      throw new BadRequestException('Refund amount must be a positive number');
     }
     if (!['captured', 'refunded'].includes(order.status)) {
       throw new BadRequestException(
         `Order ${order.order_id} is in status ${order.status} and cannot be refunded`,
+      );
+    }
+
+    const orderAmount = Number(order.amount);
+    const existingRefunds = Array.isArray(order.metadata?.refunds)
+      ? (order.metadata?.refunds as any[])
+      : [];
+    const alreadyRefunded = existingRefunds
+      .filter((refund) => refund?.status !== 'failed')
+      .reduce((sum, refund) => sum + Number(refund?.amount || 0), 0);
+    const refundable = Math.max(
+      0,
+      Math.round((orderAmount - alreadyRefunded) * 100) / 100,
+    );
+    if (refundable <= 0) {
+      throw new BadRequestException(
+        `Order ${order.order_id} has already been fully refunded`,
+      );
+    }
+    if (refundAmount > refundable + 1e-9) {
+      throw new BadRequestException(
+        `Refund amount exceeds the remaining refundable amount (${refundable} ${order.currency})`,
       );
     }
 
@@ -644,7 +696,7 @@ export class PaymentGatewayService {
       const refund = await (this.getRazorpayClient().payments as any).refund(
         paymentId,
         {
-          amount: this.toCurrencySubunits(data.amount),
+          amount: this.toCurrencySubunits(refundAmount),
           notes: { reason: data.reason },
         },
       );
@@ -662,7 +714,7 @@ export class PaymentGatewayService {
       refund_id: refundId,
       order_id: order.order_id,
       provider: order.provider,
-      amount: data.amount,
+      amount: refundAmount,
       currency: order.currency,
       reason: data.reason,
       status,
@@ -674,16 +726,17 @@ export class PaymentGatewayService {
         ...((order.metadata?.refunds as any[]) || []),
         {
           refund_id: refundId,
-          amount: data.amount,
+          amount: refundAmount,
           reason: data.reason,
           status,
           ...refundMetadata,
         },
       ],
     };
-    if (data.amount === Number(order.amount)) {
-      order.status = 'refunded';
-    }
+    const totalRefunded =
+      Math.round((alreadyRefunded + refundAmount) * 100) / 100;
+    order.status =
+      totalRefunded >= orderAmount - 1e-9 ? 'refunded' : 'captured';
     await this.gatewayOrderRepo.save(order);
     await this.auditService.log({
       organization_id: orgId,

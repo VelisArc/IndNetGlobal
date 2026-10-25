@@ -549,11 +549,17 @@ export default function AccountPage() {
     const fd = new FormData(e.currentTarget);
     const data: Record<string, any> = Object.fromEntries(fd);
 
-    // Convert checkboxes to boolean
-    if (data.is_primary) data.is_primary = data.is_primary === 'on';
-    else data.is_primary = false;
+    // Only address payloads carry is_primary. Sending it to certification /
+    // document endpoints trips the API's whitelist validation.
+    if (modalType === 'address') {
+      data.is_primary = data.is_primary === 'on';
+    } else {
+      delete data.is_primary;
+    }
 
-    if (data.file_size_mb) data.file_size_mb = parseFloat(data.file_size_mb);
+    if (modalType === 'document' && data.file_size_mb) {
+      data.file_size_mb = parseFloat(data.file_size_mb);
+    }
 
     try {
       if (modalType === 'address') {
@@ -1331,10 +1337,10 @@ export default function AccountPage() {
                   <div>
                     <div className="flex items-center gap-2 mb-2">
                       <Award className="w-5 h-5 text-indigo-600 shrink-0" />
-                      <span className="font-bold text-slate-900 text-xs leading-tight">{cert.type || cert.certification_type}</span>
+                      <span className="font-bold text-slate-900 text-xs leading-tight">{cert.certification_type || cert.type}</span>
                     </div>
                     <div className="space-y-1.5 mt-3 text-xs text-slate-500">
-                      <p>Number: <span className="font-mono text-slate-800 font-bold">{cert.number || 'N/A'}</span></p>
+                      <p>Number: <span className="font-mono text-slate-800 font-bold">{cert.certification_number || cert.number || 'N/A'}</span></p>
                       <p>Issued By: <span className="text-slate-800 font-bold">{cert.issuing_body || 'N/A'}</span></p>
                       <p className="flex items-center gap-1 text-[11px]"><Clock className="w-3.5 h-3.5" /> Expires: {cert.expiry_date ? new Date(cert.expiry_date).toLocaleDateString() : 'Never'}</p>
                     </div>
@@ -1610,13 +1616,13 @@ export default function AccountPage() {
             <div className="space-y-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Certification Name (Type)</label>
-                <input type="text" name="type" placeholder="e.g. ISO 9001:2015, WHO GMP" defaultValue={editTarget?.type || editTarget?.certification_type || ''} required
+                <input type="text" name="certification_type" placeholder="e.g. ISO 9001:2015, WHO GMP" defaultValue={editTarget?.certification_type || ''} required
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
               </div>
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Certification Number</label>
-                <input type="text" name="number" placeholder="QA-88291" defaultValue={editTarget?.number || editTarget?.certification_number || ''} required
+                <input type="text" name="certification_number" placeholder="QA-88291" defaultValue={editTarget?.certification_number || ''} required
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono" />
               </div>
 
@@ -1627,8 +1633,13 @@ export default function AccountPage() {
                     className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Expiry Date (Optional)</label>
-                  <input type="date" name="expiry_date" defaultValue={editTarget?.expiry_date ? editTarget.expiry_date.split('T')[0] : ''}
+                  <label className="block font-bold text-slate-700 mb-1">Issued Date</label>
+                  <input type="date" name="issued_date" defaultValue={editTarget?.issued_date ? editTarget.issued_date.split('T')[0] : ''} required
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Expiry Date</label>
+                  <input type="date" name="expiry_date" defaultValue={editTarget?.expiry_date ? editTarget.expiry_date.split('T')[0] : ''} required
                     className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
                 </div>
               </div>

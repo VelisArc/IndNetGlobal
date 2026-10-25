@@ -202,13 +202,75 @@ export class CatalogService {
       qb.andWhere('product.base_price <= :maxPrice', {
         maxPrice: Number(query.maxPrice),
       });
+    const sortColumnMap: Record<string, string> = {
+      price: 'product.base_price',
+      base_price: 'product.base_price',
+      name: 'product.name',
+      created_at: 'product.created_at',
+      newest: 'product.created_at',
+      featured: 'product.is_featured',
+      moq: 'product.moq',
+      min_order_quantity: 'product.moq',
+    };
+    const requestedSort =
+      query.sortBy || query.sort_by || query.sort || 'featured';
+    const sortColumn = sortColumnMap[requestedSort] || 'product.is_featured';
+    const sortDirection =
+      String(query.sortOrder || query.sort_order || 'DESC').toUpperCase() ===
+      'ASC'
+        ? 'ASC'
+        : 'DESC';
+
     const [products, total] = await qb
-      .orderBy('product.is_featured', 'DESC')
+      .orderBy(sortColumn, sortDirection)
       .addOrderBy('product.created_at', 'DESC')
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
-    return { products, total, page, totalPages: Math.ceil(total / limit) };
+    return {
+      products: products.map((product) =>
+        this.withPublicOrganization(product),
+      ),
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  /**
+   * Drop private organisation fields from public catalogue payloads.
+   * Tax/registration identifiers, contact data and internal preferences must
+   * never reach an unauthenticated caller.
+   */
+  private withPublicOrganization<T extends { organization?: any }>(
+    product: T,
+  ): T {
+    if (!product || !product.organization) return product;
+    const org = product.organization;
+    const fields = [
+      'id',
+      'name',
+      'type',
+      'description',
+      'website',
+      'address',
+      'city',
+      'state',
+      'country',
+      'pin_code',
+      'verification_status',
+      'social_links',
+      'logo_url',
+      'cover_image_url',
+      'latitude',
+      'longitude',
+      'is_active',
+      'created_at',
+    ];
+    const projected: Record<string, any> = {};
+    for (const field of fields) projected[field] = org[field];
+    product.organization = projected as any;
+    return product;
   }
 
   async getPublicProduct(id: string): Promise<Product> {
@@ -225,7 +287,7 @@ export class CatalogService {
     });
     if (!product) throw new NotFoundException('Product not found');
     product.images = (product.images || []).filter((image) => image.is_active);
-    return product;
+    return this.withPublicOrganization(product);
   }
 
   async getAdminProducts(
@@ -255,6 +317,39 @@ export class CatalogService {
     return { products, total, page, totalPages: Math.ceil(total / limit) };
   }
 
+  private normalizeSku(value: unknown): string | null {
+    if (value === undefined || value === null) return null;
+    const sku = String(value).trim();
+    return sku || null;
+  }
+
+  private isUniqueConstraintError(err: any): boolean {
+    const code = String(err?.code || err?.driverError?.code || '');
+    const message = String(err?.message || '');
+    return (
+      code === '23505' || // PostgreSQL unique_violation
+      code.startsWith('SQLITE_CONSTRAINT') ||
+      /unique constraint failed/i.test(message) ||
+      /duplicate key value/i.test(message)
+    );
+  }
+
+  private async assertSkuUnique(
+    organizationId: string,
+    sku: string | null,
+    excludeProductId?: string,
+  ): Promise<void> {
+    if (!sku) return;
+    const existing = await this.productRepo.findOne({
+      where: { organization_id: organizationId, sku },
+    });
+    if (existing && existing.id !== excludeProductId) {
+      throw new ConflictException(
+        `A product with SKU "${sku}" already exists in this organisation`,
+      );
+    }
+  }
+
   async createProduct(
     organizationId: string,
     data: Record<string, any>,
@@ -267,16 +362,35 @@ export class CatalogService {
     for (const key of this.allowedProductFields) {
       if (key in data) sanitized[key] = data[key];
     }
-    const product = await this.productRepo.save(
-      this.productRepo.create({
-        ...sanitized,
-        name: data.name.trim(),
-        organization_id: organizationId,
-        status: data.status || 'draft',
-        visibility: data.visibility || 'public',
-        is_active: true,
-      }),
-    );
+    const sku = this.normalizeSku(sanitized.sku);
+    if (sku) {
+      await this.assertSkuUnique(organizationId, sku);
+      sanitized.sku = sku;
+    } else {
+      delete sanitized.sku;
+    }
+    let product: Product;
+    try {
+      product = await this.productRepo.save(
+        this.productRepo.create({
+          ...sanitized,
+          name: data.name.trim(),
+          organization_id: organizationId,
+          status: data.status || 'draft',
+          visibility: data.visibility || 'public',
+          is_active: true,
+        }),
+      );
+    } catch (err) {
+      // The pre-check above covers the common case; this also protects against
+      // two concurrent requests that pass the check at the same time.
+      if (this.isUniqueConstraintError(err)) {
+        throw new ConflictException(
+          `A product with SKU "${sku}" already exists in this organisation`,
+        );
+      }
+      throw err;
+    }
     await this.audit(
       organizationId,
       actorId,
@@ -332,8 +446,26 @@ export class CatalogService {
     for (const key of this.allowedProductFields) {
       if (key in data) sanitized[key] = data[key];
     }
+    if ('sku' in data) {
+      const sku = this.normalizeSku(data.sku);
+      if (sku) {
+        await this.assertSkuUnique(organizationId, sku, id);
+        sanitized.sku = sku;
+      } else {
+        sanitized.sku = null;
+      }
+    }
     Object.assign(product, sanitized);
-    await this.productRepo.save(product);
+    try {
+      await this.productRepo.save(product);
+    } catch (err) {
+      if (this.isUniqueConstraintError(err)) {
+        throw new ConflictException(
+          `A product with SKU "${sanitized.sku}" already exists in this organisation`,
+        );
+      }
+      throw err;
+    }
     await this.audit(
       organizationId,
       actorId,

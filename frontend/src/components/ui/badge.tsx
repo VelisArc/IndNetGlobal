@@ -60,6 +60,28 @@ export function getStatusBadge(status: string) {
     under_review: { variant: 'info', label: 'Under Review' },
     awarded: { variant: 'success', label: 'Awarded' },
     not_selected: { variant: 'default', label: 'Not Selected' },
+
+    // Inventory
+    in_stock: { variant: 'success', label: 'In Stock' },
+    low_stock: { variant: 'warning', label: 'Low Stock' },
+    out_of_stock: { variant: 'danger', label: 'Out of Stock' },
+    discontinued: { variant: 'default', label: 'Discontinued' },
+
+    // Payments
+    partial: { variant: 'warning', label: 'Partially Paid' },
+    paid: { variant: 'success', label: 'Paid' },
+    overdue: { variant: 'danger', label: 'Overdue' },
+    refunded: { variant: 'info', label: 'Refunded' },
+    completed: { variant: 'success', label: 'Completed' },
+    failed: { variant: 'danger', label: 'Failed' },
+
+    // Shipments
+    picked_up: { variant: 'info', label: 'Picked Up' },
+    in_transit: { variant: 'info', label: 'In Transit' },
+    customs: { variant: 'warning', label: 'Customs' },
+    out_for_delivery: { variant: 'info', label: 'Out for Delivery' },
+    returned: { variant: 'warning', label: 'Returned' },
+    lost: { variant: 'danger', label: 'Lost' },
   };
 
   const config = statusMap[status] || { variant: 'default' as const, label: status.replace(/_/g, ' ') };

@@ -1,3 +1,4 @@
+import './load-env';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { join } from 'path';
 
@@ -22,7 +23,12 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
       ],
       migrationsRun: process.env.DB_MIGRATIONS_RUN === 'true',
       migrationsTransactionMode: 'each',
-      synchronize: process.env.DB_SYNCHRONIZE === 'true' || process.env.NODE_ENV !== 'production',
+      // Production never auto-syncs on every boot. A brand-new database is
+      // built once by SchemaBootstrapService (guarded by DB_BOOTSTRAP_SCHEMA),
+      // which only acts when the core `iam_users` table is missing.
+      synchronize:
+        process.env.DB_SYNCHRONIZE === 'true' ||
+        process.env.NODE_ENV !== 'production',
       logging: process.env.DB_LOGGING === 'true',
       ssl:
         process.env.DB_SSL === 'true'
@@ -53,7 +59,10 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
     };
   }
 
-  const dbPath = join(__dirname, '../../data/indnetglobal_dev.sqlite');
+  // `SQLITE_PATH` keeps development/testing databases isolated without
+  // touching the checked-in default file.
+  const dbPath =
+    process.env.SQLITE_PATH || join(__dirname, '../../data/indnetglobal_dev.sqlite');
   return {
     type: 'better-sqlite3',
     database: dbPath,

@@ -27,29 +27,34 @@ export default function FavoritesPage() {
   useEffect(() => {
     const loadFavorites = async () => {
       setLoading(true);
+      let localIds: string[] = [];
       try {
-        const serverData = await apiGet<{ product_ids: string[] }>('/private/favorites');
-        if (serverData?.product_ids?.length) {
-          setFavIds(serverData.product_ids);
-          localStorage.setItem('favorites', JSON.stringify(serverData.product_ids));
-          return;
-        }
-      } catch {
-        // Fall back to localStorage
+        const saved = localStorage.getItem('favorites');
+        const parsed = saved ? JSON.parse(saved) : [];
+        if (Array.isArray(parsed)) localIds = parsed;
+      } catch (e) {
+        logger.error('Failed to parse favorites from localStorage', e);
       }
 
-      const saved = localStorage.getItem('favorites');
-      if (saved) {
-        try {
-          const ids = JSON.parse(saved);
-          if (Array.isArray(ids)) {
-            setFavIds(ids);
-          }
-        } catch (e) {
-          logger.error('Failed to parse favorites from localStorage', e);
+      try {
+        const serverData = await apiGet<{ product_ids: string[] }>('/private/favorites');
+        const serverIds = Array.isArray(serverData?.product_ids)
+          ? serverData.product_ids
+          : [];
+        // Merge guest favourites with the server copy on first login and
+        // persist the union so nothing is lost.
+        const merged = Array.from(new Set([...serverIds, ...localIds]));
+        setFavIds(merged);
+        localStorage.setItem('favorites', JSON.stringify(merged));
+        if (merged.length !== serverIds.length) {
+          await syncFavoritesToServer(merged);
         }
+      } catch {
+        // Server unavailable: localStorage is the fallback.
+        setFavIds(localIds);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     };
 
     loadFavorites();

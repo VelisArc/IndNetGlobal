@@ -8,12 +8,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan, Between, LessThan } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { v4 as uuidv4 } from 'uuid';
 import * as crypto from 'crypto';
 import * as speakeasy from 'speakeasy';
-import * as QRCode from 'qrcode';
 
 import { appConfig } from '../../config/app.config';
 import {
@@ -81,7 +80,6 @@ export class AuthService {
     organization_type?: string;
     organization_email?: string;
     phone?: string;
-    role?: string;
     invitation_token?: string;
   }): Promise<AuthResult> {
     // Check existing user
@@ -93,7 +91,10 @@ export class AuthService {
     }
 
     let organization: Organization;
-    let role = dto.role || 'org_admin';
+    // Public self-service registration always creates an organisation admin.
+    // Roles can only be assigned by consuming a valid invitation.
+    let role = 'org_admin';
+    let acceptedInvitation: Invitation | null = null;
 
     // Handle invitation
     if (dto.invitation_token) {
@@ -103,6 +104,10 @@ export class AuthService {
 
       if (!invitation) {
         throw new BadRequestException('Invalid or expired invitation');
+      }
+
+      if (new Date() > new Date(invitation.expires_at)) {
+        throw new BadRequestException('Invitation has expired');
       }
 
       if (invitation.email.toLowerCase() !== dto.email.toLowerCase()) {
@@ -117,10 +122,10 @@ export class AuthService {
         throw new NotFoundException('Organization not found');
       }
 
-      role = invitation.role;
-      invitation.status = 'accepted';
-      invitation.accepted_at = new Date();
-      await this.invitationRepository.save(invitation);
+      role = this.normalizeAssignableRole(invitation.role);
+      // Consume the invitation only after the user row has been created, so a
+      // failed registration does not permanently burn a valid invite.
+      acceptedInvitation = invitation;
     } else {
       if (dto.organization_name && dto.organization_name.trim()) {
         // Full company registration: user provided org name
@@ -134,18 +139,17 @@ export class AuthService {
         });
         await this.organizationRepository.save(organization);
 
-        // Create company profile
+        // Create company profile. Placeholders are translated for SQLite
+        // because positional `$n` syntax is Postgres-only.
         const profileId = uuidv4();
-        await this.organizationRepository
-          .query(
-            `INSERT INTO company_profiles (id, org_id, company_name, status) VALUES ($1, $2, $3, 'draft')`,
-            [profileId, organization.id, dto.organization_name],
-          )
-          .catch((err) => {
-            this.logger.error(
-              `Failed to create company profile: ${err.message}`,
-            );
-          });
+        await this.runRawQuery(
+          `INSERT INTO company_profiles (id, org_id, company_name, status) VALUES ($1, $2, $3, 'draft')`,
+          [profileId, organization.id, dto.organization_name],
+        ).catch((err) => {
+          this.logger.error(
+            `Failed to create company profile: ${err.message}`,
+          );
+        });
       } else {
         // Personal user account: no company yet
         // User will create company later via Ecosystem Profile > Business Identity
@@ -177,6 +181,12 @@ export class AuthService {
     });
     const savedUser = await this.userRepository.save(user);
 
+    if (acceptedInvitation) {
+      acceptedInvitation.status = 'accepted';
+      acceptedInvitation.accepted_at = new Date();
+      await this.invitationRepository.save(acceptedInvitation);
+    }
+
     // Create session and tokens
     const sessionId = uuidv4();
     const tokenPair = this.jwtUtil.generateTokenPair({
@@ -187,17 +197,7 @@ export class AuthService {
       session_id: sessionId,
     });
 
-    const session = this.sessionRepository.create({
-      id: sessionId,
-      user_id: savedUser.id,
-      organization_id: savedUser.organization_id,
-      token_hash: crypto
-        .createHash('sha256')
-        .update(tokenPair.access_token)
-        .digest('hex'),
-      expires_at: this.getExpiryDate(appConfig.jwtExpiresIn),
-    });
-    await this.sessionRepository.save(session);
+    await this.persistSession(savedUser, sessionId, tokenPair.access_token);
 
     return {
       user: {
@@ -223,6 +223,11 @@ export class AuthService {
     email: string,
     password: string,
     mfaToken?: string,
+    options: {
+      rememberMe?: boolean;
+      ipAddress?: string;
+      userAgent?: string;
+    } = {},
   ): Promise<AuthResult> {
     const user = await this.userRepository
       .createQueryBuilder('user')
@@ -242,6 +247,17 @@ export class AuthService {
 
     if (user.status === 'deactivated') {
       throw new UnauthorizedException('Account deactivated');
+    }
+
+    // A suspended/deactivated tenant must not keep minting sessions even if
+    // an individual user row is still active.
+    if (
+      user.organization &&
+      ['suspended', 'deactivated', 'disabled'].includes(
+        user.organization.status,
+      )
+    ) {
+      throw new UnauthorizedException('Organization is not active');
     }
 
     // Check lockout
@@ -272,14 +288,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    // Reset failed attempts on successful password
-    user.failed_login_attempts = 0;
-    user.locked_until = null;
-
-    // Verify 2FA
+    // Verify 2FA. Failed TOTP attempts count towards the same lockout as
+    // wrong passwords, otherwise a stolen password could brute-force TOTP.
     if (user.totp_secret) {
       if (!mfaToken) {
-        await this.userRepository.save(user);
         return { requires2FA: true } as any;
       }
 
@@ -291,35 +303,53 @@ export class AuthService {
       });
 
       if (!verified) {
+        user.failed_login_attempts = (user.failed_login_attempts || 0) + 1;
+        if (user.failed_login_attempts >= appConfig.maxLoginAttempts) {
+          user.locked_until = new Date(
+            Date.now() + appConfig.lockoutDurationMinutes * 60 * 1000,
+          );
+          this.logger.warn(
+            `Account locked due to repeated 2FA failures: ${user.email}`,
+          );
+        }
         await this.userRepository.save(user);
         throw new UnauthorizedException('Invalid 2FA code');
       }
     }
 
+    // Reset failed attempts only after every authentication factor succeeded.
+    user.failed_login_attempts = 0;
+    user.locked_until = null;
     user.last_login_at = new Date();
     const savedUser = await this.userRepository.save(user);
 
-    // Create new session
+    // Create new session. "Remember me" extends the refresh/session lifetime
+    // without changing the short-lived access token.
     const sessionId = uuidv4();
-    const tokenPair = this.jwtUtil.generateTokenPair({
-      sub: savedUser.id,
-      email: savedUser.email,
-      organization_id: savedUser.organization_id,
-      role: savedUser.role,
-      session_id: sessionId,
-    });
+    const refreshExpiresIn = options.rememberMe
+      ? process.env.JWT_REMEMBER_EXPIRES_IN || '30d'
+      : appConfig.jwtRefreshExpiresIn;
+    const tokenPair = this.jwtUtil.generateTokenPair(
+      {
+        sub: savedUser.id,
+        email: savedUser.email,
+        organization_id: savedUser.organization_id,
+        role: savedUser.role,
+        session_id: sessionId,
+      },
+      { session_id: sessionId, refresh_expires_in: refreshExpiresIn },
+    );
 
-    const session = this.sessionRepository.create({
-      id: sessionId,
-      user_id: savedUser.id,
-      organization_id: savedUser.organization_id,
-      token_hash: crypto
-        .createHash('sha256')
-        .update(tokenPair.access_token)
-        .digest('hex'),
-      expires_at: this.getExpiryDate(appConfig.jwtExpiresIn),
-    });
-    await this.sessionRepository.save(session);
+    await this.persistSession(
+      savedUser,
+      sessionId,
+      tokenPair.access_token,
+      {
+        ipAddress: options.ipAddress,
+        userAgent: options.userAgent,
+      },
+      refreshExpiresIn,
+    );
 
     return {
       user: {
@@ -358,38 +388,75 @@ export class AuthService {
     const user = await this.userRepository.findOne({
       where: { id: payload.sub },
     });
-    if (!user || user.status === 'suspended' || user.status === 'deactivated') {
+    if (!user || user.status !== 'active') {
       throw new UnauthorizedException('User not found or inactive');
     }
 
-    // Rotate refresh token
-    const newSessionId = uuidv4();
-    const newTokenPair = this.jwtUtil.generateTokenPair({
-      sub: user.id,
-      email: user.email,
-      organization_id: user.organization_id,
-      role: user.role,
-      session_id: newSessionId,
-    });
-
-    if (payload.session_id) {
-      await this.sessionRepository.update(
-        { id: payload.session_id, user_id: user.id },
-        { is_active: false },
-      );
+    // A refresh token is only valid while its session is active. This makes
+    // logout, password change and explicit revocation actually revoke refresh
+    // tokens, and detects replay of an already-rotated token.
+    if (!payload.session_id) {
+      throw new UnauthorizedException('Refresh token is not bound to a session');
     }
 
-    const session = this.sessionRepository.create({
-      id: newSessionId,
-      user_id: user.id,
-      organization_id: user.organization_id,
-      token_hash: crypto
-        .createHash('sha256')
-        .update(newTokenPair.access_token)
-        .digest('hex'),
-      expires_at: this.getExpiryDate(appConfig.jwtExpiresIn),
+    const currentSession = await this.sessionRepository.findOne({
+      where: { id: payload.session_id, user_id: user.id },
     });
-    await this.sessionRepository.save(session);
+
+    if (!currentSession || !currentSession.is_active) {
+      throw new UnauthorizedException('Refresh token has been revoked');
+    }
+
+    if (
+      currentSession.expires_at &&
+      new Date(currentSession.expires_at) < new Date()
+    ) {
+      await this.sessionRepository.update(
+        { id: currentSession.id, user_id: user.id },
+        { is_active: false },
+      );
+      throw new UnauthorizedException('Refresh token has expired');
+    }
+
+    // Rotate refresh token. Preserve whatever lifetime remains on the current
+    // session so "remember me" survives rotation instead of silently falling
+    // back to the default 7-day window.
+    const newSessionId = uuidv4();
+    const remainingSeconds = currentSession.expires_at
+      ? Math.floor(
+          (new Date(currentSession.expires_at).getTime() - Date.now()) / 1000,
+        )
+      : 0;
+    const refreshExpiresIn =
+      remainingSeconds > 0
+        ? `${remainingSeconds}s`
+        : appConfig.jwtRefreshExpiresIn;
+    const newTokenPair = this.jwtUtil.generateTokenPair(
+      {
+        sub: user.id,
+        email: user.email,
+        organization_id: user.organization_id,
+        role: user.role,
+        session_id: newSessionId,
+      },
+      { session_id: newSessionId, refresh_expires_in: refreshExpiresIn },
+    );
+
+    await this.sessionRepository.update(
+      { id: payload.session_id, user_id: user.id },
+      { is_active: false },
+    );
+
+    await this.persistSession(
+      user,
+      newSessionId,
+      newTokenPair.access_token,
+      {
+        ipAddress: currentSession.ip_address,
+        userAgent: currentSession.user_agent,
+      },
+      refreshExpiresIn,
+    );
 
     return {
       access_token: newTokenPair.access_token,
@@ -406,7 +473,12 @@ export class AuthService {
 
   async logout(userId: string, sessionId?: string): Promise<void> {
     if (sessionId) {
-      await this.sessionRepository.delete(sessionId);
+      // Scope by user_id as well, otherwise a client could log out another
+      // user's session by guessing/knowing its id.
+      await this.sessionRepository.update(
+        { id: sessionId, user_id: userId },
+        { is_active: false },
+      );
     } else {
       await this.sessionRepository.update(
         { user_id: userId },
@@ -504,11 +576,33 @@ export class AuthService {
       throw new BadRequestException('Invalid or expired reset code');
     }
 
+    // Load the newest unused entry so that wrong guesses can be counted even
+    // when the supplied OTP does not match.
     const resetEntry = await this.passwordResetRepository.findOne({
-      where: { user_id: user.id, token: otp, is_used: false },
+      where: { user_id: user.id, is_used: false },
+      order: { created_at: 'DESC' },
     });
 
     if (!resetEntry) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    if ((resetEntry.attempts || 0) >= 5) {
+      resetEntry.is_used = true;
+      resetEntry.used_at = new Date();
+      await this.passwordResetRepository.save(resetEntry);
+      throw new BadRequestException(
+        'Too many invalid attempts. Request a new reset code.',
+      );
+    }
+
+    if (resetEntry.token !== otp) {
+      resetEntry.attempts = (resetEntry.attempts || 0) + 1;
+      if (resetEntry.attempts >= 5) {
+        resetEntry.is_used = true;
+        resetEntry.used_at = new Date();
+      }
+      await this.passwordResetRepository.save(resetEntry);
       throw new BadRequestException('Invalid or expired reset code');
     }
 
@@ -520,11 +614,18 @@ export class AuthService {
     // is the single source of truth for the reset session; the OTP itself is
     // single-use. This prevents an attacker who intercepted the OTP from
     // minting multiple JWTs before the user completes the flow.
+    const resetJti = uuidv4();
     resetEntry.is_used = true;
     resetEntry.used_at = new Date();
+    resetEntry.reset_jti = resetJti;
+    resetEntry.reset_jti_used = false;
     await this.passwordResetRepository.save(resetEntry);
 
-    const resetToken = this.jwtUtil.generateResetToken(user.id, user.email);
+    const resetToken = this.jwtUtil.generateResetToken(
+      user.id,
+      user.email,
+      resetJti,
+    );
 
     return { valid: true, reset_token: resetToken, expires_in: 600 };
   }
@@ -538,19 +639,38 @@ export class AuthService {
     resetToken: string,
     newPassword: string,
   ): Promise<{ message: string }> {
-    let payload: { sub: string; email: string; type: string };
+    let payload: {
+      sub: string;
+      email: string;
+      type: string;
+      jti: string;
+    };
     try {
       payload = this.jwtUtil.verifyResetToken(resetToken);
     } catch (err) {
       throw new BadRequestException('Invalid or expired reset session');
     }
 
-    if (payload.type !== 'password-reset') {
+    if (payload.type !== 'password-reset' || !payload.jti) {
       throw new BadRequestException('Invalid reset session');
     }
 
     if (payload.email.toLowerCase() !== email.toLowerCase()) {
       throw new BadRequestException('Email does not match reset session');
+    }
+
+    const resetRecord = await this.passwordResetRepository.findOne({
+      where: {
+        user_id: payload.sub,
+        reset_jti: payload.jti,
+        reset_jti_used: false,
+      },
+    });
+
+    if (!resetRecord) {
+      throw new BadRequestException(
+        'This reset session has already been used',
+      );
     }
 
     const fullUser = await this.userRepository
@@ -572,6 +692,10 @@ export class AuthService {
     fullUser.locked_until = null;
 
     await this.userRepository.save(fullUser);
+
+    // Consume the reset session token (one-time use).
+    resetRecord.reset_jti_used = true;
+    await this.passwordResetRepository.save(resetRecord);
 
     // Mark all reset codes for this user as used
     await this.passwordResetRepository.update(
@@ -658,69 +782,10 @@ export class AuthService {
   }
 
   // ------------------------------------------------------
-  // 2FA Setup
+  // Two-factor authentication is implemented by TOTPService so that the
+  // secret is never persisted before the user proves possession of the
+  // authenticator. Do not add a second, weaker implementation here.
   // ------------------------------------------------------
-
-  async setup2FA(userId: string): Promise<{ secret: string; qrCode: string }> {
-    const user = await this.userRepository
-      .createQueryBuilder('user')
-      .addSelect('user.totp_secret')
-      .where('user.id = :id', { id: userId })
-      .getOne();
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const secret = speakeasy.generateSecret({
-      name: `${appConfig.emailFrom.split('@')[0]} (${user.email})`,
-      issuer: 'IndNetGlobal',
-    });
-
-    user.totp_secret = secret.base32;
-    await this.userRepository.save(user);
-
-    const qrCode = await QRCode.toDataURL(secret.otpauth_url);
-
-    return { secret: secret.base32, qrCode };
-  }
-
-  async verify2FA(
-    userId: string,
-    code: string,
-    rememberDevice: boolean = false,
-  ): Promise<{ verified: boolean }> {
-    const user = await this.userRepository
-      .createQueryBuilder('user')
-      .addSelect('user.totp_secret')
-      .where('user.id = :id', { id: userId })
-      .getOne();
-    if (!user || !user.totp_secret) {
-      throw new BadRequestException('2FA not enabled');
-    }
-
-    const verified = speakeasy.totp.verify({
-      secret: user.totp_secret,
-      encoding: 'base32',
-      token: code,
-      window: 2,
-    });
-
-    return { verified };
-  }
-
-  async disable2FA(userId: string): Promise<void> {
-    const user = await this.userRepository
-      .createQueryBuilder('user')
-      .addSelect('user.totp_secret')
-      .where('user.id = :id', { id: userId })
-      .getOne();
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    user.totp_secret = null;
-    await this.userRepository.save(user);
-  }
 
   // ------------------------------------------------------
   // Invitations
@@ -884,12 +949,7 @@ export class AuthService {
       throw new NotFoundException('Organization not found');
     }
 
-    // Mark invitation as accepted
-    invitation.status = 'accepted';
-    invitation.accepted_at = new Date();
-    await this.invitationRepository.save(invitation);
-
-    // Create user
+    // Create user first; the invite is only consumed once the account exists.
     const passwordHash = await hashPassword(dto.password);
     const user = this.userRepository.create({
       email: invitation.email.toLowerCase(),
@@ -898,13 +958,17 @@ export class AuthService {
       first_name: dto.first_name,
       last_name: dto.last_name,
       phone: dto.phone || null,
-      role: invitation.role,
+      role: this.normalizeAssignableRole(invitation.role),
       email_verified: true,
       phone_verified: false,
       status: 'active',
       last_login_at: new Date(),
     });
     const savedUser = await this.userRepository.save(user);
+
+    invitation.status = 'accepted';
+    invitation.accepted_at = new Date();
+    await this.invitationRepository.save(invitation);
 
     // Create session and tokens
     const sessionId = uuidv4();
@@ -916,19 +980,7 @@ export class AuthService {
       session_id: sessionId,
     });
 
-    const session = this.sessionRepository.create({
-      id: sessionId,
-      user_id: savedUser.id,
-      organization_id: savedUser.organization_id,
-      token_hash: crypto
-        .createHash('sha256')
-        .update(tokenPair.access_token)
-        .digest('hex'),
-      expires_at: new Date(
-        Date.now() + this.parseExpiry(appConfig.jwtExpiresIn),
-      ),
-    });
-    await this.sessionRepository.save(session);
+    await this.persistSession(savedUser, sessionId, tokenPair.access_token);
 
     return {
       user: {
@@ -1068,6 +1120,83 @@ export class AuthService {
   // ------------------------------------------------------
   // Helpers
   // ------------------------------------------------------
+
+  private normalizeAssignableRole(role?: string): string {
+    const allowed = new Set([
+      'org_admin',
+      'procurement_manager',
+      'approver',
+      'finance_viewer',
+      'product_designer',
+      'viewer',
+    ]);
+    return role && allowed.has(role) ? role : 'viewer';
+  }
+
+  /** Driver-aware raw query: rewrites Postgres `$n` placeholders for SQLite. */
+  private async runRawQuery(sql: string, params: any[] = []): Promise<any> {
+    const isSqlite =
+      this.userRepository.manager.connection.options.type ===
+      'better-sqlite3';
+    if (!isSqlite) return this.userRepository.query(sql, params);
+
+    const bound: any[] = [];
+    const converted = sql.replace(/\$(\d+)/g, (_match, index: string) => {
+      bound.push(params[Number(index) - 1]);
+      return '?';
+    });
+    return this.userRepository.query(converted, bound);
+  }
+
+  private async persistSession(
+    user: Pick<User, 'id' | 'organization_id'>,
+    sessionId: string,
+    accessToken: string,
+    context: { ipAddress?: string; userAgent?: string } = {},
+    refreshExpiresIn: string = appConfig.jwtRefreshExpiresIn,
+  ): Promise<void> {
+    const session = this.sessionRepository.create({
+      id: sessionId,
+      user_id: user.id,
+      organization_id: user.organization_id,
+      token_hash: crypto.createHash('sha256').update(accessToken).digest('hex'),
+      ip_address: context.ipAddress,
+      user_agent: context.userAgent,
+      // The session lives as long as the refresh token; the access token has
+      // its own (shorter) expiry inside the JWT.
+      expires_at: this.getExpiryDate(refreshExpiresIn),
+    });
+    await this.sessionRepository.save(session);
+    await this.enforceSessionLimit(user.id, sessionId);
+  }
+
+  /**
+   * Keeps at most `maxSessionsPerUser` active sessions by revoking the oldest
+   * ones. The freshly created session is always preserved.
+   */
+  private async enforceSessionLimit(
+    userId: string,
+    currentSessionId: string,
+  ): Promise<void> {
+    const max = Math.max(1, appConfig.maxSessionsPerUser);
+    const activeSessions = await this.sessionRepository.find({
+      where: { user_id: userId, is_active: true },
+      order: { created_at: 'DESC' },
+    });
+    if (activeSessions.length <= max) return;
+
+    const toRevoke = activeSessions
+      .filter((session) => session.id !== currentSessionId)
+      .slice(max - 1)
+      .map((session) => session.id);
+
+    if (toRevoke.length > 0) {
+      await this.sessionRepository.update(
+        { id: In(toRevoke), user_id: userId },
+        { is_active: false },
+      );
+    }
+  }
 
   async findUser(id: string): Promise<User | undefined> {
     return this.userRepository.findOne({

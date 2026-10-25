@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DocumentController } from './document.controller';
+import { PublicSignatureController } from './public-signature.controller';
 import { DocumentService } from './document.service';
 import {
   Document,
@@ -13,6 +14,7 @@ import {
   DocumentSignatureRequest,
 } from './entities';
 import { AuditModule } from '../audit/audit.module';
+import { User } from '../iam/entities/user.entity';
 
 @Module({
   imports: [
@@ -26,9 +28,10 @@ import { AuditModule } from '../audit/audit.module';
       DocumentOcr,
       DocumentWatermark,
       DocumentSignatureRequest,
+      User,
     ]),
   ],
-  controllers: [DocumentController],
+  controllers: [DocumentController, PublicSignatureController],
   providers: [DocumentService],
   exports: [DocumentService],
 })

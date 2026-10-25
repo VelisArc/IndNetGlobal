@@ -22,7 +22,7 @@ import { BlueprintItem } from '../../procurement/entities/blueprint-item.entity'
 @Index(['organization_id'])
 @Index(['category_id'])
 @Index(['brand_id'])
-@Index(['sku'], { unique: true })
+@Index(['organization_id', 'sku'], { unique: true })
 @Index(['status'])
 export class Product {
   @PrimaryGeneratedColumn('uuid')

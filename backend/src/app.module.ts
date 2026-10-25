@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
@@ -20,6 +20,7 @@ import { SubscriptionModule } from './subscription/subscription.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ShipmentModule } from './shipment/shipment.module';
 import { SearchModule } from './search/search.module';
+import { MetricsModule } from './observability/metrics.module';
 import {
   Subscription,
   Inquiry,
@@ -30,8 +31,10 @@ import { HealthController } from './health.controller';
 import { AppService } from './app.service';
 import { databaseConfig } from './config/database.config';
 import { SeederService } from './shared/seeder.service';
+import { SchemaBootstrapService } from './shared/schema-bootstrap.service';
 import { appConfig } from './config/app.config';
 import { ClientThrottlerGuard } from './guards/client-throttler.guard';
+import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
 
 @Module({
   imports: [
@@ -66,12 +69,24 @@ import { ClientThrottlerGuard } from './guards/client-throttler.guard';
     RealtimeModule,
     ShipmentModule,
     SearchModule,
+    MetricsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
     AppService,
     SeederService,
+    // Only one schema bootstrap may run: two independent OnApplicationBootstrap
+    // services used to race on an empty database and both call synchronize().
+    SchemaBootstrapService,
     { provide: APP_GUARD, useClass: ClientThrottlerGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    // MAINTENANCE_MODE=true must actually gate every route. The middleware
+    // itself exempts health probes, docs and payment webhooks.
+    if (appConfig.maintenanceMode) {
+      consumer.apply(MaintenanceMiddleware).forRoutes('*');
+    }
+  }
+}

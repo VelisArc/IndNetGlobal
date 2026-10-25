@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
@@ -59,16 +60,106 @@ export class IamService {
   // User Operations
   // ============================================================
 
-  async createUser(data: CreateUserDto, actorId?: string): Promise<User> {
+  private static readonly ASSIGNABLE_ROLES = [
+    'org_admin',
+    'procurement_manager',
+    'approver',
+    'finance_viewer',
+    'product_designer',
+    'viewer',
+  ];
+
+  private static readonly ALLOWED_USER_STATUSES = [
+    'active',
+    'suspended',
+    'deactivated',
+  ];
+
+  private resolveRole(role: string | undefined, actorRole: string): string {
+    const nextRole = role || 'procurement_manager';
+    if (nextRole === 'super_admin') {
+      if (actorRole !== 'super_admin') {
+        throw new ForbiddenException(
+          'Only a super admin can assign the super_admin role',
+        );
+      }
+      return nextRole;
+    }
+    if (!IamService.ASSIGNABLE_ROLES.includes(nextRole)) {
+      throw new BadRequestException('Invalid role');
+    }
+    return nextRole;
+  }
+
+  private assertSameTenant(
+    user: Pick<User, 'organization_id'>,
+    organizationId?: string,
+    actorRole?: string,
+  ): void {
+    if (!organizationId || actorRole === 'super_admin') return;
+    if (user.organization_id !== organizationId) {
+      // Return 404 rather than 403 so ids from other tenants are not
+      // enumerable.
+      throw new NotFoundException('User not found');
+    }
+  }
+
+  async createUser(
+    data: CreateUserDto,
+    actorId?: string,
+    actorRole: string = 'org_admin',
+  ): Promise<User> {
+    if (
+      typeof data?.email !== 'string' ||
+      !data.email.trim() ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email.trim())
+    ) {
+      throw new BadRequestException('A valid email is required');
+    }
+    if (!data.first_name?.trim() || !data.last_name?.trim()) {
+      throw new BadRequestException('first_name and last_name are required');
+    }
     const existing = await this.userRepository.findOne({
-      where: { email: data.email.toLowerCase() },
+      where: { email: data.email.trim().toLowerCase() },
     });
     if (existing) throw new ConflictException('Email already exists');
 
+    const role = this.resolveRole(data.role, actorRole);
+    const status =
+      data.status && IamService.ALLOWED_USER_STATUSES.includes(data.status)
+        ? data.status
+        : 'active';
+
+    if (!data.organization_id) {
+      throw new BadRequestException('organization_id is required');
+    }
+
+    if (data.team_id) {
+      const team = await this.teamRepository.findOne({
+        where: { id: data.team_id, organization_id: data.organization_id },
+      });
+      if (!team) {
+        throw new BadRequestException('Team does not belong to this organization');
+      }
+    }
+
+    const rawPassword = (data as any).password || data.password_hash;
+    if (!rawPassword || String(rawPassword).length < 8) {
+      throw new BadRequestException(
+        'A password of at least 8 characters is required',
+      );
+    }
+
     const user = this.userRepository.create({
-      ...data,
-      email: data.email.toLowerCase(),
-      password_hash: await hashPassword(data.password_hash),
+      first_name: data.first_name.trim(),
+      last_name: data.last_name.trim(),
+      email: data.email.trim().toLowerCase(),
+      phone: data.phone,
+      team_id: data.team_id,
+      role,
+      status,
+      organization_id: data.organization_id,
+      password_hash: await hashPassword(rawPassword),
     });
     const saved = await this.userRepository.save(user);
 
@@ -81,14 +172,25 @@ export class IamService {
     });
 
     this.logger.log(`User created: ${saved.id}`);
+    // `save()` returns the entity with the freshly hashed password still in
+    // memory even though the column is select:false. Never serialise it.
+    delete (saved as any).password_hash;
+    delete (saved as any).totp_secret;
     return saved;
   }
 
-  async findUserById(id: string): Promise<User | undefined> {
-    return this.userRepository.findOne({
+  async findUserById(
+    id: string,
+    organizationId?: string,
+    actorRole?: string,
+  ): Promise<User | undefined> {
+    const user = await this.userRepository.findOne({
       where: { id },
       relations: ['organization', 'team'],
     });
+    if (!user) return undefined;
+    this.assertSameTenant(user, organizationId, actorRole);
+    return user;
   }
 
   async findUsersByOrg(orgId: string): Promise<User[]> {
@@ -99,19 +201,64 @@ export class IamService {
     });
   }
 
-  async findUsersByTeam(teamId: string): Promise<User[]> {
-    return this.userRepository.find({ where: { team_id: teamId } });
+  async findUsersByTeam(teamId: string, orgId: string): Promise<User[]> {
+    // Scope by organisation as well so a team id from another tenant cannot
+    // be used to enumerate its members.
+    return this.userRepository.find({
+      where: { team_id: teamId, organization_id: orgId },
+    });
   }
 
   async updateUser(
     id: string,
     data: UpdateUserDto,
     actorId?: string,
+    actorOrgId?: string,
+    actorRole: string = 'org_admin',
   ): Promise<User> {
     const user = await this.userRepository.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
+    this.assertSameTenant(user, actorOrgId, actorRole);
 
-    Object.assign(user, data);
+    const allowedFields: Array<keyof UpdateUserDto> = [
+      'first_name',
+      'last_name',
+      'phone',
+      'team_id',
+      'status',
+      'language',
+      'timezone',
+      'preferences',
+    ];
+
+    for (const field of allowedFields) {
+      if (data[field] !== undefined) {
+        (user as any)[field] = data[field];
+      }
+    }
+
+    if (data.role !== undefined) {
+      user.role = this.resolveRole(data.role, actorRole);
+    }
+
+    if (data.status !== undefined) {
+      if (!IamService.ALLOWED_USER_STATUSES.includes(data.status)) {
+        throw new BadRequestException('Invalid user status');
+      }
+      user.status = data.status;
+    }
+
+    if (data.team_id) {
+      const team = await this.teamRepository.findOne({
+        where: { id: data.team_id, organization_id: user.organization_id },
+      });
+      if (!team) {
+        throw new BadRequestException(
+          'Team does not belong to this organization',
+        );
+      }
+    }
+
     const saved = await this.userRepository.save(user);
 
     await this.auditService.log({
@@ -126,12 +273,25 @@ export class IamService {
     return saved;
   }
 
-  async deleteUser(id: string, actorId?: string): Promise<void> {
+  async deleteUser(
+    id: string,
+    actorId?: string,
+    actorOrgId?: string,
+    actorRole: string = 'org_admin',
+  ): Promise<void> {
     const user = await this.userRepository.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
+    this.assertSameTenant(user, actorOrgId, actorRole);
+
+    if (actorId && actorId === id) {
+      throw new BadRequestException(
+        'You cannot delete your own account through this endpoint',
+      );
+    }
 
     const orgId = user.organization_id;
-    await this.userRepository.softRemove(user);
+    // User has no @DeleteDateColumn, so softRemove() throws at runtime.
+    await this.userRepository.remove(user);
 
     await this.auditService.log({
       organization_id: orgId,
@@ -178,6 +338,63 @@ export class IamService {
     hash: string,
   ): Promise<boolean> {
     return verifyPassword(password, hash);
+  }
+
+  // ============================================================
+  // Workspace Preferences & Favorites
+  // ============================================================
+
+  private readonly FAVORITES_KEY = 'favorite_product_ids';
+
+  async getUserPreferences(userId: string): Promise<Record<string, any>> {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    return user.preferences || {};
+  }
+
+  async updateUserPreferences(
+    userId: string,
+    data: Record<string, any>,
+  ): Promise<Record<string, any>> {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    // Merge instead of replace so independent settings panels do not clobber
+    // each other. Favorites are managed through their own endpoint.
+    const next = { ...(user.preferences || {}), ...(data || {}) };
+    delete next[this.FAVORITES_KEY];
+    user.preferences = next;
+    await this.userRepository.save(user);
+    return user.preferences;
+  }
+
+  async getFavorites(userId: string): Promise<{ product_ids: string[] }> {
+    const preferences = await this.getUserPreferences(userId);
+    const ids = preferences[this.FAVORITES_KEY];
+    return { product_ids: Array.isArray(ids) ? ids : [] };
+  }
+
+  async syncFavorites(
+    userId: string,
+    productIds: string[],
+  ): Promise<{ product_ids: string[] }> {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const unique = Array.from(
+      new Set(
+        (Array.isArray(productIds) ? productIds : []).filter(
+          (id) => typeof id === 'string' && id.length > 0,
+        ),
+      ),
+    ).slice(0, 500);
+
+    user.preferences = {
+      ...(user.preferences || {}),
+      [this.FAVORITES_KEY]: unique,
+    };
+    await this.userRepository.save(user);
+    return { product_ids: unique };
   }
 
   // ============================================================
@@ -234,6 +451,39 @@ export class IamService {
     });
   }
 
+  /**
+   * Public projection: excludes tax identifiers, registration numbers and
+   * direct contact details that must not be readable without authentication.
+   */
+  async findPublicOrganizationById(
+    id: string,
+  ): Promise<Partial<Organization> | undefined> {
+    return this.orgRepository.findOne({
+      where: { id, is_active: true },
+      select: [
+        'id',
+        'name',
+        'type',
+        'website',
+        'address',
+        'city',
+        'state',
+        'country',
+        'pin_code',
+        'description',
+        'status',
+        'verification_status',
+        'social_links',
+        'logo_url',
+        'cover_image_url',
+        'latitude',
+        'longitude',
+        'is_active',
+        'created_at',
+      ],
+    });
+  }
+
   async findAllOrganizations(
     filter?: Partial<Organization> & { q?: string },
   ): Promise<Organization[]> {
@@ -254,7 +504,38 @@ export class IamService {
     if (filter.country)
       qb.andWhere('org.country = :country', { country: filter.country });
 
-    return qb.orderBy('org.created_at', 'DESC').take(50).getMany();
+    const organizations = await qb
+      .orderBy('org.created_at', 'DESC')
+      .take(50)
+      .getMany();
+
+    // Public listing: strip tax ids, registration numbers and contact data.
+    const publicFields = [
+      'id',
+      'name',
+      'type',
+      'website',
+      'address',
+      'city',
+      'state',
+      'country',
+      'pin_code',
+      'description',
+      'status',
+      'verification_status',
+      'social_links',
+      'logo_url',
+      'cover_image_url',
+      'latitude',
+      'longitude',
+      'is_active',
+      'created_at',
+    ] as const;
+    return organizations.map((org) => {
+      const result: any = {};
+      for (const field of publicFields) result[field] = org[field];
+      return result;
+    }) as Organization[];
   }
 
   async updateOrganization(
@@ -331,7 +612,13 @@ export class IamService {
     },
     actorId?: string,
   ): Promise<Team> {
-    const team = this.teamRepository.create(data);
+    if (!data?.name || !String(data.name).trim()) {
+      throw new BadRequestException('Team name is required');
+    }
+    const team = this.teamRepository.create({
+      ...data,
+      name: String(data.name).trim(),
+    });
     const saved = await this.teamRepository.save(team);
 
     await this.auditService.log({
@@ -345,11 +632,16 @@ export class IamService {
     return saved;
   }
 
-  async findTeamById(id: string): Promise<Team | undefined> {
-    return this.teamRepository.findOne({
+  async findTeamById(id: string, orgId?: string): Promise<Team | undefined> {
+    const team = await this.teamRepository.findOne({
       where: { id },
       relations: ['organization', 'users'],
     });
+    if (!team) return undefined;
+    if (orgId && team.organization_id && team.organization_id !== orgId) {
+      throw new NotFoundException('Team not found');
+    }
+    return team;
   }
 
   async findTeamsByOrg(orgId: string): Promise<Team[]> {
@@ -363,11 +655,27 @@ export class IamService {
     id: string,
     data: Partial<Team>,
     actorId?: string,
+    orgId?: string,
   ): Promise<Team> {
     const team = await this.teamRepository.findOne({ where: { id } });
     if (!team) throw new NotFoundException('Team not found');
+    if (orgId && team.organization_id !== orgId) {
+      throw new NotFoundException('Team not found');
+    }
 
-    Object.assign(team, data);
+    // Whitelist mutable fields; never allow organization_id/id changes.
+    const allowed: Array<keyof Team> = [
+      'name',
+      'description',
+      'lead_user_id',
+      'settings',
+      'is_active',
+    ];
+    for (const key of allowed) {
+      if (data[key] !== undefined) {
+        (team as any)[key] = data[key];
+      }
+    }
     const saved = await this.teamRepository.save(team);
 
     await this.auditService.log({
@@ -381,12 +689,20 @@ export class IamService {
     return saved;
   }
 
-  async deleteTeam(id: string, actorId?: string): Promise<void> {
+  async deleteTeam(
+    id: string,
+    actorId?: string,
+    actorOrgId?: string,
+  ): Promise<void> {
     const team = await this.teamRepository.findOne({ where: { id } });
     if (!team) throw new NotFoundException('Team not found');
+    if (actorOrgId && team.organization_id !== actorOrgId) {
+      throw new NotFoundException('Team not found');
+    }
 
     const orgId = team.organization_id;
-    await this.teamRepository.softRemove(team);
+    // Team has no @DeleteDateColumn either; remove() performs a hard delete.
+    await this.teamRepository.remove(team);
 
     await this.auditService.log({
       organization_id: orgId,
@@ -401,16 +717,29 @@ export class IamService {
   // Permissions
   // ============================================================
 
-  async getUserPermissions(userId: string): Promise<string[]> {
-    const user = await this.findUserById(userId);
+  async getUserPermissions(
+    userId: string,
+    orgId?: string,
+    actorRole?: string,
+  ): Promise<string[]> {
+    const user = await this.findUserById(userId, orgId, actorRole);
     if (!user) return [];
 
     // Import permissions mapping
     return ROLE_PERMISSIONS[user.role] || [];
   }
 
-  async hasPermission(userId: string, permission: string): Promise<boolean> {
-    const permissions = await this.getUserPermissions(userId);
+  async hasPermission(
+    userId: string,
+    permission: string,
+    orgId?: string,
+    actorRole?: string,
+  ): Promise<boolean> {
+    const permissions = await this.getUserPermissions(
+      userId,
+      orgId,
+      actorRole,
+    );
     return permissions.includes(permission);
   }
 
@@ -433,6 +762,15 @@ export class IamService {
     senderOrgId: string,
     receiverOrgId: string,
   ): Promise<OrganizationConnection> {
+    if (!receiverOrgId || typeof receiverOrgId !== 'string') {
+      throw new BadRequestException('receiver_org_id is required');
+    }
+    const receiverOrg = await this.orgRepository.findOne({
+      where: { id: receiverOrgId },
+    });
+    if (!receiverOrg) {
+      throw new NotFoundException('Target organization not found');
+    }
     // Guard: user must have a real company (not personal account) to connect
     const senderOrg = await this.orgRepository.findOne({
       where: { id: senderOrgId },

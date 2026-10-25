@@ -9,6 +9,7 @@ import {
   Download, User, Info, Building2, Landmark, HelpCircle, Briefcase 
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth-store';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +27,7 @@ import { getFullImageUrl } from '@/lib/utils';
 export default function SupplierProfilePage() {
   const params = useParams();
   const router = useRouter();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const [supplier, setSupplier] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
@@ -166,6 +168,11 @@ export default function SupplierProfilePage() {
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      toast.info('Sign in to submit a review');
+      router.push('/login');
+      return;
+    }
     if (!reviewTitle.trim() || !reviewComment.trim()) {
       toast.error('Please fill out all review fields');
       return;
@@ -177,7 +184,7 @@ export default function SupplierProfilePage() {
         rating: reviewRating,
         comment: reviewComment,
       });
-      toast.success('Review submitted successfully!');
+      toast.success('Review submitted for moderation');
       setReviewTitle('');
       setReviewComment('');
       setReviewRating(5);
@@ -769,6 +776,15 @@ export default function SupplierProfilePage() {
                     {/* Add Review Form */}
                     <div className="border-t border-slate-200 pt-5">
                       <h4 className="font-bold text-slate-900 text-sm mb-3">Submit a Review</h4>
+                      {!isAuthenticated && (
+                        <p className="mb-3 text-xs text-slate-500">
+                          Please{' '}
+                          <Link href="/login" className="font-semibold text-primary-600 hover:underline">
+                            sign in
+                          </Link>{' '}
+                          to submit a review. New reviews are moderated before they are published.
+                        </p>
+                      )}
                       <form onSubmit={handleReviewSubmit} className="space-y-4 max-w-lg">
                         <div>
                           <label className="block text-xs font-semibold text-slate-500 mb-1">Rating</label>
@@ -802,7 +818,7 @@ export default function SupplierProfilePage() {
                           className="text-xs"
                         />
 
-                        <Button type="submit" isLoading={reviewSending} className="rounded-none w-full sm:w-auto" leftIcon={<CheckCircle2 className="w-4 h-4" />}>
+                        <Button type="submit" isLoading={reviewSending} disabled={!isAuthenticated} className="rounded-none w-full sm:w-auto" leftIcon={<CheckCircle2 className="w-4 h-4" />}>
                           Submit Public Review
                         </Button>
                       </form>

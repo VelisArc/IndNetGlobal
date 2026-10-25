@@ -32,6 +32,7 @@ function ResetPasswordInner() {
         email,
         reset_token: token,
         password,
+        confirm_password: confirmPassword,
       });
       localStorage.removeItem(`indnet_pwreset_otp_meta_${email.toLowerCase()}`);
       setDone(true);

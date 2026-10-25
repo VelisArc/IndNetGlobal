@@ -25,6 +25,9 @@ import {
   ArrowLeftRight,
   Building2,
   Heart,
+  CreditCard,
+  Truck,
+  Warehouse,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -60,11 +63,14 @@ const navGroups = [
       { href: '/workspace/inquiries', label: 'Product Inquiries', icon: Inbox },
       { href: '/workspace/approvals', label: 'Approvals', icon: CheckCircle },
       { href: '/workspace/orders', label: 'Purchase Orders', icon: ShoppingCart },
+      { href: '/workspace/payments', label: 'Payments', icon: CreditCard },
     ],
   },
   {
     label: 'Operate',
     items: [
+      { href: '/workspace/inventory', label: 'Inventory', icon: Warehouse },
+      { href: '/workspace/shipments', label: 'Shipments', icon: Truck },
       { href: '/workspace/documents', label: 'Documents', icon: FolderOpen },
       { href: '/workspace/chat', label: 'Messages', icon: MessageSquare },
     ],

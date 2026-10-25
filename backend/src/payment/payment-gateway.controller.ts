@@ -10,9 +10,12 @@ import {
 } from '@nestjs/common';
 import { PaymentGatewayService } from './payment-gateway.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/dto/login.dto';
 
 @Controller('api/v1/private/payment/gateway')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class PaymentGatewayController {
   constructor(private readonly gatewayService: PaymentGatewayService) {}
 
@@ -27,6 +30,7 @@ export class PaymentGatewayController {
   }
 
   @Post('orders')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createOrder(
     @Body()
     body: {
@@ -52,6 +56,7 @@ export class PaymentGatewayController {
   }
 
   @Post('orders/:orderId/capture')
+  @Roles(Role.ORG_ADMIN)
   async captureOrder(
     @Param('orderId') orderId: string,
     @Body() body: { payment_id: string },
@@ -66,6 +71,7 @@ export class PaymentGatewayController {
   }
 
   @Post('orders/:orderId/cancel')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async cancelOrder(
     @Param('orderId') orderId: string,
     @Body() body: { reason: string },
@@ -80,6 +86,7 @@ export class PaymentGatewayController {
   }
 
   @Post('refunds')
+  @Roles(Role.ORG_ADMIN)
   async refund(
     @Body()
     body: { original_transaction_id: string; amount: number; reason: string },

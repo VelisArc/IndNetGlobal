@@ -38,8 +38,10 @@ export class SearchHistory {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
-  organization_id: string;
+  // Anonymous public searches have no organisation; this must be nullable or
+  // every `GET /public/search` request fails with a NOT NULL violation.
+  @Column({ nullable: true })
+  organization_id: string | null;
 
   @Column({ nullable: true })
   user_id: string;

@@ -7,9 +7,13 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan } from 'typeorm';
 import { User } from '../../iam/entities/user.entity';
+import { Organization } from '../../iam/entities/organization.entity';
+import { Session } from '../entities/session.entity';
 import { AuditService } from '../../audit/audit.service';
-import { JwtService } from '@nestjs/jwt';
+import { JwtUtil } from '../../utils/jwt.util';
+import { appConfig } from '../../config/app.config';
 import * as crypto from 'crypto';
+import { v4 as uuidv4 } from 'uuid';
 import {
   SsoProviderEntity,
   UserDeviceEntity,
@@ -69,8 +73,17 @@ export interface SuspiciousActivity {
 export class AuthSecurityService {
   private readonly logger = new Logger(AuthSecurityService.name);
 
+  private readonly oauthStates = new Map<
+    string,
+    { provider: string; expires_at: number }
+  >();
+
   constructor(
     @InjectRepository(User) private readonly userRepo: Repository<User>,
+    @InjectRepository(Organization)
+    private readonly organizationRepo: Repository<Organization>,
+    @InjectRepository(Session)
+    private readonly sessionRepo: Repository<Session>,
     @InjectRepository(SsoProviderEntity)
     private readonly ssoRepo: Repository<SsoProviderEntity>,
     @InjectRepository(UserDeviceEntity)
@@ -82,7 +95,7 @@ export class AuthSecurityService {
     @InjectRepository(RecentLoginAttemptEntity)
     private readonly loginAttemptRepo: Repository<RecentLoginAttemptEntity>,
     private readonly auditService: AuditService,
-    private readonly jwtService: JwtService,
+    private readonly jwtUtil: JwtUtil,
   ) {}
 
   // ============================================================
@@ -129,68 +142,133 @@ export class AuthSecurityService {
     orgId: string,
     provider: 'google' | 'linkedin' | 'github' | 'microsoft',
     oauthData: {
-      email: string;
-      name: string;
-      picture?: string;
-      provider_id: string;
       access_token: string;
+      state: string;
+      name?: string;
+      picture?: string;
     },
-  ): Promise<{ access_token: string; user: Partial<User>; is_new: boolean }> {
-    if (!oauthData.email)
-      throw new BadRequestException('Email is required for OAuth login');
-    await this.verifyOAuthToken(
+  ): Promise<{
+    access_token: string;
+    refresh_token: string;
+    sessionId: string;
+    user: Partial<User>;
+    is_new: boolean;
+  }> {
+    this.consumeOAuthState(oauthData.state, provider);
+
+    // Never trust client-supplied identity. The provider token is the sole
+    // source of truth for email/subject.
+    const identity = await this.verifyOAuthToken(
       provider,
       oauthData.access_token,
-      oauthData.email,
     );
+
     let user = await this.userRepo.findOne({
-      where: { email: oauthData.email },
+      where: { email: identity.email.toLowerCase() },
     });
     let isNew = false;
-    if (!user) {
-      const [firstName, ...lastNameParts] = (oauthData.name || '').split(' ');
+
+    if (user) {
+      if (user.status !== 'active') {
+        throw new UnauthorizedException('Account is not active');
+      }
+      user.last_login_at = new Date();
+      user = await this.userRepo.save(user);
+    } else {
+      // Resolve the target organisation. For existing organisations, only the
+      // first member gets org_admin; everyone else is a viewer until promoted.
+      let organization: Organization | null = null;
+      if (orgId) {
+        organization = await this.organizationRepo.findOne({
+          where: { id: orgId },
+        });
+      }
+      if (!organization) {
+        const [firstName, ...lastNameParts] = (
+          oauthData.name || identity.email
+        ).split(' ');
+        organization = this.organizationRepo.create({
+          name: `${(firstName || '').trim()} ${lastNameParts.join(' ')} (Personal)`.trim(),
+          type: 'personal',
+          email: identity.email,
+          status: 'personal',
+          verification_status: 'unverified',
+        });
+        organization = await this.organizationRepo.save(organization);
+      }
+
+      const memberCount = await this.userRepo.count({
+        where: { organization_id: organization.id },
+      });
+
+      const [firstName, ...lastNameParts] = (
+        oauthData.name || identity.email
+      ).split(' ');
       user = this.userRepo.create({
-        email: oauthData.email,
+        email: identity.email.toLowerCase(),
         first_name: firstName || '',
         last_name: lastNameParts.join(' '),
         avatar_url: oauthData.picture,
         email_verified: true,
-        organization_id: orgId,
-        role: 'user',
-        oauth_provider_id: oauthData.provider_id,
+        organization_id: organization.id,
+        role: memberCount === 0 ? 'org_admin' : 'viewer',
+        oauth_provider_id: identity.subject,
+        status: 'active',
         last_login_at: new Date(),
       } as any) as unknown as User;
       user = await this.userRepo.save(user);
       isNew = true;
-    } else {
-      user.last_login_at = new Date();
-      user = await this.userRepo.save(user);
     }
-    const access_token = this.jwtService.sign({
+
+    const sessionId = uuidv4();
+    const tokenPair = this.jwtUtil.generateTokenPair({
       sub: user.id,
       email: user.email,
       organization_id: user.organization_id,
       role: user.role,
+      session_id: sessionId,
     });
+
+    await this.sessionRepo.save(
+      this.sessionRepo.create({
+        id: sessionId,
+        user_id: user.id,
+        organization_id: user.organization_id,
+        token_hash: crypto
+          .createHash('sha256')
+          .update(tokenPair.access_token)
+          .digest('hex'),
+        expires_at: this.parseExpiryDate(appConfig.jwtRefreshExpiresIn),
+      }),
+    );
+
     await this.auditService.log({
-      organization_id: orgId,
+      organization_id: user.organization_id,
       actor_user_id: user.id,
       action: 'auth.oauth_login',
       resource_type: 'user',
       resource_id: user.id,
       metadata: { provider, is_new: isNew },
     });
-    return { access_token, user, is_new: isNew };
+
+    return {
+      access_token: tokenPair.access_token,
+      refresh_token: tokenPair.refresh_token,
+      sessionId,
+      user,
+      is_new: isNew,
+    };
   }
 
   private async verifyOAuthToken(
     provider: string,
     accessToken: string,
-    expectedEmail: string,
-  ): Promise<void> {
+  ): Promise<{ email: string; subject: string }> {
     try {
       const providerEndpoints: Record<string, string> = {
-        google: `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${accessToken}`,
+        google: `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(
+          accessToken,
+        )}`,
       };
       const url = providerEndpoints[provider];
       if (!url) {
@@ -205,9 +283,9 @@ export class AuthSecurityService {
         );
       }
       const tokenInfo = await response.json();
-      if (tokenInfo.email && tokenInfo.email !== expectedEmail) {
+      if (!tokenInfo.email || !tokenInfo.sub) {
         throw new UnauthorizedException(
-          'OAuth token email does not match provided email',
+          'OAuth provider did not return a verified identity',
         );
       }
       if (tokenInfo.email_verified === false) {
@@ -215,6 +293,19 @@ export class AuthSecurityService {
           'OAuth email not verified with provider',
         );
       }
+      if (
+        tokenInfo.aud &&
+        process.env[`${provider.toUpperCase()}_CLIENT_ID`] &&
+        tokenInfo.aud !== process.env[`${provider.toUpperCase()}_CLIENT_ID`]
+      ) {
+        throw new UnauthorizedException(
+          'OAuth token was issued for a different client',
+        );
+      }
+      return {
+        email: tokenInfo.email.toLowerCase(),
+        subject: String(tokenInfo.sub),
+      };
     } catch (err: any) {
       if (err instanceof UnauthorizedException) throw err;
       this.logger.error(
@@ -226,8 +317,24 @@ export class AuthSecurityService {
     }
   }
 
-  generateOAuthState(): string {
-    return crypto.randomBytes(32).toString('hex');
+  generateOAuthState(provider: string): string {
+    const state = crypto.randomBytes(32).toString('hex');
+    this.oauthStates.set(state, {
+      provider,
+      expires_at: Date.now() + 10 * 60 * 1000,
+    });
+    return state;
+  }
+
+  private consumeOAuthState(state: string, provider: string): void {
+    if (!state) {
+      throw new UnauthorizedException('Missing OAuth state');
+    }
+    const entry = this.oauthStates.get(state);
+    this.oauthStates.delete(state);
+    if (!entry || entry.expires_at < Date.now() || entry.provider !== provider) {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
   }
 
   buildOAuthUrl(
@@ -564,18 +671,30 @@ export class AuthSecurityService {
     user.email = `deleted-${Date.now()}@anonymized.local`;
     user.first_name = 'Deleted';
     user.last_name = 'User';
-    user.avatar_url = null;
-    (user as any).phone = null;
-    (user as any).is_deleted = true;
-    (user as any).deleted_at = new Date();
+    user.avatar_url = null as any;
+    user.phone = null as any;
+    // Deactivate the account so it can no longer authenticate. There are no
+    // generic soft-delete columns on User; `status` is the authoritative flag.
+    user.status = 'deactivated';
+    user.totp_secret = null as any;
+    user.totp_enabled_at = null as any;
+    user.password_hash = crypto.randomBytes(32).toString('hex');
     anonymizedFields.push(
       'email',
       'first_name',
       'last_name',
       'avatar_url',
       'phone',
+      'password_hash',
     );
     await this.userRepo.save(user);
+
+    // Revoke every session/refresh token so outstanding credentials die now.
+    await this.sessionRepo.update(
+      { user_id: userId },
+      { is_active: false },
+    );
+
     await this.deviceRepo.delete({ user_id: userId });
     await this.backupCodeRepo.delete({ user_id: userId });
     await this.loginAttemptRepo.delete({ user_id: userId });
@@ -595,6 +714,19 @@ export class AuthSecurityService {
   // ============================================================
   // Login History
   // ============================================================
+
+  private parseExpiryDate(expiry: string): Date {
+    const match = expiry.match(/(\d+)([smhd])/);
+    const amount = match ? parseInt(match[1], 10) : 7;
+    const unit = match?.[2] || 'd';
+    const multipliers: Record<string, number> = {
+      s: 1000,
+      m: 60 * 1000,
+      h: 60 * 60 * 1000,
+      d: 24 * 60 * 60 * 1000,
+    };
+    return new Date(Date.now() + amount * (multipliers[unit] || multipliers.d));
+  }
 
   async getLoginHistory(
     userId: string,

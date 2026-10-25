@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -17,6 +18,10 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import {
+  requireFields,
+  requireString,
+} from '../utils/validation.util';
 
 @Controller('api/v1/private/notifications')
 @UseGuards(JwtAuthGuard)
@@ -51,8 +56,12 @@ export class NotificationController {
     },
     @Req() req: any,
   ) {
+    requireFields(body, ['type', 'title', 'body']);
     return this.notificationService.createNotification({
       ...body,
+      type: requireString(body.type, 'type', { max: 100 }),
+      title: requireString(body.title, 'title', { max: 300 }),
+      body: requireString(body.body, 'body', { max: 10000 }),
       user_id: req.user.id,
     });
   }
@@ -132,7 +141,23 @@ export class NotificationController {
     },
     @Req() req: any,
   ) {
-    return this.notificationService.registerPushDevice(req.user.id, body);
+    requireFields(body, ['token', 'platform']);
+    const platform = requireString(body.platform, 'platform', { max: 20 });
+    if (!platform || !['ios', 'android', 'web'].includes(platform)) {
+      throw new BadRequestException(
+        'platform must be one of: ios, android, web',
+      );
+    }
+    const token = requireString(body.token, 'token', {
+      min: 1,
+      max: 500,
+      required: true,
+    }) as string;
+    return this.notificationService.registerPushDevice(req.user.id, {
+      token,
+      platform: platform as 'ios' | 'android' | 'web',
+      device_name: body.device_name,
+    });
   }
 
   @Post('push/send')
@@ -150,7 +175,14 @@ export class NotificationController {
     },
     @Req() req: any,
   ) {
-    return this.notificationService.sendPush(body.user_id || req.user.id, body);
+    requireFields(body, ['title', 'body']);
+    const targetUserId = body.user_id || req.user.id;
+    await this.notificationService.assertCanDispatch(req.user, targetUserId);
+    return this.notificationService.sendPush(targetUserId, {
+      ...body,
+      title: requireString(body.title, 'title', { max: 300 }),
+      body: requireString(body.body, 'body', { max: 10000 }),
+    });
   }
 
   // ============================================================
@@ -171,7 +203,13 @@ export class NotificationController {
     },
     @Req() req: any,
   ) {
-    return this.notificationService.broadcast(req.user.organization_id, body);
+    requireFields(body, ['type', 'title', 'body']);
+    return this.notificationService.broadcast(req.user.organization_id, {
+      ...body,
+      type: requireString(body.type, 'type', { max: 100 }),
+      title: requireString(body.title, 'title', { max: 300 }),
+      body: requireString(body.body, 'body', { max: 10000 }),
+    });
   }
 
   // ============================================================
@@ -184,10 +222,13 @@ export class NotificationController {
     body: { user_id?: string; type: string; context: Record<string, any> },
     @Req() req: any,
   ) {
+    requireFields(body, ['type']);
+    const targetUserId = body.user_id || req.user.id;
+    await this.notificationService.assertCanDispatch(req.user, targetUserId);
     return this.notificationService.dispatch(
-      body.user_id || req.user.id,
-      body.type,
-      body.context,
+      targetUserId,
+      requireString(body.type, 'type', { max: 100 })!,
+      body.context && typeof body.context === 'object' ? body.context : {},
     );
   }
 }

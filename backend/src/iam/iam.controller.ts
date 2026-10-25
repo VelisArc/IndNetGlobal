@@ -12,6 +12,7 @@ import {
   UsePipes,
   ValidationPipe,
   ParseUUIDPipe,
+  ForbiddenException,
 } from '@nestjs/common';
 import { IamService } from './iam.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -20,6 +21,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { requireNumber } from '../utils/validation.util';
 
 @Controller('api/v1')
 @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
@@ -45,7 +47,7 @@ export class IamController {
   @Get('public/organizations/:id')
   @Public()
   async getOrganization(@Param('id', ParseUUIDPipe) id: string) {
-    return this.iamService.findOrganizationById(id);
+    return this.iamService.findPublicOrganizationById(id);
   }
 
   @Post('private/iam/organizations')
@@ -63,6 +65,11 @@ export class IamController {
     @Body() body: any,
     @Req() req: any,
   ) {
+    if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.organization_id) {
+      throw new ForbiddenException(
+        'You can only update your own organization',
+      );
+    }
     return this.iamService.updateOrganization(id, body, req.user.id);
   }
 
@@ -90,7 +97,9 @@ export class IamController {
     Role.FINANCE_VIEWER,
   )
   async listUsers(@Req() req: any, @Query('teamId') teamId?: string) {
-    if (teamId) return this.iamService.findUsersByTeam(teamId);
+    if (teamId) {
+      return this.iamService.findUsersByTeam(teamId, req.user.organization_id);
+    }
     return this.iamService.findUsersByOrg(req.user.organization_id);
   }
 
@@ -108,8 +117,12 @@ export class IamController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async getUser(@Param('id', ParseUUIDPipe) id: string) {
-    return this.iamService.findUserById(id);
+  async getUser(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.iamService.findUserById(
+      id,
+      req.user.organization_id,
+      req.user.role,
+    );
   }
 
   @Post('private/iam/users')
@@ -119,6 +132,7 @@ export class IamController {
     return this.iamService.createUser(
       { ...body, organization_id: req.user.organization_id },
       req.user.id,
+      req.user.role,
     );
   }
 
@@ -130,14 +144,25 @@ export class IamController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    return this.iamService.updateUser(id, body, req.user.id);
+    return this.iamService.updateUser(
+      id,
+      body,
+      req.user.id,
+      req.user.organization_id,
+      req.user.role,
+    );
   }
 
   @Delete('private/iam/users/:id')
   @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN)
   async deleteUser(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    await this.iamService.deleteUser(id, req.user.id);
+    await this.iamService.deleteUser(
+      id,
+      req.user.id,
+      req.user.organization_id,
+      req.user.role,
+    );
     return { message: 'User deleted' };
   }
 
@@ -165,8 +190,8 @@ export class IamController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async getTeam(@Param('id', ParseUUIDPipe) id: string) {
-    return this.iamService.findTeamById(id);
+  async getTeam(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.iamService.findTeamById(id, req.user.organization_id);
   }
 
   @Post('private/iam/teams')
@@ -187,14 +212,19 @@ export class IamController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    return this.iamService.updateTeam(id, body, req.user.id);
+    return this.iamService.updateTeam(
+      id,
+      body,
+      req.user.id,
+      req.user.organization_id,
+    );
   }
 
   @Delete('private/iam/teams/:id')
   @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN)
   async deleteTeam(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    await this.iamService.deleteTeam(id, req.user.id);
+    await this.iamService.deleteTeam(id, req.user.id, req.user.organization_id);
     return { message: 'Team deleted' };
   }
 
@@ -205,8 +235,15 @@ export class IamController {
   @Get('private/iam/users/:id/permissions')
   @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
-  async getUserPermissions(@Param('id', ParseUUIDPipe) id: string) {
-    const permissions = await this.iamService.getUserPermissions(id);
+  async getUserPermissions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    const permissions = await this.iamService.getUserPermissions(
+      id,
+      req.user.organization_id,
+      req.user.role,
+    );
     return { user_id: id, permissions };
   }
 
@@ -216,9 +253,46 @@ export class IamController {
   async hasPermission(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('permission') permission: string,
+    @Req() req: any,
   ) {
-    const has = await this.iamService.hasPermission(id, permission);
+    const has = await this.iamService.hasPermission(
+      id,
+      permission,
+      req.user.organization_id,
+      req.user.role,
+    );
     return { user_id: id, permission, has };
+  }
+
+  // ============================================================
+  // Workspace Settings & Favorites
+  // ============================================================
+
+  @Get('private/settings/preferences')
+  @UseGuards(JwtAuthGuard)
+  async getPreferences(@Req() req: any) {
+    return this.iamService.getUserPreferences(req.user.id);
+  }
+
+  @Post('private/settings/preferences')
+  @UseGuards(JwtAuthGuard)
+  async updatePreferences(@Req() req: any, @Body() body: any) {
+    return this.iamService.updateUserPreferences(req.user.id, body);
+  }
+
+  @Get('private/favorites')
+  @UseGuards(JwtAuthGuard)
+  async getFavorites(@Req() req: any) {
+    return this.iamService.getFavorites(req.user.id);
+  }
+
+  @Post('private/favorites/sync')
+  @UseGuards(JwtAuthGuard)
+  async syncFavorites(
+    @Req() req: any,
+    @Body() body: { product_ids?: string[] },
+  ) {
+    return this.iamService.syncFavorites(req.user.id, body?.product_ids || []);
   }
 
   // ============================================================
@@ -293,10 +367,20 @@ export class IamController {
     @Req() req: any,
     @Body() body: { latitude: number; longitude: number },
   ) {
+    const latitude = requireNumber(body.latitude, 'latitude', {
+      min: -90,
+      max: 90,
+      required: true,
+    })!;
+    const longitude = requireNumber(body.longitude, 'longitude', {
+      min: -180,
+      max: 180,
+      required: true,
+    })!;
     return this.iamService.updateOrgCoordinates(
       req.user.organization_id,
-      body.latitude,
-      body.longitude,
+      latitude,
+      longitude,
       req.user.id,
     );
   }
@@ -322,10 +406,24 @@ export class IamController {
     @Query('lng') lng: string,
     @Query('radius') radius?: string,
   ) {
+    const latitude = requireNumber(lat, 'lat', {
+      min: -90,
+      max: 90,
+      required: true,
+    })!;
+    const longitude = requireNumber(lng, 'lng', {
+      min: -180,
+      max: 180,
+      required: true,
+    })!;
+    const radiusKm = requireNumber(radius ?? 100, 'radius', {
+      min: 0.1,
+      max: 20000,
+    })!;
     const results = await this.iamService.findNearbyOrganizations(
-      parseFloat(lat),
-      parseFloat(lng),
-      radius ? parseFloat(radius) : 100,
+      latitude,
+      longitude,
+      radiusKm,
       req.user.organization_id,
     );
     return { results, total: results.length };

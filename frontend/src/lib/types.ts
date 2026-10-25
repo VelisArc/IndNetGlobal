@@ -278,6 +278,8 @@ export interface PurchaseOrder {
   id: string;
   organization_id: string;
   po_number: string;
+  /** Derived by the API: whether the current organisation is buyer or supplier. */
+  viewer?: 'buyer' | 'supplier';
   total_amount: number;
   currency: string;
   status: string;

@@ -25,9 +25,18 @@ import { ApprovalStep } from './entities/approval-step.entity';
 import { Budget } from './entities/budget.entity';
 import { CostCenter } from './entities/cost-center.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
+import { SupplierBlacklist } from './entities/supplier-blacklist.entity';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import {
+  optionalDate,
+  requireDate,
+  requireFields,
+  requireNumber,
+  requireString,
+  requireUuid,
+} from '../utils/validation.util';
 
 export interface CreateBlueprintDto {
   name: string;
@@ -211,6 +220,8 @@ export class ProcurementService {
     private readonly costCenterRepo: Repository<CostCenter>,
     @InjectRepository(SupplierProfile)
     private readonly supplierProfileRepo: Repository<SupplierProfile>,
+    @InjectRepository(SupplierBlacklist)
+    private readonly supplierBlacklistRepo: Repository<SupplierBlacklist>,
     @InjectRepository(Inquiry)
     private readonly inquiryRepo: Repository<Inquiry>,
     @InjectRepository(Organization)
@@ -228,8 +239,13 @@ export class ProcurementService {
     dto: CreateBlueprintDto,
     actorId?: string,
   ): Promise<Blueprint> {
+    requireFields(dto, ['name']);
+    const name = requireString(dto.name, 'name', { min: 1, max: 300 })!;
+    requireNumber(dto.estimated_cost, 'estimated_cost', { min: 0 });
+    optionalDate(dto.target_completion_date, 'target_completion_date');
     const blueprint = this.blueprintRepo.create({
       ...dto,
+      name,
       organization_id: orgId,
       status: dto.status || 'draft',
     } as any);
@@ -284,7 +300,21 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<Blueprint> {
     const bp = await this.getBlueprint(orgId, id);
-    Object.assign(bp, dto);
+    const allowed: Array<keyof Blueprint> = [
+      'name',
+      'description',
+      'status',
+      'product_id',
+      'target_completion_date',
+      'estimated_cost',
+      'tags',
+      'assembly_workflow',
+      'qc_checkpoints',
+      'packaging_info',
+    ];
+    for (const key of allowed) {
+      if (dto[key] !== undefined) (bp as any)[key] = dto[key];
+    }
     bp.updated_at = new Date();
     const saved = await this.blueprintRepo.save(bp);
 
@@ -327,12 +357,34 @@ export class ProcurementService {
     return saved;
   }
 
-  async getBomItems(blueprintId: string): Promise<BlueprintItem[]> {
+  async getBomItems(
+    orgId: string,
+    blueprintId: string,
+  ): Promise<BlueprintItem[]> {
+    // Verify the blueprint belongs to the caller's organisation first.
+    const blueprint = await this.blueprintRepo.findOne({
+      where: { id: blueprintId, organization_id: orgId },
+    });
+    if (!blueprint) throw new NotFoundException('Blueprint not found');
     return this.blueprintItemRepo.find({
       where: { blueprint_id: blueprintId },
       order: { sort_order: 'ASC' },
       relations: ['supplier_matches'],
     });
+  }
+
+  async getBomItem(
+    orgId: string,
+    bomItemId: string,
+  ): Promise<BlueprintItem> {
+    const item = await this.blueprintItemRepo.findOne({
+      where: { id: bomItemId },
+      relations: ['blueprint', 'supplier_matches'],
+    });
+    if (!item || item.blueprint?.organization_id !== orgId) {
+      throw new NotFoundException('BOM item not found');
+    }
+    return item;
   }
 
   async deleteBomItem(
@@ -370,12 +422,89 @@ export class ProcurementService {
       throw new NotFoundException('BOM item not found');
     }
 
-    const match = this.supplierMatchRepo.create({
-      ...dto,
-      bom_item_id: bomItemId,
-      role: dto.role || 'primary',
-      status: 'active',
+    // Accept either an explicit supplier profile id or a supplier organisation
+    // id (the UI often only knows the organisation). Never let an unknown id
+    // reach the database as a raw constraint error.
+    const raw = dto as CreateSupplierMatchDto & {
+      supplier_org_id?: string;
+      match_score?: unknown;
+    };
+    let profile: SupplierProfile | null = null;
+    if (raw.supplier_profile_id) {
+      profile = await this.supplierProfileRepo.findOne({
+        where: { id: raw.supplier_profile_id },
+      });
+    } else if (raw.supplier_org_id) {
+      requireUuid(raw.supplier_org_id, 'supplier_org_id');
+      profile = await this.supplierProfileRepo.findOne({
+        where: { org_id: raw.supplier_org_id },
+      });
+    }
+    if (!profile) {
+      throw new BadRequestException(
+        'supplier_profile_id or supplier_org_id is required and must reference an existing supplier',
+      );
+    }
+
+    const duplicate = await this.supplierMatchRepo.findOne({
+      where: {
+        bom_item_id: bomItemId,
+        supplier_profile_id: profile.id,
+      },
     });
+    if (duplicate) {
+      throw new ConflictException(
+        'This supplier is already matched to the BOM item',
+      );
+    }
+
+    const numericFields: Array<keyof CreateSupplierMatchDto> = [
+      'unit_cost',
+      'lead_time_days',
+      'moq',
+      'reliability_score',
+      'capacity_per_month',
+      'last_price',
+      'delivery_rating',
+      'quality_rating',
+      'response_time_rating',
+      'validity_period',
+    ];
+    for (const field of numericFields) {
+      if (raw[field] !== undefined && raw[field] !== null) {
+        requireNumber(raw[field] as number, String(field), { min: 0 });
+      }
+    }
+
+    // Whitelist columns so stray client fields cannot hit the entity.
+    const payload: Partial<SupplierProductMatch> = {
+      bom_item_id: bomItemId,
+      supplier_profile_id: profile.id,
+      role: raw.role || 'primary',
+      status: 'active',
+    };
+    const passthrough: Array<keyof CreateSupplierMatchDto> = [
+      'unit_cost',
+      'lead_time_days',
+      'moq',
+      'reliability_score',
+      'region',
+      'payment_terms',
+      'capacity_per_month',
+      'last_price',
+      'delivery_rating',
+      'quality_rating',
+      'response_time_rating',
+      'notes',
+      'validity_period',
+    ];
+    for (const field of passthrough) {
+      if (raw[field] !== undefined) {
+        (payload as any)[field] = raw[field];
+      }
+    }
+
+    const match = this.supplierMatchRepo.create(payload);
     const saved = await this.supplierMatchRepo.save(match);
 
     await this.audit(
@@ -389,7 +518,17 @@ export class ProcurementService {
     return saved;
   }
 
-  async getSupplierMatches(bomItemId: string): Promise<SupplierProductMatch[]> {
+  async getSupplierMatches(
+    orgId: string,
+    bomItemId: string,
+  ): Promise<SupplierProductMatch[]> {
+    const item = await this.blueprintItemRepo.findOne({
+      where: { id: bomItemId },
+      relations: ['blueprint'],
+    });
+    if (!item || item.blueprint?.organization_id !== orgId) {
+      throw new NotFoundException('BOM item not found');
+    }
     return this.supplierMatchRepo.find({
       where: { bom_item_id: bomItemId },
       relations: ['supplier_profile'],
@@ -510,11 +649,84 @@ export class ProcurementService {
   // Quote Operations
   // ============================================================
 
+  /**
+   * `quote.total_amount` is the persisted line-item subtotal. Shipping, tax
+   * and discounts are stored separately so the UI and the purchase-order
+   * builder can present a consistent breakdown. Centralising the arithmetic
+   * here prevents the old double-counting bug where an updated quote's total
+   * already included charges and the PO builder added them a second time.
+   */
+  private quoteLineSubtotal(
+    lineItems?: Array<{
+      quantity?: any;
+      unit_price?: any;
+      total_price?: any;
+    }>,
+  ): number {
+    if (!lineItems || lineItems.length === 0) return 0;
+    const subtotal = lineItems.reduce((sum, line) => {
+      const stored =
+        line.total_price !== undefined && line.total_price !== null
+          ? Number(line.total_price)
+          : Number(line.quantity || 0) * Number(line.unit_price || 0);
+      return sum + (Number.isFinite(stored) ? stored : 0);
+    }, 0);
+    return Math.round(subtotal * 100) / 100;
+  }
+
+  private quoteGrandTotal(quote: {
+    total_amount?: any;
+    shipping_cost?: any;
+    tax_amount?: any;
+    discounts?: any;
+    line_items?: any[];
+  }): number {
+    const subtotal = quote.line_items?.length
+      ? this.quoteLineSubtotal(quote.line_items)
+      : Number(quote.total_amount || 0);
+    const total =
+      subtotal +
+      Number(quote.shipping_cost || 0) +
+      Number(quote.tax_amount || 0) -
+      Number(quote.discounts || 0);
+    return Math.round((Number.isFinite(total) ? total : 0) * 100) / 100;
+  }
+
   async submitQuote(
     orgId: string,
     dto: SubmitQuoteDto,
     actorId?: string,
   ): Promise<Quote> {
+    if (typeof dto?.quote_request_id !== 'string' || !dto.quote_request_id) {
+      throw new BadRequestException(
+        'quote_request_id (sourcing inquiry) is required',
+      );
+    }
+    requireUuid(dto.quote_request_id, 'quote_request_id');
+    optionalDate(dto.valid_until, 'valid_until');
+
+    if (dto.line_items !== undefined && !Array.isArray(dto.line_items)) {
+      throw new BadRequestException('line_items must be an array');
+    }
+    for (const [index, line] of (dto.line_items || []).entries()) {
+      requireFields(line, ['component_name', 'quantity', 'unit_price']);
+      requireString(line.component_name, `line_items[${index}].component_name`, {
+        min: 1,
+        max: 300,
+      });
+      requireNumber(line.quantity, `line_items[${index}].quantity`, {
+        min: 1,
+        required: true,
+      });
+      requireNumber(line.unit_price, `line_items[${index}].unit_price`, {
+        min: 0,
+        required: true,
+      });
+    }
+    requireNumber(dto.shipping_cost, 'shipping_cost', { min: 0 });
+    requireNumber(dto.tax_amount, 'tax_amount', { min: 0 });
+    requireNumber(dto.discounts, 'discounts', { min: 0 });
+
     const rfq = await this.quoteReqRepo.findOne({
       where: { id: dto.quote_request_id },
     });
@@ -529,12 +741,29 @@ export class ProcurementService {
       }
     }
 
-    // Verify supplier profile exists and belongs to the calling organization (the seller)
-    const supplier = await this.supplierProfileRepo.findOne({
-      where: { id: dto.supplier_profile_id },
-    });
+    // Resolve the supplier profile for the calling organisation. Older
+    // clients sent the organisation id (or nothing) instead of the profile
+    // id, and no onboarding flow existed to create the profile. Resolve by
+    // profile id first, then by organisation, and create a minimal profile on
+    // demand so the inquiry -> quote flow is never blocked.
+    let supplier: SupplierProfile | null = null;
+    if (dto.supplier_profile_id) {
+      supplier = await this.supplierProfileRepo.findOne({
+        where: { id: dto.supplier_profile_id },
+      });
+      if (supplier && supplier.org_id !== orgId) {
+        throw new BadRequestException(
+          'Supplier profile does not belong to your organization',
+        );
+      }
+    }
     if (!supplier) {
-      throw new NotFoundException('Supplier profile not found');
+      supplier = await this.supplierProfileRepo.findOne({
+        where: { org_id: orgId },
+      });
+    }
+    if (!supplier) {
+      supplier = await this.ensureSupplierProfile(orgId);
     }
     if (supplier.org_id !== orgId) {
       throw new BadRequestException(
@@ -556,13 +785,18 @@ export class ProcurementService {
       );
     }
 
+    const computedLineTotal = (dto.line_items || []).reduce(
+      (sum, line) =>
+        sum + Number(line.quantity || 0) * Number(line.unit_price || 0),
+      0,
+    );
     const totalAmount =
-      dto.total_amount ||
-      (dto.line_items || []).reduce(
-        (sum, line) =>
-          sum + Number(line.quantity || 0) * Number(line.unit_price || 0),
-        0,
-      );
+      computedLineTotal > 0
+        ? Math.round(computedLineTotal * 100) / 100
+        : Number(dto.total_amount) || 0;
+    if (!Number.isFinite(totalAmount) || totalAmount < 0) {
+      throw new BadRequestException('Quote total must be a non-negative amount');
+    }
 
     const { line_items, ...restDto } = dto;
     const quote = this.quoteRepo.create({
@@ -583,6 +817,12 @@ export class ProcurementService {
         this.quoteLineItemRepo.create({
           ...line,
           quote_id: saved.id,
+          total_price:
+            Math.round(
+              Number(line.quantity || 0) *
+                Number(line.unit_price || 0) *
+                100,
+            ) / 100,
         }),
       );
       await this.quoteLineItemRepo.save(items);
@@ -801,6 +1041,20 @@ export class ProcurementService {
           statuses: ['submitted', 'pending', 'under_review'],
         })
         .execute();
+    } else if (quote.inquiry_id) {
+      // Inquiry-based quotes have no quote_request row, but awarding one must
+      // still close the competing supplier quotes instead of leaving them
+      // open indefinitely.
+      await this.quoteRepo
+        .createQueryBuilder()
+        .update(Quote)
+        .set({ status: 'not_selected' })
+        .where('inquiry_id = :inquiryId', { inquiryId: quote.inquiry_id })
+        .andWhere('id != :quoteId', { quoteId })
+        .andWhere('status IN (:...statuses)', {
+          statuses: ['submitted', 'pending', 'under_review'],
+        })
+        .execute();
     }
     await this.audit(orgId, actorId, 'quote.accept', 'quote', quoteId, {
       rfq_id: quote.quote_request_id,
@@ -890,11 +1144,19 @@ export class ProcurementService {
       }
     }
 
-    // Recalculate total_amount
-    quote.total_amount = quote.line_items.reduce(
-      (sum, item) => sum + Number(item.total_price || 0),
+    // Recalculate the line-item subtotal only. Shipping, tax and discounts are
+    // stored separately and added when a purchase order is generated, so
+    // including them here would double-count them downstream.
+    const subtotal = quote.line_items.reduce(
+      (sum, item) =>
+        sum +
+        Number(
+          item.total_price ??
+            Number(item.quantity || 0) * Number(item.unit_price || 0),
+        ),
       0,
     );
+    quote.total_amount = Math.round(subtotal * 100) / 100;
 
     quote.updated_at = new Date();
     await this.quoteRepo.save(quote);
@@ -935,6 +1197,9 @@ export class ProcurementService {
     dto: CreateApprovalDto,
     actorId?: string,
   ): Promise<Approval> {
+    requireFields(dto, ['resource_type', 'resource_id']);
+    requireString(dto.resource_type, 'resource_type', { max: 100 });
+    requireString(dto.resource_id, 'resource_id', { max: 100 });
     const metadata = {
       ...(dto.metadata || {}),
       ...(await this.buildApprovalResourceMetadata(
@@ -1020,10 +1285,21 @@ export class ProcurementService {
     dto: DecideApprovalDto,
     actorId?: string,
   ): Promise<Approval> {
+    if (!['approved', 'rejected'].includes(dto.status)) {
+      throw new BadRequestException(
+        'Decision must be either "approved" or "rejected"',
+      );
+    }
+
     const approval = await this.approvalRepo.findOne({
       where: { id: approvalId, organization_id: orgId },
     });
     if (!approval) throw new NotFoundException('Approval not found');
+    if (approval.status !== 'pending') {
+      // Idempotent: a repeated decision must not re-run side effects such as
+      // resetting a rejected PO back to pending_acknowledgement.
+      return approval;
+    }
 
     approval.status = dto.status;
     approval.approver_user_id = actorId || approval.approver_user_id;
@@ -1141,8 +1417,17 @@ export class ProcurementService {
     data: any,
     actorId?: string,
   ): Promise<ApprovalPolicy> {
+    requireFields(data, ['name']);
+    const name = requireString(data.name, 'name', { min: 1, max: 200 })!;
+    if (
+      data.rules !== undefined &&
+      (typeof data.rules !== 'object' || Array.isArray(data.rules))
+    ) {
+      throw new BadRequestException('rules must be an object');
+    }
     const policy = this.approvalPolicyRepo.create({
       ...data,
+      name,
       organization_id: orgId,
     });
     const saved = (await this.approvalPolicyRepo.save(
@@ -1175,6 +1460,10 @@ export class ProcurementService {
     dto: CreatePoFromQuoteDto,
     actorId?: string,
   ): Promise<PurchaseOrder> {
+    if (!dto?.quote_id || typeof dto.quote_id !== 'string') {
+      throw new BadRequestException('quote_id is required');
+    }
+    requireUuid(dto.quote_id, 'quote_id');
     const quote = await this.quoteRepo.findOne({
       where: { id: dto.quote_id },
       relations: ['line_items', 'quote_request'],
@@ -1217,17 +1506,36 @@ export class ProcurementService {
       where: { id: quote.supplier_profile_id },
     });
 
-    // Check if any active approval policies apply to this PO value
+    // Derive the subtotal from persisted line items. `total_amount` is kept as
+    // the line subtotal by convention, but using the line items keeps legacy
+    // rows (which may have had charges folded in) correct.
+    const lineSubtotal = (quote.line_items || []).reduce(
+      (sum, item) =>
+        sum +
+        Number(
+          item.total_price ??
+            Number(item.quantity || 0) * Number(item.unit_price || 0),
+        ),
+      0,
+    );
+    const subtotal = lineSubtotal > 0 ? lineSubtotal : Number(quote.total_amount) || 0;
+    const shippingCost = Number(quote.shipping_cost) || 0;
+    const taxAmount = Number(quote.tax_amount) || 0;
+    const discounts = Number(quote.discounts) || 0;
+    const calculatedTotal = subtotal + shippingCost + taxAmount - discounts;
+
+    // Check if any active approval policies apply to this PO value. The
+    // threshold must use the full payable amount (incl. shipping/tax), not
+    // just the line-item subtotal.
     let requiresApproval = false;
     let matchingPolicy: ApprovalPolicy | null = null;
     try {
       const policies = await this.getApprovalPolicies(orgId);
-      const poAmount = Number(quote.total_amount || 0);
       for (const policy of policies) {
         const rules = policy.rules;
         const min = Number(rules?.min_amount ?? 0);
         const max = Number(rules?.max_amount ?? Infinity);
-        if (poAmount >= min && poAmount <= max) {
+        if (calculatedTotal >= min && calculatedTotal <= max) {
           requiresApproval = true;
           matchingPolicy = policy;
           break;
@@ -1240,12 +1548,6 @@ export class ProcurementService {
     const initialStatus = requiresApproval
       ? 'pending_approval'
       : dto.status || 'pending_acknowledgement';
-
-    const subtotal = Number(quote.total_amount) || 0;
-    const shippingCost = Number(quote.shipping_cost) || 0;
-    const taxAmount = Number(quote.tax_amount) || 0;
-    const discounts = Number(quote.discounts) || 0;
-    const calculatedTotal = subtotal + shippingCost + taxAmount - discounts;
 
     const po = this.poRepo.create({
       ...dto,
@@ -1379,17 +1681,53 @@ export class ProcurementService {
     return `${prefix}-${String(nextNum).padStart(5, '0')}`;
   }
 
-  async listPos(orgId: string): Promise<PurchaseOrder[]> {
-    return this.poRepo.find({
-      where: { organization_id: orgId },
+  async listPos(orgId: string): Promise<any[]> {
+    // Buyers see the POs they issued; suppliers see the POs addressed to them.
+    // The viewer marker lets the UI expose acknowledgement controls only to
+    // the supplier side.
+    const supplierProfile = await this.supplierProfileRepo.findOne({
+      where: { org_id: orgId },
+      select: ['id'],
+    });
+    const where: any[] = [{ organization_id: orgId }];
+    if (supplierProfile?.id) {
+      where.push({ supplier_id: supplierProfile.id });
+    }
+
+    const orders = await this.poRepo.find({
+      where,
       relations: ['order_items'],
       order: { created_at: 'DESC' },
     });
+
+    return orders.map((po) => ({
+      ...po,
+      viewer:
+        po.organization_id === orgId
+          ? 'buyer'
+          : po.supplier_id === supplierProfile?.id
+            ? 'supplier'
+            : 'buyer',
+    }));
   }
 
-  async getPoDetails(orgId: string, poId: string): Promise<PurchaseOrder> {
+  async getPoDetails(
+    orgId: string,
+    poId: string,
+    allowSupplierView = false,
+  ): Promise<PurchaseOrder> {
+    const where: any[] = [{ id: poId, organization_id: orgId }];
+    if (allowSupplierView) {
+      const supplierProfile = await this.supplierProfileRepo.findOne({
+        where: { org_id: orgId },
+        select: ['id'],
+      });
+      if (supplierProfile?.id) {
+        where.push({ id: poId, supplier_id: supplierProfile.id });
+      }
+    }
     const po = await this.poRepo.findOne({
-      where: { id: poId, organization_id: orgId },
+      where,
       relations: ['order_items'],
     });
     if (!po) throw new NotFoundException('Purchase order not found');
@@ -1403,7 +1741,20 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<PurchaseOrder> {
     const po = await this.getPoDetails(orgId, poId);
-    Object.assign(po, dto);
+    // Only mutable business fields; organisation, supplier and amounts are
+    // controlled by their own flows.
+    const allowed: Array<keyof PurchaseOrder> = [
+      'status',
+      'notes',
+      'shipping_address',
+      'billing_address',
+      'expected_delivery_date',
+    ];
+    for (const key of allowed) {
+      if (dto[key as keyof UpdatePoDto] !== undefined) {
+        (po as any)[key] = dto[key as keyof UpdatePoDto];
+      }
+    }
     po.updated_at = new Date();
     const saved = await this.poRepo.save(po);
 
@@ -1432,6 +1783,20 @@ export class ProcurementService {
     },
     actorId?: string,
   ): Promise<Shipment> {
+    requireFields(data, [
+      'purchase_order_id',
+      'carrier',
+      'shipping_method',
+      'shipping_address',
+    ]);
+    requireUuid(data.purchase_order_id, 'purchase_order_id');
+    // A shipment may only be created for a purchase order owned by the
+    // caller's organisation.
+    const po = await this.poRepo.findOne({
+      where: { id: data.purchase_order_id, organization_id: orgId },
+    });
+    if (!po) throw new NotFoundException('Purchase order not found');
+
     const shipment = this.shipmentRepo.create({
       ...data,
       organization_id: orgId,
@@ -1464,11 +1829,33 @@ export class ProcurementService {
     },
     actorId?: string,
   ): Promise<ShipmentItem> {
+    // Verify the shipment belongs to the caller's organisation before
+    // attaching items to it.
+    const shipment = await this.shipmentRepo.findOne({
+      where: { id: shipmentId, organization_id: orgId },
+    });
+    if (!shipment) throw new NotFoundException('Shipment not found');
+
+    const quantity = Number(data.quantity) || 0;
+    const unitPrice = Number(data.unit_price) || 0;
     const item = this.shipmentItemRepo.create({
       ...data,
+      quantity,
+      unit_price: unitPrice,
+      total_amount: Math.round(quantity * unitPrice * 100) / 100,
       shipment_id: shipmentId,
     });
     const saved = await this.shipmentItemRepo.save(item);
+    if (actorId) {
+      await this.audit(
+        orgId,
+        actorId,
+        'shipment.item.create',
+        'shipment_item',
+        saved.id,
+        { shipment_id: shipmentId },
+      );
+    }
     return saved;
   }
 
@@ -1477,7 +1864,6 @@ export class ProcurementService {
     if (poId) where.purchase_order_id = poId;
     return this.shipmentRepo.find({
       where,
-      relations: ['purchaseOrder'],
       order: { created_at: 'DESC' },
     });
   }
@@ -1498,6 +1884,23 @@ export class ProcurementService {
     },
     actorId?: string,
   ): Promise<Delivery> {
+    // Cross-tenant guard: both the shipment and the purchase order must
+    // belong to the caller's organisation.
+    const shipment = await this.shipmentRepo.findOne({
+      where: { id: data.shipment_id, organization_id: orgId },
+    });
+    if (!shipment) throw new NotFoundException('Shipment not found');
+
+    const po = await this.poRepo.findOne({
+      where: { id: data.purchase_order_id, organization_id: orgId },
+    });
+    if (!po) throw new NotFoundException('Purchase order not found');
+    if (shipment.purchase_order_id !== po.id) {
+      throw new BadRequestException(
+        'Shipment does not belong to the supplied purchase order',
+      );
+    }
+
     const delivery = this.deliveryRepo.create({
       ...data,
       status: 'received',
@@ -1507,14 +1910,8 @@ export class ProcurementService {
       delivery,
     )) as unknown as Delivery;
 
-    // Update PO status
-    const po = await this.poRepo.findOne({
-      where: { id: data.purchase_order_id },
-    });
-    if (po) {
-      po.status = 'received';
-      await this.poRepo.save(po);
-    }
+    po.status = 'received';
+    await this.poRepo.save(po);
 
     await this.audit(
       orgId,
@@ -1543,8 +1940,42 @@ export class ProcurementService {
     },
     actorId?: string,
   ): Promise<Budget> {
+    requireFields(data, ['name', 'total_amount', 'start_date', 'end_date']);
+    const name = requireString(data.name, 'name', { min: 1, max: 300 })!;
+    const totalAmount = requireNumber(data.total_amount, 'total_amount', {
+      min: 0,
+      required: true,
+    })!;
+    const startDate = new Date(data.start_date);
+    const endDate = new Date(data.end_date);
+    if (
+      !Number.isFinite(startDate.getTime()) ||
+      !Number.isFinite(endDate.getTime())
+    ) {
+      throw new BadRequestException(
+        'start_date and end_date must be valid dates',
+      );
+    }
+    if (endDate < startDate) {
+      throw new BadRequestException('end_date cannot be earlier than start_date');
+    }
+    if (data.cost_center_id) {
+      requireUuid(data.cost_center_id, 'cost_center_id');
+      const costCenter = await this.costCenterRepo.findOne({
+        where: { id: data.cost_center_id, organization_id: orgId },
+      });
+      if (!costCenter) {
+        throw new BadRequestException(
+          'cost_center_id does not belong to this organization',
+        );
+      }
+    }
     const budget = this.budgetRepo.create({
       ...data,
+      name,
+      total_amount: totalAmount,
+      start_date: startDate.toISOString().slice(0, 10),
+      end_date: endDate.toISOString().slice(0, 10),
       organization_id: orgId,
       spent_amount: 0,
     });
@@ -1558,6 +1989,81 @@ export class ProcurementService {
   // Supplier Operations
   // ============================================================
 
+  /**
+   * Every organisation that sells can own exactly one supplier profile.
+   * Create a minimal one from the organisation record when it is missing.
+   */
+  private async ensureSupplierProfile(orgId: string): Promise<SupplierProfile> {
+    const existing = await this.supplierProfileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (existing) return existing;
+
+    const org = await this.organizationRepo.findOne({ where: { id: orgId } });
+    if (!org) throw new NotFoundException('Organization not found');
+
+    const profile = this.supplierProfileRepo.create({
+      org_id: orgId,
+      company_name: org.name,
+      description: (org as any).description || null,
+      country: org.country || null,
+      state: org.state || null,
+      city: org.city || null,
+      verification_status: 'unverified',
+    });
+    return this.supplierProfileRepo.save(profile);
+  }
+
+  async getSupplierProfile(orgId: string): Promise<SupplierProfile> {
+    return this.ensureSupplierProfile(orgId);
+  }
+
+  async upsertSupplierProfile(
+    orgId: string,
+    data: Record<string, any>,
+    actorId?: string,
+  ): Promise<SupplierProfile> {
+    const profile = await this.ensureSupplierProfile(orgId);
+
+    const allowed: Array<keyof SupplierProfile> = [
+      'description',
+      'company_name',
+      'region',
+      'country',
+      'state',
+      'city',
+      'capabilities',
+      'main_products',
+      'certifications',
+      'payment_methods',
+      'shipping_methods',
+      'social_links',
+      'company_website',
+      'business_hours',
+      'languages_spoken',
+      'trade_references',
+      'export_markets',
+      'years_in_business',
+      'annual_revenue',
+      'employee_count',
+      'factory_info',
+      'quality_control',
+    ];
+    for (const key of allowed) {
+      if (data[key] !== undefined) (profile as any)[key] = data[key];
+    }
+    const saved = await this.supplierProfileRepo.save(profile);
+    await this.audit(
+      orgId,
+      actorId,
+      'supplier_profile.upsert',
+      'supplier',
+      saved.id,
+      { fields: Object.keys(data) },
+    );
+    return saved;
+  }
+
   async listSuppliers(orgId: string): Promise<SupplierProfile[]> {
     return this.supplierProfileRepo
       .createQueryBuilder('supplier')
@@ -1567,6 +2073,14 @@ export class ProcurementService {
         {
           blocked: false,
         },
+      )
+      .andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM procurement_supplier_blacklists b
+          WHERE b.supplier_profile_id = supplier.id
+            AND b.organization_id = :orgId
+        )`,
+        { orgId },
       )
       .orderBy('supplier.trust_score', 'DESC')
       .addOrderBy('supplier.created_at', 'DESC')
@@ -1599,7 +2113,17 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<Budget> {
     const b = await this.getBudget(orgId, id);
-    Object.assign(b, dto);
+    const allowed: Array<keyof Budget> = [
+      'name',
+      'total_amount',
+      'cost_center_id',
+      'start_date',
+      'end_date',
+      'status',
+    ];
+    for (const key of allowed) {
+      if (dto[key] !== undefined) (b as any)[key] = dto[key];
+    }
     const saved = await this.budgetRepo.save(b);
     await this.audit(orgId, actorId, 'budget.update', 'budget', id, dto);
     return saved;
@@ -1672,7 +2196,15 @@ export class ProcurementService {
     },
     actorId?: string,
   ): Promise<CostCenter> {
-    const cc = this.costCenterRepo.create({ ...data, organization_id: orgId });
+    requireFields(data, ['name', 'code']);
+    const name = requireString(data.name, 'name', { min: 1, max: 200 })!;
+    const code = requireString(data.code, 'code', { min: 1, max: 100 })!;
+    const cc = this.costCenterRepo.create({
+      ...data,
+      name,
+      code,
+      organization_id: orgId,
+    });
     const saved = await this.costCenterRepo.save(cc);
     await this.audit(
       orgId,
@@ -1709,14 +2241,68 @@ export class ProcurementService {
     },
     actorId?: string,
   ): Promise<PurchaseOrder> {
+    requireFields(data, [
+      'quote_id',
+      'valid_from',
+      'valid_until',
+      'total_committed_value',
+    ]);
+    requireUuid(data.quote_id, 'quote_id');
+    const validFrom = requireDate(data.valid_from, 'valid_from');
+    const validUntil = requireDate(data.valid_until, 'valid_until');
+    if (validUntil <= validFrom) {
+      throw new BadRequestException('valid_until must be after valid_from');
+    }
+    const committedValue = requireNumber(
+      data.total_committed_value,
+      'total_committed_value',
+      { min: 0.01, required: true },
+    )!;
+    requireNumber(data.min_release_value, 'min_release_value', { min: 0 });
+    requireNumber(data.max_release_value, 'max_release_value', { min: 0 });
+    if (
+      data.min_release_value !== undefined &&
+      data.max_release_value !== undefined &&
+      Number(data.min_release_value) > Number(data.max_release_value)
+    ) {
+      throw new BadRequestException(
+        'min_release_value cannot exceed max_release_value',
+      );
+    }
+    const quote = await this.quoteRepo.findOne({
+      where: { id: data.quote_id },
+      relations: ['quote_request'],
+    });
+    if (!quote) throw new NotFoundException('Quote not found');
+    const quoteBuyerOrg =
+      quote.quote_request?.organization_id ||
+      (quote.inquiry_id
+        ? (
+            await this.inquiryRepo.findOne({
+              where: { id: quote.inquiry_id },
+            })
+          )?.buyer_org_id
+        : undefined);
+    if (quoteBuyerOrg !== orgId) {
+      throw new NotFoundException('Quote not found');
+    }
     const po = this.poRepo.create({
-      ...data,
       organization_id: orgId,
+      quote_id: data.quote_id,
       status: 'open',
-      type: 'blanket',
+      po_type: 'blanket',
       po_number: data.po_number || `BLK-${Date.now()}`,
-      committed_value: data.total_committed_value,
+      total_amount: committedValue,
+      committed_value: committedValue,
       consumed_value: 0,
+      released_amount: 0,
+      valid_from: validFrom,
+      valid_until: validUntil,
+      min_release_value: data.min_release_value,
+      max_release_value: data.max_release_value,
+      auto_release: data.auto_release ?? false,
+      payment_terms: data.payment_terms,
+      notes: data.notes,
     } as any);
     const saved = (await this.poRepo.save(po)) as unknown as PurchaseOrder;
     await this.audit(
@@ -1740,18 +2326,42 @@ export class ProcurementService {
       where: { id: blanketPoId, organization_id: orgId },
     });
     if (!blanket) throw new NotFoundException('Blanket PO not found');
+    if (blanket.po_type !== 'blanket')
+      throw new BadRequestException('Parent purchase order is not a blanket PO');
     if (blanket.status !== 'open')
       throw new BadRequestException('Blanket PO is not open');
+    if (
+      blanket.valid_until &&
+      new Date(blanket.valid_until) < new Date()
+    ) {
+      throw new BadRequestException('Blanket PO has expired');
+    }
     const remaining =
       Number(blanket.committed_value) - Number(blanket.consumed_value);
     if (data.release_amount > remaining)
       throw new BadRequestException(
         `Release amount ${data.release_amount} exceeds remaining committed value ${remaining}`,
       );
+    if (
+      blanket.min_release_value &&
+      data.release_amount < Number(blanket.min_release_value)
+    ) {
+      throw new BadRequestException(
+        `Release amount must be at least ${blanket.min_release_value}`,
+      );
+    }
+    if (
+      blanket.max_release_value &&
+      data.release_amount > Number(blanket.max_release_value)
+    ) {
+      throw new BadRequestException(
+        `Release amount must not exceed ${blanket.max_release_value}`,
+      );
+    }
     const releasePo = this.poRepo.create({
       organization_id: orgId,
       status: 'released',
-      type: 'release',
+      po_type: 'release',
       po_number: `REL-${blanket.po_number}-${Date.now()}`,
       parent_po_id: blanket.id,
       total_amount: data.release_amount,
@@ -1893,18 +2503,33 @@ export class ProcurementService {
     supplierId: string,
     reason: string,
     actorId?: string,
-  ): Promise<SupplierProfile> {
-    const sp = await this.supplierProfileRepo.findOne({
+  ): Promise<{ supplier_id: string; blacklisted: true; reason: string }> {
+    const supplier = await this.supplierProfileRepo.findOne({
       where: { id: supplierId },
     });
-    if (!sp) throw new NotFoundException('Supplier not found');
-    sp.is_blacklisted = true;
-    sp.blacklist_reason = reason;
-    const saved = await this.supplierProfileRepo.save(sp);
-    await this.supplierMatchRepo.update(
-      { supplier_profile_id: supplierId },
-      { status: 'blacklisted' },
-    );
+    if (!supplier) throw new NotFoundException('Supplier not found');
+
+    const existing = await this.supplierBlacklistRepo.findOne({
+      where: { organization_id: orgId, supplier_profile_id: supplierId },
+    });
+    if (!existing) {
+      await this.supplierBlacklistRepo.save(
+        this.supplierBlacklistRepo.create({
+          organization_id: orgId,
+          supplier_profile_id: supplierId,
+          reason: reason?.trim() || null,
+          created_by: actorId,
+        }),
+      );
+    } else if (reason !== undefined) {
+      existing.reason = reason?.trim() || null;
+      await this.supplierBlacklistRepo.save(existing);
+    }
+
+    // Only this organisation's BOM matches are affected; the supplier remains
+    // discoverable by every other buyer.
+    await this.updateOrgSupplierMatchStatus(orgId, supplierId, 'blacklisted');
+
     await this.audit(
       orgId,
       actorId,
@@ -1913,21 +2538,30 @@ export class ProcurementService {
       supplierId,
       { reason },
     );
-    return saved;
+    return {
+      supplier_id: supplierId,
+      blacklisted: true,
+      reason: reason?.trim() || '',
+    };
   }
 
   async unblacklistSupplier(
     orgId: string,
     supplierId: string,
     actorId?: string,
-  ): Promise<SupplierProfile> {
-    const sp = await this.supplierProfileRepo.findOne({
+  ): Promise<{ supplier_id: string; blacklisted: false }> {
+    const supplier = await this.supplierProfileRepo.findOne({
       where: { id: supplierId },
     });
-    if (!sp) throw new NotFoundException('Supplier not found');
-    sp.is_blacklisted = false;
-    sp.blacklist_reason = null;
-    const saved = await this.supplierProfileRepo.save(sp);
+    if (!supplier) throw new NotFoundException('Supplier not found');
+
+    await this.supplierBlacklistRepo.delete({
+      organization_id: orgId,
+      supplier_profile_id: supplierId,
+    });
+
+    await this.updateOrgSupplierMatchStatus(orgId, supplierId, 'active');
+
     await this.audit(
       orgId,
       actorId,
@@ -1935,7 +2569,39 @@ export class ProcurementService {
       'supplier',
       supplierId,
     );
-    return saved;
+    return { supplier_id: supplierId, blacklisted: false };
+  }
+
+  async listBlacklistedSuppliers(orgId: string): Promise<SupplierBlacklist[]> {
+    return this.supplierBlacklistRepo.find({
+      where: { organization_id: orgId },
+      relations: ['supplier_profile'],
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  private async updateOrgSupplierMatchStatus(
+    orgId: string,
+    supplierId: string,
+    status: string,
+  ): Promise<void> {
+    const blueprints = await this.blueprintRepo.find({
+      where: { organization_id: orgId },
+      select: ['id'],
+    });
+    if (!blueprints.length) return;
+    const items = await this.blueprintItemRepo.find({
+      where: { blueprint_id: In(blueprints.map((b) => b.id)) },
+      select: ['id'],
+    });
+    if (!items.length) return;
+    await this.supplierMatchRepo.update(
+      {
+        supplier_profile_id: supplierId,
+        bom_item_id: In(items.map((item) => item.id)),
+      },
+      { status },
+    );
   }
 
   // ============================================================
@@ -1948,7 +2614,26 @@ export class ProcurementService {
     data: { acknowledged: boolean; reason?: string; expected_delivery?: Date },
     actorId?: string,
   ): Promise<PurchaseOrder> {
-    const po = await this.getPoDetails(orgId, poId);
+    // The buyer org owns the PO; the supplier org must also be able to
+    // acknowledge it. Resolve supplier access through its profile id.
+    let po = await this.poRepo.findOne({
+      where: { id: poId, organization_id: orgId },
+      relations: ['order_items'],
+    });
+
+    if (!po) {
+      const supplierProfile = await this.supplierProfileRepo.findOne({
+        where: { org_id: orgId },
+      });
+      if (supplierProfile) {
+        po = await this.poRepo.findOne({
+          where: { id: poId, supplier_id: supplierProfile.id },
+          relations: ['order_items'],
+        });
+      }
+    }
+
+    if (!po) throw new NotFoundException('Purchase order not found');
     if (data.acknowledged) {
       po.status = 'acknowledged';
       po.acknowledgment_date = new Date();

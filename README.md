@@ -38,3 +38,39 @@ The documentation is organized into the following key deliverables, located in t
 * [AI Agent Design](docs/ai_design.md)
 * [MVP Implementation Plan](docs/mvp_plan.md)
 * [Phased Roadmap](docs/roadmap.md)
+
+## Production database bootstrap
+
+The repository ships incremental migrations only. On a **completely empty**
+PostgreSQL database (no `iam_users` table) the backend creates the baseline
+schema from entity metadata after migrations run, so a first deploy works with:
+
+```env
+DB_MIGRATIONS_RUN=true
+DB_SYNCHRONIZE=false
+```
+
+Set `DB_BOOTSTRAP_SCHEMA=false` if you manage schema creation entirely by hand.
+Existing databases are never modified by this guard.
+
+## Health and metrics
+
+- `GET /healthz` (also `/health`, `/api/v1/health`) — liveness and release info.
+- `GET /readyz` — database check with latency, plus email/Redis configuration state.
+- `GET /metrics` — Prometheus text (request counts, latency, 5xx, memory).
+  Hidden in production unless `METRICS_ENABLED=true` or `METRICS_TOKEN` is set;
+  with a token send `Authorization: Bearer <token>` or `x-metrics-token`.
+
+## Verification
+
+```bash
+cd backend && npm run build && npm test
+cd ../frontend && npm run build
+```
+
+Developer runtime on SQLite (isolated file):
+
+```bash
+cd backend
+USE_SQLITE=true SQLITE_PATH=./data/dev.sqlite PORT=3101 node dist/main.js
+```

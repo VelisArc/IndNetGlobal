@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react';
@@ -16,6 +16,13 @@ export default function RegisterPage() {
   const { register: registerUser, isLoading, error } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
+  const [invitationToken, setInvitationToken] = useState('');
+  // Reading window.location avoids a Suspense boundary that Next.js requires
+  // for useSearchParams on statically rendered pages.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setInvitationToken(params.get('invitation_token') || params.get('token') || '');
+  }, []);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<{
     first_name: string;
     last_name: string;
@@ -35,7 +42,9 @@ export default function RegisterPage() {
         last_name: data.last_name,
         email: data.email,
         password: data.password,
+        ...(invitationToken ? { invitation_token: invitationToken } : {}),
       });
+      toast.success(invitationToken ? 'Invitation accepted. Welcome to the team!' : 'Account created');
       router.push('/workspace');
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Registration failed. Please try again.';
@@ -44,7 +53,10 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthLayout title="Create your account" subtitle="Start with your personal profile. Add your company identity later.">
+    <AuthLayout
+      title={invitationToken ? 'Join your team' : 'Create your account'}
+      subtitle={invitationToken ? 'You were invited to collaborate on IndNetGlobal. Create your account to join.' : 'Start with your personal profile. Add your company identity later.'}
+    >
       <Toaster position="top-right" />
       {error && (
         <div className="mb-4 p-3 bg-danger-50 border border-danger-200 rounded-lg text-sm text-danger-700">

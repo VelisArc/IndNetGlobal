@@ -8,6 +8,23 @@ export class SeederService implements OnApplicationBootstrap {
 
   constructor(private readonly dataSource: DataSource) {}
 
+  /**
+   * Run a parameterised statement on either Postgres or SQLite. The seed SQL is
+   * written with Postgres `$n` placeholders; SQLite needs positional `?` and
+   * does not support re-using the same numbered placeholder.
+   */
+  private async query(sql: string, params: any[] = []): Promise<any> {
+    const isSqlite = this.dataSource.options.type === 'better-sqlite3';
+    if (!isSqlite) return this.dataSource.query(sql, params);
+
+    const bound: any[] = [];
+    const converted = sql.replace(/\$(\d+)/g, (_match, index: string) => {
+      bound.push(params[Number(index) - 1]);
+      return '?';
+    });
+    return this.dataSource.query(converted, bound);
+  }
+
   async onApplicationBootstrap() {
     if (process.env.NODE_ENV === 'production') {
       return;
@@ -108,11 +125,21 @@ export class SeederService implements OnApplicationBootstrap {
     return 0;
   }
 
+  /**
+   * Always emit numbered `$n` placeholders. `query()` rewrites them to `?`
+   * for SQLite and builds the matching parameter list. Emitting raw `?` here
+   * produced zero bound parameters, which is why seeding used to fail with
+   * "Too few parameter values were provided".
+   */
+  private placeholders(count: number): string {
+    return Array.from({ length: count }, (_, i) => `$${i + 1}`).join(', ');
+  }
+
   private async seedDefaultApprovalPolicies(): Promise<void> {
     const orgId = '5392bd32-02a7-456f-a4bd-da6300fecc02';
     try {
-      const policies = await this.dataSource.query(
-        `SELECT id FROM procurement_approval_policies WHERE organization_id = $1`,
+      const policies = await this.query(
+        `SELECT id FROM procurement_approval_policies WHERE organization_id = ${this.placeholders(1)}`,
         [orgId],
       );
       if (!policies || policies.length === 0) {
@@ -131,10 +158,10 @@ export class SeederService implements OnApplicationBootstrap {
             approver_type: 'role',
           },
         ]);
-        await this.dataSource.query(
+        await this.query(
           `INSERT INTO procurement_approval_policies 
            (id, organization_id, name, description, rules, approval_chain, is_active, created_at, updated_at) 
-           VALUES ($1, $2, $3, $4, $5, $6, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+           VALUES (${this.placeholders(6)}, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
           [
             policyId,
             orgId,
@@ -156,7 +183,7 @@ export class SeederService implements OnApplicationBootstrap {
 
   private async seedDefaultExchangeRates(): Promise<void> {
     try {
-      const rates = await this.dataSource.query(
+      const rates = await this.query(
         `SELECT id FROM payment_exchange_rates LIMIT 1`,
       );
       if (!rates || rates.length === 0) {
@@ -172,10 +199,10 @@ export class SeederService implements OnApplicationBootstrap {
         ];
         for (const r of defaultRates) {
           const id = uuidv4();
-          await this.dataSource.query(
+          await this.query(
             `INSERT INTO payment_exchange_rates 
              (id, from_currency, to_currency, rate, created_at, updated_at) 
-             VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+             VALUES (${this.placeholders(4)}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
             [id, r.from, r.to, r.rate],
           );
         }

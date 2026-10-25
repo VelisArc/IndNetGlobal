@@ -15,6 +15,12 @@ import {
   InventoryAdjustment,
   InventoryLot,
 } from './entities';
+import {
+  requireFields,
+  requireNumber,
+  requireString,
+  requireUuid,
+} from '../utils/validation.util';
 
 export interface CreateWarehouseDto {
   organization_id: string;
@@ -74,6 +80,49 @@ export class InventoryService {
   ) {}
 
   // ============================================================
+  // Tenant guards
+  // ============================================================
+
+  private async requireWarehouse(
+    warehouseId: string,
+    orgId?: string,
+  ): Promise<Warehouse> {
+    const warehouse = await this.warehouseRepo.findOne({
+      where: { id: warehouseId },
+    });
+    if (!warehouse) throw new NotFoundException('Warehouse not found');
+    if (orgId && warehouse.organization_id !== orgId) {
+      throw new NotFoundException('Warehouse not found');
+    }
+    return warehouse;
+  }
+
+  private async requireItem(
+    itemId: string,
+    orgId?: string,
+  ): Promise<InventoryItem> {
+    const item = await this.itemRepo.findOne({ where: { id: itemId } });
+    if (!item) throw new NotFoundException('Inventory item not found');
+    if (orgId) {
+      const warehouse = await this.warehouseRepo.findOne({
+        where: { id: item.warehouse_id },
+      });
+      if (!warehouse || warehouse.organization_id !== orgId) {
+        throw new NotFoundException('Inventory item not found');
+      }
+    }
+    return item;
+  }
+
+  private async orgWarehouseIds(orgId: string): Promise<string[]> {
+    const warehouses = await this.warehouseRepo.find({
+      where: { organization_id: orgId },
+      select: ['id'],
+    });
+    return warehouses.map((warehouse) => warehouse.id);
+  }
+
+  // ============================================================
   // Warehouse Operations
   // ============================================================
 
@@ -81,12 +130,15 @@ export class InventoryService {
     data: CreateWarehouseDto,
     actorId?: string,
   ): Promise<Warehouse> {
+    requireFields(data, ['name', 'code']);
+    const name = requireString(data.name, 'name', { min: 1, max: 300 })!;
+    const code = requireString(data.code, 'code', { min: 1, max: 100 })!;
     const existing = await this.warehouseRepo.findOne({
-      where: { organization_id: data.organization_id, code: data.code },
+      where: { organization_id: data.organization_id, code },
     });
     if (existing) throw new ConflictException('Warehouse code already exists');
 
-    const warehouse = this.warehouseRepo.create(data);
+    const warehouse = this.warehouseRepo.create({ ...data, name, code });
     const saved = await this.warehouseRepo.save(warehouse);
 
     if (actorId) {
@@ -103,7 +155,8 @@ export class InventoryService {
     return saved;
   }
 
-  async getWarehouse(id: string): Promise<Warehouse> {
+  async getWarehouse(id: string, orgId?: string): Promise<Warehouse> {
+    await this.requireWarehouse(id, orgId);
     const warehouse = await this.warehouseRepo.findOne({
       where: { id },
       relations: ['organization'],
@@ -123,11 +176,27 @@ export class InventoryService {
     id: string,
     data: Partial<Warehouse>,
     actorId?: string,
+    orgId?: string,
   ): Promise<Warehouse> {
-    const warehouse = await this.warehouseRepo.findOne({ where: { id } });
-    if (!warehouse) throw new NotFoundException('Warehouse not found');
+    const warehouse = await this.requireWarehouse(id, orgId);
 
-    Object.assign(warehouse, data);
+    const allowed: Array<keyof Warehouse> = [
+      'name',
+      'description',
+      'address',
+      'city',
+      'state',
+      'country',
+      'pin_code',
+      'latitude',
+      'longitude',
+      'warehouse_type',
+      'capacity',
+      'status',
+    ] as any;
+    for (const key of allowed) {
+      if (data[key] !== undefined) (warehouse as any)[key] = data[key];
+    }
     warehouse.updated_at = new Date();
     const saved = await this.warehouseRepo.save(warehouse);
 
@@ -144,9 +213,12 @@ export class InventoryService {
     return saved;
   }
 
-  async deleteWarehouse(id: string, actorId?: string): Promise<void> {
-    const warehouse = await this.warehouseRepo.findOne({ where: { id } });
-    if (!warehouse) throw new NotFoundException('Warehouse not found');
+  async deleteWarehouse(
+    id: string,
+    actorId?: string,
+    orgId?: string,
+  ): Promise<void> {
+    const warehouse = await this.requireWarehouse(id, orgId);
 
     warehouse.status = 'inactive';
     warehouse.updated_at = new Date();
@@ -167,7 +239,10 @@ export class InventoryService {
   // Warehouse Stock Summary
   // ============================================================
 
-  async getWarehouseStockSummary(warehouseId: string): Promise<{
+  async getWarehouseStockSummary(
+    warehouseId: string,
+    orgId?: string,
+  ): Promise<{
     warehouse: Warehouse;
     total_items: number;
     total_quantity_on_hand: number;
@@ -179,7 +254,7 @@ export class InventoryService {
     in_stock_count: number;
     status_breakdown: Record<string, number>;
   }> {
-    const warehouse = await this.getWarehouse(warehouseId);
+    const warehouse = await this.getWarehouse(warehouseId, orgId);
     const items = await this.itemRepo.find({
       where: { warehouse_id: warehouseId, is_active: true },
     });
@@ -249,22 +324,32 @@ export class InventoryService {
       batch_info?: any;
     },
     actorId?: string,
+    orgId?: string,
   ): Promise<InventoryItem> {
+    requireFields(data, ['warehouse_id', 'sku', 'name']);
+    requireUuid(data.warehouse_id, 'warehouse_id');
+    const sku = requireString(data.sku, 'sku', { min: 1, max: 100 })!;
+    const name = requireString(data.name, 'name', { min: 1, max: 300 })!;
+    const quantity =
+      requireNumber(data.quantity_on_hand, 'quantity_on_hand', { min: 0 }) ??
+      0;
+    requireNumber(data.unit_cost, 'unit_cost', { min: 0 });
+    requireNumber(data.selling_price, 'selling_price', { min: 0 });
+    const warehouse = await this.requireWarehouse(data.warehouse_id, orgId);
     const item = this.itemRepo.create({
       ...data,
-      quantity_on_hand: data.quantity_on_hand || 0,
+      sku,
+      name,
+      quantity_on_hand: quantity,
       quantity_reserved: 0,
-      quantity_available: data.quantity_on_hand || 0,
+      quantity_available: quantity,
       quantity_on_order: 0,
       quantity_damaged: 0,
       status: 'in_stock',
     });
     const saved = await this.itemRepo.save(item);
 
-    const warehouse = await this.warehouseRepo.findOne({
-      where: { id: data.warehouse_id },
-    });
-    if (actorId && warehouse) {
+    if (actorId) {
       await this.auditService.log({
         organization_id: warehouse.organization_id,
         actor_user_id: actorId,
@@ -279,15 +364,31 @@ export class InventoryService {
   }
 
   async getInventoryItems(
-    warehouseId: string,
-    filters?: {
+    warehouseId: string | undefined,
+    filters: {
       sku?: string;
       status?: string;
       product_id?: string;
       low_stock?: boolean;
-    },
+    } | undefined,
+    orgId: string,
   ): Promise<InventoryItem[]> {
-    const where: any = { warehouse_id: warehouseId, is_active: true };
+    // When no warehouse is supplied, scope to every warehouse owned by the
+    // caller's organisation. Passing `warehouse_id: undefined` to TypeORM
+    // would silently return items from every tenant.
+    let warehouseIds: string[];
+    if (warehouseId) {
+      await this.requireWarehouse(warehouseId, orgId);
+      warehouseIds = [warehouseId];
+    } else {
+      warehouseIds = await this.orgWarehouseIds(orgId);
+      if (warehouseIds.length === 0) return [];
+    }
+
+    const where: any = {
+      warehouse_id: In(warehouseIds),
+      is_active: true,
+    };
 
     if (filters?.sku) where.sku = filters.sku;
     if (filters?.status) where.status = filters.status;
@@ -296,28 +397,45 @@ export class InventoryService {
     return this.itemRepo.find({ where, order: { created_at: 'DESC' } });
   }
 
-  async getInventoryItemById(id: string): Promise<InventoryItem> {
-    const item = await this.itemRepo.findOne({ where: { id } });
-    if (!item) throw new NotFoundException('Inventory item not found');
-    return item;
+  async getInventoryItemById(
+    id: string,
+    orgId?: string,
+  ): Promise<InventoryItem> {
+    return this.requireItem(id, orgId);
   }
 
   async updateInventoryItem(
     id: string,
     data: Partial<InventoryItem>,
+    orgId?: string,
   ): Promise<InventoryItem> {
-    const item = await this.itemRepo.findOne({ where: { id } });
-    if (!item) throw new NotFoundException('Inventory item not found');
+    const item = await this.requireItem(id, orgId);
 
-    Object.assign(item, data);
+    const allowed: Array<keyof InventoryItem> = [
+      'sku',
+      'name',
+      'description',
+      'unit_cost',
+      'selling_price',
+      'location_zone',
+      'location_aisle',
+      'location_bin',
+      'location_shelf',
+      'unit_of_measure',
+      'reorder_point',
+      'reorder_quantity',
+      'batch_info',
+      'status',
+    ] as any;
+    for (const key of allowed) {
+      if (data[key] !== undefined) (item as any)[key] = data[key];
+    }
     item.updated_at = new Date();
     return this.itemRepo.save(item);
   }
 
-  async deleteInventoryItem(id: string): Promise<void> {
-    const item = await this.itemRepo.findOne({ where: { id } });
-    if (!item) throw new NotFoundException('Inventory item not found');
-
+  async deleteInventoryItem(id: string, orgId?: string): Promise<void> {
+    const item = await this.requireItem(id, orgId);
     item.is_active = false;
     item.updated_at = new Date();
     await this.itemRepo.save(item);
@@ -330,13 +448,69 @@ export class InventoryService {
   async recordStockMovement(
     data: StockMovementDto,
     actorId?: string,
+    orgId?: string,
   ): Promise<InventoryMovement> {
+    const item = await this.requireItem(data.item_id, orgId);
+
+    // Warehouse is optional for clients that only know the item: derive it
+    // from the item, but never let a movement target a foreign warehouse.
+    const warehouseId = data.warehouse_id || item.warehouse_id;
+    await this.requireWarehouse(warehouseId, orgId);
+    if (warehouseId !== item.warehouse_id) {
+      throw new BadRequestException(
+        'Item does not belong to the supplied warehouse',
+      );
+    }
+
+    const quantity = Number(data.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new BadRequestException('Quantity must be greater than zero');
+    }
+    const allowedTypes = [
+      'in',
+      'out',
+      'transfer',
+      'adjustment',
+      'return',
+      'damage',
+    ];
+    if (!allowedTypes.includes(data.movement_type)) {
+      throw new BadRequestException(
+        `Unsupported movement type. Allowed: ${allowedTypes.join(', ')}`,
+      );
+    }
+    if (
+      data.movement_type === 'transfer' &&
+      !data.destination_warehouse_id
+    ) {
+      throw new BadRequestException(
+        'destination_warehouse_id is required for transfers',
+      );
+    }
+    if (
+      data.destination_warehouse_id &&
+      data.destination_warehouse_id === warehouseId
+    ) {
+      throw new BadRequestException(
+        'Source and destination warehouses must be different',
+      );
+    }
+    if (data.destination_warehouse_id) {
+      await this.requireWarehouse(data.destination_warehouse_id, orgId);
+    }
+
+    const normalized: StockMovementDto = {
+      ...data,
+      warehouse_id: warehouseId,
+      quantity,
+    };
+
     return await this.dataSource.transaction(async (manager) => {
       const movementRepo = manager.getRepository(InventoryMovement);
       const warehouseRepo = manager.getRepository(Warehouse);
 
       const movement = movementRepo.create({
-        ...data,
+        ...normalized,
         status: 'completed',
       });
       const saved = await movementRepo.save(movement);
@@ -344,7 +518,7 @@ export class InventoryService {
       await this.processStockMovementTransactional(saved, manager);
 
       const warehouse = await warehouseRepo.findOne({
-        where: { id: data.warehouse_id },
+        where: { id: warehouseId },
       });
       if (actorId && warehouse) {
         await this.auditService.log({
@@ -361,18 +535,31 @@ export class InventoryService {
     });
   }
 
-  async getStockMovements(filters?: {
-    warehouse_id?: string;
-    item_id?: string;
-    movement_type?: string;
-    reference?: string;
-    start_date?: Date;
-    end_date?: Date;
-  }): Promise<InventoryMovement[]> {
+  async getStockMovements(
+    filters: {
+      warehouse_id?: string;
+      item_id?: string;
+      movement_type?: string;
+      reference?: string;
+      start_date?: Date;
+      end_date?: Date;
+    } | undefined,
+    orgId: string,
+  ): Promise<InventoryMovement[]> {
     const where: any = {};
 
-    if (filters?.warehouse_id) where.warehouse_id = filters.warehouse_id;
-    if (filters?.item_id) where.item_id = filters.item_id;
+    if (filters?.warehouse_id) {
+      await this.requireWarehouse(filters.warehouse_id, orgId);
+      where.warehouse_id = filters.warehouse_id;
+    } else {
+      const warehouseIds = await this.orgWarehouseIds(orgId);
+      if (warehouseIds.length === 0) return [];
+      where.warehouse_id = In(warehouseIds);
+    }
+    if (filters?.item_id) {
+      await this.requireItem(filters.item_id, orgId);
+      where.item_id = filters.item_id;
+    }
     if (filters?.movement_type) where.movement_type = filters.movement_type;
     if (filters?.reference) where.reference = filters.reference;
     if (filters?.start_date && filters?.end_date) {
@@ -389,7 +576,12 @@ export class InventoryService {
   async createStockAdjustment(
     data: StockAdjustmentDto,
     actorId?: string,
+    orgId?: string,
   ): Promise<InventoryAdjustment> {
+    await this.requireWarehouse(data.warehouse_id, orgId);
+    for (const adjustment of data.adjustments || []) {
+      await this.requireItem(adjustment.item_id, orgId);
+    }
     return await this.dataSource.transaction(async (manager) => {
       const adjustmentRepo = manager.getRepository(InventoryAdjustment);
       const itemRepo = manager.getRepository(InventoryItem);
@@ -469,12 +661,16 @@ export class InventoryService {
   // Stock Valuation
   // ============================================================
 
-  async getStockValuation(warehouseId: string): Promise<{
+  async getStockValuation(
+    warehouseId: string,
+    orgId?: string,
+  ): Promise<{
     total_items: number;
     total_quantity: number;
     total_value: number;
     items: any[];
   }> {
+    await this.requireWarehouse(warehouseId, orgId);
     const items = await this.itemRepo.find({
       where: { warehouse_id: warehouseId, is_active: true },
     });
@@ -530,16 +726,29 @@ export class InventoryService {
 
     const qoh = parseFloat(String(item.quantity_on_hand)) || 0;
     const qr = parseFloat(String(item.quantity_reserved)) || 0;
+    // Postgres returns `decimal` columns as strings; coerce before any `+`
+    // arithmetic or stock silently turns into string concatenation.
+    const qty = Number(movement.quantity) || 0;
+
+    if (
+      (movement.movement_type === 'out' ||
+        movement.movement_type === 'transfer') &&
+      qty > qoh
+    ) {
+      throw new BadRequestException(
+        `Insufficient stock: requested ${qty}, available ${qoh}`,
+      );
+    }
 
     switch (movement.movement_type) {
       case 'in':
-        item.quantity_on_hand = qoh + movement.quantity;
+        item.quantity_on_hand = qoh + qty;
         break;
       case 'out':
-        item.quantity_on_hand = Math.max(0, qoh - movement.quantity);
+        item.quantity_on_hand = Math.max(0, qoh - qty);
         break;
       case 'transfer':
-        item.quantity_on_hand = Math.max(0, qoh - movement.quantity);
+        item.quantity_on_hand = Math.max(0, qoh - qty);
         if (movement.destination_warehouse_id) {
           let destItem = await itemRepo.findOne({
             where: {
@@ -553,8 +762,8 @@ export class InventoryService {
               sku: item.sku,
               name: item.name,
               description: item.description,
-              quantity_on_hand: movement.quantity,
-              quantity_available: movement.quantity,
+              quantity_on_hand: qty,
+              quantity_available: qty,
               unit_cost: item.unit_cost,
               average_cost: item.average_cost,
               status: 'in_stock',
@@ -563,21 +772,21 @@ export class InventoryService {
           } else {
             const dq = parseFloat(String(destItem.quantity_on_hand)) || 0;
             const dqr = parseFloat(String(destItem.quantity_reserved)) || 0;
-            destItem.quantity_on_hand = dq + movement.quantity;
+            destItem.quantity_on_hand = dq + qty;
             destItem.quantity_available = destItem.quantity_on_hand - dqr;
           }
           await itemRepo.save(destItem);
         }
         break;
       case 'adjustment':
-        item.quantity_on_hand = qoh + movement.quantity;
+        item.quantity_on_hand = qoh + qty;
         break;
       case 'return':
-        item.quantity_on_hand = qoh + movement.quantity;
+        item.quantity_on_hand = qoh + qty;
         break;
       case 'damage':
         item.quantity_damaged =
-          (parseFloat(String(item.quantity_damaged)) || 0) + movement.quantity;
+          (parseFloat(String(item.quantity_damaged)) || 0) + qty;
         break;
     }
 
@@ -611,14 +820,17 @@ export class InventoryService {
     },
     actorId?: string,
   ): Promise<any> {
-    const item = await this.itemRepo.findOne({ where: { id: data.item_id } });
-    if (!item) throw new NotFoundException('Item not found');
+    const item = await this.requireItem(data.item_id, orgId);
+    const quantity = Number(data.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new BadRequestException('Lot quantity must be greater than zero');
+    }
 
     const lot = this.lotRepo.create({
       item_id: data.item_id,
       batch_number: data.batch_number,
       lot_number: data.lot_number || `lot-${Date.now()}`,
-      quantity: data.quantity,
+      quantity,
       manufacturing_date: data.manufacturing_date
         ? new Date(data.manufacturing_date)
         : null,
@@ -627,7 +839,7 @@ export class InventoryService {
     const savedLot = await this.lotRepo.save(lot);
 
     item.quantity_on_hand =
-      (parseFloat(String(item.quantity_on_hand)) || 0) + data.quantity;
+      (parseFloat(String(item.quantity_on_hand)) || 0) + quantity;
     item.quantity_available =
       (parseFloat(String(item.quantity_on_hand)) || 0) -
       (parseFloat(String(item.quantity_reserved)) || 0);
@@ -637,6 +849,7 @@ export class InventoryService {
   }
 
   async getLots(orgId: string, itemId: string): Promise<InventoryLot[]> {
+    await this.requireItem(itemId, orgId);
     return this.lotRepo.find({
       where: { item_id: itemId },
       order: { created_at: 'DESC' },
@@ -689,8 +902,7 @@ export class InventoryService {
     let retries = 3;
     while (retries > 0) {
       try {
-        const item = await this.itemRepo.findOne({ where: { id: itemId } });
-        if (!item) throw new NotFoundException('Item not found');
+        const item = await this.requireItem(itemId, orgId);
         const available = parseFloat(String(item.quantity_available)) || 0;
         if (available < quantity)
           throw new BadRequestException(
@@ -744,8 +956,7 @@ export class InventoryService {
     let retries = 3;
     while (retries > 0) {
       try {
-        const item = await this.itemRepo.findOne({ where: { id: itemId } });
-        if (!item) throw new NotFoundException('Item not found');
+        const item = await this.requireItem(itemId, orgId);
         const reserved = parseFloat(String(item.quantity_reserved)) || 0;
         item.quantity_reserved = Math.max(0, reserved - quantity);
         item.quantity_available =
@@ -784,6 +995,7 @@ export class InventoryService {
     },
     actorId?: string,
   ): Promise<any> {
+    await this.requireWarehouse(data.warehouse_id, orgId);
     return await this.dataSource.transaction(async (manager) => {
       const itemRepo = manager.getRepository(InventoryItem);
       const movementRepo = manager.getRepository(InventoryMovement);
@@ -893,7 +1105,9 @@ export class InventoryService {
           count: 0,
         };
       usage[m.item_id].total_value += value;
-      usage[m.item_id].total_qty += m.quantity;
+      // `decimal` is a string on Postgres; use `-`/Number so this never
+      // turns into "10" + "5" = "105".
+      usage[m.item_id].total_qty += Number(m.quantity) || 0;
       usage[m.item_id].count += 1;
     }
     const sorted = Object.values(usage).sort(
@@ -1038,6 +1252,13 @@ export class InventoryService {
     },
     actorId?: string,
   ): Promise<any> {
+    await this.requireWarehouse(data.from_warehouse_id, orgId);
+    await this.requireWarehouse(data.to_warehouse_id, orgId);
+    if (data.from_warehouse_id === data.to_warehouse_id) {
+      throw new BadRequestException(
+        'Source and destination warehouses must differ',
+      );
+    }
     const transferId = `TR-${Date.now()}`;
     const movements: InventoryMovement[] = [];
     for (const ti of data.items) {
@@ -1091,11 +1312,19 @@ export class InventoryService {
     transferId: string,
     actorId?: string,
   ): Promise<any> {
+    const orgWarehouses = await this.orgWarehouseIds(orgId);
     const movements = await this.movementRepo.find({
       where: { reference: transferId, reference_type: 'transfer_order' },
     });
     if (movements.length === 0)
       throw new NotFoundException('Transfer not found');
+    if (
+      movements.some(
+        (movement) => !orgWarehouses.includes(movement.warehouse_id),
+      )
+    ) {
+      throw new NotFoundException('Transfer not found');
+    }
     const received: any[] = [];
     for (const m of movements) {
       m.status = 'completed';
@@ -1158,8 +1387,29 @@ export class InventoryService {
     update: Record<string, any>,
     actorId?: string,
   ): Promise<{ updated: number }> {
-    const items = await this.itemRepo.findByIds(itemIds);
-    for (const item of items) Object.assign(item, update);
+    const warehouses = await this.orgWarehouseIds(orgId);
+    if (warehouses.length === 0) return { updated: 0 };
+    const items = await this.itemRepo.find({
+      where: { id: In(itemIds), warehouse_id: In(warehouses) },
+    });
+    const allowed = [
+      'name',
+      'description',
+      'unit_cost',
+      'selling_price',
+      'reorder_point',
+      'reorder_quantity',
+      'location_zone',
+      'location_aisle',
+      'location_bin',
+      'location_shelf',
+      'status',
+    ];
+    for (const item of items) {
+      for (const key of allowed) {
+        if (update[key] !== undefined) (item as any)[key] = update[key];
+      }
+    }
     const saved = await this.itemRepo.save(items);
     return { updated: Array.isArray(saved) ? saved.length : 1 };
   }
@@ -1170,6 +1420,7 @@ export class InventoryService {
     items: any[],
     actorId?: string,
   ): Promise<InventoryItem[]> {
+    await this.requireWarehouse(warehouseId, orgId);
     const created: InventoryItem[] = [];
     for (const data of items) {
       const item = this.itemRepo.create({

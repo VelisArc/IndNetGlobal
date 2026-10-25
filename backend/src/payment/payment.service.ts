@@ -15,14 +15,22 @@ import {
   RecurringInvoiceSchedule,
 } from './entities';
 import { Organization } from '../iam/entities/organization.entity';
+import {
+  optionalDate,
+  requireDate,
+  requireFields,
+  requireNumber,
+  requireString,
+  requireUuid,
+} from '../utils/validation.util';
 
 export interface CreateInvoiceDto {
   organization_id: string;
-  po_id: string;
-  invoice_number: string;
-  invoice_date: string;
+  po_id?: string;
+  invoice_number?: string;
+  invoice_date?: string;
   due_date?: string;
-  subtotal: number;
+  subtotal?: number;
   tax_amount?: number;
   shipping_amount?: number;
   discount_amount?: number;
@@ -83,13 +91,26 @@ export class PaymentService {
     days: number;
     is_default?: boolean;
   }): Promise<PaymentTerm> {
+    requireFields(data, ['name', 'type']);
+    const name = requireString(data.name, 'name', { min: 2, max: 100 })!;
+    const type = requireString(data.type, 'type', { max: 50 })!;
+    const days = requireNumber(data.days ?? 0, 'days', {
+      min: 0,
+      max: 3650,
+      required: true,
+    })!;
     if (data.is_default) {
       await this.termRepo.update(
         { organization_id: data.organization_id, is_default: true },
         { is_default: false },
       );
     }
-    const term = this.termRepo.create(data as any);
+    const term = this.termRepo.create({
+      ...data,
+      name,
+      type,
+      days,
+    } as any);
     const saved = (await this.termRepo.save(term)) as unknown as PaymentTerm;
     await this.auditService.log({
       organization_id: data.organization_id,
@@ -107,8 +128,10 @@ export class PaymentService {
     });
   }
 
-  async getPaymentTermById(id: string): Promise<PaymentTerm> {
-    const term = await this.termRepo.findOne({ where: { id } });
+  async getPaymentTermById(id: string, orgId?: string): Promise<PaymentTerm> {
+    const term = await this.termRepo.findOne({
+      where: orgId ? { id, organization_id: orgId } : { id },
+    });
     if (!term) throw new NotFoundException('Payment term not found');
     return term;
   }
@@ -117,8 +140,9 @@ export class PaymentService {
     id: string,
     data: Partial<PaymentTerm>,
     actorId?: string,
+    orgId?: string,
   ): Promise<PaymentTerm> {
-    const term = await this.getPaymentTermById(id);
+    const term = await this.getPaymentTermById(id, orgId);
     if (data.is_default) {
       await this.termRepo.update(
         { organization_id: term.organization_id, is_default: true },
@@ -137,8 +161,12 @@ export class PaymentService {
     return saved;
   }
 
-  async deletePaymentTerm(id: string, actorId?: string): Promise<void> {
-    const term = await this.getPaymentTermById(id);
+  async deletePaymentTerm(
+    id: string,
+    actorId?: string,
+    orgId?: string,
+  ): Promise<void> {
+    const term = await this.getPaymentTermById(id, orgId);
     await this.termRepo.remove(term);
     await this.auditService.log({
       organization_id: term.organization_id,
@@ -157,12 +185,60 @@ export class PaymentService {
     dto: CreateInvoiceDto,
     actorId?: string,
   ): Promise<Invoice> {
+    requireFields(dto, ['total_amount']);
+    const total = requireNumber(dto.total_amount, 'total_amount', {
+      min: 0,
+      max: 1_000_000_000_000,
+      required: true,
+    })!;
+    const subtotal =
+      dto.subtotal === undefined
+        ? total
+        : requireNumber(dto.subtotal, 'subtotal', { min: 0 })!;
+    const taxAmount = requireNumber(dto.tax_amount, 'tax_amount', {
+      min: 0,
+    });
+    const shippingAmount = requireNumber(
+      dto.shipping_amount,
+      'shipping_amount',
+      { min: 0 },
+    );
+    const discountAmount = requireNumber(
+      dto.discount_amount,
+      'discount_amount',
+      { min: 0 },
+    );
+    const invoiceDate = requireDate(
+      dto.invoice_date || new Date().toISOString().slice(0, 10),
+      'invoice_date',
+    );
+    const dueDate = optionalDate(dto.due_date, 'due_date');
+    if (dueDate && dueDate < invoiceDate) {
+      throw new BadRequestException(
+        'due_date cannot be earlier than invoice_date',
+      );
+    }
     const invoice = this.invoiceRepo.create({
       ...dto,
+      po_id: dto.po_id || null,
+      // Standalone (non-PO) invoices are valid; generate the human-readable
+      // number and dates when the caller omits them.
+      invoice_number:
+        dto.invoice_number ||
+        `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now()
+          .toString()
+          .slice(-6)}`,
+      invoice_date: invoiceDate.toISOString().slice(0, 10),
+      due_date: dueDate ? dueDate.toISOString().slice(0, 10) : dto.due_date,
+      subtotal,
+      tax_amount: taxAmount ?? dto.tax_amount,
+      shipping_amount: shippingAmount ?? dto.shipping_amount,
+      discount_amount: discountAmount ?? dto.discount_amount,
+      total_amount: total,
       currency: dto.currency || 'INR',
       status: 'draft',
       amount_paid: 0,
-      amount_remaining: dto.total_amount,
+      amount_remaining: total,
     } as any);
     const saved = (await this.invoiceRepo.save(invoice)) as unknown as Invoice;
     await this.auditService.log({
@@ -186,8 +262,10 @@ export class PaymentService {
     return this.invoiceRepo.find({ where, order: { created_at: 'DESC' } });
   }
 
-  async getInvoiceById(id: string): Promise<Invoice> {
-    const invoice = await this.invoiceRepo.findOne({ where: { id } });
+  async getInvoiceById(id: string, orgId?: string): Promise<Invoice> {
+    const invoice = await this.invoiceRepo.findOne({
+      where: orgId ? { id, organization_id: orgId } : { id },
+    });
     if (!invoice) throw new NotFoundException('Invoice not found');
     return invoice;
   }
@@ -196,8 +274,22 @@ export class PaymentService {
     id: string,
     status: string,
     actorId?: string,
+    orgId?: string,
   ): Promise<Invoice> {
-    const invoice = await this.getInvoiceById(id);
+    const allowedStatuses = [
+      'draft',
+      'issued',
+      'sent',
+      'partial',
+      'paid',
+      'overdue',
+      'cancelled',
+      'refunded',
+    ];
+    if (!allowedStatuses.includes(status)) {
+      throw new BadRequestException('Invalid invoice status');
+    }
+    const invoice = await this.getInvoiceById(id, orgId);
     invoice.status = status;
     if (status === 'paid') invoice.paid_at = new Date();
     const saved = await this.invoiceRepo.save(invoice);
@@ -223,28 +315,59 @@ export class PaymentService {
       const txnRepo = manager.getRepository(PaymentTransaction);
       const invoiceRepo = manager.getRepository(Invoice);
 
+      const amount = Number(dto.amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new BadRequestException('Payment amount must be greater than zero');
+      }
+
+      // A payment may only be recorded against an invoice in the caller's
+      // organisation. Previously a foreign invoice id was silently ignored,
+      // leaving an orphan payment (and later failing on NOT NULL columns).
+      let invoice: Invoice | null = null;
+      if (dto.invoice_id) {
+        invoice = await invoiceRepo.findOne({
+          where: {
+            id: dto.invoice_id,
+            organization_id: dto.organization_id,
+          },
+        });
+        if (!invoice) throw new NotFoundException('Invoice not found');
+        const outstanding =
+          Number(invoice.total_amount || 0) - Number(invoice.amount_paid || 0);
+        if (amount > outstanding + 0.005) {
+          throw new BadRequestException(
+            `Payment exceeds the outstanding amount (${outstanding.toFixed(2)})`,
+          );
+        }
+      }
+
       const txn = txnRepo.create({
         ...dto,
+        amount,
+        currency: dto.currency || invoice?.currency || 'INR',
+        transaction_reference:
+          dto.transaction_reference ||
+          `PAY-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2, 8)
+            .toUpperCase()}`,
         status: 'completed',
         payment_date: dto.payment_date || new Date(),
       } as any);
       const saved = (await txnRepo.save(txn)) as unknown as PaymentTransaction;
 
-      if (dto.invoice_id) {
-        const invoice = await invoiceRepo.findOne({
-          where: { id: dto.invoice_id },
-        });
-        if (invoice) {
-          invoice.amount_paid =
-            Number(invoice.amount_paid || 0) + Number(dto.amount);
-          invoice.amount_remaining =
-            Number(invoice.total_amount || 0) - invoice.amount_paid;
-          invoice.status = invoice.amount_remaining <= 0 ? 'paid' : 'partial';
-          if (invoice.status === 'paid') {
-            invoice.paid_at = new Date();
-          }
-          await invoiceRepo.save(invoice);
+      if (invoice) {
+        invoice.amount_paid =
+          Number(invoice.amount_paid || 0) + Number(amount);
+        invoice.amount_remaining = Math.max(
+          0,
+          Number(invoice.total_amount || 0) - invoice.amount_paid,
+        );
+        invoice.status = invoice.amount_remaining <= 0 ? 'paid' : 'partial';
+        if (invoice.status === 'paid') {
+          invoice.paid_at = new Date();
         }
+        await invoiceRepo.save(invoice);
       }
 
       await this.auditService.log({
@@ -274,8 +397,10 @@ export class PaymentService {
     return this.txnRepo.find({ where, order: { payment_date: 'DESC' } });
   }
 
-  async getPaymentById(id: string): Promise<PaymentTransaction> {
-    const txn = await this.txnRepo.findOne({ where: { id } });
+  async getPaymentById(id: string, orgId?: string): Promise<PaymentTransaction> {
+    const txn = await this.txnRepo.findOne({
+      where: orgId ? { id, organization_id: orgId } : { id },
+    });
     if (!txn) throw new NotFoundException('Payment transaction not found');
     return txn;
   }
@@ -409,15 +534,33 @@ export class PaymentService {
       where: { id: transactionId, organization_id: orgId },
     });
     if (!original) throw new NotFoundException('Original payment not found');
-    if (data.amount > Number(original.amount))
-      throw new BadRequestException('Refund amount exceeds original payment');
+    const refundAmount = Number(data.amount);
+    if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+      throw new BadRequestException('Refund amount must be greater than zero');
+    }
+    const previousRefunds = await this.txnRepo.find({
+      where: {
+        reference_transaction_id: original.id,
+        transaction_type: 'refund',
+        status: 'completed',
+      },
+    });
+    const alreadyRefunded = previousRefunds.reduce(
+      (sum, txn) => sum + Math.abs(Number(txn.amount) || 0),
+      0,
+    );
+    if (alreadyRefunded + refundAmount > Number(original.amount) + 0.005) {
+      throw new BadRequestException(
+        `Refund amount exceeds the refundable balance (${(Number(original.amount) - alreadyRefunded).toFixed(2)})`,
+      );
+    }
     const refund = this.txnRepo.create({
       organization_id: orgId,
       invoice_id: original.invoice_id,
       po_id: original.po_id,
       transaction_type: 'refund',
       payment_method: original.payment_method,
-      amount: -Math.abs(data.amount),
+      amount: -Math.abs(refundAmount),
       currency: original.currency,
       status: 'completed',
       transaction_reference: `REFUND-${original.reference || original.id}`,
@@ -428,16 +571,17 @@ export class PaymentService {
     const savedRefund = (await this.txnRepo.save(
       refund,
     )) as unknown as PaymentTransaction;
-    if (data.amount === Number(original.amount)) {
+    if (alreadyRefunded + refundAmount >= Number(original.amount) - 0.005) {
       original.status = 'refunded';
       await this.txnRepo.save(original);
     }
     if (original.invoice_id) {
       const invoice = await this.invoiceRepo.findOne({
-        where: { id: original.invoice_id },
+        where: { id: original.invoice_id, organization_id: orgId },
       });
       if (invoice) {
-        invoice.amount_paid = (Number(invoice.amount_paid) || 0) - data.amount;
+        invoice.amount_paid =
+          (Number(invoice.amount_paid) || 0) - refundAmount;
         invoice.amount_remaining =
           (Number(invoice.total_amount) || 0) - invoice.amount_paid;
         if (invoice.amount_paid <= 0) invoice.status = 'issued';
@@ -678,12 +822,18 @@ export class PaymentService {
     },
     actorId?: string,
   ): Promise<PaymentTransaction> {
+    requireFields(data, ['po_id', 'supplier_name', 'amount']);
+    requireUuid(data.po_id, 'po_id');
+    const amount = requireNumber(data.amount, 'amount', {
+      min: 0.01,
+      required: true,
+    })!;
     const prepayment = this.txnRepo.create({
       organization_id: orgId,
       po_id: data.po_id,
       transaction_type: 'prepayment',
       payment_method: 'bank_transfer',
-      amount: -Math.abs(data.amount),
+      amount: -Math.abs(amount),
       currency: data.currency || 'INR',
       status: 'completed',
       transaction_reference: `PREPAY-${data.po_id}-${Date.now()}`,
@@ -718,6 +868,21 @@ export class PaymentService {
     }>,
     actorId?: string,
   ): Promise<{ matched: any[]; unmatched: any[]; ambiguous: any[] }> {
+    if (!Array.isArray(bankTransactions) || bankTransactions.length === 0) {
+      throw new BadRequestException(
+        'bank_transactions must be a non-empty array',
+      );
+    }
+    for (const [index, transaction] of bankTransactions.entries()) {
+      requireNumber(transaction?.amount, `bank_transactions[${index}].amount`, {
+        required: true,
+      });
+      requireString(
+        transaction?.reference,
+        `bank_transactions[${index}].reference`,
+        { max: 200 },
+      );
+    }
     const txns = await this.txnRepo.find({
       where: { organization_id: orgId, status: 'completed' },
     });

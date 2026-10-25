@@ -127,10 +127,31 @@ export class ProcurementController {
     );
   }
 
+  @Get('blueprints/:blueprintId/bom-items')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async getBomItemsForBlueprint(
+    @Param('blueprintId', ParseUUIDPipe) blueprintId: string,
+    @Req() req: any,
+  ) {
+    return this.procurementService.getBomItems(
+      this.getOrgId(req),
+      blueprintId,
+    );
+  }
+
+  // Single BOM item lookup. The blueprint-scoped list route above remains the
+  // canonical way to fetch all items; this route is item-id based, matching
+  // DELETE and the supplier-matches routes below.
   @Get('bom-items/:bomItemId')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
-  async getBomItems(@Param('bomItemId', ParseUUIDPipe) blueprintId: string) {
-    return this.procurementService.getBomItems(blueprintId);
+  async getBomItem(
+    @Param('bomItemId', ParseUUIDPipe) bomItemId: string,
+    @Req() req: any,
+  ) {
+    return this.procurementService.getBomItem(
+      this.getOrgId(req),
+      bomItemId,
+    );
   }
 
   @Delete('bom-items/:bomItemId')
@@ -170,13 +191,33 @@ export class ProcurementController {
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
   async getSupplierMatches(
     @Param('bomItemId', ParseUUIDPipe) bomItemId: string,
+    @Req() req: any,
   ) {
-    return this.procurementService.getSupplierMatches(bomItemId);
+    return this.procurementService.getSupplierMatches(
+      this.getOrgId(req),
+      bomItemId,
+    );
   }
 
   // ============================================================
   // Suppliers
   // ============================================================
+
+  @Get('supplier-profile')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async getSupplierProfile(@Req() req: any) {
+    return this.procurementService.getSupplierProfile(this.getOrgId(req));
+  }
+
+  @Put('supplier-profile')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async upsertSupplierProfile(@Body() body: any, @Req() req: any) {
+    return this.procurementService.upsertSupplierProfile(
+      this.getOrgId(req),
+      body,
+      this.getActorId(req),
+    );
+  }
 
   @Get('suppliers')
   @Roles(
@@ -407,7 +448,12 @@ export class ProcurementController {
     Role.FINANCE_VIEWER,
   )
   async getPoDetails(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.procurementService.getPoDetails(this.getOrgId(req), id);
+    // Suppliers may read POs addressed to them, in addition to buyers.
+    return this.procurementService.getPoDetails(
+      this.getOrgId(req),
+      id,
+      true,
+    );
   }
 
   @Put('purchase-orders/:id')
@@ -661,6 +707,14 @@ export class ProcurementController {
     return this.procurementService.getSupplierScorecard(
       this.getOrgId(req),
       supplierId,
+    );
+  }
+
+  @Get('suppliers/blacklist')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async listBlacklistedSuppliers(@Req() req: any) {
+    return this.procurementService.listBlacklistedSuppliers(
+      this.getOrgId(req),
     );
   }
 

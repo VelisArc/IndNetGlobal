@@ -182,10 +182,11 @@ export class AnalyticsController {
     @Req() req: any,
     @Res() res: Response,
     @Query('type') type: string,
+    @Query('report') report: string,
   ) {
     const result = await this.analyticsService.exportToCSV(
       req.user.organization_id,
-      type,
+      type || report,
     );
     res.setHeader('Content-Type', result.mime_type);
     res.setHeader(

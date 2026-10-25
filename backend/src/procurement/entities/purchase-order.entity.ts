@@ -109,10 +109,25 @@ export class PurchaseOrder {
   closed_at: Date;
 
   @Column({ length: 50, nullable: true })
-  po_type: string; // standard, blanket, contract, amendment
+  po_type: string; // standard, blanket, contract, amendment, release
 
   @Column({ nullable: true })
   parent_po_id: string;
+
+  @Column({ type: 'date', nullable: true })
+  valid_from: Date;
+
+  @Column({ type: 'date', nullable: true })
+  valid_until: Date;
+
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  min_release_value: number;
+
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  max_release_value: number;
+
+  @Column({ default: false })
+  auto_release: boolean;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
   released_amount: number;

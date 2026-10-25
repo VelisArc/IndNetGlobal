@@ -1,12 +1,22 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { logger } from './logger';
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  (process.env.NODE_ENV === 'production'
-    ? 'https://indnetglobal-backend.onrender.com/api/v1'
-    : 'http://localhost:3001/api/v1');
+function normalizeApiBaseUrl(raw: string | undefined): string {
+  const fallback =
+    process.env.NODE_ENV === 'production'
+      ? 'https://indnetglobal-backend.onrender.com/api/v1'
+      : 'http://localhost:3001/api/v1';
+  const value = (raw || fallback).trim().replace(/\/+$/, '');
+  // Accept both `https://host` and `https://host/api/v1` in env config.
+  // Every backend controller is mounted under /api/v1.
+  if (/\/api\/v\d+$/i.test(value)) return value;
+  if (/\/api$/i.test(value)) return `${value}/v1`;
+  return `${value}/api/v1`;
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(
+  process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL,
+);
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -37,6 +47,39 @@ const AUTH_PATHS = [
 ];
 
 const REFRESH_PATH = '/auth/refresh-token';
+
+// Credential-establishing endpoints must never trigger the transparent token
+// refresh/retry flow: a wrong password would otherwise rotate the user's
+// current session and then clear it after the retry fails again.
+const PUBLIC_AUTH_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/verify-otp',
+  '/auth/verify-email',
+  '/auth/resend-otp',
+  '/auth/accept-invite',
+  '/auth/password/validate',
+  '/auth/oauth/',
+  '/auth/health/',
+];
+
+function isPublicAuthRequest(url?: string): boolean {
+  if (!url) return false;
+  return PUBLIC_AUTH_PATHS.some((path) => url.split('?')[0].startsWith(path));
+}
+
+// Routes that genuinely need a session. A 401 on any other (public) page
+// must never navigate the visitor to /login — public product/supplier pages
+// are expected to work for guests.
+const PROTECTED_PATHS = ['/workspace', '/admin', '/dashboard', '/account'];
+
+function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PATHS.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
 
 function clearSession() {
   if (typeof window === 'undefined') return;
@@ -139,6 +182,9 @@ api.interceptors.request.use(
             token = null;
           }
         } else {
+          // No way to refresh: drop the expired credential so the UI does
+          // not keep presenting the visitor as signed in.
+          clearSession();
           token = null;
         }
       }
@@ -169,11 +215,39 @@ api.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _indnetRetry?: boolean };
 
     const isRefreshRequest = originalRequest?.url?.endsWith(REFRESH_PATH);
+    const isPublicAuth = isPublicAuthRequest(originalRequest?.url);
 
-    if (error.response?.status === 401 && originalRequest && !originalRequest._indnetRetry && !isRefreshRequest) {
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._indnetRetry &&
+      !isRefreshRequest &&
+      !isPublicAuth
+    ) {
       originalRequest._indnetRetry = true;
 
       if (typeof window !== 'undefined') {
+        // Guests hitting public endpoints should simply receive the error;
+        // only protected areas send the user to the login screen.
+        const hasRefreshToken = (() => {
+          try {
+            return !!localStorage.getItem('refresh_token');
+          } catch {
+            return false;
+          }
+        })();
+
+        if (!hasRefreshToken) {
+          clearSession();
+          if (
+            isProtectedPath(window.location.pathname) &&
+            !inPaths(window.location.pathname, AUTH_PATHS)
+          ) {
+            window.location.assign('/login');
+          }
+          return Promise.reject(error);
+        }
+
         try {
           const accessToken = await refreshAccessToken();
           if (originalRequest.headers) {
@@ -183,7 +257,10 @@ api.interceptors.response.use(
         } catch (refreshErr) {
           logger.error('Token refresh failed:', refreshErr);
           clearSession();
-          if (!inPaths(window.location.pathname, AUTH_PATHS)) {
+          if (
+            isProtectedPath(window.location.pathname) &&
+            !inPaths(window.location.pathname, AUTH_PATHS)
+          ) {
             window.location.assign('/login');
           }
         }
@@ -211,8 +288,8 @@ export async function apiPut<T>(url: string, data?: any): Promise<T> {
   return response.data;
 }
 
-export async function apiDelete<T>(url: string): Promise<T> {
-  const response = await api.delete<T>(url);
+export async function apiDelete<T>(url: string, data?: any): Promise<T> {
+  const response = await api.delete<T>(url, data === undefined ? undefined : { data });
   return response.data;
 }
 

@@ -621,6 +621,28 @@ export class NotificationService {
   // Multi-channel dispatch
   // ============================================================
 
+  /**
+   * Guards multi-channel dispatch. A member may only dispatch to their own
+   * account; organisation admins may target users inside their own tenant.
+   * Everything else is a cross-tenant notification/abuse vector.
+   */
+  async assertCanDispatch(
+    actor: { id: string; organization_id: string; role: string },
+    targetUserId: string,
+  ): Promise<void> {
+    if (targetUserId === actor.id) return;
+    if (actor.role === 'super_admin') return;
+    if (actor.role !== 'org_admin') {
+      throw new ForbiddenException(
+        'You can only dispatch notifications to your own account',
+      );
+    }
+    const target = await this.userRepo.findOne({
+      where: { id: targetUserId, organization_id: actor.organization_id },
+    });
+    if (!target) throw new NotFoundException('Recipient not found');
+  }
+
   async dispatch(
     userId: string,
     type: string,

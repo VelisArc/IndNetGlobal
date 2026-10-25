@@ -7,7 +7,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   try {
     const { id } = await params;
     // Server-side fetch to populate metadata
-    const product = await apiGet<Product>(`/catalog/products/${id}`);
+    const product = await apiGet<Product>(`/public/catalog/products/${id}`);
 
     if (!product) {
       return {
@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       };
     }
 
-    const title = `${product.name} | IndNetGlobal`;
+    const title = product.name;
     const description = product.description || `Buy ${product.name} from verified suppliers on IndNetGlobal.`;
 
     // We get the first image or use the default OG image
@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   } catch (error) {
     console.error('Error generating product metadata:', error);
     return {
-      title: 'Product | IndNetGlobal',
+      title: 'Product',
     };
   }
 }

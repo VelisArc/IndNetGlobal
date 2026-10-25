@@ -134,6 +134,11 @@ export class InvitationService {
     return this.invitationRepo.save(invitation);
   }
 
+  /** Interface-compatible alias used by callers that only need the side effect. */
+  async accept(invitationId: string, userId: string): Promise<void> {
+    await this.markAccepted(invitationId, userId);
+  }
+
   async cleanupExpired(): Promise<number> {
     const now = new Date();
     const expired = await this.invitationRepo.find({

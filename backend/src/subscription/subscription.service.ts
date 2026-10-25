@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThanOrEqual } from 'typeorm';
@@ -11,12 +12,22 @@ import {
   Inquiry,
   InquiryReply,
 } from './entities/subscription.entity';
+import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { AuditService } from '../audit/audit.service';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Product } from '../catalog/entities/product.entity';
 import { ProductImage } from '../catalog/entities/product-image.entity';
 import { User } from '../iam/entities/user.entity';
+import { Organization } from '../iam/entities/organization.entity';
+import { v4 as uuidv4 } from 'uuid';
+import {
+  optionalUuid,
+  requireFields,
+  requireNumber,
+  requireString,
+  requireUuid,
+} from '../utils/validation.util';
 
 const PLAN_FEATURES: Record<string, string[]> = {
   free: [
@@ -74,12 +85,14 @@ const PLAN_LIMITS: Record<string, any> = {
 };
 
 @Injectable()
-export class SubscriptionService {
+export class SubscriptionService implements OnModuleInit {
   private readonly logger = new Logger(SubscriptionService.name);
 
   constructor(
     @InjectRepository(Subscription)
     private readonly subRepo: Repository<Subscription>,
+    @InjectRepository(SubscriptionPlan)
+    private readonly planRepo: Repository<SubscriptionPlan>,
     @InjectRepository(Inquiry)
     private readonly inquiryRepo: Repository<Inquiry>,
     @InjectRepository(InquiryReply)
@@ -90,6 +103,8 @@ export class SubscriptionService {
     private readonly productImageRepo: Repository<ProductImage>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(Organization)
+    private readonly orgRepo: Repository<Organization>,
     private readonly auditService: AuditService,
     private readonly paymentGatewayService: PaymentGatewayService,
     private readonly notificationService: NotificationService,
@@ -265,6 +280,34 @@ export class SubscriptionService {
     unit?: string;
     metadata?: Record<string, any>;
   }): Promise<Inquiry> {
+    requireFields(dto, ['supplier_org_id', 'subject', 'message']);
+    requireUuid(dto.supplier_org_id, 'supplier_org_id');
+    requireUuid(dto.buyer_org_id, 'buyer_org_id');
+    const subject = requireString(dto.subject, 'subject', {
+      min: 2,
+      max: 300,
+    })!;
+    const message = requireString(dto.message, 'message', {
+      min: 2,
+      max: 5000,
+    })!;
+    requireNumber(dto.quantity, 'quantity', { min: 1 });
+    optionalUuid((dto as any).product_id, 'product_id');
+
+    if (dto.supplier_org_id === dto.buyer_org_id) {
+      throw new BadRequestException(
+        'You cannot send an inquiry to your own organization',
+      );
+    }
+
+    const supplierOrg = await this.orgRepo.findOne({
+      where: { id: dto.supplier_org_id },
+      select: ['id', 'is_active'],
+    });
+    if (!supplierOrg || !supplierOrg.is_active) {
+      throw new NotFoundException('Supplier organization not found');
+    }
+
     const limitCheck = await this.checkInquiryLimit(dto.buyer_org_id);
     if (!limitCheck.allowed) {
       throw new BadRequestException(
@@ -274,6 +317,8 @@ export class SubscriptionService {
 
     const inquiry = this.inquiryRepo.create({
       ...dto,
+      subject,
+      message,
       status: 'pending',
     });
 
@@ -486,7 +531,7 @@ export class SubscriptionService {
   ): Promise<Inquiry> {
     const allowedStatuses = ['pending', 'viewed', 'responded', 'closed'];
     if (!allowedStatuses.includes(status)) {
-      throw new Error(
+      throw new BadRequestException(
         `Invalid status: ${status}. Allowed: ${allowedStatuses.join(', ')}`,
       );
     }
@@ -512,6 +557,31 @@ export class SubscriptionService {
       is_active: boolean;
     }
   > = new Map();
+
+  async onModuleInit(): Promise<void> {
+    try {
+      const persisted = await this.planRepo.find();
+      for (const plan of persisted) {
+        this.customPlans.set(plan.id, {
+          id: plan.id,
+          name: plan.name,
+          price: Number(plan.price),
+          currency: plan.currency,
+          interval: plan.interval,
+          features: Array.isArray(plan.features) ? plan.features : [],
+          limits: plan.limits || {},
+          is_active: plan.is_active,
+        });
+      }
+      if (persisted.length > 0) {
+        this.logger.log(`Loaded ${persisted.length} custom subscription plan(s)`);
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Could not load persisted subscription plans: ${(err as Error).message}`,
+      );
+    }
+  }
 
   listAllPlans(): any[] {
     const base = [
@@ -549,32 +619,54 @@ export class SubscriptionService {
     return [...base, ...Array.from(this.customPlans.values())];
   }
 
-  createPlan(plan: {
-    id: string;
+  async createPlan(plan: {
+    id?: string;
     name: string;
     price: number;
     currency?: string;
     interval?: 'monthly' | 'yearly';
     features: string[];
     limits: any;
-  }): any {
-    if (this.customPlans.has(plan.id))
-      throw new BadRequestException(`Plan ${plan.id} already exists`);
+  }): Promise<any> {
+    if (!plan.name || !plan.name.trim()) {
+      throw new BadRequestException('Plan name is required');
+    }
+    if (
+      plan.price === undefined ||
+      plan.price === null ||
+      !Number.isFinite(Number(plan.price)) ||
+      Number(plan.price) < 0
+    ) {
+      throw new BadRequestException('A valid non-negative price is required');
+    }
+    const planId = (plan.id || '').trim() || uuidv4();
+    if (!/^[a-zA-Z0-9_-]{2,50}$/.test(planId)) {
+      throw new BadRequestException(
+        'Plan id must be 2-50 characters (letters, numbers, dash, underscore)',
+      );
+    }
+    if (
+      ['free', 'premium', 'enterprise'].includes(planId) ||
+      this.customPlans.has(planId)
+    ) {
+      throw new BadRequestException(`Plan ${planId} already exists`);
+    }
     const newPlan = {
-      id: plan.id,
-      name: plan.name,
-      price: plan.price,
+      id: planId,
+      name: plan.name.trim(),
+      price: Number(plan.price),
       currency: plan.currency || 'INR',
       interval: plan.interval || 'monthly',
-      features: plan.features,
-      limits: plan.limits,
+      features: Array.isArray(plan.features) ? plan.features : [],
+      limits: plan.limits || {},
       is_active: true,
     };
-    this.customPlans.set(plan.id, newPlan);
+    await this.planRepo.save(this.planRepo.create(newPlan));
+    this.customPlans.set(planId, newPlan);
     return newPlan;
   }
 
-  updatePlan(
+  async updatePlan(
     planId: string,
     updates: Partial<{
       name: string;
@@ -582,23 +674,66 @@ export class SubscriptionService {
       features: string[];
       limits: any;
       is_active: boolean;
+      currency: string;
+      interval: 'monthly' | 'yearly';
     }>,
-  ): any {
+  ): Promise<any> {
     if (['free', 'premium', 'enterprise'].includes(planId))
       throw new BadRequestException(
         'Cannot modify base plans via this endpoint',
       );
     const existing = this.customPlans.get(planId);
     if (!existing) throw new NotFoundException(`Plan ${planId} not found`);
-    Object.assign(existing, updates);
+
+    const allowed: Array<keyof typeof existing> = [
+      'name',
+      'price',
+      'currency',
+      'interval',
+      'features',
+      'limits',
+      'is_active',
+    ];
+    for (const key of allowed) {
+      if ((updates as any)[key] === undefined) continue;
+      if (key === 'price') {
+        const price = Number((updates as any).price);
+        if (!Number.isFinite(price) || price < 0) {
+          throw new BadRequestException(
+            'A valid non-negative price is required',
+          );
+        }
+        existing.price = price;
+      } else if (key === 'features') {
+        if (!Array.isArray((updates as any).features)) {
+          throw new BadRequestException('features must be an array');
+        }
+        existing.features = (updates as any).features;
+      } else if (key === 'interval') {
+        if (!['monthly', 'yearly'].includes((updates as any).interval)) {
+          throw new BadRequestException(
+            'interval must be either monthly or yearly',
+          );
+        }
+        existing.interval = (updates as any).interval;
+      } else if (key === 'is_active') {
+        existing.is_active = Boolean((updates as any).is_active);
+      } else {
+        (existing as any)[key] = (updates as any)[key];
+      }
+    }
+
+    await this.planRepo.save(this.planRepo.create(existing));
     this.customPlans.set(planId, existing);
     return existing;
   }
 
-  deletePlan(planId: string): boolean {
+  async deletePlan(planId: string): Promise<boolean> {
     if (['free', 'premium', 'enterprise'].includes(planId))
       throw new BadRequestException('Cannot delete base plans');
-    return this.customPlans.delete(planId);
+    const existed = this.customPlans.delete(planId);
+    if (existed) await this.planRepo.delete({ id: planId });
+    return existed;
   }
 
   // ============================================================
@@ -1190,6 +1325,21 @@ export class SubscriptionService {
     resource: 'products' | 'inquiries' | 'team_members' | 'storage_mb',
     amount: number = 1,
   ): Promise<{ usage: any; limit_exceeded: boolean }> {
+    const allowedResources = [
+      'products',
+      'inquiries',
+      'team_members',
+      'storage_mb',
+    ];
+    if (!allowedResources.includes(resource)) {
+      throw new BadRequestException(
+        `Unknown usage resource. Allowed: ${allowedResources.join(', ')}`,
+      );
+    }
+    const delta = Number(amount);
+    if (!Number.isFinite(delta) || delta <= 0 || delta > 10000) {
+      throw new BadRequestException('Usage increment must be between 0 and 10000');
+    }
     const sub = await this.getSubscription(orgId);
     if (!sub.usage)
       sub.usage = {
@@ -1199,7 +1349,8 @@ export class SubscriptionService {
         storage_mb: 0,
         last_reset: new Date(),
       };
-    (sub.usage as any)[resource] = ((sub.usage as any)[resource] || 0) + amount;
+    (sub.usage as any)[resource] =
+      ((sub.usage as any)[resource] || 0) + delta;
     const limit = (sub.limits as any)[`max_${resource}`];
     const limit_exceeded = limit > 0 && (sub.usage as any)[resource] > limit;
     await this.subRepo.save(sub);

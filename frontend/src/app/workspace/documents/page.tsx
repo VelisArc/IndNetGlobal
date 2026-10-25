@@ -189,8 +189,11 @@ export default function DocumentsPage() {
     try {
       const res = await api.post(`/private/documents/${doc.id}/ocr`);
       setOcrText(res.data?.text || 'No text extracted.');
-    } catch {
-      setOcrText('OCR extraction failed.');
+    } catch (err: any) {
+      const message =
+        err?.response?.data?.message ||
+        'OCR extraction failed. Configure OCR_SERVICE_URL on the backend.';
+      setOcrText(Array.isArray(message) ? message.join(', ') : message);
     } finally {
       setOcrLoading(false);
     }
@@ -280,7 +283,11 @@ export default function DocumentsPage() {
                       try {
                         const res = await api.post(`/private/documents/${doc.id}/scan`);
                         if (res.data?.is_clean) {
-                          toast.success('Virus scan complete: File is clean and secure.');
+                          if (res.data?.scanned === false) {
+                            toast.warning('Filename heuristic passed. No antivirus provider is configured, so the file was not actually scanned.');
+                          } else {
+                            toast.success('Virus scan complete: File is clean and secure.');
+                          }
                         } else {
                           toast.error('Threat detected! Document has been quarantined.');
                         }

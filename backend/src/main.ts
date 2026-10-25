@@ -1,3 +1,8 @@
+// Load `.env` before any other module is evaluated. app.config/database.config
+// are module-level constants, so without this the values are frozen to their
+// defaults before ConfigModule has a chance to read the file.
+import 'dotenv/config';
+
 import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
@@ -5,10 +10,12 @@ import { AllExceptionsFilter } from './filters/all-exceptions.filter';
 import { EmailService } from './auth/services/email.service';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as express from 'express';
-import { join } from 'path';
+import { resolve } from 'path';
+import { randomUUID } from 'crypto';
 import helmet from 'helmet';
 import compression from 'compression';
 import { appConfig } from './config/app.config';
+import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -82,7 +89,22 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
 
+  // Correlation id for logs and error payloads. Correlate every request
+  // across logs, error payloads and downstream services. Reuse an upstream
+  // proxy id when it is present (Render/Cloudflare), but cap its length.
+  app.use((req: any, res: any, next: () => void) => {
+    const incoming = req.headers['x-request-id'];
+    const requestId =
+      typeof incoming === 'string' && incoming.trim().length > 0
+        ? incoming.trim().slice(0, 128)
+        : randomUUID();
+    req.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    next();
+  });
+
   app.getHttpAdapter().getInstance().set('trust proxy', appConfig.trustProxyHops);
+
   app.use(compression());
   app.use(
     helmet({
@@ -105,25 +127,34 @@ async function bootstrap() {
     }),
   );
 
+  // Company document files are tenant-private. They are only reachable through
+  // the authenticated `GET /private/documents/:id/download` endpoint, never by
+  // guessing a public URL under `/uploads`.
+  app.use('/uploads/documents', (_req, res) => {
+    res.status(404).json({
+      statusCode: 404,
+      message: 'Document access requires authentication',
+    });
+  });
+
   app.use(
     '/uploads',
-    express.static(join(process.cwd(), 'uploads'), {
+    express.static(resolve(process.cwd(), appConfig.uploadDir), {
       dotfiles: 'deny',
       index: false,
       setHeaders: (res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        // Force downloads for direct navigation so stored HTML/SVG can never
+        // execute as a document on the API origin. <img> rendering is
+        // unaffected.
+        res.setHeader('Content-Disposition', 'attachment');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         res.setHeader('Cache-Control', 'public, max-age=86400');
       },
     }),
   );
 
-  const envOrigins = (
-    process.env.CORS_ORIGINS ||
-    process.env.CORS_ORIGIN ||
-    process.env.FRONTEND_URL ||
-    ''
-  )
-    .split(',')
+  const envOrigins = appConfig.corsOrigins
     .map((origin) => origin.trim())
     .filter(Boolean);
 
@@ -152,6 +183,13 @@ async function bootstrap() {
       'x-razorpay-event-id',
     ],
   });
+
+  // MAINTENANCE_MODE was previously only logged at boot: register the
+  // middleware so the flag actually pauses the API while keeping probes open.
+  const maintenance = new MaintenanceMiddleware();
+  app.use((req: any, res: any, next: () => void) =>
+    maintenance.use(req, res, next),
+  );
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -193,7 +231,7 @@ async function bootstrap() {
   server.headersTimeout = Number(process.env.HTTP_HEADERS_TIMEOUT_MS || 66000);
   server.requestTimeout = Number(process.env.HTTP_REQUEST_TIMEOUT_MS || 300000);
   logger.log(`IndNetGlobal Backend running on http://localhost:${port}`);
-  logger.log(`API Documentation: http://localhost:${port}/api/v1`);
+  logger.log(`API Documentation: http://localhost:${port}/api/docs`);
 
   const emailService = app.get(EmailService);
   const cfg = emailService.getConfig();

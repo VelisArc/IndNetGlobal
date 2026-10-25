@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
@@ -86,6 +87,16 @@ export class PublicProfileService {
         'Company profile already exists for this organization',
       );
 
+    let companyName =
+      typeof data.company_name === 'string' ? data.company_name.trim() : '';
+    if (!companyName) {
+      const org = await this.orgRepo.findOne({ where: { id: orgId } });
+      companyName = org?.name?.trim() || '';
+    }
+    if (!companyName) {
+      throw new BadRequestException('company_name is required');
+    }
+
     // Enforce free tier associated companies limit (max 1 branch)
     if (data.associated_companies && data.associated_companies.length > 1) {
       throw new BadRequestException(
@@ -95,6 +106,7 @@ export class PublicProfileService {
 
     const profile = this.profileRepo.create({
       ...data,
+      company_name: companyName,
       org_id: orgId,
       status: (data.status || 'draft') as any,
       verification_status: 'unverified',
@@ -142,7 +154,10 @@ export class PublicProfileService {
     return saved;
   }
 
-  async getProfile(orgId: string): Promise<CompanyProfileWithRelations | null> {
+  async getProfile(
+    orgId: string,
+    publicView = false,
+  ): Promise<CompanyProfileWithRelations | null> {
     const profile = await this.profileRepo.findOne({
       where: { org_id: orgId },
       relations: [
@@ -159,14 +174,16 @@ export class PublicProfileService {
         const supplier = await this.supplierProfileRepo.findOne({
           where: { org_id: orgId },
         });
-        if (!supplier) return null;
+        if (!supplier) {
+          return this.buildOrganizationFallback(orgId);
+        }
 
         const capabilitiesObj = supplier.capabilities;
         const certificationsList = supplier.certifications || [];
 
         const mappedProfile: any = {
           id: supplier.id,
-          org_id: supplier.id,
+          org_id: supplier.org_id,
           company_name: supplier.company_name,
           company_type: capabilitiesObj?.manufacturing
             ? 'manufacturer'
@@ -218,7 +235,8 @@ export class PublicProfileService {
 
         try {
           const reviews = await this.reviewRepo.find({
-            where: { company_id: orgId },
+            where: { company_id: supplier.id, is_approved: true },
+            order: { created_at: 'DESC' },
           });
           mappedProfile.reviews = reviews;
         } catch (err) {
@@ -236,7 +254,96 @@ export class PublicProfileService {
       await this.calculateTrustScore(profile);
     }
 
+    if (publicView) {
+      // Public responses must never leak private KYC documents, unmoderated
+      // reviews or account-level notification/trading preferences.
+      profile.documents = (profile.documents || []).filter(
+        (doc) => doc.is_public && doc.is_active,
+      );
+      profile.reviews = (profile.reviews || []).filter(
+        (review) => review.is_approved,
+      );
+      profile.addresses = (profile.addresses || []).filter(
+        (address) => address.is_active !== false,
+      );
+      profile.contacts = (profile.contacts || []).filter(
+        (contact) => contact.is_active !== false,
+      );
+      delete (profile as any).preferences;
+      delete (profile as any).bank_details;
+    }
+
     return profile;
+  }
+
+  /**
+   * A freshly registered organisation may publish products before it has a
+   * company profile. Public supplier/company pages still need a usable payload
+   * instead of an empty 200 response, so project the organisation itself and
+   * only expose marketing-safe fields.
+   */
+  private async buildOrganizationFallback(
+    orgId: string,
+  ): Promise<any | null> {
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    if (!org || org.is_active === false) return null;
+
+    const hasAddress = Boolean(org.address || org.city || org.country);
+    return {
+      id: org.id,
+      org_id: org.id,
+      company_name: org.name,
+      company_type: org.type || 'Business',
+      description: org.description || null,
+      website: org.website || null,
+      logo_url: org.logo_url || null,
+      cover_image_url: org.cover_image_url || null,
+      business_description: null,
+      establishment_nature: null,
+      legal_entity_name: null,
+      founded_year: null,
+      employee_count_range: null,
+      revenue_range: null,
+      social_links: org.social_links || null,
+      trust_score: 0,
+      rating: 0,
+      total_reviews: 0,
+      is_premium: false,
+      is_verified: org.verification_status === 'verified',
+      verification_status: org.verification_status || 'unverified',
+      status: org.status || 'draft',
+      latitude: org.latitude ?? null,
+      longitude: org.longitude ?? null,
+      city: org.city ?? null,
+      state: org.state ?? null,
+      country: org.country ?? null,
+      pin_code: org.pin_code ?? null,
+      associated_companies: [],
+      addresses: hasAddress
+        ? [
+            {
+              id: `org-address-${org.id}`,
+              address_type: 'headquarters',
+              address_line_1: org.address || '',
+              address_line_2: '',
+              city: org.city || '',
+              state: org.state || '',
+              country: org.country || '',
+              pin_code: org.pin_code || '',
+              latitude: org.latitude ?? null,
+              longitude: org.longitude ?? null,
+              is_primary: true,
+              is_active: true,
+            },
+          ]
+        : [],
+      contacts: [],
+      certifications: [],
+      documents: [],
+      reviews: [],
+      created_at: org.created_at,
+      updated_at: org.updated_at,
+    };
   }
 
   async getProfileById(profileId: string): Promise<CompanyProfile | undefined> {
@@ -868,30 +975,93 @@ export class PublicProfileService {
     data: SubmitReviewDto,
     actorId?: string,
   ): Promise<Review> {
+    if (!actorId) {
+      throw new UnauthorizedException('Sign in to submit a review');
+    }
+
     const profile = await this.profileRepo.findOne({
       where: { org_id: orgId },
     });
     if (!profile) throw new NotFoundException('Company profile not found');
 
+    // One review per user per company prevents rating manipulation.
+    const existing = await this.reviewRepo.findOne({
+      where: { company_id: profile.id, reviewer_id: actorId },
+    });
+    if (existing) {
+      throw new ConflictException('You have already reviewed this company');
+    }
+
     const review = this.reviewRepo.create({
       ...data,
       company_id: profile.id,
-      reviewer_id: actorId || 'anonymous',
-      reviewer_name: 'User',
-      is_verified: !!actorId,
-      is_approved: true,
+      reviewer_id: actorId,
+      reviewer_name: 'Verified user',
+      is_verified: true,
+      // Held for moderation; only approved reviews count towards rating.
+      is_approved: false,
     });
-    const saved = await this.reviewRepo.save(review);
+    return this.reviewRepo.save(review);
+  }
 
-    const reviews = await this.reviewRepo.find({
-      where: { company_id: profile.id, is_approved: true },
+  async moderateReview(
+    orgId: string,
+    reviewId: string,
+    approve: boolean,
+    actorId?: string,
+  ): Promise<Review> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
     });
-    const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
-    profile.rating = Math.round(avg * 10) / 10;
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const review = await this.reviewRepo.findOne({
+      where: { id: reviewId, company_id: profile.id },
+    });
+    if (!review) throw new NotFoundException('Review not found');
+
+    review.is_approved = approve;
+    const saved = await this.reviewRepo.save(review);
+    await this.recalculateRating(profile.id);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: approve ? 'review.approve' : 'review.reject',
+        resource_type: 'review',
+        resource_id: reviewId,
+      });
+    }
+    return saved;
+  }
+
+  async getReviewsForModeration(orgId: string): Promise<Review[]> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) return [];
+    return this.reviewRepo.find({
+      where: { company_id: profile.id },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  private async recalculateRating(companyId: string): Promise<void> {
+    const profile = await this.profileRepo.findOne({
+      where: { id: companyId },
+    });
+    if (!profile) return;
+    const reviews = await this.reviewRepo.find({
+      where: { company_id: companyId, is_approved: true },
+    });
+    profile.rating = reviews.length
+      ? Math.round(
+          (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) * 10,
+        ) / 10
+      : 0;
     profile.total_reviews = reviews.length;
     await this.profileRepo.save(profile);
-
-    return saved;
   }
 
   async getReviews(orgId: string): Promise<Review[]> {
@@ -1162,24 +1332,93 @@ export class PublicProfileService {
 
     const total = await query.getCount();
 
+    const sortColumn =
+      sort_by === 'rating'
+        ? 'p.rating'
+        : sort_by === 'name'
+          ? 'p.company_name'
+          : 'p.created_at';
     query
-      .orderBy(
-        sort_by === 'rating' ? 'p.rating' : 'p.created_at',
-        sort_order || 'DESC',
-      )
+      .orderBy(sortColumn, sort_order || 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
     const suppliers = await query.getMany();
 
+    // Public discovery must not expose KYC identifiers, bank details or
+    // account preferences. Return a compact, explicitly whitelisted shape.
+    const supplierFields = [
+      'id',
+      'org_id',
+      'company_name',
+      'company_type',
+      'description',
+      'founded_year',
+      'employee_count_range',
+      'revenue_range',
+      'website',
+      'social_links',
+      'logo_url',
+      'cover_image_url',
+      'latitude',
+      'longitude',
+      'business_description',
+      'key_products',
+      'infrastructure_details',
+      'moq_capability',
+      'establishment_nature',
+      'legal_entity_name',
+      'status',
+      'verification_status',
+      'trust_score',
+      'is_premium',
+      'is_active',
+      'is_verified',
+      'rating',
+      'total_reviews',
+      'created_at',
+      'updated_at',
+    ] as const;
+    const orgFields = [
+      'id',
+      'name',
+      'type',
+      'city',
+      'state',
+      'country',
+      'logo_url',
+      'cover_image_url',
+      'status',
+      'verification_status',
+    ] as const;
+    const publicSuppliers = suppliers.map((profile: any) => {
+      const result: any = {};
+      for (const field of supplierFields) result[field] = profile[field];
+      result.certifications = (profile.certifications || []).map((cert: any) => ({
+        id: cert.id,
+        type: cert.type,
+        name: cert.name,
+        number: cert.number,
+        issuing_body: cert.issuing_body,
+        valid_until: cert.valid_until,
+      }));
+      if (profile.organization) {
+        result.organization = {};
+        for (const field of orgFields) {
+          result.organization[field] = profile.organization[field];
+        }
+      }
+      return result;
+    });
+
     const totalPages = Math.ceil(total / limit);
-    return { suppliers, total, totalPages };
+    return { suppliers: publicSuppliers, total, totalPages };
   }
 
   async getSupplierDiscovery(
     orgId: string,
   ): Promise<CompanyProfileWithRelations | null> {
-    return this.getProfile(orgId);
+    return this.getProfile(orgId, true);
   }
 
   async calculateTrustScore(profile: CompanyProfile): Promise<void> {

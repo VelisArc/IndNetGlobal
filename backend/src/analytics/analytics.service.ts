@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, MoreThan, Brackets } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
@@ -146,16 +150,16 @@ export class AnalyticsService {
       ),
       this.runRawQuery(
         `SELECT status, COUNT(*) as count 
-         FROM procurement_quote_requests 
-         WHERE organization_id = $1 AND created_at >= $2 
+         FROM inquiries 
+         WHERE buyer_org_id = $1 AND created_at >= $2 
          GROUP BY status`,
         [orgId, startStr],
       ),
       this.runRawQuery(
         `SELECT q.status, COUNT(*) as count, COALESCE(SUM(q.total_amount), 0) as total 
          FROM procurement_quotes q 
-         LEFT JOIN procurement_quote_requests qr ON q.quote_request_id = qr.id 
-         WHERE (q.organization_id = $1 OR qr.organization_id = $1) AND q.created_at >= $2 
+         LEFT JOIN inquiries i ON q.inquiry_id = i.id
+         WHERE (q.organization_id = $1 OR i.buyer_org_id = $1) AND q.created_at >= $2 
          GROUP BY q.status`,
         [orgId, startStr],
       ),
@@ -202,12 +206,11 @@ export class AnalyticsService {
           ),
       this.runRawQuery(
         `SELECT 
-           ${monthFormatter} as month,
-           COALESCE(SUM(CASE WHEN COALESCE(qr.budget_estimate, qr.target_price, 0) > po.total_amount THEN COALESCE(qr.budget_estimate, qr.target_price, 0) - po.total_amount ELSE 0 END), 0) as savings,
+           ${isPostgres ? `to_char(po.created_at, 'YYYY-MM')` : `strftime('%Y-%m', po.created_at)`} as month,
+           COALESCE(SUM(CASE WHEN q.total_amount > po.total_amount THEN q.total_amount - po.total_amount ELSE 0 END), 0) as savings,
            COALESCE(SUM(po.total_amount), 0) as spend
          FROM procurement_purchase_orders po
-         INNER JOIN procurement_quotes q ON po.quote_id = q.id
-         INNER JOIN procurement_quote_requests qr ON q.quote_request_id = qr.id
+         LEFT JOIN procurement_quotes q ON po.quote_id = q.id
          WHERE po.organization_id = $1 AND po.created_at >= $2
          GROUP BY month
          ORDER BY month ASC`,
@@ -235,7 +238,7 @@ export class AnalyticsService {
         : 0;
 
     const pendingRfqs = rfqStatus.reduce((sum: number, r: any) => {
-      if (['sent', 'pending'].includes(r.status))
+      if (['pending', 'viewed', 'sent'].includes(r.status))
         return sum + Number(r.count || 0);
       return sum;
     }, 0);
@@ -428,12 +431,15 @@ export class AnalyticsService {
         [orgId],
       );
       const rfqs = await this.runRawQuery(
-        `SELECT status, COUNT(*) as count FROM procurement_quote_requests WHERE organization_id = $1 GROUP BY status`,
+        `SELECT status, COUNT(*) as count FROM inquiries WHERE buyer_org_id = $1 GROUP BY status`,
         [orgId],
       );
       const quotes = await this.runRawQuery(
         `SELECT status, COUNT(*) as count, COALESCE(SUM(total_amount), 0) as total 
-         FROM procurement_quotes WHERE quote_request_id IN (SELECT id FROM procurement_quote_requests WHERE organization_id = $1) GROUP BY status`,
+         FROM procurement_quotes
+         WHERE organization_id = $1
+            OR inquiry_id IN (SELECT id FROM inquiries WHERE buyer_org_id = $1)
+         GROUP BY status`,
         [orgId],
       );
       const approvals = await this.runRawQuery(
@@ -604,7 +610,9 @@ export class AnalyticsService {
       case 'financial':
         return this.getFinancialAnalytics(orgId);
       default:
-        throw new Error(`Unknown report type: ${type}`);
+        throw new BadRequestException(
+          `Unknown report type: ${type}. Supported types: procurement, supplier_performance, inventory, financial`,
+        );
     }
   }
 
@@ -626,8 +634,8 @@ export class AnalyticsService {
                 COUNT(DISTINCT id) as new_suppliers,
                 COUNT(DISTINCT CASE WHEN reliability_score > 0 THEN id END) as active_suppliers,
                 COALESCE(AVG(reliability_score), 0) as avg_reliability
-         FROM public_profile_supplier_profiles
-         WHERE organization_id = $1 AND created_at BETWEEN $2 AND $3
+         FROM public_supplier_profiles
+         WHERE org_id = $1 AND created_at BETWEEN $2 AND $3
          GROUP BY period ORDER BY period`,
         [orgId, start.toISOString(), end.toISOString()],
       );
@@ -652,18 +660,21 @@ export class AnalyticsService {
       const end = endDate || new Date();
       const result = await this.runRawQuery(
         `SELECT 
-          (SELECT COUNT(*) FROM procurement_quote_requests WHERE organization_id = $1 AND created_at BETWEEN $2 AND $3) as rfqs_created,
-          (SELECT COUNT(*) FROM procurement_quotes q INNER JOIN procurement_quote_requests qr ON q.quote_request_id = qr.id WHERE qr.organization_id = $1 AND q.created_at BETWEEN $2 AND $3) as quotes_received,
-          (SELECT COUNT(*) FROM procurement_quote_requests WHERE organization_id = $1 AND status = 'awarded' AND created_at BETWEEN $2 AND $3) as rfqs_awarded,
+          (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id = $1 AND created_at BETWEEN $2 AND $3) as inquiries_created,
+          (SELECT COUNT(*) FROM procurement_quotes q WHERE (q.organization_id = $1 OR q.inquiry_id IN (SELECT id FROM inquiries WHERE buyer_org_id = $1)) AND q.created_at BETWEEN $2 AND $3) as quotes_received,
+          (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id = $1 AND status IN ('responded', 'closed') AND created_at BETWEEN $2 AND $3) as inquiries_responded,
           (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3) as purchase_orders,
           (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1 AND po.status = 'received' AND po.created_at BETWEEN $2 AND $3) as orders_received`,
         [orgId, start.toISOString(), end.toISOString()],
       );
       const data = result[0] || {};
       const funnel = [
-        { stage: 'RFQ Created', count: Number(data.rfqs_created || 0) },
+        { stage: 'Inquiry Created', count: Number(data.inquiries_created || 0) },
         { stage: 'Quotes Received', count: Number(data.quotes_received || 0) },
-        { stage: 'RFQ Awarded', count: Number(data.rfqs_awarded || 0) },
+        {
+          stage: 'Inquiry Responded',
+          count: Number(data.inquiries_responded || 0),
+        },
         { stage: 'PO Created', count: Number(data.purchase_orders || 0) },
         { stage: 'Order Received', count: Number(data.orders_received || 0) },
       ];
@@ -747,10 +758,11 @@ export class AnalyticsService {
       const result = await this.runRawQuery(
         `SELECT 
           po.id, po.po_number, po.supplier_name, po.total_amount,
-          qr.budget_estimate, po.created_at,
-          (qr.budget_estimate - po.total_amount) as savings
+          COALESCE(q.total_amount, po.total_amount) as budget_estimate,
+          po.created_at,
+          (COALESCE(q.total_amount, po.total_amount) - po.total_amount) as savings
          FROM procurement_purchase_orders po
-         LEFT JOIN procurement_quote_requests qr ON po.quote_request_id = qr.id
+         LEFT JOIN procurement_quotes q ON po.quote_id = q.id
          WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3`,
         [orgId, start.toISOString(), end.toISOString()],
       );
@@ -792,13 +804,35 @@ export class AnalyticsService {
   // CSV Export
   // ============================================================
 
+  private static readonly exportableReportTypes = [
+    'procurement',
+    'supplier_performance',
+    'financial',
+    'inventory',
+  ] as const;
+
   async exportToCSV(
     orgId: string,
     reportType: string,
   ): Promise<{ filename: string; content: string; mime_type: string }> {
+    const normalizedType = (reportType || '').trim().toLowerCase();
+    if (!normalizedType) {
+      throw new BadRequestException(
+        `A report type is required. Supported types: ${AnalyticsService.exportableReportTypes.join(', ')}`,
+      );
+    }
+    if (
+      !(AnalyticsService.exportableReportTypes as readonly string[]).includes(
+        normalizedType,
+      )
+    ) {
+      throw new BadRequestException(
+        `Cannot export unknown report type "${normalizedType}". Supported types: ${AnalyticsService.exportableReportTypes.join(', ')}`,
+      );
+    }
     let data: any[] = [];
     let columns: string[] = [];
-    switch (reportType) {
+    switch (normalizedType) {
       case 'procurement':
         const proc = await this.getProcurementAnalytics(orgId);
         data = (proc.purchase_orders?.by_status || []).map((r: any) => ({
@@ -829,8 +863,20 @@ export class AnalyticsService {
         break;
       case 'financial':
         const fin = await this.getFinancialAnalytics(orgId);
-        data = [fin.invoices, fin.payments];
-        columns = Object.keys(data[0] || {});
+        data = [
+          { Metric: 'Invoice total', Amount: fin.invoices?.total ?? 0 },
+          { Metric: 'Invoice paid', Amount: fin.invoices?.paid ?? 0 },
+          { Metric: 'Invoice pending', Amount: fin.invoices?.pending ?? 0 },
+          {
+            Metric: 'Payments received',
+            Amount: fin.payments?.total_payments ?? 0,
+          },
+          {
+            Metric: 'Payment count',
+            Amount: fin.payments?.payment_count ?? 0,
+          },
+        ];
+        columns = ['Metric', 'Amount'];
         break;
       case 'inventory':
         const inv = await this.getInventoryAnalytics(orgId);
@@ -842,11 +888,13 @@ export class AnalyticsService {
         columns = ['Status', 'Count', 'Quantity'];
         break;
       default:
-        throw new Error(`Cannot export unknown report type: ${reportType}`);
+        throw new BadRequestException(
+          `Cannot export unknown report type "${normalizedType}"`,
+        );
     }
     const csv = this.toCSV(data, columns);
     return {
-      filename: `${reportType}-${new Date().toISOString().split('T')[0]}.csv`,
+      filename: `${normalizedType}-${new Date().toISOString().split('T')[0]}.csv`,
       content: csv,
       mime_type: 'text/csv',
     };
@@ -856,7 +904,11 @@ export class AnalyticsService {
     if (data.length === 0) return columns.join(',') + '\n';
     const escape = (v: any) => {
       if (v == null) return '';
-      const s = String(v).replace(/"/g, '""');
+      let s = String(v);
+      // Prevent spreadsheet formula injection when the CSV is opened in
+      // Excel/Sheets (cells beginning with =, +, - or @ are executable).
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      s = s.replace(/"/g, '""');
       return /[,"\n]/.test(s) ? `"${s}"` : s;
     };
     const header = columns.join(',');
@@ -937,20 +989,34 @@ export class AnalyticsService {
   private async runRawQuery(sql: string, params: any[] = []): Promise<any> {
     const isSqlite =
       this.reportRepo.manager.connection.options.type === 'better-sqlite3';
-    if (isSqlite) {
-      // Replace $1, $2, $3 with ? for SQLite binding
-      sql = sql.replace(/\$\d+/g, '?');
-      // Replace TO_CHAR(x, 'YYYY-MM') with strftime('%Y-%m', x)
-      sql = sql.replace(
-        /TO_CHAR\(([^,]+),\s*'YYYY-MM'\)/g,
-        "strftime('%Y-%m', $1)",
-      );
-      // Replace TO_CHAR(x, 'YYYY-Q') with strftime('%Y-Q', x) quarter approximation
-      sql = sql.replace(
-        /TO_CHAR\(([^,]+),\s*'YYYY-Q'\)/g,
-        "strftime('%Y', $1) || '-Q' || (CAST((strftime('%m', $1) - 1) / 3 AS INT) + 1)",
-      );
+    if (!isSqlite) {
+      return this.reportRepo.manager.query(sql, params);
     }
-    return this.reportRepo.manager.query(sql, params);
+
+    // Translate Postgres-specific functions before placeholder binding so
+    // that no `$n` tokens are introduced after the binding step.
+    sql = sql.replace(
+      /TO_CHAR\(([^,]+),\s*'YYYY-MM'\)/g,
+      "strftime('%Y-%m', $1)",
+    );
+    sql = sql.replace(
+      /TO_CHAR\(([^,]+),\s*'YYYY-Q'\)/g,
+      "strftime('%Y', $1) || '-Q' || (CAST((strftime('%m', $1) - 1) / 3 AS INT) + 1)",
+    );
+
+    // SQLite positional parameters do not support reuse of a numbered
+    // parameter. Expand every `$n` occurrence into its own `?` and rebuild
+    // the parameter list in the same order.
+    const boundParams: any[] = [];
+    sql = sql.replace(/\$(\d+)/g, (_match, index: string) => {
+      const value = params[Number(index) - 1];
+      if (value === undefined) {
+        throw new Error(`Missing SQL parameter $${index}`);
+      }
+      boundParams.push(value);
+      return '?';
+    });
+
+    return this.reportRepo.manager.query(sql, boundParams);
   }
 }

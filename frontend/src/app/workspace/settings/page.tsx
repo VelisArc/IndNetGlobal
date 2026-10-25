@@ -24,6 +24,15 @@ export default function SettingsPage() {
   // 2FA State
   const [showTwoFactorModal, setShowTwoFactorModal] = useState(false);
   const [twoFactorData, setTwoFactorData] = useState<{ secret: string; qrCode: string } | null>(null);
+  const [twoFactorStatus, setTwoFactorStatus] = useState<{
+    enabled: boolean;
+    pending: boolean;
+    enabled_at?: string | null;
+  } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+  const [showDisable2FA, setShowDisable2FA] = useState(false);
+  const [disableCode, setDisableCode] = useState('');
 
   // Advanced Workspace Sourcing & Geo Commerce Customizations
   const [lmeRefresh, setLmeRefresh] = useState('fast');
@@ -203,11 +212,29 @@ export default function SettingsPage() {
   };
 
 
+  const loadTwoFactorStatus = async () => {
+    try {
+      const status = await apiGet<{
+        enabled: boolean;
+        pending: boolean;
+        enabled_at?: string | null;
+      }>('/auth/2fa/status');
+      setTwoFactorStatus(status);
+    } catch {
+      setTwoFactorStatus(null);
+    }
+  };
+
   const loadSessions = async () => {
     try { const data = await apiGet<any[]>('/auth/sessions'); setSessions(data); }
     catch { setSessions([]); }
   };
-  useEffect(() => { if (activeTab === 'security') loadSessions(); }, [activeTab]);
+  useEffect(() => {
+    if (activeTab === 'security') {
+      loadSessions();
+      loadTwoFactorStatus();
+    }
+  }, [activeTab]);
 
 
   return (
@@ -273,7 +300,7 @@ export default function SettingsPage() {
               const new_password = fd.get('new_password') as string;
               const confirm_password = fd.get('confirm_password') as string;
               if (new_password !== confirm_password) { toast.error('Passwords do not match'); return; }
-              try { await apiPost('/auth/change-password', { current_password, new_password });
+              try { await apiPost('/auth/change-password', { current_password, new_password, confirm_password });
                 toast.success('Password changed'); e.currentTarget.reset(); }
               catch { toast.error('Failed to change password'); }
             }} className="space-y-4 mt-4">
@@ -297,20 +324,105 @@ export default function SettingsPage() {
           </Card>
           <Card>
             <CardTitle>Two-Factor Authentication</CardTitle>
-            <div className="mt-4">
-              <p className="text-sm text-text-muted mb-4">Add an extra layer of security to your account.</p>
-              <Button onClick={async () => {
-                try { const data = await apiPost<{ secret: string; qrCode: string }>('/auth/2fa/setup', {});
-                  setTwoFactorData(data);
-                  setShowTwoFactorModal(true); }
-                catch { toast.error('Failed to setup 2FA'); }
-              }} leftIcon={<Shield className="w-4 h-4" />}>
-                Enable 2FA
-              </Button>
+            <div className="mt-4 space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-text-muted">
+                    Add an extra layer of security to your account.
+                  </p>
+                  {twoFactorStatus?.enabled && (
+                    <p className="mt-1 text-xs font-semibold text-success-700">
+                      Enabled{twoFactorStatus.enabled_at ? ` since ${new Date(twoFactorStatus.enabled_at).toLocaleDateString()}` : ''}
+                    </p>
+                  )}
+                  {twoFactorStatus?.pending && !twoFactorStatus.enabled && (
+                    <p className="mt-1 text-xs font-semibold text-warning-700">
+                      Setup started — confirm a code to finish enabling.
+                    </p>
+                  )}
+                </div>
+                {twoFactorStatus?.enabled ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowDisable2FA((value) => !value)}
+                    leftIcon={<ShieldAlert className="w-4 h-4" />}
+                  >
+                    Disable 2FA
+                  </Button>
+                ) : (
+                  <Button
+                    isLoading={twoFactorBusy}
+                    onClick={async () => {
+                      setTwoFactorBusy(true);
+                      try {
+                        const data = await apiPost<{ secret: string; qrCode: string }>('/auth/2fa/setup', {});
+                        setTwoFactorData(data);
+                        setTwoFactorCode('');
+                        setShowTwoFactorModal(true);
+                      } catch (err: any) {
+                        toast.error(err?.response?.data?.message || 'Failed to start 2FA setup');
+                      } finally {
+                        setTwoFactorBusy(false);
+                      }
+                    }}
+                    leftIcon={<Shield className="w-4 h-4" />}
+                  >
+                    {twoFactorStatus?.pending ? 'Restart setup' : 'Enable 2FA'}
+                  </Button>
+                )}
+              </div>
+
+              {showDisable2FA && twoFactorStatus?.enabled && (
+                <div className="border border-danger-200 bg-danger-50/40 p-3 space-y-2">
+                  <p className="text-xs text-text-muted">
+                    Enter a current authenticator code to disable two-factor authentication.
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      value={disableCode}
+                      onChange={(event) => setDisableCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                      inputMode="numeric"
+                      placeholder="123456"
+                      className="w-32 px-3 py-2 border border-border bg-white text-sm font-mono tracking-widest"
+                    />
+                    <Button
+                      variant="danger"
+                      isLoading={twoFactorBusy}
+                      onClick={async () => {
+                        if (!/^\d{6}$/.test(disableCode)) {
+                          toast.error('Enter the 6-digit authenticator code');
+                          return;
+                        }
+                        setTwoFactorBusy(true);
+                        try {
+                          await apiDelete('/auth/2fa/disable', { code: disableCode });
+                          toast.success('Two-factor authentication disabled');
+                          setDisableCode('');
+                          setShowDisable2FA(false);
+                          await loadTwoFactorStatus();
+                        } catch (err: any) {
+                          toast.error(err?.response?.data?.message || 'Failed to disable 2FA');
+                        } finally {
+                          setTwoFactorBusy(false);
+                        }
+                      }}
+                    >
+                      Confirm disable
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {showTwoFactorModal && twoFactorData && (
-                <Modal isOpen={showTwoFactorModal} onClose={() => setShowTwoFactorModal(false)} title="Two-Factor Authentication Setup">
+                <Modal
+                  isOpen={showTwoFactorModal}
+                  onClose={() => setShowTwoFactorModal(false)}
+                  title="Two-Factor Authentication Setup"
+                >
                   <div className="space-y-4">
-                    <p className="text-sm text-text-muted">Scan the QR code below with your authenticator app (e.g. Google Authenticator, Authy).</p>
+                    <p className="text-sm text-text-muted">
+                      Scan the QR code with your authenticator app (Google Authenticator, Authy, 1Password…), then enter the 6-digit code to activate 2FA.
+                    </p>
                     {twoFactorData.qrCode && (
                       <div className="flex justify-center">
                         <img src={twoFactorData.qrCode} alt="2FA QR Code" className="border border-border p-2" />
@@ -320,7 +432,63 @@ export default function SettingsPage() {
                       <label className="block text-xs font-medium text-text mb-1">Or enter this secret manually:</label>
                       <code className="block p-2 bg-surface-muted border border-border text-xs font-mono break-all select-all">{twoFactorData.secret}</code>
                     </div>
-                    <Button onClick={() => setShowTwoFactorModal(false)} className="w-full">Done</Button>
+                    <div>
+                      <label className="block text-xs font-medium text-text mb-1">Authenticator code</label>
+                      <input
+                        value={twoFactorCode}
+                        onChange={(event) => setTwoFactorCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                        inputMode="numeric"
+                        placeholder="123456"
+                        className="w-full px-3 py-2 border border-border bg-white text-sm font-mono tracking-widest"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        className="flex-1"
+                        isLoading={twoFactorBusy}
+                        onClick={async () => {
+                          if (!/^\d{6}$/.test(twoFactorCode)) {
+                            toast.error('Enter the 6-digit authenticator code');
+                            return;
+                          }
+                          setTwoFactorBusy(true);
+                          try {
+                            const result = await apiPost<{ verified: boolean }>('/auth/2fa/verify', {
+                              code: twoFactorCode,
+                            });
+                            if (!result.verified) {
+                              toast.error('That code is invalid or expired. Try the next one.');
+                              return;
+                            }
+                            toast.success('Two-factor authentication enabled');
+                            setShowTwoFactorModal(false);
+                            setTwoFactorData(null);
+                            setTwoFactorCode('');
+                            await loadTwoFactorStatus();
+                          } catch (err: any) {
+                            toast.error(err?.response?.data?.message || 'Failed to verify 2FA code');
+                          } finally {
+                            setTwoFactorBusy(false);
+                          }
+                        }}
+                      >
+                        Verify &amp; Enable
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={async () => {
+                          setShowTwoFactorModal(false);
+                          try {
+                            await apiDelete('/auth/2fa/disable');
+                            await loadTwoFactorStatus();
+                          } catch {
+                            // Pending enrollment may already be gone; nothing to do.
+                          }
+                        }}
+                      >
+                        Cancel setup
+                      </Button>
+                    </div>
                   </div>
                 </Modal>
               )}

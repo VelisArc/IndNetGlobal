@@ -71,9 +71,20 @@ export default function ProductDetailPage() {
         setProduct(data);
         const orgId = data.organization_id || data.organization?.id;
         if (orgId) {
+          const isAuthenticated = (() => {
+            try {
+              return !!localStorage.getItem('access_token');
+            } catch {
+              return false;
+            }
+          })();
           const [profileData, connRes] = await Promise.all([
             apiGet<any>(`/orgs/${orgId}`).catch(() => null),
-            apiGet<{ status: string }>(`/private/iam/connections/status/${orgId}`).catch(() => ({ status: 'not_connected' })),
+            // Private connection status must never be requested for guests:
+            // a 401 here used to bounce public visitors to /login.
+            isAuthenticated
+              ? apiGet<{ status: string }>(`/private/iam/connections/status/${orgId}`).catch(() => ({ status: 'not_connected' }))
+              : Promise.resolve({ status: 'not_connected' }),
           ]);
           if (profileData) setSupplierProfile(profileData);
           setConnectionStatus(connRes?.status || 'not_connected');

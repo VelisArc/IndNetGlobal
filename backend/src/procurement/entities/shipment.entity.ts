@@ -5,7 +5,10 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   Index,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { PurchaseOrder } from './purchase-order.entity';
 
 @Entity('procurement_shipments')
 @Index(['purchase_order_id'])
@@ -16,6 +19,10 @@ export class Shipment {
 
   @Column()
   purchase_order_id: string;
+
+  @ManyToOne(() => PurchaseOrder, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'purchase_order_id' })
+  purchaseOrder: PurchaseOrder;
 
   @Index()
   @Column()

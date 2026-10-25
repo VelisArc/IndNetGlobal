@@ -63,8 +63,8 @@ coverage/
 backend/.build/
 backend/.final-dist/
 backend/dist-*/
-backend/.verify-build/
-frontend/.verify-build/
+backend/.verify-build*/
+frontend/.verify-build*/
 
 # Duplicate images
 frontend/Background.png

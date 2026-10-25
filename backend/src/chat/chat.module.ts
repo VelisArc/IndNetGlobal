@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
+import { ChatAccessGuard } from './chat-access.guard';
 import {
   Conversation,
   Message,
@@ -9,6 +10,8 @@ import {
   ChatNotification,
 } from './entities';
 import { AuditModule } from '../audit/audit.module';
+import { User } from '../iam/entities/user.entity';
+import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
 
 @Module({
   imports: [
@@ -18,10 +21,12 @@ import { AuditModule } from '../audit/audit.module';
       Message,
       ConversationParticipant,
       ChatNotification,
+      User,
+      OrganizationConnection,
     ]),
   ],
   controllers: [ChatController],
-  providers: [ChatService],
+  providers: [ChatService, ChatAccessGuard],
   exports: [ChatService],
 })
 export class ChatModule {}

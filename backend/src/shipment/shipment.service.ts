@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Shipment } from './entities/shipment.entity';
+import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { AuditService } from '../audit/audit.service';
 
 @Injectable()
@@ -86,6 +87,8 @@ export class ShipmentService {
   constructor(
     @InjectRepository(Shipment)
     private readonly shipmentRepo: Repository<Shipment>,
+    @InjectRepository(PurchaseOrder)
+    private readonly poRepo: Repository<PurchaseOrder>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -104,6 +107,14 @@ export class ShipmentService {
   ): Promise<Shipment> {
     if (!data.po_id || !data.carrier)
       throw new BadRequestException('po_id and carrier are required');
+
+    // A shipment may only reference a purchase order owned by the caller's
+    // organisation; otherwise any PO id could be attached to a shipment.
+    const po = await this.poRepo.findOne({
+      where: { id: data.po_id, organization_id: orgId },
+    });
+    if (!po) throw new NotFoundException('Purchase order not found');
+
     const tracking_number =
       data.tracking_number || this.generateTrackingNumber(data.carrier);
     const isInternational = data.origin_country !== data.destination_country;
@@ -199,6 +210,34 @@ export class ShipmentService {
         `Shipment with tracking number ${trackingNumber} not found`,
       );
     return s;
+  }
+
+  /**
+   * Anonymous tracking endpoint projection. Tracking numbers are semi-public,
+   * so never expose tenant ids, PO references, pricing, customs values,
+   * street addresses or internal notes.
+   */
+  async getPublicTracking(trackingNumber: string): Promise<any> {
+    const s = await this.getByTrackingNumber(trackingNumber);
+    const events = Array.isArray(s.tracking_events) ? s.tracking_events : [];
+    return {
+      tracking_number: s.tracking_number,
+      status: s.status,
+      carrier: s.carrier,
+      service_level: s.service_level,
+      transport_mode: s.transport_mode,
+      origin_country: s.origin_country,
+      destination_country: s.destination_country,
+      shipped_at: s.shipped_at,
+      estimated_delivery: s.estimated_delivery,
+      actual_delivery: s.actual_delivery,
+      tracking_events: events.map((event) => ({
+        timestamp: event.timestamp,
+        status: event.status,
+        location: event.location,
+        description: event.description,
+      })),
+    };
   }
 
   // ============================================================

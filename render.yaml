@@ -6,7 +6,7 @@ services:
     plan: free
     region: oregon
     branch: main
-    buildCommand: npm ci --include=dev --no-audit && npm run build
+    buildCommand: NODE_OPTIONS=--max-old-space-size=2048 npm ci --include=dev --no-audit && NODE_OPTIONS=--max-old-space-size=2048 npm run build
     startCommand: npm run start:prod
     healthCheckPath: /healthz
     autoDeploy: true
@@ -23,8 +23,22 @@ services:
         value: "false"
       - key: DB_MIGRATIONS_RUN
         value: "true"
+      # Builds the full entity schema once when the database is brand new.
+      # Existing databases are never touched by this bootstrap.
+      - key: DB_BOOTSTRAP_SCHEMA
+        value: "true"
+      - key: DB_SYNCHRONIZE
+        value: "false"
       - key: DB_SSL
         value: "true"
+      # Render Postgres free/starter instances have a small connection limit;
+      # the application default (30) can exhaust it under load.
+      - key: DB_POOL_SIZE
+        value: "10"
+      - key: DB_POOL_MIN
+        value: "1"
+      - key: DB_STATEMENT_TIMEOUT
+        value: "30000"
       - key: JWT_SECRET
         sync: false
       - key: JWT_REFRESH_SECRET

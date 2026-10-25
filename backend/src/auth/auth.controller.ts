@@ -21,6 +21,8 @@ import { TOTPService } from './services/totp.service';
 import { AuthSecurityService } from './services/auth-security.service';
 import { EmailService } from './services/email.service';
 import { Public } from './decorators/public.decorator';
+import { Roles } from './decorators/roles.decorator';
+import { RolesGuard } from './guards/roles.guard';
 import {
   Role,
   LoginDto,
@@ -36,9 +38,12 @@ import {
   UpdateUserDto,
   ChangePasswordDto,
   VerifyOtpDto,
+  Disable2FADto,
 } from './dto/index';
 import { Session } from './entities/session.entity';
 import { AuthResult } from './services/auth.service';
+import { Throttle } from '@nestjs/throttler';
+import { getClientIp } from '../utils/request-client.util';
 
 @Controller('api/v1/auth')
 @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
@@ -54,28 +59,36 @@ export class AuthController {
   @Public()
   @Get('health/smtp')
   async smtpHealth() {
+    // Public probe: do not expose SMTP host/user or raw error details.
     const config = this.emailService.getConfig();
     const verify = await this.emailService.verifyConnection();
     return {
-      ...config,
-      verify,
+      configured: config.configured,
+      ok: verify.ok,
       timestamp: new Date().toISOString(),
     };
   }
 
   @Public()
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('register')
   async register(@Body() dto: RegisterDto): Promise<AuthResult> {
     return this.authService.register(dto);
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('login')
-  async login(@Body() dto: LoginDto): Promise<AuthResult> {
+  async login(@Body() dto: LoginDto, @Req() req: any): Promise<AuthResult> {
     const result = await this.authService.login(
       dto.email,
       dto.password,
       dto.mfa_token,
+      {
+        rememberMe: dto.remember_me === true,
+        ipAddress: getClientIp(req),
+        userAgent: req.headers?.['user-agent'],
+      },
     );
     return result;
   }
@@ -105,6 +118,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('forgot-password')
   async forgotPassword(
     @Body() dto: ForgotPasswordDto,
@@ -113,6 +127,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('verify-otp')
   async verifyOtp(
     @Body() dto: VerifyOtpDto,
@@ -121,6 +136,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('reset-password')
   async resetPassword(
     @Body() dto: ResetPasswordDto,
@@ -143,9 +159,15 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   @Post('resend-otp')
   async resendOTP(@Body() dto: ResendOTPDto): Promise<{ message: string }> {
     return this.authService.resendOTP(dto.email);
+  }
+
+  @Get('2fa/status')
+  async twoFactorStatus(@Req() req: any) {
+    return this.totpService.getStatus(req.user.id);
   }
 
   @Post('2fa/setup')
@@ -162,12 +184,17 @@ export class AuthController {
   }
 
   @Delete('2fa/disable')
-  async disable2FA(@Req() req: any): Promise<{ message: string }> {
-    await this.totpService.disable(req.user.id);
+  async disable2FA(
+    @Req() req: any,
+    @Body() dto: Disable2FADto,
+  ): Promise<{ message: string }> {
+    await this.totpService.disable(req.user.id, dto.code);
     return { message: '2FA disabled' };
   }
 
   @Post('invite')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'org_admin')
   async inviteMember(
     @Req() req: any,
     @Body() dto: InviteMemberDto,
@@ -180,11 +207,21 @@ export class AuthController {
   }
 
   @Get('invitations')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'org_admin')
   async getInvitations(@Req() req: any) {
-    return this.authService.getPendingInvitations(req.user.organization_id);
+    const invitations = await this.authService.getPendingInvitations(
+      req.user.organization_id,
+    );
+    // Never expose the invite token through the listings endpoint.
+    return invitations.map(
+      ({ token, ...invitation }: any) => invitation,
+    );
   }
 
   @Delete('invitations/:id')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'org_admin')
   async revokeInvitation(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
@@ -194,8 +231,10 @@ export class AuthController {
   }
 
   @Get('sessions')
-  async getSessions(@Req() req: any): Promise<Session[]> {
-    return this.sessionService.getUserSessions(req.user.id);
+  async getSessions(@Req() req: any): Promise<Partial<Session>[]> {
+    const sessions = await this.sessionService.getUserSessions(req.user.id);
+    // token_hash is a credential-adjacent value; keep it server-side.
+    return sessions.map(({ token_hash, ...session }) => session);
   }
 
   @Delete('sessions/:id')
@@ -203,13 +242,13 @@ export class AuthController {
     @Req() req: any,
     @Param('id', ParseUUIDPipe) sessionId: string,
   ): Promise<{ message: string }> {
-    await this.sessionService.revoke(sessionId);
+    await this.sessionService.revoke(sessionId, req.user.id);
     return { message: 'Session revoked' };
   }
 
   @Public()
   @Post('accept-invite')
-  async acceptInvite(@Body() dto: any): Promise<AuthResult> {
+  async acceptInvite(@Body() dto: AcceptInviteDto): Promise<AuthResult> {
     return this.authService.acceptInvite({
       token: dto.token,
       password: dto.password,
@@ -306,7 +345,7 @@ export class AuthController {
   async oauthUrl(
     @Param('provider') provider: 'google' | 'linkedin' | 'github' | 'microsoft',
   ) {
-    const state = this.authSecurityService.generateOAuthState();
+    const state = this.authSecurityService.generateOAuthState(provider);
     const clientId = process.env[`${provider.toUpperCase()}_CLIENT_ID`];
     if (!clientId) {
       throw new ServiceUnavailableException(
@@ -331,32 +370,30 @@ export class AuthController {
     @Param('provider') provider: 'google' | 'linkedin' | 'github' | 'microsoft',
     @Body()
     body: {
-      code: string;
+      code?: string;
+      state?: string;
       organization_id?: string;
-      email?: string;
       name?: string;
       picture?: string;
-      provider_id?: string;
       access_token?: string;
     },
   ) {
-    if (!body.organization_id) {
-      throw new BadRequestException('organization_id is required.');
-    }
-    if (!body.email || !body.provider_id || !body.access_token) {
+    if (!body.state || !body.access_token) {
       throw new BadRequestException(
-        'OAuth callback requires provider identity and access token.',
+        'OAuth callback requires state and provider access token.',
       );
     }
     return await this.authSecurityService.handleOAuthLogin(
-      body.organization_id,
+      // Never let the client choose which organisation a new OAuth account
+      // joins. SSO domain mapping is enforced server-side; otherwise the
+      // account receives its own personal organisation.
+      '',
       provider,
       {
-        email: body.email,
-        name: body.name || body.email,
+        name: body.name,
         picture: body.picture,
-        provider_id: body.provider_id,
         access_token: body.access_token,
+        state: body.state,
       },
     );
   }

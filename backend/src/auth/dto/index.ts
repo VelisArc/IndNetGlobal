@@ -4,11 +4,8 @@ import {
   IsOptional,
   MinLength,
   MaxLength,
-  IsEnum,
   IsBoolean,
-  IsInt,
-  Min,
-  Max,
+  IsIn,
   Matches,
 } from 'class-validator';
 import { UserRole } from '../../types/index';
@@ -18,16 +15,22 @@ export class LoginDto {
   @IsEmail()
   email: string;
 
+  // Login must not re-apply the *registration* password policy: accounts
+  // created before the policy was tightened (or through SSO provisioning)
+  // would otherwise be unable to sign in. Only presence is required here;
+  // the hash comparison is the actual authentication check.
   @IsString()
-  @MinLength(8)
-  @Matches(/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
-    message: 'Password must contain uppercase, lowercase, and number',
-  })
+  @MinLength(1)
+  @MaxLength(128)
   password: string;
 
   @IsOptional()
   @IsString()
   mfa_token?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  remember_me?: boolean;
 }
 
 export class RegisterDto {
@@ -70,10 +73,8 @@ export class RegisterDto {
   @IsString()
   phone?: string;
 
-  @IsOptional()
-  @IsEnum(UserRole)
-  role?: UserRole;
-
+  // NOTE: `role` is intentionally NOT accepted on public registration.
+  // Privilege assignment happens only through invitations/admin flows.
   @IsOptional()
   @IsString()
   invitation_token?: string;
@@ -106,10 +107,12 @@ export class ResetPasswordDto {
   })
   password: string;
 
+  // Confirmation is a client-side UX concern; when supplied it is validated.
+  @IsOptional()
   @IsString()
   @MinLength(8)
   @MaxLength(128)
-  confirm_password: string;
+  confirm_password?: string;
 }
 
 export class VerifyOtpDto {
@@ -148,8 +151,15 @@ export class InviteMemberDto {
   @IsEmail()
   email: string;
 
-  @IsString()
-  @IsEnum(UserRole)
+  // SUPER_ADMIN can never be granted through an organisation invitation.
+  @IsIn([
+    UserRole.ORG_ADMIN,
+    UserRole.PROCUREMENT_MANAGER,
+    UserRole.APPROVER,
+    UserRole.FINANCE_VIEWER,
+    UserRole.PRODUCT_DESIGNER,
+    UserRole.VIEWER,
+  ])
   role: UserRole;
 
   @IsOptional()
@@ -162,6 +172,11 @@ export class InviteMemberDto {
 }
 
 export class AcceptInviteDto {
+  @IsString()
+  @MinLength(16)
+  @MaxLength(128)
+  token: string;
+
   @IsString()
   @MinLength(8)
   @MaxLength(128)
@@ -222,8 +237,16 @@ export class ChangePasswordDto {
   })
   new_password: string;
 
+  @IsOptional()
   @IsString()
   @MinLength(8)
   @MaxLength(128)
-  confirm_password: string;
+  confirm_password?: string;
+}
+
+export class Disable2FADto {
+  @IsString()
+  @MinLength(6)
+  @MaxLength(6)
+  code: string;
 }

@@ -1,0 +1,376 @@
+# IndNetGlobal — Fix & Verification Report
+
+**Date:** 2026-10-25  
+**Scope:** `backend/` (NestJS 11 + TypeORM) and `frontend/` (Next.js 15)  
+**Source audit:** [BUG_REPORT.md](./BUG_REPORT.md) (69 findings)
+
+> **Follow-up pass (2026-10-25, final):** a deeper runtime probe found seven
+> additional defects (five 5xx crashes, a moderation contract mismatch and a
+> public-data leak) that were not covered by the original audit. They are fixed
+> and verified below in [Round 3](#round-3--runtime-validation--public-data-exposure-2026-10-25-final).
+
+## Result
+
+All P0 security findings, all P1 broken user flows, and the reported P2–P4 runtime,
+deployment and configuration defects have been addressed. The backend and frontend
+both build, and the critical flows were exercised end-to-end against a live SQLite
+instance.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc --noEmit` | PASS |
+| Backend `nest build` | PASS |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` | PASS (all routes generated) |
+| Backend unit tests | 6/6 PASS |
+| Runtime smoke suite (auth, search, analytics, shipments, chat, routes, favorites/settings, supplier profile, public projections) | 17/17 PASS |
+| Cross-tenant isolation suite (inventory, payment, chat, inquiries, org update, plans, notifications, sessions, refresh) | 19/19 PASS |
+| Inquiry → supplier inbox → quote → buyer list → PO accept | PASS (201 at every step) |
+
+## What was fixed
+
+### Security / tenant isolation (P0)
+
+- Public registration no longer accepts a client `role`; invited roles are allow-listed.
+- IAM user/team/organization operations are tenant-scoped; mass-assignment and
+  cross-org reads/writes are blocked. Platform plan/dunning/trial operations are
+  SUPER_ADMIN-only.
+- Session revocation and logout are owner-scoped and return 404 for foreign sessions;
+  refresh tokens are bound to an active session. Session cap is enforced.
+- Inquiry identity fields (`buyer_org_id`, `buyer_user_id`) are server-assigned.
+- Chat: every read/write requires conversation participation; edit/delete require
+  message ownership; WebSocket joins and events verify participation and live sessions.
+- Inventory, payment (terms/invoices/payments/notes/refunds), documents, geo listings/
+  leads, procurement shipments/deliveries/BOM/PO acknowledgement, and notifications all
+  enforce organisation ownership.
+- Public search, public organisation profiles, company documents, and reviews expose
+  only public/approved data; anonymous review spam is rejected and reviews are moderated.
+- OTP/reset tokens are attempt-limited and one-time; 2FA failures count toward lockout;
+  OAuth state is verified and the client cannot choose an organisation.
+- Error responses no longer leak SQL/schema internals; IP trust is proxy-aware; uploads
+  are validated by extension, MIME and magic bytes.
+
+### Broken flows & runtime 500s (P1/P2)
+
+- Fixed `GET /public/search`, analytics dashboard/funnel/savings SQL, shipments list,
+  chat message search, documents/expiring, inventory/low-stock, BOM lookup, invoice
+  creation (standalone invoices, generated numbers/dates, nullable PO), and server-side
+  deletes.
+- Fixed static-route shadowing by `:id`, BOM route semantics, shipment item totals,
+  quote line totals, blanket-PO fields/release checks, and supplier PO acknowledgement.
+- Completed missing endpoints: supplier profile create/upsert, favorites sync, workspace
+  settings preferences, and organization-change paths used by the UI.
+- Frontend: guest product pages no longer redirect to `/login`, quote submission works,
+  RFQ screen redirects to inquiries, favorites spinner resolves, password reset/change
+  payloads match the API, invitation tokens are honored at registration, metadata routes
+  are correct, and API base URLs are normalized (`host` or `host/api/v1`).
+
+### Deployment / configuration (P3/P4)
+
+- Docker image uses a build stage with dev dependencies and a slim runtime stage;
+  `.dockerignore` prevents host `node_modules`, `.env`, data and uploads leaking in.
+- `.env`/`.env.local` load before module-level config is evaluated; CORS falls back
+  through `CORS_ORIGINS` → `CORS_ORIGIN` → `FRONTEND_URL`; env examples match code.
+- A guarded production schema bootstrap builds the base schema once on a new Postgres
+  database (incremental migrations alone never did).
+- Seeder and admin raw queries translate Postgres placeholders for SQLite.
+- OCR, virus scanning and watermarking now use configured services and report honestly
+  when no renderer/scanner is configured.
+
+## Round 2 — hardening and observability (2026-10-25)
+
+A second pass diffed all 151 frontend API calls against the 423 mapped backend
+routes (no missing routes), then exercised tenant boundaries and money paths
+directly against disposable SQLite instances.
+
+### Fixed
+
+- **Chat tenant boundary**: new conversations and DMs now require the other
+  participant to be in the same organisation or in an accepted
+  `iam_organization_connections` connection. Previously any authenticated user
+  could start a chat with any tenant by guessing a UUID.
+- **Chat correctness**: `GET /private/chat/unread` now returns both `total` and
+  the legacy `unread_count` (including the empty-state response), read receipts
+  compare against the message timestamp correctly, message lists are capped at
+  100 per page, and attachment reads/writes re-check participation.
+- **Payments**: refunds are validated as positive finite amounts and capped by
+  the cumulative refundable balance (partial refunds can no longer exceed the
+  order); capture claims the order atomically before calling the gateway, so a
+  double capture cannot happen; gateway order creation/capture/cancel/refund are
+  restricted to admin/procurement roles.
+- **Auth**: removed the second, drifted DTO copy (`login.dto.ts`) that still
+  accepted `role` on registration and allowed `super_admin` invitations; it now
+  re-exports the canonical allow-listed DTOs. Sensitive public endpoints have
+  per-route rate limits (login, register, OTP, password reset, resend).
+- **Health**: `/health`, `/healthz` and `/api/v1/health{,z}` aliases; `/ready`
+  reports database latency plus email/Redis configuration state.
+- **Search**: result limits are clamped to 1–100 for private and public search.
+- **Frontend**: chat unread badge reads the canonical `total` field; the search
+  filter panel uses the renamed `searchType` state.
+- **Deploy**: `docker-compose.yml` supplies development JWT secrets (production
+  mode previously crashed at startup without them), a healthcheck and persistent
+  upload/private-storage volumes. The duplicate schema-bootstrap service and
+  conflicting `DB_BASELINE_ON_EMPTY` flag were removed; `DB_BOOTSTRAP_SCHEMA` is
+  the single documented switch.
+
+### Added
+
+- Dependency-free Prometheus metrics at `GET /metrics` (request counts by
+  route/status, latency sums, 5xx totals, uptime, RSS/heap). Hidden in
+  production unless `METRICS_ENABLED=true`, or protected with `METRICS_TOKEN`.
+
+### Verification (final tree)
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc --noEmit` | PASS |
+| Backend production build | PASS |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` | PASS (all routes generated) |
+| Backend unit tests | 15/15 PASS |
+| Live regression suite | 58/58 PASS |
+| Tenant/security runtime suite | 63/63 PASS |
+| Targeted chat/payment/health probe | 25/25 PASS |
+
+## Operational notes
+
+- Set `DB_BOOTSTRAP_SCHEMA=false` after the first production boot (the core schema is
+  then present and the bootstrap becomes a no-op).
+- Configure `RESEND_API_KEY` or SMTP for email, `OCR_SERVICE_URL` for OCR,
+  `WATERMARK_SERVICE_URL` for watermarks, and ClamAV for real malware scanning.
+- Runtime tests created temporary SQLite data under `backend/data/` (gitignored).
+
+---
+
+# Round 2 — Follow-up audit & hardening (2026-10-25, later)
+
+Second pass over auth/session, procurement, documents, search, delivery and
+deployment configuration after the first fix cycle. No P0 findings regressed;
+the issues below were still present or newly exposed by the expanded UI.
+
+## Fixed
+
+### Authentication & sessions
+- `LoginDto` no longer re-applies registration password complexity. Accounts
+  created before the policy (or via admin provisioning) could not sign in.
+- "Remember me" now works end-to-end: `remember_me` issues a 30-day
+  refresh/session (configurable via `JWT_REMEMBER_EXPIRES_IN`) and rotation
+  preserves the remaining lifetime instead of dropping back to 7 days.
+- Suspend/deactivate state of the *organisation* is enforced at login, not only
+  the individual user state.
+- Invitations are consumed only after the user row is created, so a failed
+  registration no longer burns a valid invite.
+- Session IP/user-agent are captured at login and shown in Active Sessions;
+  the per-user session cap is enforced on creation.
+- 2FA enrollment is now stored as a *pending* secret (`totp_pending_secret`),
+  survives restarts/multiple instances, and is only enforced after a valid
+  code. Added `GET /auth/2fa/status`. The duplicate, weaker 2FA methods in
+  `AuthService` were removed.
+- The settings UI now actually completes 2FA: QR → 6-digit verification →
+  status, plus code-confirmed disable and cancel-setup.
+- Frontend session expiry/revocation now clears UI auth state (previously the
+  workspace stayed "logged in" after tokens were wiped).
+- Wrong credentials on `/login` can no longer trigger the transparent refresh
+  flow and log the user out of an existing session.
+
+### Procurement / marketplace
+- Suppliers can now list and open purchase orders addressed to them
+  (`viewer: 'supplier'`), acknowledge/reject them in the Orders UI, while
+  cancel/3-way-match controls stay buyer-only.
+- BOM supplier matches are tenant-scoped (`GET /bom-items/:id/supplier-matches`
+  previously leaked another tenant's matches).
+- Supplier blacklisting is now per organisation
+  (`procurement_supplier_blacklists`) instead of toggling a global supplier
+  flag that hid the supplier from every tenant. Added
+  `GET /private/procurement/suppliers/blacklist`.
+- Approval decisions validate `approved|rejected` and are idempotent, so a
+  repeated decision cannot reset a rejected PO.
+- Shipments must reference a purchase order owned by the caller's organisation.
+- Search synonyms are organisation-scoped: non-admins cannot publish global
+  synonyms, and one tenant's synonyms no longer expand another tenant's query.
+
+### Documents
+- Document sharing only accepts active members of the document's own
+  organisation (no dangling cross-tenant access rows).
+- Added the missing public e-signature portal:
+  `GET/POST /api/v1/public/signatures/:token` and `/sign/[token]` page, so the
+  signing links generated by `requestSignature` actually work. Signer IP and
+  user-agent are captured server-side.
+
+### Platform / deployment
+- `MAINTENANCE_MODE` is now actually enforced (middleware registered); health,
+  readiness, docs and `/uploads` stay reachable, admins can still sign in with
+  `ADMIN_EMAIL`.
+- Request IDs are attached to every response and error payload;
+  `readyz` returns 503 (not 500) when the database is unavailable.
+- Removed the second, racing schema bootstrap (`DatabaseBootstrapService`);
+  only the guarded production bootstrap remains.
+- `docker-compose.yml` now boots (explicit JWT secrets, healthcheck, DB
+  settings). Render pool size lowered to 10 for the provider connection limit.
+  `.env.example`/README aligned on `DB_BOOTSTRAP_SCHEMA`, SMTP/TLS, upload and
+  storage variables.
+- CSV exports neutralise spreadsheet formula injection.
+
+## Verification (Round 2)
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc --noEmit` | PASS |
+| Backend `nest build` | PASS |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` (incl. `/sign/[token]`) | PASS |
+| Backend unit tests | 15/15 PASS |
+| Original runtime suite | 58/58 PASS |
+| Extended runtime suite (2FA, remember-me, supplier PO, blacklist, e-sign, IDOR) | 49/49 PASS |
+| Maintenance mode runtime (`/healthz` 200, API 503, admin login bypass) | PASS |
+
+---
+
+# Round 3 — Runtime, validation & public data-exposure (2026-10-25, final)
+
+Third pass driven by `deep-audit.mjs` (111 authenticated reads plus the full
+product → inquiry → quote → PO → invoice → payment, inventory, document,
+chat and geo flows) and `backend/scripts/auth-audit.mjs` (26 auth/IAM flows).
+
+## Fixed
+
+### Runtime 500s
+- `GET /private/analytics/export` returned 500 for a missing/unknown `type`
+  and the financial CSV collapsed two summary objects into one row. It now
+  validates the report type (400 with supported values), accepts `type` or
+  `report`, and emits a proper metric/value CSV.
+- `GET /private/search/autocomplete` crashed when called with `q` (the
+  parameter used by the UI) instead of `prefix`. Both names are accepted and
+  the limit is clamped.
+- Creating a product with an existing SKU returned a raw
+  `UNIQUE constraint failed` 500. It now returns a clean **409 Conflict**
+  (pre-check plus a race-safe constraint catch); updating a product to a
+  duplicate SKU behaves the same and blank SKUs are stored as `NULL`.
+- `POST /private/documents/:id/watermark` crashed with a NOT NULL error when
+  `text` was omitted. Watermark text/opacity/position are validated and return
+  400 with a clear message.
+- `POST /geo/listings` crashed when `geo_entity_id` was missing. Title, geo
+  entity, owner organisation and price are validated; the audit entry now uses
+  the effective organisation instead of a possibly client-supplied id.
+- Deliberate `503 ServiceUnavailableException` responses now keep their
+  actionable message (e.g. “OCR provider is not configured …”) instead of the
+  generic “Internal server error”. Raw 500 errors stay sanitized.
+
+### Contract & UX
+- Review moderation accepted only `approve`; clients sending `approved` or
+  `is_approved` silently rejected the review while returning 200. All three
+  names are accepted and a missing/non-boolean decision returns 400.
+- The public supplier page exposed an enabled review form to guests and then
+  failed with a generic error. Guests now see a sign-in prompt, the button is
+  disabled, and the success message says the review is held for moderation.
+
+### Public data exposure
+- Public product list/detail responses included the **complete** organisation
+  record (tax id, registration number, email, phone, preferences, settings,
+  metadata). They now return an explicit marketing-safe projection.
+- `/orgs/:id` returned an empty 200 for an organisation that had published
+  products but not yet created a company profile, so supplier pages redirected
+  to search. It now returns a minimal organisation-backed public profile.
+
+## Verification (Round 3)
+
+All checks were run against the current working tree on an isolated SQLite
+database (port 3111).
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc --noEmit` | PASS |
+| Backend clean build (`tsc -p tsconfig.build.json`) | PASS |
+| Backend unit tests | 15/15 PASS |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` | PASS |
+| `smoke-test.mjs` (incl. 7 new regression checks) | 58/58 PASS |
+| `backend/scripts/auth-audit.mjs` (password, 2FA, invites, reviews, teams, refresh rotation) | 26/26 PASS |
+| `deep-audit.mjs` (111 reads + end-to-end business flows) | No 5xx; only the expected OCR 503 when `OCR_SERVICE_URL` is unset |
+| Browser walkthrough (workspace overview, products, suppliers, connections, quotes, inquiries, orders, documents, chat, analytics, audit, subscriptions, settings, favorites, geo, public product) | No console errors, no failed API requests |
+
+## Reproduce
+
+```bash
+# backend (isolated SQLite)
+cd backend
+USE_SQLITE=true SQLITE_PATH=./data/final-verify.sqlite PORT=3101 node dist/main.js
+
+# from the repository root
+node smoke-test.mjs
+BASE=http://localhost:3101/api/v1 node deep-audit.mjs
+BASE=http://localhost:3101/api/v1 node backend/scripts/auth-audit.mjs
+```
+
+# Round 4 — Write-path validation, plan persistence & search autocomplete (2026-10-25)
+
+Final pass focused on malformed input, persistence across restarts and the
+public discovery experience. The whole tree was rebuilt and re-verified on a
+fresh isolated SQLite database (port 3220) after the concurrent edit sessions
+settled.
+
+## Fixed
+
+### Write-path validation (500 → 400)
+Inline controller body types bypass the global `ValidationPipe` (`whitelist` +
+`forbidNonWhitelisted` only apply to DTO classes), so many `POST` endpoints
+crashed with NOT NULL / type errors when a field was missing. Runtime guards in
+`utils/validation.util.ts` (`requireFields`, `requireString`, `requireNumber`,
+`requireUuid`, `requireDate`, `requireEnum`) are now applied across:
+
+- **Procurement** — quotes and line items, blueprints, approval requests and
+  policies, budgets (amounts, dates, cost-centre ownership), cost centres,
+  blanket POs (quote ownership), PO-from-quote, shipments.
+- **Payments** — payment terms, invoices (subtotal/total/due-date ordering),
+  prepayments (PO UUID, supplier, amount), bank reconciliation feeds.
+- **Geo** — listings, leads, radius search bounds, saved searches.
+- **Inventory / chat / notifications** — warehouses, items, conversations,
+  messages, push registration/dispatch/broadcast.
+- **IAM / public profile / documents** — users, teams, connection requests,
+  coordinate ranges, profile sub-resources, compliance checklists, watermark
+  and signature-request fields.
+- **Subscriptions** — inquiries must target an existing, active supplier
+  organisation (not the caller's own); subject/message/quantity limits; custom
+  plan name/price/limits validation; invalid inquiry status now returns 400.
+
+A 70-endpoint fuzz pass with `{}` bodies now returns **0 unexpected 500s**;
+the only non-2xx responses are deliberate 400/401/403/404/409 codes.
+
+### Subscription plan persistence
+- Custom plans were kept in an in-memory `Map`, so every backend restart
+  silently dropped them. Added the `subscription_plans` entity and migration
+  (`20261025200000-CreateSubscriptionPlans.ts`); `createPlan`, `updatePlan` and
+  `deletePlan` now persist, and `onModuleInit` reloads custom plans.
+- Verified end-to-end: create plan → restart process → plan still listed.
+
+### Public search autocomplete
+- `GET /api/v1/public/search/autocomplete` is public, accepts both `prefix`
+  and `q`, clamps the limit, and only exposes active/public products when
+  anonymous. Short prefixes return an empty list instead of an error.
+- The public `/search` page now uses it: debounced suggestions, mouse and
+  keyboard selection (↑/↓/Enter/Escape), stale-response guarding and
+  suppression of the dropdown after a selection. Product/supplier mode switch
+  and `?type=suppliers` discovery continue to work.
+
+### Public e-signature guard fix
+- `OrgScopeGuard` now honours `@Public()`. Tokenized signing pages are reached
+  without a JWT and the signing metadata (IP, user-agent) is derived
+  server-side.
+
+## Verification (Round 4)
+
+| Check | Result |
+| --- | --- |
+| Backend clean build (`tsc -p tsconfig.build.json --incremental false`) | PASS |
+| Backend unit tests | 15/15 PASS |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` | PASS |
+| `smoke-test.mjs` | 58/58 PASS |
+| `deep-audit.mjs` (111 authenticated reads + business flows) | PASS — only the documented OCR 503 when `OCR_SERVICE_URL` is unset |
+| `backend/scripts/auth-audit.mjs` | 26/26 PASS |
+| Custom plan survives process restart | PASS |
+| Public autocomplete (anonymity, 2-char minimum, `q`/`prefix`, empty query) | PASS |
+
+Run notes: verification used `USE_SQLITE=true SQLITE_PATH=./data/final-round4.sqlite PORT=3220` with the backend started from the isolated build output; no production data or configuration was touched.

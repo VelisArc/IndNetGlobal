@@ -70,11 +70,12 @@ export default function WorkspaceOverviewPage() {
 
   const fetchAll = async () => {
     try {
-      const [blueprints, approvals, orders, inquiries, sub, audit, connections] = await Promise.allSettled([
+      const [blueprints, approvals, orders, inquiries, quotes, sub, audit, connections] = await Promise.allSettled([
         apiGet<any[]>('/private/procurement/blueprints'),
         apiGet<any[]>('/private/procurement/approvals'),
         apiGet<any[]>('/private/procurement/purchase-orders'),
         apiGet<any>('/inquiries?as=buyer'),
+        apiGet<any[]>('/private/procurement/quotes'),
         apiGet<any>('/subscription'),
         apiGet<any>('/private/audit/logs?limit=20'),
         apiGet<any[]>('/private/iam/connections'),
@@ -89,7 +90,7 @@ export default function WorkspaceOverviewPage() {
         suppliers: acceptedConnectionsCount,
         approvals: approvals.status === 'fulfilled' && Array.isArray(approvals.value) ? approvals.value.filter((a: any) => a.status === 'pending').length : 0,
         orders: orders.status === 'fulfilled' && Array.isArray(orders.value) ? orders.value.length : 0,
-        quotes: 0,
+        quotes: quotes.status === 'fulfilled' && Array.isArray(quotes.value) ? quotes.value.length : 0,
         inquiries: inquiries.status === 'fulfilled' && Array.isArray(inquiries.value) ? inquiries.value.length : 0,
       });
 
@@ -130,6 +131,7 @@ export default function WorkspaceOverviewPage() {
 
   const statCards = [
     { label: 'Inquiries', value: counts.inquiries || 0, icon: Inbox },
+    { label: 'Quotes', value: counts.quotes || 0, icon: MessageSquare },
     { label: 'Blueprints', value: counts.blueprints || 0, icon: Package },
     { label: 'Pending Approvals', value: counts.approvals || 0, icon: CheckCircle },
     { label: 'Purchase Orders', value: counts.orders || 0, icon: ShoppingCart },

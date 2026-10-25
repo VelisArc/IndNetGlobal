@@ -71,14 +71,26 @@ export function normalizeClientAddress(value?: string): string | undefined {
 }
 
 export function getClientIp(req: ClientAddressRequest): string {
+  // CDN/proxy headers are attacker-controlled unless the deployment explicitly
+  // terminates traffic on a trusted proxy. Express already resolves the real
+  // client into `req.ip` when `trust proxy` is configured (see main.ts), so we
+  // only honour raw headers when the operator opts in.
+  const trustProxyHeaders = process.env.TRUST_PROXY_HEADERS === 'true';
+
   const candidates = [
-    ...CLIENT_IP_HEADERS.map((header) =>
-      firstHeaderToken(readHeader(req.headers, header)),
-    ),
-    forwardedFor(readHeader(req.headers, 'forwarded')),
-    firstHeaderToken(readHeader(req.headers, 'x-forwarded-for')),
-    req.ips?.[0],
+    ...(trustProxyHeaders
+      ? CLIENT_IP_HEADERS.map((header) =>
+          firstHeaderToken(readHeader(req.headers, header)),
+        )
+      : []),
+    ...(trustProxyHeaders
+      ? [
+          forwardedFor(readHeader(req.headers, 'forwarded')),
+          firstHeaderToken(readHeader(req.headers, 'x-forwarded-for')),
+        ]
+      : []),
     req.ip,
+    req.ips?.[0],
     req.socket?.remoteAddress,
     req.connection?.remoteAddress,
   ];

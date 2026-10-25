@@ -483,7 +483,7 @@ export default function ChatPage() {
 
       // 3. Get unread count
       const unreadData = await apiGet<any>('/private/chat/unread');
-      setUnreadCount(unreadData?.unread_count || 0);
+      setUnreadCount(unreadData?.total ?? unreadData?.unread_count ?? 0);
 
     } catch (err) {
       logger.error('Failed to load SCM conversations', err);
@@ -662,7 +662,7 @@ export default function ChatPage() {
           // 8. Mark conversation messages as read
           apiPost(`/private/chat/conversations/${selected.id}/messages/read`)
             .then(() => {
-              apiGet<any>('/private/chat/unread').then(d => setUnreadCount(d?.unread_count || 0));
+              apiGet<any>('/private/chat/unread').then(d => setUnreadCount(d?.total ?? d?.unread_count ?? 0));
             })
             .catch(() => {});
         })

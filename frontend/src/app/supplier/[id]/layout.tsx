@@ -7,7 +7,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   try {
     const { id } = await params;
     // Server-side fetch to populate metadata
-    const supplier = await apiGet<CompanyProfile>(`/public-profile/companies/${id}`);
+    const supplier = await apiGet<CompanyProfile>(`/orgs/${id}`);
 
     if (!supplier) {
       return {
@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       };
     }
 
-    const title = `${supplier.company_name} | Verified B2B Supplier | IndNetGlobal`;
+    const title = `${supplier.company_name} | Verified B2B Supplier`;
     const description = supplier.description || `Connect with ${supplier.company_name}, a verified B2B supplier on IndNetGlobal. Explore products, request quotes, and build your supply chain.`;
 
     const ogImage = supplier.logo_url
@@ -48,7 +48,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   } catch (error) {
     console.error('Error generating supplier metadata:', error);
     return {
-      title: 'Supplier | IndNetGlobal',
+      title: 'Supplier',
     };
   }
 }

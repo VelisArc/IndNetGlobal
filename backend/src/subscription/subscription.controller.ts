@@ -20,7 +20,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 
 @Controller('api/v1')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class SubscriptionController {
   constructor(
     private readonly subscriptionService: SubscriptionService,
@@ -35,6 +35,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/upgrade')
+  @Roles(Role.ORG_ADMIN)
   async upgradeToPremium(
     @Req() req: any,
     @Body() body: { interval?: 'monthly' | 'yearly' },
@@ -68,6 +69,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/switch-plan')
+  @Roles(Role.ORG_ADMIN)
   async switchPlan(
     @Req() req: any,
     @Body() body: { plan_id: string; interval?: 'monthly' | 'yearly' },
@@ -111,6 +113,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/checkout/razorpay')
+  @Roles(Role.ORG_ADMIN)
   async createRazorpayCheckout(
     @Req() req: any,
     @Body() body: { plan_id?: string; interval?: 'monthly' | 'yearly' },
@@ -123,6 +126,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/checkout/razorpay/verify')
+  @Roles(Role.ORG_ADMIN)
   async verifyRazorpayCheckout(
     @Req() req: any,
     @Body()
@@ -159,6 +163,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/cancel')
+  @Roles(Role.ORG_ADMIN)
   async cancel(@Req() req: any, @Body() body: { immediately?: boolean }) {
     return this.subscriptionService.cancelSubscription(
       req.user.organization_id,
@@ -168,6 +173,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/resume')
+  @Roles(Role.ORG_ADMIN)
   async resume(@Req() req: any) {
     return this.subscriptionService.resumeSubscription(
       req.user.organization_id,
@@ -176,6 +182,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/trial')
+  @Roles(Role.ORG_ADMIN)
   async startTrial(
     @Req() req: any,
     @Body() body: { duration_days?: number; plan_id?: string },
@@ -198,6 +205,7 @@ export class SubscriptionController {
   }
 
   @Post('subscription/usage/increment')
+  @Roles(Role.ORG_ADMIN)
   async incrementUsage(
     @Req() req: any,
     @Body()
@@ -230,7 +238,7 @@ export class SubscriptionController {
   // ============================================================
 
   @Post('admin/plans')
-  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   async createPlan(
     @Body()
     body: {
@@ -247,25 +255,25 @@ export class SubscriptionController {
   }
 
   @Put('admin/plans/:id')
-  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   async updatePlan(@Param('id') id: string, @Body() body: any) {
     return this.subscriptionService.updatePlan(id, body);
   }
 
   @Post('admin/plans/:id/delete')
-  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   async deletePlan(@Param('id') id: string) {
-    return { deleted: this.subscriptionService.deletePlan(id) };
+    return { deleted: await this.subscriptionService.deletePlan(id) };
   }
 
   @Post('admin/dunning/run')
-  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   async runDunning() {
     return this.subscriptionService.runSubscriptionDunning();
   }
 
   @Post('admin/trials/expire')
-  @Roles(Role.SUPER_ADMIN, Role.ORG_ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   async expireTrials() {
     return this.subscriptionService.endExpiredTrials();
   }
@@ -286,10 +294,11 @@ export class SubscriptionController {
       metadata?: Record<string, any>;
     },
   ) {
+    // Server-controlled identity fields must win over anything in the body.
     return this.subscriptionService.createInquiry({
+      ...body,
       buyer_org_id: req.user.organization_id,
       buyer_user_id: req.user.id,
-      ...body,
     });
   }
 

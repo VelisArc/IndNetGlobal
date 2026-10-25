@@ -1,3 +1,4 @@
+import './load-env';
 import { getEnv, getEnvInt, getEnvBool } from '../utils/env.util';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -77,11 +78,19 @@ export const appConfig: AppConfig = {
   bcryptSaltRounds: parseInt(getEnv('BCRYPT_SALT_ROUNDS', '12'), 10),
   corsOrigins: getEnv(
     'CORS_ORIGINS',
-    'http://localhost:3000,http://localhost:8080',
+    getEnv(
+      'CORS_ORIGIN',
+      getEnv('FRONTEND_URL', 'http://localhost:3000,http://localhost:8080'),
+    ),
   ).split(','),
   uploadDir: getEnv('UPLOAD_DIR', './uploads'),
   uploadMaxSize: getEnv('UPLOAD_MAX_SIZE', '10485760'),
-  redisUrl: getEnv('REDIS_URL', 'redis://localhost:6379'),
+  redisUrl: getEnv(
+    'REDIS_URL',
+    getEnv('REDIS_HOST', '')
+      ? `redis://${getEnv('REDIS_HOST', 'localhost')}:${getEnv('REDIS_PORT', '6379')}`
+      : 'redis://localhost:6379',
+  ),
   elasticsearchUrl: getEnv('ELASTICSEARCH_URL', 'http://localhost:9200'),
   awsRegion: getEnv('AWS_REGION', 'ap-south-1'),
   awsAccessKeyId: getEnv('AWS_ACCESS_KEY_ID', ''),
@@ -93,9 +102,13 @@ export const appConfig: AppConfig = {
   smtpPort: parseInt(getEnv('SMTP_PORT', '587'), 10),
   smtpUser: getEnv('SMTP_USER', ''),
   smtpPass: getEnv('SMTP_PASS', ''),
-  twilioSid: getEnv('TWILIO_SID', ''),
-  twilioToken: getEnv('TWILIO_TOKEN', ''),
-  twilioFrom: getEnv('TWILIO_FROM', ''),
+  // Canonical names plus the legacy Twilio names used by older deployments.
+  twilioSid: getEnv('TWILIO_SID', getEnv('TWILIO_ACCOUNT_SID', '')),
+  twilioToken: getEnv('TWILIO_TOKEN', getEnv('TWILIO_AUTH_TOKEN', '')),
+  twilioFrom: getEnv(
+    'TWILIO_FROM',
+    getEnv('TWILIO_PHONE_NUMBER', ''),
+  ),
   adminEmail: getEnv('ADMIN_EMAIL', 'admin@indnet.in'),
   passwordResetTokenExpiryMinutes: parseInt(
     getEnv('PASSWORD_RESET_TOKEN_EXPIRY_MINUTES', '10'),
@@ -122,7 +135,7 @@ export const appConfig: AppConfig = {
   maxSessionsPerUser: getEnvInt('MAX_SESSIONS_PER_USER', 10),
   uploadAllowedMimeTypes: getEnv(
     'UPLOAD_ALLOWED_MIME_TYPES',
-    'image/jpeg,image/png,image/webp,application/pdf',
+    'application/pdf,image/png,image/jpeg,image/webp,image/gif,text/plain,text/csv,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip',
   ).split(','),
   uploadMaxFiles: getEnvInt('UPLOAD_MAX_FILES', 10),
   defaultPageSize: getEnvInt('DEFAULT_PAGE_SIZE', 20),

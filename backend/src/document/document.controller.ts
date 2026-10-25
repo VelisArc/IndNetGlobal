@@ -19,7 +19,7 @@ import {
 import { Public } from '../auth/decorators/public.decorator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
-import { extname, join, basename } from 'path';
+import { basename, extname, isAbsolute, join } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { existsSync, mkdirSync } from 'fs';
 import { DocumentService } from './document.service';
@@ -28,8 +28,17 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { appConfig } from '../config/app.config';
+import {
+  DOCUMENT_EXTENSIONS,
+  removeFileQuietly,
+  validateUploadedFile,
+} from '../utils/upload-validation.util';
+import { requireFields, requireString } from '../utils/validation.util';
 
-const UPLOAD_DIR = join(process.cwd(), 'uploads', 'documents');
+const UPLOAD_DIR = isAbsolute(appConfig.uploadDir)
+  ? join(appConfig.uploadDir, 'documents')
+  : join(process.cwd(), appConfig.uploadDir, 'documents');
 
 @Controller('api/v1/private/documents')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
@@ -53,7 +62,26 @@ export class DocumentController {
         },
       }),
       limits: {
-        fileSize: parseInt(process.env.MAX_FILE_SIZE || '10485760', 10),
+        fileSize: parseInt(
+          appConfig.uploadMaxSize || process.env.MAX_FILE_SIZE || '10485760',
+          10,
+        ),
+      },
+      fileFilter: (_req: any, file: any, cb: any) => {
+        // Allow-list safe document/media types. SVG/HTML are deliberately
+        // excluded because they can execute script on the API origin.
+        const allowed = appConfig.uploadAllowedMimeTypes.map((mime) =>
+          mime.trim(),
+        );
+        if (!allowed.includes(file.mimetype)) {
+          return cb(
+            new BadRequestException(
+              `Unsupported file type: ${file.mimetype}`,
+            ),
+            false,
+          );
+        }
+        cb(null, true);
       },
     }),
   )
@@ -61,11 +89,25 @@ export class DocumentController {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+    try {
+      await validateUploadedFile(file, {
+        allowedExtensions: DOCUMENT_EXTENSIONS,
+        maxBytes: parseInt(
+          appConfig.uploadMaxSize || process.env.MAX_FILE_SIZE || '10485760',
+          10,
+        ),
+      });
+    } catch (error) {
+      await removeFileQuietly(file.path);
+      throw error;
+    }
     return this.docService.uploadDocument(
       {
         name: body.name || file.originalname,
         type: body.type || 'other',
         description: body.description,
+        // Multer writes into uploads/documents and `/uploads` serves the
+        // uploads root, so the stored path must include the sub-directory.
         url: `/uploads/documents/${file.filename}`,
         file_size_mb: Math.round((file.size / 1024 / 1024) * 100) / 100,
         organization_id: req.user.organization_id,
@@ -84,6 +126,17 @@ export class DocumentController {
   )
   async getDocuments(@Query('type') type: string, @Req() req: any) {
     return this.docService.getDocuments(req.user.organization_id, type);
+  }
+
+  // Static routes MUST be declared before ':id', otherwise Nest matches
+  // `expiring` as a document id and ParseUUIDPipe returns 400.
+  @Get('expiring')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async getExpiring(@Req() req: any, @Query('days') days: string) {
+    return this.docService.getExpiringDocuments(
+      req.user.organization_id,
+      days ? parseInt(days, 10) : 30,
+    );
   }
 
   @Get(':id')
@@ -144,18 +197,26 @@ export class DocumentController {
   @Post('share')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async shareDocument(@Body() body: any, @Req() req: any) {
-    return this.docService.shareDocument({
-      ...body,
-      shared_by: req.user.id,
-    });
+    return this.docService.shareDocument(
+      {
+        ...body,
+        shared_by: req.user.id,
+      },
+      req.user.organization_id,
+    );
   }
 
   // Compliance Checklists
   @Post('compliance/checklists')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createChecklist(@Body() body: any, @Req() req: any) {
+    requireFields(body, ['name', 'items']);
+    if (!Array.isArray(body.items)) {
+      throw new BadRequestException('items must be an array');
+    }
     return this.docService.createComplianceChecklist({
       ...body,
+      name: requireString(body.name, 'name', { max: 300 }),
       organization_id: req.user.organization_id,
     });
   }
@@ -173,10 +234,14 @@ export class DocumentController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    return this.docService.reviewCompliance(id, {
-      ...body,
-      reviewed_by: req.user.id,
-    });
+    return this.docService.reviewCompliance(
+      id,
+      {
+        ...body,
+        reviewed_by: req.user.id,
+      },
+      req.user.organization_id,
+    );
   }
 
   // ============================================================
@@ -194,6 +259,7 @@ export class DocumentController {
       id,
       { ...body, uploaded_by: req.user.id },
       req.user.id,
+      req.user.organization_id,
     );
   }
 
@@ -204,8 +270,8 @@ export class DocumentController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async getVersions(@Param('id', ParseUUIDPipe) id: string) {
-    return this.docService.getVersions(id);
+  async getVersions(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.docService.getVersions(id, req.user.organization_id);
   }
 
   @Get(':id/versions/:version')
@@ -218,8 +284,13 @@ export class DocumentController {
   async getVersion(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('version') version: string,
+    @Req() req: any,
   ) {
-    return this.docService.getVersion(id, parseInt(version, 10));
+    return this.docService.getVersion(
+      id,
+      parseInt(version, 10),
+      req.user.organization_id,
+    );
   }
 
   @Post(':id/versions/:version/restore')
@@ -233,6 +304,7 @@ export class DocumentController {
       id,
       parseInt(version, 10),
       req.user.id,
+      req.user.organization_id,
     );
   }
 
@@ -242,8 +314,8 @@ export class DocumentController {
 
   @Post(':id/scan')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  async scanForVirus(@Param('id', ParseUUIDPipe) id: string) {
-    return this.docService.scanForVirus(id);
+  async scanForVirus(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.docService.scanForVirus(id, req.user.organization_id);
   }
 
   @Post('scan-all')
@@ -261,8 +333,13 @@ export class DocumentController {
   async performOCR(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { force?: boolean },
+    @Req() req: any,
   ) {
-    return this.docService.performOCR(id, body.force);
+    return this.docService.performOCR(
+      id,
+      body?.force ?? false,
+      req.user.organization_id,
+    );
   }
 
   // ============================================================
@@ -284,8 +361,13 @@ export class DocumentController {
         | 'bottom-right'
         | 'center';
     },
+    @Req() req: any,
   ) {
-    return this.docService.setWatermarkConfig(id, body);
+    return this.docService.setWatermarkConfig(
+      id,
+      body,
+      req.user.organization_id,
+    );
   }
 
   @Get(':id/watermarked-url')
@@ -295,8 +377,11 @@ export class DocumentController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async getWatermarkedUrl(@Param('id', ParseUUIDPipe) id: string) {
-    return this.docService.getWatermarkedUrl(id);
+  async getWatermarkedUrl(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.docService.getWatermarkedUrl(id, req.user.organization_id);
   }
 
   // ============================================================
@@ -314,6 +399,7 @@ export class DocumentController {
       id,
       new Date(body.expires_at),
       req.user.id,
+      req.user.organization_id,
     );
   }
 
@@ -326,15 +412,6 @@ export class DocumentController {
     return this.docService.applyRetentionPolicy(
       req.user.organization_id,
       body.retention_days,
-    );
-  }
-
-  @Get('expiring')
-  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  async getExpiring(@Req() req: any, @Query('days') days: string) {
-    return this.docService.getExpiringDocuments(
-      req.user.organization_id,
-      days ? parseInt(days, 10) : 30,
     );
   }
 
@@ -354,20 +431,27 @@ export class DocumentController {
     },
     @Req() req: any,
   ) {
-    return this.docService.requestSignature(id, body, req.user.id);
+    return this.docService.requestSignature(
+      id,
+      body,
+      req.user.id,
+      req.user.organization_id,
+    );
   }
 
   @Public()
   @Post('signature/sign')
   async signDocument(
-    @Body()
-    body: {
-      token: string;
-      signature_data: string;
-      ip_address: string;
-      user_agent: string;
-    },
+    @Body() body: { token: string; signature_data: string },
+    @Req() req: any,
   ) {
-    return this.docService.signDocument(body.token, body);
+    requireFields(body, ['token', 'signature_data']);
+    // Never trust network metadata supplied by the signer; derive it from the
+    // actual request so the signature audit trail is meaningful.
+    return this.docService.signDocument(body.token, {
+      signature_data: body.signature_data,
+      ip_address: req.ip || req.socket?.remoteAddress || '',
+      user_agent: req.headers?.['user-agent'] || '',
+    });
   }
 }

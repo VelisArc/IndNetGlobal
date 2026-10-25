@@ -3,10 +3,12 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan } from 'typeorm';
+import { Repository, MoreThan, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { User } from '../iam/entities/user.entity';
 import {
   Document,
   DocumentVersion,
@@ -18,6 +20,11 @@ import {
   DocumentSignatureRequest,
 } from './entities';
 import * as crypto from 'crypto';
+import {
+  requireFields,
+  requireNumber,
+  requireString,
+} from '../utils/validation.util';
 
 export interface UploadDocumentDto {
   organization_id: string;
@@ -63,6 +70,8 @@ export class DocumentService {
     private readonly watermarkRepo: Repository<DocumentWatermark>,
     @InjectRepository(DocumentSignatureRequest)
     private readonly signatureRepo: Repository<DocumentSignatureRequest>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -130,6 +139,22 @@ export class DocumentService {
     return doc;
   }
 
+  /**
+   * Load a document while enforcing tenant ownership. Every public service
+   * method that accepts a document id from the client must use this helper,
+   * otherwise ids from another tenant can be operated on.
+   */
+  private async requireDocument(
+    docId: string,
+    orgId?: string,
+  ): Promise<Document> {
+    const doc = await this.docRepo.findOne({
+      where: orgId ? { id: docId, organization_id: orgId } : { id: docId },
+    });
+    if (!doc) throw new NotFoundException('Document not found');
+    return doc;
+  }
+
   // ============================================================
   // Versioning
   // ============================================================
@@ -143,9 +168,9 @@ export class DocumentService {
       uploaded_by: string;
     },
     actorId?: string,
+    orgId?: string,
   ): Promise<DocumentVersion> {
-    const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException('Document not found');
+    const doc = await this.requireDocument(docId, orgId);
 
     const newVersionNum = (doc.version || 1) + 1;
     const version = this.versionRepo.create({
@@ -178,7 +203,11 @@ export class DocumentService {
     return savedVersion;
   }
 
-  async getVersions(docId: string): Promise<DocumentVersion[]> {
+  async getVersions(
+    docId: string,
+    orgId?: string,
+  ): Promise<DocumentVersion[]> {
+    await this.requireDocument(docId, orgId);
     return this.versionRepo.find({
       where: { document_id: docId },
       order: { version: 'DESC' },
@@ -188,7 +217,9 @@ export class DocumentService {
   async getVersion(
     docId: string,
     versionNumber: number,
+    orgId?: string,
   ): Promise<DocumentVersion> {
+    await this.requireDocument(docId, orgId);
     const version = await this.versionRepo.findOne({
       where: { document_id: docId, version: versionNumber },
     });
@@ -200,11 +231,11 @@ export class DocumentService {
     docId: string,
     versionNumber: number,
     actorId?: string,
+    orgId?: string,
   ): Promise<Document> {
-    const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException('Document not found');
+    const doc = await this.requireDocument(docId, orgId);
 
-    const version = await this.getVersion(docId, versionNumber);
+    const version = await this.getVersion(docId, versionNumber, orgId);
 
     doc.url = version.url;
     if (version.file_size_mb) doc.file_size_mb = version.file_size_mb;
@@ -231,23 +262,49 @@ export class DocumentService {
 
   async shareDocument(
     dto: ShareDocumentDto & { shared_by: string },
+    orgId?: string,
   ): Promise<DocumentAccess[]> {
-    const doc = await this.docRepo.findOne({ where: { id: dto.document_id } });
-    if (!doc) throw new NotFoundException('Document not found');
+    const doc = await this.requireDocument(dto.document_id, orgId);
+
+    const recipientIds = Array.from(new Set(dto.user_ids || []));
+    if (recipientIds.length === 0) {
+      throw new BadRequestException('Select at least one recipient');
+    }
+    const allowedPermissions = ['view', 'download', 'edit'];
+    const permission = allowedPermissions.includes(dto.permission || 'view')
+      ? dto.permission || 'view'
+      : 'view';
+
+    // Documents are tenant-private. Sharing to arbitrary global user ids used
+    // to create dangling access rows that could later be used to cross the
+    // organisation boundary, so restrict recipients to active members of the
+    // document's own organisation.
+    const recipients = await this.userRepo.find({
+      where: {
+        id: In(recipientIds),
+        organization_id: doc.organization_id,
+        status: 'active',
+      },
+    });
+    if (recipients.length !== recipientIds.length) {
+      throw new BadRequestException(
+        'All recipients must be active members of your organization',
+      );
+    }
 
     const accessRecords: DocumentAccess[] = [];
-    for (const userId of dto.user_ids) {
+    for (const userId of recipientIds) {
       let access = await this.accessRepo.findOne({
         where: { document_id: dto.document_id, user_id: userId },
       });
       if (access) {
-        access.permission = dto.permission || 'view';
+        access.permission = permission;
         access.is_active = true;
       } else {
         access = this.accessRepo.create({
           document_id: dto.document_id,
           user_id: userId,
-          permission: dto.permission || 'view',
+          permission,
         });
       }
       accessRecords.push(access);
@@ -300,9 +357,12 @@ export class DocumentService {
       notes?: string;
       result: string;
     },
+    orgId?: string,
   ): Promise<ComplianceReview> {
     const checklist = await this.checklistRepo.findOne({
-      where: { id: checklistId },
+      where: orgId
+        ? { id: checklistId, organization_id: orgId }
+        : { id: checklistId },
     });
     if (!checklist) throw new NotFoundException('Checklist not found');
 
@@ -327,29 +387,82 @@ export class DocumentService {
   // Virus Scanning
   // ============================================================
 
-  async scanForVirus(docId: string): Promise<{
+  async scanForVirus(
+    docId: string,
+    orgId?: string,
+  ): Promise<{
     document_id: string;
     is_clean: boolean;
+    scanned: boolean;
+    scanner: 'clamav' | 'heuristic';
     threats_found: string[];
     scanned_at: Date;
+    warning?: string;
   }> {
-    const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException('Document not found');
+    const doc = await this.requireDocument(docId, orgId);
 
-    // Check files for threat signatures
     let threatDetected = false;
-    for (const signature of this.virusSignatures) {
-      if (doc.name.includes(signature) || doc.url.includes(signature)) {
-        threatDetected = true;
-        break;
+    let scanner: 'clamav' | 'heuristic' = 'heuristic';
+    let scanned = false;
+
+    const scanUrl = process.env.VIRUS_SCAN_SERVICE_URL;
+    if (scanUrl) {
+      // Optional real antivirus adapter (e.g. ClamAV REST). The contract is
+      // deliberately small: POST {url,name} -> {clean:boolean,threats?:string[]}
+      try {
+        const response = await fetch(scanUrl, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(process.env.VIRUS_SCAN_SERVICE_TOKEN
+              ? {
+                  authorization: `Bearer ${process.env.VIRUS_SCAN_SERVICE_TOKEN}`,
+                }
+              : {}),
+          },
+          body: JSON.stringify({ url: doc.url, name: doc.name }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!response.ok) {
+          throw new Error(`scanner responded ${response.status}`);
+        }
+        const payload: any = await response.json();
+        scanner = 'clamav';
+        scanned = true;
+        threatDetected = payload?.clean === false;
+      } catch (err) {
+        this.logger.error(
+          `Antivirus provider failed for ${docId}: ${(err as Error).message}`,
+        );
+        throw new ServiceUnavailableException(
+          'Antivirus service is temporarily unavailable. Try again later.',
+        );
+      }
+    } else {
+      // No AV provider configured. Keep the EICAR filename heuristic as a
+      // smoke check, but clearly report that a real scan did not happen so
+      // callers cannot mistake this for an antivirus verdict.
+      for (const signature of this.virusSignatures) {
+        if (doc.name.includes(signature) || doc.url.includes(signature)) {
+          threatDetected = true;
+          break;
+        }
       }
     }
 
     const result = {
       document_id: docId,
       is_clean: !threatDetected,
+      scanned,
+      scanner,
       threats_found: threatDetected ? ['EICAR-Test-Signature'] : [],
       scanned_at: new Date(),
+      ...(scanned
+        ? {}
+        : {
+            warning:
+              'No antivirus provider is configured (VIRUS_SCAN_SERVICE_URL). Result is a filename heuristic only.',
+          }),
     };
 
     if (!result.is_clean) {
@@ -387,6 +500,7 @@ export class DocumentService {
   async performOCR(
     docId: string,
     force: boolean = false,
+    orgId?: string,
   ): Promise<{
     document_id: string;
     text: string;
@@ -394,6 +508,9 @@ export class DocumentService {
     extracted_at: Date;
     page_count: number;
   }> {
+    // Ownership must be verified before returning any cached OCR text.
+    const doc = await this.requireDocument(docId, orgId);
+
     if (!force) {
       const cached = await this.ocrRepo.findOne({
         where: { document_id: docId },
@@ -408,11 +525,46 @@ export class DocumentService {
         };
       }
     }
-    const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException('Document not found');
-    const text = `[OCR extracted text for ${doc.name}]\nThis is a simulated OCR result. In production, this would use Tesseract, AWS Textract, or Google Vision.`;
-    const confidence = 0.85 + Math.random() * 0.1;
-    const pageCount = Math.max(1, Math.floor((doc.file_size_mb || 0.5) * 4));
+    const ocrUrl = process.env.OCR_SERVICE_URL;
+    if (!ocrUrl) {
+      throw new ServiceUnavailableException(
+        'OCR provider is not configured. Set OCR_SERVICE_URL to a service that accepts {url,name} and returns {text,confidence,page_count}.',
+      );
+    }
+
+    let text: string;
+    let confidence: number;
+    let pageCount: number;
+    try {
+      const response = await fetch(ocrUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(process.env.OCR_SERVICE_TOKEN
+            ? { authorization: `Bearer ${process.env.OCR_SERVICE_TOKEN}` }
+            : {}),
+        },
+        body: JSON.stringify({ url: doc.url, name: doc.name }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) {
+        throw new Error(`OCR provider responded ${response.status}`);
+      }
+      const payload: any = await response.json();
+      text = String(payload?.text || '');
+      confidence = Number(payload?.confidence ?? 0);
+      pageCount = Number(payload?.page_count || 1);
+      if (!text) {
+        throw new Error('OCR provider returned no text');
+      }
+    } catch (err) {
+      this.logger.error(
+        `OCR provider failed for ${docId}: ${(err as Error).message}`,
+      );
+      throw new ServiceUnavailableException(
+        'OCR provider failed to process this document. Try again later.',
+      );
+    }
 
     let ocr = await this.ocrRepo.findOne({ where: { document_id: docId } });
     if (!ocr) {
@@ -454,21 +606,52 @@ export class DocumentService {
         | 'bottom-right'
         | 'center';
     },
+    orgId?: string,
   ): Promise<any> {
+    await this.requireDocument(docId, orgId);
+    const text = typeof config?.text === 'string' ? config.text.trim() : '';
+    if (!text) {
+      throw new BadRequestException('Watermark text is required');
+    }
+    if (text.length > 120) {
+      throw new BadRequestException(
+        'Watermark text must be 120 characters or fewer',
+      );
+    }
+    const opacity =
+      config.opacity === undefined || config.opacity === null
+        ? 0.5
+        : Number(config.opacity);
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+      throw new BadRequestException('Watermark opacity must be between 0 and 1');
+    }
+    const allowedPositions = [
+      'top-left',
+      'top-right',
+      'bottom-left',
+      'bottom-right',
+      'center',
+    ];
+    const position = config.position || 'bottom-right';
+    if (!allowedPositions.includes(position)) {
+      throw new BadRequestException(
+        `Watermark position must be one of: ${allowedPositions.join(', ')}`,
+      );
+    }
     let wm = await this.watermarkRepo.findOne({
       where: { document_id: docId },
     });
     if (!wm) {
       wm = this.watermarkRepo.create({
         document_id: docId,
-        text: config.text,
-        opacity: config.opacity || 0.5,
-        position: config.position || 'bottom-right',
+        text,
+        opacity,
+        position,
       });
     } else {
-      wm.text = config.text;
-      wm.opacity = config.opacity || 0.5;
-      wm.position = config.position || 'bottom-right';
+      wm.text = text;
+      wm.opacity = opacity;
+      wm.position = position;
     }
     const saved = await this.watermarkRepo.save(wm);
     return {
@@ -479,14 +662,18 @@ export class DocumentService {
     };
   }
 
-  async getWatermarkedUrl(docId: string): Promise<{
+  async getWatermarkedUrl(
+    docId: string,
+    orgId?: string,
+  ): Promise<{
     document_id: string;
     original_url: string;
     watermarked_url: string;
+    applied: boolean;
+    warning?: string;
     config: any;
   }> {
-    const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException('Document not found');
+    const doc = await this.requireDocument(docId, orgId);
     const wm = await this.watermarkRepo.findOne({
       where: { document_id: docId },
     });
@@ -497,11 +684,28 @@ export class DocumentService {
           opacity: 0.5,
           position: 'bottom-right',
         };
-    const separator = doc.url.includes('?') ? '&' : '?';
+    // A query-string flag does not watermark anything. Only return a
+    // watermarked URL when a real renderer is configured; otherwise be honest
+    // and let the caller decide what to display.
+    const watermarkBase = process.env.WATERMARK_SERVICE_URL;
+    if (!watermarkBase) {
+      return {
+        document_id: docId,
+        original_url: doc.url,
+        watermarked_url: doc.url,
+        applied: false,
+        warning:
+          'No watermark renderer is configured (WATERMARK_SERVICE_URL). Serving the original file.',
+        config,
+      };
+    }
+
+    const separator = watermarkBase.includes('?') ? '&' : '?';
     return {
       document_id: docId,
       original_url: doc.url,
-      watermarked_url: `${doc.url}${separator}watermark=${encodeURIComponent(config.text)}&opacity=${config.opacity}`,
+      watermarked_url: `${watermarkBase}${separator}src=${encodeURIComponent(doc.url)}&text=${encodeURIComponent(config.text)}&opacity=${config.opacity}&position=${config.position}`,
+      applied: true,
       config,
     };
   }
@@ -514,9 +718,9 @@ export class DocumentService {
     docId: string,
     expiresAt: Date,
     actorId?: string,
+    orgId?: string,
   ): Promise<Document> {
-    const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException('Document not found');
+    const doc = await this.requireDocument(docId, orgId);
     (doc as any).expires_at = expiresAt;
     (doc as any).retention_policy = {
       expires_at: expiresAt,
@@ -575,17 +779,31 @@ export class DocumentService {
       expires_in_days?: number;
     },
     actorId?: string,
+    orgId?: string,
   ): Promise<any> {
-    const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException('Document not found');
+    requireFields(data, ['signer_email', 'signer_name']);
+    const signerEmail = requireString(data.signer_email, 'signer_email', {
+      max: 255,
+    })!;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(signerEmail)) {
+      throw new BadRequestException('A valid signer_email is required');
+    }
+    const signerName = requireString(data.signer_name, 'signer_name', {
+      min: 2,
+      max: 200,
+    })!;
+    const expiresInDays =
+      requireNumber(data.expires_in_days, 'expires_in_days', {
+        min: 1,
+        max: 365,
+      }) ?? 7;
+    const doc = await this.requireDocument(docId, orgId);
     const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(
-      Date.now() + (data.expires_in_days || 7) * 86400000,
-    );
+    const expiresAt = new Date(Date.now() + expiresInDays * 86400000);
     const signatureRequest = this.signatureRepo.create({
       document_id: docId,
-      signer_email: data.signer_email,
-      signer_name: data.signer_name,
+      signer_email: signerEmail,
+      signer_name: signerName,
       token,
       status: 'pending',
       expires_at: expiresAt,
@@ -599,10 +817,50 @@ export class DocumentService {
         action: 'document.signature_request',
         resource_type: 'document',
         resource_id: docId,
-        metadata: { signer_email: data.signer_email },
+        metadata: { signer_email: signerEmail },
       });
     }
     return saved;
+  }
+
+  async getSignatureRequest(token: string): Promise<{
+    id: string;
+    document_id: string;
+    document_name: string | null;
+    document_type: string | null;
+    signer_name: string;
+    signer_email: string;
+    status: string;
+    expires_at: Date | null;
+    signed_at: Date | null;
+  }> {
+    const request = await this.signatureRepo.findOne({ where: { token } });
+    if (!request) throw new NotFoundException('Signature request not found');
+
+    if (
+      request.status === 'pending' &&
+      request.expires_at &&
+      request.expires_at < new Date()
+    ) {
+      request.status = 'expired';
+      await this.signatureRepo.save(request);
+    }
+
+    const document = await this.docRepo.findOne({
+      where: { id: request.document_id },
+    });
+
+    return {
+      id: request.id,
+      document_id: request.document_id,
+      document_name: document?.name || null,
+      document_type: document?.type || null,
+      signer_name: request.signer_name,
+      signer_email: request.signer_email,
+      status: request.status,
+      expires_at: request.expires_at || null,
+      signed_at: request.signed_at || null,
+    };
   }
 
   async signDocument(

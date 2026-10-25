@@ -12,10 +12,13 @@ import {
 } from '@nestjs/common';
 import { ShipmentService } from './shipment.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('api/v1')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class ShipmentController {
   constructor(private readonly shipmentService: ShipmentService) {}
 
@@ -24,6 +27,7 @@ export class ShipmentController {
   // ============================================================
 
   @Post('private/shipments')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async create(@Body() body: any, @Req() req: any) {
     return this.shipmentService.createShipment(
       req.user.organization_id,
@@ -58,10 +62,11 @@ export class ShipmentController {
   @Public()
   @Get('public/tracking/:trackingNumber')
   async trackPublic(@Param('trackingNumber') trackingNumber: string) {
-    return this.shipmentService.getByTrackingNumber(trackingNumber);
+    return this.shipmentService.getPublicTracking(trackingNumber);
   }
 
   @Post('private/shipments/:id/status')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { status: string; location: string; description: string },
@@ -90,6 +95,7 @@ export class ShipmentController {
   // ============================================================
 
   @Post('private/shipments/:id/container')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createContainer(
     @Param('id', ParseUUIDPipe) id: string,
     @Body()
@@ -119,6 +125,7 @@ export class ShipmentController {
   }
 
   @Post('private/shipments/:id/freight')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async setFreight(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -133,6 +140,7 @@ export class ShipmentController {
   }
 
   @Post('private/shipments/:id/customs')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async setCustoms(
     @Param('id', ParseUUIDPipe) id: string,
     @Body()
@@ -197,6 +205,7 @@ export class ShipmentController {
   // ============================================================
 
   @Post('private/shipments/:id/return')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async initiateReturn(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { reason: string },

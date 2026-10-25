@@ -72,6 +72,31 @@ export default function OrdersPage() {
     }
   };
 
+  const acknowledgeOrder = async (poId: string, acknowledged: boolean) => {
+    let reason: string | undefined;
+    if (!acknowledged) {
+      const entered = window.prompt('Why are you rejecting this purchase order?');
+      if (entered === null) return;
+      reason = entered.trim() || 'Rejected by supplier';
+    }
+    try {
+      await apiPost(`/private/procurement/purchase-orders/${poId}/acknowledge`, {
+        acknowledged,
+        ...(reason ? { reason } : {}),
+      });
+      toast.success(
+        acknowledged ? 'Purchase order acknowledged' : 'Purchase order rejected',
+      );
+      setSelectedPO(null);
+      fetchOrders();
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.message ||
+          `Failed to ${acknowledged ? 'acknowledge' : 'reject'} purchase order`,
+      );
+    }
+  };
+
   const runThreeWayMatch = async (poId: string) => {
     try {
       const result = await apiGet<any>(`/private/procurement/purchase-orders/${poId}/three-way-match`);
@@ -145,16 +170,35 @@ export default function OrdersPage() {
                     >
                       Track
                     </Button>
-                    {!terminalStatuses.includes(po.status) && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => cancelPO(po.id)}
-                        leftIcon={<XCircle className="h-3 w-3 text-danger-500" />}
-                      >
-                        Cancel
-                      </Button>
-                    )}
+                    {po.viewer === 'supplier' &&
+                      po.status === 'pending_acknowledgement' && (
+                        <>
+                          <Button
+                            size="sm"
+                            onClick={() => acknowledgeOrder(po.id, true)}
+                          >
+                            Acknowledge
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => acknowledgeOrder(po.id, false)}
+                          >
+                            Reject
+                          </Button>
+                        </>
+                      )}
+                    {po.viewer !== 'supplier' &&
+                      !terminalStatuses.includes(po.status) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => cancelPO(po.id)}
+                          leftIcon={<XCircle className="h-3 w-3 text-danger-500" />}
+                        >
+                          Cancel
+                        </Button>
+                      )}
                   </div>
                 </div>
                 <div className="mt-3">
@@ -252,8 +296,26 @@ export default function OrdersPage() {
               </div>
             )}
 
-            <div className="flex justify-end gap-3 border-t border-border pt-4">
-              <Button variant="outline" onClick={() => runThreeWayMatch(selectedPO.id)} leftIcon={<FileText className="h-4 w-4" />}>Run 3-way Match</Button>
+            <div className="flex flex-wrap justify-end gap-3 border-t border-border pt-4">
+              {selectedPO.viewer === 'supplier' &&
+                selectedPO.status === 'pending_acknowledgement' && (
+                  <>
+                    <Button
+                      onClick={() => acknowledgeOrder(selectedPO.id, true)}
+                    >
+                      Acknowledge order
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => acknowledgeOrder(selectedPO.id, false)}
+                    >
+                      Reject order
+                    </Button>
+                  </>
+                )}
+              {selectedPO.viewer !== 'supplier' && (
+                <Button variant="outline" onClick={() => runThreeWayMatch(selectedPO.id)} leftIcon={<FileText className="h-4 w-4" />}>Run 3-way Match</Button>
+              )}
             </div>
 
             {threeWayMatch && (

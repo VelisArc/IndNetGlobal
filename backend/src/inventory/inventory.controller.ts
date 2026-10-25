@@ -13,9 +13,12 @@ import {
 } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '../auth/dto/login.dto';
 
 @Controller('api/v1/private/inventory')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
@@ -32,6 +35,7 @@ export class InventoryController {
   // ============================================================
 
   @Post('warehouses')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createWarehouse(@Body() body: any, @Req() req: any) {
     return this.inventoryService.createWarehouse(
       { ...body, organization_id: this.getOrgId(req) },
@@ -45,11 +49,12 @@ export class InventoryController {
   }
 
   @Get('warehouses/:id')
-  async getWarehouse(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inventoryService.getWarehouse(id);
+  async getWarehouse(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.inventoryService.getWarehouse(id, this.getOrgId(req));
   }
 
   @Put('warehouses/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async updateWarehouse(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -59,21 +64,33 @@ export class InventoryController {
       id,
       body,
       this.getActorId(req),
+      this.getOrgId(req),
     );
   }
 
   @Delete('warehouses/:id')
+  @Roles(Role.ORG_ADMIN)
   async deleteWarehouse(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,
   ) {
-    await this.inventoryService.deleteWarehouse(id, this.getActorId(req));
+    await this.inventoryService.deleteWarehouse(
+      id,
+      this.getActorId(req),
+      this.getOrgId(req),
+    );
     return { message: 'Warehouse deleted successfully' };
   }
 
   @Get('warehouses/:id/summary')
-  async getWarehouseStockSummary(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inventoryService.getWarehouseStockSummary(id);
+  async getWarehouseStockSummary(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.inventoryService.getWarehouseStockSummary(
+      id,
+      this.getOrgId(req),
+    );
   }
 
   // ============================================================
@@ -81,39 +98,34 @@ export class InventoryController {
   // ============================================================
 
   @Post('items')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async addItem(@Body() body: any, @Req() req: any) {
-    return this.inventoryService.addInventoryItem(body, this.getActorId(req));
+    return this.inventoryService.addInventoryItem(
+      body,
+      this.getActorId(req),
+      this.getOrgId(req),
+    );
   }
 
   @Get('items')
   async getItems(
     @Query('warehouseId') warehouseId: string,
     @Query() query: any,
+    @Req() req: any,
   ) {
-    return this.inventoryService.getInventoryItems(warehouseId, {
-      sku: query.sku,
-      status: query.status,
-      product_id: query.productId,
-      low_stock: query.lowStock === 'true',
-    });
+    return this.inventoryService.getInventoryItems(
+      warehouseId,
+      {
+        sku: query.sku,
+        status: query.status,
+        product_id: query.productId,
+        low_stock: query.lowStock === 'true',
+      },
+      this.getOrgId(req),
+    );
   }
 
-  @Get('items/:id')
-  async getItem(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inventoryService.getInventoryItemById(id);
-  }
-
-  @Put('items/:id')
-  async updateItem(@Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
-    return this.inventoryService.updateInventoryItem(id, body);
-  }
-
-  @Delete('items/:id')
-  async deleteItem(@Param('id', ParseUUIDPipe) id: string) {
-    await this.inventoryService.deleteInventoryItem(id);
-    return { message: 'Inventory item deleted successfully' };
-  }
-
+  // Static route MUST be registered before `items/:id`.
   @Get('items/low-stock')
   async getLowStock(@Req() req: any) {
     return this.inventoryService.getLowStockItems(
@@ -122,9 +134,44 @@ export class InventoryController {
     );
   }
 
+  @Get('items/:id')
+  async getItem(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.inventoryService.getInventoryItemById(
+      id,
+      this.getOrgId(req),
+    );
+  }
+
+  @Put('items/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updateItem(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.inventoryService.updateInventoryItem(
+      id,
+      body,
+      this.getOrgId(req),
+    );
+  }
+
+  @Delete('items/:id')
+  @Roles(Role.ORG_ADMIN)
+  async deleteItem(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    await this.inventoryService.deleteInventoryItem(id, this.getOrgId(req));
+    return { message: 'Inventory item deleted successfully' };
+  }
+
   @Get('valuation/:warehouseId')
-  async getValuation(@Param('warehouseId', ParseUUIDPipe) warehouseId: string) {
-    return this.inventoryService.getStockValuation(warehouseId);
+  async getValuation(
+    @Param('warehouseId', ParseUUIDPipe) warehouseId: string,
+    @Req() req: any,
+  ) {
+    return this.inventoryService.getStockValuation(
+      warehouseId,
+      this.getOrgId(req),
+    );
   }
 
   // ============================================================
@@ -132,23 +179,28 @@ export class InventoryController {
   // ============================================================
 
   @Post('movements')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async recordMovement(@Body() body: any, @Req() req: any) {
     return this.inventoryService.recordStockMovement(
       body,
       this.getActorId(req),
+      this.getOrgId(req),
     );
   }
 
   @Get('movements')
-  async getMovements(@Query() query: any) {
-    return this.inventoryService.getStockMovements({
-      warehouse_id: query.warehouseId,
-      item_id: query.itemId,
-      movement_type: query.type,
-      reference: query.reference,
-      start_date: query.startDate ? new Date(query.startDate) : undefined,
-      end_date: query.endDate ? new Date(query.endDate) : undefined,
-    });
+  async getMovements(@Query() query: any, @Req() req: any) {
+    return this.inventoryService.getStockMovements(
+      {
+        warehouse_id: query.warehouseId,
+        item_id: query.itemId,
+        movement_type: query.type,
+        reference: query.reference,
+        start_date: query.startDate ? new Date(query.startDate) : undefined,
+        end_date: query.endDate ? new Date(query.endDate) : undefined,
+      },
+      this.getOrgId(req),
+    );
   }
 
   // ============================================================
@@ -156,10 +208,12 @@ export class InventoryController {
   // ============================================================
 
   @Post('adjustments')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createAdjustment(@Body() body: any, @Req() req: any) {
     return this.inventoryService.createStockAdjustment(
       body,
       this.getActorId(req),
+      this.getOrgId(req),
     );
   }
 
@@ -168,19 +222,12 @@ export class InventoryController {
   // ============================================================
 
   @Post('lots')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createLot(@Body() body: any, @Req() req: any) {
     return this.inventoryService.createLot(
       this.getOrgId(req),
       body,
       this.getActorId(req),
-    );
-  }
-
-  @Get('items/:itemId/lots')
-  async getLots(@Param('itemId', ParseUUIDPipe) itemId: string) {
-    return this.inventoryService.getLots(
-      this.getOrgId({ user: {} } as any),
-      itemId,
     );
   }
 
@@ -192,11 +239,20 @@ export class InventoryController {
     );
   }
 
+  @Get('items/:itemId/lots')
+  async getLots(
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Req() req: any,
+  ) {
+    return this.inventoryService.getLots(this.getOrgId(req), itemId);
+  }
+
   // ============================================================
   // Stock Reservation
   // ============================================================
 
   @Post('items/:itemId/reserve')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async reserve(
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body()
@@ -214,6 +270,7 @@ export class InventoryController {
   }
 
   @Post('items/:itemId/release-reservation')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async releaseReservation(
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() body: { quantity: number; reference: string },
@@ -233,6 +290,7 @@ export class InventoryController {
   // ============================================================
 
   @Post('cycle-counts')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createCycleCount(@Body() body: any, @Req() req: any) {
     return this.inventoryService.createCycleCount(
       this.getOrgId(req),
@@ -276,6 +334,7 @@ export class InventoryController {
   // ============================================================
 
   @Post('transfers')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createTransfer(@Body() body: any, @Req() req: any) {
     return this.inventoryService.createTransferOrder(
       this.getOrgId(req),
@@ -285,6 +344,7 @@ export class InventoryController {
   }
 
   @Post('transfers/:transferId/receive')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async receiveTransfer(
     @Param('transferId', ParseUUIDPipe) transferId: string,
     @Req() req: any,
@@ -301,6 +361,7 @@ export class InventoryController {
   // ============================================================
 
   @Post('items/bulk-update')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async bulkUpdate(
     @Body() body: { item_ids: string[]; update: Record<string, any> },
     @Req() req: any,
@@ -314,6 +375,7 @@ export class InventoryController {
   }
 
   @Post('warehouses/:warehouseId/items/bulk')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async bulkCreate(
     @Param('warehouseId', ParseUUIDPipe) warehouseId: string,
     @Body() body: { items: any[] },

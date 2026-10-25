@@ -22,27 +22,48 @@ export class JwtUtil {
     });
   }
 
-  generateRefreshToken(payload: JwtPayload): string {
+  generateRefreshToken(
+    payload: JwtPayload,
+    expiresIn: string = appConfig.jwtRefreshExpiresIn,
+  ): string {
     return this.jwtService.sign(payload as any, {
       secret: appConfig.jwtRefreshSecret,
-      expiresIn: appConfig.jwtRefreshExpiresIn as any,
+      expiresIn: expiresIn as any,
     });
   }
 
   generateTokenPair(
     payload: JwtPayload,
-    additionalData: Record<string, any> = {},
+    additionalData: {
+      session_id?: string;
+      refresh_expires_in?: string;
+    } = {},
   ): JwtTokenPair {
+    const sessionId = additionalData.session_id ?? payload.session_id;
     const accessPayload = {
       ...payload,
-      session_id: additionalData.session_id ?? payload.session_id,
+      session_id: sessionId,
+    };
+    // The refresh token must carry the same session binding as the access
+    // token, otherwise refresh-token rotation cannot validate the session.
+    const refreshPayload = {
+      ...payload,
+      session_id: sessionId,
     };
     return {
       access_token: this.generateAccessToken(accessPayload),
-      refresh_token: this.generateRefreshToken(payload),
+      refresh_token: this.generateRefreshToken(
+        refreshPayload,
+        additionalData.refresh_expires_in,
+      ),
       expires_in: this.parseExpiry(appConfig.jwtExpiresIn),
       token_type: 'Bearer',
     };
+  }
+
+  /** Seconds until an arbitrary expiry expression (`30d`, `12h`, ...). */
+  expiryToSeconds(expiry: string): number {
+    return this.parseExpiry(expiry);
   }
 
   verifyAccessToken(token: string): JwtPayload {
@@ -55,9 +76,9 @@ export class JwtUtil {
     });
   }
 
-  generateResetToken(userId: string, email: string): string {
+  generateResetToken(userId: string, email: string, jti: string): string {
     return this.jwtService.sign(
-      { sub: userId, email, type: 'password-reset' } as any,
+      { sub: userId, email, type: 'password-reset', jti } as any,
       { secret: appConfig.jwtSecret, expiresIn: '10m' as any },
     );
   }
@@ -66,6 +87,7 @@ export class JwtUtil {
     sub: string;
     email: string;
     type: string;
+    jti: string;
   } {
     return this.jwtService.verify(token, {
       secret: appConfig.jwtSecret,

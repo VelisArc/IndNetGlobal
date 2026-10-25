@@ -10,8 +10,12 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger, OnApplicationShutdown } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { appConfig } from '../config/app.config';
+import { Session } from '../auth/entities/session.entity';
+import { ConversationParticipant } from '../chat/entities';
 import Redis from 'ioredis';
 import { createAdapter } from '@socket.io/redis-adapter';
 
@@ -20,6 +24,7 @@ interface AuthenticatedSocket extends Socket {
   organization_id?: string;
   user_name?: string;
   avatar_url?: string;
+  role?: string;
 }
 
 const wsCorsOrigins = (
@@ -52,7 +57,25 @@ export class RealtimeGateway
   private redisPublisher?: Redis;
   private redisSubscriber?: Redis;
 
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    @InjectRepository(Session)
+    private readonly sessionRepo: Repository<Session>,
+    @InjectRepository(ConversationParticipant)
+    private readonly participantRepo: Repository<ConversationParticipant>,
+  ) {}
+
+  private async assertParticipant(socket: AuthenticatedSocket, conversationId: string) {
+    if (!socket.user_id || !conversationId) return false;
+    const participant = await this.participantRepo.findOne({
+      where: {
+        conversation_id: conversationId,
+        user_id: socket.user_id,
+        is_active: true,
+      },
+    });
+    return !!participant;
+  }
 
   afterInit() {
     this.logger.log('Realtime WebSocket gateway initialized');
@@ -62,7 +85,7 @@ export class RealtimeGateway
         `Realtime Redis adapter unavailable; continuing with single-instance sockets: ${message}`,
       );
     });
-    this.server.use((socket: AuthenticatedSocket, next) => {
+    this.server.use(async (socket: AuthenticatedSocket, next) => {
       try {
         const token =
           socket.handshake.auth?.token || socket.handshake.query?.token;
@@ -73,10 +96,26 @@ export class RealtimeGateway
         const payload = this.jwtService.verify(token, {
           secret: appConfig.jwtSecret,
         });
+
+        // The access token must still be bound to an active session, otherwise
+        // logout / password change / revocation would not affect live sockets.
+        if (!payload.session_id) {
+          next(new Error('Invalid authentication token'));
+          return;
+        }
+        const session = await this.sessionRepo.findOne({
+          where: { id: payload.session_id, user_id: payload.sub },
+        });
+        if (!session || !session.is_active) {
+          next(new Error('Session has been revoked'));
+          return;
+        }
+
         socket.user_id = payload.sub;
         socket.organization_id = payload.organization_id;
         socket.user_name = payload.name;
         socket.avatar_url = payload.avatar_url;
+        socket.role = payload.role;
         next();
       } catch (err) {
         next(new Error('Invalid authentication token'));
@@ -217,10 +256,11 @@ export class RealtimeGateway
   }
 
   @SubscribeMessage('typing:start')
-  handleTypingStart(
+  async handleTypingStart(
     @MessageBody() data: { conversation_id: string },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
+    if (!(await this.assertParticipant(socket, data?.conversation_id))) return;
     socket.to(`conversation:${data.conversation_id}`).emit('typing:start', {
       user_id: socket.user_id,
       conversation_id: data.conversation_id,
@@ -230,10 +270,11 @@ export class RealtimeGateway
   }
 
   @SubscribeMessage('typing:stop')
-  handleTypingStop(
+  async handleTypingStop(
     @MessageBody() data: { conversation_id: string },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
+    if (!(await this.assertParticipant(socket, data?.conversation_id))) return;
     socket.to(`conversation:${data.conversation_id}`).emit('typing:stop', {
       user_id: socket.user_id,
       conversation_id: data.conversation_id,
@@ -241,10 +282,17 @@ export class RealtimeGateway
   }
 
   @SubscribeMessage('conversation:join')
-  handleJoinConversation(
+  async handleJoinConversation(
     @MessageBody() data: { conversation_id: string },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
+    if (!(await this.assertParticipant(socket, data?.conversation_id))) {
+      socket.emit('error', {
+        code: 'forbidden',
+        message: 'You are not a participant of this conversation',
+      });
+      return;
+    }
     socket.join(`conversation:${data.conversation_id}`);
     socket
       .to(`conversation:${data.conversation_id}`)
@@ -270,10 +318,11 @@ export class RealtimeGateway
   }
 
   @SubscribeMessage('message:read')
-  handleMessageRead(
+  async handleMessageRead(
     @MessageBody() data: { conversation_id: string; message_id: string },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
+    if (!(await this.assertParticipant(socket, data?.conversation_id))) return;
     socket.to(`conversation:${data.conversation_id}`).emit('message:read', {
       user_id: socket.user_id,
       message_id: data.message_id,
@@ -287,8 +336,17 @@ export class RealtimeGateway
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
     const result: Record<string, boolean> = {};
-    for (const userId of data.user_ids) {
-      result[userId] = (this.userSockets.get(userId)?.size || 0) > 0;
+    if (!socket.organization_id) return { online: result };
+    const orgUsers = this.onlineUsers.get(socket.organization_id);
+    const requested = Array.isArray(data?.user_ids)
+      ? data.user_ids
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+          .slice(0, 200)
+      : [];
+    for (const userId of requested) {
+      // Online status is only disclosed for members of the caller's own
+      // organisation, never for arbitrary platform users.
+      result[userId] = !!orgUsers?.has(userId);
     }
     return { online: result };
   }
@@ -299,7 +357,26 @@ export class RealtimeGateway
     data: { rfq_id: string; title: string; target_suppliers: string[] },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
-    for (const supplierId of data.target_suppliers) {
+    // Only buyers with procurement privileges may push an RFQ event, and
+    // only to a bounded, well-formed recipient list. Otherwise any socket
+    // could spoof messages to arbitrary users.
+    if (
+      !['org_admin', 'super_admin', 'procurement_manager'].includes(
+        socket.role || '',
+      )
+    ) {
+      socket.emit('error', {
+        code: 'forbidden',
+        message: 'Insufficient permissions to broadcast RFQs',
+      });
+      return;
+    }
+    const recipients = Array.isArray(data?.target_suppliers)
+      ? data.target_suppliers
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+          .slice(0, 500)
+      : [];
+    for (const supplierId of recipients) {
       this.server.to(`user:${supplierId}`).emit('rfq:new', {
         rfq_id: data.rfq_id,
         title: data.title,

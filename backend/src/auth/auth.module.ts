@@ -7,6 +7,7 @@ import { AuthController } from './auth.controller';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { TwoFactorGuard } from './guards/two-factor.guard';
 import { SessionGuard } from './guards/session.guard';
+import { RolesGuard } from './guards/roles.guard';
 import { SessionService } from './services/session.service';
 import { TOTPService } from './services/totp.service';
 import { AuthSecurityService } from './services/auth-security.service';
@@ -62,6 +63,7 @@ import { appConfig } from '../config/app.config';
     JwtAuthGuard,
     TwoFactorGuard,
     SessionGuard,
+    RolesGuard,
     { provide: APP_GUARD, useExisting: JwtAuthGuard },
   ],
   controllers: [AuthController],

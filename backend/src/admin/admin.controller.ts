@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
   Req,
   UseGuards,
@@ -86,6 +87,29 @@ export class AdminController {
     @Req() req: any,
   ) {
     return this.adminService.updateTeam(id, body, req.user.id);
+  }
+
+  @Get('teams/:id/invitations')
+  async teamInvitations(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.listTeamInvitations(id);
+  }
+
+  @Post('teams/:id/invitations')
+  async inviteTeamMember(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { email: string; role: string },
+    @Req() req: any,
+  ) {
+    return this.adminService.inviteTeamMember(id, body, req.user.id);
+  }
+
+  @Delete('teams/:id/invitations/:invitationId')
+  async revokeTeamInvitation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('invitationId', ParseUUIDPipe) invitationId: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.revokeTeamInvitation(id, invitationId, req.user.id);
   }
 
   // ============================================================

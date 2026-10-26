@@ -13,12 +13,13 @@ white, gradient avatars).
 | 2 | Company 360 tabs: Overview stats, full Business Identity (tax/registration IDs, coordinates, addresses, associated sites, contacts, certifications, company documents, specializations/capabilities, masked bank profile), Team (teams + members), Ecosystem connections, Commerce (products, inquiries, purchase orders, shipments, inventory), Billing (subscription/limits/usage/invoices/transactions with full-ledger totals), Documents, Activity (audit trail), Sessions (device monitoring) | same dossier endpoint |
 | 3 | **Complete user view** — click any user row, opens `/admin/users/[id]` with profile, org/team link, active sessions, audit activity | `GET /api/v1/private/admin/users/:id/dossier` |
 | 4 | One-click governance actions from the dossier header: Verify, Reject, Suspend, Block, Activate (org) and Activate/Suspend/Deactivate (user), all audit-logged | `PATCH …/organizations/:id`, `PATCH …/users/:id` |
-| 5 | **Platform team management** — all teams across all companies, member counts, org drill-through, admin edit (name/description/active) | `GET/PATCH /api/v1/private/admin/teams(/:id)` |
+| 5 | **Platform team management** — all teams across all companies, member counts, org drill-through, admin edit (name/description/active), invite by email, pending invite list and revoke | `GET/PATCH/POST/DELETE /api/v1/private/admin/teams/:id/...` |
 | 6 | **Ecosystem network moderation** — every org↔org connection, filters by status/name, accept/reject/reopen as admin, both companies drill-through | `GET/PATCH /api/v1/private/admin/connections(/:id)` |
 | 7 | **Payments monitoring** — platform-wide transaction ledger with per-status money totals, org/method/status filters, org drill-through | `GET /api/v1/private/admin/payments` |
 | 8 | Design upgrade: admin-ui kit (`IconTile`, `ToneChip`, `AdminSectionCard`, `StatCard tone`, gradient avatars) matches workspace quality on every console page | — |
 | 9 | Sidebar admin nav now lists Team Management, Ecosystem and Payments under Platform | — |
 | 10 | Feature Coverage page lists known missing and partial admin functions, directly in the admin sidebar | `/admin/coverage` |
+| 11 | Static company/user dossier entry routes keep new-tab clicks inside the admin shell on static asset hosts | `/admin/organizations/view?id=…`, `/admin/users/view?id=…` |
 
 ## Still missing / deliberately out of console scope
 

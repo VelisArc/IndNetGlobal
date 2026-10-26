@@ -44,7 +44,7 @@ const CONNECTION_STATUSES = ['pending', 'accepted', 'rejected'];
 function OrgLink({ id, name }: { id: string; name: string }) {
   return (
     <Link
-      href={`/admin/organizations/${id}`}
+      href={`/admin/organizations/view?id=${id}`}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"

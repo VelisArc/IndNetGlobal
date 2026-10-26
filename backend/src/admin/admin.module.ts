@@ -23,10 +23,13 @@ import { InventoryItem } from '../inventory/entities';
 import { GeoListing } from '../geo/entities';
 import { AuditModule } from '../audit/audit.module';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
+import { AuthModule } from '../auth/auth.module';
+import { Invitation } from '../auth/entities/invitation.entity';
 
 @Module({
   imports: [
     AuditModule,
+    AuthModule,
     TypeOrmModule.forFeature([
       User,
       Organization,
@@ -47,6 +50,7 @@ import { CompanyProfile } from '../public-profile/entities/company-profile.entit
       InventoryItem,
       GeoListing,
       CompanyProfile,
+      Invitation,
     ]),
   ],
   controllers: [AdminController],

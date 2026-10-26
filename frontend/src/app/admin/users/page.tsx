@@ -234,7 +234,7 @@ export default function AdminUsersPage() {
                           <div className="min-w-0">
                             <p className="truncate font-bold text-slate-900">
                               <Link
-                                href={`/admin/users/${item.id}`}
+                                href={`/admin/users/view?id=${item.id}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="hover:text-blue-700"

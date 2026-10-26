@@ -26,6 +26,8 @@ import { InventoryItem } from '../inventory/entities';
 import { GeoListing } from '../geo/entities';
 import { AuditService } from '../audit/audit.service';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
+import { Invitation } from '../auth/entities/invitation.entity';
+import { AuthService } from '../auth/services/auth.service';
 import { UserRole } from '../types';
 
 const USER_STATUSES = ['active', 'suspended', 'deactivated'];
@@ -88,6 +90,9 @@ export class AdminService {
     private readonly inventoryItemRepo: Repository<InventoryItem>,
     @InjectRepository(CompanyProfile)
     private readonly companyProfileRepo: Repository<CompanyProfile>,
+    @InjectRepository(Invitation)
+    private readonly invitationRepo: Repository<Invitation>,
+    private readonly authService: AuthService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -1136,6 +1141,106 @@ export class AdminService {
     });
 
     return { id: saved.id, name: saved.name, is_active: saved.is_active };
+  }
+
+  async listTeamInvitations(teamId: string): Promise<Record<string, any>> {
+    const team = await this.teamRepo.findOne({ where: { id: teamId } });
+    if (!team) throw new NotFoundException('Team not found');
+    const invitations = await this.invitationRepo.find({
+      where: {
+        organization_id: team.organization_id,
+        team_id: team.id,
+        status: 'pending',
+      },
+      order: { created_at: 'DESC' },
+    });
+    return {
+      invitations: invitations.map((invitation) => ({
+        id: invitation.id,
+        email: invitation.email,
+        role: invitation.role,
+        status: invitation.status,
+        expires_at: invitation.expires_at,
+        created_at: invitation.created_at,
+      })),
+    };
+  }
+
+  async inviteTeamMember(
+    teamId: string,
+    body: { email: string; role: string },
+    actorId: string,
+  ): Promise<Record<string, any>> {
+    const team = await this.teamRepo.findOne({ where: { id: teamId } });
+    if (!team) throw new NotFoundException('Team not found');
+    if (!team.is_active) throw new BadRequestException('Cannot invite members to an inactive team');
+
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      throw new BadRequestException('A valid email address is required');
+    }
+    const allowedRoles = [
+      UserRole.ORG_ADMIN,
+      UserRole.PROCUREMENT_MANAGER,
+      UserRole.APPROVER,
+      UserRole.FINANCE_VIEWER,
+      UserRole.PRODUCT_DESIGNER,
+      UserRole.VIEWER,
+    ];
+    if (!allowedRoles.includes(body.role as UserRole)) {
+      throw new BadRequestException('Invalid organization role');
+    }
+
+    const invitation = await this.authService.inviteMember(
+      team.organization_id,
+      actorId,
+      { email, role: body.role, team_id: team.id },
+    );
+    await this.auditService.log({
+      organization_id: team.organization_id,
+      actor_user_id: actorId,
+      action: 'team.admin_invite',
+      resource_type: 'team_invitation',
+      resource_id: invitation.id,
+      metadata: { team_id: team.id, email, role: body.role },
+    });
+    // Invitation tokens are only delivered through the invitation email.
+    return {
+      id: invitation.id,
+      email: invitation.email,
+      role: invitation.role,
+      status: invitation.status,
+      expires_at: invitation.expires_at,
+      created_at: invitation.created_at,
+    };
+  }
+
+  async revokeTeamInvitation(
+    teamId: string,
+    invitationId: string,
+    actorId: string,
+  ): Promise<{ message: string }> {
+    const team = await this.teamRepo.findOne({ where: { id: teamId } });
+    if (!team) throw new NotFoundException('Team not found');
+    const invitation = await this.invitationRepo.findOne({
+      where: {
+        id: invitationId,
+        organization_id: team.organization_id,
+        team_id: team.id,
+        status: 'pending',
+      },
+    });
+    if (!invitation) throw new NotFoundException('Pending team invitation not found');
+    await this.invitationRepo.delete(invitation.id);
+    await this.auditService.log({
+      organization_id: team.organization_id,
+      actor_user_id: actorId,
+      action: 'team.admin_revoke_invitation',
+      resource_type: 'team_invitation',
+      resource_id: invitation.id,
+      metadata: { team_id: team.id, email: invitation.email },
+    });
+    return { message: 'Invitation revoked' };
   }
 
   // ============================================================

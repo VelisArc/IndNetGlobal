@@ -213,6 +213,25 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _indnetRetry?: boolean };
+    const failureData = error.response?.data as any;
+    if (error.response) {
+      logger.error('API request failed', {
+        method: originalRequest?.method?.toUpperCase(),
+        url: originalRequest?.url,
+        status: error.response.status,
+        requestId:
+          failureData?.requestId ||
+          error.response.headers?.['x-request-id'] ||
+          null,
+        message: failureData?.message || error.message,
+      });
+    } else {
+      logger.error('API request failed before receiving a response', {
+        method: originalRequest?.method?.toUpperCase(),
+        url: originalRequest?.url,
+        message: error.message,
+      });
+    }
 
     const isRefreshRequest = originalRequest?.url?.endsWith(REFRESH_PATH);
     const isPublicAuth = isPublicAuthRequest(originalRequest?.url);
@@ -301,4 +320,23 @@ export async function apiDelete<T>(url: string, data?: any): Promise<T> {
 export async function apiUpload<T>(url: string, formData: FormData): Promise<T> {
   const response = await api.post<T>(url, formData);
   return response.data;
+}
+
+/** Actionable API error for UI notifications and support diagnostics. */
+export function apiErrorMessage(error: any, fallback: string): string {
+  const data = error?.response?.data;
+  const rawMessage = data?.message ?? error?.message;
+  const message = Array.isArray(rawMessage)
+    ? rawMessage.filter(Boolean).join(', ')
+    : typeof rawMessage === 'string' && rawMessage.trim()
+      ? rawMessage.trim()
+      : fallback;
+  const status = error?.response?.status;
+  const requestId =
+    data?.requestId || error?.response?.headers?.['x-request-id'];
+  const details = [
+    status ? `HTTP ${status}` : null,
+    requestId ? `Request ID ${requestId}` : null,
+  ].filter(Boolean);
+  return details.length ? `${message} (${details.join(' · ')})` : message;
 }

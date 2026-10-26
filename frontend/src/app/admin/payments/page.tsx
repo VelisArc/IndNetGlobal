@@ -194,7 +194,7 @@ export default function AdminPaymentsPage() {
                   <tr key={t.id} className="hover:bg-slate-50/60">
                     <td className="p-3 pl-4">
                       <Link
-                        href={`/admin/organizations/${t.organization_id}`}
+                        href={`/admin/organizations/view?id=${t.organization_id}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"

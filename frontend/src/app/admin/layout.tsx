@@ -46,8 +46,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     apiGet<any>('/private/iam/users/me')
       .then((me) => {
         if (!alive) return;
-        setProfile(me);
-        updateUser(me);
+        const canonicalUser = me?.user ?? me?.data ?? me;
+        // Some API adapters wrap entity results. Keep the signed-in identity
+        // and role while refreshing fields so a partial response cannot kick
+        // an administrator out of a dossier route.
+        const mergedUser = { ...user, ...canonicalUser };
+        setProfile(mergedUser);
+        updateUser(mergedUser);
       })
       .catch(() => {
         if (alive) setProfile(user);
@@ -61,7 +66,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, [hasHydrated, isAuthenticated, isLoading, user?.id, router, updateUser]);
 
-  const effective = profile || user;
+  const effective = profile?.role ? profile : user;
 
   useEffect(() => {
     if (!hasHydrated || !ready) return;

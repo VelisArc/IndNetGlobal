@@ -294,6 +294,14 @@ export function actionTone(action: string): string {
 
 export function errorMessage(error: any, fallback: string): string {
   const message = error?.response?.data?.message ?? error?.message;
-  if (Array.isArray(message)) return message[0] || fallback;
-  return typeof message === 'string' && message ? message : fallback;
+  const normalized = Array.isArray(message)
+    ? message.filter(Boolean).join(', ')
+    : typeof message === 'string' && message
+      ? message
+      : fallback;
+  const status = error?.response?.status;
+  const requestId =
+    error?.response?.data?.requestId || error?.response?.headers?.['x-request-id'];
+  const diagnostics = [status ? `HTTP ${status}` : null, requestId ? `Request ID ${requestId}` : null].filter(Boolean);
+  return diagnostics.length ? `${normalized} (${diagnostics.join(' · ')})` : normalized;
 }

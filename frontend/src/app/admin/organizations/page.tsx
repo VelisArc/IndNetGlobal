@@ -297,7 +297,7 @@ export default function AdminOrganizationsPage() {
                         </div>
                         <div className="min-w-0">
                           <Link
-                            href={`/admin/organizations/${org.id}`}
+                            href={`/admin/organizations/view?id=${org.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="block truncate font-bold text-slate-900 hover:text-blue-700"

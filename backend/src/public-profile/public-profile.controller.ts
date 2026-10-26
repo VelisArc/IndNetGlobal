@@ -142,12 +142,11 @@ export class PublicProfileController {
   @Put('me/profile')
   @UseGuards(JwtAuthGuard)
   async updateOwnProfile(@Body() body: any, @Req() req: any) {
-    const orgId = req.user.organization_id;
-    const existing = await this.publicProfileService.getProfile(orgId);
-    if (existing) {
-      return this.publicProfileService.updateProfile(orgId, body, req.user.id);
-    }
-    return this.publicProfileService.createProfile(orgId, body, req.user.id);
+    return this.publicProfileService.upsertOwnProfile(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
   }
 
   @Post('me/profile/logo')

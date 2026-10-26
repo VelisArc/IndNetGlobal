@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { COUNTRY_CODES } from '@/lib/country-codes';
 import type { UserLocation } from '@/lib/types';
-import { apiGet, apiPost, apiPut, apiDelete, apiUpload } from '@/lib/api';
+import { apiGet, apiPost, apiPut, apiDelete, apiUpload, apiErrorMessage } from '@/lib/api';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -189,9 +189,10 @@ export default function AccountPage() {
     try {
       const data = await apiGet<any>('/me/profile');
       setProfile(data);
-    } catch {
+    } catch (error) {
       // If profile doesn't exist, we keep profile state as null to show initialization CTA
       setProfile(null);
+      toast.error(apiErrorMessage(error, 'Could not load your business profile'));
     } finally {
       setProfileLoading(false);
     }
@@ -377,8 +378,8 @@ export default function AccountPage() {
         updateUser(res.user);
       }
       toast.success('Personal profile updated successfully'); 
-    } catch { 
-      toast.error('Failed to update personal profile'); 
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update personal profile'));
     }
   };
 
@@ -505,8 +506,8 @@ export default function AccountPage() {
       }
       
       toast.success('Company profile created successfully! You can now connect with other companies.');
-    } catch {
-      toast.error('Failed to initialize business profile');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to initialize business profile'));
     } finally {
       setInitLoading(false);
     }
@@ -542,8 +543,8 @@ export default function AccountPage() {
       setProfile(res);
       setHasPickedFromUrl(false);
       toast.success('Business credentials updated successfully');
-    } catch {
-      toast.error('Failed to update business details');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update business details'));
     }
   };
 
@@ -561,8 +562,8 @@ export default function AccountPage() {
       const res = await apiUpload<{ logo_url: string }>('/me/profile/logo', formData);
       setLogoUrl(res.logo_url);
       toast.success('Company logo uploaded successfully');
-    } catch {
-      toast.error('Failed to upload company logo');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to upload company logo'));
     } finally {
       setLogoUploading(false);
     }

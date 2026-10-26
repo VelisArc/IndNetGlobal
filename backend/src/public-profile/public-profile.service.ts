@@ -285,6 +285,25 @@ export class PublicProfileService {
   }
 
   /**
+   * Save against the persisted company_profiles row rather than the public
+   * organization fallback returned by getProfile(). Otherwise a first save
+   * sees the fallback as an existing profile and updateProfile returns 404.
+   */
+  async upsertOwnProfile(
+    orgId: string,
+    data: CreateCompanyProfileDto & UpdateCompanyProfileDto,
+    actorId?: string,
+  ): Promise<CompanyProfile> {
+    const persistedProfile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+      select: ['id'],
+    });
+    return persistedProfile
+      ? this.updateProfile(orgId, data, actorId)
+      : this.createProfile(orgId, data, actorId);
+  }
+
+  /**
    * A freshly registered organisation may publish products before it has a
    * company profile. Public supplier/company pages still need a usable payload
    * instead of an empty 200 response, so project the organisation itself and

@@ -13,8 +13,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 3001
+      # PORT is intentionally NOT set: Render assigns its own PORT (default
+      # 10000) and routes its load balancer/health checks to it. Overriding it
+      # (e.g. to 3001) makes the app listen on a port the platform does not
+      # forward traffic to, causing 502s and failed /healthz checks.
       - key: USE_SQLITE
         value: "false"
       - key: DATABASE_URL

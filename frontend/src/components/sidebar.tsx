@@ -29,6 +29,9 @@ import {
   Truck,
   Warehouse,
   Sparkles,
+  Users2,
+  Network,
+  Wallet,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -116,6 +119,9 @@ const adminNavGroups = [
       { href: '/admin', label: 'Overview', icon: LayoutDashboard },
       { href: '/admin/organizations', label: 'Organizations', icon: Building2 },
       { href: '/admin/users', label: 'Users', icon: Users },
+      { href: '/admin/teams', label: 'Team Management', icon: Users2 },
+      { href: '/admin/ecosystem', label: 'Ecosystem', icon: Network },
+      { href: '/admin/payments', label: 'Payments', icon: Wallet },
       { href: '/admin/plans', label: 'Plans', icon: CreditCard },
     ],
   },

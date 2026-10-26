@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { RefreshCw, Search, UserCog, Users } from 'lucide-react';
 import { apiGet, apiPatch } from '@/lib/api';
+import { getAvatarGradient } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -226,12 +228,20 @@ export default function AdminUsersPage() {
                     <tr key={item.id} className={`hover:bg-slate-50/60 ${item.status !== 'active' ? 'bg-red-50/30' : ''}`}>
                       <td className="p-3 pl-4">
                         <div className="flex items-center gap-2">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center bg-slate-100 text-[11px] font-black text-slate-600">
+                          <div className={`flex h-8 w-8 shrink-0 items-center justify-center !rounded-none text-[11px] font-black text-white border ${getAvatarGradient(name)}`}>
                             {name.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
                             <p className="truncate font-bold text-slate-900">
-                              {name}
+                              <Link
+                                href={`/admin/users/${item.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:text-blue-700"
+                                title="Open complete user view in a new tab"
+                              >
+                                {name}
+                              </Link>
                               {isSelf && <span className="ml-1 text-[9px] font-bold uppercase text-emerald-600">you</span>}
                             </p>
                             <p className="truncate text-[10px] text-slate-400">{item.email}</p>

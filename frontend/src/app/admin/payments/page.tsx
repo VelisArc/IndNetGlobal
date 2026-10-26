@@ -1,0 +1,233 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ExternalLink, RefreshCw, Search, Wallet } from 'lucide-react';
+import { apiGet } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Pagination } from '@/components/ui/pagination';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Toaster, toast } from 'sonner';
+import {
+  AdminPageHeader,
+  AdminTableHead,
+  AdminTableShell,
+  IconTile,
+  StatusPill,
+  ToneChip,
+  errorMessage,
+  formatDate,
+  formatMoney,
+  toneFor,
+} from '@/components/admin/admin-ui';
+
+interface AdminPayment {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  amount: number;
+  currency: string;
+  payment_method: string;
+  transaction_type: string;
+  transaction_reference: string;
+  status: string;
+  payment_date?: string | null;
+  created_at: string;
+}
+
+interface SummaryRow {
+  status: string;
+  count: number;
+  amount: number;
+}
+
+const fieldClass =
+  'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400';
+
+const PAYMENT_STATUSES = ['pending', 'completed', 'failed', 'refunded', 'partial'];
+
+export default function AdminPaymentsPage() {
+  const [items, setItems] = useState<AdminPayment[]>([]);
+  const [summary, setSummary] = useState<SummaryRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+
+  const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [orgFilter, setOrgFilter] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '25' });
+      if (appliedSearch) params.set('q', appliedSearch);
+      if (status) params.set('status', status);
+      if (orgFilter.trim()) params.set('organization_id', orgFilter.trim());
+      const data = await apiGet<any>(`/private/admin/payments?${params.toString()}`);
+      setItems(data.transactions ?? []);
+      setSummary(data.summary ?? []);
+      setTotal(data.total ?? 0);
+      setTotalPages(data.totalPages ?? 1);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to load payments'));
+    } finally {
+      setLoading(false);
+    }
+  }, [page, appliedSearch, status, orgFilter]);
+
+  useEffect(() => {
+    void load();
+  }, [load, refreshKey]);
+
+  return (
+    <div className="space-y-4">
+      <Toaster position="top-right" richColors />
+      <AdminPageHeader
+        title="Payments Monitoring"
+        description={`${total.toLocaleString('en-IN')} transactions across the platform — every company drill-through links to its full dossier.`}
+        action={
+          <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefreshKey((k) => k + 1)}>
+            <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
+          </Button>
+        }
+      />
+
+      {!loading && summary.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {summary.map((row) => (
+            <div key={row.status} className="flex items-center gap-3 border border-slate-200 bg-white p-3">
+              <IconTile tone={toneFor(row.status)} size="sm">
+                <Wallet className="h-4 w-4" />
+              </IconTile>
+              <div className="min-w-0">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{row.status}</p>
+                <p className="truncate text-sm font-black text-slate-900 tabular-nums">
+                  {formatMoney(row.amount)} · {row.count.toLocaleString('en-IN')}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 border border-slate-200 bg-white p-3">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+          <input
+            className={`${fieldClass} pl-8`}
+            placeholder="Search reference / bank reference…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                setAppliedSearch(search.trim());
+                setPage(1);
+              }
+            }}
+          />
+        </div>
+        <select
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+          className={`${fieldClass} max-w-[180px]`}
+        >
+          <option value="">All statuses</option>
+          {PAYMENT_STATUSES.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+        <input
+          className={`${fieldClass} max-w-[240px]`}
+          placeholder="Organization id (uuid)…"
+          value={orgFilter}
+          onChange={(event) => setOrgFilter(event.target.value)}
+        />
+        <Button
+          size="sm"
+          className="!rounded-none"
+          onClick={() => {
+            setAppliedSearch(search.trim());
+            setPage(1);
+          }}
+        >
+          Apply
+        </Button>
+      </div>
+
+      {loading ? (
+        <div className="space-y-2">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} variant="card" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Wallet className="h-8 w-8 text-slate-300" />}
+          title="No transactions match these filters"
+          description="Payment transactions recorded across the platform appear here."
+        />
+      ) : (
+        <>
+          <AdminTableShell>
+            <table className="w-full text-left text-xs">
+              <AdminTableHead>
+                <th className="p-3 pl-4">Organization</th>
+                <th className="p-3">Reference</th>
+                <th className="p-3">Amount</th>
+                <th className="p-3">Method</th>
+                <th className="p-3">Type</th>
+                <th className="p-3">Status</th>
+                <th className="p-3 pr-4">Paid on</th>
+              </AdminTableHead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((t) => (
+                  <tr key={t.id} className="hover:bg-slate-50/60">
+                    <td className="p-3 pl-4">
+                      <Link
+                        href={`/admin/organizations/${t.organization_id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+                      >
+                        {t.organization_name}
+                        <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    </td>
+                    <td className="p-3 font-mono text-slate-700">{t.transaction_reference}</td>
+                    <td className="p-3 font-bold tabular-nums text-slate-900">
+                      {formatMoney(t.amount, t.currency)}
+                    </td>
+                    <td className="p-3">
+                      <ToneChip tone={toneFor(t.payment_method)}>{t.payment_method.replace(/_/g, ' ')}</ToneChip>
+                    </td>
+                    <td className="p-3 text-slate-600">{t.transaction_type}</td>
+                    <td className="p-3">
+                      <StatusPill status={t.status} />
+                    </td>
+                    <td className="p-3 pr-4 text-slate-500">{formatDate(t.payment_date || t.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </AdminTableShell>
+          <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <span className="font-semibold tabular-nums">
+              Page {page} of {totalPages} · {total.toLocaleString('en-IN')} transactions
+            </span>
+            <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

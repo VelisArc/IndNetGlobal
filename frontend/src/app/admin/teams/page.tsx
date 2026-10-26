@@ -1,0 +1,265 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ExternalLink, Pencil, RefreshCw, Search, Users2 } from 'lucide-react';
+import { apiGet, apiPatch } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/modal';
+import { Pagination } from '@/components/ui/pagination';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Toaster, toast } from 'sonner';
+import {
+  AdminPageHeader,
+  AdminTableHead,
+  AdminTableShell,
+  StatusPill,
+  ToneChip,
+  errorMessage,
+  formatDate,
+} from '@/components/admin/admin-ui';
+
+interface AdminTeam {
+  id: string;
+  name: string;
+  description?: string | null;
+  is_active: boolean;
+  organization_id: string;
+  organization_name?: string | null;
+  lead_user_id?: string | null;
+  member_count: number;
+  created_at: string;
+}
+
+const fieldClass =
+  'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400';
+
+export default function AdminTeamsPage() {
+  const [items, setItems] = useState<AdminTeam[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+
+  const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [orgFilter, setOrgFilter] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const [editing, setEditing] = useState<AdminTeam | null>(null);
+  const [form, setForm] = useState({ name: '', description: '', is_active: true });
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '25' });
+      if (appliedSearch) params.set('q', appliedSearch);
+      if (orgFilter.trim()) params.set('organization_id', orgFilter.trim());
+      const data = await apiGet<any>(`/private/admin/teams?${params.toString()}`);
+      setItems(data.teams ?? []);
+      setTotal(data.total ?? 0);
+      setTotalPages(data.totalPages ?? 1);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to load teams'));
+    } finally {
+      setLoading(false);
+    }
+  }, [page, appliedSearch, orgFilter]);
+
+  useEffect(() => {
+    void load();
+  }, [load, refreshKey]);
+
+  const openEdit = (team: AdminTeam) => {
+    setEditing(team);
+    setForm({ name: team.name, description: team.description ?? '', is_active: team.is_active });
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      await apiPatch(`/private/admin/teams/${editing.id}`, {
+        name: form.name,
+        description: form.description,
+        is_active: form.is_active,
+      });
+      toast.success('Team updated');
+      setEditing(null);
+      setRefreshKey((k) => k + 1);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to update team'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Toaster position="top-right" richColors />
+      <AdminPageHeader
+        title="Team Management"
+        description={`${total.toLocaleString('en-IN')} teams across the platform. Click a company to open its full dossier.`}
+        action={
+          <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefreshKey((k) => k + 1)}>
+            <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
+          </Button>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2 border border-slate-200 bg-white p-3">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+          <input
+            className={`${fieldClass} pl-8`}
+            placeholder="Search teams by name…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                setAppliedSearch(search.trim());
+                setPage(1);
+              }
+            }}
+          />
+        </div>
+        <input
+          className={`${fieldClass} max-w-[260px]`}
+          placeholder="Filter by organization id (uuid)…"
+          value={orgFilter}
+          onChange={(event) => setOrgFilter(event.target.value)}
+        />
+        <Button
+          size="sm"
+          className="!rounded-none"
+          onClick={() => {
+            setAppliedSearch(search.trim());
+            setPage(1);
+          }}
+        >
+          Apply
+        </Button>
+      </div>
+
+      {loading ? (
+        <div className="space-y-2">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} variant="card" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Users2 className="h-8 w-8 text-slate-300" />}
+          title="No teams found"
+          description="Teams created inside workspaces appear here for platform oversight."
+        />
+      ) : (
+        <>
+          <AdminTableShell>
+            <table className="w-full text-left text-xs">
+              <AdminTableHead>
+                <th className="p-3 pl-4">Team</th>
+                <th className="p-3">Organization</th>
+                <th className="p-3">Members</th>
+                <th className="p-3">Status</th>
+                <th className="p-3">Created</th>
+                <th className="p-3 pr-4 text-right">Actions</th>
+              </AdminTableHead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((team) => (
+                  <tr key={team.id} className="hover:bg-slate-50/60">
+                    <td className="p-3 pl-4">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center !rounded-none border border-violet-200 bg-violet-50 text-violet-700">
+                          <Users2 className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900">{team.name}</p>
+                          {team.description && (
+                            <p className="max-w-[320px] truncate text-[10px] text-slate-400">{team.description}</p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      {team.organization_name ? (
+                        <Link
+                          href={`/admin/organizations/${team.organization_id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+                        >
+                          {team.organization_name}
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">{String(team.organization_id).slice(0, 8)}…</span>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      <ToneChip tone={team.member_count > 0 ? 'blue' : 'slate'}>{team.member_count} members</ToneChip>
+                    </td>
+                    <td className="p-3">
+                      <StatusPill status={team.is_active ? 'active' : 'deactivated'} />
+                    </td>
+                    <td className="p-3 text-slate-500">{formatDate(team.created_at)}</td>
+                    <td className="p-3 pr-4 text-right">
+                      <Button size="sm" variant="outline" className="!rounded-none" onClick={() => openEdit(team)}>
+                        <Pencil className="mr-1 h-3 w-3" /> Edit
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </AdminTableShell>
+          <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <span className="font-semibold tabular-nums">
+              Page {page} of {totalPages} · {total.toLocaleString('en-IN')} teams
+            </span>
+            <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+          </div>
+        </>
+      )}
+
+      <Modal isOpen={!!editing} onClose={() => setEditing(null)} title={`Edit team — ${editing?.name ?? ''}`} size="md">
+        <div className="space-y-3">
+          <label className="block text-[11px] font-bold text-slate-600">
+            Name
+            <input
+              className={`${fieldClass} mt-1`}
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
+            />
+          </label>
+          <label className="block text-[11px] font-bold text-slate-600">
+            Description
+            <textarea
+              className={`${fieldClass} mt-1 min-h-[64px]`}
+              value={form.description}
+              onChange={(event) => setForm({ ...form, description: event.target.value })}
+            />
+          </label>
+          <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600">
+            <input
+              type="checkbox"
+              checked={form.is_active}
+              onChange={(event) => setForm({ ...form, is_active: event.target.checked })}
+            />
+            Team is active
+          </label>
+        </div>
+        <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-3">
+          <Button variant="outline" size="sm" className="!rounded-none" onClick={() => setEditing(null)}>
+            Cancel
+          </Button>
+          <Button size="sm" className="!rounded-none" isLoading={saving} onClick={saveEdit}>
+            Save changes
+          </Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Building2,
   Pencil,
@@ -18,13 +19,16 @@ import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
+import { getAvatarGradient } from '@/lib/utils';
 import {
   AdminPageHeader,
   AdminTableHead,
   AdminTableShell,
   StatusPill,
+  ToneChip,
   errorMessage,
   formatDate,
+  toneFor,
 } from '@/components/admin/admin-ui';
 
 interface AdminOrganization {
@@ -288,16 +292,26 @@ export default function AdminOrganizationsPage() {
                   <tr key={org.id} className={`hover:bg-slate-50/60 ${org.is_active ? '' : 'bg-red-50/30'}`}>
                     <td className="p-3 pl-4">
                       <div className="flex items-center gap-2">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center bg-slate-100 text-[11px] font-black text-slate-600">
+                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center !rounded-none text-[11px] font-black text-white border ${getAvatarGradient(org.name)}`}>
                           {(org.name || '?').charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate font-bold text-slate-900">{org.name}</p>
+                          <Link
+                            href={`/admin/organizations/${org.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block truncate font-bold text-slate-900 hover:text-blue-700"
+                            title="Open complete company view in a new tab"
+                          >
+                            {org.name}
+                          </Link>
                           <p className="truncate text-[10px] text-slate-400">{org.email || 'No email on record'}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="p-3 text-slate-600">{org.type}</td>
+                    <td className="p-3">
+                      <ToneChip tone={toneFor(org.type)}>{org.type}</ToneChip>
+                    </td>
                     <td className="p-3 font-semibold tabular-nums text-slate-700">{org.member_count}</td>
                     <td className="p-3">
                       <StatusPill status={org.is_active ? org.status : 'suspended'} />

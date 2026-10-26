@@ -240,12 +240,20 @@ export class PublicProfileService {
           });
           mappedProfile.reviews = reviews;
         } catch (err) {
-          Logger.error('Error fetching reviews in fallback:', err, PublicProfileService.name);
+          Logger.error(
+            'Error fetching reviews in fallback:',
+            err,
+            PublicProfileService.name,
+          );
         }
 
         return mappedProfile;
       } catch (err) {
-        Logger.error('Error in getProfile fallback lookup:', err, PublicProfileService.name);
+        Logger.error(
+          'Error in getProfile fallback lookup:',
+          err,
+          PublicProfileService.name,
+        );
         return null;
       }
     }
@@ -282,9 +290,7 @@ export class PublicProfileService {
    * instead of an empty 200 response, so project the organisation itself and
    * only expose marketing-safe fields.
    */
-  private async buildOrganizationFallback(
-    orgId: string,
-  ): Promise<any | null> {
+  private async buildOrganizationFallback(orgId: string): Promise<any> {
     const org = await this.orgRepo.findOne({ where: { id: orgId } });
     if (!org || org.is_active === false) return null;
 
@@ -1410,14 +1416,16 @@ export class PublicProfileService {
     const publicSuppliers = suppliers.map((profile: any) => {
       const result: any = {};
       for (const field of supplierFields) result[field] = profile[field];
-      result.certifications = (profile.certifications || []).map((cert: any) => ({
-        id: cert.id,
-        type: cert.type,
-        name: cert.name,
-        number: cert.number,
-        issuing_body: cert.issuing_body,
-        valid_until: cert.valid_until,
-      }));
+      result.certifications = (profile.certifications || []).map(
+        (cert: any) => ({
+          id: cert.id,
+          type: cert.type,
+          name: cert.name,
+          number: cert.number,
+          issuing_body: cert.issuing_body,
+          valid_until: cert.valid_until,
+        }),
+      );
       if (profile.organization) {
         result.organization = {};
         for (const field of orgFields) {

@@ -5,7 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, MoreThan, Brackets, DeepPartial } from 'typeorm';
+import {
+  Repository,
+  Between,
+  In,
+  MoreThan,
+  Brackets,
+  DeepPartial,
+} from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Report, Dashboard, KPI } from './entities';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
@@ -166,7 +173,7 @@ export class AnalyticsService {
       if (!widget || typeof widget !== 'object' || Array.isArray(widget)) {
         throw new BadRequestException(`widgets[${index}] must be an object`);
       }
-      const type = String((widget as any).type ?? '').trim();
+      const type = String(widget.type ?? '').trim();
       if (!type) {
         throw new BadRequestException(`widgets[${index}].type is required`);
       }
@@ -808,7 +815,10 @@ export class AnalyticsService {
       );
       const data = result[0] || {};
       const funnel = [
-        { stage: 'Inquiry Created', count: Number(data.inquiries_created || 0) },
+        {
+          stage: 'Inquiry Created',
+          count: Number(data.inquiries_created || 0),
+        },
         { stage: 'Quotes Received', count: Number(data.quotes_received || 0) },
         {
           stage: 'Inquiry Responded',

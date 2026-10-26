@@ -147,11 +147,7 @@ export class PublicProfileController {
     if (existing) {
       return this.publicProfileService.updateProfile(orgId, body, req.user.id);
     }
-    return this.publicProfileService.createProfile(
-      orgId,
-      body,
-      req.user.id,
-    );
+    return this.publicProfileService.createProfile(orgId, body, req.user.id);
   }
 
   @Post('me/profile/logo')
@@ -175,12 +171,7 @@ export class PublicProfileController {
         fileSize: 2 * 1024 * 1024, // 2MB limit
       },
       fileFilter: (_req: any, file: any, cb: any) => {
-        const allowed = [
-          'image/png',
-          'image/jpeg',
-          'image/webp',
-          'image/gif',
-        ];
+        const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
         if (!allowed.includes(file.mimetype)) {
           return cb(
             new BadRequestException(

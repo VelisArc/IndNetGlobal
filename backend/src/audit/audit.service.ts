@@ -51,9 +51,7 @@ export class AuditService {
     return saved;
   }
 
-  async findByOrganization(
-    params: AuditLogQuery,
-  ): Promise<{
+  async findByOrganization(params: AuditLogQuery): Promise<{
     logs: AuditLog[];
     total: number;
     page: number;

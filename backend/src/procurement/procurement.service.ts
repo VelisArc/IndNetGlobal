@@ -241,7 +241,7 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<Blueprint> {
     requireFields(dto, ['name']);
-    const name = requireString(dto.name, 'name', { min: 1, max: 300 })!;
+    const name = requireString(dto.name, 'name', { min: 1, max: 300 });
     requireNumber(dto.estimated_cost, 'estimated_cost', { min: 0 });
     optionalDate(dto.target_completion_date, 'target_completion_date');
     const blueprint = this.blueprintRepo.create({
@@ -374,10 +374,7 @@ export class ProcurementService {
     });
   }
 
-  async getBomItem(
-    orgId: string,
-    bomItemId: string,
-  ): Promise<BlueprintItem> {
+  async getBomItem(orgId: string, bomItemId: string): Promise<BlueprintItem> {
     const item = await this.blueprintItemRepo.findOne({
       where: { id: bomItemId },
       relations: ['blueprint', 'supplier_matches'],
@@ -473,7 +470,7 @@ export class ProcurementService {
     ];
     for (const field of numericFields) {
       if (raw[field] !== undefined && raw[field] !== null) {
-        requireNumber(raw[field] as number, String(field), { min: 0 });
+        requireNumber(raw[field], String(field), { min: 0 });
       }
     }
 
@@ -711,10 +708,14 @@ export class ProcurementService {
     }
     for (const [index, line] of (dto.line_items || []).entries()) {
       requireFields(line, ['component_name', 'quantity', 'unit_price']);
-      requireString(line.component_name, `line_items[${index}].component_name`, {
-        min: 1,
-        max: 300,
-      });
+      requireString(
+        line.component_name,
+        `line_items[${index}].component_name`,
+        {
+          min: 1,
+          max: 300,
+        },
+      );
       requireNumber(line.quantity, `line_items[${index}].quantity`, {
         min: 1,
         required: true,
@@ -796,7 +797,9 @@ export class ProcurementService {
         ? Math.round(computedLineTotal * 100) / 100
         : Number(dto.total_amount) || 0;
     if (!Number.isFinite(totalAmount) || totalAmount < 0) {
-      throw new BadRequestException('Quote total must be a non-negative amount');
+      throw new BadRequestException(
+        'Quote total must be a non-negative amount',
+      );
     }
 
     const { line_items, ...restDto } = dto;
@@ -820,9 +823,7 @@ export class ProcurementService {
           quote_id: saved.id,
           total_price:
             Math.round(
-              Number(line.quantity || 0) *
-                Number(line.unit_price || 0) *
-                100,
+              Number(line.quantity || 0) * Number(line.unit_price || 0) * 100,
             ) / 100,
         }),
       );
@@ -1419,7 +1420,7 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<ApprovalPolicy> {
     requireFields(data, ['name']);
-    const name = requireString(data.name, 'name', { min: 1, max: 200 })!;
+    const name = requireString(data.name, 'name', { min: 1, max: 200 });
     if (
       data.rules !== undefined &&
       (typeof data.rules !== 'object' || Array.isArray(data.rules))
@@ -1519,7 +1520,8 @@ export class ProcurementService {
         ),
       0,
     );
-    const subtotal = lineSubtotal > 0 ? lineSubtotal : Number(quote.total_amount) || 0;
+    const subtotal =
+      lineSubtotal > 0 ? lineSubtotal : Number(quote.total_amount) || 0;
     const shippingCost = Number(quote.shipping_cost) || 0;
     const taxAmount = Number(quote.tax_amount) || 0;
     const discounts = Number(quote.discounts) || 0;
@@ -1662,10 +1664,7 @@ export class ProcurementService {
     return this.getPoDetails(orgId, saved.id);
   }
 
-  private async generatePoNumber(
-    orgId: string,
-    offset = 0,
-  ): Promise<string> {
+  private async generatePoNumber(orgId: string, offset = 0): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `PO-${year}-${orgId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
     const latestPo = await this.poRepo
@@ -1709,7 +1708,7 @@ export class ProcurementService {
         (po as any).po_number = await this.generatePoNumber(orgId, attempt);
       }
       try {
-        return (await this.poRepo.save(po)) as unknown as PurchaseOrder;
+        return await this.poRepo.save(po);
       } catch (error) {
         lastError = error;
         if (providedNumber || !isUniqueViolation(error)) throw error;
@@ -1981,11 +1980,11 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<Budget> {
     requireFields(data, ['name', 'total_amount', 'start_date', 'end_date']);
-    const name = requireString(data.name, 'name', { min: 1, max: 300 })!;
+    const name = requireString(data.name, 'name', { min: 1, max: 300 });
     const totalAmount = requireNumber(data.total_amount, 'total_amount', {
       min: 0,
       required: true,
-    })!;
+    });
     const startDate = new Date(data.start_date);
     const endDate = new Date(data.end_date);
     if (
@@ -1997,7 +1996,9 @@ export class ProcurementService {
       );
     }
     if (endDate < startDate) {
-      throw new BadRequestException('end_date cannot be earlier than start_date');
+      throw new BadRequestException(
+        'end_date cannot be earlier than start_date',
+      );
     }
     if (data.cost_center_id) {
       requireUuid(data.cost_center_id, 'cost_center_id');
@@ -2237,8 +2238,8 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<CostCenter> {
     requireFields(data, ['name', 'code']);
-    const name = requireString(data.name, 'name', { min: 1, max: 200 })!;
-    const code = requireString(data.code, 'code', { min: 1, max: 100 })!;
+    const name = requireString(data.name, 'name', { min: 1, max: 200 });
+    const code = requireString(data.code, 'code', { min: 1, max: 100 });
     const cc = this.costCenterRepo.create({
       ...data,
       name,
@@ -2297,7 +2298,7 @@ export class ProcurementService {
       data.total_committed_value,
       'total_committed_value',
       { min: 0.01, required: true },
-    )!;
+    );
     requireNumber(data.min_release_value, 'min_release_value', { min: 0 });
     requireNumber(data.max_release_value, 'max_release_value', { min: 0 });
     if (
@@ -2367,13 +2368,12 @@ export class ProcurementService {
     });
     if (!blanket) throw new NotFoundException('Blanket PO not found');
     if (blanket.po_type !== 'blanket')
-      throw new BadRequestException('Parent purchase order is not a blanket PO');
+      throw new BadRequestException(
+        'Parent purchase order is not a blanket PO',
+      );
     if (blanket.status !== 'open')
       throw new BadRequestException('Blanket PO is not open');
-    if (
-      blanket.valid_until &&
-      new Date(blanket.valid_until) < new Date()
-    ) {
+    if (blanket.valid_until && new Date(blanket.valid_until) < new Date()) {
       throw new BadRequestException('Blanket PO has expired');
     }
     const remaining =

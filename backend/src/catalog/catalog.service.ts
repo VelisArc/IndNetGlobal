@@ -264,9 +264,7 @@ export class CatalogService {
       .take(limit)
       .getManyAndCount();
     return {
-      products: products.map((product) =>
-        this.withPublicOrganization(product),
-      ),
+      products: products.map((product) => this.withPublicOrganization(product)),
       total,
       page,
       totalPages: Math.ceil(total / limit),
@@ -354,6 +352,9 @@ export class CatalogService {
 
   private normalizeSku(value: unknown): string | null {
     if (value === undefined || value === null) return null;
+    // Anything that is not a primitive would stringify to "[object Object]"
+    // and be stored as an SKU.
+    if (typeof value !== 'string' && typeof value !== 'number') return null;
     const sku = String(value).trim();
     return sku || null;
   }

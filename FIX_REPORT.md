@@ -770,3 +770,103 @@ writing, a **parallel session is actively editing shared files** (analytics, cat
 chat, geo, notifications, validation, realtime, scripts). The only remaining tree-wide
 `TSC` error is in `src/analytics/analytics.service.ts` (another session's in-progress
 work), not in any file owned by this round.
+
+## Round 13 - Schema-drift root cause, tenant leak, hostile input, dead features (2026-10-26)
+
+### Root cause found by audit (not a symptom fix)
+
+`scripts/schema-drift.mjs` reports it plainly: **11 migrations create only 2 of the
+56 entity tables.** Production runs `DB_SYNCHRONIZE=false` and the old
+`SchemaBootstrapService` called `synchronize()` exactly once — only while
+`iam_users` was missing. So every entity, column, index or foreign key added after
+the first bootstrap simply did not exist on the production database. That is the
+mechanism behind `geo_saved_searches`, `subscription_plans`, and every future
+feature.
+
+**Fix** (`backend/src/shared/schema-bootstrap.service.ts`): replaced the
+all-or-nothing bootstrap with an **additive-only reconciler** that runs on every
+production boot — creates missing tables, then missing columns, indexes, unique
+constraints and foreign keys. It never drops, renames or re-types anything, a
+NOT NULL column on a populated table is created nullable instead of failing the
+deploy, and each object is guarded so one incompatible constraint is reported
+rather than aborting boot. New flags: `DB_SCHEMA_RECONCILE=false` (skip the
+incremental pass), `DB_SCHEMA_RECONCILE_DRY_RUN=true` (report drift only),
+`DB_BOOTSTRAP_STRICT=true` (fail the deploy on drift). Covered by
+`backend/src/shared/schema-bootstrap.service.spec.ts` against a deliberately
+drifted schema (missing table + missing column + preserved legacy column +
+idempotent second boot).
+
+### Fixed
+
+- `catalog.catalog.controller.ts` / `catalog.service.ts` — **CRITICAL cross-tenant
+  leak**: `@Public GET /public/catalog/categories[/tree]` accepted an arbitrary
+  `organizationId` and returned that tenant's taxonomy (and returned *every*
+  tenant's merged when omitted, which is what the live site was rendering). Public
+  routes now take no organisation input and serve `getPublicCategoryTree()`,
+  de-duplicated by slug; the authenticated `admin/categories` path is unchanged.
+- `utils/validation.util.ts` — new `parsePagination` / `parseBoundedInt`. Applied to
+  `public-profile.controller` (2 routes), `audit.controller`, `geo.controller`,
+  `search.controller` (7 routes), `analytics.controller`. Previously `?page=abc`
+  reached `.skip(NaN)` ("Provided value is not a number") and `?page=0`,
+  `?limit=-1` produced a negative OFFSET — public 500s; `limit` was also uncapped
+  (full-table scrape). `requireDate` now rejects objects instead of stringifying
+  them, and `catalog.normalizeSku` no longer stores `"[object Object]"` as an SKU.
+- `audit.service.ts` — `findByOrganization` returns `page/limit/totalPages` (the audit
+  view paginates on it, only the admin variant had it), and an `end_date` supplied
+  without `start_date` is now applied instead of silently ignored.
+- `procurement.service.ts` — `generatePoNumber` was read-max-then-+1 with no lock
+  while `po_number` is unique, so concurrent PO creation returned a 500. Saves now
+  go through `savePurchaseOrder`, which retries the next candidate number on a
+  unique violation (`utils/db-error.util.ts`).
+- `notification.service.ts` — preferences were spread raw from the request body, so
+  `{"push_devices": 5}` persisted and later crashed device registration with a
+  TypeError. Writes are validated and coerced now; reads tolerate legacy rows.
+- `analytics.service.ts` + `analytics.controller.ts` — `createReport` and
+  `createDashboard` had **zero callers** and `POST /reports/generate` persisted
+  nothing, so `GET /reports` was permanently empty and dashboards could not be
+  created. Wired: `POST/GET/DELETE /reports[/:id]`, `POST/PATCH/DELETE
+  /dashboards[/:id]`, `GET /kpis`. `GET /dashboards` previously returned KPI rows.
+  `getReport` is now organisation-scoped (by id it would have resolved any tenant's
+  report).
+- `public-profile.service.ts` + `controller.ts` — `reviewVerification` had no caller,
+  so a submitted KYC case could never be approved or rejected. Added the
+  platform-admin queue (`GET /verifications`) and `POST /verifications/:id/review`,
+  both `SUPER_ADMIN`; `me/profile/verify` now uses `SubmitVerificationDto` instead of
+  `body: any`, which was a 500 path on an empty payload.
+- `frontend/src/app/workspace/account/page.tsx` — the Team tab used `Promise.all`
+  across `/private/iam/users`, `/private/iam/teams` and the admin-only
+  `/auth/invitations`, so a non-admin member's 403 blanked the members and teams
+  lists too. Now `Promise.allSettled` with per-section failure reporting.
+
+### New repeatable audit tooling
+
+`scripts/contract-audit.mjs` (every frontend call must resolve to a real backend
+route), `scripts/schema-drift.mjs` (entity vs migration coverage),
+`scripts/smoke-public.mjs`, `scripts/smoke-auth.mjs` (probes all authenticated GET
+routes with a real login token), `scripts/verify-fixes.mjs` (behavioural assertions
+for the fixes above).
+
+### Verification (Round 13)
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc` build + `tsc --noEmit` | PASS (0 errors) |
+| Frontend `tsc --noEmit` | PASS (0 errors) |
+| Backend jest | PASS — 34 tests / 6 suites (was 15 / 4) |
+| ESLint on every file touched this round | PASS (0 errors) |
+| Fresh boot on an empty database | PASS — 459 routes mapped, no errors |
+| `smoke-public.mjs` | 22 routes, 0 server errors |
+| `smoke-auth.mjs` | 114 authenticated routes, 0 server errors, 0 404s, 6 expected 403 role gates |
+| `verify-fixes.mjs` | 36/36 behavioural checks PASS (leak, hostile paging, persisted reports, dashboards CRUD, prefs validation, verification workflow) |
+| Schema reconciler spec on a drifted DB | PASS — adds table/column/index/FK, preserves data, idempotent |
+
+### Still open (deliberately not touched this round)
+
+A parallel session owns `auth-security.service.ts`, `chat.service.ts`,
+`frontend/src/app/workspace/chat/page.tsx`, `workspace-header.tsx`, `auth-store.ts`,
+`realtime.ts`, `render.yaml` and `next.config.ts`, so these known items were left to
+avoid clobbering in-flight work: `{"count": -5}` wiping all 2FA backup codes before
+issuing new ones; `?unread=false` being read as truthy; chat polling `2+N` requests
+per 5s with `messages` in the poll's dependency array; `login-history` never
+returning `user_agent`; three different delete response shapes;
+`middleware.ts` matching only `/workspace/admin`.

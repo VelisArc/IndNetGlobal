@@ -163,7 +163,10 @@ export class GeoController {
 
   @Get('listings/:id/leads')
   @UseGuards(JwtAuthGuard)
-  async getLeads(@Param('id', ParseUUIDPipe) listingId: string, @Req() req: any) {
+  async getLeads(
+    @Param('id', ParseUUIDPipe) listingId: string,
+    @Req() req: any,
+  ) {
     return this.geoService.getListingLeads(
       listingId,
       req.user.organization_id,
@@ -273,7 +276,7 @@ export class GeoController {
     }
     return this.geoService.saveSearch(
       req.user.id,
-      requireString(body.name, 'name', { min: 1, max: 200 })!,
+      requireString(body.name, 'name', { min: 1, max: 200 }),
       body.filters,
     );
   }
@@ -290,7 +293,9 @@ export class GeoController {
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return { deleted: await this.geoService.deleteSavedSearch(req.user.id, id) };
+    return {
+      deleted: await this.geoService.deleteSavedSearch(req.user.id, id),
+    };
   }
 
   // ============================================================

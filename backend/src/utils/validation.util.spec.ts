@@ -1,4 +1,9 @@
-import { parseBoundedInt, parsePagination } from './validation.util';
+import {
+  optionalDate,
+  parseBoundedInt,
+  parsePagination,
+  requireDate,
+} from './validation.util';
 
 describe('parsePagination (untrusted query input)', () => {
   it('defaults to page 1 with the requested page size', () => {
@@ -33,8 +38,12 @@ describe('parsePagination (untrusted query input)', () => {
 
   it('caps the page size so a request cannot scrape the whole table', () => {
     expect(parsePagination({ limit: '999999' }).limit).toBe(100);
-    expect(parsePagination({ limit: '999999' }, { maxLimit: 50 }).limit).toBe(50);
-    expect(parsePagination({ limit: '500' }, { maxLimit: 200 }).limit).toBe(200);
+    expect(parsePagination({ limit: '999999' }, { maxLimit: 50 }).limit).toBe(
+      50,
+    );
+    expect(parsePagination({ limit: '500' }, { maxLimit: 200 }).limit).toBe(
+      200,
+    );
   });
 
   it('honours valid values and computes the offset', () => {
@@ -52,9 +61,9 @@ describe('parsePagination (untrusted query input)', () => {
   });
 
   it('respects a default page size that exceeds the cap', () => {
-    expect(parsePagination({}, { defaultLimit: 500, maxLimit: 100 }).limit).toBe(
-      100,
-    );
+    expect(
+      parsePagination({}, { defaultLimit: 500, maxLimit: 100 }).limit,
+    ).toBe(100);
   });
 
   it('is stable across repeated calls (no shared state)', () => {
@@ -71,5 +80,31 @@ describe('parseBoundedInt', () => {
     expect(parseBoundedInt('5000', 20, 1, 100)).toBe(100);
     expect(parseBoundedInt(undefined, 10, 1, 100)).toBe(10);
     expect(parseBoundedInt('42', 10, 1, 100)).toBe(42);
+  });
+});
+
+describe('requireDate / optionalDate', () => {
+  it('accepts ISO strings and Date instances', () => {
+    expect(requireDate('2026-10-26', 'start_date').toISOString()).toMatch(
+      /^2026-10-26/,
+    );
+    const now = new Date();
+    expect(requireDate(now, 'start_date')).toBe(now);
+  });
+
+  it('rejects unparseable values with a 400 instead of an Invalid Date', () => {
+    for (const bad of ['not-a-date', '', null, undefined]) {
+      expect(() => requireDate(bad, 'start_date')).toThrow(/valid date/);
+    }
+  });
+
+  it('rejects objects rather than stringifying them', () => {
+    expect(() => requireDate({ $gt: 'x' }, 'start_date')).toThrow(/valid date/);
+  });
+
+  it('treats an empty optional as undefined', () => {
+    expect(optionalDate(undefined, 'end_date')).toBeUndefined();
+    expect(optionalDate('', 'end_date')).toBeUndefined();
+    expect(optionalDate('2026-01-01', 'end_date')).toBeInstanceOf(Date);
   });
 });

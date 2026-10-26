@@ -93,7 +93,20 @@ export function requireNumber(
 }
 
 export function requireDate(value: unknown, field: string): Date {
-  const date = value instanceof Date ? value : new Date(String(value ?? ''));
+  // Strings only where a string is possible: an object would stringify to
+  // "[object Object]" and then fail with a misleading "invalid date" message.
+  let date: Date;
+  if (value instanceof Date) {
+    date = value;
+  } else if (value === null || value === undefined || value === '') {
+    date = new Date(Number.NaN);
+  } else if (typeof value === 'string' || typeof value === 'number') {
+    date = new Date(value);
+  } else {
+    // Booleans, symbols and objects are not dates; stringifying them would
+    // produce a misleading value.
+    throw new BadRequestException(`${field} must be a valid date`);
+  }
   if (!Number.isFinite(date.getTime())) {
     throw new BadRequestException(`${field} must be a valid date`);
   }
@@ -175,8 +188,7 @@ function toIntegerOrUndefined(value: unknown): number | undefined {
   if (candidate === '' || candidate === null || candidate === undefined) {
     return undefined;
   }
-  const parsed =
-    typeof candidate === 'number' ? candidate : Number(candidate);
+  const parsed = typeof candidate === 'number' ? candidate : Number(candidate);
   if (!Number.isFinite(parsed)) return undefined;
   return Math.trunc(parsed);
 }

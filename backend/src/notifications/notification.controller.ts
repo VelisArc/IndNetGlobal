@@ -18,10 +18,7 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
-import {
-  requireFields,
-  requireString,
-} from '../utils/validation.util';
+import { requireFields, requireString } from '../utils/validation.util';
 
 @Controller('api/v1/private/notifications')
 @UseGuards(JwtAuthGuard)
@@ -152,7 +149,7 @@ export class NotificationController {
       min: 1,
       max: 500,
       required: true,
-    }) as string;
+    });
     return this.notificationService.registerPushDevice(req.user.id, {
       token,
       platform: platform as 'ios' | 'android' | 'web',
@@ -230,7 +227,7 @@ export class NotificationController {
     await this.notificationService.assertCanDispatch(req.user, targetUserId);
     return this.notificationService.dispatch(
       targetUserId,
-      requireString(body.type, 'type', { max: 100 })!,
+      requireString(body.type, 'type', { max: 100 }),
       body.context && typeof body.context === 'object' ? body.context : {},
     );
   }

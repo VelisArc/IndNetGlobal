@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
+import { canManageCustomerTeams } from '@/lib/admin-access';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -58,7 +59,7 @@ function OrgLink({ id, name }: { id: string; name: string }) {
 
 export default function AdminEcosystemPage() {
   const { user: currentUser } = useAuthStore();
-  const readOnly = currentUser?.role === 'platform_viewer';
+  const readOnly = !canManageCustomerTeams(currentUser?.role);
   const [items, setItems] = useState<AdminConnection[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);

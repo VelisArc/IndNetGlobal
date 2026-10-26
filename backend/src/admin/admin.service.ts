@@ -31,6 +31,7 @@ import { AuthService } from '../auth/services/auth.service';
 import { UserRole } from '../types';
 import {
   isPlatformStaffRole,
+  PLATFORM_ROLE_DETAILS,
   PLATFORM_ORGANIZATION_ID,
   PLATFORM_STAFF_ROLES,
   PLATFORM_TEAM_NAME,
@@ -473,7 +474,7 @@ export class AdminService {
 
   async updateUser(
     id: string,
-    body: { role?: string; status?: string },
+    body: { status?: string },
     actor: { id: string; organization_id: string },
   ): Promise<Record<string, any>> {
     const user = await this.userRepo.findOne({ where: { id } });
@@ -489,21 +490,6 @@ export class AdminService {
     }
 
     const changes: Record<string, any> = {};
-    if (body.role !== undefined) {
-      const roles = [
-        UserRole.ORG_ADMIN,
-        UserRole.PROCUREMENT_MANAGER,
-        UserRole.APPROVER,
-        UserRole.FINANCE_VIEWER,
-        UserRole.PRODUCT_DESIGNER,
-        UserRole.VIEWER,
-      ] as string[];
-      if (!roles.includes(body.role)) {
-        throw new BadRequestException(`role must be one of: ${roles.join(', ')}`);
-      }
-      changes.role = body.role;
-    }
-
     if (body.status !== undefined) {
       if (!USER_STATUSES.includes(body.status)) {
         throw new BadRequestException(
@@ -586,6 +572,10 @@ export class AdminService {
         created_at: invitation.created_at,
       })),
       roles: [UserRole.OWNER, ...PLATFORM_STAFF_ROLES],
+      role_details: PLATFORM_STAFF_ROLES.map((role) => ({
+        role,
+        ...PLATFORM_ROLE_DETAILS[role],
+      })),
     };
   }
 

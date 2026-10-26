@@ -83,14 +83,14 @@ export class GeoController {
 
   @Post('entities')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_OPERATIONS)
   async createEntity(@Body() body: any) {
     return this.geoService.createGeoEntity(body);
   }
 
   @Put('entities/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_OPERATIONS)
   async updateEntity(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -100,7 +100,7 @@ export class GeoController {
 
   @Delete('entities/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_OPERATIONS)
   async deleteEntity(@Param('id', ParseUUIDPipe) id: string) {
     await this.geoService.deleteGeoEntity(id);
     return { message: 'Geo entity deleted successfully' };

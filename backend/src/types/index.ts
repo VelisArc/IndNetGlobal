@@ -5,6 +5,10 @@
 export enum UserRole {
   OWNER = 'owner',
   PLATFORM_ADMIN = 'platform_admin',
+  PLATFORM_OPERATIONS = 'platform_operations',
+  PLATFORM_SUPPORT = 'platform_support',
+  PLATFORM_FINANCE = 'platform_finance',
+  PLATFORM_AUDITOR = 'platform_auditor',
   PLATFORM_VIEWER = 'platform_viewer',
   /** Legacy role name; existing tokens and records remain accepted during migration. */
   SUPER_ADMIN = 'super_admin',

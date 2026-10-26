@@ -1,0 +1,54 @@
+export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
+  owner: ['*'],
+  super_admin: ['*'],
+  platform_admin: [
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem',
+    '/admin/payments', '/admin/coverage', '/admin/plans', '/admin/geo', '/admin/synonyms', '/admin/audit',
+  ],
+  platform_operations: [
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem',
+  ],
+  platform_support: [
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem',
+  ],
+  platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans'],
+  platform_auditor: [
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/payments', '/admin/audit',
+  ],
+  platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem'],
+};
+
+export const PLATFORM_PANEL_NAMES: Record<string, string> = {
+  owner: 'Owner Panel',
+  super_admin: 'Owner Panel',
+  platform_admin: 'Admin Panel',
+  platform_operations: 'Manager Panel',
+  platform_support: 'Support Panel',
+  platform_finance: 'Finance Panel',
+  platform_auditor: 'Audit Panel',
+  platform_viewer: 'Viewer Panel',
+};
+
+export const PLATFORM_ROLE_LABELS: Record<string, string> = {
+  platform_admin: 'Platform Admin',
+  platform_operations: 'Operations Manager',
+  platform_support: 'Support Manager',
+  platform_finance: 'Finance Manager',
+  platform_auditor: 'Auditor',
+  platform_viewer: 'Read-only Viewer',
+};
+
+export const canAccessAdminPath = (role: string | undefined, pathname: string) => {
+  const allowedPaths = ADMIN_ROLE_PATHS[role || ''];
+  if (!allowedPaths) return false;
+  if (allowedPaths.includes('*')) return true;
+  return allowedPaths.some((path) => path === '/admin'
+    ? pathname === path
+    : pathname === path || pathname.startsWith(`${path}/`));
+};
+
+export const canManageCustomerTeams = (role: string | undefined) =>
+  ['owner', 'super_admin', 'platform_admin', 'platform_operations'].includes(role || '');
+
+export const canManageUserStatus = (role: string | undefined) =>
+  ['owner', 'super_admin', 'platform_admin', 'platform_support'].includes(role || '');

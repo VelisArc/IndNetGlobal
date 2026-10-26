@@ -40,6 +40,7 @@ import { LogoutConfirmModal } from './logout-confirm-modal';
 import { getAvatarGradient } from '@/lib/utils';
 import { CompanyProfileGate } from './company-profile-gate';
 import { appConfig } from '@/lib/config';
+import { canAccessAdminPath, PLATFORM_PANEL_NAMES } from '@/lib/admin-access';
 
 const navGroups = [
   {
@@ -139,10 +140,6 @@ const adminNavGroups = [
     label: 'Governance',
     items: [{ href: '/admin/audit', label: 'Audit Log', icon: Clock }],
   },
-  {
-    label: 'Switch',
-    items: [{ href: '/workspace', label: 'Business Workspace', icon: ArrowLeftRight }],
-  },
 ];
 
 function isItemActive(pathname: string, href: string) {
@@ -155,23 +152,29 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
   const isAdmin = variant === 'admin';
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
+  const panelName = PLATFORM_PANEL_NAMES[user?.role || ''] || 'Platform Panel';
+  const roleBadge = panelName.replace(/\sPanel$/, '');
+  const hasPlatformPanel = Boolean(PLATFORM_PANEL_NAMES[user?.role || '']);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = React.useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = React.useState(false);
 
   const navigation = (mobile = false) => {
-    const groups = isAdmin ? adminNavGroups : navGroups;
+    const baseGroups = isAdmin ? adminNavGroups : navGroups;
+    const switchGroup = isAdmin
+      ? { label: 'Switch', items: [{ href: '/workspace', label: 'Business Workspace', icon: ArrowLeftRight }] }
+      : hasPlatformPanel
+        ? { label: 'Switch', items: [{ href: '/admin', label: panelName, icon: Crown }] }
+        : null;
+    const groups = [...baseGroups.filter((group) => group.label !== 'Switch'), ...(switchGroup ? [switchGroup] : [])];
     return (
     <nav className={mobile ? 'space-y-4 p-3' : 'flex-1 space-y-5 overflow-y-auto p-3'}>
       {groups.map((group) => {
         const visibleItems = isAdmin
           ? group.items.filter((item) => {
               const role = user?.role;
-              if (role === 'platform_viewer') {
-                return ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem'].includes(item.href);
-              }
-              if (role === 'platform_admin') return item.href !== '/admin/platform-team';
-              return true;
+              if (item.href === '/workspace') return hasPlatformPanel;
+              return canAccessAdminPath(role, item.href);
             })
           : group.items.filter((item) => featureFlagMap[item.href] !== false);
         if (visibleItems.length === 0) return null;
@@ -215,7 +218,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
           <img src="/logo.png" alt="IndNetGlobal" className="h-7 w-7 object-contain" />
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-bold text-slate-900">IndNetGlobal</span>
-            <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? 'Admin' : 'Beta'}</span>
+            <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? roleBadge : 'Beta'}</span>
           </div>
         </Link>
         <div className="flex items-center gap-1">
@@ -341,9 +344,9 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="block text-sm font-extrabold tracking-tight text-slate-900">IndNetGlobal</span>
-                <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? 'Admin' : 'Beta'}</span>
+            <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? roleBadge : 'Beta'}</span>
               </div>
-              <span className="block text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-400">{isAdmin ? 'Platform Console' : 'Business Workspace'}</span>
+              <span className="block text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-400">{isAdmin ? panelName : 'Business Workspace'}</span>
             </div>
           </Link>
         </div>

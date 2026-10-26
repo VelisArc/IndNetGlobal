@@ -21,6 +21,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { getAvatarGradient } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
+import { canManageCustomerTeams } from '@/lib/admin-access';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -79,7 +80,7 @@ const fieldClass =
 
 export default function AdminOrganizationsPage() {
   const { user: currentUser } = useAuthStore();
-  const readOnly = currentUser?.role === 'platform_viewer';
+  const readOnly = !canManageCustomerTeams(currentUser?.role);
   const [items, setItems] = useState<AdminOrganization[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);

@@ -15,6 +15,7 @@ import {
   REALTIME_NOTIFICATION_EVENT,
 } from '@/lib/realtime';
 import { CompanyProfileGate } from './company-profile-gate';
+import { PLATFORM_PANEL_NAMES } from '@/lib/admin-access';
 
 interface HeaderNotification {
   id: string;
@@ -32,6 +33,8 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
+  const panelName = PLATFORM_PANEL_NAMES[user?.role || ''];
+  const canOpenPlatformPanel = Boolean(panelName);
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = React.useState(false);
@@ -104,13 +107,13 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
       <Breadcrumbs homeHref={isAdmin ? '/admin' : '/workspace'} />
 
       <div className="flex items-center gap-2">
-        {(user?.role === 'owner' || user?.role === 'super_admin') && !pathname.startsWith('/admin') && (
+        {canOpenPlatformPanel && !pathname.startsWith('/admin') && (
           <button
             onClick={() => router.push('/admin')}
             className="flex cursor-pointer items-center gap-2 rounded-none border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900"
           >
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            Admin console
+            {panelName}
           </button>
         )}
         {!isAdmin && (

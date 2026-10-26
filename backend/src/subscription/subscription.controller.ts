@@ -238,7 +238,7 @@ export class SubscriptionController {
   // ============================================================
 
   @Post('admin/plans')
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE)
   async createPlan(
     @Body()
     body: {
@@ -255,25 +255,25 @@ export class SubscriptionController {
   }
 
   @Put('admin/plans/:id')
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE)
   async updatePlan(@Param('id') id: string, @Body() body: any) {
     return this.subscriptionService.updatePlan(id, body);
   }
 
   @Post('admin/plans/:id/delete')
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE)
   async deletePlan(@Param('id') id: string) {
     return { deleted: await this.subscriptionService.deletePlan(id) };
   }
 
   @Post('admin/dunning/run')
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE)
   async runDunning() {
     return this.subscriptionService.runSubscriptionDunning();
   }
 
   @Post('admin/trials/expire')
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE)
   async expireTrials() {
     return this.subscriptionService.endExpiredTrials();
   }

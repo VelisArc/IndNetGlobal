@@ -17,6 +17,16 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { AdminService } from './admin.service';
+import {
+  PLATFORM_ADMIN_ROLES,
+  PLATFORM_AUDIT_ROLES,
+  PLATFORM_OPERATIONS_ROLES,
+  PLATFORM_PAYMENT_ROLES,
+  PLATFORM_READ_ROLES,
+  PLATFORM_SUPPORT_ROLES,
+  PLATFORM_TEAM_READ_ROLES,
+  PLATFORM_USER_READ_ROLES,
+} from './platform-team.constants';
 
 /**
  * Platform administration API with owner, administrator, and read-only staff
@@ -24,18 +34,18 @@ import { AdminService } from './admin.service';
  */
 @Controller('api/v1/private/admin')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
-@Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.PLATFORM_VIEWER, Role.SUPER_ADMIN)
+@Roles(...PLATFORM_READ_ROLES)
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   @Get('overview')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.PLATFORM_VIEWER, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_READ_ROLES)
   async overview() {
     return this.adminService.getOverview();
   }
 
   @Get('organizations')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.PLATFORM_VIEWER, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_READ_ROLES)
   async organizations(@Query() query: any) {
     return this.adminService.listOrganizations({
       q: query.q,
@@ -48,7 +58,7 @@ export class AdminController {
   }
 
   @Patch('organizations/:id')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
   async updateOrganization(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Record<string, any>,
@@ -59,14 +69,14 @@ export class AdminController {
 
   /** Complete company view: profile, team, ecosystem, money, activity. */
   @Get('organizations/:id/dossier')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.PLATFORM_VIEWER, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_READ_ROLES)
   async organizationDossier(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.getOrganizationDossier(id);
   }
 
   /** Complete user view: profile, sessions, activity. */
   @Get('users/:id/dossier')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.PLATFORM_VIEWER, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_USER_READ_ROLES)
   async userDossier(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.getUserDossier(id);
   }
@@ -76,7 +86,7 @@ export class AdminController {
   // ============================================================
 
   @Get('teams')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_TEAM_READ_ROLES)
   async teams(@Query() query: any) {
     return this.adminService.listTeams({
       q: query.q,
@@ -87,7 +97,7 @@ export class AdminController {
   }
 
   @Patch('teams/:id')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
   async updateTeam(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Record<string, any>,
@@ -97,13 +107,13 @@ export class AdminController {
   }
 
   @Get('teams/:id/invitations')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_TEAM_READ_ROLES)
   async teamInvitations(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.listTeamInvitations(id);
   }
 
   @Post('teams/:id/invitations')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
   async inviteTeamMember(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { email: string; role: string },
@@ -113,7 +123,7 @@ export class AdminController {
   }
 
   @Delete('teams/:id/invitations/:invitationId')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
   async revokeTeamInvitation(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('invitationId', ParseUUIDPipe) invitationId: string,
@@ -169,7 +179,7 @@ export class AdminController {
   // ============================================================
 
   @Get('connections')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.PLATFORM_VIEWER, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_TEAM_READ_ROLES)
   async connections(@Query() query: any) {
     return this.adminService.listConnections({
       q: query.q,
@@ -181,7 +191,7 @@ export class AdminController {
   }
 
   @Patch('connections/:id')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
   async updateConnection(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { status?: string },
@@ -195,7 +205,7 @@ export class AdminController {
   }
 
   @Get('payments')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_PAYMENT_ROLES)
   async payments(@Query() query: any) {
     return this.adminService.listPayments({
       q: query.q,
@@ -207,7 +217,7 @@ export class AdminController {
   }
 
   @Get('users')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.PLATFORM_VIEWER, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_USER_READ_ROLES)
   async users(@Query() query: any) {
     return this.adminService.listUsers({
       q: query.q,
@@ -220,10 +230,10 @@ export class AdminController {
   }
 
   @Patch('users/:id')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_SUPPORT_ROLES)
   async updateUser(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { role?: string; status?: string },
+    @Body() body: { status?: string },
     @Req() req: any,
   ) {
     return this.adminService.updateUser(id, body, {
@@ -233,7 +243,7 @@ export class AdminController {
   }
 
   @Get('synonyms')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_ADMIN_ROLES)
   async synonyms(@Query() query: any) {
     return this.adminService.listSynonyms({
       q: query.q,
@@ -244,7 +254,7 @@ export class AdminController {
   }
 
   @Delete('synonyms/:id')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_ADMIN_ROLES)
   async deleteSynonym(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,
@@ -256,7 +266,7 @@ export class AdminController {
   }
 
   @Get('audit-logs')
-  @Roles(Role.OWNER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_AUDIT_ROLES)
   async auditLogs(@Query() query: any) {
     return this.adminService.listAuditLogs({
       q: query.q,

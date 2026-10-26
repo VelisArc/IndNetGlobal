@@ -10,6 +10,8 @@ import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
+import { useAuthStore } from '@/stores/auth-store';
+import { canManageCustomerTeams } from '@/lib/admin-access';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -36,6 +38,8 @@ const fieldClass =
   'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400';
 
 export default function AdminTeamsPage() {
+  const currentUser = useAuthStore((state) => state.user);
+  const canManageTeams = canManageCustomerTeams(currentUser?.role);
   const [items, setItems] = useState<AdminTeam[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -57,6 +61,8 @@ export default function AdminTeamsPage() {
   const [inviteRole, setInviteRole] = useState('viewer');
   const [inviting, setInviting] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [chooseTeamOpen, setChooseTeamOpen] = useState(false);
+  const [selectedInviteTeamId, setSelectedInviteTeamId] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -158,11 +164,16 @@ export default function AdminTeamsPage() {
       <Toaster position="top-right" richColors />
       <AdminPageHeader
         title="Team Management"
-        description={`${total.toLocaleString('en-IN')} teams across the platform. Click a company to open its full dossier.`}
+        description={`${total.toLocaleString('en-IN')} teams across the platform. Invite members into a company team and manage pending invitations here.`}
         action={
-          <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefreshKey((k) => k + 1)}>
-            <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
-          </Button>
+          <div className="flex gap-2">
+            {canManageTeams && <Button size="sm" className="!rounded-none" onClick={() => { setSelectedInviteTeamId(''); setChooseTeamOpen(true); }}>
+              <UserPlus className="mr-1 h-3.5 w-3.5" /> Invite member
+            </Button>}
+            <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefreshKey((k) => k + 1)}>
+              <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -264,12 +275,14 @@ export default function AdminTeamsPage() {
                     <td className="p-3 text-slate-500">{formatDate(team.created_at)}</td>
                     <td className="p-3 pr-4 text-right">
                       <div className="flex justify-end gap-1.5">
-                        <Button size="sm" variant="outline" className="!rounded-none" disabled={!team.is_active} onClick={() => void openInvitations(team)}>
-                          <UserPlus className="mr-1 h-3 w-3" /> Invite
-                        </Button>
-                        <Button size="sm" variant="outline" className="!rounded-none" onClick={() => openEdit(team)}>
-                          <Pencil className="mr-1 h-3 w-3" /> Edit
-                        </Button>
+                        {canManageTeams && <>
+                          <Button size="sm" variant="outline" className="!rounded-none" disabled={!team.is_active} onClick={() => void openInvitations(team)}>
+                            <UserPlus className="mr-1 h-3 w-3" /> Invite member
+                          </Button>
+                          <Button size="sm" variant="outline" className="!rounded-none" onClick={() => openEdit(team)}>
+                            <Pencil className="mr-1 h-3 w-3" /> Edit
+                          </Button>
+                        </>}
                       </div>
                     </td>
                   </tr>
@@ -323,7 +336,26 @@ export default function AdminTeamsPage() {
         </div>
       </Modal>
 
-      <Modal isOpen={!!inviteTeam} onClose={() => setInviteTeam(null)} title={`Invite to ${inviteTeam?.name ?? 'team'}`} size="lg">
+      {canManageTeams && <Modal isOpen={chooseTeamOpen} onClose={() => setChooseTeamOpen(false)} title="Choose a company team" size="md">
+        <p className="mb-3 text-xs text-slate-500">Select the workspace team this person should join. Their company role will be set as part of the invitation.</p>
+        <label className="block text-[11px] font-bold text-slate-600">Company team
+          <select className={`${fieldClass} mt-1`} value={selectedInviteTeamId} onChange={(event) => setSelectedInviteTeamId(event.target.value)}>
+            <option value="">Select a team</option>
+            {items.filter((team) => team.is_active).map((team) => <option key={team.id} value={team.id}>{team.name} — {team.organization_name || 'Company'}</option>)}
+          </select>
+        </label>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" size="sm" className="!rounded-none" onClick={() => setChooseTeamOpen(false)}>Cancel</Button>
+          <Button size="sm" className="!rounded-none" disabled={!selectedInviteTeamId} onClick={() => {
+            const team = items.find((item) => item.id === selectedInviteTeamId);
+            if (!team) return;
+            setChooseTeamOpen(false);
+            void openInvitations(team);
+          }}><UserPlus className="mr-1 h-3.5 w-3.5" /> Continue</Button>
+        </div>
+      </Modal>}
+
+      {canManageTeams && <Modal isOpen={!!inviteTeam} onClose={() => setInviteTeam(null)} title={`Invite member — ${inviteTeam?.name ?? 'team'}`} size="lg">
         <form onSubmit={sendInvitation} className="space-y-4">
           <p className="text-xs text-slate-500">Invite a member into <strong>{inviteTeam?.organization_name || 'this organization'}</strong>. The invitation email will assign them to this team.</p>
           <div className="grid gap-3 sm:grid-cols-[1fr_220px_auto] sm:items-end">
@@ -340,7 +372,7 @@ export default function AdminTeamsPage() {
             </div>
           )}
         </div>
-      </Modal>
+      </Modal>}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
+import { PLATFORM_ROLE_LABELS, canManageUserStatus } from '@/lib/admin-access';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -36,15 +37,12 @@ interface AdminUser {
   created_at: string;
 }
 
-const ROLES = [
-  'org_admin',
-  'procurement_manager',
-  'approver',
-  'finance_viewer',
-  'product_designer',
-  'viewer',
-];
 const USER_STATUSES = ['active', 'suspended', 'deactivated'];
+const USER_ROLES = [
+  'owner', 'super_admin', 'platform_admin', 'platform_operations', 'platform_support',
+  'platform_finance', 'platform_auditor', 'platform_viewer', 'org_admin',
+  'procurement_manager', 'approver', 'finance_viewer', 'product_designer', 'viewer',
+];
 
 const fieldClass =
   'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400';
@@ -63,7 +61,7 @@ export default function AdminUsersPage() {
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
-  const readOnly = currentUser?.role === 'platform_viewer';
+  const canChangeStatus = canManageUserStatus(currentUser?.role);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,22 +108,6 @@ export default function AdminUsersPage() {
     }
   };
 
-  const changeRole = (target: AdminUser, nextRole: string) => {
-    if (nextRole === target.role) return;
-    const needsConfirm = ['owner', 'super_admin'].includes(nextRole) || ['owner', 'super_admin'].includes(target.role);
-    if (
-      needsConfirm &&
-      !window.confirm(
-        ['owner', 'super_admin'].includes(nextRole)
-          ? `Grant full platform administrator access to ${target.email}?`
-          : `Remove platform administrator access from ${target.email}?`,
-      )
-    ) {
-      return;
-    }
-    patchUser(target, { role: nextRole }, 'Role updated');
-  };
-
   const toggleStatus = (target: AdminUser) => {
     const nextStatus = target.status === 'active' ? 'suspended' : 'active';
     if (
@@ -142,7 +124,7 @@ export default function AdminUsersPage() {
       <Toaster position="top-right" />
       <AdminPageHeader
         title="Users"
-        description="Every identity on the platform, with role and access controls."
+        description="Review platform users and account status. Each company manages its own members’ workspace roles."
         action={
           <Button
             variant="outline"
@@ -169,7 +151,7 @@ export default function AdminUsersPage() {
         />
         <select value={role} onChange={(event) => setRole(event.target.value)} className={fieldClass}>
           <option value="">All roles</option>
-          {ROLES.map((value) => (
+          {USER_ROLES.map((value) => (
             <option key={value} value={value}>
               {value}
             </option>
@@ -223,7 +205,7 @@ export default function AdminUsersPage() {
               <tbody className="divide-y divide-slate-100">
                 {items.map((item) => {
                   const isSelf = item.id === currentUser?.id;
-                  const isPlatformAccount = ['owner', 'super_admin', 'platform_admin', 'platform_viewer'].includes(item.role);
+                  const isPlatformAccount = ['owner', 'super_admin', ...Object.keys(PLATFORM_ROLE_LABELS)].includes(item.role);
                   const name = `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.email;
                   return (
                     <tr key={item.id} className={`hover:bg-slate-50/60 ${item.status !== 'active' ? 'bg-red-50/30' : ''}`}>
@@ -253,20 +235,11 @@ export default function AdminUsersPage() {
                         {item.organization_name || <span className="text-slate-400">—</span>}
                       </td>
                       <td className="p-3">
-                        <select
-                          value={item.role}
-                          disabled={readOnly || isSelf || isPlatformAccount || busyId === item.id}
-                          onChange={(event) => changeRole(item, event.target.value)}
-                          className={`${fieldClass} !py-1 !text-[10px] font-bold disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
-                          title={readOnly ? 'Read-only platform access' : isSelf ? 'You cannot change your own role' : isPlatformAccount ? 'Manage internal access from Platform Team' : 'Change role'}
-                        >
-                          {isPlatformAccount && <option value={item.role}>{item.role === 'owner' || item.role === 'super_admin' ? 'Owner' : item.role.replace(/_/g, ' ')}</option>}
-                          {ROLES.map((value) => (
-                            <option key={value} value={value}>
-                              {value === 'owner' || value === 'super_admin' ? 'Owner' : value.replace(/_/g, ' ')}
-                            </option>
-                          ))}
-                        </select>
+                        <span className="inline-flex border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold capitalize text-slate-600">
+                          {item.role === 'owner' || item.role === 'super_admin'
+                            ? 'Owner'
+                            : PLATFORM_ROLE_LABELS[item.role] || item.role.replace(/_/g, ' ')}
+                        </span>
                       </td>
                       <td className="p-3">
                         <StatusPill status={item.status} />
@@ -277,10 +250,10 @@ export default function AdminUsersPage() {
                         <Button
                           size="sm"
                           variant={item.status === 'active' ? 'outline' : 'primary'}
-                          disabled={readOnly || isSelf || isPlatformAccount || busyId === item.id}
+                          disabled={!canChangeStatus || isSelf || isPlatformAccount || busyId === item.id}
                           className="!rounded-none !px-2 !py-1 !text-[10px]"
                           onClick={() => toggleStatus(item)}
-                          title={isSelf ? 'You cannot suspend your own account' : undefined}
+                          title={!canChangeStatus ? 'Your platform role is read-only' : isSelf ? 'You cannot suspend your own account' : isPlatformAccount ? 'Manage internal access from Platform Team' : undefined}
                           leftIcon={<UserCog className="h-3 w-3" />}
                         >
                           {item.status === 'active' ? 'Suspend' : 'Activate'}

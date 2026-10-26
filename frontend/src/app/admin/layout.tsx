@@ -8,6 +8,7 @@ import { Sidebar } from '@/components/sidebar';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { LoadingIndicator } from '@/components/ui/loading-indicator';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
+import { ADMIN_ROLE_PATHS, canAccessAdminPath } from '@/lib/admin-access';
 
 /**
  * Platform admin console.
@@ -74,21 +75,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       router.replace('/login');
       return;
     }
-    const allowedRole = ['owner', 'super_admin', 'platform_admin', 'platform_viewer'].includes(effective.role);
-    if (!allowedRole) {
+    if (!ADMIN_ROLE_PATHS[effective.role]) {
       router.replace('/workspace');
       return;
     }
-    if (
-      effective.role === 'platform_viewer' &&
-      !['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem'].some(
-        (path) => pathname === path || pathname.startsWith(`${path}/`),
-      )
-    ) {
-      router.replace('/admin');
-      return;
-    }
-    if (effective.role === 'platform_admin' && pathname.startsWith('/admin/platform-team')) {
+    if (!canAccessAdminPath(effective.role, pathname)) {
       router.replace('/admin');
     }
   }, [hasHydrated, ready, effective, pathname, router]);
@@ -104,7 +95,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (
     !isAuthenticated ||
     !effective ||
-    !['owner', 'super_admin', 'platform_admin', 'platform_viewer'].includes(effective.role)
+    !ADMIN_ROLE_PATHS[effective.role]
   ) {
     return null;
   }

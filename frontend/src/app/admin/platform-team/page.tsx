@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
+import { PLATFORM_ROLE_LABELS } from '@/lib/admin-access';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -37,15 +38,22 @@ interface PlatformInvitation {
   created_at: string;
 }
 
+interface PlatformRoleOption {
+  role: string;
+  label: string;
+  description: string;
+}
+
 const fieldClass = 'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400';
-const roleLabel = (role: string) => ({
-  owner: 'Owner', super_admin: 'Owner (legacy)', platform_admin: 'Platform admin', platform_viewer: 'Read-only viewer',
-}[role] || role.replace(/_/g, ' '));
+const roleLabel = (role: string) => role === 'owner' || role === 'super_admin'
+  ? 'Owner'
+  : PLATFORM_ROLE_LABELS[role] || role.replace(/_/g, ' ');
 
 export default function PlatformTeamPage() {
   const currentUser = useAuthStore((state) => state.user);
   const [members, setMembers] = useState<PlatformMember[]>([]);
   const [invitations, setInvitations] = useState<PlatformInvitation[]>([]);
+  const [roles, setRoles] = useState<PlatformRoleOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -57,11 +65,12 @@ export default function PlatformTeamPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiGet<{ members: PlatformMember[]; invitations: PlatformInvitation[] }>(
+      const data = await apiGet<{ members: PlatformMember[]; invitations: PlatformInvitation[]; role_details: PlatformRoleOption[] }>(
         '/private/admin/platform-team',
       );
       setMembers(data.members || []);
       setInvitations(data.invitations || []);
+      setRoles(data.role_details || []);
     } catch (error) {
       toast.error(errorMessage(error, 'Could not load the IndNet platform team'));
     } finally {
@@ -126,7 +135,7 @@ export default function PlatformTeamPage() {
       <Toaster position="top-right" richColors />
       <AdminPageHeader
         title="IndNet Platform Team"
-        description="Manage the internal team that operates IndNetGlobal. Customer workspace teams are managed separately."
+        description="Assign separate least-privilege roles to IndNet staff. Customer workspace teams and access stay under each company’s control."
         action={<div className="flex gap-2">
           <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefreshKey((key) => key + 1)}><RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh</Button>
           <Button size="sm" className="!rounded-none" onClick={() => setInviteOpen(true)}><Users className="mr-1 h-3.5 w-3.5" /> Invite staff</Button>
@@ -158,7 +167,8 @@ export default function PlatformTeamPage() {
                   <td className="p-3 text-slate-500">{formatDate(member.created_at)}</td>
                   <td className="p-3 pr-4"><div className="flex items-center gap-2">
                     <select className={fieldClass} value={member.role === 'super_admin' ? 'owner' : member.role} disabled={isSelf || isBusy} onChange={(event) => void updateMember(member, { role: event.target.value })} aria-label={`Change ${member.email} access`}>
-                      {isOwner && <option value="owner">Owner</option>}<option value="platform_viewer">Read-only viewer</option><option value="platform_admin">Platform admin</option>
+                      {isOwner && <option value="owner">Owner</option>}
+                      {roles.map((option) => <option key={option.role} value={option.role}>{option.label}</option>)}
                     </select>
                     <Button size="sm" variant="outline" className="!rounded-none" disabled={isSelf || isOwner || isBusy} onClick={() => void updateMember(member, { status: member.status === 'active' ? 'suspended' : 'active' })} leftIcon={<UserCog className="h-3 w-3" />}>{member.status === 'active' ? 'Suspend' : 'Activate'}</Button>
                   </div></td>
@@ -179,7 +189,8 @@ export default function PlatformTeamPage() {
         <form onSubmit={invite} className="space-y-4">
           <p className="text-xs leading-relaxed text-slate-600">Platform staff join a separate internal team. They do not join a customer workspace. Owner access cannot be granted by invitation.</p>
           <label className="block text-[11px] font-bold text-slate-600">Work email<input type="email" required className={`${fieldClass} mt-1`} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@indnet.in" /></label>
-          <label className="block text-[11px] font-bold text-slate-600">Access level<select className={`${fieldClass} mt-1`} value={role} onChange={(event) => setRole(event.target.value)}><option value="platform_viewer">Read-only viewer — overview, organizations, users, ecosystem</option><option value="platform_admin">Platform admin — manage platform operations</option></select></label>
+          <label className="block text-[11px] font-bold text-slate-600">Access level<select className={`${fieldClass} mt-1`} value={role} onChange={(event) => setRole(event.target.value)}>{roles.map((option) => <option key={option.role} value={option.role}>{option.label}</option>)}</select></label>
+          <p className="text-[11px] leading-relaxed text-slate-500">{roles.find((option) => option.role === role)?.description}</p>
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3"><Button type="button" variant="outline" size="sm" onClick={() => setInviteOpen(false)}>Cancel</Button><Button type="submit" size="sm" isLoading={saving}><Mail className="mr-1 h-3.5 w-3.5" /> Send invitation</Button></div>
         </form>
       </Modal>

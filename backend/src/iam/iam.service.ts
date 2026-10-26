@@ -865,6 +865,132 @@ export class IamService {
     });
   }
 
+  /**
+   * Returns the key contacts of an accepted partner organisation. Contact
+   * details are only disclosed once a connection has been accepted by both
+   * sides, and only for active members of that organisation.
+   */
+  async getPartnerContacts(
+    orgId: string,
+    partnerOrgId: string,
+  ): Promise<{
+    organization: { id: string; name: string };
+    contacts: Array<{
+      id: string;
+      first_name: string;
+      last_name: string;
+      email: string;
+      phone: string | null;
+      role: string;
+      department: string | null;
+      avatar_url: string | null;
+    }>;
+  }> {
+    if (!partnerOrgId) {
+      throw new BadRequestException('partner organisation id is required');
+    }
+    if (partnerOrgId === orgId) {
+      throw new BadRequestException(
+        'Use your own team directory for internal contacts',
+      );
+    }
+
+    const connection = await this.connectionRepository.findOne({
+      where: [
+        {
+          sender_org_id: orgId,
+          receiver_org_id: partnerOrgId,
+          status: 'accepted',
+        },
+        {
+          sender_org_id: partnerOrgId,
+          receiver_org_id: orgId,
+          status: 'accepted',
+        },
+      ],
+    });
+    if (!connection) {
+      throw new ForbiddenException(
+        'Contact details are only available for accepted connections',
+      );
+    }
+
+    const partnerOrg = await this.orgRepository.findOne({
+      where: { id: partnerOrgId },
+      select: ['id', 'name'],
+    });
+    if (!partnerOrg) {
+      throw new NotFoundException('Organisation not found');
+    }
+
+    const users = await this.userRepository.find({
+      where: { organization_id: partnerOrgId, status: 'active' },
+      select: [
+        'id',
+        'first_name',
+        'last_name',
+        'email',
+        'phone',
+        'role',
+        'department',
+        'avatar_url',
+      ],
+      order: { first_name: 'ASC', last_name: 'ASC' },
+      take: 100,
+    });
+
+    return {
+      organization: { id: partnerOrg.id, name: partnerOrg.name },
+      contacts: users.map((user) => ({
+        id: user.id,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        email: user.email,
+        phone: user.phone || null,
+        role: user.role,
+        department: user.department || null,
+        avatar_url: user.avatar_url || null,
+      })),
+    };
+  }
+
+  /**
+   * Removes a connection. Either side may disconnect; the row is deleted so
+   * that a fresh request can be sent later without inheriting old state.
+   */
+  async removeConnection(
+    orgId: string,
+    connectionId: string,
+  ): Promise<{ removed: boolean }> {
+    const connection = await this.connectionRepository.findOne({
+      where: { id: connectionId },
+    });
+    if (!connection) throw new NotFoundException('Connection not found');
+    if (
+      connection.sender_org_id !== orgId &&
+      connection.receiver_org_id !== orgId
+    ) {
+      // 404 avoids confirming the existence of another tenant's connection.
+      throw new NotFoundException('Connection not found');
+    }
+
+    await this.connectionRepository.delete({ id: connectionId });
+
+    await this.auditService.log({
+      organization_id: orgId,
+      action: 'organization.connection_removed',
+      resource_type: 'organization_connection',
+      resource_id: connectionId,
+      metadata: {
+        sender_org_id: connection.sender_org_id,
+        receiver_org_id: connection.receiver_org_id,
+        previous_status: connection.status,
+      },
+    });
+
+    return { removed: true };
+  }
+
   // ============================================================
   // Geo / Coordinates Operations
   // ============================================================
@@ -902,7 +1028,23 @@ export class IamService {
     lng: number,
     radiusKm: number = 100,
     excludeOrgId?: string,
-  ): Promise<Array<Organization & { distance_km: number }>> {
+  ): Promise<
+    Array<{
+      id: string;
+      name: string;
+      type: string;
+      description: string | null;
+      website: string | null;
+      city: string | null;
+      state: string | null;
+      country: string | null;
+      logo_url: string | null;
+      verification_status: string;
+      latitude: number | null;
+      longitude: number | null;
+      distance_km: number;
+    }>
+  > {
     // 1. Get all connected organizations of the caller (accepted or pending) to exclude them
     let connectedOrgIds: string[] = [];
     if (excludeOrgId) {
@@ -924,14 +1066,25 @@ export class IamService {
       take: 200,
     });
 
-    // 3. Filter and calculate distance
+    // 3. Filter and calculate distance, returning a public-safe projection.
+    // Nearby discovery must not disclose tenant contact data (email, phone,
+    // tax/registration numbers, settings or preferences).
     const results = allOrgs
       .filter((org) => org.latitude && org.longitude)
       .filter((org) => org.type !== 'personal')
       .filter((org) => !excludeOrgId || org.id !== excludeOrgId)
       .filter((org) => !connectedOrgIds.includes(org.id))
       .map((org) => ({
-        ...org,
+        id: org.id,
+        name: org.name,
+        type: org.type,
+        description: org.description || null,
+        website: org.website || null,
+        city: org.city || null,
+        state: org.state || null,
+        country: org.country || null,
+        logo_url: org.logo_url || null,
+        verification_status: org.verification_status,
         latitude: org.latitude ? Number(org.latitude) : null,
         longitude: org.longitude ? Number(org.longitude) : null,
         distance_km: this.haversineDistance(

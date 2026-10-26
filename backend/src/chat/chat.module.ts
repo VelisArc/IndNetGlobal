@@ -12,6 +12,7 @@ import {
 import { AuditModule } from '../audit/audit.module';
 import { User } from '../iam/entities/user.entity';
 import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
+import { Inquiry } from '../subscription/entities/subscription.entity';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { OrganizationConnection } from '../iam/entities/organization-connection.
       ChatNotification,
       User,
       OrganizationConnection,
+      Inquiry,
     ]),
   ],
   controllers: [ChatController],

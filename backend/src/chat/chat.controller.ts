@@ -10,10 +10,12 @@ import {
   Req,
   UseGuards,
   ParseUUIDPipe,
+  BadRequestException,
 } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ChatAccessGuard } from './chat-access.guard';
+import { requireNumber, requireString, requireUuid } from '../utils/validation.util';
 
 @Controller('api/v1/private/chat')
 @UseGuards(JwtAuthGuard, ChatAccessGuard)
@@ -248,7 +250,19 @@ export class ChatController {
     },
     @Req() req: any,
   ) {
-    return this.chatService.addAttachment(messageId, body, req.user.id);
+    const attachment = {
+      file_name: requireString(body.file_name, 'file_name', {
+        required: true,
+        max: 255,
+      })!,
+      file_url: requireString(body.file_url, 'file_url', {
+        required: true,
+        max: 2000,
+      })!,
+      file_size: requireNumber(body.file_size, 'file_size', { min: 0 }),
+      mime_type: requireString(body.mime_type, 'mime_type', { max: 150 }),
+    };
+    return this.chatService.addAttachment(messageId, attachment, req.user.id);
   }
 
   @Get('messages/:id/attachments')
@@ -269,9 +283,14 @@ export class ChatController {
     @Body() body: { message_id: string; user_ids: string[] },
     @Req() req: any,
   ) {
+    if (!Array.isArray(body?.user_ids)) {
+      throw new BadRequestException('user_ids must be an array');
+    }
+    const messageId = body?.message_id;
+    requireUuid(messageId, 'message_id');
     return this.chatService.addMentions(
       conversationId,
-      body.message_id,
+      messageId,
       body.user_ids,
       req.user.id,
     );

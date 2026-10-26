@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/services/notification.service';
 import { User } from '../iam/entities/user.entity';
 import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
+import { Inquiry } from '../subscription/entities/subscription.entity';
 import {
   requireEnum,
   requireString,
@@ -57,6 +58,8 @@ export class ChatService {
     private readonly userRepo: Repository<User>,
     @InjectRepository(OrganizationConnection)
     private readonly connectionRepo: Repository<OrganizationConnection>,
+    @InjectRepository(Inquiry)
+    private readonly inquiryRepo: Repository<Inquiry>,
     private readonly auditService: AuditService,
     private readonly notificationService: NotificationService,
   ) {}
@@ -180,10 +183,30 @@ export class ChatService {
           : connection.sender_org_id,
       ),
     );
+
+    // Buyers and suppliers who already exchanged an inquiry (RFQ) are
+    // legitimate counterparties and must be able to discuss it in chat even
+    // before they formally "connect" in the ecosystem registry.
+    const inquiries = await this.inquiryRepo.find({
+      where: [
+        { buyer_org_id: actor.organization_id },
+        { supplier_org_id: actor.organization_id },
+      ],
+      select: ['buyer_org_id', 'supplier_org_id'],
+      take: 1000,
+    });
+    for (const inquiry of inquiries) {
+      if (inquiry.buyer_org_id === actor.organization_id) {
+        allowedOrgIds.add(inquiry.supplier_org_id);
+      } else if (inquiry.supplier_org_id === actor.organization_id) {
+        allowedOrgIds.add(inquiry.buyer_org_id);
+      }
+    }
+
     const blocked = foreignOrgIds.filter((orgId) => !allowedOrgIds.has(orgId));
     if (blocked.length > 0) {
       throw new ForbiddenException(
-        'You can only start conversations with your own organisation or accepted connections',
+        'You can only start conversations with your own organisation, accepted connections, or organisations you have exchanged inquiries with',
       );
     }
   }
@@ -652,9 +675,12 @@ export class ChatService {
     },
     userId?: string,
   ): Promise<Message> {
-    const msg = await this.messageRepo.findOne({ where: { id: messageId } });
+    // Attachments belong to the message author; other participants may read
+    // them but must not inject files into someone else's message.
+    const msg = userId
+      ? await this.assertMessageOwner(messageId, userId)
+      : await this.messageRepo.findOne({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found');
-    if (userId) await this.assertParticipant(msg.conversation_id, userId);
     const attachments = msg.attachments || [];
     attachments.push({ ...attachment, uploaded_at: new Date() });
     msg.attachments = attachments;
@@ -701,9 +727,17 @@ export class ChatService {
       : [];
     const allowed = new Set(participants.map((p) => p.user_id));
 
+    // Reject the whole request rather than silently dropping unknown users:
+    // a client that thinks it notified somebody must not be misled.
+    const rejected = requested.filter((userId) => !allowed.has(userId));
+    if (rejected.length > 0) {
+      throw new BadRequestException(
+        'Mentions must reference active participants of this conversation',
+      );
+    }
+
     const mentions = [];
     for (const userId of requested) {
-      if (!allowed.has(userId)) continue;
       const mention = this.notificationRepo.create({
         user_id: userId,
         type: 'mention',

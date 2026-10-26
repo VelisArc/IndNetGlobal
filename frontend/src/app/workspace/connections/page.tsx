@@ -20,9 +20,10 @@ import {
   Truck,
   CalendarDays,
   Landmark,
-  ClipboardCheck
+  ClipboardCheck,
+  Unplug
 } from 'lucide-react';
-import { apiGet, apiPut, apiPost } from '@/lib/api';
+import { apiDelete, apiGet, apiPut, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { getStatusBadge } from '@/components/ui/badge';
@@ -96,6 +97,7 @@ const getProductImageUrl = (product?: Product | null) => {
 export default function ConnectionsPage() {
   const { user } = useAuthStore();
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [allOrganizations, setAllOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [registryLoading, setRegistryLoading] = useState(false);
@@ -170,15 +172,15 @@ export default function ConnectionsPage() {
         }
       } catch {}
 
-      // Load full organization details in parallel to resolve their employees list
+      // Load partner directory contacts for accepted connections
       const enrichedConnections = await Promise.all((connectionsData || []).map(async (conn) => {
         const partnerOrg = conn.sender_org_id === storedOrgId ? conn.receiver_organization : conn.sender_organization;
         if (partnerOrg && conn.status === 'accepted') {
           try {
-            const fullOrg = await apiGet<any>(`/public/organizations/${partnerOrg.id}`);
+            const directory = await apiGet<{ contacts: any[] }>(`/private/iam/connections/${partnerOrg.id}/contacts`);
             return {
               ...conn,
-              partner_users: fullOrg.users || []
+              partner_users: directory.contacts || []
             };
           } catch {
             return { ...conn, partner_users: [] };
@@ -245,6 +247,22 @@ export default function ConnectionsPage() {
       fetchConnectionsAndRegistry();
     } catch {
       toast.error('Failed to reject connection request');
+    }
+  };
+
+  const handleDisconnectConnection = async (id: string, partnerName: string) => {
+    if (!window.confirm(`Disconnect from ${partnerName}? You will lose access to their directory contacts and direct chat.`)) {
+      return;
+    }
+    setDisconnectingId(id);
+    try {
+      await apiDelete(`/private/iam/connections/${id}`);
+      toast.success(`Disconnected from ${partnerName}`);
+      fetchConnectionsAndRegistry();
+    } catch {
+      toast.error('Failed to disconnect from partner');
+    } finally {
+      setDisconnectingId(null);
     }
   };
 
@@ -746,6 +764,16 @@ export default function ConnectionsPage() {
                                 leftIcon={<FileText className="w-3 h-3" />}
                               >
                                 Request Product
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={disconnectingId === conn.id}
+                                className="border-red-200 text-red-600 hover:bg-red-50 font-bold h-7 text-[10px] !rounded-none"
+                                onClick={() => handleDisconnectConnection(conn.id, partner.name)}
+                                leftIcon={<Unplug className="w-3 h-3" />}
+                              >
+                                {disconnectingId === conn.id ? 'Removing…' : 'Disconnect'}
                               </Button>
                             </div>
                           </td>

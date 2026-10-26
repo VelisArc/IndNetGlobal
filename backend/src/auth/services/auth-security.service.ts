@@ -102,28 +102,133 @@ export class AuthSecurityService {
   // SSO Configuration
   // ============================================================
 
+  private static readonly SSO_PROVIDER_TYPES = [
+    'saml',
+    'oidc',
+    'oauth2',
+    'google_workspace',
+    'azure_ad',
+    'okta',
+    'ldap',
+  ] as const;
+
+  /**
+   * Roles that may be assigned through SSO auto-provisioning. Platform-level
+   * `super_admin` is deliberately excluded so an organisation administrator
+   * cannot mint cross-tenant accounts via an identity provider.
+   */
+  private static readonly SSO_ASSIGNABLE_ROLES = [
+    'org_admin',
+    'procurement_manager',
+    'approver',
+    'finance_viewer',
+    'product_designer',
+    'viewer',
+  ];
+
+  private maskSSOConfig(config: Record<string, any> | null | undefined) {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+      return {};
+    }
+    const masked: Record<string, any> = {};
+    for (const [key, value] of Object.entries(config)) {
+      // Never return credentials to the browser, not even masked values that
+      // could be replayed: replace them with a fixed placeholder.
+      if (
+        value !== null &&
+        value !== undefined &&
+        /(secret|password|token|private[_-]?key|api[_-]?key)/i.test(key)
+      ) {
+        masked[key] = '********';
+      } else {
+        masked[key] = value;
+      }
+    }
+    return masked;
+  }
+
+  private normalizeDomainWhitelist(domains: unknown): string[] {
+    if (!Array.isArray(domains)) return [];
+    return Array.from(
+      new Set(
+        domains
+          .filter((domain): domain is string => typeof domain === 'string')
+          .map((domain) => domain.trim().toLowerCase())
+          .filter((domain) =>
+            /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(
+              domain,
+            ),
+          ),
+      ),
+    );
+  }
+
   async registerSSOProvider(
     orgId: string,
     provider: Omit<SSOProvider, 'id'>,
   ): Promise<SsoProviderEntity> {
+    const type = provider.type;
+    if (
+      !AuthSecurityService.SSO_PROVIDER_TYPES.includes(
+        type as (typeof AuthSecurityService.SSO_PROVIDER_TYPES)[number],
+      )
+    ) {
+      throw new BadRequestException(
+        `Unsupported SSO provider type. Expected one of: ${AuthSecurityService.SSO_PROVIDER_TYPES.join(', ')}`,
+      );
+    }
+    const name =
+      typeof provider.name === 'string' ? provider.name.trim() : '';
+    if (!name || name.length > 200) {
+      throw new BadRequestException(
+        'SSO provider name is required (max 200 characters)',
+      );
+    }
+    if (
+      !provider.config ||
+      typeof provider.config !== 'object' ||
+      Array.isArray(provider.config)
+    ) {
+      throw new BadRequestException('SSO config must be an object');
+    }
+
+    const defaultRole = provider.default_role || 'viewer';
+    if (!AuthSecurityService.SSO_ASSIGNABLE_ROLES.includes(defaultRole)) {
+      throw new BadRequestException(
+        `default_role must be one of: ${AuthSecurityService.SSO_ASSIGNABLE_ROLES.join(', ')}`,
+      );
+    }
+
     const sso = this.ssoRepo.create({
       organization_id: orgId,
-      type: provider.type,
-      name: provider.name,
-      enabled: provider.enabled,
+      type,
+      name,
+      enabled: provider.enabled !== false,
       config: provider.config,
-      domain_whitelist: provider.domain_whitelist,
-      default_role: provider.default_role,
-      auto_provision: provider.auto_provision,
+      domain_whitelist: this.normalizeDomainWhitelist(
+        provider.domain_whitelist,
+      ),
+      default_role: defaultRole,
+      auto_provision: provider.auto_provision === true,
     });
     return this.ssoRepo.save(sso);
   }
 
-  async listSSOProviders(orgId: string): Promise<SsoProviderEntity[]> {
-    return this.ssoRepo.find({
+  async listSSOProviders(
+    orgId: string,
+  ): Promise<
+    Array<
+      Omit<SsoProviderEntity, 'config'> & { config: Record<string, any> }
+    >
+  > {
+    const providers = await this.ssoRepo.find({
       where: { organization_id: orgId },
       order: { name: 'ASC' },
     });
+    return providers.map((provider) => ({
+      ...provider,
+      config: this.maskSSOConfig(provider.config),
+    }));
   }
 
   async removeSSOProvider(orgId: string, providerId: string): Promise<boolean> {

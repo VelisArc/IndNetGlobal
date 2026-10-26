@@ -357,6 +357,27 @@ export class IamController {
     };
   }
 
+  @Get('private/iam/connections/:targetOrgId/contacts')
+  @UseGuards(JwtAuthGuard)
+  async getPartnerContacts(
+    @Req() req: any,
+    @Param('targetOrgId', ParseUUIDPipe) targetOrgId: string,
+  ) {
+    return this.iamService.getPartnerContacts(
+      req.user.organization_id,
+      targetOrgId,
+    );
+  }
+
+  @Delete('private/iam/connections/:id')
+  @UseGuards(JwtAuthGuard)
+  async removeConnection(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.iamService.removeConnection(req.user.organization_id, id);
+  }
+
   // ============================================================
   // Geo / Map Endpoints
   // ============================================================

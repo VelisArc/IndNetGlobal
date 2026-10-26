@@ -146,17 +146,35 @@ export class RealtimeGateway
       this.logger.warn(`Realtime Redis subscriber error: ${error.message}`);
     });
 
-    await Promise.all([
-      this.redisPublisher.connect(),
-      this.redisSubscriber.connect(),
-    ]);
+    try {
+      await Promise.all([
+        this.redisPublisher.connect(),
+        this.redisSubscriber.connect(),
+      ]);
 
-    this.server.adapter(
-      createAdapter(this.redisPublisher, this.redisSubscriber),
-    );
-    this.logger.log(
-      'Realtime Redis adapter enabled for multi-instance sockets.',
-    );
+      // The gateway is bound to the `/ws` namespace, so `this.server` is a
+      // Namespace instance. Namespace does not expose `adapter()`; the
+      // underlying Socket.IO Server does (`namespace.server`).
+      const io = ((this.server as unknown as { server?: Server }).server ??
+        (this.server as unknown as Server)) as Server & {
+        adapter?: (adapter: unknown) => void;
+      };
+      if (typeof io.adapter !== 'function') {
+        throw new Error('Socket.IO server adapter API is unavailable');
+      }
+      io.adapter(createAdapter(this.redisPublisher, this.redisSubscriber));
+      this.logger.log(
+        'Realtime Redis adapter enabled for multi-instance sockets.',
+      );
+    } catch (error) {
+      // Never leave half-open Redis clients behind when the adapter cannot be
+      // installed; the gateway continues with the single-instance adapter.
+      this.redisPublisher?.disconnect();
+      this.redisSubscriber?.disconnect();
+      this.redisPublisher = undefined;
+      this.redisSubscriber = undefined;
+      throw error;
+    }
   }
 
   async onApplicationShutdown() {

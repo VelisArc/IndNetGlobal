@@ -285,6 +285,8 @@ export class AuthController {
   // ============================================================
 
   @Post('sso/providers')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'org_admin')
   async registerSSO(
     @Req() req: any,
     @Body()
@@ -313,13 +315,15 @@ export class AuthController {
         enabled: body.enabled ?? true,
         config: body.config || {},
         domain_whitelist: body.domain_whitelist || [],
-        default_role: body.default_role || 'user',
+        default_role: body.default_role || 'viewer',
         auto_provision: body.auto_provision ?? false,
       },
     );
   }
 
   @Get('sso/providers')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'org_admin')
   async listSSO(@Req() req: any) {
     return await this.authSecurityService.listSSOProviders(
       req.user.organization_id,
@@ -327,6 +331,8 @@ export class AuthController {
   }
 
   @Delete('sso/providers/:id')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'org_admin')
   async removeSSO(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return {
       removed: await this.authSecurityService.removeSSOProvider(

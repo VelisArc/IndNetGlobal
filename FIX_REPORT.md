@@ -433,3 +433,32 @@ Fresh SQLite database (`data/verify-final2.sqlite`, port 3110), clean
 | Frontend `tsc --noEmit` + `next build` | PASS |
 | Public routes (`/`, `/search`, `/pricing`, `/supplier-network`, `/procurement`, `/geo-commerce`, `/login`, `/register`, `/product/:id`, `/sign/:token`, `/workspace`) | HTTP 200 |
 
+
+## Final environment validation (Round 6)
+
+The supplied production-style `.env` was validated without writing to the
+database or sending email/payment requests:
+
+| Check | Result |
+| --- | --- |
+| `DATABASE_URL` (Neon PostgreSQL) | PASS — connected, 94 tables, 10/10 migrations applied |
+| `REDIS_URL` (Upstash) | PASS — `PING`/`PONG`, Redis 8.4.0 |
+| Razorpay live keys | PASS — read-only `GET /v1/orders` returned HTTP 200 |
+| Resend API key | PASS — `GET /domains` returned HTTP 200, `indnet.in` verified |
+| JWT access/refresh secrets | PASS — 64 chars each, distinct |
+| Placeholder/dummy scan | PASS — no `changeme`/`dummy`/`example` values |
+| Backend boot with `.env` | PASS — `/healthz` 200, `/readyz` 200 (DB + email + Redis ready) |
+| CORS | PASS — `indnet.in`, `indnetglobal.pages.dev`, localhost dev origins |
+
+Changes made during validation:
+
+- `DB_SYNCHRONIZE` is forced to `false` for the production database; schema is
+  managed by the 10 committed migrations (`DB_MIGRATIONS_RUN=true`).
+- Connection pool aligned with Render (`DB_POOL_SIZE=10`, `DB_POOL_MIN=1`) to
+  stay inside Neon free-tier limits.
+- CORS/WebSocket origins now cover the Pages and `indnetglobal.com` domains.
+- Fixed the Socket.IO Redis adapter: the gateway is bound to the `/ws`
+  namespace, so `this.server.adapter()` was not a function. The adapter is now
+  installed on the underlying `io` server (`namespace.server`), and half-open
+  Redis clients are cleaned up if installation fails. Runtime log now reports
+  `Realtime Redis adapter enabled for multi-instance sockets.`

@@ -16,6 +16,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
+import { useAuthStore } from '@/stores/auth-store';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -56,6 +57,8 @@ function OrgLink({ id, name }: { id: string; name: string }) {
 }
 
 export default function AdminEcosystemPage() {
+  const { user: currentUser } = useAuthStore();
+  const readOnly = currentUser?.role === 'platform_viewer';
   const [items, setItems] = useState<AdminConnection[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -197,7 +200,7 @@ export default function AdminEcosystemPage() {
                     <td className="p-3 text-slate-500">{formatDate(c.created_at)}</td>
                     <td className="p-3 text-slate-500">{formatDate(c.updated_at)}</td>
                     <td className="p-3 pr-4 text-right">
-                      {c.status === 'pending' ? (
+                      {readOnly ? <span className="text-[10px] text-slate-400">Read only</span> : c.status === 'pending' ? (
                         <div className="flex justify-end gap-1">
                           <Button
                             size="sm"

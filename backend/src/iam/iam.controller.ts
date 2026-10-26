@@ -65,7 +65,11 @@ export class IamController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.organization_id) {
+    if (
+      req.user.role !== Role.SUPER_ADMIN &&
+      req.user.role !== Role.OWNER &&
+      id !== req.user.organization_id
+    ) {
       throw new ForbiddenException(
         'You can only update your own organization',
       );

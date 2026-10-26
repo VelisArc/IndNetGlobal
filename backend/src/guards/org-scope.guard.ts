@@ -24,7 +24,15 @@ export class OrgScopeGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const user = request.user;
 
-    if (!user || !user.organization_id) {
+    if (!user) {
+      throw new ForbiddenException('Missing organization context');
+    }
+
+    // Platform owners operate across tenants and legacy super-admin accounts
+    // retain that access while their stored role is upgraded.
+    if (user.role === 'owner' || user.role === 'super_admin') return true;
+
+    if (!user.organization_id) {
       throw new ForbiddenException('Missing organization context');
     }
 

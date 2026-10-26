@@ -29,6 +29,12 @@ import { CompanyProfile } from '../public-profile/entities/company-profile.entit
 import { Invitation } from '../auth/entities/invitation.entity';
 import { AuthService } from '../auth/services/auth.service';
 import { UserRole } from '../types';
+import {
+  isPlatformStaffRole,
+  PLATFORM_ORGANIZATION_ID,
+  PLATFORM_STAFF_ROLES,
+  PLATFORM_TEAM_NAME,
+} from './platform-team.constants';
 
 const USER_STATUSES = ['active', 'suspended', 'deactivated'];
 const ORGANIZATION_STATUSES = [
@@ -472,30 +478,28 @@ export class AdminService {
   ): Promise<Record<string, any>> {
     const user = await this.userRepo.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
+    if (
+      [UserRole.OWNER, UserRole.SUPER_ADMIN, ...PLATFORM_STAFF_ROLES].includes(
+        user.role as any,
+      )
+    ) {
+      throw new BadRequestException(
+        'Platform accounts must be managed from Platform Team',
+      );
+    }
 
     const changes: Record<string, any> = {};
     if (body.role !== undefined) {
-      const roles = Object.values(UserRole) as string[];
+      const roles = [
+        UserRole.ORG_ADMIN,
+        UserRole.PROCUREMENT_MANAGER,
+        UserRole.APPROVER,
+        UserRole.FINANCE_VIEWER,
+        UserRole.PRODUCT_DESIGNER,
+        UserRole.VIEWER,
+      ] as string[];
       if (!roles.includes(body.role)) {
         throw new BadRequestException(`role must be one of: ${roles.join(', ')}`);
-      }
-      if (id === actor.id && body.role !== UserRole.SUPER_ADMIN) {
-        throw new BadRequestException(
-          'You cannot remove your own super admin access',
-        );
-      }
-      if (
-        user.role === UserRole.SUPER_ADMIN &&
-        body.role !== UserRole.SUPER_ADMIN
-      ) {
-        const superAdmins = await this.userRepo.count({
-          where: { role: UserRole.SUPER_ADMIN },
-        });
-        if (superAdmins <= 1) {
-          throw new BadRequestException(
-            'At least one super admin must remain on the platform',
-          );
-        }
       }
       changes.role = body.role;
     }
@@ -540,6 +544,218 @@ export class AdminService {
       organization_id: saved.organization_id,
       organization_name: orgNames.get(saved.organization_id) || null,
     };
+  }
+
+  async listPlatformTeam(): Promise<Record<string, any>> {
+    await this.ensurePlatformTeamOrganization();
+    const members = await this.userRepo.find({
+      where: [
+        {
+          organization_id: PLATFORM_ORGANIZATION_ID,
+          role: In([...PLATFORM_STAFF_ROLES]),
+        },
+        { role: UserRole.OWNER },
+        { role: UserRole.SUPER_ADMIN },
+      ],
+      order: { created_at: 'ASC' },
+    });
+    const invitations = await this.invitationRepo.find({
+      where: {
+        organization_id: PLATFORM_ORGANIZATION_ID,
+        status: 'pending',
+      },
+      order: { created_at: 'DESC' },
+    });
+    return {
+      members: members.map((member) => ({
+        id: member.id,
+        email: member.email,
+        first_name: member.first_name,
+        last_name: member.last_name,
+        role: member.role === UserRole.SUPER_ADMIN ? UserRole.OWNER : member.role,
+        status: member.status,
+        last_login_at: member.last_login_at,
+        created_at: member.created_at,
+      })),
+      invitations: invitations.map((invitation) => ({
+        id: invitation.id,
+        email: invitation.email,
+        role: invitation.role,
+        status: invitation.status,
+        expires_at: invitation.expires_at,
+        created_at: invitation.created_at,
+      })),
+      roles: [UserRole.OWNER, ...PLATFORM_STAFF_ROLES],
+    };
+  }
+
+  async invitePlatformTeamMember(
+    emailValue: string,
+    roleValue: string,
+    actorId: string,
+  ) {
+    const email = String(emailValue ?? '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      throw new BadRequestException('A valid email address is required');
+    }
+    if (!isPlatformStaffRole(roleValue)) {
+      throw new BadRequestException(
+        `Platform invites must use one of: ${PLATFORM_STAFF_ROLES.join(', ')}`,
+      );
+    }
+    const existingUser = await this.userRepo.findOne({ where: { email } });
+    if (existingUser) {
+      throw new BadRequestException(
+        'This email already has an account. Ask the owner to change its access from Platform Team.',
+      );
+    }
+    const team = await this.ensurePlatformTeamOrganization(actorId);
+    const invitation = await this.authService.inviteMember(
+      PLATFORM_ORGANIZATION_ID,
+      actorId,
+      { email, role: roleValue, team_id: team.id },
+    );
+    await this.auditService.log({
+      organization_id: PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'platform_team.invite',
+      resource_type: 'platform_team_invitation',
+      resource_id: invitation.id,
+      metadata: { email, role: roleValue },
+    });
+    return {
+      id: invitation.id,
+      email: invitation.email,
+      role: invitation.role,
+      status: invitation.status,
+      expires_at: invitation.expires_at,
+      created_at: invitation.created_at,
+    };
+  }
+
+  async updatePlatformTeamMember(
+    userId: string,
+    body: { role?: string; status?: string },
+    actorId: string,
+  ) {
+    const member = await this.userRepo.findOne({ where: { id: userId } });
+    if (!member) throw new NotFoundException('Platform team member not found');
+    const isOwner = [UserRole.OWNER, UserRole.SUPER_ADMIN].includes(member.role as UserRole);
+    const isPlatformStaff =
+      member.organization_id === PLATFORM_ORGANIZATION_ID &&
+      isPlatformStaffRole(member.role);
+    if (!isOwner && !isPlatformStaff) {
+      throw new BadRequestException('This user is not a platform team member');
+    }
+
+    const changes: Record<string, any> = {};
+    if (body.role !== undefined) {
+      if (isOwner && body.role !== UserRole.OWNER) {
+        const owners = await this.userRepo.count({
+          where: [{ role: UserRole.OWNER }, { role: UserRole.SUPER_ADMIN }],
+        });
+        if (owners <= 1) throw new BadRequestException('At least one owner must remain');
+        if (member.id === actorId) throw new BadRequestException('You cannot change your own owner access');
+      }
+      if (body.role !== UserRole.OWNER && !isPlatformStaffRole(body.role)) {
+        throw new BadRequestException('Choose Owner, Platform admin, or Platform viewer');
+      }
+      if (body.role === UserRole.OWNER && !isOwner) {
+        throw new BadRequestException('A new owner can only be appointed by an existing owner');
+      }
+      changes.role = body.role;
+    }
+    if (body.status !== undefined) {
+      if (!['active', 'suspended', 'deactivated'].includes(body.status)) {
+        throw new BadRequestException('Invalid platform account status');
+      }
+      if (member.id === actorId && body.status !== 'active') {
+        throw new BadRequestException('You cannot deactivate your own account');
+      }
+      changes.status = body.status;
+    }
+    if (Object.keys(changes).length === 0) {
+      throw new BadRequestException('No changes supplied');
+    }
+    const before = { role: member.role, status: member.status };
+    Object.assign(member, changes);
+    const saved = await this.userRepo.save(member);
+    if (changes.role !== undefined || changes.status !== undefined) {
+      await this.sessionRepo.update(
+        { user_id: saved.id, is_active: true },
+        { is_active: false },
+      );
+    }
+    await this.auditService.log({
+      organization_id: PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'platform_team.member_update',
+      resource_type: 'user',
+      resource_id: saved.id,
+      metadata: { before, changes },
+    });
+    return {
+      id: saved.id,
+      email: saved.email,
+      first_name: saved.first_name,
+      last_name: saved.last_name,
+      role: saved.role === UserRole.SUPER_ADMIN ? UserRole.OWNER : saved.role,
+      status: saved.status,
+    };
+  }
+
+  async revokePlatformTeamInvitation(invitationId: string, actorId: string) {
+    const invitation = await this.invitationRepo.findOne({
+      where: {
+        id: invitationId,
+        organization_id: PLATFORM_ORGANIZATION_ID,
+        status: 'pending',
+      },
+    });
+    if (!invitation) throw new NotFoundException('Pending platform invitation not found');
+    await this.invitationRepo.delete(invitation.id);
+    await this.auditService.log({
+      organization_id: PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'platform_team.invitation_revoke',
+      resource_type: 'platform_team_invitation',
+      resource_id: invitation.id,
+      metadata: { email: invitation.email },
+    });
+    return { message: 'Platform invitation revoked' };
+  }
+
+  private async ensurePlatformTeamOrganization(leadUserId?: string): Promise<Team> {
+    let organization = await this.orgRepo.findOne({
+      where: { id: PLATFORM_ORGANIZATION_ID },
+    });
+    if (!organization) {
+      organization = this.orgRepo.create({
+        id: PLATFORM_ORGANIZATION_ID,
+        name: 'IndNetGlobal Platform',
+        type: 'Platform',
+        status: 'active',
+        verification_status: 'verified',
+      });
+      organization = await this.orgRepo.save(organization);
+    }
+    let team = await this.teamRepo.findOne({
+      where: {
+        organization_id: PLATFORM_ORGANIZATION_ID,
+        name: PLATFORM_TEAM_NAME,
+      },
+    });
+    if (!team) {
+      team = this.teamRepo.create({
+        name: PLATFORM_TEAM_NAME,
+        description: 'Internal IndNetGlobal product and operations team',
+        organization_id: organization.id,
+        lead_user_id: leadUserId ?? null,
+        is_active: true,
+      });
+      team = await this.teamRepo.save(team);
+    }
+    return team;
   }
 
   // ============================================================

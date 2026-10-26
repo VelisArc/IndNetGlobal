@@ -77,10 +77,10 @@ export class IamService {
 
   private resolveRole(role: string | undefined, actorRole: string): string {
     const nextRole = role || 'procurement_manager';
-    if (nextRole === 'super_admin') {
-      if (actorRole !== 'super_admin') {
+    if (nextRole === 'super_admin' || nextRole === 'owner') {
+      if (actorRole !== 'super_admin' && actorRole !== 'owner') {
         throw new ForbiddenException(
-          'Only a super admin can assign the super_admin role',
+          'Only a platform owner can assign owner access',
         );
       }
       return nextRole;
@@ -96,7 +96,7 @@ export class IamService {
     organizationId?: string,
     actorRole?: string,
   ): void {
-    if (!organizationId || actorRole === 'super_admin') return;
+    if (!organizationId || actorRole === 'super_admin' || actorRole === 'owner') return;
     if (user.organization_id !== organizationId) {
       // Return 404 rather than 403 so ids from other tenants are not
       // enumerable.

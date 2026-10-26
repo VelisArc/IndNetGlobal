@@ -37,7 +37,6 @@ interface AdminUser {
 }
 
 const ROLES = [
-  'super_admin',
   'org_admin',
   'procurement_manager',
   'approver',
@@ -64,6 +63,7 @@ export default function AdminUsersPage() {
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const readOnly = currentUser?.role === 'platform_viewer';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -112,11 +112,11 @@ export default function AdminUsersPage() {
 
   const changeRole = (target: AdminUser, nextRole: string) => {
     if (nextRole === target.role) return;
-    const needsConfirm = nextRole === 'super_admin' || target.role === 'super_admin';
+    const needsConfirm = ['owner', 'super_admin'].includes(nextRole) || ['owner', 'super_admin'].includes(target.role);
     if (
       needsConfirm &&
       !window.confirm(
-        nextRole === 'super_admin'
+        ['owner', 'super_admin'].includes(nextRole)
           ? `Grant full platform administrator access to ${target.email}?`
           : `Remove platform administrator access from ${target.email}?`,
       )
@@ -223,6 +223,7 @@ export default function AdminUsersPage() {
               <tbody className="divide-y divide-slate-100">
                 {items.map((item) => {
                   const isSelf = item.id === currentUser?.id;
+                  const isPlatformAccount = ['owner', 'super_admin', 'platform_admin', 'platform_viewer'].includes(item.role);
                   const name = `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.email;
                   return (
                     <tr key={item.id} className={`hover:bg-slate-50/60 ${item.status !== 'active' ? 'bg-red-50/30' : ''}`}>
@@ -254,14 +255,15 @@ export default function AdminUsersPage() {
                       <td className="p-3">
                         <select
                           value={item.role}
-                          disabled={isSelf || busyId === item.id}
+                          disabled={readOnly || isSelf || isPlatformAccount || busyId === item.id}
                           onChange={(event) => changeRole(item, event.target.value)}
                           className={`${fieldClass} !py-1 !text-[10px] font-bold disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
-                          title={isSelf ? 'You cannot change your own role' : 'Change role'}
+                          title={readOnly ? 'Read-only platform access' : isSelf ? 'You cannot change your own role' : isPlatformAccount ? 'Manage internal access from Platform Team' : 'Change role'}
                         >
+                          {isPlatformAccount && <option value={item.role}>{item.role === 'owner' || item.role === 'super_admin' ? 'Owner' : item.role.replace(/_/g, ' ')}</option>}
                           {ROLES.map((value) => (
                             <option key={value} value={value}>
-                              {value}
+                              {value === 'owner' || value === 'super_admin' ? 'Owner' : value.replace(/_/g, ' ')}
                             </option>
                           ))}
                         </select>
@@ -275,7 +277,7 @@ export default function AdminUsersPage() {
                         <Button
                           size="sm"
                           variant={item.status === 'active' ? 'outline' : 'primary'}
-                          disabled={isSelf || busyId === item.id}
+                          disabled={readOnly || isSelf || isPlatformAccount || busyId === item.id}
                           className="!rounded-none !px-2 !py-1 !text-[10px]"
                           onClick={() => toggleStatus(item)}
                           title={isSelf ? 'You cannot suspend your own account' : undefined}

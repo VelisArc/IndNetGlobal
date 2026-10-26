@@ -104,7 +104,7 @@ export class SearchController {
     // Only platform administrators may publish shared synonyms; every other
     // tenant is restricted to its own scope.
     const requestedScope = body.scope || 'org';
-    const scope = req.user.role === 'super_admin' ? requestedScope : 'org';
+    const scope = ['super_admin', 'owner'].includes(req.user.role) ? requestedScope : 'org';
     return this.searchService.addSynonym(
       requireString(body.term, 'term', { max: 200 }),
       body.synonyms,

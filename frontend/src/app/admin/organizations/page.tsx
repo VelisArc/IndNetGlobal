@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { getAvatarGradient } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth-store';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -77,6 +78,8 @@ const fieldClass =
   'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400';
 
 export default function AdminOrganizationsPage() {
+  const { user: currentUser } = useAuthStore();
+  const readOnly = currentUser?.role === 'platform_viewer';
   const [items, setItems] = useState<AdminOrganization[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -325,6 +328,7 @@ export default function AdminOrganizationsPage() {
                     <td className="p-3 text-[11px] text-slate-500">{formatDate(org.created_at)}</td>
                     <td className="p-3 pr-4">
                       <div className="flex items-center justify-end gap-1">
+                        {!readOnly && <>
                         <Button
                           size="sm"
                           variant="outline"
@@ -377,6 +381,7 @@ export default function AdminOrganizationsPage() {
                         >
                           <Pencil className="h-3 w-3" />
                         </Button>
+                        </>}
                       </div>
                     </td>
                   </tr>

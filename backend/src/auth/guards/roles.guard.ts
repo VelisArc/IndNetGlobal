@@ -28,7 +28,14 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Missing authenticated user context');
     }
 
-    if (!requiredRoles.includes(user.role)) {
+    const canonicalRole = (role: string) =>
+      role === 'super_admin' ? 'owner' : role;
+    const userRole = canonicalRole(String(user.role || ''));
+    if (
+      !requiredRoles.some(
+        (requiredRole) => canonicalRole(requiredRole) === userRole,
+      )
+    ) {
       throw new ForbiddenException('Insufficient role permissions');
     }
 

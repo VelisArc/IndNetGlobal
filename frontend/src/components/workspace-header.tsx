@@ -104,7 +104,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
       <Breadcrumbs homeHref={isAdmin ? '/admin' : '/workspace'} />
 
       <div className="flex items-center gap-2">
-        {user?.role === 'super_admin' && !pathname.startsWith('/admin') && (
+        {(user?.role === 'owner' || user?.role === 'super_admin') && !pathname.startsWith('/admin') && (
           <button
             onClick={() => router.push('/admin')}
             className="flex cursor-pointer items-center gap-2 rounded-none border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900"

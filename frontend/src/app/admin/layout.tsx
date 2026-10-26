@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { apiGet } from '@/lib/api';
 import { Sidebar } from '@/components/sidebar';
@@ -13,12 +13,12 @@ import { ErrorBoundary } from '@/components/ui/error-boundary';
  * Platform admin console.
  *
  * It stays a separate surface at `/admin` (never a business workspace page or
- * workspace navigation item), but reuses the exact workspace UI: same sidebar,
- * header, breadcrumbs, spacing and content container. Only the super-admin
- * access check is added.
+ * workspace navigation item), but reuses the exact workspace UI. The platform
+ * owner has full access; platform staff are restricted by role and API guards.
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, hasHydrated, isAuthenticated, isLoading, loadUser, updateUser } = useAuthStore();
   const [profile, setProfile] = useState<any>(null);
   const [ready, setReady] = useState(false);
@@ -74,10 +74,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       router.replace('/login');
       return;
     }
-    if (effective.role !== 'super_admin') {
+    const allowedRole = ['owner', 'super_admin', 'platform_admin', 'platform_viewer'].includes(effective.role);
+    if (!allowedRole) {
       router.replace('/workspace');
+      return;
     }
-  }, [hasHydrated, ready, effective, router]);
+    if (
+      effective.role === 'platform_viewer' &&
+      !['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem'].some(
+        (path) => pathname === path || pathname.startsWith(`${path}/`),
+      )
+    ) {
+      router.replace('/admin');
+      return;
+    }
+    if (effective.role === 'platform_admin' && pathname.startsWith('/admin/platform-team')) {
+      router.replace('/admin');
+    }
+  }, [hasHydrated, ready, effective, pathname, router]);
 
   if (!hasHydrated || isLoading || (isAuthenticated && !ready)) {
     return (
@@ -87,7 +101,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  if (!isAuthenticated || !effective || effective.role !== 'super_admin') {
+  if (
+    !isAuthenticated ||
+    !effective ||
+    !['owner', 'super_admin', 'platform_admin', 'platform_viewer'].includes(effective.role)
+  ) {
     return null;
   }
 

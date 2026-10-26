@@ -40,7 +40,7 @@ export interface AppConfig {
   twilioSid: string;
   twilioToken: string;
   twilioFrom: string;
-  adminEmail: string;
+  supportEmail: string;
   passwordMinLength: number;
   passwordRequireSpecialChars: boolean;
   passwordResetTokenExpiryMinutes: number;
@@ -109,7 +109,7 @@ export const appConfig: AppConfig = {
     'TWILIO_FROM',
     getEnv('TWILIO_PHONE_NUMBER', ''),
   ),
-  adminEmail: getEnv('ADMIN_EMAIL', 'admin@indnet.in'),
+  supportEmail: getEnv('SUPPORT_EMAIL', 'support@indnet.in'),
   passwordResetTokenExpiryMinutes: parseInt(
     getEnv('PASSWORD_RESET_TOKEN_EXPIRY_MINUTES', '10'),
     10,

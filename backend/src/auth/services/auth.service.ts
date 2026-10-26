@@ -30,6 +30,10 @@ import { EmailVerification } from '../entities/email-verification.entity';
 import { PasswordReset } from '../entities/password-reset.entity';
 import { validateEmail, validatePhone } from '../../utils/validation.util';
 import { EmailService } from './email.service';
+import {
+  isPlatformStaffRole,
+  PLATFORM_ORGANIZATION_ID,
+} from '../../admin/platform-team.constants';
 
 export interface AuthResult {
   user: {
@@ -122,7 +126,7 @@ export class AuthService {
         throw new NotFoundException('Organization not found');
       }
 
-      role = this.normalizeAssignableRole(invitation.role);
+      role = this.normalizeInvitationRole(invitation);
       // Consume the invitation only after the user row has been created, so a
       // failed registration does not permanently burn a valid invite.
       acceptedInvitation = invitation;
@@ -958,7 +962,7 @@ export class AuthService {
       first_name: dto.first_name,
       last_name: dto.last_name,
       phone: dto.phone || null,
-      role: this.normalizeAssignableRole(invitation.role),
+      role: this.normalizeInvitationRole(invitation),
       email_verified: true,
       phone_verified: false,
       status: 'active',
@@ -1131,6 +1135,16 @@ export class AuthService {
       'viewer',
     ]);
     return role && allowed.has(role) ? role : 'viewer';
+  }
+
+  private normalizeInvitationRole(invitation: Invitation): string {
+    if (
+      invitation.organization_id === PLATFORM_ORGANIZATION_ID &&
+      isPlatformStaffRole(invitation.role)
+    ) {
+      return invitation.role;
+    }
+    return this.normalizeAssignableRole(invitation.role);
   }
 
   /** Driver-aware raw query: rewrites Postgres `$n` placeholders for SQLite. */

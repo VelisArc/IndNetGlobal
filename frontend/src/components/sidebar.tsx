@@ -121,6 +121,7 @@ const adminNavGroups = [
       { href: '/admin/organizations', label: 'Organizations', icon: Building2 },
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/teams', label: 'Team Management', icon: Users2 },
+      { href: '/admin/platform-team', label: 'Platform Team', icon: Crown },
       { href: '/admin/ecosystem', label: 'Ecosystem', icon: Network },
       { href: '/admin/payments', label: 'Payments', icon: Wallet },
       { href: '/admin/coverage', label: 'Feature Coverage', icon: ListChecks },
@@ -164,7 +165,14 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
     <nav className={mobile ? 'space-y-4 p-3' : 'flex-1 space-y-5 overflow-y-auto p-3'}>
       {groups.map((group) => {
         const visibleItems = isAdmin
-          ? group.items
+          ? group.items.filter((item) => {
+              const role = user?.role;
+              if (role === 'platform_viewer') {
+                return ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem'].includes(item.href);
+              }
+              if (role === 'platform_admin') return item.href !== '/admin/platform-team';
+              return true;
+            })
           : group.items.filter((item) => featureFlagMap[item.href] !== false);
         if (visibleItems.length === 0) return null;
         return (

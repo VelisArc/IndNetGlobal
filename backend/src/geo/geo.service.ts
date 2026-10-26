@@ -352,7 +352,7 @@ export class GeoService {
     role?: string,
   ): void {
     if (!organizationId) return;
-    if (role === 'super_admin') return;
+    if (role === 'super_admin' || role === 'owner') return;
     if (listing.organization_id !== organizationId) {
       throw new NotFoundException('Listing not found');
     }
@@ -476,7 +476,7 @@ export class GeoService {
   ): Promise<GeoListing> {
     const listing = await this.listingRepo.findOne({
       where:
-        orgId && role !== 'super_admin'
+        orgId && role !== 'super_admin' && role !== 'owner'
           ? { id, organization_id: orgId }
           : { id },
     });
@@ -499,6 +499,7 @@ export class GeoService {
     if (
       orgId &&
       role !== 'super_admin' &&
+      role !== 'owner' &&
       listing?.organization_id !== orgId
     ) {
       throw new NotFoundException('Lead not found');

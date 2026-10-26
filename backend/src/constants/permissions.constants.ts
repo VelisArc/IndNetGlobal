@@ -140,7 +140,10 @@ export const MODULE_PERMISSIONS = {
 
 // Role-based permission mapping
 export const ROLE_PERMISSIONS: Record<string, string[]> = {
+  owner: Object.values(MODULE_PERMISSIONS),
   super_admin: Object.values(MODULE_PERMISSIONS),
+  platform_admin: [],
+  platform_viewer: [],
   org_admin: [
     MODULE_PERMISSIONS.DASHBOARD_VIEW,
     MODULE_PERMISSIONS.ORG_VIEW,

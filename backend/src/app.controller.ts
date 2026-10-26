@@ -3,6 +3,7 @@ import { AppService } from './app.service';
 import { Public } from './auth/decorators/public.decorator';
 import { EmailService } from './auth/services/email.service';
 import { IsEmail, IsString, IsOptional, MaxLength } from 'class-validator';
+import { appConfig } from './config/app.config';
 
 export class ContactDto {
   @IsOptional()
@@ -75,7 +76,7 @@ export class AppController {
     `;
 
     await this.emailService.send({
-      to: process.env.ADMIN_EMAIL || 'admin@indnet.in',
+      to: appConfig.supportEmail,
       subject: `[Contact] ${emailSubject}`,
       html,
     });

@@ -62,11 +62,12 @@ describe('MaintenanceMiddleware', () => {
     }
   });
 
-  it('allows the configured admin to sign in during maintenance', () => {
+  it('does not allow an email setting to bypass maintenance mode', () => {
     process.env.MAINTENANCE_MODE = 'true';
     process.env.ADMIN_EMAIL = 'admin@example.com';
     const middleware = loadMiddleware();
     const next = jest.fn();
+    const res = createResponse();
     middleware.use(
       {
         path: '/api/v1/auth/login',
@@ -74,9 +75,10 @@ describe('MaintenanceMiddleware', () => {
         ip: '1.2.3.4',
         body: { email: 'Admin@Example.com' },
       } as any,
-      createResponse(),
+      res,
       next,
     );
-    expect(next).toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(503);
   });
 });

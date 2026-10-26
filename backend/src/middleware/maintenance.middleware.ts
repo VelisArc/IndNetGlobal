@@ -50,20 +50,6 @@ export class MaintenanceMiddleware implements NestMiddleware {
       return next();
     }
 
-    const adminEmail = (process.env.ADMIN_EMAIL || appConfig.adminEmail || '')
-      .trim()
-      .toLowerCase();
-    if (
-      req.path === '/api/v1/auth/login' &&
-      adminEmail &&
-      String(req.body?.email || '').trim().toLowerCase() === adminEmail
-    ) {
-      this.logger.warn(
-        `Bypassing maintenance mode for admin: ${req.body.email}`,
-      );
-      return next();
-    }
-
     res.status(503).json({
       statusCode: 503,
       message:

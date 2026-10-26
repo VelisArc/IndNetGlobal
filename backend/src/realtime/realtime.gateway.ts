@@ -379,7 +379,7 @@ export class RealtimeGateway
     // only to a bounded, well-formed recipient list. Otherwise any socket
     // could spoof messages to arbitrary users.
     if (
-      !['org_admin', 'super_admin', 'procurement_manager'].includes(
+      !['org_admin', 'super_admin', 'owner', 'procurement_manager'].includes(
         socket.role || '',
       )
     ) {

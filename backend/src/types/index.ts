@@ -3,6 +3,10 @@
 // ============================================================
 
 export enum UserRole {
+  OWNER = 'owner',
+  PLATFORM_ADMIN = 'platform_admin',
+  PLATFORM_VIEWER = 'platform_viewer',
+  /** Legacy role name; existing tokens and records remain accepted during migration. */
   SUPER_ADMIN = 'super_admin',
   ORG_ADMIN = 'org_admin',
   PROCUREMENT_MANAGER = 'procurement_manager',

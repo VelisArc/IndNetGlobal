@@ -12,6 +12,19 @@ export function formatDate(date: string | Date): string {
   return new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Format JSON numeric values safely; SQL decimal columns may arrive as strings. */
+export function formatDecimal(
+  value: unknown,
+  fractionDigits = 1,
+  fallback = 'N/A',
+): string {
+  if (value === null || value === undefined || value === '') return fallback;
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue)
+    ? numericValue.toFixed(fractionDigits)
+    : fallback;
+}
+
 export function formatTime(date: string | Date): string {
   return new Date(date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }

@@ -22,7 +22,7 @@ import { PublicHeader } from '@/components/public-header';
 import { PublicFooter } from '@/components/public-footer';
 import { Toaster, toast } from 'sonner';
 import type { CompanyProfile } from '@/lib/types';
-import { getFullImageUrl } from '@/lib/utils';
+import { formatDecimal, getFullImageUrl } from '@/lib/utils';
 
 export function SupplierProfileView({ organizationId }: { organizationId: string }) {
   const router = useRouter();
@@ -418,7 +418,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
                 <div>
                   <p className="text-[10px] text-slate-400 uppercase font-semibold">Trust Score</p>
                   <p className="text-base font-bold text-slate-800 mt-0.5">
-                    {supplier.trust_score ? supplier.trust_score.toFixed(1) : '0.0'} <span className="text-xs text-slate-400 font-normal">/ 10</span>
+                    {formatDecimal(supplier.trust_score, 1, '0.0')} <span className="text-xs text-slate-400 font-normal">/ 10</span>
                   </p>
                 </div>
               </div>
@@ -710,7 +710,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
                                 <FileCheck className="w-4.5 h-4.5 text-slate-400 shrink-0" />
                                 <div className="min-w-0">
                                   <p className="font-bold text-slate-800 truncate">{doc.document_name || 'SCM Document'}</p>
-                                  <p className="text-[10px] text-slate-400 mt-0.5 capitalize">{doc.document_type} &bull; {doc.file_size_mb ? `${doc.file_size_mb.toFixed(1)} MB` : 'N/A'}</p>
+                                  <p className="text-[10px] text-slate-400 mt-0.5 capitalize">{doc.document_type} &bull; {formatDecimal(doc.file_size_mb, 1) === 'N/A' ? 'N/A' : `${formatDecimal(doc.file_size_mb, 1)} MB`}</p>
                                 </div>
                               </div>
                               {doc.document_url && (

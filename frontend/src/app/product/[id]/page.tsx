@@ -20,7 +20,7 @@ import { PublicFooter } from '@/components/public-footer';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
 import { Toaster, toast } from 'sonner';
 import type { Product } from '@/lib/types';
-import { getFullImageUrl, formatProductPrice } from '@/lib/utils';
+import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -656,7 +656,9 @@ export default function ProductDetailPage() {
                       <span className="text-text-muted block font-medium">Trust Score</span>
                       <span className="font-semibold text-text mt-0.5 flex items-center gap-1">
                         <Star className="w-3.5 h-3.5 text-warning-500 fill-current shrink-0" />
-                        {org.trust_score?.toFixed(1) || (product as any).supplier_trust_score?.toFixed(1) || 'N/A'}
+                        {org?.trust_score != null
+                          ? formatDecimal(org.trust_score)
+                          : formatDecimal((product as any).supplier_trust_score)}
                       </span>
                     </div>
                   </div>
@@ -694,7 +696,7 @@ export default function ProductDetailPage() {
                     <span className="text-text-muted">Trust Score</span>
                     <span className="flex items-center gap-1 font-medium text-text">
                       <Star className="w-4 h-4 text-warning-500 fill-current" />
-                      {(product as any).supplier_trust_score?.toFixed(1) || 'N/A'}
+                      {formatDecimal((product as any).supplier_trust_score)}
                     </span>
                   </div>
                 </CardContent>

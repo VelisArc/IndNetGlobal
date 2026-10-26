@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Modal } from '@/components/ui/modal';
 import { Toaster, toast } from 'sonner';
 import { COUNTRY_OPTIONS } from '@/lib/catalog-options';
+import { formatDecimal } from '@/lib/utils';
 
 interface Supplier {
   id: string;
@@ -343,7 +344,7 @@ export default function SuppliersPage() {
                     </div>
                     <div className="flex items-center gap-1 font-semibold text-text bg-warning-50/70 px-1.5 py-0.5 !rounded-none border border-warning-100/50 shrink-0">
                       <Star className="h-3 w-3 fill-warning-400 text-warning-400" />
-                      <span>{supplier.trust_score?.toFixed(1) || 'N/A'}</span>
+                      <span>{formatDecimal(supplier.trust_score)}</span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0 font-medium">
                       <span className="text-text-light">📦</span>

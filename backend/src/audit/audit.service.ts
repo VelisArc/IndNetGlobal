@@ -53,7 +53,13 @@ export class AuditService {
 
   async findByOrganization(
     params: AuditLogQuery,
-  ): Promise<{ logs: AuditLog[]; total: number }> {
+  ): Promise<{
+    logs: AuditLog[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> {
     const {
       organizationId,
       actorUserId,
@@ -85,6 +91,10 @@ export class AuditService {
       });
     } else if (startDate) {
       qb.andWhere('log.created_at > :startDate', { startDate });
+    } else if (endDate) {
+      // An end date alone used to be ignored, which silently returned logs
+      // after the requested window.
+      qb.andWhere('log.created_at < :endDate', { endDate });
     }
     if (q && q.trim()) {
       const term = `%${q.trim()}%`;
@@ -100,7 +110,15 @@ export class AuditService {
       .take(limit)
       .getManyAndCount();
 
-    return { logs, total };
+    // `totalPages` is what the audit views paginate on; the admin endpoint
+    // already returned it, so the tenant endpoint must not omit it.
+    return {
+      logs,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(Math.ceil(total / limit), 1),
+    };
   }
 
   async findByResource(

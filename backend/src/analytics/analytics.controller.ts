@@ -1,6 +1,10 @@
 import {
+  Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -14,6 +18,7 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { parseBoundedInt } from '../utils/validation.util';
 
 @Controller('api/v1/private/analytics')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
@@ -31,10 +36,61 @@ export class AnalyticsController {
     return this.analyticsService.getReports(req.user.organization_id, type);
   }
 
+  @Post('reports')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createReport(
+    @Req() req: any,
+    @Body()
+    body: {
+      name: string;
+      type: string;
+      parameters?: Record<string, any>;
+      format?: string;
+    },
+  ) {
+    // Persisted definition: `GET /reports` used to be permanently empty
+    // because nothing ever wrote a report row.
+    return this.analyticsService.createReport({
+      organization_id: req.user.organization_id,
+      name: body?.name,
+      type: body?.type,
+      parameters: body?.parameters ?? {},
+      format: body?.format,
+      generated_by: req.user.id,
+    });
+  }
+
+  @Get('reports/:id')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async getReport(@Req() req: any, @Param('id') id: string) {
+    return this.analyticsService.getReport(id, req.user.organization_id);
+  }
+
+  @Delete('reports/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async deleteReport(@Req() req: any, @Param('id') id: string) {
+    await this.analyticsService.deleteReport(id, req.user.organization_id);
+    return { deleted: true };
+  }
+
   @Post('reports/generate')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  async generateReport(@Query('type') type: string, @Req() req: any) {
-    return this.analyticsService.generateReport(req.user.organization_id, type);
+  async generateReport(
+    @Query('type') type: string,
+    @Req() req: any,
+    @Body() body?: { parameters?: Record<string, any> },
+  ) {
+    return this.analyticsService.generateAndStoreReport(
+      req.user.organization_id,
+      type,
+      req.user.id,
+      body?.parameters ?? {},
+    );
   }
 
   @Get('procurement')
@@ -97,6 +153,55 @@ export class AnalyticsController {
     Role.FINANCE_VIEWER,
   )
   async getDashboards(@Req() req: any) {
+    // Saved dashboards. This used to return KPI rows, so `createDashboard` was
+    // unreachable and the collection was always empty.
+    return this.analyticsService.getDashboards(req.user.organization_id);
+  }
+
+  @Post('dashboards')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createDashboard(
+    @Req() req: any,
+    @Body()
+    body: { name: string; widgets: any[]; is_default?: boolean },
+  ) {
+    return this.analyticsService.createDashboard({
+      organization_id: req.user.organization_id,
+      name: body?.name,
+      widgets: body?.widgets,
+      is_default: body?.is_default,
+    });
+  }
+
+  @Patch('dashboards/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updateDashboard(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() body: { name?: string; widgets?: any[]; is_default?: boolean },
+  ) {
+    return this.analyticsService.updateDashboard(
+      id,
+      req.user.organization_id,
+      body ?? {},
+    );
+  }
+
+  @Delete('dashboards/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async deleteDashboard(@Req() req: any, @Param('id') id: string) {
+    await this.analyticsService.deleteDashboard(id, req.user.organization_id);
+    return { deleted: true };
+  }
+
+  @Get('kpis')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async getKpis(@Req() req: any) {
     return this.analyticsService.getKPIs(req.user.organization_id);
   }
 
@@ -164,7 +269,7 @@ export class AnalyticsController {
   async getTopSuppliers(@Req() req: any, @Query('limit') limit: string) {
     return this.analyticsService.getTopSuppliersBySpend(
       req.user.organization_id,
-      limit ? parseInt(limit, 10) : 10,
+      parseBoundedInt(limit, 10, 1, 100),
     );
   }
 

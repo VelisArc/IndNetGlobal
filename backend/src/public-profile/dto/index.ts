@@ -436,6 +436,16 @@ export class SubmitVerificationDto {
   notes?: string;
 }
 
+export class ReviewVerificationDto {
+  @IsIn(['approved', 'rejected'])
+  status: 'approved' | 'rejected';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
 // Review DTOs
 export class SubmitReviewDto {
   @IsString()

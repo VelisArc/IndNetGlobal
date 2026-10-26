@@ -930,6 +930,22 @@ export class PublicProfileService {
     });
   }
 
+  /**
+   * Platform-side verification queue.
+   *
+   * Cases were only ever readable by the submitting tenant, which left
+   * `reviewVerification` with no caller: a submitted request could never be
+   * approved or rejected.
+   */
+  async listPendingVerifications(
+    status?: 'pending' | 'in_review' | 'approved' | 'rejected',
+  ): Promise<VerificationCase[]> {
+    const where = status
+      ? { status }
+      : { status: In(['pending', 'in_review']) };
+    return this.verificationRepo.find({ where, order: { created_at: 'ASC' } });
+  }
+
   async reviewVerification(
     caseId: string,
     status: 'approved' | 'rejected',

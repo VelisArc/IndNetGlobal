@@ -10,6 +10,7 @@ import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { extname, join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
+import { parsePagination } from '../utils/validation.util';
 import { Category } from './entities/category.entity';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
@@ -91,6 +92,42 @@ export class CatalogService {
     return attach(null);
   }
 
+  /**
+   * Platform-level taxonomy for unauthenticated visitors.
+   *
+   * Every category row belongs to one tenant, so a public listing can never be
+   * a plain query: honouring a caller-supplied organisation id exposed another
+   * tenant's taxonomy, and omitting it merged every tenant's categories
+   * together. This returns the shared industry taxonomy instead — top-level
+   * categories de-duplicated by slug, with their de-duplicated children — and
+   * takes no organisation input at all.
+   */
+  async getPublicCategoryTree(): Promise<Category[]> {
+    const all = await this.categoryRepo.find({
+      where: { status: 'active' },
+      order: { sort_order: 'ASC', name: 'ASC' },
+    });
+    const byId = new Map(all.map((category) => [category.id, category]));
+    const roots = new Map<string, any>();
+
+    for (const category of all) {
+      if (!category.parent_id) {
+        if (!roots.has(category.slug)) {
+          roots.set(category.slug, { ...category, children: [] });
+        }
+        continue;
+      }
+      const parent = byId.get(category.parent_id);
+      const root = parent ? roots.get(parent.slug) : undefined;
+      if (!root) continue;
+      if (!root.children.some((child: any) => child.slug === category.slug)) {
+        root.children.push({ ...category, children: [] });
+      }
+    }
+
+    return [...roots.values()];
+  }
+
   private readonly allowedCategoryFields = new Set([
     'name',
     'slug',
@@ -137,8 +174,7 @@ export class CatalogService {
   }
 
   async getPublicProducts(query: any) {
-    const page = Math.max(Number(query.page || 1), 1);
-    const limit = Math.min(Math.max(Number(query.limit || 20), 1), 100);
+    const { page, limit } = parsePagination(query);
     const qb = this.productRepo
       .createQueryBuilder('product')
       .leftJoinAndSelect('product.category', 'category')
@@ -299,8 +335,7 @@ export class CatalogService {
     page: number;
     totalPages: number;
   }> {
-    const page = Math.max(Number(query?.page || 1), 1);
-    const limit = Math.min(Math.max(Number(query?.limit || 20), 1), 100);
+    const { page, limit } = parsePagination(query || {});
     const [products, total] = await this.productRepo.findAndCount({
       where: { organization_id: organizationId, is_active: true },
       relations: [

@@ -20,6 +20,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { parsePagination } from '../utils/validation.util';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
@@ -34,7 +35,9 @@ import {
   AddAddressDto,
   AddCertificationDto,
   AddContactDto,
+  ReviewVerificationDto,
   SubmitReviewDto,
+  SubmitVerificationDto,
   UploadDocumentDto,
 } from './dto';
 import { requireFields, requireString } from '../utils/validation.util';
@@ -56,6 +59,7 @@ export class PublicProfileController {
   @Public()
   @Get('suppliers')
   async searchSuppliers(@Query() query: any) {
+    const paging = parsePagination(query);
     return this.publicProfileService.searchSuppliers({
       q: query.q,
       category: query.category,
@@ -64,8 +68,8 @@ export class PublicProfileController {
       min_rating: query.min_rating ? parseFloat(query.min_rating) : undefined,
       type: query.type,
       has_certification: query.has_certification === 'true',
-      page: parseInt(query.page || '1', 10),
-      limit: parseInt(query.limit || '20', 10),
+      page: paging.page,
+      limit: paging.limit,
       sort_by: query.sort_by,
       sort_order: query.sort_order,
     });
@@ -88,13 +92,14 @@ export class PublicProfileController {
   @Public()
   @Get('suppliers/search')
   async searchSuppliersAlias(@Query() query: any) {
+    const paging = parsePagination(query);
     return this.publicProfileService.searchSuppliers({
       q: query.search || query.q,
       category: query.category,
       location: query.location,
       verification_status: query.verification_status,
-      page: parseInt(query.page || '1', 10),
-      limit: parseInt(query.limit || '20', 10),
+      page: paging.page,
+      limit: paging.limit,
       sort_by: query.sort_by,
       sort_order: query.sort_order,
     });
@@ -542,7 +547,12 @@ export class PublicProfileController {
 
   @Post('me/profile/verify')
   @UseGuards(JwtAuthGuard)
-  async submitVerification(@Body() body: any, @Req() req: any) {
+  async submitVerification(
+    @Body() body: SubmitVerificationDto,
+    @Req() req: any,
+  ) {
+    // Typed DTO: with `body: any` the global ValidationPipe could not run, so an
+    // empty payload reached a NOT NULL column and returned HTTP 500.
     return this.publicProfileService.submitVerification(
       req.user.organization_id,
       body,
@@ -555,6 +565,32 @@ export class PublicProfileController {
   async getVerificationStatus(@Req() req: any) {
     return this.publicProfileService.getVerificationStatus(
       req.user.organization_id,
+    );
+  }
+
+  @Get('verifications')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
+  async listVerifications(
+    @Query('status')
+    status?: 'pending' | 'in_review' | 'approved' | 'rejected',
+  ) {
+    return this.publicProfileService.listPendingVerifications(status);
+  }
+
+  @Post('verifications/:id/review')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
+  async reviewVerification(
+    @Param('id') id: string,
+    @Body() body: ReviewVerificationDto,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.reviewVerification(
+      id,
+      body.status,
+      body.notes ?? '',
+      req.user.id,
     );
   }
 }

@@ -16,6 +16,7 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { optionalDate, parsePagination } from '../utils/validation.util';
 
 @Controller('api/v1/private/audit')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
@@ -25,6 +26,10 @@ export class AuditController {
   @Get('logs')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async listLogs(@Query() query: any, @Req() req: any) {
+    const paging = parsePagination(query, {
+      defaultLimit: 50,
+      maxLimit: 200,
+    });
     const result = await this.auditService.findByOrganization({
       organizationId: req.user.organization_id,
       q: query.q,
@@ -32,10 +37,10 @@ export class AuditController {
       action: query.action,
       resourceType: query.resource_type,
       resourceId: query.resource_id,
-      startDate: query.start_date ? new Date(query.start_date) : undefined,
-      endDate: query.end_date ? new Date(query.end_date) : undefined,
-      page: parseInt(query.page || '1', 10),
-      limit: parseInt(query.limit || '50', 10),
+      startDate: optionalDate(query.start_date, 'start_date'),
+      endDate: optionalDate(query.end_date, 'end_date'),
+      page: paging.page,
+      limit: paging.limit,
     });
     return result;
   }
@@ -45,8 +50,8 @@ export class AuditController {
   async getSummary(@Query() query: any, @Req() req: any) {
     return this.auditService.getActionSummary({
       organizationId: req.user.organization_id,
-      startDate: query.start_date ? new Date(query.start_date) : undefined,
-      endDate: query.end_date ? new Date(query.end_date) : undefined,
+      startDate: optionalDate(query.start_date, 'start_date'),
+      endDate: optionalDate(query.end_date, 'end_date'),
     });
   }
 

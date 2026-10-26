@@ -18,7 +18,11 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
-import { requireFields, requireString } from '../utils/validation.util';
+import {
+  parsePagination,
+  requireFields,
+  requireString,
+} from '../utils/validation.util';
 
 @Controller('api/v1/geo')
 export class GeoController {
@@ -52,6 +56,7 @@ export class GeoController {
   @Public()
   @Get('listings')
   async searchListings(@Query() query: any) {
+    const paging = parsePagination(query);
     return this.geoService.searchListings({
       type: query.type,
       parentId: query.parentId,
@@ -61,8 +66,8 @@ export class GeoController {
       minPrice: query.minPrice ? parseFloat(query.minPrice) : undefined,
       maxPrice: query.maxPrice ? parseFloat(query.maxPrice) : undefined,
       zoningType: query.zoningType,
-      page: parseInt(query.page || '1', 10),
-      limit: parseInt(query.limit || '20', 10),
+      page: paging.page,
+      limit: paging.limit,
     });
   }
 

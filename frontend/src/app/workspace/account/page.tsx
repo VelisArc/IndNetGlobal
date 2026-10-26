@@ -130,14 +130,42 @@ export default function AccountPage() {
   const loadTeamEcosystem = async () => {
     setTeamLoading(true);
     try {
-      const [members, teamList, pending] = await Promise.all([
-        apiGet<any[]>('/private/iam/users'),
-        apiGet<any[]>('/private/iam/teams'),
-        apiGet<any[]>('/auth/invitations'),
-      ]);
-      setTeamMembers(members || []);
-      setTeams(teamList || []);
-      setInvitations(pending || []);
+      // `/auth/invitations` is admin-only, and this tab is open to every team
+      // member. With Promise.all that 403 rejected the whole call and the users
+      // and teams lists — which had succeeded — never rendered either.
+      const [membersResult, teamsResult, invitationsResult] =
+        await Promise.allSettled([
+          apiGet<any[]>('/private/iam/users'),
+          apiGet<any[]>('/private/iam/teams'),
+          apiGet<any[]>('/auth/invitations'),
+        ]);
+
+      const failed: string[] = [];
+
+      if (membersResult.status === 'fulfilled') {
+        setTeamMembers(membersResult.value || []);
+      } else {
+        setTeamMembers([]);
+        failed.push('members');
+      }
+
+      if (teamsResult.status === 'fulfilled') {
+        setTeams(teamsResult.value || []);
+      } else {
+        setTeams([]);
+        failed.push('teams');
+      }
+
+      if (invitationsResult.status === 'fulfilled') {
+        setInvitations(invitationsResult.value || []);
+      } else {
+        // Not an error for members without the admin role: hide the section.
+        setInvitations([]);
+      }
+
+      if (failed.length) {
+        toast.error(`Failed to load team ${failed.join(' and ')}`);
+      }
     } catch {
       toast.error('Failed to load team ecosystem');
     } finally {

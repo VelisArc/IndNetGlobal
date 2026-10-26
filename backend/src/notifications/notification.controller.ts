@@ -162,6 +162,9 @@ export class NotificationController {
 
   @Post('push/send')
   @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+  // Organisation admins may target any user in their tenant; every other role
+  // (including PROCUREMENT_MANAGER) may only push to their own account — see
+  // NotificationService.assertCanDispatch.
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async sendPush(
     @Body()

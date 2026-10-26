@@ -29,6 +29,7 @@ import { SupplierBlacklist } from './entities/supplier-blacklist.entity';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { isUniqueViolation } from '../utils/db-error.util';
 import {
   optionalDate,
   requireDate,
@@ -1571,7 +1572,9 @@ export class ProcurementService {
         quote.quote_request?.expected_delivery ||
         quote.quote_request?.deadline ||
         null,
-    } as any);
+      // `create()` infers an array type from the `as any` literal above; the
+      // entity type is what the collision-safe save below expects.
+    } as any) as unknown as PurchaseOrder;
 
     // Deduplicate line items to prevent double insertion bugs
     const uniqueLineItems = Array.from(
@@ -1593,7 +1596,7 @@ export class ProcurementService {
     );
 
     (po as any).order_items = items;
-    const saved = (await this.poRepo.save(po)) as unknown as PurchaseOrder;
+    const saved = await this.savePurchaseOrder(po, orgId, dto.po_number);
 
     await this.audit(orgId, actorId, 'po.create', 'purchase_order', saved.id, {
       quote_id: dto.quote_id,
@@ -1659,7 +1662,10 @@ export class ProcurementService {
     return this.getPoDetails(orgId, saved.id);
   }
 
-  private async generatePoNumber(orgId: string): Promise<string> {
+  private async generatePoNumber(
+    orgId: string,
+    offset = 0,
+  ): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `PO-${year}-${orgId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
     const latestPo = await this.poRepo
@@ -1678,7 +1684,41 @@ export class ProcurementService {
         nextNum = parsed + 1;
       }
     }
-    return `${prefix}-${String(nextNum).padStart(5, '0')}`;
+    // `offset` lets the caller move past a number another transaction already
+    // claimed between this read and the insert.
+    return `${prefix}-${String(nextNum + offset).padStart(5, '0')}`;
+  }
+
+  /**
+   * Persist a PO whose `po_number` is unique.
+   *
+   * The number is derived from the current maximum, so two POs created at the
+   * same moment could claim the same value and the second save failed with a
+   * unique-violation 500. Retry with the next candidate number; a caller-supplied
+   * number is never rewritten.
+   */
+  private async savePurchaseOrder(
+    po: PurchaseOrder,
+    orgId: string,
+    providedNumber?: string,
+  ): Promise<PurchaseOrder> {
+    const attempts = providedNumber ? 1 : 5;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      if (!providedNumber) {
+        (po as any).po_number = await this.generatePoNumber(orgId, attempt);
+      }
+      try {
+        return (await this.poRepo.save(po)) as unknown as PurchaseOrder;
+      } catch (error) {
+        lastError = error;
+        if (providedNumber || !isUniqueViolation(error)) throw error;
+        this.logger.warn(
+          `PO number ${(po as any).po_number} was claimed concurrently, retrying (attempt ${attempt + 1}).`,
+        );
+      }
+    }
+    throw lastError;
   }
 
   async listPos(orgId: string): Promise<any[]> {

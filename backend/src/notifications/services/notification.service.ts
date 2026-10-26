@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  BadRequestException,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -452,7 +453,7 @@ export class NotificationService {
 
   async updateUserPreferences(userId: string, prefs: any): Promise<any> {
     const current = await this.getUserPreferences(userId);
-    const updated = { ...current, ...prefs };
+    const updated = this.normalizePreferences(prefs, current);
     this.userPreferences.set(userId, updated);
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (user) {
@@ -462,6 +463,84 @@ export class NotificationService {
       };
       await this.userRepo.save(user);
     }
+    return updated;
+  }
+
+  private static readonly DIGEST_FREQUENCIES = [
+    'realtime',
+    'hourly',
+    'daily',
+    'weekly',
+  ];
+
+  private static readonly PREFERENCE_FLAGS = [
+    'email_enabled',
+    'sms_enabled',
+    'push_enabled',
+    'in_app_enabled',
+  ];
+
+  /**
+   * Merge a client payload into the stored preferences.
+   *
+   * The handler used to spread the raw body over the stored object, so any
+   * value shape was persisted. That is what made `registerPushDevice` crash
+   * with a TypeError (HTTP 500) as soon as someone saved
+   * `{"push_devices": 5}`, because the device list is read with `.filter()`.
+   * Known keys are validated and coerced here; unrecognised keys are ignored.
+   */
+  private normalizePreferences(incoming: any, current: any): any {
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+      throw new BadRequestException(
+        'Notification preferences must be an object',
+      );
+    }
+
+    const updated: any = { ...current };
+
+    for (const flag of NotificationService.PREFERENCE_FLAGS) {
+      if (flag in incoming) updated[flag] = incoming[flag] === true;
+    }
+
+    if ('digest_frequency' in incoming) {
+      const frequency = String(incoming.digest_frequency ?? '');
+      if (!NotificationService.DIGEST_FREQUENCIES.includes(frequency)) {
+        throw new BadRequestException(
+          `digest_frequency must be one of ${NotificationService.DIGEST_FREQUENCIES.join(', ')}`,
+        );
+      }
+      updated.digest_frequency = frequency;
+    }
+
+    if ('per_type' in incoming) {
+      const perType = incoming.per_type;
+      if (!perType || typeof perType !== 'object' || Array.isArray(perType)) {
+        throw new BadRequestException('per_type must be an object');
+      }
+      const merged: any = { ...(current.per_type || {}) };
+      for (const [type, channels] of Object.entries<any>(perType)) {
+        if (!channels || typeof channels !== 'object') {
+          throw new BadRequestException(`per_type.${type} must be an object`);
+        }
+        merged[type] = {
+          email: channels.email === true,
+          sms: channels.sms === true,
+          push: channels.push === true,
+          in_app: channels.in_app === true,
+        };
+      }
+      updated.per_type = merged;
+    }
+
+    if ('push_devices' in incoming) {
+      if (!Array.isArray(incoming.push_devices)) {
+        throw new BadRequestException('push_devices must be a list of devices');
+      }
+      updated.push_devices = incoming.push_devices
+        .filter((device: any) => device && typeof device === 'object')
+        .slice(0, 100);
+    }
+
     return updated;
   }
 
@@ -569,9 +648,11 @@ export class NotificationService {
     const deviceId = `${deviceData.platform}-${Buffer.from(deviceData.token)
       .toString('base64url')
       .slice(0, 16)}`;
-    const devices = (prefs.push_devices || []).filter(
-      (device: any) => device.device_id !== deviceId,
-    );
+    // Legacy rows may hold a non-array value written before preferences were
+    // validated, so read defensively instead of throwing a TypeError.
+    const devices = (
+      Array.isArray(prefs.push_devices) ? prefs.push_devices : []
+    ).filter((device: any) => device && device.device_id !== deviceId);
     devices.push({
       device_id: deviceId,
       ...deviceData,

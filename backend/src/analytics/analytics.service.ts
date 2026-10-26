@@ -2,9 +2,10 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, MoreThan, Brackets } from 'typeorm';
+import { Repository, Between, In, MoreThan, Brackets, DeepPartial } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Report, Dashboard, KPI } from './entities';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
@@ -42,14 +43,85 @@ export class AnalyticsService {
     type: string;
     parameters: Record<string, any>;
     format?: string;
+    generated_by?: string;
   }): Promise<Report> {
-    const report = this.reportRepo.create(data);
-    const saved = await this.reportRepo.save(report);
-    return saved;
+    const name = String(data.name ?? '').trim();
+    if (!name || name.length > 200) {
+      throw new BadRequestException('name is required (max 200 characters)');
+    }
+    if (!AnalyticsService.REPORT_TYPES.includes(data.type)) {
+      throw new BadRequestException(
+        `type must be one of ${AnalyticsService.REPORT_TYPES.join(', ')}`,
+      );
+    }
+    const parameters = data.parameters;
+    if (
+      parameters === undefined ||
+      parameters === null ||
+      typeof parameters !== 'object' ||
+      Array.isArray(parameters)
+    ) {
+      throw new BadRequestException('parameters must be an object');
+    }
+    const report = this.reportRepo.create({
+      organization_id: data.organization_id,
+      name,
+      type: data.type,
+      parameters,
+      format: data.format ? String(data.format).slice(0, 100) : null,
+      generated_by: data.generated_by ?? null,
+      status: 'saved',
+    } as DeepPartial<Report>);
+    return this.reportRepo.save(report);
   }
 
-  async getReport(id: string): Promise<Report | undefined> {
-    return this.reportRepo.findOne({ where: { id } });
+  /**
+   * A saved report definition plus its current computed payload.
+   *
+   * This endpoint used to only *compute* the numbers: nothing was persisted, so
+   * `GET /reports` was always empty and `createReport` had no caller at all.
+   * The generated snapshot is now stored and returned.
+   */
+  async generateAndStoreReport(
+    orgId: string,
+    type: string,
+    actorId?: string,
+    parameters: Record<string, any> = {},
+  ): Promise<Report> {
+    const data = await this.generateReport(orgId, type);
+    const report = this.reportRepo.create({
+      organization_id: orgId,
+      name: `${type} report`,
+      type,
+      parameters,
+      data,
+      format: 'json',
+      status: 'generated',
+      generated_by: actorId ?? null,
+    } as DeepPartial<Report>);
+    return this.reportRepo.save(report);
+  }
+
+  /** Supported report types for validation and documentation. */
+  static readonly REPORT_TYPES = [
+    'procurement',
+    'supplier_performance',
+    'inventory',
+    'financial',
+  ];
+
+  async getReport(id: string, organizationId: string): Promise<Report> {
+    // Tenant-scoped: an id from another organisation must not resolve.
+    const report = await this.reportRepo.findOne({
+      where: { id, organization_id: organizationId },
+    });
+    if (!report) throw new NotFoundException('Report not found');
+    return report;
+  }
+
+  async deleteReport(id: string, organizationId: string): Promise<void> {
+    const report = await this.getReport(id, organizationId);
+    await this.reportRepo.remove(report);
   }
 
   async getReports(orgId: string, type?: string): Promise<Report[]> {
@@ -68,12 +140,79 @@ export class AnalyticsService {
     widgets: any[];
     is_default?: boolean;
   }): Promise<Dashboard> {
-    const dashboard = this.dashboardRepo.create(data);
+    const name = String(data.name ?? '').trim();
+    if (!name || name.length > 200) {
+      throw new BadRequestException('name is required (max 200 characters)');
+    }
+    const widgets = this.validateWidgets(data.widgets);
+    const dashboard = this.dashboardRepo.create({
+      organization_id: data.organization_id,
+      name,
+      widgets,
+      is_default: data.is_default === true,
+    } as DeepPartial<Dashboard>);
     return this.dashboardRepo.save(dashboard);
   }
 
+  /** Shared widget validation for create and update. */
+  private validateWidgets(input: any[]): any[] {
+    if (!Array.isArray(input) || input.length === 0) {
+      throw new BadRequestException('widgets must be a non-empty list');
+    }
+    if (input.length > 50) {
+      throw new BadRequestException('a dashboard supports at most 50 widgets');
+    }
+    return input.map((widget, index) => {
+      if (!widget || typeof widget !== 'object' || Array.isArray(widget)) {
+        throw new BadRequestException(`widgets[${index}] must be an object`);
+      }
+      const type = String((widget as any).type ?? '').trim();
+      if (!type) {
+        throw new BadRequestException(`widgets[${index}].type is required`);
+      }
+      return { ...widget, type: type.slice(0, 100) };
+    });
+  }
+
   async getDashboards(orgId: string): Promise<Dashboard[]> {
-    return this.dashboardRepo.find({ where: { organization_id: orgId } });
+    return this.dashboardRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async updateDashboard(
+    id: string,
+    organizationId: string,
+    data: { name?: string; widgets?: any[]; is_default?: boolean },
+  ): Promise<Dashboard> {
+    const dashboard = await this.dashboardRepo.findOne({
+      where: { id, organization_id: organizationId },
+    });
+    if (!dashboard) throw new NotFoundException('Dashboard not found');
+
+    if (data.name !== undefined) {
+      const name = String(data.name).trim();
+      if (!name || name.length > 200) {
+        throw new BadRequestException('name is required (max 200 characters)');
+      }
+      dashboard.name = name;
+    }
+    if (data.widgets !== undefined) {
+      dashboard.widgets = this.validateWidgets(data.widgets);
+    }
+    if (data.is_default !== undefined) {
+      dashboard.is_default = data.is_default === true;
+    }
+    return this.dashboardRepo.save(dashboard);
+  }
+
+  async deleteDashboard(id: string, organizationId: string): Promise<void> {
+    const dashboard = await this.dashboardRepo.findOne({
+      where: { id, organization_id: organizationId },
+    });
+    if (!dashboard) throw new NotFoundException('Dashboard not found');
+    await this.dashboardRepo.remove(dashboard);
   }
 
   // ============================================================

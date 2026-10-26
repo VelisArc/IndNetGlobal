@@ -60,14 +60,16 @@ export class CatalogController {
 
   @Public()
   @Get('categories')
-  getCategories(@Query('organizationId') organizationId?: string) {
-    return this.catalogService.getCategoryTree(organizationId);
+  getCategories() {
+    // No organisation input: a caller-supplied id used to expose any tenant's
+    // taxonomy (and none exposed every tenant merged together).
+    return this.catalogService.getPublicCategoryTree();
   }
 
   @Public()
   @Get('categories/tree')
-  getCategoryTree(@Query('organizationId') organizationId?: string) {
-    return this.catalogService.getCategoryTree(organizationId);
+  getCategoryTree() {
+    return this.catalogService.getPublicCategoryTree();
   }
 
   @Get('admin/categories')

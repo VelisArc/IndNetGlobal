@@ -12,6 +12,7 @@ import { GlobalSearchService } from './global-search.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
 import {
+  parseBoundedInt,
   requireFields,
   requireString,
 } from '../utils/validation.util';
@@ -36,7 +37,7 @@ export class SearchController {
         req.user.organization_id,
         query,
         typeList,
-        limit ? parseInt(limit, 10) : 20,
+        parseBoundedInt(limit, 20, 1, 100),
       ),
     };
   }
@@ -54,7 +55,7 @@ export class SearchController {
       suggestions: await this.searchService.autocomplete(
         req.user.organization_id,
         prefix ?? q,
-        limit ? parseInt(limit, 10) : 10,
+        parseBoundedInt(limit, 10, 1, 100),
       ),
     };
   }
@@ -70,7 +71,7 @@ export class SearchController {
       suggestions: await this.searchService.autocomplete(
         null,
         prefix ?? q ?? '',
-        limit ? parseInt(limit, 10) : 10,
+        parseBoundedInt(limit, 10, 1, 100),
       ),
     };
   }
@@ -119,7 +120,7 @@ export class SearchController {
     return {
       searches: await this.searchService.getPopularSearches(
         req.user.organization_id,
-        limit ? parseInt(limit, 10) : 20,
+        parseBoundedInt(limit, 20, 1, 100),
       ),
     };
   }
@@ -129,7 +130,7 @@ export class SearchController {
     return {
       queries: await this.searchService.getZeroResultQueries(
         req.user.organization_id,
-        limit ? parseInt(limit, 10) : 20,
+        parseBoundedInt(limit, 20, 1, 100),
       ),
     };
   }
@@ -140,7 +141,7 @@ export class SearchController {
       searches: await this.searchService.getRecentSearches(
         req.user.organization_id,
         req.user.id,
-        limit ? parseInt(limit, 10) : 10,
+        parseBoundedInt(limit, 10, 1, 100),
       ),
     };
   }
@@ -153,7 +154,7 @@ export class SearchController {
         null,
         query,
         ['supplier', 'product'],
-        limit ? parseInt(limit, 10) : 20,
+        parseBoundedInt(limit, 20, 1, 100),
       ),
     };
   }

@@ -163,6 +163,64 @@ export class PaginationDto {
   sort_order?: 'ASC' | 'DESC' = 'DESC';
 }
 
+export interface PaginationWindow {
+  page: number;
+  limit: number;
+  skip: number;
+  take: number;
+}
+
+function toIntegerOrUndefined(value: unknown): number | undefined {
+  const candidate = typeof value === 'string' ? value.trim() : value;
+  if (candidate === '' || candidate === null || candidate === undefined) {
+    return undefined;
+  }
+  const parsed =
+    typeof candidate === 'number' ? candidate : Number(candidate);
+  if (!Number.isFinite(parsed)) return undefined;
+  return Math.trunc(parsed);
+}
+
+/**
+ * Pagination parsed from an untrusted query string.
+ *
+ * Callers used to forward `parseInt(query.page)` straight into TypeORM, which
+ * produced HTTP 500s from public routes: `?page=abc` reached `.skip(NaN)`
+ * ("Provided value is not a number"), `?page=0` or `?limit=-1` produced a
+ * negative OFFSET, and an unbounded `limit` allowed a full-table scrape.
+ * Nothing here throws — out-of-range input falls back or clamps, and the page
+ * size is always capped.
+ */
+export function parsePagination(
+  raw: { page?: unknown; limit?: unknown } = {},
+  options: { defaultLimit?: number; maxLimit?: number } = {},
+): PaginationWindow {
+  const maxLimit = Math.max(toIntegerOrUndefined(options.maxLimit) ?? 100, 1);
+  const defaultLimit = Math.min(
+    Math.max(toIntegerOrUndefined(options.defaultLimit) ?? 20, 1),
+    maxLimit,
+  );
+
+  const page = Math.max(toIntegerOrUndefined(raw.page) ?? 1, 1);
+  const limit = Math.min(
+    Math.max(toIntegerOrUndefined(raw.limit) ?? defaultLimit, 1),
+    maxLimit,
+  );
+
+  return { page, limit, skip: (page - 1) * limit, take: limit };
+}
+
+/** Clamped positive integer for non-pagination query input (counts, radii). */
+export function parseBoundedInt(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const parsed = toIntegerOrUndefined(value) ?? fallback;
+  return Math.min(Math.max(parsed, min), max);
+}
+
 export class SearchQueryDto extends PaginationDto {
   @IsOptional()
   @IsString()

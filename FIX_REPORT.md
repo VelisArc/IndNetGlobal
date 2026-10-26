@@ -870,3 +870,39 @@ issuing new ones; `?unread=false` being read as truthy; chat polling `2+N` reque
 per 5s with `messages` in the poll's dependency array; `login-history` never
 returning `user_agent`; three different delete response shapes;
 `middleware.ts` matching only `/workspace/admin`.
+
+## Round 14 — Platform reporting and remaining security/performance gaps (2026-10-26)
+
+### Fixed
+
+- Organizations now exclude personal-only accounts and the internal platform tenant,
+  while still including a saved company profile when its legacy organization row is
+  marked personal. Company name, type, status, verification state, and logo use the
+  saved company profile as the canonical source. User avatars and company logos load
+  through the backend-aware image URL helper.
+- Verification and unverification update both the organization and company-profile
+  records. Admin dossier back controls navigate to a stable list/search route.
+- Added workspace feedback submission with validated image attachments and an admin
+  review page for status, priority, and internal resolution notes. Reports have an
+  additive database migration; platform support, operations, admins, and owners can
+  review them.
+- All admin API mutations require two explicit confirmations before dispatch.
+- 2FA backup-code replacement is transactional, validates a 1–20 count before
+  touching existing codes, uses stronger random codes, and stores new codes as
+  SHA-256 digests. Legacy plaintext codes remain consumable during migration.
+- Chat notification filters parse `unread=false` as false. Login history now records
+  and returns user-agent details with a bounded result limit.
+- Chat sidebar data now batches conversations, latest messages, and safe participant
+  profiles. The active-thread poll no longer reloads the entire sidebar on every tick,
+  and message state no longer recreates the polling loop after each incoming message.
+- Detail-page back controls no longer depend on browser history state.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Backend TypeScript production build | PASS |
+| Frontend TypeScript check | PASS |
+| Frontend optimized Next.js build | PASS (all 65 static pages generated) |
+| Frontend/backend route contract audit | PASS (0 missing endpoints and 0 verb mismatches; dynamic path parameters are normalized) |
+| Automated test suites | Not run in this pass |

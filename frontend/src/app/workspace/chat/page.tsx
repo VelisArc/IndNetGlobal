@@ -57,9 +57,14 @@ export default function ChatPage() {
   const [conversations, setConversations] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
+  const messagesRef = useRef<any[]>([]);
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   // Realtime presence/typing states, fed by the /ws gateway.
   const [partnerTyping, setPartnerTyping] = useState(false);
@@ -444,11 +449,12 @@ export default function ChatPage() {
       const participantsList = await apiGet<any[]>('/private/chat/conversations');
       const formattedConvs: any[] = [];
 
-      // 2. Fetch full conversation details to get participant metadata
+      // 2. The API returns sidebar details, latest message and safe participant
+      // profiles in batches, avoiding one network round trip per conversation.
       for (const p of participantsList) {
         if (p.conversation) {
           try {
-            const fullConv = await apiGet<any>(`/private/chat/conversations/${p.conversation.id}`);
+            const fullConv = p.conversation;
             
             // Decrypt the last message preview for the sidebar
             if (fullConv.last_message?.content) {
@@ -476,8 +482,8 @@ export default function ChatPage() {
             // Seed participants into user cache
             if (fullConv.participants) {
               for (const part of fullConv.participants) {
-                if (part.user_id && !userCache[part.user_id]) {
-                  fetchUserProfile(part.user_id);
+                if (part.user_id && part.user && !userCache[part.user_id]) {
+                  setUserCache((current) => ({ ...current, [part.user_id]: part.user }));
                 }
               }
             }
@@ -501,23 +507,6 @@ export default function ChatPage() {
   };
 
   const loadConversationsSilent = () => loadConversations(true);
-
-  // Fetch individual user profiles to resolve display names in real time
-  const fetchUserProfile = async (userId: string) => {
-    if (userCache[userId]) return;
-    try {
-      const profile = await apiGet<UserProfile>(`/private/iam/users/${userId}`);
-      if (profile) {
-        setUserCache(prev => ({ ...prev, [userId]: profile }));
-      }
-    } catch {
-      // Seed minimal fallback info to prevent infinite queries
-      setUserCache(prev => ({ 
-        ...prev, 
-        [userId]: { id: userId, email: 'Partner Employee' } 
-      }));
-    }
-  };
 
   // Fetch SCM Sourcing contacts (accepted partner organizations and their employees)
   const fetchSourcingContacts = async () => {
@@ -695,7 +684,7 @@ export default function ChatPage() {
     {
       const otherParticipant = selected.participants?.find((p: any) => p.user_id !== user?.id);
       const partnerId = otherParticipant?.user_id;
-      const knownMessageIds = new Set(messages.map((m: any) => m.id));
+      const knownMessageIds = new Set(messagesRef.current.map((m: any) => m.id));
 
       apiGet<any[]>(`/private/chat/conversations/${selected.id}/messages?limit=50`)
         .then(async (data) => {
@@ -734,10 +723,8 @@ export default function ChatPage() {
           setMessages(prev => [...prev, ...decrypted]);
         })
         .catch(() => {});
-
-      loadConversationsSilent();
     }
-  }, [selected, user?.id, e2eePassphrase, myPrivateKey, ecdhDerivedKey, partnerPublicKeyHex, messages]);
+  }, [selected, user?.id, myPrivateKey, ecdhDerivedKey, partnerPublicKeyHex]);
 
   // Fallback poll. Realtime pushes now trigger the same refresh within
   // milliseconds, so the safety-net interval can relax from 5s to 15s.

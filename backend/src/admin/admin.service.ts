@@ -258,7 +258,7 @@ export class AdminService {
 
     if (query.q?.trim()) {
       qb.andWhere(
-        '(LOWER(o.name) LIKE :q OR LOWER(COALESCE(o.email, \'\')) LIKE :q OR LOWER(COALESCE(o.city, \'\')) LIKE :q OR LOWER(COALESCE(o.country, \'\')) LIKE :q)',
+        '(LOWER(COALESCE(company_profile.company_name, o.name)) LIKE :q OR LOWER(COALESCE(o.email, \'\')) LIKE :q OR LOWER(COALESCE(o.city, \'\')) LIKE :q OR LOWER(COALESCE(o.country, \'\')) LIKE :q)',
         { q: `%${query.q.trim().toLowerCase()}%` },
       );
     }

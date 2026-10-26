@@ -59,6 +59,7 @@ const matches = (callSegs, route) => {
     if (r.startsWith(':')) return true;
     if (r.startsWith('{') && r.endsWith('}')) return true;
     if (r === '*') return true;
+    if (s === ':p') return true;
     return r === s;
   });
 };

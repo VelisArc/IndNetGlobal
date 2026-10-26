@@ -558,34 +558,38 @@ export class AuthSecurityService {
     userId: string,
     count: number = 10,
   ): Promise<string[]> {
-    await this.backupCodeRepo.delete({ user_id: userId });
+    if (!Number.isInteger(count) || count < 1 || count > 20) {
+      throw new BadRequestException('Backup code count must be between 1 and 20');
+    }
     const codes: string[] = [];
     for (let i = 0; i < count; i++) {
-      codes.push(
-        crypto
-          .randomBytes(4)
-          .toString('hex')
-          .toUpperCase()
-          .match(/.{1,4}/g)
-          .join('-'),
-      );
+      codes.push(crypto.randomBytes(10).toString('hex').toUpperCase().match(/.{1,4}/g)!.join('-'));
     }
-    const entities = codes.map((code) =>
-      this.backupCodeRepo.create({ user_id: userId, code }),
-    );
-    await this.backupCodeRepo.save(entities);
+    await this.backupCodeRepo.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(BackupCodeEntity);
+      await repository.delete({ user_id: userId });
+      await repository.save(
+        codes.map((code) => repository.create({
+          user_id: userId,
+          code: crypto.createHash('sha256').update(code).digest('hex'),
+        })),
+      );
+    });
     return codes;
   }
 
   async verifyBackupCode(userId: string, code: string): Promise<boolean> {
-    const record = await this.backupCodeRepo.findOne({
-      where: { user_id: userId, code },
-    });
-    if (record) {
-      await this.backupCodeRepo.remove(record);
-      return true;
-    }
-    return false;
+    const compact = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!compact || compact.length > 40) return false;
+    const normalized = compact.match(/.{1,4}/g)?.join('-') || compact;
+    const hash = crypto.createHash('sha256').update(normalized).digest('hex');
+    const hashed = await this.backupCodeRepo.delete({ user_id: userId, code: hash });
+    if ((hashed.affected || 0) > 0) return true;
+
+    // Consume backup codes issued before hashes were stored, then remove the
+    // plaintext legacy entry so this account is migrated incrementally.
+    const legacy = await this.backupCodeRepo.delete({ user_id: userId, code: normalized });
+    return (legacy.affected || 0) > 0;
   }
 
   // ============================================================
@@ -651,6 +655,7 @@ export class AuthSecurityService {
       success,
       timestamp: new Date(),
       ip,
+      user_agent: userAgent || null,
     });
     await this.loginAttemptRepo.save(attempt);
 
@@ -851,12 +856,13 @@ export class AuthSecurityService {
     const attempts = await this.loginAttemptRepo.find({
       where: { user_id: userId },
       order: { timestamp: 'DESC' },
-      take: limit,
+      take: Math.min(Math.max(Math.floor(Number(limit) || 50), 1), 100),
     });
     return attempts.map((a) => ({
       timestamp: a.timestamp,
       ip: a.ip,
       success: a.success,
+      user_agent: a.user_agent || undefined,
     }));
   }
 }

@@ -158,8 +158,11 @@ export class ChatController {
   // ============================================================
 
   @Get('notifications')
-  async getNotifications(@Req() req: any, @Query('unread') unreadOnly = false) {
-    return this.chatService.getUserNotifications(req.user.id, unreadOnly);
+  async getNotifications(@Req() req: any, @Query('unread') unreadOnly?: string) {
+    return this.chatService.getUserNotifications(
+      req.user.id,
+      unreadOnly === 'true' || unreadOnly === '1',
+    );
   }
 
   @Post('notifications/:id/read')
@@ -297,8 +300,11 @@ export class ChatController {
   }
 
   @Get('mentions/me')
-  async getMyMentions(@Req() req: any, @Query('unread') unreadOnly = false) {
-    return this.chatService.getMyMentions(req.user.id, unreadOnly);
+  async getMyMentions(@Req() req: any, @Query('unread') unreadOnly?: string) {
+    return this.chatService.getMyMentions(
+      req.user.id,
+      unreadOnly === 'true' || unreadOnly === '1',
+    );
   }
 
   // ============================================================

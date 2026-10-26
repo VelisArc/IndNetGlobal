@@ -280,13 +280,66 @@ export class ChatService {
     userId: string,
     type?: string,
   ): Promise<ConversationParticipant[]> {
-    const where: any = { user_id: userId };
+    const where: any = { user_id: userId, is_active: true };
     if (type) where.conversation = { type };
-    return this.participantRepo.find({
+    const memberships = await this.participantRepo.find({
       where,
-      relations: ['conversation'],
+      relations: ['conversation', 'conversation.participants'],
       order: { created_at: 'DESC' },
+      take: 100,
     });
+    const conversationIds = memberships
+      .map((membership) => membership.conversation_id)
+      .filter(Boolean);
+    if (conversationIds.length === 0) return memberships;
+
+    // Return the chat sidebar in bounded queries: the old UI had to fetch each
+    // conversation and each participant profile separately (2+N requests).
+    const [lastMessages, participantUsers] = await Promise.all([
+      this.messageRepo
+        .createQueryBuilder('message')
+        .where('message.conversation_id IN (:...conversationIds)', { conversationIds })
+        .andWhere(
+          'message.created_at = (SELECT MAX(latest.created_at) FROM chat_messages latest WHERE latest.conversation_id = message.conversation_id)',
+        )
+        .getMany(),
+      this.userRepo.find({
+        where: {
+          id: In(
+            Array.from(
+              new Set(
+                memberships.flatMap((membership) =>
+                  (membership.conversation?.participants || [])
+                    .filter((participant) => participant.is_active)
+                    .map((participant) => participant.user_id),
+                ),
+              ),
+            ),
+          ),
+        },
+        select: ['id', 'email', 'first_name', 'last_name', 'role', 'avatar_url'],
+      }),
+    ]);
+    const lastMessageByConversation = new Map<string, Message>();
+    for (const message of lastMessages) {
+      const current = lastMessageByConversation.get(message.conversation_id);
+      if (!current || new Date(message.created_at) > new Date(current.created_at)) {
+        lastMessageByConversation.set(message.conversation_id, message);
+      }
+    }
+    const userById = new Map(participantUsers.map((participant) => [participant.id, participant]));
+    for (const membership of memberships) {
+      if (!membership.conversation) continue;
+      membership.conversation.participants = (membership.conversation.participants || [])
+        .filter((participant) => participant.is_active)
+        .map((participant) => ({
+          ...participant,
+          user: userById.get(participant.user_id) || null,
+        }));
+      (membership.conversation as any).last_message =
+        lastMessageByConversation.get(membership.conversation_id) || null;
+    }
+    return memberships;
   }
 
   async addParticipants(

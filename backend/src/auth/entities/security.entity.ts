@@ -143,4 +143,7 @@ export class RecentLoginAttemptEntity {
 
   @Column()
   ip: string;
+
+  @Column({ nullable: true, type: 'text' })
+  user_agent: string | null;
 }

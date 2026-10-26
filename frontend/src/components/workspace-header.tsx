@@ -9,6 +9,11 @@ import { Bell, LogOut, Search, Settings, Building2, Heart, ShieldCheck } from 'l
 import { getAvatarGradient } from '@/lib/utils';
 import { LogoutConfirmModal } from './logout-confirm-modal';
 import { apiGet, apiPost } from '@/lib/api';
+import {
+  connectRealtime,
+  disconnectRealtime,
+  REALTIME_NOTIFICATION_EVENT,
+} from '@/lib/realtime';
 import { CompanyProfileGate } from './company-profile-gate';
 
 interface HeaderNotification {
@@ -52,6 +57,21 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
     const id = window.setInterval(loadNotifications, 60000);
     return () => window.clearInterval(id);
   }, [loadNotifications]);
+
+  // Realtime: open the gateway socket while logged in and refresh the badge
+  // instantly on `notification:new`. The 60s poll above stays as the fallback.
+  React.useEffect(() => {
+    if (!user) {
+      disconnectRealtime();
+      return;
+    }
+    connectRealtime();
+    const onRealtimeNotification = () => void loadNotifications();
+    window.addEventListener(REALTIME_NOTIFICATION_EVENT, onRealtimeNotification);
+    return () => {
+      window.removeEventListener(REALTIME_NOTIFICATION_EVENT, onRealtimeNotification);
+    };
+  }, [user, loadNotifications]);
 
   const openNotification = async (notification: HeaderNotification) => {
     try {

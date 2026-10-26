@@ -15,6 +15,7 @@ import {
 } from './entities';
 import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/services/notification.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { User } from '../iam/entities/user.entity';
 import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
 import { Inquiry } from '../subscription/entities/subscription.entity';
@@ -46,6 +47,7 @@ export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
   constructor(
+    private readonly realtime: RealtimeGateway,
     @InjectRepository(Conversation)
     private readonly conversationRepo: Repository<Conversation>,
     @InjectRepository(Message)
@@ -377,7 +379,7 @@ export class ChatService {
 
       for (const p of participants) {
         if (p.user_id !== dto.senderId && !p.is_muted) {
-          await this.notificationRepo.save(
+          const notification = await this.notificationRepo.save(
             this.notificationRepo.create({
               user_id: p.user_id,
               type: 'new_message',
@@ -390,7 +392,33 @@ export class ChatService {
               },
             }),
           );
+          // Push the notification to live sockets so the badge updates without
+          // waiting for the next poll.
+          try {
+            this.realtime.emitNotification(p.user_id, notification);
+          } catch {
+            /* realtime is best-effort; HTTP polling still covers it */
+          }
         }
+      }
+
+      // Stream the message itself to everyone joined on the conversation room.
+      // The sender name/avatar is denormalised so the UI can render the event
+      // without an extra round-trip.
+      try {
+        const sender = await this.userRepo.findOne({
+          where: { id: dto.senderId },
+          select: ['id', 'first_name', 'last_name', 'avatar_url'],
+        });
+        this.realtime.emitNewMessage(dto.conversationId, {
+          ...saved,
+          sender_name: sender
+            ? `${sender.first_name ?? ''} ${sender.last_name ?? ''}`.trim()
+            : null,
+          sender_avatar_url: sender?.avatar_url ?? null,
+        });
+      } catch {
+        /* realtime is best-effort; HTTP polling still covers it */
       }
     } catch (err) {
       this.logger.warn(`Failed to send notifications: ${err.message}`);

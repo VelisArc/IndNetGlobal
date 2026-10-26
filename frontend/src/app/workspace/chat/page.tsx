@@ -25,6 +25,7 @@ import {
   X
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { getRealtimeSocket } from '@/lib/realtime';
 import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -59,6 +60,13 @@ export default function ChatPage() {
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  // Realtime presence/typing states, fed by the /ws gateway.
+  const [partnerTyping, setPartnerTyping] = useState(false);
+  const [partnerOnline, setPartnerOnline] = useState(false);
+  const typingStopTimerRef = useRef<number | undefined>(undefined);
+  const typingResetTimerRef = useRef<number | undefined>(undefined);
+  const lastTypingSentRef = useRef(0);
   
   // Search query to filter active conversations
   const [searchQuery, setSearchQuery] = useState('');
@@ -679,11 +687,12 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Poll only new messages every 5 seconds (skip re-decrypting known messages)
-  useEffect(() => {
+  // Pull down only messages the UI has not seen yet (skips re-decrypting
+  // known ones). Shared by the fallback poll and realtime push triggers.
+  const refreshNewMessages = React.useCallback(async () => {
     if (!selected) return;
 
-    const interval = setInterval(() => {
+    {
       const otherParticipant = selected.participants?.find((p: any) => p.user_id !== user?.id);
       const partnerId = otherParticipant?.user_id;
       const knownMessageIds = new Set(messages.map((m: any) => m.id));
@@ -727,10 +736,107 @@ export default function ChatPage() {
         .catch(() => {});
 
       loadConversationsSilent();
-    }, 5000);
+    }
+  }, [selected, user?.id, e2eePassphrase, myPrivateKey, ecdhDerivedKey, partnerPublicKeyHex, messages]);
 
-    return () => clearInterval(interval);
-  }, [selected, e2eePassphrase, myPrivateKey, ecdhDerivedKey, partnerPublicKeyHex, messages]);
+  // Fallback poll. Realtime pushes now trigger the same refresh within
+  // milliseconds, so the safety-net interval can relax from 5s to 15s.
+  useEffect(() => {
+    if (!selected) return;
+    const id = window.setInterval(() => {
+      void refreshNewMessages();
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [selected, refreshNewMessages]);
+
+  // Realtime wiring: join the open conversation's room, refresh instantly on
+  // gateway pushes, and surface typing/presence in the header.
+  useEffect(() => {
+    if (!selected) return;
+    const socket = getRealtimeSocket();
+    if (!socket) return;
+
+    const partnerId =
+      selected.participants?.find((p: any) => p.user_id !== user?.id)?.user_id ?? null;
+
+    const join = () => {
+      socket.emit('conversation:join', { conversation_id: selected.id });
+      if (partnerId) {
+        socket.emit('presence:check', { user_ids: [partnerId] }, (res: any) => {
+          setPartnerOnline(!!res?.online?.[partnerId]);
+        });
+      }
+    };
+    socket.on('connect', join);
+    if (socket.connected) join();
+
+    const onMessageNew = (msg: any) => {
+      if (msg?.conversation_id && msg.conversation_id !== selected.id) {
+        // Activity in another conversation — refresh the sidebar only.
+        loadConversationsSilent();
+        return;
+      }
+      void refreshNewMessages();
+    };
+    const onTypingStart = (data: any) => {
+      if (data?.conversation_id === selected.id && data?.user_id !== user?.id) {
+        setPartnerTyping(true);
+        // Defensive auto-clear in case the peer disconnects mid-typing.
+        window.clearTimeout(typingResetTimerRef.current);
+        typingResetTimerRef.current = window.setTimeout(
+          () => setPartnerTyping(false),
+          6000,
+        );
+      }
+    };
+    const onTypingStop = (data: any) => {
+      if (data?.conversation_id === selected.id && data?.user_id !== user?.id) {
+        setPartnerTyping(false);
+      }
+    };
+    const onUserOnline = (data: any) => {
+      if (partnerId && data?.user_id === partnerId) setPartnerOnline(true);
+    };
+    const onUserOffline = (data: any) => {
+      if (partnerId && data?.user_id === partnerId) setPartnerOnline(false);
+    };
+
+    socket.on('message:new', onMessageNew);
+    socket.on('typing:start', onTypingStart);
+    socket.on('typing:stop', onTypingStop);
+    socket.on('user:online', onUserOnline);
+    socket.on('user:offline', onUserOffline);
+
+    return () => {
+      socket.off('connect', join);
+      socket.off('message:new', onMessageNew);
+      socket.off('typing:start', onTypingStart);
+      socket.off('typing:stop', onTypingStop);
+      socket.off('user:online', onUserOnline);
+      socket.off('user:offline', onUserOffline);
+      window.clearTimeout(typingResetTimerRef.current);
+      socket.emit('conversation:leave', { conversation_id: selected.id });
+      setPartnerTyping(false);
+      setPartnerOnline(false);
+    };
+  }, [selected, user?.id, refreshNewMessages]);
+
+  // Throttled typing announcement for the composer.
+  const notifyTyping = () => {
+    if (!selected) return;
+    const socket = getRealtimeSocket();
+    if (!socket?.connected) return;
+    const now = Date.now();
+    if (now - lastTypingSentRef.current > 2000) {
+      lastTypingSentRef.current = now;
+      socket.emit('typing:start', { conversation_id: selected.id });
+    }
+    window.clearTimeout(typingStopTimerRef.current);
+    typingStopTimerRef.current = window.setTimeout(() => {
+      socket.emit('typing:stop', { conversation_id: selected.id });
+      lastTypingSentRef.current = 0;
+    }, 3000);
+  };
 
   // Start direct message session with partner contact
   const handleStartDM = async (contactUserId: string) => {
@@ -849,7 +955,12 @@ export default function ChatPage() {
       
       const decryptedMsg = { ...newMsg, content };
       setMessages(prev => [...prev, decryptedMsg]);
-      
+
+      // Stop the peer's typing indicator: the answer has arrived.
+      getRealtimeSocket()?.emit('typing:stop', { conversation_id: selected.id });
+      window.clearTimeout(typingStopTimerRef.current);
+      lastTypingSentRef.current = 0;
+
       loadConversationsSilent();
     } catch {
       toast.error('Failed to send SCM message');
@@ -1234,6 +1345,17 @@ export default function ChatPage() {
                     <span className="flex items-center gap-1 text-emerald-600 font-bold normal-case">
                       • <Lock className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500/10 stroke-[2.5]" /> End-to-End Encrypted
                     </span>
+                    {partnerTyping ? (
+                      <span className="flex items-center gap-1 text-blue-600 font-bold normal-case animate-pulse">
+                        • typing…
+                      </span>
+                    ) : (
+                      selected.type === 'direct' && partnerOnline && (
+                        <span className="flex items-center gap-1 text-emerald-600 font-bold normal-case">
+                          • <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" /> online now
+                        </span>
+                      )
+                    )}
                   </div>
                 </div>
               </div>
@@ -1334,7 +1456,7 @@ export default function ChatPage() {
 
               <input 
                 value={messageText} 
-                onChange={e => setMessageText(e.target.value)} 
+                onChange={e => { setMessageText(e.target.value); notifyTyping(); }} 
                 placeholder={`Message ${getConversationTitle(selected)}...`} 
                 className="flex-grow px-4 py-3 text-xs bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl outline-none focus:ring-2 focus:ring-blue-500/10 text-slate-800 transition-all placeholder-slate-400 font-semibold" 
               />

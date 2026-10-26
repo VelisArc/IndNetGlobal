@@ -11,7 +11,10 @@ const apiUrl =
 const backendUrl =
   process.env.NEXT_PUBLIC_API_ORIGIN ||
   apiUrl.replace(/\/api\/v1\/?$/, '');
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://indnetglobal.com';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in';
+// The realtime gateway is Socket.IO on the API origin; websocket transports
+// need the ws/wss form of that origin in CSP connect-src.
+const wsUrl = backendUrl.replace(/^http/, 'ws');
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -19,7 +22,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https: http://localhost:3001",
   "font-src 'self' data: https://checkout-static-next.razorpay.com",
-  `connect-src 'self' ${backendUrl} ${siteUrl} https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://api.razorpay.com https://lumberjack.razorpay.com https://cdn.razorpay.com`,
+  `connect-src 'self' ${backendUrl} ${wsUrl} ${siteUrl} https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://api.razorpay.com https://lumberjack.razorpay.com https://cdn.razorpay.com`,
   "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -47,6 +50,14 @@ const nextConfig: NextConfig = {
   images: {
     minimumCacheTTL: 86400,
     remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '*.indnet.in',
+      },
+      {
+        protocol: 'https',
+        hostname: 'indnet.in',
+      },
       {
         protocol: 'https',
         hostname: '*.indnetglobal.com',

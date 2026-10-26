@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiPost, apiGet } from '@/lib/api';
+import { disconnectRealtime } from '@/lib/realtime';
 import { logger } from '@/lib/logger';
 import type { User, AuthResult } from '@/lib/types';
 
@@ -126,6 +127,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch {
       // Server-side logout is best-effort
     }
+    // The session is revoked server-side; the gateway would drop the socket on
+    // its next reconnect anyway, so close it immediately here.
+    disconnectRealtime();
     if (typeof window !== 'undefined') {
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');

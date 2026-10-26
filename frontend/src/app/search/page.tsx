@@ -404,7 +404,7 @@ export default function SearchPage() {
                       ? anySupplier.certifications.length
                       : 0;
                     return (
-                      <Link key={supplier.id} href={`/supplier/${supplier.org_id}`} className="group">
+                      <Link key={supplier.id} href={`/company-profile?id=${encodeURIComponent(supplier.org_id)}`} className="group">
                         <div className="bg-white border border-slate-200 p-4 h-full flex flex-col transition-all duration-150 hover:shadow-lg hover:border-slate-900">
                           <div className="flex items-start gap-3">
                             <div className="w-12 h-12 border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">

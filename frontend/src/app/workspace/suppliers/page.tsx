@@ -159,7 +159,7 @@ export default function SuppliersPage() {
 
   const supplierName = (supplier: Supplier) => supplier.company_name || supplier.description || 'Supplier Company';
   const supplierLocation = (supplier: Supplier) => supplier.location || supplier.region || [supplier.organization?.state, supplier.organization?.country].filter(Boolean).join(', ') || 'Location not published';
-  const supplierHref = (supplier: Supplier) => `/supplier/${supplier.org_id || supplier.id}`;
+  const supplierHref = (supplier: Supplier) => `/company-profile?id=${encodeURIComponent(supplier.org_id || supplier.id)}`;
 
   const renderStatusBadge = (status: string) => {
     const badge = getStatusBadge(status);
@@ -566,7 +566,7 @@ export default function SuppliersPage() {
                           </div>
                           <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
                             <span className="text-[9px] bg-primary-50 text-primary-700 px-2 py-0.5 !rounded-none border border-primary-200 font-bold uppercase tracking-wider">Connected Partner</span>
-                            <Link href={`/supplier/${partner.id}`} className="inline-flex items-center gap-0.5 font-bold text-primary-600 hover:text-primary-700">
+                            <Link href={`/company-profile?id=${encodeURIComponent(partner.id)}`} className="inline-flex items-center gap-0.5 font-bold text-primary-600 hover:text-primary-700">
                               Open Profile <ArrowRight className="h-3 w-3" />
                             </Link>
                           </div>

@@ -157,7 +157,8 @@ export default function ProductDetailPage() {
         setCompanyProfileGateOpen(true);
         return;
       }
-      router.push(`/supplier/${product.organization?.id || product.organization_id}`);
+      const companyId = product.organization?.id || product.organization_id;
+      router.push(`/company-profile?id=${encodeURIComponent(String(companyId))}`);
     } catch {
       setCompanyProfileGateOpen(true);
     }

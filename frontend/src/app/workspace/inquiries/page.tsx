@@ -665,7 +665,7 @@ export default function InquiriesPage() {
                             )}
                           </div>
                         ) : (
-                          <Link href={`/supplier/${selectedInquiry.buyer_org_id}`} title={`View ${buyerName} Profile`}>
+                          <Link href={`/company-profile?id=${encodeURIComponent(selectedInquiry.buyer_org_id)}`} title={`View ${buyerName} Profile`}>
                             <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[10px] shrink-0 rounded-full overflow-hidden hover:opacity-80 transition-opacity cursor-pointer">
                               {buyerLogo ? (
                                 <img src={buyerLogo} alt="Logo" className="w-full h-full object-cover" />
@@ -688,7 +688,7 @@ export default function InquiriesPage() {
                               {isOriginalInquiryOurs ? (
                                 <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-800 text-slate-200">Buyer Company</span>
                               ) : (
-                                <Link href={`/supplier/${selectedInquiry.buyer_org_id}`}>
+                                <Link href={`/company-profile?id=${encodeURIComponent(selectedInquiry.buyer_org_id)}`}>
                                   <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/50 transition-colors cursor-pointer" title="View Company Profile">Buyer Company</span>
                                 </Link>
                               )}
@@ -751,7 +751,7 @@ export default function InquiriesPage() {
                               )}
                             </div>
                           ) : (
-                            <Link href={`/supplier/${reply.sender_org_id}`} title="View Company Profile">
+                            <Link href={`/company-profile?id=${encodeURIComponent(reply.sender_org_id)}`} title="View Company Profile">
                               <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[10px] shrink-0 rounded-full overflow-hidden hover:opacity-80 transition-opacity cursor-pointer">
                                 {reply.sender_user?.avatar_url ? (
                                   <img src={getFullImageUrl(reply.sender_user.avatar_url)} alt="Profile" className="w-full h-full object-cover" />
@@ -779,7 +779,7 @@ export default function InquiriesPage() {
                                     {reply.sender_user ? `${reply.sender_user.first_name} ${reply.sender_user.last_name}` : 'You'}
                                   </span>
                                 ) : (
-                                  <Link href={`/supplier/${reply.sender_org_id}`} className="hover:underline cursor-pointer" title="View Profile">
+                                  <Link href={`/company-profile?id=${encodeURIComponent(reply.sender_org_id)}`} className="hover:underline cursor-pointer" title="View Profile">
                                     <span className="text-xs font-bold leading-none text-slate-900">
                                       {reply.sender_user ? `${reply.sender_user.first_name} ${reply.sender_user.last_name}` : 'Partner'}
                                     </span>
@@ -791,7 +791,7 @@ export default function InquiriesPage() {
                                       {senderCompany.name}
                                     </span>
                                   ) : (
-                                    <Link href={`/supplier/${reply.sender_org_id}`}>
+                                    <Link href={`/company-profile?id=${encodeURIComponent(reply.sender_org_id)}`}>
                                       <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200/40 hover:bg-slate-200/50 transition-colors cursor-pointer" title="View Company Profile">
                                         {senderCompany.name}
                                       </span>
@@ -934,7 +934,7 @@ export default function InquiriesPage() {
 
                       return (
                         <div className="space-y-2 text-xs">
-                          <Link href={`/supplier/${partnerOrg?.id}`} className="block hover:opacity-85 transition-opacity cursor-pointer" title="View Company Profile">
+                          <Link href={`/company-profile?id=${encodeURIComponent(partnerOrg?.id || '')}`} className="block hover:opacity-85 transition-opacity cursor-pointer" title="View Company Profile">
                             <div className="flex items-center gap-2">
                               <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
                                 {partnerOrg?.logo_url ? (

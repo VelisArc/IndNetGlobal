@@ -37,6 +37,7 @@ import { SchemaBootstrapService } from './shared/schema-bootstrap.service';
 import { appConfig } from './config/app.config';
 import { ClientThrottlerGuard } from './guards/client-throttler.guard';
 import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
+import { FeedbackModule } from './feedback/feedback.module';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
     MetricsModule,
     AdminModule,
     AssistantModule,
+    FeedbackModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

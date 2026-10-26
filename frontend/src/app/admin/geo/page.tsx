@@ -148,9 +148,6 @@ export default function AdminGeoPage() {
   };
 
   const removeEntity = async (entity: GeoEntity) => {
-    if (!window.confirm(`Delete “${entity.name}”? Child locations and listings must be removed first.`)) {
-      return;
-    }
     setDeletingId(entity.id);
     try {
       await apiDelete(`/geo/entities/${entity.id}`);

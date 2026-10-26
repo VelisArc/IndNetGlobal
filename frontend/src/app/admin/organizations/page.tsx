@@ -19,7 +19,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
-import { getAvatarGradient } from '@/lib/utils';
+import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
 import {
@@ -49,6 +49,7 @@ interface AdminOrganization {
   is_active: boolean;
   member_count: number;
   created_at: string;
+  logo_url?: string | null;
 }
 
 const ORG_TYPES = [
@@ -61,7 +62,6 @@ const ORG_TYPES = [
   'ServiceProvider',
   'LogisticsPartner',
   'WarehouseOperator',
-  'personal',
 ];
 const ORG_STATUSES = [
   'draft',
@@ -71,7 +71,6 @@ const ORG_STATUSES = [
   'suspended',
   'blocked',
   'deactivated',
-  'personal',
 ];
 const VERIFICATION_STATUSES = ['unverified', 'pending', 'verified', 'rejected'];
 
@@ -296,8 +295,8 @@ export default function AdminOrganizationsPage() {
                   <tr key={org.id} className={`hover:bg-slate-50/60 ${org.is_active ? '' : 'bg-red-50/30'}`}>
                     <td className="p-3 pl-4">
                       <div className="flex items-center gap-2">
-                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center !rounded-none text-[11px] font-black text-white border ${getAvatarGradient(org.name)}`}>
-                          {(org.name || '?').charAt(0).toUpperCase()}
+                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center !rounded-none overflow-hidden text-[11px] font-black text-white border ${getAvatarGradient(org.name)}`}>
+                          {org.logo_url ? <img src={getFullImageUrl(org.logo_url)} alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : (org.name || '?').charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
                           <Link

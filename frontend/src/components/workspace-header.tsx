@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { Breadcrumbs } from './ui/breadcrumbs';
-import { Bell, LogOut, Search, Settings, Building2, Heart, ShieldCheck } from 'lucide-react';
-import { getAvatarGradient } from '@/lib/utils';
+import { Bell, LogOut, Search, Settings, Building2, Heart, ShieldCheck, MessageSquareWarning } from 'lucide-react';
+import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { LogoutConfirmModal } from './logout-confirm-modal';
 import { apiGet, apiPost } from '@/lib/api';
 import {
@@ -16,6 +16,7 @@ import {
 } from '@/lib/realtime';
 import { CompanyProfileGate } from './company-profile-gate';
 import { PLATFORM_PANEL_NAMES } from '@/lib/admin-access';
+import { FeedbackReportModal } from './feedback-report-modal';
 
 interface HeaderNotification {
   id: string;
@@ -38,6 +39,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = React.useState(false);
+  const [feedbackOpen, setFeedbackOpen] = React.useState(false);
   const [notifications, setNotifications] = React.useState<HeaderNotification[]>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
 
@@ -209,7 +211,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
           >
             <div className={`flex h-8 w-8 items-center justify-center rounded-full overflow-hidden ${user?.avatar_url ? 'bg-white' : getAvatarGradient(user?.first_name, user?.last_name)} font-bold text-xs border border-slate-200 shadow-sm`}>
               {user?.avatar_url ? (
-                <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                <img src={getFullImageUrl(user.avatar_url)} alt="Profile" className="w-full h-full object-cover" />
               ) : (
                 <span>
                   {user?.first_name?.[0]}{user?.last_name?.[0]}
@@ -259,6 +261,14 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                   <Settings className="w-4 h-4 text-slate-400" /> Settings
                 </a>
                 )}
+                {!isAdmin && (
+                  <button
+                    onClick={() => { setDropdownOpen(false); setFeedbackOpen(true); }}
+                    className="flex w-full items-center gap-2 border-b border-slate-100 px-4 py-2.5 text-left text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                  >
+                    <MessageSquareWarning className="h-4 w-4 text-slate-400" /> Report a problem
+                  </button>
+                )}
                 {isAdmin && (
                 <a
                   href="/workspace"
@@ -287,6 +297,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
         onClose={() => setLogoutConfirmOpen(false)} 
         onConfirm={logout} 
       />
+      <FeedbackReportModal isOpen={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </header>
   );
 }

@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
-import { getAvatarGradient } from '@/lib/utils';
+import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import {
   AdminSectionCard,
   Def,
@@ -116,16 +116,14 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex items-start gap-4 min-w-0">
             <button
-              onClick={() => router.back()}
+              onClick={() => router.push('/admin/users')}
               className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center !rounded-none border border-slate-200 text-slate-500 hover:bg-slate-50"
               aria-label="Back"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <div
-              className={`flex h-14 w-14 shrink-0 items-center justify-center !rounded-none text-lg font-black text-white border ${getAvatarGradient(user.name)}`}
-            >
-              {(user.name || '?').charAt(0).toUpperCase()}
+            <div className={`flex h-14 w-14 shrink-0 items-center justify-center !rounded-none overflow-hidden text-lg font-black text-white border ${getAvatarGradient(user.name)}`}>
+              {user.avatar_url ? <img src={getFullImageUrl(user.avatar_url)} alt="Profile" className="h-full w-full object-cover" /> : (user.name || '?').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">

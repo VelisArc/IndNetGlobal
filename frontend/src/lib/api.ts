@@ -166,6 +166,18 @@ function isTokenExpiring(token: string, thresholdSeconds = 30): boolean {
 api.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     if (typeof window !== 'undefined') {
+      const method = (config.method || 'get').toLowerCase();
+      const adminMutation = ['post', 'put', 'patch', 'delete'].includes(method)
+        && window.location.pathname.startsWith('/admin')
+        && !(config as any).__adminConfirmed;
+      if (adminMutation) {
+        const action = method === 'delete' ? 'delete this record' : 'apply this change';
+        if (!window.confirm(`Admin confirmation (1/2)\n\nYou are about to ${action}. Continue?`)
+          || !window.confirm('Admin confirmation (2/2)\n\nConfirm that you want to perform this action.')) {
+          return Promise.reject(new axios.CanceledError('Admin action cancelled'));
+        }
+        (config as any).__adminConfirmed = true;
+      }
       let token: string | null = null;
       try {
         token = localStorage.getItem('access_token');

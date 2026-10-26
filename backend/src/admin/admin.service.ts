@@ -248,6 +248,14 @@ export class AdminService {
     const { page, limit, skip } = parsePagination(query.page, query.limit);
     const qb = this.orgRepo.createQueryBuilder('o');
 
+    // Personal workspaces are identity containers, not companies. The internal
+    // platform tenant is managed through Platform Team and is not a customer.
+    qb.leftJoin(CompanyProfile, 'company_profile', 'company_profile.org_id = o.id')
+      .andWhere("(LOWER(COALESCE(o.status, '')) <> 'personal' AND LOWER(COALESCE(o.type, '')) <> 'personal' OR company_profile.id IS NOT NULL)")
+      .andWhere('o.id <> :platformOrganizationId', {
+        platformOrganizationId: PLATFORM_ORGANIZATION_ID,
+      });
+
     if (query.q?.trim()) {
       qb.andWhere(
         '(LOWER(o.name) LIKE :q OR LOWER(COALESCE(o.email, \'\')) LIKE :q OR LOWER(COALESCE(o.city, \'\')) LIKE :q OR LOWER(COALESCE(o.country, \'\')) LIKE :q)',
@@ -255,13 +263,13 @@ export class AdminService {
       );
     }
     if (query.type?.trim()) {
-      qb.andWhere('o.type = :type', { type: query.type.trim() });
+      qb.andWhere('COALESCE(company_profile.company_type, o.type) = :type', { type: query.type.trim() });
     }
     if (query.status?.trim()) {
-      qb.andWhere('o.status = :status', { status: query.status.trim() });
+      qb.andWhere('COALESCE(company_profile.status, o.status) = :status', { status: query.status.trim() });
     }
     if (query.verification_status?.trim()) {
-      qb.andWhere('o.verification_status = :verification', {
+      qb.andWhere('COALESCE(company_profile.verification_status, o.verification_status) = :verification', {
         verification: query.verification_status.trim(),
       });
     }
@@ -273,14 +281,21 @@ export class AdminService {
       .getManyAndCount();
 
     const memberCounts = await this.memberCountsFor(items.map((org) => org.id));
+    const profiles = items.length
+      ? await this.companyProfileRepo.find({ where: { org_id: In(items.map((org) => org.id)) } })
+      : [];
+    const profilesByOrg = new Map(profiles.map((profile) => [profile.org_id, profile]));
+    const profileLogos = new Map(profiles.map((profile) => [profile.org_id, profile.logo_url]));
 
     return {
       items: items.map((org) => ({
         id: org.id,
-        name: org.name,
-        type: org.type,
-        status: org.status,
-        verification_status: org.verification_status,
+        name: profilesByOrg.get(org.id)?.company_name || org.name,
+        type: profilesByOrg.get(org.id)?.company_type || org.type,
+        status: org.status === 'personal'
+          ? (profilesByOrg.get(org.id)?.status || 'draft')
+          : org.status,
+        verification_status: profilesByOrg.get(org.id)?.verification_status || org.verification_status,
         email: org.email,
         phone: org.phone,
         website: org.website,
@@ -289,7 +304,7 @@ export class AdminService {
         country: org.country,
         description: org.description,
         is_active: org.is_active,
-        logo_url: org.logo_url,
+        logo_url: org.logo_url || profileLogos.get(org.id) || null,
         created_at: org.created_at,
         member_count: memberCounts.get(org.id) || 0,
       })),
@@ -379,6 +394,12 @@ export class AdminService {
     Object.assign(org, changes);
     const saved = await this.orgRepo.save(org);
 
+    const companyProfile = await this.companyProfileRepo.findOne({ where: { org_id: saved.id } });
+    if (changes.verification_status !== undefined && companyProfile) {
+      companyProfile.verification_status = changes.verification_status;
+      await this.companyProfileRepo.save(companyProfile);
+    }
+
     await this.auditService.log({
       organization_id: saved.id,
       actor_user_id: actorId,
@@ -391,10 +412,10 @@ export class AdminService {
     const memberCounts = await this.memberCountsFor([saved.id]);
     return {
       id: saved.id,
-      name: saved.name,
-      type: saved.type,
-      status: saved.status,
-      verification_status: saved.verification_status,
+      name: companyProfile?.company_name || saved.name,
+      type: companyProfile?.company_type || saved.type,
+      status: saved.status === 'personal' ? (companyProfile?.status || 'draft') : saved.status,
+      verification_status: companyProfile?.verification_status || saved.verification_status,
       email: saved.email,
       phone: saved.phone,
       website: saved.website,
@@ -403,6 +424,7 @@ export class AdminService {
       country: saved.country,
       description: saved.description,
       is_active: saved.is_active,
+      logo_url: saved.logo_url || companyProfile?.logo_url || null,
       created_at: saved.created_at,
       member_count: memberCounts.get(saved.id) || 0,
     };
@@ -455,6 +477,7 @@ export class AdminService {
       items: items.map((user) => ({
         id: user.id,
         email: user.email,
+        avatar_url: user.avatar_url || null,
         first_name: user.first_name,
         last_name: user.last_name,
         role: user.role,

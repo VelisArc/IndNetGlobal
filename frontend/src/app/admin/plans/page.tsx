@@ -151,9 +151,6 @@ export default function AdminPlansPage() {
   };
 
   const deletePlan = async (plan: Plan) => {
-    if (!window.confirm(`Delete the custom plan “${plan.name}”? Existing subscriptions keep their stored limits.`)) {
-      return;
-    }
     try {
       await apiPost(`/admin/plans/${plan.id}/delete`);
       toast.success('Plan deleted');

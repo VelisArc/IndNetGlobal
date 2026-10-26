@@ -305,7 +305,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
 
                   <div className="mt-8 flex justify-center md:justify-start gap-3">
                     <Button
-                      onClick={() => router.back()}
+                      onClick={() => router.push('/search')}
                       variant="outline"
                       leftIcon={<ArrowLeft className="w-4 h-4" />}
                       className="rounded-none border-slate-300 font-bold hover:bg-slate-50 text-xs px-4"

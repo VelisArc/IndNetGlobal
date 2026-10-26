@@ -30,7 +30,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
-import { getAvatarGradient } from '@/lib/utils';
+import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import {
   AdminSectionCard,
   Def,
@@ -171,16 +171,14 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex items-start gap-4 min-w-0">
             <button
-              onClick={() => router.back()}
+              onClick={() => router.push('/admin/organizations')}
               className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center !rounded-none border border-slate-200 text-slate-500 hover:bg-slate-50"
               aria-label="Back"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <div
-              className={`flex h-14 w-14 shrink-0 items-center justify-center !rounded-none text-lg font-black text-white border ${getAvatarGradient(org.name)}`}
-            >
-              {(org.name || '?').charAt(0).toUpperCase()}
+            <div className={`flex h-14 w-14 shrink-0 items-center justify-center !rounded-none overflow-hidden text-lg font-black text-white border ${getAvatarGradient(org.name)}`}>
+              {(org.logo_url || dossier.company_profile?.logo_url) ? <img src={getFullImageUrl(org.logo_url || dossier.company_profile?.logo_url)} alt="Company logo" className="h-full w-full object-cover" /> : (org.name || '?').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -236,9 +234,9 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
               variant="outline"
               className="!rounded-none border-emerald-200 text-emerald-700 hover:bg-emerald-50"
               isLoading={busyAction === 'Verify'}
-              onClick={() => act('Verify', { verification_status: 'verified', status: 'verified' })}
+              onClick={() => act(org.verification_status === 'verified' ? 'Remove verification' : 'Verify', { verification_status: org.verification_status === 'verified' ? 'unverified' : 'verified' })}
             >
-              <ShieldCheck className="mr-1 h-3.5 w-3.5" /> Verify
+              {org.verification_status === 'verified' ? <ShieldOff className="mr-1 h-3.5 w-3.5" /> : <ShieldCheck className="mr-1 h-3.5 w-3.5" />} {org.verification_status === 'verified' ? 'Unverify' : 'Verify'}
             </Button>
             <Button
               size="sm"

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RefreshCw, Search, UserCog, Users } from 'lucide-react';
 import { apiGet, apiPatch } from '@/lib/api';
-import { getAvatarGradient } from '@/lib/utils';
+import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -35,6 +35,7 @@ interface AdminUser {
   email_verified: boolean;
   last_login_at?: string | null;
   created_at: string;
+  avatar_url?: string | null;
 }
 
 const USER_STATUSES = ['active', 'suspended', 'deactivated'];
@@ -110,12 +111,6 @@ export default function AdminUsersPage() {
 
   const toggleStatus = (target: AdminUser) => {
     const nextStatus = target.status === 'active' ? 'suspended' : 'active';
-    if (
-      nextStatus === 'suspended' &&
-      !window.confirm(`Suspend ${target.email}? They will not be able to sign in.`)
-    ) {
-      return;
-    }
     patchUser(target, { status: nextStatus }, nextStatus === 'active' ? 'User activated' : 'User suspended');
   };
 
@@ -211,8 +206,8 @@ export default function AdminUsersPage() {
                     <tr key={item.id} className={`hover:bg-slate-50/60 ${item.status !== 'active' ? 'bg-red-50/30' : ''}`}>
                       <td className="p-3 pl-4">
                         <div className="flex items-center gap-2">
-                          <div className={`flex h-8 w-8 shrink-0 items-center justify-center !rounded-none text-[11px] font-black text-white border ${getAvatarGradient(name)}`}>
-                            {name.charAt(0).toUpperCase()}
+                          <div className={`flex h-8 w-8 shrink-0 items-center justify-center !rounded-none overflow-hidden text-[11px] font-black text-white border ${getAvatarGradient(name)}`}>
+                            {item.avatar_url ? <img src={getFullImageUrl(item.avatar_url)} alt="" className="h-full w-full object-cover" /> : name.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
                             <p className="truncate font-bold text-slate-900">

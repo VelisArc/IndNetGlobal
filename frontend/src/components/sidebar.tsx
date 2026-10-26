@@ -33,11 +33,12 @@ import {
   Network,
   Wallet,
   ListChecks,
+  MessageSquareWarning,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
 import { LogoutConfirmModal } from './logout-confirm-modal';
-import { getAvatarGradient } from '@/lib/utils';
+import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { CompanyProfileGate } from './company-profile-gate';
 import { appConfig } from '@/lib/config';
 import { canAccessAdminPath, PLATFORM_PANEL_NAMES } from '@/lib/admin-access';
@@ -123,6 +124,7 @@ const adminNavGroups = [
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/teams', label: 'Team Management', icon: Users2 },
       { href: '/admin/platform-team', label: 'Platform Team', icon: Crown },
+      { href: '/admin/feedback', label: 'Feedback & Issues', icon: MessageSquareWarning },
       { href: '/admin/ecosystem', label: 'Ecosystem', icon: Network },
       { href: '/admin/payments', label: 'Payments', icon: Wallet },
       { href: '/admin/coverage', label: 'Feature Coverage', icon: ListChecks },
@@ -235,7 +237,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
             >
               <div className={`flex h-7 w-7 items-center justify-center rounded-full overflow-hidden ${user?.avatar_url ? 'bg-white' : getAvatarGradient(user?.first_name ?? '', user?.last_name ?? '')} font-bold text-[10px] border border-slate-200 shadow-sm`}>
                 {user?.avatar_url ? (
-                  <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                  <img src={getFullImageUrl(user.avatar_url)} alt="Profile" className="w-full h-full object-cover" />
                 ) : (
                   <span>
                     {user?.first_name?.[0]}{user?.last_name?.[0]}
@@ -317,7 +319,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
           <div className="flex items-center gap-2.5">
             <div className={`flex h-8 w-8 items-center justify-center rounded-full overflow-hidden ${user?.avatar_url ? 'bg-white' : getAvatarGradient(user?.first_name ?? '', user?.last_name ?? '')} text-xs font-bold border border-slate-200 shadow-sm`}>
               {user?.avatar_url ? (
-                <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                <img src={getFullImageUrl(user.avatar_url)} alt="Profile" className="w-full h-full object-cover" />
               ) : (
                 <>{user?.first_name?.[0]}{user?.last_name?.[0]}</>
               )}
@@ -355,7 +357,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
           <div className="mb-2.5 flex items-center gap-2.5 px-2">
             <div className={`flex h-8 w-8 items-center justify-center rounded-full overflow-hidden ${user?.avatar_url ? 'bg-white' : getAvatarGradient(user?.first_name ?? '', user?.last_name ?? '')} text-xs font-bold border border-slate-200 shadow-sm`}>
               {user?.avatar_url ? (
-                <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                <img src={getFullImageUrl(user.avatar_url)} alt="Profile" className="w-full h-full object-cover" />
               ) : (
                 <>{user?.first_name?.[0]}{user?.last_name?.[0]}</>
               )}

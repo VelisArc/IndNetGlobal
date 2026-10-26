@@ -119,7 +119,6 @@ export default function AdminSynonymsPage() {
   };
 
   const removeSynonym = async (item: Synonym) => {
-    if (!window.confirm(`Delete the synonym “${item.term}”?`)) return;
     setDeletingId(item.id);
     try {
       await apiDelete(`/private/admin/synonyms/${item.id}`);

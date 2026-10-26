@@ -97,12 +97,6 @@ export default function PlatformTeamPage() {
   };
 
   const updateMember = async (member: PlatformMember, patch: { role?: string; status?: string }) => {
-    if (
-      patch.role &&
-      (member.role === 'owner' || member.role === 'super_admin') &&
-      patch.role !== 'owner' &&
-      !window.confirm(`Remove owner access from ${member.email}?`)
-    ) return;
     setBusyId(member.id);
     try {
       const updated = await apiPatch<PlatformMember>(`/private/admin/platform-team/${member.id}`, patch);

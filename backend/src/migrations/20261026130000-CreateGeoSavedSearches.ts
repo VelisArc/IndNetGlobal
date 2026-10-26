@@ -26,7 +26,14 @@ export class CreateGeoSavedSearches20261026130000
       new Table({
         name: 'geo_saved_searches',
         columns: [
-          { name: 'id', type: 'varchar', length: '36', isPrimary: true },
+          {
+            name: 'id',
+            type: isPostgres ? 'uuid' : 'varchar',
+            ...(isPostgres ? {} : { length: '36' }),
+            isPrimary: true,
+            isGenerated: true,
+            generationStrategy: 'uuid',
+          },
           { name: 'user_id', type: 'varchar', length: '255' },
           { name: 'name', type: 'varchar', length: '200' },
           // `simple-json` maps to text on both drivers.

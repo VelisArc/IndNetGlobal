@@ -657,3 +657,22 @@ the exact same UI as the business workspace instead of a bespoke admin shell.
 | Non-admin `/admin` and `/admin/users` | PASS → `/workspace` |
 | Frontend `tsc --noEmit` | PASS |
 | Frontend `next build` (55/55 pages, `/admin/*` only) | PASS |
+
+## Round 10 - Geo data integrity and saved-search persistence (2026-10-26)
+
+- Geo hierarchy edits now reject descendant-parent cycles, invalid coordinates,
+  and non-boolean `is_active` values before they can corrupt shared location data.
+- Saved geo searches now persist per user in `geo_saved_searches` instead of
+  disappearing on restart or when requests reach another API instance. A
+  migration creates the table and user/date index for existing deployments;
+  fresh databases receive it through entity metadata.
+- Saved-search filters must be JSON objects, and delete waits for the scoped
+  database delete before returning its `deleted` result.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Backend TypeScript production build (`NODE_OPTIONS=--max-old-space-size=384`) | PASS |
+| Frontend TypeScript check + production build (`NEXT_BUILD_CPUS=1`, 1 GB Node heap) | PASS (55 routes) |
+| `git diff --check` | PASS |

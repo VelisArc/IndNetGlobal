@@ -196,7 +196,7 @@ export class GeoLead {
 }
 
 @Entity('geo_saved_searches')
-@Index(['user_id', 'created_at'])
+@Index('IDX_geo_saved_searches_user_created', ['user_id', 'created_at'])
 export class GeoSavedSearch {
   @PrimaryGeneratedColumn('uuid')
   id: string;

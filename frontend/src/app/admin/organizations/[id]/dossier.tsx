@@ -160,6 +160,7 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
   }
 
   const org = dossier.organization;
+  const logoUrl = dossier.company_profile?.logo_url || org.logo_url;
   const totals = dossier.finance.totals;
 
   return (
@@ -177,8 +178,16 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <div className={`flex h-14 w-14 shrink-0 items-center justify-center !rounded-none overflow-hidden text-lg font-black text-white border ${getAvatarGradient(org.name)}`}>
-              {(org.logo_url || dossier.company_profile?.logo_url) ? <img src={getFullImageUrl(org.logo_url || dossier.company_profile?.logo_url)} alt="Company logo" className="h-full w-full object-cover" /> : (org.name || '?').charAt(0).toUpperCase()}
+            <div className={`relative flex h-14 w-14 shrink-0 items-center justify-center !rounded-none overflow-hidden text-lg font-black text-white border ${getAvatarGradient(org.name)}`}>
+              <span aria-hidden="true">{(org.name || '?').charAt(0).toUpperCase()}</span>
+              {logoUrl && (
+                <img
+                  src={getFullImageUrl(logoUrl)}
+                  alt={`${org.name} logo`}
+                  className="absolute inset-0 h-full w-full bg-white object-contain"
+                  onError={(event) => { event.currentTarget.remove(); }}
+                />
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">

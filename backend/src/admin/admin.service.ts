@@ -304,7 +304,10 @@ export class AdminService {
         country: org.country,
         description: org.description,
         is_active: org.is_active,
-        logo_url: org.logo_url || profileLogos.get(org.id) || null,
+        // The company profile is the canonical source of the logo shown in the
+        // workspace. Prefer it over the legacy organization-level URL, which
+        // may be stale after a profile logo was replaced.
+        logo_url: profileLogos.get(org.id) || org.logo_url || null,
         created_at: org.created_at,
         member_count: memberCounts.get(org.id) || 0,
       })),
@@ -424,7 +427,7 @@ export class AdminService {
       country: saved.country,
       description: saved.description,
       is_active: saved.is_active,
-      logo_url: saved.logo_url || companyProfile?.logo_url || null,
+      logo_url: companyProfile?.logo_url || saved.logo_url || null,
       created_at: saved.created_at,
       member_count: memberCounts.get(saved.id) || 0,
     };
@@ -1100,7 +1103,8 @@ export class AdminService {
         pin_code: (org as any).pin_code ?? null,
         latitude: (org as any).latitude ?? null,
         longitude: (org as any).longitude ?? null,
-        logo_url: (org as any).logo_url ?? null,
+        // Keep admin dossiers aligned with the latest company profile logo.
+        logo_url: companyProfile?.logo_url || (org as any).logo_url || null,
         social_links: (org as any).social_links ?? null,
         is_active: org.is_active,
         created_at: org.created_at,

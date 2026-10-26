@@ -168,22 +168,27 @@ export default function AdminOrganizationsPage() {
       toast.error('Organization name is required');
       return;
     }
+    const editableFields = [
+      'name', 'type', 'status', 'verification_status', 'is_active', 'email', 'phone',
+      'website', 'city', 'state', 'country', 'description',
+    ];
+    const changes = Object.fromEntries(editableFields
+      .filter((field) => {
+        const before = (editing as any)[field] ?? '';
+        const after = form[field] ?? '';
+        return before !== after;
+      })
+      .map((field) => [field, field === 'email' || field === 'phone' || field === 'website'
+        || field === 'city' || field === 'state' || field === 'country' || field === 'description'
+        ? (form[field] || null)
+        : field === 'is_active' ? !!form[field] : form[field]]));
+    if (!Object.keys(changes).length) {
+      setEditing(null);
+      return;
+    }
     setSaving(true);
     try {
-      await apiPatch(`/private/admin/organizations/${editing.id}`, {
-        name: form.name,
-        type: form.type,
-        status: form.status,
-        verification_status: form.verification_status,
-        is_active: !!form.is_active,
-        email: form.email || null,
-        phone: form.phone || null,
-        website: form.website || null,
-        city: form.city || null,
-        state: form.state || null,
-        country: form.country || null,
-        description: form.description || null,
-      });
+      await apiPatch(`/private/admin/organizations/${editing.id}`, changes);
       toast.success('Organization updated');
       setEditing(null);
       setRefreshKey((key) => key + 1);
@@ -295,8 +300,16 @@ export default function AdminOrganizationsPage() {
                   <tr key={org.id} className={`hover:bg-slate-50/60 ${org.is_active ? '' : 'bg-red-50/30'}`}>
                     <td className="p-3 pl-4">
                       <div className="flex items-center gap-2">
-                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center !rounded-none overflow-hidden text-[11px] font-black text-white border ${getAvatarGradient(org.name)}`}>
-                          {org.logo_url ? <img src={getFullImageUrl(org.logo_url)} alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : (org.name || '?').charAt(0).toUpperCase()}
+                        <div className={`relative flex h-8 w-8 shrink-0 items-center justify-center !rounded-none overflow-hidden text-[11px] font-black text-white border ${getAvatarGradient(org.name)}`}>
+                          <span aria-hidden="true">{(org.name || '?').charAt(0).toUpperCase()}</span>
+                          {org.logo_url && (
+                            <img
+                              src={getFullImageUrl(org.logo_url)}
+                              alt={`${org.name} logo`}
+                              className="absolute inset-0 h-full w-full object-contain bg-white"
+                              onError={(event) => { event.currentTarget.remove(); }}
+                            />
+                          )}
                         </div>
                         <div className="min-w-0">
                           <Link

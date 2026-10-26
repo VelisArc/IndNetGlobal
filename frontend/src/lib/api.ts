@@ -172,7 +172,7 @@ api.interceptors.request.use(
         && !(config as any).__adminConfirmed;
       if (adminMutation) {
         const confirmAction = window.__indnetAdminConfirm;
-        if (!confirmAction || !await confirmAction({ method, url: config.url || '' })) {
+        if (!confirmAction || !await confirmAction({ method, url: config.url || '', data: config.data })) {
           return Promise.reject(new axios.CanceledError('Admin action cancelled'));
         }
         (config as any).__adminConfirmed = true;

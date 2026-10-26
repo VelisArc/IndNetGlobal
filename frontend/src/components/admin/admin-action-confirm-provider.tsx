@@ -5,7 +5,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 
-type AdminAction = { method: string; url: string };
+type AdminAction = { method: string; url: string; data?: unknown };
 type PendingAction = { action: AdminAction; resolve: (confirmed: boolean) => void };
 
 declare global {
@@ -14,7 +14,7 @@ declare global {
   }
 }
 
-function describeAction({ method, url }: AdminAction) {
+function describeAction({ method, url, data }: AdminAction) {
   const verb = method.toUpperCase();
   const path = (url || '').split('?')[0].replace(/\/$/, '');
   const parts = path.split('/').filter(Boolean);
@@ -22,14 +22,45 @@ function describeAction({ method, url }: AdminAction) {
   const resource = /^[\da-f-]{16,}$/i.test(last) || /^\d+$/.test(last)
     ? parts[parts.length - 2] || 'record'
     : last;
+  let changes: Record<string, unknown> = {};
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    changes = data as Record<string, unknown>;
+  } else if (typeof data === 'string') {
+    try {
+      const parsed = JSON.parse(data);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) changes = parsed;
+    } catch {
+      // Keep the generic description for non-JSON request bodies.
+    }
+  }
+  const key = resource.toLowerCase();
   const labels: Record<string, string> = {
     organizations: 'organization', companies: 'company', users: 'user',
     team: 'team', members: 'team member', invitations: 'invitation',
     feedback: 'feedback item', reports: 'report', plans: 'plan',
     payments: 'payment', features: 'feature setting', ecosystem: 'ecosystem setting',
   };
-  const noun = labels[resource.toLowerCase()] || resource.replace(/[-_]/g, ' ');
+  const noun = labels[key] || resource.replace(/[-_]/g, ' ');
+  if (key === 'organizations' || key === 'companies') {
+    if (changes.verification_status === 'verified') return { title: 'Verify organization?', description: 'This will mark the organization as verified.' };
+    if (changes.verification_status === 'unverified') return { title: 'Remove organization verification?', description: 'This will remove the verified status from the organization.' };
+    if (changes.verification_status === 'rejected') return { title: 'Reject organization verification?', description: 'This will mark the organization verification as rejected.' };
+    if (changes.verification_status === 'pending') return { title: 'Set verification to pending?', description: 'This will mark the organization verification as pending.' };
+    if (changes.status === 'blocked') return { title: 'Block organization?', description: 'This will block the organization.' };
+    if (changes.is_active === false || changes.status === 'suspended') return { title: 'Suspend organization?', description: 'This will suspend the organization and restrict its access.' };
+    if (changes.is_active === true || changes.status === 'active') return { title: 'Activate organization?', description: 'This will activate the organization.' };
+    if (changes.status === 'verified') return { title: 'Verify organization?', description: 'This will mark the organization as verified.' };
+    if (Object.keys(changes).length) return { title: 'Save organization changes?', description: 'This will update the organization details you changed.' };
+  }
+  if (key === 'users' || key === 'members') {
+    if (changes.status === 'blocked') return { title: 'Block user?', description: 'This will block the user account.' };
+    if (changes.status === 'suspended' || changes.is_active === false) return { title: 'Suspend user?', description: 'This will suspend the user account.' };
+    if (changes.status === 'active' || changes.is_active === true) return { title: 'Activate user?', description: 'This will activate the user account.' };
+    if (Object.keys(changes).length) return { title: 'Save user changes?', description: 'This will update the user details you changed.' };
+  }
   if (verb === 'DELETE') return { title: `Delete ${noun}?`, description: `Are you sure you want to delete this ${noun}?` };
+  if (verb === 'POST' && /invite/i.test(path)) return { title: 'Send invitation?', description: 'This will send an invitation to the selected person.' };
+  if (verb === 'POST' && /verify/i.test(path)) return { title: `Verify ${noun}?`, description: `This will verify the selected ${noun}.` };
   if (verb === 'POST') return { title: `Confirm ${noun} action?`, description: `Are you sure you want to continue with this ${noun} action?` };
   return { title: `Update ${noun}?`, description: `Are you sure you want to save this change?` };
 }

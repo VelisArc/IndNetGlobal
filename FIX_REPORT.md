@@ -621,3 +621,37 @@ dedicated APIs under `/api/v1/private/admin` (all `super_admin` only).
 | Browser walkthrough (overview, organisations incl. verify action, users, plans incl. custom-plan creation, geo, synonyms, audit) | PASS, no console errors |
 | Non-admin direct navigation to `/workspace/admin` | Access-denied panel |
 | Frontend `tsc --noEmit` + `next build` | PASS (55 routes) |
+
+## Round 9 — Standalone admin console (2026-10-26)
+
+The admin console is no longer a section inside the business workspace. It is a
+separate surface at `/admin` that reuses the business workspace design system.
+
+### Structure
+- Every admin page moved from `/workspace/admin/*` to `/admin/*`; the old
+  paths permanently redirect to the new console (`/workspace/admin/users` →
+  `/admin/users`), so existing bookmarks keep working.
+- New `AdminSidebar` and `AdminHeader` mirror the workspace chrome: white
+  `w-64` sidebar with uppercase group labels and active `border-l-4` markers,
+  `h-18` header with breadcrumbs, brand block with green `ADMIN` badge, user
+  card and Sign Out. Mobile uses the same fixed top bar and slide-in drawer.
+- The console has its own auth boundary: unauthenticated visitors go to
+  `/login`, authenticated non-admins go to `/workspace` (including nested
+  admin routes), and the layout reconciles the session against
+  `/private/iam/users/me` before rendering.
+- Breadcrumbs understand the admin route tree and link "Platform" back to
+  `/admin`; the admin header offers a direct "Business workspace" link.
+- Super admins get two matching entry points from the workspace: the
+  "Admin Console" item in the Platform sidebar group and an "Admin console"
+  button in the workspace header. Both are hidden for every other role.
+
+### Verification
+| Check | Result |
+| --- | --- |
+| Desktop screenshot sweep at 1440×900 (overview, organizations, users, plans, geo, synonyms, audit) | PASS — standalone shell, no business chrome |
+| `/workspace/admin` and `/workspace/admin/users` redirect | PASS → `/admin`, `/admin/users` |
+| Anonymous `/admin` | PASS → `/login` |
+| Non-admin `/admin` and `/admin/users` | PASS → `/workspace` |
+| Workspace → admin entry points for `super_admin` | PASS (sidebar + header pill) |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` (55/55 pages) | PASS |

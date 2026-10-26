@@ -196,7 +196,7 @@ export default function AdminOverviewPage() {
         <Card className="!rounded-none border-slate-200 shadow-none">
           <CardHeader className="flex items-center justify-between">
             <CardTitle className="text-sm">Organizations by type</CardTitle>
-            <Link href="/workspace/admin/organizations" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
+            <Link href="/admin/organizations" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
               Manage
             </Link>
           </CardHeader>
@@ -252,7 +252,7 @@ export default function AdminOverviewPage() {
         <Card className="!rounded-none border-slate-200 shadow-none" padding={false}>
           <div className="flex items-center justify-between border-b border-slate-100 p-4">
             <CardTitle className="text-sm">Newest organizations</CardTitle>
-            <Link href="/workspace/admin/organizations" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
+            <Link href="/admin/organizations" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
               View all
             </Link>
           </div>
@@ -288,7 +288,7 @@ export default function AdminOverviewPage() {
         <Card className="!rounded-none border-slate-200 shadow-none" padding={false}>
           <div className="flex items-center justify-between border-b border-slate-100 p-4">
             <CardTitle className="text-sm">Recent platform activity</CardTitle>
-            <Link href="/workspace/admin/audit" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
+            <Link href="/admin/audit" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
               Full audit
             </Link>
           </div>

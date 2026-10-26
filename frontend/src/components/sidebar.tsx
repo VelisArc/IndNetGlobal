@@ -107,7 +107,7 @@ const featureFlagMap: Record<string, boolean> = {
 const adminGroup = {
   label: 'Platform',
   items: [
-    { href: '/workspace/admin', label: 'Admin Console', icon: ShieldCheck },
+    { href: '/admin', label: 'Admin Console', icon: ShieldCheck },
   ],
 };
 

@@ -7,6 +7,7 @@ import { ChevronRight, Home } from 'lucide-react';
 
 const pathLabels: Record<string, string> = {
   workspace: 'Dashboard',
+  admin: 'Platform',
   products: 'Products & BOM',
   suppliers: 'Suppliers',
   rfqs: 'Product Inquiries',
@@ -15,9 +16,15 @@ const pathLabels: Record<string, string> = {
   approvals: 'Approvals',
   orders: 'Purchase Orders',
   settings: 'Settings & Premium',
+  organizations: 'Organizations',
+  users: 'Users',
+  plans: 'Plans',
+  geo: 'Geo Hierarchy',
+  synonyms: 'Search Synonyms',
+  audit: 'Audit Log',
 };
 
-export function Breadcrumbs() {
+export function Breadcrumbs({ homeHref = '/workspace' }: { homeHref?: string }) {
   const pathname = usePathname();
   const segments = pathname.split('/').filter(Boolean);
 
@@ -26,7 +33,7 @@ export function Breadcrumbs() {
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm">
       <Link
-        href="/workspace"
+        href={homeHref}
         className="flex items-center gap-1 text-text-muted hover:text-primary-600 transition-colors"
       >
         <Home className="w-4 h-4" />

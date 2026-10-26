@@ -69,8 +69,8 @@ export function AdminPageHeader({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h2 className="text-xl font-black tracking-tight text-slate-900">{title}</h2>
-        {description && <p className="mt-1 text-xs font-medium text-slate-500">{description}</p>}
+        <h2 className="text-2xl font-bold text-text">{title}</h2>
+        {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
       </div>
       {action}
     </div>

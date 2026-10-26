@@ -57,6 +57,13 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      // The admin console is a standalone area; keep old bookmarks working.
+      { source: '/workspace/admin', destination: '/admin', permanent: true },
+      { source: '/workspace/admin/:path*', destination: '/admin/:path*', permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

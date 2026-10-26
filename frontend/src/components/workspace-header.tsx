@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { Breadcrumbs } from './ui/breadcrumbs';
-import { Bell, LogOut, Search, Settings, Building2, Heart } from 'lucide-react';
+import { Bell, LogOut, Search, Settings, Building2, Heart, ShieldCheck } from 'lucide-react';
 import { getAvatarGradient } from '@/lib/utils';
 import { LogoutConfirmModal } from './logout-confirm-modal';
 import { apiGet, apiPost } from '@/lib/api';
@@ -81,6 +81,15 @@ export function WorkspaceHeader() {
       <Breadcrumbs />
 
       <div className="flex items-center gap-2">
+        {user?.role === 'super_admin' && (
+          <button
+            onClick={() => router.push('/admin')}
+            className="flex cursor-pointer items-center gap-2 rounded-none border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900"
+          >
+            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            Admin console
+          </button>
+        )}
         <button
           onClick={() => router.push('/search')}
           className="hidden min-w-72 cursor-pointer items-center gap-2.5 rounded-none border border-slate-200 bg-white px-3 py-2 text-slate-500 transition-all duration-150 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50/50 md:flex"

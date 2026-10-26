@@ -17,6 +17,7 @@ const footerSections = [
     title: 'Ecosystem',
     links: [
       { href: '/search', label: 'Supplier Search' },
+      { href: '/track', label: 'Track Shipment' },
       { href: '/geo-commerce', label: 'Geo Commerce' },
       { href: '/pricing', label: 'Pricing' },
     ],

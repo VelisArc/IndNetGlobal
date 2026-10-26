@@ -194,3 +194,22 @@ export class GeoLead {
   @CreateDateColumn()
   created_at: Date;
 }
+
+@Entity('geo_saved_searches')
+@Index(['user_id', 'created_at'])
+export class GeoSavedSearch {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  user_id: string;
+
+  @Column({ length: 200 })
+  name: string;
+
+  @Column({ type: 'simple-json' })
+  filters: Record<string, any>;
+
+  @CreateDateColumn()
+  created_at: Date;
+}

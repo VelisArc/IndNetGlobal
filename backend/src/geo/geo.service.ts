@@ -7,7 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
-import { GeoEntity, GeoListing, GeoLead } from './entities';
+import { GeoEntity, GeoListing, GeoLead, GeoSavedSearch } from './entities';
 import {
   requireFields,
   requireNumber,
@@ -39,6 +39,8 @@ export class GeoService {
     @InjectRepository(GeoListing)
     private readonly listingRepo: Repository<GeoListing>,
     @InjectRepository(GeoLead) private readonly leadRepo: Repository<GeoLead>,
+    @InjectRepository(GeoSavedSearch)
+    private readonly savedSearchRepo: Repository<GeoSavedSearch>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -107,6 +109,68 @@ export class GeoService {
     return this.geoRepo.findOne({ where: { id }, relations: ['children'] });
   }
 
+  private static readonly GEO_TYPES = [
+    'country',
+    'state',
+    'district',
+    'city',
+    'area',
+    'pincode',
+    'parcel',
+  ];
+
+  private validateGeoCoordinates(data: {
+    center_lat?: number | null;
+    center_lng?: number | null;
+  }): void {
+    if (
+      data.center_lat != null &&
+      (!Number.isFinite(Number(data.center_lat)) ||
+        Number(data.center_lat) < -90 ||
+        Number(data.center_lat) > 90)
+    ) {
+      throw new BadRequestException('center_lat must be between -90 and 90');
+    }
+    if (
+      data.center_lng != null &&
+      (!Number.isFinite(Number(data.center_lng)) ||
+        Number(data.center_lng) < -180 ||
+        Number(data.center_lng) > 180)
+    ) {
+      throw new BadRequestException('center_lng must be between -180 and 180');
+    }
+  }
+
+  private async ensureParentDoesNotCreateCycle(
+    entityId: string,
+    parentId: string,
+  ): Promise<void> {
+    const seen = new Set<string>();
+    let currentId: string | null = parentId;
+
+    // Walk toward the root instead of using an unbounded recursive query so
+    // already-corrupt hierarchies cannot make this validation loop forever.
+    while (currentId) {
+      if (currentId === entityId) {
+        throw new BadRequestException(
+          'A location cannot be moved underneath one of its descendants',
+        );
+      }
+      if (seen.has(currentId)) {
+        throw new BadRequestException('The existing location hierarchy contains a cycle');
+      }
+      seen.add(currentId);
+      const ancestor = await this.geoRepo.findOne({
+        where: { id: currentId },
+        select: ['id', 'parent_id'],
+      });
+      if (!ancestor) {
+        throw new BadRequestException('Parent geo entity not found');
+      }
+      currentId = ancestor.parent_id || null;
+    }
+  }
+
   async createGeoEntity(data: {
     type: string;
     name: string;
@@ -116,7 +180,28 @@ export class GeoService {
     center_lat?: number;
     center_lng?: number;
   }): Promise<GeoEntity> {
-    const entity = this.geoRepo.create(data);
+    if (!GeoService.GEO_TYPES.includes(data?.type)) {
+      throw new BadRequestException(
+        `type must be one of: ${GeoService.GEO_TYPES.join(', ')}`,
+      );
+    }
+    if (typeof data?.name !== 'string' || !data.name.trim()) {
+      throw new BadRequestException('name is required');
+    }
+    this.validateGeoCoordinates(data);
+    if (data.parent_id) {
+      const parent = await this.geoRepo.findOne({
+        where: { id: data.parent_id },
+      });
+      if (!parent) {
+        throw new BadRequestException('Parent geo entity not found');
+      }
+    }
+    const entity = this.geoRepo.create({
+      ...data,
+      name: data.name.trim(),
+      code: data.code?.trim() || null,
+    });
     return this.geoRepo.save(entity);
   }
 
@@ -127,13 +212,62 @@ export class GeoService {
     const entity = await this.geoRepo.findOne({ where: { id } });
     if (!entity) throw new NotFoundException('Geo entity not found');
 
-    Object.assign(entity, data);
+    if (data.type !== undefined && !GeoService.GEO_TYPES.includes(data.type)) {
+      throw new BadRequestException(
+        `type must be one of: ${GeoService.GEO_TYPES.join(', ')}`,
+      );
+    }
+    this.validateGeoCoordinates(data);
+    if (data.name !== undefined) {
+      if (typeof data.name !== 'string' || !data.name.trim()) {
+        throw new BadRequestException('name cannot be empty');
+      }
+      entity.name = data.name.trim();
+    }
+    if (data.parent_id !== undefined) {
+      if (data.parent_id === id) {
+        throw new BadRequestException('An entity cannot be its own parent');
+      }
+      if (data.parent_id) {
+        await this.ensureParentDoesNotCreateCycle(id, data.parent_id);
+      }
+      entity.parent_id = data.parent_id || null;
+    }
+    if (data.type !== undefined) entity.type = data.type;
+    if (data.code !== undefined) entity.code = data.code?.trim() || null;
+    if (data.boundary_geojson !== undefined) {
+      entity.boundary_geojson = data.boundary_geojson;
+    }
+    if (data.center_lat !== undefined) entity.center_lat = data.center_lat;
+    if (data.center_lng !== undefined) entity.center_lng = data.center_lng;
+    if (data.is_active !== undefined) {
+      if (typeof data.is_active !== 'boolean') {
+        throw new BadRequestException('is_active must be a boolean');
+      }
+      entity.is_active = data.is_active;
+    }
+
     return this.geoRepo.save(entity);
   }
 
   async deleteGeoEntity(id: string): Promise<void> {
     const entity = await this.geoRepo.findOne({ where: { id } });
     if (!entity) throw new NotFoundException('Geo entity not found');
+
+    const childCount = await this.geoRepo.count({ where: { parent_id: id } });
+    if (childCount > 0) {
+      throw new BadRequestException(
+        'Cannot delete a location that still has child locations',
+      );
+    }
+    const listingCount = await this.listingRepo.count({
+      where: { geo_entity_id: id },
+    });
+    if (listingCount > 0) {
+      throw new BadRequestException(
+        'Cannot delete a location that still has geo listings',
+      );
+    }
 
     await this.geoRepo.remove(entity);
   }
@@ -914,43 +1048,32 @@ export class GeoService {
   // Saved Searches
   // ============================================================
 
-  private readonly savedSearches: Map<
-    string,
-    Array<{
-      id: string;
-      user_id: string;
-      name: string;
-      filters: GeoSearchOptions;
-      created_at: Date;
-    }>
-  > = new Map();
-
-  saveSearch(userId: string, name: string, filters: GeoSearchOptions): any {
-    const id = `ss-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
-    const search = {
-      id,
+  async saveSearch(
+    userId: string,
+    name: string,
+    filters: GeoSearchOptions,
+  ): Promise<GeoSavedSearch> {
+    const search = this.savedSearchRepo.create({
       user_id: userId,
-      name,
+      name: name.trim(),
       filters,
-      created_at: new Date(),
-    };
-    if (!this.savedSearches.has(userId)) this.savedSearches.set(userId, []);
-    this.savedSearches.get(userId).push(search);
-    return search;
+    });
+    return this.savedSearchRepo.save(search);
   }
 
-  listSavedSearches(userId: string): any[] {
-    return this.savedSearches.get(userId) || [];
+  listSavedSearches(userId: string): Promise<GeoSavedSearch[]> {
+    return this.savedSearchRepo.find({
+      where: { user_id: userId },
+      order: { created_at: 'DESC' },
+    });
   }
 
-  deleteSavedSearch(userId: string, searchId: string): boolean {
-    const searches = this.savedSearches.get(userId) || [];
-    const idx = searches.findIndex((s) => s.id === searchId);
-    if (idx >= 0) {
-      searches.splice(idx, 1);
-      return true;
-    }
-    return false;
+  async deleteSavedSearch(userId: string, searchId: string): Promise<boolean> {
+    const result = await this.savedSearchRepo.delete({
+      id: searchId,
+      user_id: userId,
+    });
+    return (result.affected || 0) > 0;
   }
 
   // ============================================================

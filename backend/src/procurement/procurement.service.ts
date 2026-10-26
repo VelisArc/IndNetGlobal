@@ -2446,9 +2446,35 @@ export class ProcurementService {
   // ============================================================
 
   async getSupplierScorecard(orgId: string, supplierId: string): Promise<any> {
-    const matches = await this.supplierMatchRepo.find({
-      where: { supplier_profile_id: supplierId },
+    const supplier = await this.supplierProfileRepo.findOne({
+      where: { id: supplierId },
     });
+    if (!supplier) throw new NotFoundException('Supplier not found');
+
+    // Scorecards are private operational intelligence: only the caller's own
+    // BOM matches may contribute. Without this scope any organisation could
+    // read another tenant's supplier ratings and component history.
+    const blueprints = await this.blueprintRepo.find({
+      where: { organization_id: orgId },
+      select: ['id'],
+    });
+    let matches: SupplierProductMatch[] = [];
+    if (blueprints.length > 0) {
+      const items = await this.blueprintItemRepo.find({
+        where: {
+          blueprint_id: In(blueprints.map((blueprint) => blueprint.id)),
+        },
+        select: ['id'],
+      });
+      if (items.length > 0) {
+        matches = await this.supplierMatchRepo.find({
+          where: {
+            supplier_profile_id: supplierId,
+            bom_item_id: In(items.map((item) => item.id)),
+          },
+        });
+      }
+    }
     const allRatings = matches.map((m) => ({
       reliability: Number(m.reliability_score) || 0,
       delivery: Number(m.delivery_rating) || 0,
@@ -2463,12 +2489,10 @@ export class ProcurementService {
         ? vals.reduce((s, v) => s + v, 0) / vals.length
         : 0;
     };
-    const supplier = await this.supplierProfileRepo.findOne({
-      where: { id: supplierId },
-    });
     return {
       supplier_id: supplierId,
-      supplier_name: supplier?.description || supplierId,
+      supplier_name:
+        supplier.company_name || supplier.description || supplierId,
       components_supplied: matches.length,
       avg_reliability_score: Number(avg('reliability').toFixed(2)),
       avg_delivery_score: Number(avg('delivery').toFixed(2)),

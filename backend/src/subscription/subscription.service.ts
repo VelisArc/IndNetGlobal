@@ -1130,8 +1130,9 @@ export class SubscriptionService implements OnModuleInit {
   }> {
     const sub = await this.getSubscription(orgId);
     const allPlans = this.listAllPlans();
-    const targetPlan = allPlans.find((p) => p.id === newPlanId);
-    if (!targetPlan) throw new NotFoundException(`Plan ${newPlanId} not found`);
+    // Deactivated plans must not be selectable, even when the caller knows the
+    // plan id. `getActivePlan` throws a 404 for missing/inactive plans.
+    const targetPlan = this.getActivePlan(newPlanId);
     if (Number(targetPlan.price) > 0) {
       throw new BadRequestException(
         'Paid plans require Razorpay checkout. Use POST /api/v1/subscription/checkout/razorpay.',
@@ -1480,7 +1481,10 @@ export class SubscriptionService implements OnModuleInit {
   // ============================================================
 
   comparePlans(): any {
-    return this.listAllPlans().map((p) => ({
+    // Public comparison only advertises plans that can actually be purchased.
+    return this.listAllPlans()
+      .filter((p) => p.is_active)
+      .map((p) => ({
       id: p.id,
       name: p.name,
       price: p.price,

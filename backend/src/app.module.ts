@@ -21,6 +21,7 @@ import { RealtimeModule } from './realtime/realtime.module';
 import { ShipmentModule } from './shipment/shipment.module';
 import { SearchModule } from './search/search.module';
 import { MetricsModule } from './observability/metrics.module';
+import { AdminModule } from './admin/admin.module';
 import {
   Subscription,
   Inquiry,
@@ -70,6 +71,7 @@ import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
     ShipmentModule,
     SearchModule,
     MetricsModule,
+    AdminModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

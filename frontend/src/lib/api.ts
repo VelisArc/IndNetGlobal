@@ -288,6 +288,11 @@ export async function apiPut<T>(url: string, data?: any): Promise<T> {
   return response.data;
 }
 
+export async function apiPatch<T>(url: string, data?: any): Promise<T> {
+  const response = await api.patch<T>(url, data);
+  return response.data;
+}
+
 export async function apiDelete<T>(url: string, data?: any): Promise<T> {
   const response = await api.delete<T>(url, data === undefined ? undefined : { data });
   return response.data;

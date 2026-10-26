@@ -25,6 +25,7 @@ interface Plan {
   interval: "monthly" | "yearly";
   features: string[];
   limits: Record<string, number>;
+  is_active?: boolean;
 }
 
 interface Subscription {
@@ -188,7 +189,9 @@ export default function SubscriptionsPage() {
         apiGet<UsageResponse>("/subscription/usage"),
       ]);
       setSubscription(sub);
-      setPlans(planData.plans || []);
+      // Inactive plans stay visible in the admin console, but tenants must
+      // never be offered a plan that has been disabled.
+      setPlans((planData.plans || []).filter((plan: Plan) => plan.is_active !== false));
       setUsage(usageData);
       setInterval((sub.billing?.interval as "monthly" | "yearly") || "monthly");
     } catch {

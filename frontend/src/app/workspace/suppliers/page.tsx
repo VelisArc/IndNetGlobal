@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Building2, Globe2, Search, ShieldCheck, Star, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, Building2, Globe2, Search, ShieldCheck, Star, Users } from 'lucide-react';
 import { apiGet, apiPut } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Modal } from '@/components/ui/modal';
 import { Toaster, toast } from 'sonner';
 import { COUNTRY_OPTIONS } from '@/lib/catalog-options';
 
@@ -33,6 +34,25 @@ interface Supplier {
   logo_url?: string;
 }
 
+interface SupplierScorecard {
+  supplier_id: string;
+  supplier_name: string;
+  components_supplied: number;
+  avg_reliability_score: number;
+  avg_delivery_score: number;
+  avg_quality_score: number;
+  avg_response_score: number;
+  overall_score: number;
+  history: Array<{
+    id: string;
+    reliability: number;
+    quality: number;
+    delivery: number;
+    role?: string;
+    status?: string;
+  }>;
+}
+
 export default function SuppliersPage() {
   const [activeTab, setActiveTab] = useState('discover');
   const [discovered, setDiscovered] = useState<Supplier[]>([]);
@@ -44,6 +64,9 @@ export default function SuppliersPage() {
   const [connections, setConnections] = useState<any[]>([]);
   const [myOrgId, setMyOrgId] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [scorecardSupplier, setScorecardSupplier] = useState<Supplier | null>(null);
+  const [scorecard, setScorecard] = useState<SupplierScorecard | null>(null);
+  const [scorecardLoading, setScorecardLoading] = useState(false);
 
   const fetchSuppliers = async () => {
     if (!query || query.trim().length < 2) {
@@ -102,6 +125,25 @@ export default function SuppliersPage() {
       fetchConnections();
     } catch {
       toast.error('Failed to reject connection request');
+    }
+  };
+
+  const openScorecard = async (supplier: Supplier) => {
+    setScorecardSupplier(supplier);
+    setScorecard(null);
+    setScorecardLoading(true);
+    try {
+      const data = await apiGet<SupplierScorecard>(
+        `/private/procurement/suppliers/${supplier.id}/scorecard`,
+      );
+      setScorecard(data);
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.message || 'Failed to load supplier scorecard',
+      );
+      setScorecardSupplier(null);
+    } finally {
+      setScorecardLoading(false);
     }
   };
 
@@ -357,14 +399,23 @@ export default function SuppliersPage() {
                     </p>
                   </div>
  
-                  <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-text-muted">
-                    <div className="flex items-center gap-1 max-w-[140px] min-w-0">
+                  <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-text-muted">
+                    <div className="flex items-center gap-1 max-w-[120px] min-w-0">
                       <span>📍</span>
                       <span className="truncate font-medium text-text">{supplierLocation(supplier)}</span>
                     </div>
-                    <Link href={supplierHref(supplier)} className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 hover:text-primary-700">
-                      Open Profile <ArrowRight className="h-3 w-3" />
-                    </Link>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openScorecard(supplier)}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-slate-900"
+                      >
+                        <BarChart3 className="h-3 w-3" /> Scorecard
+                      </button>
+                      <Link href={supplierHref(supplier)} className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 hover:text-primary-700">
+                        Open Profile <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
                   </div>
                 </Card>
               ))}
@@ -545,6 +596,109 @@ export default function SuppliersPage() {
           ))}
         </div>
       </div>
+
+      <Modal
+        isOpen={!!scorecardSupplier}
+        onClose={() => {
+          setScorecardSupplier(null);
+          setScorecard(null);
+        }}
+        title={`Supplier Scorecard${scorecardSupplier ? ` — ${supplierName(scorecardSupplier)}` : ''}`}
+        size="lg"
+      >
+        {scorecardLoading ? (
+          <div className="space-y-3">
+            <Skeleton variant="text" className="w-1/3" />
+            <Skeleton variant="text" className="w-full" />
+            <Skeleton variant="text" className="w-5/6" />
+          </div>
+        ) : scorecard ? (
+          <div className="space-y-5">
+            <div className="flex items-end justify-between border-b border-slate-200 pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Overall score</p>
+                <p className="text-3xl font-black text-text">
+                  {scorecard.overall_score.toFixed(2)}
+                  <span className="ml-1 text-sm font-semibold text-text-muted">/ 5</span>
+                </p>
+              </div>
+              <div className="text-right text-[11px] text-text-muted">
+                <p><span className="font-bold text-text">{scorecard.components_supplied}</span> linked components</p>
+                <p className="mt-0.5">Scoped to your organisation's BOM matches</p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {[
+                ['Reliability', scorecard.avg_reliability_score],
+                ['Delivery', scorecard.avg_delivery_score],
+                ['Quality', scorecard.avg_quality_score],
+                ['Response', scorecard.avg_response_score],
+              ].map(([label, raw]) => {
+                const value = Number(raw) || 0;
+                return (
+                  <div key={String(label)}>
+                    <div className="mb-1 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-text">{label}</span>
+                      <span className="font-bold text-text-muted">{value.toFixed(2)} / 5</span>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 border border-slate-200">
+                      <div
+                        className="h-full bg-primary-600"
+                        style={{ width: `${Math.min(100, (value / 5) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {scorecard.history?.length > 0 ? (
+              <div>
+                <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-text">Recent component matches</h4>
+                <div className="overflow-x-auto border border-slate-200">
+                  <table className="w-full text-[11px]">
+                    <thead className="bg-slate-50">
+                      <tr>
+                        <th className="px-2 py-1.5 text-left font-semibold text-text-muted">Role</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-text-muted">Reliability</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-text-muted">Quality</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-text-muted">Delivery</th>
+                        <th className="px-2 py-1.5 text-left font-semibold text-text-muted">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {scorecard.history.map((row) => (
+                        <tr key={row.id} className="border-t border-slate-100">
+                          <td className="px-2 py-1.5 text-text">{row.role || '—'}</td>
+                          <td className="px-2 py-1.5 text-right text-text">{Number(row.reliability) || 0}</td>
+                          <td className="px-2 py-1.5 text-right text-text">{Number(row.quality) || 0}</td>
+                          <td className="px-2 py-1.5 text-right text-text">{Number(row.delivery) || 0}</td>
+                          <td className="px-2 py-1.5">
+                            {row.status ? React.cloneElement(getStatusBadge(row.status), {
+                              className: '!rounded-none uppercase tracking-wider text-[9px] px-1.5 py-0.5',
+                            }) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <p className="border border-slate-200 bg-slate-50 p-3 text-[11px] text-text-muted">
+                No BOM matches yet. Link this supplier to blueprint items to build scorecard history.
+              </p>
+            )}
+
+            <div className="flex justify-end border-t border-slate-200 pt-3">
+              <Link href={supplierHref(scorecardSupplier!)} className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 hover:text-primary-700">
+                Open full profile <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

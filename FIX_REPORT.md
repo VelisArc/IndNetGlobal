@@ -462,3 +462,162 @@ Changes made during validation:
   installed on the underlying `io` server (`namespace.server`), and half-open
   Redis clients are cleaned up if installation fails. Runtime log now reports
   `Realtime Redis adapter enabled for multi-instance sockets.`
+
+## Round 7 — Ecosystem directory, SSO hardening & chat counterparties (2026-10-26)
+
+Closes the last seven defects found by the extended runtime audit (26/33 → 36/36)
+and adds the missing partner-directory capability.
+
+### B2B connections
+- `GET /private/iam/connections/:orgId/contacts` returns the active member
+  directory (name, email, phone, role, department, avatar) **only** when an
+  accepted connection exists; self-lookups return 400 and unrelated tenants 403.
+- `DELETE /private/iam/connections/:id` lets either side disconnect; foreign
+  orgs receive 404. Removal is audited and the row is deleted so a later
+  request starts clean.
+- The Connections workspace now loads real partner contacts from the private
+  directory endpoint (the old `/public/organizations/:id` still never returned
+  `users`, so the "Ecosystem Sourcing Contacts" panel was always empty) and has
+  a Disconnect action. The Chat workspace resolves partner contacts and
+  `?org=` DMs through the same endpoint.
+
+### Chat
+- Cross-tenant conversations/DMs are now allowed with organisations that have
+  exchanged an inquiry (RFQ), in both directions — previously only accepted
+  ecosystem connections could chat, so buyers and suppliers could not discuss
+  an inquiry they had just created.
+- Attachments can only be added by the message author; other participants can
+  still read them. Attachment fields are validated (name/url required, size
+  non-negative).
+- Mentions that reference non-participants are rejected with 400 instead of
+  being silently dropped while returning 201.
+
+### Tenant data exposure
+- Nearby-organisation discovery now returns a marketing-safe projection (id,
+  name, type, description, website, location, logo, verification status,
+  distance) instead of spreading the full organisation row, which exposed
+  email, phone, tax/registration numbers, settings and preferences.
+
+### SSO administration
+- `POST/GET/DELETE /auth/sso/providers` require `super_admin` or `org_admin`.
+- Provider creation validates type, name, config, normalises/validates the
+  domain whitelist and restricts `default_role` to assignable roles
+  (`super_admin` rejected; default is `viewer`).
+- Provider listings mask secret/password/token/private-key/API-key config
+  values before returning them to the browser.
+
+## Verification (Round 7)
+
+Isolated SQLite (`data/audit3.sqlite`, port 3112), clean builds:
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc --noEmit` | PASS |
+| Backend `nest build` | PASS |
+| Backend unit tests | 15/15 PASS |
+| Extended runtime suite (quote→PO→shipment→invoice→payment, chat, docs, geo, SSO, connections) | 36/36 PASS |
+| Focused security probe (chat isolation, inquiry DM both ways, contacts ACL, disconnect ACL, SSO hardening) | 19/19 PASS |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` | PASS |
+
+## Round 8 — Admin control plane, plan lifecycle & supplier scorecards (2026-10-26)
+
+Closes the defects found while auditing the new admin console, subscription
+lifecycle and the supplier scorecard endpoint.
+
+### Subscription & plan lifecycle
+- Switching to an inactive or deleted plan now returns 404 instead of silently
+  moving the organisation onto a retired plan. `switchPlan` resolves through
+  `getActivePlan` like the rest of the billing flow.
+- Admin plan edit no longer reactivates a deliberately deactivated plan:
+  `is_active` is preserved unless the operator changes it.
+- Public plan comparison/listing only returns active plans, so retired tiers
+  stop appearing on the pricing surface.
+- The subscription workspace filters inactive plans client-side as a second
+  guard.
+
+### Organisations
+- Admin organisation edit preserves the existing description instead of
+  clearing it when the field is left untouched.
+
+### Supplier scorecards (cross-tenant fix)
+- `GET /private/procurement/suppliers/:supplierId/scorecard` previously
+  aggregated every tenant's supplier-product matches, leaking other
+  organisations' reliability/quality/delivery history. It now derives matches
+  only from the caller organisation's blueprints and BOM items; other tenants
+  receive zeroed metrics while the supplier name still resolves.
+- The Managed Network tab in the Suppliers workspace now exposes the scorecard
+  (overall score, reliability/delivery/quality/response bars, linked components,
+  recent match history), so the scoped endpoint is reachable without API calls.
+
+### Public tracking
+- New `/track` page resolves a tracking code through
+  `GET /public/tracking/:code` and shows status, carrier, route, ETA, actual
+  delivery and the full event timeline. Linked from the public footer and
+  accepts `?tracking=` deep links.
+
+## Verification (Round 8)
+
+Fresh SQLite (`data/verify-final.sqlite`, port 3139), clean builds:
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc` + `nest build` | PASS |
+| Backend unit tests | 15/15 PASS |
+| Admin control-plane probe (roles, orgs, users, plans, synonyms, geo, audit) | ALL PASS |
+| Authenticated GET sweep | 107/107 PASS |
+| Supplier scorecard tenancy probe (owner vs foreign tenant) | 4/4 PASS |
+| Route/contract audit | 439 backend routes, 201 frontend calls, 0 unmatched, 0 duplicates |
+| Frontend `tsc --noEmit` | PASS |
+| Frontend `next build` | PASS (55/55 pages) |
+
+## Admin console (2026-10-26)
+
+The platform previously had no interface for the super-admin APIs. A complete
+control plane now exists at `/workspace/admin`, guarded in the UI and backed by
+dedicated APIs under `/api/v1/private/admin` (all `super_admin` only).
+
+### Backend
+- `GET /private/admin/overview` — cross-tenant counts (users, organisations,
+  products, inquiries, purchase orders, geo listings, subscriptions, 24h audit
+  events), organisation mix by type, newest organisations with member counts,
+  recent platform activity and runtime system info.
+- `GET /private/admin/organizations` + `PATCH /:id` — paginated search by
+  name/email/city/country, type, status and verification; whitelisted updates
+  for identity, status, verification, activity and contact fields; every change
+  is audited.
+- `GET /private/admin/users` + `PATCH /:id` — paginated search by identity,
+  role, status and organisation; role/status changes validate against the role
+  enum, prevent self-demotion/self-suspension and refuse to remove the last
+  super admin.
+- `GET /private/admin/synonyms` + `DELETE /:id` — inspect global, industry and
+  tenant-scoped terms with owner names; deletion is audited.
+- `GET /private/admin/audit-logs` — platform-wide audit stream with search,
+  action-prefix filter and pagination.
+- Geo hierarchy create/update/delete now validates types, names and parents,
+  rejects self-parenting, and refuses to delete locations that still have
+  children or listings (previously a raw constraint error/500).
+
+### Frontend
+- Platform sidebar group appears only for `super_admin`; direct navigation by
+  any other role shows an explicit access-denied panel that explains the need
+  to re-login after promotion.
+- Sections: overview dashboard, organisations (verify, suspend/activate, edit),
+  users (inline role changes, suspend/activate, self-lock protection), plans
+  (base plans read-only; create/edit/delete custom plans; dunning and trial
+  expiry jobs), geo hierarchy (drill-down breadcrumb, create/edit/delete),
+  search synonyms (create/delete, scope filter), and platform audit (filters,
+  paginated, expandable metadata).
+- `NEXT_BUILD_CPUS` caps static-generation workers so low-memory build machines
+  no longer OOM during `next build`.
+
+### Verification
+| Check | Result |
+| --- | --- |
+| Backend `tsc --noEmit` + `nest build` | PASS |
+| Backend unit tests | 15/15 PASS |
+| Admin API probe (overview, orgs, users, synonyms, audit; anonymous 401, non-admin 403, self-demotion 400, invalid role/verification 400) | PASS |
+| Geo validation probe (bad type/name/parent, delete with children blocked) | PASS |
+| Browser walkthrough (overview, organisations incl. verify action, users, plans incl. custom-plan creation, geo, synonyms, audit) | PASS, no console errors |
+| Non-admin direct navigation to `/workspace/admin` | Access-denied panel |
+| Frontend `tsc --noEmit` + `next build` | PASS (55 routes) |

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -258,6 +259,13 @@ export class GeoController {
     @Req() req: any,
   ) {
     requireFields(body, ['name', 'filters']);
+    if (
+      !body.filters ||
+      typeof body.filters !== 'object' ||
+      Array.isArray(body.filters)
+    ) {
+      throw new BadRequestException('filters must be an object');
+    }
     return this.geoService.saveSearch(
       req.user.id,
       requireString(body.name, 'name', { min: 1, max: 200 })!,
@@ -277,7 +285,7 @@ export class GeoController {
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return { deleted: this.geoService.deleteSavedSearch(req.user.id, id) };
+    return { deleted: await this.geoService.deleteSavedSearch(req.user.id, id) };
   }
 
   // ============================================================

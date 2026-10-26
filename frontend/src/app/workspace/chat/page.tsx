@@ -526,22 +526,21 @@ export default function ChatPage() {
         
         if (partnerOrg) {
           try {
-            // Query organization details to fetch its list of users (employees)
-            const fullOrg = await apiGet<any>(`/public/organizations/${partnerOrg.id}`);
+            // Accepted connections expose their active member directory.
+            const directory = await apiGet<{ contacts: UserProfile[] }>(`/private/iam/connections/${partnerOrg.id}/contacts`);
+            const contacts = directory.contacts || [];
             resolvedPartners.push({
               id: partnerOrg.id,
               name: partnerOrg.name,
               type: partnerOrg.type,
               verification_status: partnerOrg.verification_status,
-              users: fullOrg.users || []
+              users: contacts
             });
 
             // Cache partner employees so they resolve instantly in message feeds
-            if (fullOrg.users) {
-              fullOrg.users.forEach((u: UserProfile) => {
-                setUserCache(prev => ({ ...prev, [u.id]: u }));
-              });
-            }
+            contacts.forEach((u) => {
+              setUserCache(prev => ({ ...prev, [u.id]: u }));
+            });
           } catch {
             resolvedPartners.push({
               id: partnerOrg.id,
@@ -763,13 +762,14 @@ export default function ChatPage() {
           }
           return;
         }
-        const fullOrg = await apiGet<any>(`/public/organizations/${orgId}`);
-        if (fullOrg && fullOrg.users && fullOrg.users.length > 0) {
-          targetUserId = fullOrg.users[0].id;
+        const directory = await apiGet<{ contacts: UserProfile[] }>(`/private/iam/connections/${orgId}/contacts`);
+        if (directory?.contacts && directory.contacts.length > 0) {
+          const firstContact = directory.contacts[0];
+          targetUserId = firstContact.id;
           // Seed employee details in cache
           setUserCache(prev => ({
             ...prev,
-            [fullOrg.users[0].id]: fullOrg.users[0]
+            [firstContact.id]: firstContact
           }));
         } else {
           toast.error('No representative contacts found for this partner organization.');

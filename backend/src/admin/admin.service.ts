@@ -4,9 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { Team } from '../iam/entities/team.entity';
+import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
+import { Session } from '../auth/entities/session.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { SearchSynonym } from '../search/entities/search.entity';
 import {
@@ -16,6 +19,10 @@ import {
 import { SubscriptionPlan } from '../subscription/entities/subscription-plan.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
+import { Shipment } from '../shipment/entities/shipment.entity';
+import { Invoice, PaymentTransaction } from '../payment/entities';
+import { Document } from '../document/entities';
+import { InventoryItem } from '../inventory/entities';
 import { GeoListing } from '../geo/entities';
 import { AuditService } from '../audit/audit.service';
 import { UserRole } from '../types';
@@ -62,6 +69,22 @@ export class AdminService {
     private readonly poRepo: Repository<PurchaseOrder>,
     @InjectRepository(GeoListing)
     private readonly geoListingRepo: Repository<GeoListing>,
+    @InjectRepository(Team)
+    private readonly teamRepo: Repository<Team>,
+    @InjectRepository(OrganizationConnection)
+    private readonly connectionRepo: Repository<OrganizationConnection>,
+    @InjectRepository(Session)
+    private readonly sessionRepo: Repository<Session>,
+    @InjectRepository(Invoice)
+    private readonly invoiceRepo: Repository<Invoice>,
+    @InjectRepository(PaymentTransaction)
+    private readonly transactionRepo: Repository<PaymentTransaction>,
+    @InjectRepository(Document)
+    private readonly documentRepo: Repository<Document>,
+    @InjectRepository(Shipment)
+    private readonly shipmentRepo: Repository<Shipment>,
+    @InjectRepository(InventoryItem)
+    private readonly inventoryItemRepo: Repository<InventoryItem>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -635,6 +658,557 @@ export class AdminService {
         resource_id: item.resource_id,
         metadata: item.metadata,
         created_at: item.created_at,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(Math.ceil(total / limit), 1),
+    };
+  }
+
+  // ============================================================
+  // Company / user dossiers (complete monitoring views)
+  // ============================================================
+
+  /**
+   * Full 360° view of one organisation: profile, verification, members,
+   * teams, ecosystem connections, subscription, money flow, commerce,
+   * logistics, documents, sessions and recent activity. Every section is
+   * read straight from the owning tables so the console monitors the same
+   * data the workspace itself uses.
+   */
+  async getOrganizationDossier(id: string): Promise<Record<string, any>> {
+    const org = await this.orgRepo.findOne({ where: { id } });
+    if (!org) throw new NotFoundException('Organisation not found');
+
+    const [
+      memberRows,
+      teams,
+      connections,
+      subscription,
+      invoices,
+      transactions,
+      products,
+      inquiries,
+      purchaseOrders,
+      shipments,
+      recentShipments,
+      documents,
+      recentDocuments,
+      geoListings,
+      inventoryItems,
+      lowStockItems,
+      sessions,
+      auditLogs,
+    ] = await Promise.all([
+      this.userRepo.find({
+        where: { organization_id: id },
+        order: { created_at: 'ASC' },
+      }),
+      this.teamRepo.find({
+        where: { organization_id: id },
+        order: { created_at: 'ASC' },
+      }),
+      this.connectionRepo.find({
+        where: [{ sender_org_id: id }, { receiver_org_id: id }],
+        order: { created_at: 'DESC' },
+      }),
+      this.subscriptionRepo.findOne({ where: { organization_id: id } }),
+      this.invoiceRepo.find({
+        where: { organization_id: id },
+        order: { invoice_date: 'DESC' },
+        take: 25,
+      }),
+      this.transactionRepo.find({
+        where: { organization_id: id },
+        order: { created_at: 'DESC' },
+        take: 25,
+      }),
+      this.productRepo.count({ where: { organization_id: id } }),
+      this.inquiryRepo
+        .createQueryBuilder('i')
+        .where('i.buyer_org_id = :id OR i.supplier_org_id = :id', { id })
+        .getCount(),
+      this.poRepo.count({ where: { organization_id: id } }),
+      this.shipmentRepo.count({ where: { organization_id: id } }),
+      this.shipmentRepo.find({
+        where: { organization_id: id },
+        order: { created_at: 'DESC' },
+        take: 15,
+      }),
+      this.documentRepo.count({ where: { organization_id: id } }),
+      this.documentRepo.find({
+        where: { organization_id: id },
+        order: { created_at: 'DESC' },
+        take: 15,
+      }),
+      this.geoListingRepo.count({ where: { organization_id: id } }),
+      this.inventoryItemRepo
+        .createQueryBuilder('item')
+        .innerJoin('inventory_warehouses', 'wh', 'wh.id = item.warehouse_id')
+        .where('wh.organization_id = :id', { id })
+        .getCount(),
+      this.inventoryItemRepo
+        .createQueryBuilder('item')
+        .innerJoin('inventory_warehouses', 'wh', 'wh.id = item.warehouse_id')
+        .where('wh.organization_id = :id AND item.status = :low', {
+          id,
+          low: 'low_stock',
+        })
+        .getCount(),
+      this.sessionRepo.find({
+        where: { organization_id: id, is_active: true },
+        order: { last_activity_at: 'DESC' },
+        take: 25,
+        select: [
+          'id',
+          'user_id',
+          'device_type',
+          'device_info',
+          'ip_address',
+          'location',
+          'is_active',
+          'expires_at',
+          'last_activity_at',
+          'created_at',
+        ],
+      }),
+      this.auditRepo.find({
+        where: { organization_id: id },
+        order: { created_at: 'DESC' },
+        take: 40,
+      }),
+    ]);
+
+    const teamNames = new Map(teams.map((t) => [t.id, t.name]));
+    const memberCountByTeam = new Map<string, number>();
+    for (const m of memberRows) {
+      if (m.team_id) {
+        memberCountByTeam.set(
+          m.team_id,
+          (memberCountByTeam.get(m.team_id) ?? 0) + 1,
+        );
+      }
+    }
+
+    const counterpartyIds = connections.map((c) =>
+      c.sender_org_id === id ? c.receiver_org_id : c.sender_org_id,
+    );
+    const counterpartyNames = await this.orgNamesFor(counterpartyIds);
+
+    return {
+      organization: {
+        id: org.id,
+        name: org.name,
+        type: org.type,
+        status: org.status,
+        verification_status: org.verification_status,
+        email: (org as any).email ?? null,
+        phone: (org as any).phone ?? null,
+        website: (org as any).website ?? null,
+        city: (org as any).city ?? null,
+        state: (org as any).state ?? null,
+        country: (org as any).country ?? null,
+        description: (org as any).description ?? null,
+        is_active: org.is_active,
+        created_at: org.created_at,
+        updated_at: org.updated_at,
+      },
+      members: memberRows.map((u) => ({
+        id: u.id,
+        name: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim(),
+        email: u.email,
+        role: u.role,
+        status: u.status,
+        avatar_url: u.avatar_url ?? null,
+        team_id: u.team_id ?? null,
+        team_name: u.team_id ? (teamNames.get(u.team_id) ?? null) : null,
+        email_verified: u.email_verified,
+        created_at: u.created_at,
+      })),
+      teams: teams.map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description ?? null,
+        is_active: t.is_active,
+        lead_user_id: t.lead_user_id ?? null,
+        member_count: memberCountByTeam.get(t.id) ?? 0,
+        created_at: t.created_at,
+      })),
+      connections: connections.map((c) => ({
+        id: c.id,
+        status: c.status,
+        direction: c.sender_org_id === id ? 'outgoing' : 'incoming',
+        counterparty_id:
+          c.sender_org_id === id ? c.receiver_org_id : c.sender_org_id,
+        counterparty_name:
+          counterpartyNames.get(
+            c.sender_org_id === id ? c.receiver_org_id : c.sender_org_id,
+          ) ?? 'Unknown organisation',
+        created_at: c.created_at,
+        updated_at: c.updated_at,
+      })),
+      subscription: subscription
+        ? {
+            plan: subscription.plan,
+            status: subscription.status,
+            start_date: subscription.start_date ?? null,
+            end_date: subscription.end_date ?? null,
+            features: subscription.features ?? null,
+            limits: subscription.limits ?? null,
+            usage: subscription.usage ?? null,
+          }
+        : null,
+      finance: {
+        invoices,
+        transactions,
+        totals: {
+          invoice_count: invoices.length,
+          transaction_count: transactions.length,
+          completed_amount: transactions
+            .filter((t) => t.status === 'completed')
+            .reduce((sum, t) => sum + Number(t.amount || 0), 0),
+          pending_amount: transactions
+            .filter((t) => t.status === 'pending' || t.status === 'partial')
+            .reduce((sum, t) => sum + Number(t.amount || 0), 0),
+        },
+      },
+      commerce: {
+        products,
+        inquiries,
+        purchase_orders: purchaseOrders,
+        shipments: { total: shipments, recent: recentShipments },
+        inventory: { items: inventoryItems, low_stock: lowStockItems },
+      },
+      documents: { total: documents, recent: recentDocuments },
+      geo_listings: geoListings,
+      sessions,
+      activity: auditLogs,
+    };
+  }
+
+  /** Full 360° view of one platform user. */
+  async getUserDossier(id: string): Promise<Record<string, any>> {
+    const user = await this.userRepo.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const [org, team, sessions, auditLogs] = await Promise.all([
+      this.orgRepo.findOne({ where: { id: user.organization_id } }),
+      user.team_id
+        ? this.teamRepo.findOne({ where: { id: user.team_id } })
+        : Promise.resolve(null),
+      this.sessionRepo.find({
+        where: { user_id: id },
+        order: { last_activity_at: 'DESC' },
+        take: 25,
+        select: [
+          'id',
+          'device_type',
+          'device_info',
+          'ip_address',
+          'location',
+          'is_active',
+          'expires_at',
+          'last_activity_at',
+          'created_at',
+        ],
+      }),
+      this.auditRepo.find({
+        where: { actor_user_id: id },
+        order: { created_at: 'DESC' },
+        take: 40,
+      }),
+    ]);
+
+    return {
+      user: {
+        id: user.id,
+        name: `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim(),
+        first_name: user.first_name,
+        last_name: user.last_name,
+        email: user.email,
+        phone: user.phone ?? null,
+        country_code: user.country_code ?? null,
+        role: user.role,
+        status: user.status,
+        avatar_url: user.avatar_url ?? null,
+        email_verified: user.email_verified,
+        phone_verified: user.phone_verified,
+        organization_id: user.organization_id,
+        team_id: user.team_id ?? null,
+        created_at: user.created_at,
+        updated_at: user.updated_at,
+      },
+      organization: org
+        ? {
+            id: org.id,
+            name: org.name,
+            type: org.type,
+            status: org.status,
+            verification_status: org.verification_status,
+          }
+        : null,
+      team: team ? { id: team.id, name: team.name } : null,
+      sessions,
+      activity: auditLogs,
+    };
+  }
+
+  // ============================================================
+  // Platform team management
+  // ============================================================
+
+  async listTeams(query: {
+    q?: string;
+    organization_id?: string;
+    page?: string | number;
+    limit?: string | number;
+  }): Promise<Record<string, any>> {
+    const { page, limit, skip } = parsePagination(query.page, query.limit);
+    const qb = this.teamRepo
+      .createQueryBuilder('team')
+      .orderBy('team.created_at', 'DESC')
+      .skip(skip)
+      .take(limit);
+    if (query.organization_id) {
+      qb.andWhere('team.organization_id = :organizationId', {
+        organizationId: query.organization_id,
+      });
+    }
+    if (query.q && query.q.trim()) {
+      qb.andWhere('LOWER(team.name) LIKE :q', {
+        q: `%${query.q.trim().toLowerCase()}%`,
+      });
+    }
+    const [teams, total] = await qb.getManyAndCount();
+
+    const orgIds = teams.map((t) => t.organization_id);
+    const orgNames = await this.orgNamesFor(orgIds);
+    const memberCounts = new Map<string, number>();
+    if (teams.length > 0) {
+      const rows = await this.userRepo
+        .createQueryBuilder('u')
+        .select('u.team_id', 'team_id')
+        .addSelect('COUNT(*)', 'count')
+        .where('u.team_id IN (:...ids)', { ids: teams.map((t) => t.id) })
+        .groupBy('u.team_id')
+        .getRawMany();
+      for (const row of rows) {
+        memberCounts.set(row.team_id, Number(row.count) || 0);
+      }
+    }
+
+    return {
+      teams: teams.map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description ?? null,
+        is_active: t.is_active,
+        organization_id: t.organization_id,
+        organization_name: orgNames.get(t.organization_id) ?? null,
+        lead_user_id: t.lead_user_id ?? null,
+        member_count: memberCounts.get(t.id) ?? 0,
+        created_at: t.created_at,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(Math.ceil(total / limit), 1),
+    };
+  }
+
+  async updateTeam(
+    id: string,
+    body: Record<string, any>,
+    actorId: string,
+  ): Promise<Record<string, any>> {
+    const team = await this.teamRepo.findOne({ where: { id } });
+    if (!team) throw new NotFoundException('Team not found');
+
+    const changes: Record<string, any> = {};
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || !body.name.trim()) {
+        throw new BadRequestException('Team name cannot be empty');
+      }
+      changes.name = body.name.trim();
+    }
+    if (body.description !== undefined) {
+      changes.description =
+        typeof body.description === 'string' ? body.description.trim() : null;
+    }
+    if (body.is_active !== undefined) {
+      changes.is_active = Boolean(body.is_active);
+    }
+    if (Object.keys(changes).length === 0) {
+      throw new BadRequestException('No updatable fields supplied');
+    }
+
+    const before = { ...team };
+    Object.assign(team, changes);
+    const saved = await this.teamRepo.save(team);
+
+    await this.auditService.log({
+      organization_id: saved.organization_id,
+      actor_user_id: actorId,
+      action: 'team.admin_update',
+      resource_type: 'team',
+      resource_id: saved.id,
+      metadata: { before, changes },
+    });
+
+    return { id: saved.id, name: saved.name, is_active: saved.is_active };
+  }
+
+  // ============================================================
+  // Platform ecosystem (organisation-to-organisation connections)
+  // ============================================================
+
+  async listConnections(query: {
+    q?: string;
+    status?: string;
+    organization_id?: string;
+    page?: string | number;
+    limit?: string | number;
+  }): Promise<Record<string, any>> {
+    const { page, limit, skip } = parsePagination(query.page, query.limit);
+    const qb = this.connectionRepo
+      .createQueryBuilder('c')
+      .orderBy('c.created_at', 'DESC')
+      .skip(skip)
+      .take(limit);
+    if (query.status) {
+      qb.andWhere('c.status = :status', { status: query.status });
+    }
+    if (query.organization_id) {
+      qb.andWhere('(c.sender_org_id = :orgId OR c.receiver_org_id = :orgId)', {
+        orgId: query.organization_id,
+      });
+    }
+    const [rows, total] = await qb.getManyAndCount();
+
+    const orgNameMap = await this.orgNamesFor([
+      ...rows.map((r) => r.sender_org_id),
+      ...rows.map((r) => r.receiver_org_id),
+    ]);
+
+    let connections = rows.map((c) => ({
+      id: c.id,
+      status: c.status,
+      sender_org_id: c.sender_org_id,
+      sender_org_name: orgNameMap.get(c.sender_org_id) ?? 'Unknown',
+      receiver_org_id: c.receiver_org_id,
+      receiver_org_name: orgNameMap.get(c.receiver_org_id) ?? 'Unknown',
+      created_at: c.created_at,
+      updated_at: c.updated_at,
+    }));
+
+    if (query.q && query.q.trim()) {
+      const needle = query.q.trim().toLowerCase();
+      connections = connections.filter(
+        (c) =>
+          c.sender_org_name.toLowerCase().includes(needle) ||
+          c.receiver_org_name.toLowerCase().includes(needle),
+      );
+    }
+
+    return {
+      connections,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(Math.ceil(total / limit), 1),
+    };
+  }
+
+  async updateConnectionStatus(
+    id: string,
+    status: string,
+    actorId: string,
+  ): Promise<Record<string, any>> {
+    const allowed = ['pending', 'accepted', 'rejected'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException(
+        `status must be one of: ${allowed.join(', ')}`,
+      );
+    }
+    const connection = await this.connectionRepo.findOne({ where: { id } });
+    if (!connection) throw new NotFoundException('Connection not found');
+
+    connection.status = status;
+    const saved = await this.connectionRepo.save(connection);
+
+    await this.auditService.log({
+      organization_id: saved.sender_org_id,
+      actor_user_id: actorId,
+      action: 'connection.admin_update_status',
+      resource_type: 'organization_connection',
+      resource_id: saved.id,
+      metadata: { status },
+    });
+
+    return { id: saved.id, status: saved.status };
+  }
+
+  // ============================================================
+  // Platform payments monitoring
+  // ============================================================
+
+  async listPayments(query: {
+    q?: string;
+    status?: string;
+    organization_id?: string;
+    page?: string | number;
+    limit?: string | number;
+  }): Promise<Record<string, any>> {
+    const { page, limit, skip } = parsePagination(query.page, query.limit);
+    const qb = this.transactionRepo
+      .createQueryBuilder('txn')
+      .orderBy('txn.created_at', 'DESC')
+      .skip(skip)
+      .take(limit);
+    if (query.status) {
+      qb.andWhere('txn.status = :status', { status: query.status });
+    }
+    if (query.organization_id) {
+      qb.andWhere('txn.organization_id = :orgId', {
+        orgId: query.organization_id,
+      });
+    }
+    if (query.q && query.q.trim()) {
+      qb.andWhere(
+        '(LOWER(txn.transaction_reference) LIKE :q OR LOWER(txn.reference) LIKE :q OR LOWER(txn.bank_reference) LIKE :q)',
+        { q: `%${query.q.trim().toLowerCase()}%` },
+      );
+    }
+    const [rows, total] = await qb.getManyAndCount();
+    const orgNames = await this.orgNamesFor(rows.map((r) => r.organization_id));
+
+    const totals = await this.transactionRepo
+      .createQueryBuilder('txn')
+      .select('txn.status', 'status')
+      .addSelect('COALESCE(SUM(txn.amount), 0)', 'amount')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('txn.status')
+      .getRawMany();
+
+    return {
+      transactions: rows.map((t) => ({
+        id: t.id,
+        organization_id: t.organization_id,
+        organization_name: orgNames.get(t.organization_id) ?? 'Unknown',
+        amount: Number(t.amount || 0),
+        currency: t.currency,
+        payment_method: t.payment_method,
+        transaction_type: t.transaction_type,
+        transaction_reference: t.transaction_reference,
+        status: t.status,
+        payment_date: t.payment_date ?? null,
+        created_at: t.created_at,
+      })),
+      summary: totals.map((t) => ({
+        status: t.status,
+        count: Number(t.count) || 0,
+        amount: Number(t.amount) || 0,
       })),
       total,
       page,

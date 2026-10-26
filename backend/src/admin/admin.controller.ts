@@ -53,6 +53,80 @@ export class AdminController {
     return this.adminService.updateOrganization(id, body, req.user.id);
   }
 
+  /** Complete company view: profile, team, ecosystem, money, activity. */
+  @Get('organizations/:id/dossier')
+  async organizationDossier(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getOrganizationDossier(id);
+  }
+
+  /** Complete user view: profile, sessions, activity. */
+  @Get('users/:id/dossier')
+  async userDossier(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getUserDossier(id);
+  }
+
+  // ============================================================
+  // Platform team management
+  // ============================================================
+
+  @Get('teams')
+  async teams(@Query() query: any) {
+    return this.adminService.listTeams({
+      q: query.q,
+      organization_id: query.organization_id,
+      page: query.page,
+      limit: query.limit,
+    });
+  }
+
+  @Patch('teams/:id')
+  async updateTeam(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: any,
+  ) {
+    return this.adminService.updateTeam(id, body, req.user.id);
+  }
+
+  // ============================================================
+  // Platform ecosystem + payments monitoring
+  // ============================================================
+
+  @Get('connections')
+  async connections(@Query() query: any) {
+    return this.adminService.listConnections({
+      q: query.q,
+      status: query.status,
+      organization_id: query.organization_id,
+      page: query.page,
+      limit: query.limit,
+    });
+  }
+
+  @Patch('connections/:id')
+  async updateConnection(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { status?: string },
+    @Req() req: any,
+  ) {
+    return this.adminService.updateConnectionStatus(
+      id,
+      String(body?.status ?? ''),
+      req.user.id,
+    );
+  }
+
+  @Get('payments')
+  async payments(@Query() query: any) {
+    return this.adminService.listPayments({
+      q: query.q,
+      status: query.status,
+      organization_id: query.organization_id,
+      page: query.page,
+      limit: query.limit,
+    });
+  }
+
   @Get('users')
   async users(@Query() query: any) {
     return this.adminService.listUsers({

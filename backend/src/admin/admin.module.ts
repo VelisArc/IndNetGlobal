@@ -4,6 +4,9 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { Team } from '../iam/entities/team.entity';
+import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
+import { Session } from '../auth/entities/session.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { SearchSynonym } from '../search/entities/search.entity';
 import {
@@ -13,6 +16,10 @@ import {
 import { SubscriptionPlan } from '../subscription/entities/subscription-plan.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
+import { Shipment } from '../shipment/entities/shipment.entity';
+import { Invoice, PaymentTransaction } from '../payment/entities';
+import { Document } from '../document/entities';
+import { InventoryItem } from '../inventory/entities';
 import { GeoListing } from '../geo/entities';
 import { AuditModule } from '../audit/audit.module';
 
@@ -22,6 +29,9 @@ import { AuditModule } from '../audit/audit.module';
     TypeOrmModule.forFeature([
       User,
       Organization,
+      Team,
+      OrganizationConnection,
+      Session,
       AuditLog,
       SearchSynonym,
       Subscription,
@@ -29,6 +39,11 @@ import { AuditModule } from '../audit/audit.module';
       SubscriptionPlan,
       Product,
       PurchaseOrder,
+      Shipment,
+      Invoice,
+      PaymentTransaction,
+      Document,
+      InventoryItem,
       GeoListing,
     ]),
   ],

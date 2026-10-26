@@ -171,9 +171,8 @@ api.interceptors.request.use(
         && window.location.pathname.startsWith('/admin')
         && !(config as any).__adminConfirmed;
       if (adminMutation) {
-        const action = method === 'delete' ? 'delete this record' : 'apply this change';
-        if (!window.confirm(`Admin confirmation (1/2)\n\nYou are about to ${action}. Continue?`)
-          || !window.confirm('Admin confirmation (2/2)\n\nConfirm that you want to perform this action.')) {
+        const confirmAction = window.__indnetAdminConfirm;
+        if (!confirmAction || !await confirmAction({ method, url: config.url || '' })) {
           return Promise.reject(new axios.CanceledError('Admin action cancelled'));
         }
         (config as any).__adminConfirmed = true;

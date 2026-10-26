@@ -1,7 +1,12 @@
 export const appConfig = {
   appName: process.env.NEXT_PUBLIC_APP_NAME || 'IndNetGlobal',
   appUrl: process.env.NEXT_PUBLIC_APP_URL || 'https://indnet.in',
-  apiUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
+  apiUrl:
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? 'https://indnetglobal-backend.onrender.com/api/v1'
+      : 'http://localhost:3001/api/v1'),
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@indnet.in',
   supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+91-1800-123-4567',
   companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'IndNetGlobal',

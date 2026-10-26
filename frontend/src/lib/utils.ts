@@ -64,7 +64,12 @@ export function getFullImageUrl(url?: string | null): string {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url;
   }
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+  const apiBaseUrl =
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? 'https://indnetglobal-backend.onrender.com/api/v1'
+      : 'http://localhost:3001/api/v1');
   const backendBaseUrl = apiBaseUrl.replace('/api/v1', '');
   const cleanUrl = url.startsWith('/') ? url : `/${url}`;
   return `${backendBaseUrl}${cleanUrl}`;

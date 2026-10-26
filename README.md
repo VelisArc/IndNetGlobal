@@ -74,3 +74,20 @@ Developer runtime on SQLite (isolated file):
 cd backend
 USE_SQLITE=true SQLITE_PATH=./data/dev.sqlite PORT=3101 node dist/main.js
 ```
+
+## Cloudflare Pages (frontend)
+
+- **Root directory:** `frontend`
+- **Build command:** `npm run pages:build`
+- **Output directory:** `.vercel/output/static`
+- **Node:** 20 or newer (Cloudflare's Node 22 image is supported)
+- **Toolchain:** Next.js `15.5.28`, `@opennextjs/cloudflare` `1.20.x`,
+  `wrangler` `4.152.x`. OpenNext rejects older Next.js 15 patch releases
+  (the 15.x support window has ended), so keep the lockfile in sync.
+- Set `NEXT_PUBLIC_API_URL=https://indnetglobal-backend.onrender.com/api/v1`
+  in the Pages build environment. Production builds fall back to that URL if
+  the variable is absent; development uses `http://localhost:3001/api/v1`.
+
+Always deploy a new build from the latest `main` commit — retrying an old
+deployment rebuilds the old commit and its old dependency versions.
+

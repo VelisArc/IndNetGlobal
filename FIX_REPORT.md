@@ -676,3 +676,22 @@ the exact same UI as the business workspace instead of a bespoke admin shell.
 | Backend TypeScript production build (`NODE_OPTIONS=--max-old-space-size=384`) | PASS |
 | Frontend TypeScript check + production build (`NEXT_BUILD_CPUS=1`, 1 GB Node heap) | PASS (55 routes) |
 | `git diff --check` | PASS |
+
+## Round 11 - Preserve Business Identity while selecting map coordinates (2026-10-26)
+
+- Before opening the map picker, the Business Identity form now snapshots all
+  native form fields plus the selected coordinates, logo URL and associated
+  company list into tab-scoped session storage.
+- Returning with a selected coordinate restores the form fields after the
+  company profile loads, while the newly selected latitude/longitude take
+  precedence. The map picker's Cancel action restores the draft too.
+- Associated-company and user-location pickers also retain existing coordinates
+  when returning from or cancelling map selection.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Frontend TypeScript check | PASS |
+| Frontend production build | PASS (55 routes) |
+| `git diff --check` | PASS |

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   Building2, Award, FileText,
   MapPin, Plus, Edit, Trash2, Globe, Clock,
@@ -31,6 +31,16 @@ const accountTabs = [
   { id: 'team', label: 'Team' },
 ];
 
+const BUSINESS_IDENTITY_DRAFT_KEY = 'indnet_business_identity_draft';
+
+interface BusinessIdentityDraft {
+  fields: Record<string, string>;
+  latitude: string;
+  longitude: string;
+  logoUrl: string;
+  associatedCompanies: any[];
+}
+
 export default function AccountPage() {
   const { user, updateUser } = useAuthStore();
   const searchParams = useSearchParams();
@@ -40,6 +50,9 @@ export default function AccountPage() {
   const [activeTab, setActiveTab] = useState('profile');
   const [profile, setProfile] = useState<Record<string, any> | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
+  const businessIdentityFormRef = useRef<HTMLFormElement>(null);
+  const [businessIdentityDraft, setBusinessIdentityDraft] =
+    useState<Record<string, string> | null>(null);
   
   // Personal profile states
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -170,11 +183,23 @@ export default function AccountPage() {
       if (!hasPickedFromUrl) {
         setLatitude(profile.latitude !== undefined && profile.latitude !== null ? String(profile.latitude) : '');
         setLongitude(profile.longitude !== undefined && profile.longitude !== null ? String(profile.longitude) : '');
+        setLogoUrl(profile.logo_url || '');
+        setAssociatedCompanies(profile.associated_companies || []);
       }
-      setLogoUrl(profile.logo_url || '');
-      setAssociatedCompanies(profile.associated_companies || []);
     }
   }, [profile, hasPickedFromUrl]);
+
+  useEffect(() => {
+    if (!businessIdentityDraft || profileLoading || activeTab !== 'business') return;
+    const form = businessIdentityFormRef.current;
+    if (!form) return;
+
+    for (const [name, value] of Object.entries(businessIdentityDraft)) {
+      const field = form.elements.namedItem(name) as HTMLInputElement | null;
+      if (field && 'value' in field) field.value = value;
+    }
+    setBusinessIdentityDraft(null);
+  }, [businessIdentityDraft, profileLoading, activeTab, profile]);
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -185,13 +210,15 @@ export default function AccountPage() {
     const latParam = searchParams.get('lat');
     const lngParam = searchParams.get('lng');
     const indexParam = searchParams.get('companyIndex');
+    const restoreDraft = searchParams.get('restoreDraft') === '1';
 
-    if (latParam && lngParam && indexParam) {
+    if (indexParam && ((latParam && lngParam) || restoreDraft)) {
       // Clean query parameters from URL
       const url = new URL(window.location.href);
       url.searchParams.delete('lat');
       url.searchParams.delete('lng');
       url.searchParams.delete('companyIndex');
+      url.searchParams.delete('restoreDraft');
       window.history.replaceState({}, '', url.pathname + url.search);
 
       // Restore temp form values from localStorage
@@ -216,6 +243,8 @@ export default function AccountPage() {
           } catch {}
         }
         const indexId = indexParam.replace('user-loc-', '');
+        const restoredLat = latParam || tempUserLocForm?.latitude || '';
+        const restoredLng = lngParam || tempUserLocForm?.longitude || '';
         
         setUserLocLabel(tempUserLocForm?.label || '');
         setUserLocAddress(tempUserLocForm?.address || '');
@@ -223,8 +252,8 @@ export default function AccountPage() {
         setUserLocState(tempUserLocForm?.state || '');
         setUserLocCountry(tempUserLocForm?.country || 'India');
         setUserLocPinCode(tempUserLocForm?.pin_code || '');
-        setUserLocLat(latParam);
-        setUserLocLng(lngParam);
+        setUserLocLat(restoredLat);
+        setUserLocLng(restoredLng);
         
         setEditingLocation({
           id: indexId,
@@ -234,38 +263,74 @@ export default function AccountPage() {
           state: tempUserLocForm?.state || '',
           country: tempUserLocForm?.country || 'India',
           pin_code: tempUserLocForm?.pin_code || '',
-          latitude: parseFloat(latParam),
-          longitude: parseFloat(lngParam),
+          latitude: restoredLat ? parseFloat(restoredLat) : undefined,
+          longitude: restoredLng ? parseFloat(restoredLng) : undefined,
         });
         setLocationModalOpen(true);
-        toast.success(`User location coordinates set to: ${latParam}, ${lngParam}`);
+        toast.success(
+          latParam && lngParam
+            ? `User location coordinates set to: ${latParam}, ${lngParam}`
+            : 'Your location form details were restored.',
+        );
       } else if (indexParam === 'profile') {
-        setLatitude(latParam);
-        setLongitude(lngParam);
+        let businessDraft: BusinessIdentityDraft | null = null;
+        try {
+          const rawDraft = sessionStorage.getItem(BUSINESS_IDENTITY_DRAFT_KEY);
+          if (rawDraft) businessDraft = JSON.parse(rawDraft) as BusinessIdentityDraft;
+        } catch {
+          toast.error('Could not restore the unsaved Business Identity draft');
+        }
+        try {
+          sessionStorage.removeItem(BUSINESS_IDENTITY_DRAFT_KEY);
+        } catch {}
+
+        if (businessDraft) {
+          setBusinessIdentityDraft(businessDraft.fields || {});
+          setLogoUrl(businessDraft.logoUrl || '');
+          setAssociatedCompanies(businessDraft.associatedCompanies || []);
+          setLatitude(businessDraft.latitude || '');
+          setLongitude(businessDraft.longitude || '');
+        }
+        if (latParam && lngParam) {
+          setLatitude(latParam);
+          setLongitude(lngParam);
+        }
         setHasPickedFromUrl(true);
-        toast.success(`HQ location set to: ${latParam}, ${lngParam}. Please save the form to persist changes.`);
+        toast.success(
+          latParam && lngParam
+            ? `HQ location set to: ${latParam}, ${lngParam}. Your unsaved form details were restored.`
+            : 'Your unsaved Business Identity details were restored.',
+        );
       } else if (indexParam === 'new') {
-        setAssociatedLat(latParam);
-        setAssociatedLng(lngParam);
+        setAssociatedLat(latParam || tempForm?.latitude || '');
+        setAssociatedLng(lngParam || tempForm?.longitude || '');
         if (tempForm) {
           setAssociatedName(tempForm.name || '');
           setAssociatedLocationName(tempForm.location_name || '');
         }
         setEditingCompanyIndex('new');
         setAssociatedModalOpen(true);
-        toast.success(`New location set to: ${latParam}, ${lngParam}`);
+        toast.success(
+          latParam && lngParam
+            ? `New location set to: ${latParam}, ${lngParam}`
+            : 'Your company location form details were restored.',
+        );
       } else {
         const idx = parseInt(indexParam, 10);
         if (!isNaN(idx)) {
-          setAssociatedLat(latParam);
-          setAssociatedLng(lngParam);
+          setAssociatedLat(latParam || tempForm?.latitude || '');
+          setAssociatedLng(lngParam || tempForm?.longitude || '');
           if (tempForm) {
             setAssociatedName(tempForm.name || '');
             setAssociatedLocationName(tempForm.location_name || '');
           }
           setEditingCompanyIndex(idx);
           setAssociatedModalOpen(true);
-          toast.success(`Company #${idx + 1} coordinates set to: ${latParam}, ${lngParam}`);
+          toast.success(
+            latParam && lngParam
+              ? `Company #${idx + 1} coordinates set to: ${latParam}, ${lngParam}`
+              : 'Your company location form details were restored.',
+          );
         }
       }
     }
@@ -960,7 +1025,7 @@ export default function AccountPage() {
       {!profileLoading && profile && activeTab === 'business' && (
         <Card className="rounded-none border-slate-200 max-w-4xl">
           <CardTitle>Business Identity</CardTitle>
-          <form onSubmit={handleSaveProfileDetails} className="space-y-4 mt-4 text-xs">
+          <form ref={businessIdentityFormRef} onSubmit={handleSaveProfileDetails} className="space-y-4 mt-4 text-xs">
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Name</label>
@@ -1067,7 +1132,30 @@ export default function AccountPage() {
                 <Button
                   type="button"
                   onClick={() => {
-                    localStorage.setItem('temp_company_form', JSON.stringify({ index: 'profile' }));
+                    const form = businessIdentityFormRef.current;
+                    if (!form) return;
+                    const fields = Object.fromEntries(
+                      Array.from(new FormData(form).entries()).map(([name, value]) => [
+                        name,
+                        typeof value === 'string' ? value : '',
+                      ]),
+                    );
+                    const draft: BusinessIdentityDraft = {
+                      fields,
+                      latitude,
+                      longitude,
+                      logoUrl,
+                      associatedCompanies,
+                    };
+                    try {
+                      sessionStorage.setItem(
+                        BUSINESS_IDENTITY_DRAFT_KEY,
+                        JSON.stringify(draft),
+                      );
+                    } catch {
+                      toast.error('Could not save a temporary form draft for map selection');
+                      return;
+                    }
                     router.push('/workspace/geo?mode=pick-coordinate&companyIndex=profile');
                   }}
                   className="w-full rounded-none font-bold bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center gap-1.5 h-[34px]"
@@ -1754,6 +1842,8 @@ export default function AccountPage() {
                   localStorage.setItem('temp_company_form', JSON.stringify({
                     name: associatedName,
                     location_name: associatedLocationName,
+                    latitude: associatedLat,
+                    longitude: associatedLng,
                   }));
                   router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=${editingCompanyIndex}`);
                 }}
@@ -1907,6 +1997,8 @@ export default function AccountPage() {
                     state: userLocState,
                     country: userLocCountry,
                     pin_code: userLocPinCode,
+                    latitude: userLocLat,
+                    longitude: userLocLng,
                   }));
                   const indexId = editingLocation?.id || 'new';
                   router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=user-loc-${indexId}`);

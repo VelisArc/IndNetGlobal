@@ -521,7 +521,15 @@ export default function WorkspaceGeoPage() {
           </div>
           <button
             type="button"
-            onClick={() => router.push(`/workspace/account?tab=${companyIndex.startsWith('user-loc') ? 'profile' : 'business'}`)}
+            onClick={() => {
+              const targetTab = companyIndex.startsWith('user-loc') ? 'profile' : 'business';
+              const params = new URLSearchParams({
+                tab: targetTab,
+                companyIndex,
+                restoreDraft: '1',
+              });
+              router.push(`/workspace/account?${params.toString()}`);
+            }}
             className="rounded-none bg-white text-emerald-700 hover:bg-slate-50 font-extrabold text-[10px] h-7 px-3.5 shrink-0 transition-colors uppercase tracking-wider"
           >
             Cancel

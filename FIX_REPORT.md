@@ -695,3 +695,78 @@ the exact same UI as the business workspace instead of a bespoke admin shell.
 | Frontend TypeScript check | PASS |
 | Frontend production build | PASS (55 routes) |
 | `git diff --check` | PASS |
+
+---
+
+# Round 12 — Ecosystem sweep, exception-contract fix & Deal Intelligence Assistant (2026-10-26)
+
+A full independent audit of the current tree, then the one advertised-but-missing
+capability was closed.
+
+## Audit result (all layers)
+
+| Layer | Method | Result |
+| --- | --- | --- |
+| Backend production build | `tsc -p tsconfig.build.json` | PASS |
+| Frontend typecheck + build | `tsc --noEmit`, `next build` | PASS (55 routes before this round's page) |
+| Backend unit tests | `jest` | 15/15 PASS |
+| Frontend→backend route contract | corrected auditor over `apiGet/apiPost/apiPut/apiPatch/apiDelete/apiUpload` + `api.*` (the old `.audit/routes.mjs` only matched 11 calls and silently passed) | 152 unique calls, 0 genuinely unmatched |
+| Runtime read sweep | live SQLite boot, authenticated `GET` on all 197 read routes | no 5xx except deliberate OAuth-503 and retired `410 Gone` |
+| Runtime write fuzz | `{}` body on all 244 write routes | 0 unexpected 5xx |
+| Wrong-type fuzz | poisoned types on all 244 write routes | 0 unexpected 5xx |
+
+## Fixed
+
+- **`POST /auth/password/validate` 500 → 200.** The controller binds an inline
+  `{ password }` body type, which the global `ValidationPipe` (`whitelist` +
+  `forbidNonWhitelisted`) only applies to DTO classes, so `body.password` reached
+  `validatePasswordPolicy(undefined)` and `password.length` threw. The service now
+  coerces any non-string to an empty string and grades it normally, so empty/null/
+  wrong-type input returns a `{valid,errors,strength}` report instead of a 500.
+- **Exception `error` label mismatch.** Any `HttpException` thrown with a plain
+  *string* message (e.g. `new HttpException('…retired', 410)`, or a string
+  `NotFoundException`) fell through to `error:"InternalServerError"` because the
+  filter only read `error` from object-shaped responses. `AllExceptionsFilter` now
+  derives the reason phrase from the status code (400 Bad Request, 404 Not Found,
+  409 Conflict, 410 Gone, …), so the reported `error` matches `statusCode` across
+  every string-message exception. 5xx sanitisation is unchanged.
+
+## Added — Deal Intelligence Assistant (closes docs/ai_design.md + the "AI assistant
+workflows" plan feature)
+
+The roadmap and pricing sell an AI assistant, but no `/ai`/assistant surface existed
+and the frontend never called one. Implemented a deterministic, **dependency-free**
+assistant (no external model or API key — free-tier safe) computed from the
+organisation's own relational data, with human-verifiable output:
+
+- `backend/src/assistant/` — `AssistantService` (driver-agnostic TypeORM query
+  builders), `AssistantController`, `AssistantModule` (registered in `app.module`).
+- Endpoints (JWT + org-scope + role guarded): `GET /private/assistant/overview`,
+  `GET /private/assistant/recommendations`, `GET /private/assistant/risk`.
+- Signals: sourcing risk/health score (on-time delivery, overdue POs, BOM sourcing
+  coverage, at-risk-supplier share); metrics (open/expiring quotes, active/overdue
+  POs, low stock, unmatched BOM lines, pending inquiries, 30-day PO value); a
+  prioritised, confidence-scored recommendations feed; top-suppliers and a
+  reliability watchlist.
+- `frontend/src/app/workspace/assistant/page.tsx` — "AI Assistant" in the workspace
+  Insights nav (reuses the existing `Card`/`Skeleton`/`EmptyState` workspace UI; not a
+  bespoke shell).
+
+## Verification (Round 12)
+
+| Check | Result |
+| --- | --- |
+| Backend build with new module + filter/service fixes | PASS |
+| `password/validate` empty / null / number bodies | PASS (200/201 report, no 500) |
+| 410 retired route reports `error:"Gone"`; 404 keeps domain message | PASS |
+| Assistant overview/risk/recommendations | PASS (200) |
+| Assistant reflects live data (seeded expiring quote → signal + recommendation) | PASS |
+| Frontend `next build` incl. `/workspace/assistant` | PASS (56/56 routes) |
+
+## Concurrent-edit caveat
+
+Verification of this round ran against the isolated SQLite build. At the time of
+writing, a **parallel session is actively editing shared files** (analytics, catalog,
+chat, geo, notifications, validation, realtime, scripts). The only remaining tree-wide
+`TSC` error is in `src/analytics/analytics.service.ts` (another session's in-progress
+work), not in any file owned by this round.

@@ -28,6 +28,7 @@ import {
   CreditCard,
   Truck,
   Warehouse,
+  Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -78,6 +79,7 @@ const navGroups = [
   {
     label: 'Insights',
     items: [
+      { href: '/workspace/assistant', label: 'AI Assistant', icon: Sparkles },
       { href: '/workspace/analytics', label: 'Analytics', icon: BarChart3 },
       { href: '/workspace/audit', label: 'Audit Log', icon: Clock },
     ],
@@ -101,6 +103,7 @@ const featureFlagMap: Record<string, boolean> = {
   '/workspace/orders': appConfig.features.enableProcurement,
   '/workspace/chat': appConfig.features.enableChat,
   '/workspace/analytics': appConfig.features.enableAnalytics,
+  '/workspace/assistant': appConfig.features.enableAnalytics,
 };
 
 // The platform console is its own surface. It reuses the workspace sidebar

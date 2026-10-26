@@ -8,6 +8,32 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 
+/** HTTP reason phrases so string-message HttpExceptions report the correct
+ *  `error` label instead of falling through to `InternalServerError`. */
+const REASON_PHRASE: Record<number, string> = {
+  400: 'Bad Request',
+  401: 'Unauthorized',
+  402: 'Payment Required',
+  403: 'Forbidden',
+  404: 'Not Found',
+  405: 'Method Not Allowed',
+  406: 'Not Acceptable',
+  408: 'Request Timeout',
+  409: 'Conflict',
+  410: 'Gone',
+  412: 'Precondition Failed',
+  413: 'Payload Too Large',
+  415: 'Unsupported Media Type',
+  418: "I'm a teapot",
+  422: 'Unprocessable Entity',
+  429: 'Too Many Requests',
+  500: 'Internal Server Error',
+  501: 'Not Implemented',
+  502: 'Bad Gateway',
+  503: 'Service Unavailable',
+  504: 'Gateway Timeout',
+};
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('ExceptionFilter');
@@ -23,12 +49,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
+      error = REASON_PHRASE[status] || 'Error';
       const exResponse = exception.getResponse();
       if (typeof exResponse === 'string') {
         message = exResponse;
       } else if (typeof exResponse === 'object') {
         message = (exResponse as any).message || message;
-        error = (exResponse as any).error || error;
+        error = (exResponse as any).error || REASON_PHRASE[status] || 'Error';
       }
 
       // Log 5xx server errors even for HttpExceptions

@@ -597,39 +597,43 @@ export class AuthSecurityService {
     errors: string[];
     strength: 'weak' | 'medium' | 'strong' | 'very_strong';
   } {
+    // The controller binds this to an inline `{ password }` body type, which
+    // bypasses the global ValidationPipe, so a missing/typed-wrong value must
+    // not crash the request. Coerce to a string and grade it normally.
+    const pw = typeof password === 'string' ? password : '';
     const errors: string[] = [];
-    if (password.length < 8)
+    if (pw.length < 8)
       errors.push('Password must be at least 8 characters');
-    if (password.length < 12)
+    if (pw.length < 12)
       errors.push('Recommended: password should be 12+ characters');
-    if (!/[A-Z]/.test(password))
+    if (!/[A-Z]/.test(pw))
       errors.push('Password must contain at least one uppercase letter');
-    if (!/[a-z]/.test(password))
+    if (!/[a-z]/.test(pw))
       errors.push('Password must contain at least one lowercase letter');
-    if (!/\d/.test(password))
+    if (!/\d/.test(pw))
       errors.push('Password must contain at least one digit');
-    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password))
+    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pw))
       errors.push('Password must contain at least one special character');
-    if (/(.)\1{2,}/.test(password))
+    if (/(.)\1{2,}/.test(pw))
       errors.push('Password cannot contain 3+ repeated characters');
-    if (
+    if (pw.length > 0 &&
       /^(?:password|123456|qwerty|admin|letmein|welcome|monkey|dragon|1234567890)$/i.test(
-        password,
+        pw,
       )
     )
       errors.push('Password is too common');
     let strength: 'weak' | 'medium' | 'strong' | 'very_strong' = 'weak';
     if (
-      password.length >= 16 &&
-      /[A-Z]/.test(password) &&
-      /[a-z]/.test(password) &&
-      /\d/.test(password) &&
-      /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)
+      pw.length >= 16 &&
+      /[A-Z]/.test(pw) &&
+      /[a-z]/.test(pw) &&
+      /\d/.test(pw) &&
+      /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pw)
     )
       strength = 'very_strong';
-    else if (password.length >= 12 && errors.length === 0) strength = 'strong';
-    else if (password.length >= 10 && errors.length <= 1) strength = 'medium';
-    return { valid: errors.length === 0, errors, strength };
+    else if (pw.length >= 12 && errors.length === 0) strength = 'strong';
+    else if (pw.length >= 10 && errors.length <= 1) strength = 'medium';
+    return { valid: pw.length > 0 && errors.length === 0, errors, strength };
   }
 
   // ============================================================

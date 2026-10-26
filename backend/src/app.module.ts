@@ -22,6 +22,7 @@ import { ShipmentModule } from './shipment/shipment.module';
 import { SearchModule } from './search/search.module';
 import { MetricsModule } from './observability/metrics.module';
 import { AdminModule } from './admin/admin.module';
+import { AssistantModule } from './assistant/assistant.module';
 import {
   Subscription,
   Inquiry,
@@ -72,6 +73,7 @@ import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
     SearchModule,
     MetricsModule,
     AdminModule,
+    AssistantModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

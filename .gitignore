@@ -52,6 +52,8 @@ yarn-error.log*
 
 # Coverage
 coverage/
+!frontend/src/app/admin/coverage/
+!frontend/src/app/admin/coverage/page.tsx
 
 # Misc
 .cache/

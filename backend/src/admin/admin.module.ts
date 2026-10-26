@@ -22,6 +22,7 @@ import { Document } from '../document/entities';
 import { InventoryItem } from '../inventory/entities';
 import { GeoListing } from '../geo/entities';
 import { AuditModule } from '../audit/audit.module';
+import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { AuditModule } from '../audit/audit.module';
       Document,
       InventoryItem,
       GeoListing,
+      CompanyProfile,
     ]),
   ],
   controllers: [AdminController],

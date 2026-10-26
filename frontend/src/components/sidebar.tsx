@@ -32,6 +32,7 @@ import {
   Users2,
   Network,
   Wallet,
+  ListChecks,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -122,6 +123,7 @@ const adminNavGroups = [
       { href: '/admin/teams', label: 'Team Management', icon: Users2 },
       { href: '/admin/ecosystem', label: 'Ecosystem', icon: Network },
       { href: '/admin/payments', label: 'Payments', icon: Wallet },
+      { href: '/admin/coverage', label: 'Feature Coverage', icon: ListChecks },
       { href: '/admin/plans', label: 'Plans', icon: CreditCard },
     ],
   },

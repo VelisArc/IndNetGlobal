@@ -47,6 +47,7 @@ import {
 
 interface Dossier {
   organization: any;
+  company_profile: any;
   members: any[];
   teams: any[];
   connections: any[];
@@ -56,6 +57,9 @@ interface Dossier {
     products: number;
     inquiries: number;
     purchase_orders: number;
+    recent_products: any[];
+    recent_inquiries: any[];
+    recent_purchase_orders: any[];
     shipments: { total: number; recent: any[] };
     inventory: { items: number; low_stock: number };
   };
@@ -351,7 +355,31 @@ export default function AdminOrganizationDossierPage() {
       )}
 
       {tab === 'profile' && (
+        <div className="grid gap-4">
         <AdminSectionCard title="Profile & verification" icon={<Globe className="h-4 w-4" />} tone="blue">
+          {dossier.company_profile && <>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <Def label="Company name" value={dossier.company_profile.company_name} />
+            <Def label="Company type" value={dossier.company_profile.company_type} />
+            <Def label="Legal entity" value={dossier.company_profile.legal_entity_name} />
+            <Def label="Establishment nature" value={dossier.company_profile.establishment_nature} />
+            <Def label="Registration number" value={dossier.company_profile.registration_number} />
+            <Def label="CIN" value={dossier.company_profile.cin_number} />
+            <Def label="PAN" value={dossier.company_profile.pan_number} />
+            <Def label="GST" value={dossier.company_profile.gst_number} />
+            <Def label="IEC" value={dossier.company_profile.iec_code} />
+            <Def label="MSME" value={dossier.company_profile.msme_number} />
+            <Def label="Founded" value={dossier.company_profile.founded_year} />
+            <Def label="Employees" value={dossier.company_profile.employee_count_range} />
+            <Def label="Revenue" value={dossier.company_profile.revenue_range} />
+            <Def label="Trust score" value={dossier.company_profile.trust_score} />
+            <Def label="Premium" value={dossier.company_profile.is_premium ? 'Yes' : 'No'} />
+            <Def label="Coordinates" value={[dossier.company_profile.latitude, dossier.company_profile.longitude].filter((v: any) => v != null).join(', ')} />
+          </div>
+          {(dossier.company_profile.description || dossier.company_profile.business_description) && <p className="mt-3 whitespace-pre-wrap border border-slate-200 bg-slate-50/60 p-3 text-[11px] font-medium text-slate-700">{dossier.company_profile.business_description || dossier.company_profile.description}</p>}
+          {Array.isArray(dossier.company_profile.key_products) && dossier.company_profile.key_products.length > 0 && <div className="mt-3"><p className="mb-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">Key products</p><div className="flex flex-wrap gap-1.5">{dossier.company_profile.key_products.map((item: string) => <ToneChip key={item} tone="blue">{item}</ToneChip>)}</div></div>}
+          {dossier.company_profile.infrastructure_details && <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><Def label="Factories" value={dossier.company_profile.infrastructure_details.factory_count} /><Def label="Warehouses" value={dossier.company_profile.infrastructure_details.warehouse_count} /><Def label="Facility area (sq ft)" value={dossier.company_profile.infrastructure_details.total_area_sqft} /><Def label="R&D / QC" value={`${dossier.company_profile.infrastructure_details.r_and_d_facility ? 'R&D' : ''}${dossier.company_profile.infrastructure_details.r_and_d_facility && dossier.company_profile.infrastructure_details.quality_control_lab ? ' · ' : ''}${dossier.company_profile.infrastructure_details.quality_control_lab ? 'Quality lab' : ''}` || '—'} /></div>}
+          </>}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <Def label="Legal name" value={org.name} />
             <Def label="Type" value={org.type} />
@@ -364,6 +392,10 @@ export default function AdminOrganizationDossierPage() {
             <Def label="Active" value={org.is_active ? 'Yes' : 'No'} />
             <Def label="Created" value={formatDateTime(org.created_at)} />
             <Def label="Last update" value={formatDateTime(org.updated_at)} />
+            <Def label="Tax ID" value={org.tax_id} />
+            <Def label="Registration number" value={org.registration_number} />
+            <Def label="Postal code" value={org.pin_code} />
+            <Def label="Coordinates" value={[org.latitude, org.longitude].filter((v: any) => v != null).join(', ')} />
           </div>
           {org.description && (
             <p className="mt-3 border border-slate-200 bg-slate-50/60 p-3 text-[11px] font-medium text-slate-700">
@@ -371,6 +403,30 @@ export default function AdminOrganizationDossierPage() {
             </p>
           )}
         </AdminSectionCard>
+        {dossier.company_profile && <>
+          <AdminSectionCard title="Addresses & contacts" icon={<MapPin className="h-4 w-4" />} tone="sky" count={(dossier.company_profile.addresses?.length || 0) + (dossier.company_profile.contacts?.length || 0)}>
+            <div className="grid gap-4 xl:grid-cols-2">
+              <SimpleTable columns={['Type', 'Address', 'Coordinates', 'Primary', 'Status']} empty="No company addresses." rows={(dossier.company_profile.addresses || []).map((a: any) => [<span key={a.id} className="font-bold">{a.address_type}</span>, <span key={`${a.id}-address`}>{[a.address_line_1, a.address_line_2, a.city, a.state, a.country, a.pin_code].filter(Boolean).join(', ')}</span>, <span key={`${a.id}-geo`}>{[a.latitude, a.longitude].filter((v: any) => v != null).join(', ') || '—'}</span>, <span key={`${a.id}-primary`}>{a.is_primary ? 'Yes' : 'No'}</span>, <StatusPill key={`${a.id}-status`} status={a.is_active ? 'active' : 'deactivated'} />])} />
+              <SimpleTable columns={['Contact', 'Role', 'Email', 'Phone', 'Primary']} empty="No company contacts." rows={(dossier.company_profile.contacts || []).map((c: any) => [<span key={c.id} className="font-bold">{[c.first_name, c.last_name].filter(Boolean).join(' ')}</span>, <span key={`${c.id}-role`}>{c.designation || c.contact_type}</span>, <span key={`${c.id}-email`}>{c.email}</span>, <span key={`${c.id}-phone`}>{c.phone || c.mobile || '—'}</span>, <span key={`${c.id}-primary`}>{c.is_primary ? 'Yes' : 'No'}</span>])} />
+            </div>
+          </AdminSectionCard>
+          {(dossier.company_profile.associated_companies || []).length > 0 && <AdminSectionCard title="Associated companies & sites" icon={<Building2 className="h-4 w-4" />} tone="indigo" count={dossier.company_profile.associated_companies.length}><SimpleTable columns={['Company / site', 'Location', 'Coordinates']} empty="No associated locations." rows={dossier.company_profile.associated_companies.map((site: any, index: number) => [<span key={`${site.id || index}-name`} className="font-bold">{site.name || 'Site'}</span>, <span key={`${site.id || index}-location`}>{site.location_name || '—'}</span>, <span key={`${site.id || index}-coordinates`}>{[site.latitude, site.longitude].filter((v: any) => v != null).join(', ') || '—'}</span>])} /></AdminSectionCard>}
+          <AdminSectionCard title="Certifications & registered documents" icon={<FileText className="h-4 w-4" />} tone="amber" count={(dossier.company_profile.certifications?.length || 0) + (dossier.company_profile.documents?.length || 0)}>
+            <div className="grid gap-4 xl:grid-cols-2">
+              <SimpleTable columns={['Certification', 'Number', 'Issuer', 'Expiry', 'Status']} empty="No certifications." rows={(dossier.company_profile.certifications || []).map((c: any) => [<span key={c.id} className="font-bold">{c.certification_type}</span>, <span key={`${c.id}-number`}>{c.certification_number}</span>, <span key={`${c.id}-issuer`}>{c.issuing_body}</span>, <span key={`${c.id}-expiry`}>{formatDate(c.expiry_date)}</span>, <StatusPill key={`${c.id}-status`} status={c.is_active ? 'active' : 'expired'} />])} />
+              <SimpleTable columns={['Document', 'Number', 'Verification', 'Expiry', 'Visibility']} empty="No registered company documents." rows={(dossier.company_profile.documents || []).map((d: any) => [<span key={d.id} className="font-bold">{d.document_name}</span>, <span key={`${d.id}-number`}>{d.document_number || '—'}</span>, <StatusPill key={`${d.id}-verification`} status={d.verification_status} />, <span key={`${d.id}-expiry`}>{formatDate(d.expiry_date)}</span>, <span key={`${d.id}-visibility`}>{d.is_public ? 'Public' : 'Private'}</span>])} />
+            </div>
+          </AdminSectionCard>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <AdminSectionCard title="Specializations & capabilities" icon={<Boxes className="h-4 w-4" />} tone="violet" count={(dossier.company_profile.product_specializations?.length || 0) + (dossier.company_profile.capabilities?.length || 0)}>
+              <div className="grid gap-3 sm:grid-cols-2"><div><p className="mb-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">Product specializations</p><div className="flex flex-wrap gap-1.5">{(dossier.company_profile.product_specializations || []).map((s: any) => <ToneChip key={s.id} tone="blue">{s.name || s.specialization_name || s.category_name || 'Specialization'}</ToneChip>)}</div>{!dossier.company_profile.product_specializations?.length && <p className="text-xs text-slate-400">No specializations recorded.</p>}</div><div><p className="mb-2 text-[9px] font-bold uppercase tracking-wider text-slate-400">Capabilities</p><div className="flex flex-wrap gap-1.5">{(dossier.company_profile.capabilities || []).map((c: any) => <ToneChip key={c.id} tone="sky">{c.name || c.capability_name || c.capability_type || 'Capability'}</ToneChip>)}</div>{!dossier.company_profile.capabilities?.length && <p className="text-xs text-slate-400">No capabilities recorded.</p>}</div></div>
+            </AdminSectionCard>
+            <AdminSectionCard title="Banking profile (masked)" icon={<Wallet className="h-4 w-4" />} tone="slate" count={dossier.company_profile.bank_details?.length || 0}>
+              <SimpleTable columns={['Bank', 'Account holder', 'Account', 'IFSC', 'Type', 'Primary', 'Status']} empty="No bank profile on file." rows={(dossier.company_profile.bank_details || []).map((b: any) => [<span key={b.id} className="font-bold">{b.bank_name}</span>, <span key={`${b.id}-holder`}>{b.account_holder_name || '—'}</span>, <span key={`${b.id}-account`} className="font-mono">{b.account_number_masked || '—'}</span>, <span key={`${b.id}-ifsc`}>{b.ifsc_code}</span>, <span key={`${b.id}-type`}>{b.account_type}</span>, <span key={`${b.id}-primary`}>{b.is_primary ? 'Yes' : 'No'}</span>, <StatusPill key={`${b.id}-status`} status={b.is_active ? 'active' : 'deactivated'} />])} />
+            </AdminSectionCard>
+          </div>
+        </>}
+        </div>
       )}
 
       {tab === 'team' && (
@@ -457,6 +513,17 @@ export default function AdminOrganizationDossierPage() {
 
       {tab === 'commerce' && (
         <div className="grid gap-4">
+          <AdminSectionCard title="Recent products" icon={<Package className="h-4 w-4" />} tone="emerald" count={dossier.commerce.products}>
+            <SimpleTable columns={['Product', 'SKU', 'Category', 'Price', 'MOQ', 'Status', 'Visibility', 'Updated']} empty="No products in the company catalog." rows={dossier.commerce.recent_products.map((p: any) => [<span key={p.id} className="font-bold">{p.name}</span>, <span key={`${p.id}-sku`}>{p.sku || '—'}</span>, <span key={`${p.id}-category`}>{p.category_id || '—'}</span>, <span key={`${p.id}-price`}>{p.base_price == null ? '—' : formatMoney(p.base_price, p.currency || 'INR')}</span>, <span key={`${p.id}-moq`}>{[p.moq, p.moq_unit].filter(Boolean).join(' ') || '—'}</span>, <StatusPill key={`${p.id}-status`} status={p.is_active ? p.status : 'deactivated'} />, <span key={`${p.id}-visibility`}>{p.visibility}</span>, <span key={`${p.id}-updated`}>{formatDateTime(p.updated_at)}</span>])} />
+          </AdminSectionCard>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <AdminSectionCard title="Recent inquiries" icon={<Mail className="h-4 w-4" />} tone="amber" count={dossier.commerce.inquiries}>
+              <SimpleTable columns={['Subject', 'Product', 'Direction', 'Quantity', 'Status', 'Updated']} empty="No sourcing inquiries." rows={dossier.commerce.recent_inquiries.map((i: any) => [<span key={i.id} className="font-bold">{i.subject}</span>, <span key={`${i.id}-product`}>{i.product_name || '—'}</span>, <span key={`${i.id}-direction`}>{i.buyer_org_id === org.id ? 'Buyer' : 'Supplier'}</span>, <span key={`${i.id}-quantity`}>{[i.quantity, i.unit].filter(Boolean).join(' ') || '—'}</span>, <StatusPill key={`${i.id}-status`} status={i.status} />, <span key={`${i.id}-updated`}>{formatDateTime(i.updated_at)}</span>])} />
+            </AdminSectionCard>
+            <AdminSectionCard title="Recent purchase orders" icon={<Wallet className="h-4 w-4" />} tone="indigo" count={dossier.commerce.purchase_orders}>
+              <SimpleTable columns={['PO number', 'Supplier', 'Amount', 'Status', 'Delivery', 'Updated']} empty="No purchase orders." rows={dossier.commerce.recent_purchase_orders.map((p: any) => [<span key={p.id} className="font-mono font-bold">{p.po_number}</span>, <span key={`${p.id}-supplier`}>{p.supplier_name || '—'}</span>, <span key={`${p.id}-amount`}>{formatMoney(p.total_amount, p.currency || 'INR')}</span>, <StatusPill key={`${p.id}-status`} status={p.status} />, <span key={`${p.id}-delivery`}>{formatDate(p.expected_delivery_date || p.delivery_date)}</span>, <span key={`${p.id}-updated`}>{formatDateTime(p.updated_at)}</span>])} />
+            </AdminSectionCard>
+          </div>
           <AdminSectionCard
             title="Recent shipments"
             icon={<Truck className="h-4 w-4" />}

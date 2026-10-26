@@ -25,6 +25,7 @@ import { Document } from '../document/entities';
 import { InventoryItem } from '../inventory/entities';
 import { GeoListing } from '../geo/entities';
 import { AuditService } from '../audit/audit.service';
+import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { UserRole } from '../types';
 
 const USER_STATUSES = ['active', 'suspended', 'deactivated'];
@@ -85,6 +86,8 @@ export class AdminService {
     private readonly shipmentRepo: Repository<Shipment>,
     @InjectRepository(InventoryItem)
     private readonly inventoryItemRepo: Repository<InventoryItem>,
+    @InjectRepository(CompanyProfile)
+    private readonly companyProfileRepo: Repository<CompanyProfile>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -700,6 +703,13 @@ export class AdminService {
       lowStockItems,
       sessions,
       auditLogs,
+      companyProfile,
+      recentProducts,
+      recentInquiries,
+      recentPurchaseOrders,
+      invoiceCount,
+      transactionCount,
+      paymentTotals,
     ] = await Promise.all([
       this.userRepo.find({
         where: { organization_id: id },
@@ -778,6 +788,46 @@ export class AdminService {
         order: { created_at: 'DESC' },
         take: 40,
       }),
+      this.companyProfileRepo.findOne({
+        where: { org_id: id },
+        relations: [
+          'addresses',
+          'contacts',
+          'certifications',
+          'documents',
+          'bank_details',
+          'product_specializations',
+          'capabilities',
+        ],
+      }),
+      this.productRepo.find({
+        where: { organization_id: id },
+        order: { updated_at: 'DESC' },
+        take: 25,
+        select: [
+          'id', 'name', 'sku', 'category_id', 'base_price', 'currency',
+          'moq', 'moq_unit', 'status', 'is_active', 'visibility', 'updated_at',
+        ],
+      }),
+      this.inquiryRepo
+        .createQueryBuilder('i')
+        .where('i.buyer_org_id = :id OR i.supplier_org_id = :id', { id })
+        .orderBy('i.updated_at', 'DESC')
+        .take(25)
+        .getMany(),
+      this.poRepo.find({
+        where: { organization_id: id },
+        order: { updated_at: 'DESC' },
+        take: 25,
+      }),
+      this.invoiceRepo.count({ where: { organization_id: id } }),
+      this.transactionRepo.count({ where: { organization_id: id } }),
+      this.transactionRepo
+        .createQueryBuilder('t')
+        .select("COALESCE(SUM(CASE WHEN t.status = 'completed' THEN t.amount ELSE 0 END), 0)", 'completed_amount')
+        .addSelect("COALESCE(SUM(CASE WHEN t.status IN ('pending', 'partial') THEN t.amount ELSE 0 END), 0)", 'pending_amount')
+        .where('t.organization_id = :id', { id })
+        .getRawOne(),
     ]);
 
     const teamNames = new Map(teams.map((t) => [t.id, t.name]));
@@ -810,10 +860,37 @@ export class AdminService {
         state: (org as any).state ?? null,
         country: (org as any).country ?? null,
         description: (org as any).description ?? null,
+        registration_number: (org as any).registration_number ?? null,
+        tax_id: (org as any).tax_id ?? null,
+        address: (org as any).address ?? null,
+        pin_code: (org as any).pin_code ?? null,
+        latitude: (org as any).latitude ?? null,
+        longitude: (org as any).longitude ?? null,
+        logo_url: (org as any).logo_url ?? null,
+        social_links: (org as any).social_links ?? null,
         is_active: org.is_active,
         created_at: org.created_at,
         updated_at: org.updated_at,
       },
+      company_profile: companyProfile
+        ? {
+            ...companyProfile,
+            bank_details: (companyProfile.bank_details ?? []).map((bank) => ({
+              id: bank.id,
+              bank_name: bank.bank_name,
+              branch_name: bank.branch_name,
+              ifsc_code: bank.ifsc_code,
+              account_number_masked: bank.account_number
+                ? `••••${bank.account_number.slice(-4)}`
+                : null,
+              account_type: bank.account_type,
+              account_holder_name: bank.account_holder_name,
+              bank_address: bank.bank_address,
+              is_primary: bank.is_primary,
+              is_active: bank.is_active,
+            })),
+          }
+        : null,
       members: memberRows.map((u) => ({
         id: u.id,
         name: `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim(),
@@ -863,20 +940,19 @@ export class AdminService {
         invoices,
         transactions,
         totals: {
-          invoice_count: invoices.length,
-          transaction_count: transactions.length,
-          completed_amount: transactions
-            .filter((t) => t.status === 'completed')
-            .reduce((sum, t) => sum + Number(t.amount || 0), 0),
-          pending_amount: transactions
-            .filter((t) => t.status === 'pending' || t.status === 'partial')
-            .reduce((sum, t) => sum + Number(t.amount || 0), 0),
+          invoice_count: invoiceCount,
+          transaction_count: transactionCount,
+          completed_amount: Number(paymentTotals?.completed_amount ?? 0),
+          pending_amount: Number(paymentTotals?.pending_amount ?? 0),
         },
       },
       commerce: {
         products,
+        recent_products: recentProducts,
         inquiries,
+        recent_inquiries: recentInquiries,
         purchase_orders: purchaseOrders,
+        recent_purchase_orders: recentPurchaseOrders,
         shipments: { total: shipments, recent: recentShipments },
         inventory: { items: inventoryItems, low_stock: lowStockItems },
       },
@@ -1037,7 +1113,10 @@ export class AdminService {
         typeof body.description === 'string' ? body.description.trim() : null;
     }
     if (body.is_active !== undefined) {
-      changes.is_active = Boolean(body.is_active);
+      if (typeof body.is_active !== 'boolean') {
+        throw new BadRequestException('is_active must be a boolean');
+      }
+      changes.is_active = body.is_active;
     }
     if (Object.keys(changes).length === 0) {
       throw new BadRequestException('No updatable fields supplied');
@@ -1073,9 +1152,7 @@ export class AdminService {
     const { page, limit, skip } = parsePagination(query.page, query.limit);
     const qb = this.connectionRepo
       .createQueryBuilder('c')
-      .orderBy('c.created_at', 'DESC')
-      .skip(skip)
-      .take(limit);
+      .orderBy('c.created_at', 'DESC');
     if (query.status) {
       qb.andWhere('c.status = :status', { status: query.status });
     }
@@ -1084,6 +1161,25 @@ export class AdminService {
         orgId: query.organization_id,
       });
     }
+    if (query.q?.trim()) {
+      const matchingOrgs = await this.orgRepo
+        .createQueryBuilder('org')
+        .select('org.id')
+        .where('LOWER(org.name) LIKE :q', {
+          q: `%${query.q.trim().toLowerCase()}%`,
+        })
+        .getMany();
+      const matchingIds = matchingOrgs.map((org) => org.id);
+      if (matchingIds.length) {
+        qb.andWhere(
+          '(c.sender_org_id IN (:...matchingIds) OR c.receiver_org_id IN (:...matchingIds))',
+          { matchingIds },
+        );
+      } else {
+        qb.andWhere('1 = 0');
+      }
+    }
+    qb.skip(skip).take(limit);
     const [rows, total] = await qb.getManyAndCount();
 
     const orgNameMap = await this.orgNamesFor([
@@ -1091,7 +1187,7 @@ export class AdminService {
       ...rows.map((r) => r.receiver_org_id),
     ]);
 
-    let connections = rows.map((c) => ({
+    const connections = rows.map((c) => ({
       id: c.id,
       status: c.status,
       sender_org_id: c.sender_org_id,
@@ -1101,15 +1197,6 @@ export class AdminService {
       created_at: c.created_at,
       updated_at: c.updated_at,
     }));
-
-    if (query.q && query.q.trim()) {
-      const needle = query.q.trim().toLowerCase();
-      connections = connections.filter(
-        (c) =>
-          c.sender_org_name.toLowerCase().includes(needle) ||
-          c.receiver_org_name.toLowerCase().includes(needle),
-      );
-    }
 
     return {
       connections,

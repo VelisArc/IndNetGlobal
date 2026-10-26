@@ -10,7 +10,7 @@ white, gradient avatars).
 | # | Feature | Route / API |
 |---|---------|-------------|
 | 1 | **Complete company view (dossier)** — click any organization row, opens `/admin/organizations/[id]` (new tab on click) | `GET /api/v1/private/admin/organizations/:id/dossier` |
-| 2 | Company 360 tabs: Overview stats, Profile & verification, Team (teams + members), Ecosystem connections, Commerce (shipments/inventory/sourcing), Billing (subscription/limits/usage/invoices/transactions), Documents, Activity (audit trail), Sessions (device monitoring) | same dossier endpoint |
+| 2 | Company 360 tabs: Overview stats, full Business Identity (tax/registration IDs, coordinates, addresses, associated sites, contacts, certifications, company documents, specializations/capabilities, masked bank profile), Team (teams + members), Ecosystem connections, Commerce (products, inquiries, purchase orders, shipments, inventory), Billing (subscription/limits/usage/invoices/transactions with full-ledger totals), Documents, Activity (audit trail), Sessions (device monitoring) | same dossier endpoint |
 | 3 | **Complete user view** — click any user row, opens `/admin/users/[id]` with profile, org/team link, active sessions, audit activity | `GET /api/v1/private/admin/users/:id/dossier` |
 | 4 | One-click governance actions from the dossier header: Verify, Reject, Suspend, Block, Activate (org) and Activate/Suspend/Deactivate (user), all audit-logged | `PATCH …/organizations/:id`, `PATCH …/users/:id` |
 | 5 | **Platform team management** — all teams across all companies, member counts, org drill-through, admin edit (name/description/active) | `GET/PATCH /api/v1/private/admin/teams(/:id)` |
@@ -18,6 +18,7 @@ white, gradient avatars).
 | 7 | **Payments monitoring** — platform-wide transaction ledger with per-status money totals, org/method/status filters, org drill-through | `GET /api/v1/private/admin/payments` |
 | 8 | Design upgrade: admin-ui kit (`IconTile`, `ToneChip`, `AdminSectionCard`, `StatCard tone`, gradient avatars) matches workspace quality on every console page | — |
 | 9 | Sidebar admin nav now lists Team Management, Ecosystem and Payments under Platform | — |
+| 10 | Feature Coverage page lists known missing and partial admin functions, directly in the admin sidebar | `/admin/coverage` |
 
 ## Still missing / deliberately out of console scope
 
@@ -35,5 +36,5 @@ white, gradient avatars).
 | 10 | Analytics console (13 unused analytics endpoints) | available under `/private/analytics/*`; not surfaced in `/admin` yet |
 
 ## Verification
-- `GET /admin/organizations/:id/dossier` aggregates 18 tables client-pulled in one shot; every drill-through link (`members → user dossier`, `connections → counterparty dossier`, `payments → org`) keeps the two-way company graph navigable.
+- `GET /admin/organizations/:id/dossier` aggregates company identity and platform records in one request; every drill-through link (`members → user dossier`, `connections → counterparty dossier`, `payments → org`) keeps the two-way company graph navigable.
 - All new endpoints are `super_admin`-guarded by the controller-level guard stack.

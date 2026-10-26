@@ -622,36 +622,35 @@ dedicated APIs under `/api/v1/private/admin` (all `super_admin` only).
 | Non-admin direct navigation to `/workspace/admin` | Access-denied panel |
 | Frontend `tsc --noEmit` + `next build` | PASS (55 routes) |
 
-## Round 9 — Standalone admin console (2026-10-26)
+## Round 9 — Admin console on the workspace UI (2026-10-26)
 
-The admin console is no longer a section inside the business workspace. It is a
-separate surface at `/admin` that reuses the business workspace design system.
+The admin console stays a separate surface at `/admin`, but it now renders with
+the exact same UI as the business workspace instead of a bespoke admin shell.
 
 ### Structure
-- Every admin page moved from `/workspace/admin/*` to `/admin/*`; the old
-  paths permanently redirect to the new console (`/workspace/admin/users` →
-  `/admin/users`), so existing bookmarks keep working.
-- New `AdminSidebar` and `AdminHeader` mirror the workspace chrome: white
-  `w-64` sidebar with uppercase group labels and active `border-l-4` markers,
-  `h-18` header with breadcrumbs, brand block with green `ADMIN` badge, user
-  card and Sign Out. Mobile uses the same fixed top bar and slide-in drawer.
+- Every admin page stays on `/admin/*`; old `/workspace/admin/*` links
+  permanently redirect to the new console. The redirect runs in middleware
+  (and `public/_redirects`) as well as `next.config`, because Cloudflare
+  normalises the legacy URL with a trailing slash before the Next router can
+  match it.
+- The shell is the real business workspace UI: the same `Sidebar`,
+  `WorkspaceHeader`, breadcrumbs, gradient background, spacing, card/table
+  components and mobile drawer. The previous `AdminSidebar` and `AdminHeader`
+  were removed so the console cannot drift into a separate design.
+- The admin console is intentionally **not** listed in the workspace sidebar.
+  Super admins enter through the "Admin console" pill in the workspace header
+  (hidden while already on the console) or a direct bookmark.
 - The console has its own auth boundary: unauthenticated visitors go to
-  `/login`, authenticated non-admins go to `/workspace` (including nested
-  admin routes), and the layout reconciles the session against
-  `/private/iam/users/me` before rendering.
-- Breadcrumbs understand the admin route tree and link "Platform" back to
-  `/admin`; the admin header offers a direct "Business workspace" link.
-- Super admins get two matching entry points from the workspace: the
-  "Admin Console" item in the Platform sidebar group and an "Admin console"
-  button in the workspace header. Both are hidden for every other role.
+  `/login`, authenticated non-admins go to `/workspace`, and the layout
+  reconciles the session against `/private/iam/users/me` before rendering.
 
 ### Verification
 | Check | Result |
 | --- | --- |
-| Desktop screenshot sweep at 1440×900 (overview, organizations, users, plans, geo, synonyms, audit) | PASS — standalone shell, no business chrome |
-| `/workspace/admin` and `/workspace/admin/users` redirect | PASS → `/admin`, `/admin/users` |
+| `/workspace/admin` and `/workspace/admin/users` redirect | PASS → `/admin`, `/admin/users` (next.config + middleware + `_redirects`) |
+| Admin pages render inside `Sidebar` + `WorkspaceHeader` | Code path verified; no standalone admin chrome remains |
+| Admin removed from workspace sidebar, header pill retained for `super_admin` | PASS |
 | Anonymous `/admin` | PASS → `/login` |
 | Non-admin `/admin` and `/admin/users` | PASS → `/workspace` |
-| Workspace → admin entry points for `super_admin` | PASS (sidebar + header pill) |
 | Frontend `tsc --noEmit` | PASS |
-| Frontend `next build` (55/55 pages) | PASS |
+| Frontend `next build` (55/55 pages, `/admin/*` only) | PASS |

@@ -4,17 +4,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { apiGet } from '@/lib/api';
-import { AdminSidebar } from '@/components/admin/admin-sidebar';
-import { AdminHeader } from '@/components/admin/admin-header';
+import { Sidebar } from '@/components/sidebar';
+import { WorkspaceHeader } from '@/components/workspace-header';
 import { LoadingIndicator } from '@/components/ui/loading-indicator';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
 
 /**
- * Standalone platform administration shell.
+ * Platform admin console.
  *
- * It deliberately sits outside `/workspace` so business navigation, search
- * and account chrome never wrap the admin console. The visual language
- * (sidebar, header, spacing, cards) mirrors the business workspace.
+ * It stays a separate surface at `/admin` (never a business workspace page or
+ * workspace navigation item), but reuses the exact workspace UI: same sidebar,
+ * header, breadcrumbs, spacing and content container. Only the super-admin
+ * access check is added.
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -81,21 +82,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  if (!isAuthenticated) return null;
-
-  if (!effective || effective.role !== 'super_admin') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white">
-        <LoadingIndicator />
-      </div>
-    );
+  if (!isAuthenticated || !effective || effective.role !== 'super_admin') {
+    return null;
   }
 
   return (
     <div className="workspace-type flex h-screen bg-gradient-to-br from-slate-50 via-slate-100/50 to-blue-50/25">
-      <AdminSidebar />
+      <Sidebar />
       <main className="flex flex-1 flex-col overflow-hidden">
-        <AdminHeader />
+        <WorkspaceHeader />
         <div className="flex-1 overflow-y-auto p-3 pt-16 animate-slide-up lg:p-4 lg:pt-6">
           <ErrorBoundary>{children}</ErrorBoundary>
         </div>

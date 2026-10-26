@@ -28,7 +28,6 @@ import {
   CreditCard,
   Truck,
   Warehouse,
-  ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -104,13 +103,6 @@ const featureFlagMap: Record<string, boolean> = {
   '/workspace/analytics': appConfig.features.enableAnalytics,
 };
 
-const adminGroup = {
-  label: 'Platform',
-  items: [
-    { href: '/admin', label: 'Admin Console', icon: ShieldCheck },
-  ],
-};
-
 function isItemActive(pathname: string, href: string) {
   const cleanHref = href.split('?')[0];
   return pathname === cleanHref || (cleanHref !== '/workspace' && pathname.startsWith(cleanHref));
@@ -124,10 +116,7 @@ export function Sidebar() {
   const [profileDropdownOpen, setProfileDropdownOpen] = React.useState(false);
 
   const navigation = (mobile = false) => {
-    const groups =
-      user?.role === 'super_admin'
-        ? [...navGroups.slice(0, 6), adminGroup, ...navGroups.slice(6)]
-        : navGroups;
+    const groups = navGroups;
     return (
     <nav className={mobile ? 'space-y-4 p-3' : 'flex-1 space-y-5 overflow-y-auto p-3'}>
       {groups.map((group) => {

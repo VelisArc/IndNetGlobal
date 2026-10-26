@@ -59,7 +59,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // The admin console is a standalone area; keep old bookmarks working.
+      // The admin console is a separate surface at /admin that reuses the
+      // workspace UI. Keep old nested links working.
       { source: '/workspace/admin', destination: '/admin', permanent: true },
       { source: '/workspace/admin/:path*', destination: '/admin/:path*', permanent: true },
     ];

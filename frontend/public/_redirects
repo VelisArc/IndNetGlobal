@@ -1,0 +1,3 @@
+# The admin console moved out of the business workspace.
+/workspace/admin /admin 308
+/workspace/admin/* /admin/:splat 308

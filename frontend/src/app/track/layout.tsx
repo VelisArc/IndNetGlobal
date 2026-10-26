@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Track Shipment | IndNetGlobal',
+  // The root layout applies the "| IndNetGlobal" template, so keep this bare.
+  title: 'Track Shipment',
   description:
     'Track an IndNetGlobal shipment by tracking number. See carrier milestones, customs clearance, estimated delivery and delivery confirmation.',
   alternates: { canonical: '/track' },

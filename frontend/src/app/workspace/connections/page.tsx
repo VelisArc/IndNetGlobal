@@ -164,13 +164,12 @@ export default function ConnectionsPage() {
       // Fetch active connections
       const connectionsData = await apiGet<Connection[]>('/private/iam/connections');
 
-      // Check if user has a personal org (no company created yet)
+      // A saved company profile is authoritative, even if the legacy org type
+      // was never upgraded from "personal".
       try {
-        const myOrg = await apiGet<any>(`/public/organizations/${storedOrgId}`);
-        if (myOrg && myOrg.type === 'personal') {
-          setIsPersonalOrg(true);
-        }
-      } catch {}
+        const setup = await apiGet<any>('/me/profile/setup-status');
+        setIsPersonalOrg(!setup?.exists);
+      } catch { setIsPersonalOrg(true); }
 
       // Load partner directory contacts for accepted connections
       const enrichedConnections = await Promise.all((connectionsData || []).map(async (conn) => {

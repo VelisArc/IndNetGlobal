@@ -49,6 +49,7 @@ export default function AccountPage() {
   // Tab and loading states
   const [activeTab, setActiveTab] = useState('profile');
   const [profile, setProfile] = useState<Record<string, any> | null>(null);
+  const [profileSetup, setProfileSetup] = useState<any>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const businessIdentityFormRef = useRef<HTMLFormElement>(null);
   const [businessIdentityDraft, setBusinessIdentityDraft] =
@@ -187,8 +188,12 @@ export default function AccountPage() {
   const fetchCompanyProfile = async () => {
     setProfileLoading(true);
     try {
-      const data = await apiGet<any>('/me/profile');
+      const [data, setup] = await Promise.all([
+        apiGet<any>('/me/profile'),
+        apiGet<any>('/me/profile/setup-status'),
+      ]);
       setProfile(data);
+      setProfileSetup(setup);
     } catch (error) {
       // If profile doesn't exist, we keep profile state as null to show initialization CTA
       setProfile(null);
@@ -493,6 +498,7 @@ export default function AccountPage() {
         description: initDescription || undefined,
       });
       setProfile(data);
+      setProfileSetup(await apiGet<any>('/me/profile/setup-status'));
       
       // Step 3: Refresh user object
       const updatedUser = await apiGet<any>('/private/iam/users/me');
@@ -541,6 +547,7 @@ export default function AccountPage() {
     try {
       const res = await apiPut<any>('/me/profile', data);
       setProfile(res);
+      setProfileSetup(await apiGet<any>('/me/profile/setup-status'));
       setHasPickedFromUrl(false);
       toast.success('Business credentials updated successfully');
     } catch (error) {
@@ -1052,6 +1059,35 @@ export default function AccountPage() {
 
       {/* 2. Business Identity Tab */}
       {!profileLoading && profile && activeTab === 'business' && (
+        <div className="max-w-4xl space-y-4">
+        <Card className="rounded-none border-slate-200 bg-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle>Company profile setup</CardTitle>
+              <p className="mt-1 text-xs text-slate-600">
+                {profileSetup?.exists
+                  ? `Profile saved · ${profileSetup.completion_percent ?? 0}% details complete · Verification: ${profileSetup.verification_status || 'unverified'}`
+                  : 'Your business identity has not been saved yet.'}
+              </p>
+            </div>
+            {profileSetup?.exists && <Badge variant="success">Saved</Badge>}
+          </div>
+          {profileSetup?.missing_required?.length > 0 && (
+            <p className="mt-3 text-xs text-amber-800">
+              Required to finish setup: {profileSetup.missing_required.join(', ')}.
+            </p>
+          )}
+          {profileSetup?.recommended?.length > 0 && (
+            <p className="mt-2 text-xs text-slate-600">
+              Suggested next: {profileSetup.recommended.join(', ')}. You can still open your saved company profile while adding these.
+            </p>
+          )}
+          {profileSetup?.exists && profileSetup.verification_status !== 'verified' && (
+            <p className="mt-2 text-xs text-slate-600">
+              Company profile access is available; verification is a separate review step.
+            </p>
+          )}
+        </Card>
         <Card className="rounded-none border-slate-200 max-w-4xl">
           <CardTitle>Business Identity</CardTitle>
           <form ref={businessIdentityFormRef} onSubmit={handleSaveProfileDetails} className="space-y-4 mt-4 text-xs">
@@ -1315,6 +1351,7 @@ export default function AccountPage() {
             <Button type="submit" className="rounded-none font-bold">Save Business Identity</Button>
           </form>
         </Card>
+        </div>
       )}
 
       {/* 3. Tax & Registrations Tab */}

@@ -10,12 +10,14 @@ interface CompanyProfileRequiredModalProps {
   isOpen: boolean;
   onClose: () => void;
   title?: string;
+  missingRequired?: string[];
 }
 
 export function CompanyProfileRequiredModal({
   isOpen,
   onClose,
   title = 'Company Profile Required',
+  missingRequired = ['Business Identity profile'],
 }: CompanyProfileRequiredModalProps) {
   const router = useRouter();
 
@@ -33,7 +35,9 @@ export function CompanyProfileRequiredModal({
             You need to create your company profile before connecting with companies or viewing your public company profile.
           </p>
           <p className="text-xs text-text-light">
-            Set up Business Identity in Ecosystem Profile, then come back and continue.
+            {missingRequired.length
+              ? `Complete ${missingRequired.join(' and ')} in Business Identity to unlock this action.`
+              : 'Your company profile is saved. Add the suggested details shown in Business Identity when ready.'}
           </p>
         </div>
         <div className="flex flex-col gap-2 pt-2">

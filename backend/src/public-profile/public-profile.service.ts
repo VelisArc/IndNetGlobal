@@ -118,11 +118,7 @@ export class PublicProfileService {
       profile,
     )) as unknown as CompanyProfile;
 
-    // Sync logo and cover image to Organization
-    await this.orgRepo.update(orgId, {
-      logo_url: saved.logo_url || null,
-      cover_image_url: saved.cover_image_url || null,
-    });
+    await this.syncOrganizationIdentity(orgId, saved);
 
     if (data.address_line_1 && data.city && data.country) {
       await this.addAddress(
@@ -303,6 +299,87 @@ export class PublicProfileService {
       : this.createProfile(orgId, data, actorId);
   }
 
+  async getOwnProfileSetupStatus(orgId: string) {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+      select: [
+        'id', 'company_name', 'company_type', 'website', 'description',
+        'business_description', 'latitude', 'longitude', 'registration_number',
+        'gst_number', 'pan_number', 'verification_status', 'status',
+      ],
+    });
+    const missingRequired: string[] = [];
+    const recommended: string[] = [];
+    if (!profile) {
+      missingRequired.push('Business Identity profile');
+    } else {
+      if (!profile.company_name?.trim()) missingRequired.push('Company name');
+      if (!profile.company_type?.trim()) missingRequired.push('Company type');
+      if (!profile.website?.trim()) recommended.push('Company website');
+      if (!(profile.description?.trim() || profile.business_description?.trim())) {
+        recommended.push('Company description');
+      }
+      if (profile.latitude == null || profile.longitude == null) {
+        recommended.push('Headquarters location');
+      }
+      if (!(profile.registration_number || profile.gst_number || profile.pan_number)) {
+        recommended.push('Registration or tax ID');
+      }
+    }
+    const completedCount = profile
+      ? 2 - missingRequired.length + (profile.website ? 1 : 0) +
+        (profile.description || profile.business_description ? 1 : 0) +
+        (profile.latitude != null && profile.longitude != null ? 1 : 0) +
+        (profile.registration_number || profile.gst_number || profile.pan_number ? 1 : 0)
+      : 0;
+    return {
+      exists: Boolean(profile),
+      can_view: Boolean(profile),
+      profile_id: profile?.id || null,
+      company_name: profile?.company_name || null,
+      verification_status: profile?.verification_status || null,
+      status: profile?.status || null,
+      completion_percent: profile ? Math.round((completedCount / 6) * 100) : 0,
+      missing_required: missingRequired,
+      recommended,
+    };
+  }
+
+  private async syncOrganizationIdentity(
+    orgId: string,
+    profile: Pick<CompanyProfile, 'company_name' | 'company_type' | 'website' | 'description' | 'logo_url' | 'cover_image_url' | 'latitude' | 'longitude' | 'registration_number' | 'gst_number' | 'pan_number'>,
+  ) {
+    const companyType = String(profile.company_type || '').trim();
+    const typeKey = companyType.toLowerCase().replace(/[\s-]+/g, '_');
+    const organizationTypeByProfileType: Record<string, string> = {
+      manufacturer: 'Manufacturer',
+      oem: 'Manufacturer',
+      distributor: 'Distributor',
+      raw_materials: 'Supplier',
+      services: 'ServiceProvider',
+      service_provider: 'ServiceProvider',
+      supplier: 'Supplier',
+      buyer: 'Buyer',
+      exporter: 'Exporter',
+      importer: 'Importer',
+      logistics_partner: 'LogisticsPartner',
+      warehouse_operator: 'WarehouseOperator',
+    };
+    const normalizedType = organizationTypeByProfileType[typeKey] ||
+      (companyType ? companyType : undefined);
+    await this.orgRepo.update(orgId, {
+      name: profile.company_name,
+      ...(normalizedType ? { type: normalizedType } : {}),
+      website: profile.website || null,
+      description: profile.description || null,
+      logo_url: profile.logo_url || null,
+      cover_image_url: profile.cover_image_url || null,
+      latitude: profile.latitude ?? null,
+      longitude: profile.longitude ?? null,
+      registration_number: profile.registration_number || profile.gst_number || profile.pan_number || null,
+    });
+  }
+
   /**
    * A freshly registered organisation may publish products before it has a
    * company profile. Public supplier/company pages still need a usable payload
@@ -402,11 +479,7 @@ export class PublicProfileService {
     profile.updated_at = new Date();
     const saved = await this.profileRepo.save(profile);
 
-    // Sync logo and cover image to Organization
-    await this.orgRepo.update(orgId, {
-      logo_url: saved.logo_url || null,
-      cover_image_url: saved.cover_image_url || null,
-    });
+    await this.syncOrganizationIdentity(orgId, saved);
 
     if (actorId) {
       await this.auditService.log({

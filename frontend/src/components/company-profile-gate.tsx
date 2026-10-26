@@ -28,8 +28,8 @@ export function CompanyProfileGate({
         return;
       }
 
-      const organization = await apiGet<any>(`/public/organizations/${organizationId}`);
-      if (organization && organization.type !== 'personal') {
+      const setup = await apiGet<any>('/me/profile/setup-status');
+      if (setup?.exists) {
         onBeforeOpen?.();
         window.open(`/supplier/${organizationId}`, '_blank', 'noopener,noreferrer');
         return;
@@ -54,7 +54,11 @@ export function CompanyProfileGate({
         {children}
       </button>
 
-      <CompanyProfileRequiredModal isOpen={open} onClose={() => setOpen(false)} />
+      <CompanyProfileRequiredModal
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        missingRequired={['Business Identity profile']}
+      />
     </>
   );
 }

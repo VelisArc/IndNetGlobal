@@ -139,6 +139,14 @@ export class PublicProfileController {
     return this.publicProfileService.getProfile(req.user.organization_id);
   }
 
+  @Get('me/profile/setup-status')
+  @UseGuards(JwtAuthGuard)
+  async getOwnProfileSetupStatus(@Req() req: any) {
+    return this.publicProfileService.getOwnProfileSetupStatus(
+      req.user.organization_id,
+    );
+  }
+
   @Put('me/profile')
   @UseGuards(JwtAuthGuard)
   async updateOwnProfile(@Body() body: any, @Req() req: any) {

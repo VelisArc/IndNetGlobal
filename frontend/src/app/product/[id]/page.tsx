@@ -125,8 +125,8 @@ export default function ProductDetailPage() {
     }
     setConnectionActionLoading(true);
     try {
-      const myOrg = await apiGet<any>(`/public/organizations/${user.organization_id}`);
-      if (!myOrg || myOrg.type === 'personal') {
+      const setup = await apiGet<any>('/me/profile/setup-status');
+      if (!setup?.exists) {
         setCompanyProfileGateOpen(true);
         return;
       }
@@ -152,8 +152,8 @@ export default function ProductDetailPage() {
       return;
     }
     try {
-      const myOrg = await apiGet<any>(`/public/organizations/${user.organization_id}`);
-      if (!myOrg || myOrg.type === 'personal') {
+      const setup = await apiGet<any>('/me/profile/setup-status');
+      if (!setup?.exists) {
         setCompanyProfileGateOpen(true);
         return;
       }

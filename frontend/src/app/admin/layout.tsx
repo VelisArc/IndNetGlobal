@@ -88,9 +88,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="workspace-type flex h-screen bg-gradient-to-br from-slate-50 via-slate-100/50 to-blue-50/25">
-      <Sidebar />
+      <Sidebar variant="admin" />
       <main className="flex flex-1 flex-col overflow-hidden">
-        <WorkspaceHeader />
+        <WorkspaceHeader variant="admin" />
         <div className="flex-1 overflow-y-auto p-3 pt-16 animate-slide-up lg:p-4 lg:pt-6">
           <ErrorBoundary>{children}</ErrorBoundary>
         </div>

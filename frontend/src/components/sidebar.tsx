@@ -103,12 +103,44 @@ const featureFlagMap: Record<string, boolean> = {
   '/workspace/analytics': appConfig.features.enableAnalytics,
 };
 
+// The platform console is its own surface. It reuses the workspace sidebar
+// styling but lists only administrative modules — never business workspace
+// pages.
+const adminNavGroups = [
+  {
+    label: 'Platform',
+    items: [
+      { href: '/admin', label: 'Overview', icon: LayoutDashboard },
+      { href: '/admin/organizations', label: 'Organizations', icon: Building2 },
+      { href: '/admin/users', label: 'Users', icon: Users },
+      { href: '/admin/plans', label: 'Plans', icon: CreditCard },
+    ],
+  },
+  {
+    label: 'Configuration',
+    items: [
+      { href: '/admin/geo', label: 'Geo Hierarchy', icon: MapPin },
+      { href: '/admin/synonyms', label: 'Search Synonyms', icon: Search },
+    ],
+  },
+  {
+    label: 'Governance',
+    items: [{ href: '/admin/audit', label: 'Audit Log', icon: Clock }],
+  },
+  {
+    label: 'Switch',
+    items: [{ href: '/workspace', label: 'Business Workspace', icon: ArrowLeftRight }],
+  },
+];
+
 function isItemActive(pathname: string, href: string) {
   const cleanHref = href.split('?')[0];
-  return pathname === cleanHref || (cleanHref !== '/workspace' && pathname.startsWith(cleanHref));
+  const exactOnly = cleanHref === '/workspace' || cleanHref === '/admin';
+  return pathname === cleanHref || (!exactOnly && pathname.startsWith(cleanHref));
 }
 
-export function Sidebar() {
+export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'admin' } = {}) {
+  const isAdmin = variant === 'admin';
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -116,13 +148,13 @@ export function Sidebar() {
   const [profileDropdownOpen, setProfileDropdownOpen] = React.useState(false);
 
   const navigation = (mobile = false) => {
-    const groups = navGroups;
+    const groups = isAdmin ? adminNavGroups : navGroups;
     return (
     <nav className={mobile ? 'space-y-4 p-3' : 'flex-1 space-y-5 overflow-y-auto p-3'}>
       {groups.map((group) => {
-        const visibleItems = group.items.filter(
-          (item) => featureFlagMap[item.href] !== false,
-        );
+        const visibleItems = isAdmin
+          ? group.items
+          : group.items.filter((item) => featureFlagMap[item.href] !== false);
         if (visibleItems.length === 0) return null;
         return (
         <div key={group.label}>
@@ -160,18 +192,19 @@ export function Sidebar() {
   return (
     <>
       <div className="fixed left-0 right-0 top-0 z-50 flex h-12 items-center justify-between border-b border-slate-200 bg-white px-3 lg:hidden">
-        <Link href="/workspace" className="flex items-center gap-2">
+        <Link href={isAdmin ? '/admin' : '/workspace'} className="flex items-center gap-2">
           <img src="/logo.png" alt="IndNetGlobal" className="h-7 w-7 object-contain" />
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-bold text-slate-900">IndNetGlobal</span>
-            <span className="inline-flex items-center rounded-none bg-amber-100 border border-amber-300 px-1.5 py-px text-[8px] font-black uppercase tracking-wider text-amber-700 shrink-0">Beta</span>
+            <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? 'Admin' : 'Beta'}</span>
           </div>
         </Link>
         <div className="flex items-center gap-1">
-          <Link href="/search" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-none animate-fade-in" aria-label="Search">
-            <Search className="h-[18px] w-[18px]" />
-          </Link>
-
+          {!isAdmin && (
+            <Link href="/search" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-none animate-fade-in" aria-label="Search">
+              <Search className="h-[18px] w-[18px]" />
+            </Link>
+          )}
           <div className="relative flex items-center">
             <button
               onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
@@ -199,6 +232,7 @@ export function Sidebar() {
                     </p>
                     <p className="text-[10px] text-slate-500 truncate">{user?.email}</p>
                   </div>
+                  {!isAdmin && (
                   <CompanyProfileGate
                     organizationId={user?.organization_id}
                     onBeforeOpen={() => setProfileDropdownOpen(false)}
@@ -206,6 +240,8 @@ export function Sidebar() {
                   >
                     <Building2 className="w-3.5 h-3.5 text-slate-400" /> View Company Profile
                   </CompanyProfileGate>
+                  )}
+                  {!isAdmin && (
                   <Link
                     href="/workspace/favorites"
                     onClick={() => setProfileDropdownOpen(false)}
@@ -213,6 +249,8 @@ export function Sidebar() {
                   >
                     <Heart className="w-3.5 h-3.5 text-slate-400 animate-pulse" /> Favorite Products
                   </Link>
+                  )}
+                  {!isAdmin && (
                   <Link
                     href="/workspace/settings"
                     onClick={() => setProfileDropdownOpen(false)}
@@ -220,6 +258,16 @@ export function Sidebar() {
                   >
                     <Settings className="w-3.5 h-3.5 text-slate-400" /> Settings
                   </Link>
+                  )}
+                  {isAdmin && (
+                  <Link
+                    href="/workspace"
+                    onClick={() => setProfileDropdownOpen(false)}
+                    className="flex items-center gap-2 px-3.5 py-2 text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors border-b border-slate-100"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5 text-slate-400" /> Business Workspace
+                  </Link>
+                  )}
                   <button
                     onClick={() => {
                       setProfileDropdownOpen(false);
@@ -269,14 +317,14 @@ export function Sidebar() {
 
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-[#f8fafc] text-slate-800 lg:flex rounded-none">
         <div className="flex h-18 items-center border-b border-slate-200 px-5 bg-white">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href={isAdmin ? '/admin' : '/'} className="flex items-center gap-2.5">
             <img src="/logo.png" alt="IndNetGlobal" className="h-9 w-9 rounded-none object-contain" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="block text-sm font-extrabold tracking-tight text-slate-900">IndNetGlobal</span>
-                <span className="inline-flex items-center rounded-none bg-amber-100 border border-amber-300 px-1.5 py-px text-[8px] font-black uppercase tracking-wider text-amber-700 shrink-0">Beta</span>
+                <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? 'Admin' : 'Beta'}</span>
               </div>
-              <span className="block text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-400">Business Workspace</span>
+              <span className="block text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-400">{isAdmin ? 'Platform Console' : 'Business Workspace'}</span>
             </div>
           </Link>
         </div>

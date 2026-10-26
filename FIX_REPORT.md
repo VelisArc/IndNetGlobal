@@ -633,10 +633,13 @@ the exact same UI as the business workspace instead of a bespoke admin shell.
   (and `public/_redirects`) as well as `next.config`, because Cloudflare
   normalises the legacy URL with a trailing slash before the Next router can
   match it.
-- The shell is the real business workspace UI: the same `Sidebar`,
-  `WorkspaceHeader`, breadcrumbs, gradient background, spacing, card/table
-  components and mobile drawer. The previous `AdminSidebar` and `AdminHeader`
-  were removed so the console cannot drift into a separate design.
+- The shell reuses the business workspace components (`Sidebar`,
+  `WorkspaceHeader`, breadcrumbs, gradient, spacing, card/table language and
+  mobile drawer) in `variant="admin"` mode. That mode swaps the business
+  navigation for Platform (Overview, Organizations, Users, Plans),
+  Configuration (Geo Hierarchy, Search Synonyms), Governance (Audit Log) and a
+  Business Workspace switch, so `/admin` never lists business workspace pages
+  in its sidebar.
 - The admin console is intentionally **not** listed in the workspace sidebar.
   Super admins enter through the "Admin console" pill in the workspace header
   (hidden while already on the console) or a direct bookmark.
@@ -648,7 +651,7 @@ the exact same UI as the business workspace instead of a bespoke admin shell.
 | Check | Result |
 | --- | --- |
 | `/workspace/admin` and `/workspace/admin/users` redirect | PASS → `/admin`, `/admin/users` (next.config + middleware + `_redirects`) |
-| Admin pages render inside `Sidebar` + `WorkspaceHeader` | Code path verified; no standalone admin chrome remains |
+| Admin pages render inside the workspace UI with admin-only sidebar groups | PASS — `variant="admin"` swaps the navigation, verified in build output |
 | Admin removed from workspace sidebar, header pill retained for `super_admin` | PASS |
 | Anonymous `/admin` | PASS → `/login` |
 | Non-admin `/admin` and `/admin/users` | PASS → `/workspace` |

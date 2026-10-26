@@ -22,7 +22,8 @@ interface HeaderNotification {
   created_at: string;
 }
 
-export function WorkspaceHeader() {
+export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspace' | 'admin' } = {}) {
+  const isAdmin = variant === 'admin';
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
@@ -67,6 +68,7 @@ export function WorkspaceHeader() {
   };
 
   React.useEffect(() => {
+    if (isAdmin) return;
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault();
@@ -75,11 +77,11 @@ export function WorkspaceHeader() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [router]);
+  }, [router, isAdmin]);
 
   return (
     <header className="hidden h-18 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-6 shadow-none lg:flex">
-      <Breadcrumbs />
+      <Breadcrumbs homeHref={isAdmin ? '/admin' : '/workspace'} />
 
       <div className="flex items-center gap-2">
         {user?.role === 'super_admin' && !pathname.startsWith('/admin') && (
@@ -91,14 +93,16 @@ export function WorkspaceHeader() {
             Admin console
           </button>
         )}
-        <button
-          onClick={() => router.push('/search')}
-          className="hidden min-w-72 cursor-pointer items-center gap-2.5 rounded-none border border-slate-200 bg-white px-3 py-2 text-slate-500 transition-all duration-150 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50/50 md:flex"
-        >
-          <Search className="w-4 h-4 text-slate-400" />
-          <span className="text-xs font-semibold">Search marketplace...</span>
-          <span className="ml-auto rounded-none border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-500 font-mono">Ctrl K</span>
-        </button>
+        {!isAdmin && (
+          <button
+            onClick={() => router.push('/search')}
+            className="hidden min-w-72 cursor-pointer items-center gap-2.5 rounded-none border border-slate-200 bg-white px-3 py-2 text-slate-500 transition-all duration-150 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50/50 md:flex"
+          >
+            <Search className="w-4 h-4 text-slate-400" />
+            <span className="text-xs font-semibold">Search marketplace...</span>
+            <span className="ml-auto rounded-none border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-500 font-mono">Ctrl K</span>
+          </button>
+        )}
 
         <div className="relative">
           <button
@@ -207,6 +211,7 @@ export function WorkspaceHeader() {
                   </p>
                   <p className="text-xs text-slate-500 truncate">{user?.email}</p>
                 </div>
+                {!isAdmin && (
                 <CompanyProfileGate
                   organizationId={user?.organization_id}
                   onBeforeOpen={() => setDropdownOpen(false)}
@@ -214,18 +219,31 @@ export function WorkspaceHeader() {
                 >
                   <Building2 className="w-4 h-4 text-slate-400" /> View Company Profile
                 </CompanyProfileGate>
+                )}
+                {!isAdmin && (
                 <a
                   href="/workspace/favorites"
                   className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none border-b border-slate-100"
                 >
                   <Heart className="w-4 h-4 text-slate-400 animate-pulse" /> Favorite Products
                 </a>
+                )}
+                {!isAdmin && (
                 <a
                   href="/workspace/settings"
-                  className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none"
+                  className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none border-b border-slate-100"
                 >
                   <Settings className="w-4 h-4 text-slate-400" /> Settings
                 </a>
+                )}
+                {isAdmin && (
+                <a
+                  href="/workspace"
+                  className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none border-b border-slate-100"
+                >
+                  <Building2 className="w-4 h-4 text-slate-400" /> Business Workspace
+                </a>
+                )}
                 <button
                   onClick={() => {
                     setDropdownOpen(false);

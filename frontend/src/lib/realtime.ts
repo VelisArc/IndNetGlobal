@@ -14,6 +14,7 @@ import { logger } from './logger';
  */
 
 export const REALTIME_NOTIFICATION_EVENT = 'indnet:realtime-notification';
+export const REALTIME_CONNECTION_EVENT = 'indnet:realtime-connection';
 
 let socket: Socket | null = null;
 
@@ -63,6 +64,15 @@ export function connectRealtime(): Socket | null {
     socket.on('notification:new', (notification: unknown) => {
       window.dispatchEvent(
         new CustomEvent(REALTIME_NOTIFICATION_EVENT, { detail: notification }),
+      );
+    });
+
+    // Ecosystem partnerships can change without the user acting (a partner
+    // accepts, an admin moderates, or the other side disconnects). Refresh
+    // views that cache the connection list.
+    socket.on('connection:update', (payload: unknown) => {
+      window.dispatchEvent(
+        new CustomEvent(REALTIME_CONNECTION_EVENT, { detail: payload }),
       );
     });
   } catch (error) {

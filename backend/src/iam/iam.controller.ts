@@ -302,14 +302,16 @@ export class IamController {
   // ============================================================
 
   @Post('private/iam/connections')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER)
   async createConnection(
     @Req() req: any,
     @Body() body: { receiver_org_id: string },
   ) {
     return this.iamService.createConnectionRequest(
       req.user.organization_id,
-      body.receiver_org_id,
+      body?.receiver_org_id,
+      req.user.id,
     );
   }
 
@@ -320,7 +322,8 @@ export class IamController {
   }
 
   @Put('private/iam/connections/:id/accept')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER)
   async acceptConnection(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
@@ -328,11 +331,13 @@ export class IamController {
     return this.iamService.acceptConnectionRequest(
       req.user.organization_id,
       id,
+      req.user.id,
     );
   }
 
   @Put('private/iam/connections/:id/reject')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER)
   async rejectConnection(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
@@ -340,6 +345,7 @@ export class IamController {
     return this.iamService.rejectConnectionRequest(
       req.user.organization_id,
       id,
+      req.user.id,
     );
   }
 
@@ -347,7 +353,7 @@ export class IamController {
   @UseGuards(JwtAuthGuard)
   async getConnectionStatus(
     @Req() req: any,
-    @Param('targetOrgId') targetOrgId: string,
+    @Param('targetOrgId', ParseUUIDPipe) targetOrgId: string,
   ) {
     const status = await this.iamService.getConnectionStatus(
       req.user.organization_id,
@@ -372,12 +378,17 @@ export class IamController {
   }
 
   @Delete('private/iam/connections/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER)
   async removeConnection(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.iamService.removeConnection(req.user.organization_id, id);
+    return this.iamService.removeConnection(
+      req.user.organization_id,
+      id,
+      req.user.id,
+    );
   }
 
   // ============================================================

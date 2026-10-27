@@ -142,6 +142,17 @@ export class MetricsService {
     };
   }
 
+  /** Aggregate response counts by status code since process start. */
+  statusTotals(): Record<string, number> {
+    const totals: Record<string, number> = {};
+    for (const stats of this.routes.values()) {
+      for (const [status, count] of stats.statusCounts) {
+        totals[status] = (totals[status] || 0) + count;
+      }
+    }
+    return totals;
+  }
+
   render(): string {
     const lines: string[] = [];
     lines.push(

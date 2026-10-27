@@ -55,7 +55,7 @@ export async function fetchAdminPage<T>(
   params: Record<string, string | number | undefined>,
   page: number,
   limit: number,
-  collection: 'items' | 'transactions' = 'items',
+  collection = 'items',
 ): Promise<PageResult<T>> {
   const result = await apiGet<any>(endpoint, { ...params, page, limit });
   return {

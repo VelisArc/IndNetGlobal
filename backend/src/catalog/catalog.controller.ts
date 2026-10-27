@@ -33,20 +33,27 @@ export class CatalogController {
   @Public()
   @Get('products')
   getProducts(@Query() query: any) {
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    for (const key of ['orgId', 'categoryId']) {
+      if (query?.[key] && !uuidPattern.test(String(query[key]))) {
+        throw new BadRequestException(`${key} must be a valid UUID`);
+      }
+    }
     return this.catalogService.getPublicProducts(query);
   }
 
   @Public()
   @Get('products/:id')
-  getProduct(@Param('id') id: string) {
+  getProduct(@Param('id', ParseUUIDPipe) id: string) {
     return this.catalogService.getPublicProduct(id);
   }
 
   @Public()
   @Get('products/:productId/images/:imageId/content')
   async getProductImage(
-    @Param('productId') productId: string,
-    @Param('imageId') imageId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+    @Param('imageId', ParseUUIDPipe) imageId: string,
     @Res() response: Response,
   ) {
     const image = await this.catalogService.getPublicProductImage(

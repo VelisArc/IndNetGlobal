@@ -111,24 +111,50 @@ export class CatalogService {
       order: { sort_order: 'ASC', name: 'ASC' },
     });
     const byId = new Map(all.map((category) => [category.id, category]));
-    const roots = new Map<string, any>();
+    const pathCache = new Map<string, Category[]>();
 
-    for (const category of all) {
-      if (!category.parent_id) {
-        if (!roots.has(category.slug)) {
-          roots.set(category.slug, { ...category, children: [] });
-        }
-        continue;
+    // Resolve the full ancestry of a category. Cycles are impossible through
+    // the admin API, but a legacy row must never hang a public request.
+    const pathFor = (
+      category: Category,
+      visiting: Set<string> = new Set(),
+    ): Category[] => {
+      const cached = pathCache.get(category.id);
+      if (cached) return cached;
+      if (!category.parent_id || visiting.has(category.id)) {
+        const path = [category];
+        pathCache.set(category.id, path);
+        return path;
       }
+      visiting.add(category.id);
       const parent = byId.get(category.parent_id);
-      const root = parent ? roots.get(parent.slug) : undefined;
-      if (!root) continue;
-      if (!root.children.some((child: any) => child.slug === category.slug)) {
-        root.children.push({ ...category, children: [] });
+      const path = parent
+        ? [...pathFor(parent, visiting), category]
+        : [category];
+      visiting.delete(category.id);
+      pathCache.set(category.id, path);
+      return path;
+    };
+
+    const keyOf = (category: Category) => category.slug || category.id;
+    const nodes = new Map<string, any>();
+    const roots: any[] = [];
+    for (const category of all) {
+      let parentNode: any = null;
+      let key = '';
+      for (const part of pathFor(category)) {
+        key = key ? `${key}>${keyOf(part)}` : keyOf(part);
+        let node = nodes.get(key);
+        if (!node) {
+          node = { ...part, children: [] };
+          nodes.set(key, node);
+          if (parentNode) parentNode.children.push(node);
+          else roots.push(node);
+        }
+        parentNode = node;
       }
     }
-
-    return [...roots.values()];
+    return roots;
   }
 
   private readonly allowedCategoryFields = new Set([
@@ -276,6 +302,48 @@ export class CatalogService {
     );
   }
 
+  /**
+   * Public categories are a merged, de-duplicated taxonomy across tenants, but
+   * every product still points at its own tenant's category row. Filtering a
+   * public listing by the single id exposed in the public tree therefore hid
+   * every other tenant's products in that category. Resolve the selected
+   * category to every row sharing its slug (plus all descendants) so the
+   * public catalogue behaves as one marketplace rather than one tenant.
+   */
+  private async resolvePublicCategoryIds(
+    categoryId: string,
+  ): Promise<string[]> {
+    const categories = await this.categoryRepo.find({
+      where: { status: 'active' },
+      select: ['id', 'slug', 'parent_id'],
+    });
+    const selected = categories.find((category) => category.id === categoryId);
+    if (!selected) return [categoryId];
+    // A missing slug cannot identify a shared family; keep the exact row.
+    if (!selected.slug) return [categoryId];
+
+    const ids = new Set<string>(
+      categories
+        .filter((category) => category.slug === selected.slug)
+        .map((category) => category.id),
+    );
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const category of categories) {
+        if (
+          category.parent_id &&
+          ids.has(category.parent_id) &&
+          !ids.has(category.id)
+        ) {
+          ids.add(category.id);
+          expanded = true;
+        }
+      }
+    }
+    return [...ids];
+  }
+
   async getPublicProducts(query: any) {
     const { page, limit } = parsePagination(query);
     const qb = this.productRepo
@@ -292,7 +360,13 @@ export class CatalogService {
       )
       .where('product.is_active = :active', { active: true })
       .andWhere('product.visibility = :visibility', { visibility: 'public' })
-      .andWhere('product.status = :status', { status: 'active' });
+      .andWhere('product.status = :status', { status: 'active' })
+      // Products of suspended or personal accounts must never be publicly
+      // discoverable, even if the product row itself is still active.
+      .andWhere('organization.is_active = :orgActive', { orgActive: true })
+      .andWhere(
+        "(organization.type IS NULL OR LOWER(organization.type) != 'personal')",
+      );
     if (query.q || query.search) {
       const term = `%${query.q || query.search}%`;
       const searchVal = (query.q || query.search).trim();
@@ -321,9 +395,16 @@ export class CatalogService {
       });
     }
     if (query.categoryId) {
-      qb.andWhere('product.category_id = :categoryId', {
-        categoryId: query.categoryId,
-      });
+      const categoryIds = await this.resolvePublicCategoryIds(
+        String(query.categoryId),
+      );
+      if (categoryIds.length === 0) {
+        qb.andWhere('1 = 0');
+      } else {
+        qb.andWhere('product.category_id IN (:...categoryIds)', {
+          categoryIds,
+        });
+      }
     }
     if (query.orgId)
       qb.andWhere('product.organization_id = :orgId', { orgId: query.orgId });
@@ -423,6 +504,14 @@ export class CatalogService {
       ],
     });
     if (!product) throw new NotFoundException('Product not found');
+    const org = product.organization;
+    if (
+      !org ||
+      org.is_active === false ||
+      String(org.type || '').toLowerCase() === 'personal'
+    ) {
+      throw new NotFoundException('Product not found');
+    }
     product.images = (product.images || []).filter((image) => image.is_active);
     return this.withPublicOrganization(product);
   }

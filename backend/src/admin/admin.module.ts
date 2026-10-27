@@ -16,6 +16,7 @@ import {
 import { SubscriptionPlan } from '../subscription/entities/subscription-plan.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
+import { Quote } from '../procurement/entities/quote.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { Invoice, PaymentTransaction } from '../payment/entities';
 import { Document } from '../document/entities';
@@ -25,13 +26,16 @@ import { AuditModule } from '../audit/audit.module';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { AuthModule } from '../auth/auth.module';
 import { Invitation } from '../auth/entities/invitation.entity';
+import { Notification } from '../notifications/entities/notification.entity';
 import { MetricsModule } from '../observability/metrics.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
     AuditModule,
     AuthModule,
     MetricsModule,
+    NotificationsModule,
     TypeOrmModule.forFeature([
       User,
       Organization,
@@ -45,6 +49,7 @@ import { MetricsModule } from '../observability/metrics.module';
       SubscriptionPlan,
       Product,
       PurchaseOrder,
+      Quote,
       Shipment,
       Invoice,
       PaymentTransaction,
@@ -53,6 +58,7 @@ import { MetricsModule } from '../observability/metrics.module';
       GeoListing,
       CompanyProfile,
       Invitation,
+      Notification,
     ]),
   ],
   controllers: [AdminController],

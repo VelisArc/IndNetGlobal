@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Brackets } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { CompanyProfile } from './entities/company-profile.entity';
 import { CompanyAddress } from './entities/company-address.entity';
@@ -20,6 +20,7 @@ import { SupplierProfile } from './entities/supplier-profile.entity';
 import { ProductSpecialization } from './entities/product-specialization.entity';
 import { Capability } from './entities/capability.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { User } from '../iam/entities/user.entity';
 import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
 
 import {
@@ -68,6 +69,8 @@ export class PublicProfileService {
     private readonly capabilityRepo: Repository<Capability>,
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     @InjectRepository(CompanyLogoAsset)
     private readonly companyLogoRepo: Repository<CompanyLogoAsset>,
     private readonly auditService: AuditService,
@@ -323,6 +326,14 @@ export class PublicProfileService {
       );
       delete (profile as any).preferences;
       delete (profile as any).bank_details;
+      // Statutory identifiers are KYC data, not public company information.
+      // They must never be returned by the anonymous profile/supplier routes.
+      delete (profile as any).registration_number;
+      delete (profile as any).cin_number;
+      delete (profile as any).pan_number;
+      delete (profile as any).gst_number;
+      delete (profile as any).iec_code;
+      delete (profile as any).msme_number;
     }
 
     return profile;
@@ -1163,9 +1174,34 @@ export class PublicProfileService {
         profile.is_verified = true;
         await this.profileRepo.save(profile);
       }
+    } else {
+      // A rejected case must not leave the company stuck on "pending"
+      // indefinitely; surface the decision instead.
+      const org = await this.orgRepo.findOne({ where: { id: case_.org_id } });
+      if (org) {
+        org.verification_status = 'rejected';
+        await this.orgRepo.save(org);
+      }
+      const profile = await this.profileRepo.findOne({
+        where: { org_id: case_.org_id },
+      });
+      if (profile) {
+        profile.verification_status = 'rejected';
+        profile.is_verified = false;
+        await this.profileRepo.save(profile);
+      }
     }
 
-    return this.verificationRepo.save(case_);
+    const saved = await this.verificationRepo.save(case_);
+    await this.auditService.log({
+      organization_id: case_.org_id,
+      actor_user_id: reviewerId,
+      action: `verification.${status}`,
+      resource_type: 'verification_case',
+      resource_id: case_.id,
+      metadata: { notes },
+    });
+    return saved;
   }
 
   // ============================================================
@@ -1185,6 +1221,15 @@ export class PublicProfileService {
       where: { org_id: orgId },
     });
     if (!profile) throw new NotFoundException('Company profile not found');
+
+    // A company's own members must not review their own company.
+    const reviewer = await this.userRepo.findOne({
+      where: { id: actorId },
+      select: ['id', 'organization_id'],
+    });
+    if (reviewer?.organization_id === orgId) {
+      throw new BadRequestException('You cannot review your own company');
+    }
 
     // One review per user per company prevents rating manipulation.
     const existing = await this.reviewRepo.findOne({
@@ -1518,14 +1563,19 @@ export class PublicProfileService {
         },
       );
     if (location)
-      query.andWhere('org.state LIKE :loc OR org.country LIKE :loc', {
-        loc: `%${location}%`,
-      });
+      query.andWhere(
+        new Brackets((where) => {
+          where
+            .where('org.state LIKE :loc', { loc: `%${location}%` })
+            .orWhere('org.country LIKE :loc', { loc: `%${location}%` });
+        }),
+      );
     if (verification_status)
       query.andWhere('p.verification_status = :vs', {
         vs: verification_status,
       });
-    if (min_rating) query.andWhere('p.rating >= :mr', { mr: min_rating });
+    if (min_rating && Number.isFinite(Number(min_rating)))
+      query.andWhere('p.rating >= :mr', { mr: Number(min_rating) });
     if (type) query.andWhere('org.type = :type', { type });
     if (has_certification) query.andWhere('certs.id IS NOT NULL');
 
@@ -1540,8 +1590,12 @@ export class PublicProfileService {
         : sort_by === 'name'
           ? 'p.company_name'
           : 'p.created_at';
+    // ORDER BY direction can never be parameterised, so only accept the two
+    // literals instead of concatenating user input (which caused SQL 500s).
+    const sortDirection =
+      String(sort_order || 'DESC').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
     query
-      .orderBy(sortColumn, sort_order || 'DESC')
+      .orderBy(sortColumn, sortDirection)
       .skip((page - 1) * limit)
       .take(limit);
 

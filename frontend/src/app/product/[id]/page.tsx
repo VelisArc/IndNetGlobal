@@ -134,6 +134,15 @@ export default function ProductDetailPage() {
       setCompanyProfileGateOpen(true);
       return;
     }
+    // Company-level connection requests are an admin action on the API.
+    if (
+      !['org_admin', 'workspace_owner', 'owner', 'super_admin'].includes(
+        String(user.role || '').toLowerCase(),
+      )
+    ) {
+      toast.error('Ask your organisation admin to send this connection request.');
+      return;
+    }
     setConnectionActionLoading(true);
     try {
       const setup = await apiGet<any>('/me/profile/setup-status');

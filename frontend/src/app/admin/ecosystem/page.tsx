@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
+import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -30,6 +31,7 @@ import { Modal } from '@/components/ui/modal';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
+import { REALTIME_CONNECTION_EVENT } from '@/lib/realtime';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -143,6 +145,7 @@ export default function AdminEcosystemPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -186,6 +189,18 @@ export default function AdminEcosystemPage() {
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+
+  // Tenant-side actions (new request, accept, disconnect) are pushed live so
+  // the moderation queue counts stay accurate without a manual refresh.
+  useEffect(() => {
+    const handleConnectionUpdate = () => setRefreshKey((k) => k + 1);
+    window.addEventListener(REALTIME_CONNECTION_EVENT, handleConnectionUpdate);
+    return () =>
+      window.removeEventListener(
+        REALTIME_CONNECTION_EVENT,
+        handleConnectionUpdate,
+      );
+  }, []);
 
   // Handle single status update
   const decide = async (connectionId: string, next: string) => {
@@ -277,53 +292,46 @@ export default function AdminEcosystemPage() {
     }
   };
 
-  // Export to CSV
-  const exportToCSV = () => {
-    if (items.length === 0) {
-      toast.error('No connections to export');
-      return;
+  // Export every page that matches the current filters, not just the visible
+  // slice. The CSV helper also neutralises formula-injection cells.
+  const exportToCSV = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const count = await downloadAdminCsv<AdminConnection>({
+        filename: `ecosystem_connections_${new Date().toISOString().slice(0, 10)}.csv`,
+        columns: [
+          { label: 'Connection ID', value: (c) => c.id },
+          { label: 'Sender Org ID', value: (c) => c.sender_org_id },
+          { label: 'Sender Org Name', value: (c) => c.sender_org_name },
+          { label: 'Sender Type', value: (c) => c.sender_org_type },
+          { label: 'Sender Country', value: (c) => c.sender_country },
+          { label: 'Receiver Org ID', value: (c) => c.receiver_org_id },
+          { label: 'Receiver Org Name', value: (c) => c.receiver_org_name },
+          { label: 'Receiver Type', value: (c) => c.receiver_org_type },
+          { label: 'Receiver Country', value: (c) => c.receiver_country },
+          { label: 'Status', value: (c) => c.status },
+          { label: 'Created At', value: (c) => c.created_at },
+          { label: 'Updated At', value: (c) => c.updated_at },
+        ],
+        fetchPage: (requestedPage, pageLimit) =>
+          fetchAdminPage<AdminConnection>(
+            '/private/admin/connections',
+            {
+              q: appliedSearch || undefined,
+              status: status || undefined,
+            },
+            requestedPage,
+            pageLimit,
+            'connections',
+          ),
+      });
+      toast.success(`Exported ${count.toLocaleString()} connections`);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to export connections'));
+    } finally {
+      setExporting(false);
     }
-    const headers = [
-      'Connection ID',
-      'Sender Org ID',
-      'Sender Org Name',
-      'Sender Type',
-      'Sender Country',
-      'Receiver Org ID',
-      'Receiver Org Name',
-      'Receiver Type',
-      'Receiver Country',
-      'Status',
-      'Created At',
-      'Updated At',
-    ];
-
-    const rows = items.map((c) => [
-      `"${c.id}"`,
-      `"${c.sender_org_id}"`,
-      `"${(c.sender_org_name || '').replace(/"/g, '""')}"`,
-      `"${c.sender_org_type || ''}"`,
-      `"${c.sender_country || ''}"`,
-      `"${c.receiver_org_id}"`,
-      `"${(c.receiver_org_name || '').replace(/"/g, '""')}"`,
-      `"${c.receiver_org_type || ''}"`,
-      `"${c.receiver_country || ''}"`,
-      `"${c.status}"`,
-      `"${c.created_at}"`,
-      `"${c.updated_at}"`,
-    ]);
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `ecosystem_connections_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Export downloaded successfully');
   };
 
   const copyToClipboard = (text: string, label = 'Copied') => {
@@ -350,10 +358,11 @@ export default function AdminEcosystemPage() {
               size="sm"
               variant="outline"
               className="!rounded-none"
-              onClick={exportToCSV}
-              title="Export current view to CSV"
+              onClick={() => void exportToCSV()}
+              disabled={exporting}
+              title="Export all matching connections to CSV"
             >
-              <Download className="mr-1 h-3.5 w-3.5" /> Export CSV
+              <Download className="mr-1 h-3.5 w-3.5" /> {exporting ? 'Exporting…' : 'Export CSV'}
             </Button>
             <Button
               size="sm"

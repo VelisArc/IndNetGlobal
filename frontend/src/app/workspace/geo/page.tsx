@@ -96,6 +96,7 @@ export default function WorkspaceGeoPage() {
   const [nearbyOrgs, setNearbyOrgs] = useState<NearbyOrg[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [nearbyRadius, setNearbyRadius] = useState(100);
+  const [nearbyRadiusUsed, setNearbyRadiusUsed] = useState(100);
   const [showNearby, setShowNearby] = useState(false);
 
   // Map config
@@ -275,7 +276,7 @@ export default function WorkspaceGeoPage() {
       coordinates: [parseFloat(place.lon), parseFloat(place.lat)],
       markerKind: 'searched',
     };
-    setQuery(place.display_name);
+    setQuery(shortTitle);
     setSuggestions([]);
     setSearchedLocations(prev => [newLoc, ...prev.filter(l => l.id !== placeId)]);
     setSelectedId(placeId);
@@ -311,7 +312,7 @@ export default function WorkspaceGeoPage() {
       );
       
       let hqVirtualItem: any = null;
-      if (!hasHq && profileData.latitude && profileData.longitude) {
+      if (!hasHq && profileData.latitude != null && profileData.longitude != null) {
         hqVirtualItem = {
           id: `prod-loc-hq`,
           title: `${productData.name} - Headquarters`,
@@ -328,7 +329,7 @@ export default function WorkspaceGeoPage() {
       if (locationsList.length === 0 || locationsList.includes('hq-virtual')) {
         if (hqVirtualItem) resolvedList.push(hqVirtualItem);
         const primaryAddr = displayAddresses.find((a: any) => a.is_primary || a.address_type?.toLowerCase() === 'headquarters');
-        if (primaryAddr && primaryAddr.latitude && primaryAddr.longitude) {
+        if (primaryAddr && primaryAddr.latitude != null && primaryAddr.longitude != null) {
           resolvedList.push({
             id: `prod-loc-${primaryAddr.id}`,
             title: `${productData.name} - Headquarters`,
@@ -350,7 +351,7 @@ export default function WorkspaceGeoPage() {
         }
 
         const addr = displayAddresses.find((a: any) => a.id === locId);
-        if (addr && addr.latitude && addr.longitude) {
+        if (addr && addr.latitude != null && addr.longitude != null) {
           resolvedList.push({
             id: `prod-loc-${addr.id}`,
             title: `${productData.name} - ${addr.address_type || 'Branch'}`,
@@ -367,7 +368,7 @@ export default function WorkspaceGeoPage() {
 
         if (profileData.associated_companies) {
           const comp = profileData.associated_companies.find((c: any) => c.id === locId);
-          if (comp && comp.latitude && comp.longitude) {
+          if (comp && comp.latitude != null && comp.longitude != null) {
             resolvedList.push({
               id: `prod-loc-${comp.id}`,
               title: `${productData.name} - ${comp.name}`,
@@ -405,11 +406,15 @@ export default function WorkspaceGeoPage() {
   const discoverNearby = useCallback(async () => {
     const lat = gpsPosition ? gpsPosition[1] : myCoords?.latitude;
     const lng = gpsPosition ? gpsPosition[0] : myCoords?.longitude;
-    if (!lat || !lng) { toast.error('Set your GPS or company location first'); return; }
+    // 0 is a valid coordinate (equator / prime meridian); only null/undefined
+    // means "location not set".
+    if (lat == null || lng == null) { toast.error('Set your GPS or company location first'); return; }
     try {
       setNearbyLoading(true);
-      const res = await apiGet<{ results: NearbyOrg[]; total: number }>(`/private/iam/organizations/nearby?lat=${lat}&lng=${lng}&radius=${nearbyRadius}`);
+      const radius = nearbyRadius;
+      const res = await apiGet<{ results: NearbyOrg[]; total: number }>(`/private/iam/organizations/nearby?lat=${lat}&lng=${lng}&radius=${radius}`);
       setNearbyOrgs(res.results || []);
+      setNearbyRadiusUsed(radius);
       setShowNearby(true);
       if ((res.results || []).length === 0) toast.info('No organizations found nearby');
     } catch { toast.error('Failed to search nearby'); } finally { setNearbyLoading(false); }
@@ -423,7 +428,7 @@ export default function WorkspaceGeoPage() {
     const locs: OpenLayersLocation[] = [];
 
     // My org
-    if (mapData?.my_org?.latitude && mapData?.my_org?.longitude) {
+    if (mapData?.my_org?.latitude != null && mapData?.my_org?.longitude != null) {
       locs.push({
         id: mapData.my_org.id,
         title: mapData.my_org.name + ' (You)',
@@ -438,7 +443,7 @@ export default function WorkspaceGeoPage() {
     // Connected partners
     if (mapData?.partners) {
       mapData.partners.forEach((p) => {
-        if (p.latitude && p.longitude) {
+        if (p.latitude != null && p.longitude != null) {
           locs.push({
             id: p.id,
             title: p.name,
@@ -456,7 +461,7 @@ export default function WorkspaceGeoPage() {
     // Nearby (not connected)
     if (showNearby) {
       nearbyOrgs.forEach((n) => {
-        if (n.latitude && n.longitude && !locs.some((l) => l.id === n.id)) {
+        if (n.latitude != null && n.longitude != null && !locs.some((l) => l.id === n.id)) {
           locs.push({
             id: n.id,
             title: n.name,
@@ -680,7 +685,7 @@ export default function WorkspaceGeoPage() {
                 </button>
               </span>
             )}
-            {myCoords?.latitude && (
+            {myCoords?.latitude != null && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-emerald-700 font-medium">
                 <MapPin className="w-3 h-3" />
                 HQ: {Number(myCoords.latitude).toFixed(5)} N, {Number(myCoords.longitude).toFixed(5)} E
@@ -804,7 +809,7 @@ export default function WorkspaceGeoPage() {
                 </button>
                 {nearbyOrgs.length > 0 && (
                   <p className="text-[10px] text-violet-600 font-medium">
-                    Found {nearbyOrgs.length} organization{nearbyOrgs.length > 1 ? 's' : ''} within {nearbyRadius} km
+                    Found {nearbyOrgs.length} organization{nearbyOrgs.length > 1 ? 's' : ''} within {nearbyRadiusUsed} km
                   </p>
                 )}
               </div>

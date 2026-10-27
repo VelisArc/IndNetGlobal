@@ -21,6 +21,27 @@ type Monitoring = {
   monitoring_limits: string[];
 };
 
+type AbuseSummary = {
+  timeframe: string;
+  rate_limit_hits: number;
+  abuse_flags_triggered: number;
+  failed_authentication_attempts: number;
+  active_ip_blocks: number;
+  note?: string;
+  recent_security_events: Array<{ id: string; action: string; created_at: string; organization_id: string | null }>;
+};
+
+type DeliveryRecord = {
+  id: string;
+  channel: string;
+  provider: string;
+  recipient: string;
+  subject: string;
+  status: string;
+  attempts: number;
+  created_at: string;
+};
+
 const bytes = (value: number) => value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GB` : `${(value / 1024 ** 2).toFixed(1)} MB`;
 const duration = (seconds: number) => `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
 
@@ -38,14 +59,26 @@ function IntegrationStatus({ status }: { status: string }) {
 
 export default function SystemMonitoringPage() {
   const [data, setData] = useState<Monitoring | null>(null);
+  const [abuse, setAbuse] = useState<AbuseSummary | null>(null);
+  const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
     else setLoading(true);
-    try { setData(await apiGet<Monitoring>('/private/admin/monitoring')); }
-    catch { toast.error('Could not load system monitoring data'); }
-    finally { setLoading(false); setRefreshing(false); }
+    const [monitoring, abuseResult, deliveryResult] = await Promise.allSettled([
+      apiGet<Monitoring>('/private/admin/monitoring'),
+      apiGet<AbuseSummary>('/private/admin/monitoring/abuse-summary'),
+      apiGet<DeliveryRecord[]>('/private/admin/notifications/delivery-history'),
+    ]);
+    if (monitoring.status === 'fulfilled') setData(monitoring.value);
+    else toast.error('Could not load system monitoring data');
+    if (abuseResult.status === 'fulfilled') setAbuse(abuseResult.value);
+    if (deliveryResult.status === 'fulfilled') {
+      setDeliveries(Array.isArray(deliveryResult.value) ? deliveryResult.value : []);
+    }
+    setLoading(false);
+    setRefreshing(false);
   }, []);
   useEffect(() => {
     void load();
@@ -122,6 +155,65 @@ export default function SystemMonitoringPage() {
         )}
       </div>
     </section>
+
+    <div className="grid gap-4 xl:grid-cols-2">
+      <section className="border border-slate-200 bg-white">
+        <div className="border-b border-slate-100 p-4">
+          <h2 className="text-sm font-bold text-slate-900">Trust &amp; abuse · last 24h</h2>
+          <p className="mt-1 text-xs text-slate-500">Throttled requests, failed sign-ins and open moderation flags.</p>
+        </div>
+        {abuse ? (
+          <>
+            <div className="grid grid-cols-2 gap-3 p-4">
+              <StatCard label="Rate-limit hits" value={abuse.rate_limit_hits} hint="HTTP 429 responses" icon={<AlertTriangle className="h-4 w-4" />} accent="bg-amber-700" />
+              <StatCard label="Failed sign-ins" value={abuse.failed_authentication_attempts} hint="Auth audit events" icon={<XCircle className="h-4 w-4" />} accent="bg-rose-700" />
+              <StatCard label="Abuse flags" value={abuse.abuse_flags_triggered} hint="Pending chat reports" icon={<AlertTriangle className="h-4 w-4" />} accent="bg-violet-700" />
+              <StatCard label="IP blocks" value={abuse.active_ip_blocks} hint="Configured blocks" icon={<Server className="h-4 w-4" />} accent="bg-slate-700" />
+            </div>
+            <div className="border-t border-slate-100 p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recent security events</p>
+              <ul className="mt-2 space-y-1.5">
+                {abuse.recent_security_events.slice(0, 6).map((event) => (
+                  <li key={event.id} className="flex items-center justify-between gap-3 text-[11px]">
+                    <span className="font-semibold text-slate-700">{event.action}</span>
+                    <span className="text-slate-400">{new Date(event.created_at).toLocaleString()}</span>
+                  </li>
+                ))}
+                {!abuse.recent_security_events.length && <li className="text-[11px] text-slate-400">No auth or security audit events in the last 24 hours.</li>}
+              </ul>
+              {abuse.note && <p className="mt-2 text-[10px] text-slate-400">{abuse.note}</p>}
+            </div>
+          </>
+        ) : (
+          <p className="p-4 text-xs text-slate-400">Abuse telemetry is unavailable for this role.</p>
+        )}
+      </section>
+
+      <section className="border border-slate-200 bg-white">
+        <div className="border-b border-slate-100 p-4">
+          <h2 className="text-sm font-bold text-slate-900">Notification delivery history</h2>
+          <p className="mt-1 text-xs text-slate-500">Persisted in-app deliveries. Email, SMS and webhook providers do not keep a delivery log yet.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-[10px] uppercase text-slate-500">
+              <tr><th className="p-3">Channel</th><th className="p-3">Subject</th><th className="p-3">Status</th><th className="p-3">Sent</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {deliveries.slice(0, 8).map((record) => (
+                <tr key={record.id}>
+                  <td className="p-3 font-mono text-[10px]">{record.channel}</td>
+                  <td className="max-w-[18rem] truncate p-3 font-semibold text-slate-700">{record.subject}</td>
+                  <td className="p-3">{record.status}</td>
+                  <td className="p-3 text-slate-400">{new Date(record.created_at).toLocaleString()}</td>
+                </tr>
+              ))}
+              {!deliveries.length && <tr><td colSpan={4} className="p-6 text-center text-slate-400">No notifications delivered yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
 
     <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
       <section className="border border-slate-200 bg-white">

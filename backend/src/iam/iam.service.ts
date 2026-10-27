@@ -7,12 +7,15 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Between, Brackets } from 'typeorm';
 import { User } from './entities/user.entity';
 import { Organization } from './entities/organization.entity';
 import { Team } from './entities/team.entity';
 import { OrganizationConnection } from './entities/organization-connection.entity';
+import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { AuditService } from '../audit/audit.service';
+import { NotificationService } from '../notifications/services/notification.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ROLE_PERMISSIONS } from '../constants/permissions.constants';
 import { hashPassword, verifyPassword } from '../utils/hash.util';
 
@@ -53,7 +56,11 @@ export class IamService {
     private readonly teamRepository: Repository<Team>,
     @InjectRepository(OrganizationConnection)
     private readonly connectionRepository: Repository<OrganizationConnection>,
+    @InjectRepository(CompanyProfile)
+    private readonly companyProfileRepository: Repository<CompanyProfile>,
     private readonly auditService: AuditService,
+    private readonly notificationService: NotificationService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   // ============================================================
@@ -461,7 +468,7 @@ export class IamService {
   async findPublicOrganizationById(
     id: string,
   ): Promise<Partial<Organization> | undefined> {
-    return this.orgRepository.findOne({
+    const organization = await this.orgRepository.findOne({
       where: { id, is_active: true },
       select: [
         'id',
@@ -485,6 +492,12 @@ export class IamService {
         'created_at',
       ],
     });
+    if (!organization) return undefined;
+    const trustScores = await this.trustScoreMap([organization.id]);
+    return {
+      ...organization,
+      trust_score: trustScores.get(organization.id) ?? null,
+    } as Partial<Organization>;
   }
 
   async findAllOrganizations(
@@ -499,11 +512,34 @@ export class IamService {
 
     const trimmedQuery = filter?.q?.trim();
     if (trimmedQuery && trimmedQuery.length >= 2) {
+      const term = `%${trimmedQuery.toLowerCase()}%`;
+      // Company discovery is product-led as much as name-led: buyers search
+      // for what a company sells, so match catalogue product names too.
       qb.andWhere(
-        '(LOWER(org.name) LIKE :q OR LOWER(org.description) LIKE :q)',
-        {
-          q: `%${trimmedQuery.toLowerCase()}%`,
-        },
+        new Brackets((where) => {
+          where
+            .where('LOWER(org.name) LIKE :q', { q: term })
+            .orWhere('LOWER(org.description) LIKE :q', { q: term })
+            .orWhere('LOWER(org.city) LIKE :q', { q: term })
+            .orWhere('LOWER(org.state) LIKE :q', { q: term })
+            .orWhere('LOWER(org.country) LIKE :q', { q: term })
+            .orWhere(
+              `EXISTS (
+                SELECT 1 FROM catalog_products product
+                WHERE product.organization_id = org.id
+                  AND product.is_active = :productActive
+                  AND product.visibility = :productVisibility
+                  AND product.status = :productStatus
+                  AND (LOWER(product.name) LIKE :q OR LOWER(product.sku) LIKE :q)
+              )`,
+              {
+                q: term,
+                productActive: true,
+                productVisibility: 'public',
+                productStatus: 'active',
+              },
+            );
+        }),
       );
     }
 
@@ -544,9 +580,13 @@ export class IamService {
       'is_active',
       'created_at',
     ] as const;
+    const trustScores = await this.trustScoreMap(
+      organizations.map((org) => org.id),
+    );
     return organizations.map((org) => {
       const result: any = {};
       for (const field of publicFields) result[field] = org[field];
+      result.trust_score = trustScores.get(org.id) ?? null;
       return result;
     }) as Organization[];
   }
@@ -767,18 +807,126 @@ export class IamService {
   // Organization Connection Operations (B2B Ecosystem)
   // ============================================================
 
+  /**
+   * Public projection of an organisation. Connection rows embed both
+   * counterparties, and the raw entity carries tax ids, registration numbers,
+   * contact details and internal settings that must never cross a tenant
+   * boundary while a request is only pending.
+   */
+  private async trustScoreMap(
+    organizationIds: Array<string | null | undefined>,
+  ): Promise<Map<string, number>> {
+    const unique = Array.from(
+      new Set(organizationIds.filter((id): id is string => !!id)),
+    );
+    if (unique.length === 0) return new Map();
+    const profiles = await this.companyProfileRepository.find({
+      where: { org_id: In(unique) },
+      select: ['org_id', 'trust_score'],
+    });
+    const scores = new Map<string, number>();
+    for (const profile of profiles) {
+      if (profile.org_id && profile.trust_score != null) {
+        scores.set(profile.org_id, Number(profile.trust_score));
+      }
+    }
+    return scores;
+  }
+
+  private toPublicOrganization(
+    org?: Organization | null,
+    trustScores?: Map<string, number>,
+  ) {
+    if (!org) return null;
+    return {
+      id: org.id,
+      name: org.name,
+      type: org.type,
+      website: org.website,
+      address: org.address,
+      city: org.city,
+      state: org.state,
+      country: org.country,
+      pin_code: org.pin_code,
+      description: org.description,
+      status: org.status,
+      verification_status: org.verification_status,
+      social_links: org.social_links,
+      logo_url: org.logo_url,
+      cover_image_url: org.cover_image_url,
+      trust_score: trustScores?.get(org.id) ?? null,
+      latitude: org.latitude,
+      longitude: org.longitude,
+      is_active: org.is_active,
+      created_at: org.created_at,
+      updated_at: org.updated_at,
+    };
+  }
+
+  private async notifyOrgAdmins(
+    organizationId: string,
+    payload: {
+      title: string;
+      body: string;
+      type: string;
+      action?: string;
+    },
+  ): Promise<void> {
+    try {
+      const admins = await this.userRepository.find({
+        where: { organization_id: organizationId, status: 'active' },
+        select: ['id', 'role'],
+      });
+      const recipients = admins.filter((user) =>
+        ['org_admin', 'owner', 'workspace_owner'].includes(
+          String(user.role || '').toLowerCase(),
+        ),
+      );
+      const targets = recipients.length ? recipients : admins;
+      for (const user of targets) {
+        await this.notificationService.sendInApp(user.id, payload);
+      }
+      this.realtime.emitOrgEvent(organizationId, 'connection:update', {
+        type: payload.type,
+        organization_id: organizationId,
+      });
+    } catch (err) {
+      // Notifications are best-effort and must never break the connection flow.
+      this.logger.warn(`Connection notification failed: ${err.message}`);
+    }
+  }
+
   async createConnectionRequest(
     senderOrgId: string,
     receiverOrgId: string,
+    actorId?: string,
   ): Promise<OrganizationConnection> {
     if (!receiverOrgId || typeof receiverOrgId !== 'string') {
       throw new BadRequestException('receiver_org_id is required');
+    }
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        receiverOrgId,
+      )
+    ) {
+      throw new BadRequestException('receiver_org_id must be a valid UUID');
+    }
+    if (senderOrgId === receiverOrgId) {
+      throw new ConflictException('Cannot connect with your own organization');
     }
     const receiverOrg = await this.orgRepository.findOne({
       where: { id: receiverOrgId },
     });
     if (!receiverOrg) {
       throw new NotFoundException('Target organization not found');
+    }
+    if (receiverOrg.is_active === false) {
+      throw new BadRequestException('Target organization is not active');
+    }
+    if (receiverOrg.type?.toLowerCase() === 'personal') {
+      throw new BadRequestException(
+        'This account has not completed a company profile yet',
+      );
     }
     // Guard: user must have a real company (not personal account) to connect
     const senderOrg = await this.orgRepository.findOne({
@@ -827,14 +975,28 @@ export class IamService {
         const saved = await this.connectionRepository.save(existing);
         await this.auditService.log({
           organization_id: senderOrgId,
+          actor_user_id: actorId,
           action: 'connection.request_reopened',
           resource_type: 'organization_connection',
           resource_id: saved.id,
           metadata: { receiver_org_id: receiverOrgId },
         });
+        await this.notifyOrgAdmins(receiverOrgId, {
+          title: 'New connection request',
+          body: `${senderOrg.name} wants to connect with your company.`,
+          type: 'connection_request',
+          action: '/workspace/connections',
+        });
         return saved;
       }
-      return existing;
+      if (existing.status === 'accepted') {
+        throw new ConflictException(
+          'You are already connected with this company',
+        );
+      }
+      throw new ConflictException(
+        'A connection request is already pending with this company',
+      );
     }
 
     const conn = this.connectionRepository.create({
@@ -845,10 +1007,17 @@ export class IamService {
     const saved = await this.connectionRepository.save(conn);
     await this.auditService.log({
       organization_id: senderOrgId,
+      actor_user_id: actorId,
       action: 'connection.request_created',
       resource_type: 'organization_connection',
       resource_id: saved.id,
       metadata: { receiver_org_id: receiverOrgId },
+    });
+    await this.notifyOrgAdmins(receiverOrgId, {
+      title: 'New connection request',
+      body: `${senderOrg.name} wants to connect with your company.`,
+      type: 'connection_request',
+      action: '/workspace/connections',
     });
     return saved;
   }
@@ -856,6 +1025,7 @@ export class IamService {
   async acceptConnectionRequest(
     orgId: string,
     connectionId: string,
+    actorId?: string,
   ): Promise<OrganizationConnection> {
     const conn = await this.connectionRepository.findOne({
       where: { id: connectionId },
@@ -866,21 +1036,29 @@ export class IamService {
         'Only the receiver organization can accept this connection request',
       );
     }
+    if (conn.status !== 'pending') {
+      throw new ConflictException(
+        `Only pending requests can be accepted (current status: ${conn.status})`,
+      );
+    }
     conn.status = 'accepted';
     const saved = await this.connectionRepository.save(conn);
     await this.auditService.log({
       organization_id: orgId,
+      actor_user_id: actorId,
       action: 'connection.request_accepted',
       resource_type: 'organization_connection',
       resource_id: saved.id,
       metadata: { partner_org_id: conn.sender_org_id },
     });
+    await this.notifyConnectionDecision(orgId, conn.sender_org_id, 'accepted');
     return saved;
   }
 
   async rejectConnectionRequest(
     orgId: string,
     connectionId: string,
+    actorId?: string,
   ): Promise<OrganizationConnection> {
     const conn = await this.connectionRepository.findOne({
       where: { id: connectionId },
@@ -891,16 +1069,49 @@ export class IamService {
         'Only the receiver organization can reject this connection request',
       );
     }
+    if (conn.status !== 'pending') {
+      throw new ConflictException(
+        `Only pending requests can be rejected (current status: ${conn.status})`,
+      );
+    }
     conn.status = 'rejected';
     const saved = await this.connectionRepository.save(conn);
     await this.auditService.log({
       organization_id: orgId,
+      actor_user_id: actorId,
       action: 'connection.request_rejected',
       resource_type: 'organization_connection',
       resource_id: saved.id,
       metadata: { partner_org_id: conn.sender_org_id },
     });
+    await this.notifyConnectionDecision(orgId, conn.sender_org_id, 'rejected');
     return saved;
+  }
+
+  private async notifyConnectionDecision(
+    actorOrgId: string,
+    counterpartyOrgId: string,
+    status: 'accepted' | 'rejected',
+  ): Promise<void> {
+    try {
+      const actorOrg = await this.orgRepository.findOne({
+        where: { id: actorOrgId },
+        select: ['id', 'name'],
+      });
+      await this.notifyOrgAdmins(counterpartyOrgId, {
+        title:
+          status === 'accepted'
+            ? 'Connection request accepted'
+            : 'Connection request declined',
+        body: `${actorOrg?.name || 'A company'} ${status} your connection request.`,
+        type: `connection_${status}`,
+        action: '/workspace/connections',
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Connection decision notification failed: ${err.message}`,
+      );
+    }
   }
 
   async getConnectionStatus(
@@ -916,10 +1127,37 @@ export class IamService {
   }
 
   async listMyConnections(orgId: string): Promise<OrganizationConnection[]> {
-    return this.connectionRepository.find({
+    const rows = await this.connectionRepository.find({
       where: [{ sender_org_id: orgId }, { receiver_org_id: orgId }],
       relations: ['sender_organization', 'receiver_organization'],
       order: { created_at: 'DESC' },
+    });
+    const trustScores = await this.trustScoreMap([
+      ...rows.map((row) => row.sender_org_id),
+      ...rows.map((row) => row.receiver_org_id),
+    ]);
+    // Never expose the raw counterparty entity: it carries tax ids,
+    // registration numbers, contact data and internal settings even when the
+    // request is still pending or was rejected.
+    return rows.map((row) => {
+      const safe = new OrganizationConnection();
+      Object.assign(safe, {
+        id: row.id,
+        sender_org_id: row.sender_org_id,
+        receiver_org_id: row.receiver_org_id,
+        status: row.status,
+        sender_organization: this.toPublicOrganization(
+          row.sender_organization,
+          trustScores,
+        ),
+        receiver_organization: this.toPublicOrganization(
+          row.receiver_organization,
+          trustScores,
+        ),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      });
+      return safe;
     });
   }
 
@@ -1019,6 +1257,7 @@ export class IamService {
   async removeConnection(
     orgId: string,
     connectionId: string,
+    actorId?: string,
   ): Promise<{ removed: boolean }> {
     const connection = await this.connectionRepository.findOne({
       where: { id: connectionId },
@@ -1034,8 +1273,14 @@ export class IamService {
 
     await this.connectionRepository.delete({ id: connectionId });
 
+    const counterpartyOrgId =
+      connection.sender_org_id === orgId
+        ? connection.receiver_org_id
+        : connection.sender_org_id;
+
     await this.auditService.log({
       organization_id: orgId,
+      actor_user_id: actorId,
       action: 'organization.connection_removed',
       resource_type: 'organization_connection',
       resource_id: connectionId,
@@ -1044,6 +1289,34 @@ export class IamService {
         receiver_org_id: connection.receiver_org_id,
         previous_status: connection.status,
       },
+    });
+
+    try {
+      const actorOrg = await this.orgRepository.findOne({
+        where: { id: orgId },
+        select: ['id', 'name'],
+      });
+      const wasPending = connection.status === 'pending';
+      await this.notifyOrgAdmins(counterpartyOrgId, {
+        title: wasPending
+          ? 'Connection request withdrawn'
+          : 'Partnership removed',
+        body: wasPending
+          ? `${actorOrg?.name || 'A company'} withdrew its connection request.`
+          : `${actorOrg?.name || 'A company'} removed your B2B connection.`,
+        type: 'connection_removed',
+        action: '/workspace/connections',
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Connection removal notification failed: ${err.message}`,
+      );
+    }
+
+    this.realtime.emitOrgEvent(orgId, 'connection:update', {
+      id: connectionId,
+      status: 'deleted',
+      previous_status: connection.status,
     });
 
     return { removed: true };
@@ -1098,18 +1371,23 @@ export class IamService {
       country: string | null;
       logo_url: string | null;
       verification_status: string;
+      trust_score: number | null;
       latitude: number | null;
       longitude: number | null;
       distance_km: number;
     }>
   > {
-    // 1. Get all connected organizations of the caller (accepted or pending) to exclude them
+    // Hide organisations the caller already has an active or pending link
+    // with. A rejected request must not hide a discoverable company forever.
     let connectedOrgIds: string[] = [];
     if (excludeOrgId) {
       const connections = await this.connectionRepository.find({
         where: [
-          { sender_org_id: excludeOrgId },
-          { receiver_org_id: excludeOrgId },
+          { sender_org_id: excludeOrgId, status: In(['accepted', 'pending']) },
+          {
+            receiver_org_id: excludeOrgId,
+            status: In(['accepted', 'pending']),
+          },
         ],
       });
       connectedOrgIds = connections.map((conn) =>
@@ -1119,17 +1397,30 @@ export class IamService {
       );
     }
 
+    // Bounding box in SQL keeps the scan bounded even when the platform grows;
+    // filtering after an unordered LIMIT used to silently drop nearby rows.
+    const latDelta = Math.max(radiusKm / 111, 0.01);
+    const lngDelta = Math.max(
+      radiusKm / (111 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01)),
+      0.01,
+    );
+    const where = {
+      is_active: true,
+      latitude: Between(lat - latDelta, lat + latDelta),
+      longitude: Between(lng - lngDelta, lng + lngDelta),
+    };
     const allOrgs = await this.orgRepository.find({
-      where: { is_active: true },
-      take: 200,
+      where,
+      take: 1000,
     });
 
     // 3. Filter and calculate distance, returning a public-safe projection.
     // Nearby discovery must not disclose tenant contact data (email, phone,
     // tax/registration numbers, settings or preferences).
+    const trustScores = await this.trustScoreMap(allOrgs.map((org) => org.id));
     const results = allOrgs
-      .filter((org) => org.latitude && org.longitude)
-      .filter((org) => org.type !== 'personal')
+      .filter((org) => org.latitude != null && org.longitude != null)
+      .filter((org) => (org.type || '').toLowerCase() !== 'personal')
       .filter((org) => !excludeOrgId || org.id !== excludeOrgId)
       .filter((org) => !connectedOrgIds.includes(org.id))
       .map((org) => ({
@@ -1143,8 +1434,9 @@ export class IamService {
         country: org.country || null,
         logo_url: org.logo_url || null,
         verification_status: org.verification_status,
-        latitude: org.latitude ? Number(org.latitude) : null,
-        longitude: org.longitude ? Number(org.longitude) : null,
+        trust_score: trustScores.get(org.id) ?? null,
+        latitude: Number(org.latitude),
+        longitude: Number(org.longitude),
         distance_km: this.haversineDistance(
           lat,
           lng,
@@ -1183,8 +1475,8 @@ export class IamService {
     });
 
     const myOrg = await this.orgRepository.findOne({ where: { id: orgId } });
-    const myLat = myOrg?.latitude ? Number(myOrg.latitude) : null;
-    const myLng = myOrg?.longitude ? Number(myOrg.longitude) : null;
+    const myLat = myOrg?.latitude != null ? Number(myOrg.latitude) : null;
+    const myLng = myOrg?.longitude != null ? Number(myOrg.longitude) : null;
 
     return connections
       .map((conn) => {
@@ -1199,8 +1491,8 @@ export class IamService {
         if (
           myLat !== null &&
           myLng !== null &&
-          partnerOrg.latitude &&
-          partnerOrg.longitude
+          partnerOrg.latitude != null &&
+          partnerOrg.longitude != null
         ) {
           distance_km = this.haversineDistance(
             myLat,
@@ -1214,8 +1506,10 @@ export class IamService {
           id: partnerOrg.id,
           name: partnerOrg.name,
           type: partnerOrg.type,
-          latitude: partnerOrg.latitude ? Number(partnerOrg.latitude) : null,
-          longitude: partnerOrg.longitude ? Number(partnerOrg.longitude) : null,
+          latitude:
+            partnerOrg.latitude != null ? Number(partnerOrg.latitude) : null,
+          longitude:
+            partnerOrg.longitude != null ? Number(partnerOrg.longitude) : null,
           city: partnerOrg.city || null,
           state: partnerOrg.state || null,
           country: partnerOrg.country || null,

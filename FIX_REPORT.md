@@ -906,3 +906,87 @@ returning `user_agent`; three different delete response shapes;
 | Frontend optimized Next.js build | PASS (all 65 static pages generated) |
 | Frontend/backend route contract audit | PASS (0 missing endpoints and 0 verb mismatches; dynamic path parameters are normalized) |
 | Automated test suites | Not run in this pass |
+
+## Round 15 — Ecosystem correctness, discovery security and console truthfulness (2026-10-27)
+
+### Backend fixed
+
+- **Connection PII leak**: `GET /private/iam/connections` embedded the raw
+  organisation entity (tax id, registration number, email, phone, preferences,
+  settings, metadata) for pending and rejected links. Connections now return an
+  explicit public organisation projection.
+- **Connection state machine and notifications**: duplicate requests return 409
+  (`pending`/`accepted`) instead of silently succeeding; accept/reject require a
+  truly pending row; create/accept/reject/remove emit in-app notification records
+  plus realtime org events. Audit rows now carry the acting user.
+- **Connection authorisation**: create/accept/reject/disconnect require an
+  organisation admin (or owner/platform admin). Read and directory access is
+  unchanged for members.
+- **Search**: synonym expansion no longer interpolates `term ("a" OR "b")` into a
+  `LIKE` pattern (which made every synonym-backed search return zero). Expansion
+  is now a bounded term list with bracketed OR groups. Authenticated search
+  includes the public marketplace in addition to the caller's own catalogue.
+  Autocomplete no longer leaks other tenants' org-scoped synonyms through an
+  un-parenthesised `OR`. Search history records the user id so recent searches
+  actually appear.
+- **Public profiles**: `gst_number`, `pan_number`, `cin_number`,
+  `registration_number`, `iec_code` and `msme_number` are stripped from anonymous
+  profile and supplier-discovery responses.
+- **Supplier discovery**: `location` is grouped in brackets (previously
+  `AND … OR …` returned suspended/personal companies); `sort_order` is restricted
+  to ASC/DESC (hostile values caused 500s); non-finite ratings are ignored.
+- **Reviews**: members cannot review their own company; verification review
+  writes an audit row and a rejection now updates the organisation/profile status
+  instead of leaving it pending.
+- **Public catalogue**: products of suspended or personal organisations are no
+  longer discoverable (list and detail); product/category/org filters validate
+  UUIDs.
+- **Nearby discovery**: uses a SQL bounding box instead of an unordered `LIMIT
+  200`, treats 0° coordinates as valid, and excludes only accepted/pending
+  partners (rejected links are discoverable again).
+- **Admin console**: analytics funnel uses persisted quote rows and
+  non-cancelled GMV; refunds validate status/amounts, prevent cumulative
+  over-refunds and write a linked refund ledger entry; payment status filters are
+  case-insensitive; delivery history reads real notification rows; abuse summary
+  reads live 429 counters; broadcasts resolve the real audience and dispatch by
+  channel with true recipient counts; seeded fake broadcast/chat-report rows are
+  removed; connection dossiers tolerate deleted counterparties; malformed admin
+  filters/bulk ids are 400s; refunds are restricted to finance/admin/owner.
+
+### Frontend fixed
+
+- Direct-message handshake now hydrates conversation participants (fixes broken
+  E2EE key exchange and PBKDF2 fallback); failed sends restore the draft; key
+  advertisements are posted once per conversation.
+- Search deep links: `?category=` resolves to a real category id and
+  `?type=suppliers` performs a supplier search; request sequencing removes stale
+  responses and duplicate fetches.
+- Ecosystem connections: fake 4.2/4.5 trust scores replaced with "Not rated" when
+  no approved reviews exist; country-only location filter; registry search
+  validates short terms and only claims success after a response; partner
+  catalogue requests are sequenced so a slower prior partner cannot populate the
+  wrong request form; connection mutations are gated to organisation admins.
+- Supplier network: role-aware managed tab and scorecard (no guaranteed 403s);
+  tab switches keep the query.
+- Geo: nearby radius label reflects the radius actually queried; autocomplete no
+  longer re-opens after selection; zero coordinates are valid; map links are
+  drawn only from the user's own organisation to plotted partners.
+- Admin: dossier actions and session revoke are role-gated; auditor cannot open
+  chat moderation without access; monitoring page surfaces abuse summary and
+  in-app delivery history; payments page records refunds; ecosystem CSV exports
+  all pages with formula-injection protection; coverage/feature/broadcast copy
+  matches actual behaviour.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc` + Jest | PASS — 38 tests / 7 suites |
+| Frontend `tsc` | PASS |
+| Ecosystem end-to-end (fresh SQLite) | 25/25 PASS |
+| Admin end-to-end (fresh SQLite) | 29/29 PASS |
+| Public smoke | 22 routes, 0 errors |
+| Authenticated smoke | 131 routes, 0 5xx |
+| Route contract audit | 0 missing endpoints / 0 verb mismatches |
+
+Repeatable checks: `backend/.audit/eco-verify.mjs`, `backend/.audit/admin-verify.mjs`.

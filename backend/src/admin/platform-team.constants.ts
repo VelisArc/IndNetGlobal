@@ -93,6 +93,13 @@ export const PLATFORM_PAYMENT_ROLES = [
   'platform_finance',
   'platform_auditor',
 ];
+/** Auditors can read payments but must never move money. */
+export const PLATFORM_REFUND_ROLES = [
+  'owner',
+  'super_admin',
+  'platform_admin',
+  'platform_finance',
+];
 
 export const isPlatformStaffRole = (role: string): role is PlatformStaffRole =>
   PLATFORM_STAFF_ROLES.includes(role as PlatformStaffRole);

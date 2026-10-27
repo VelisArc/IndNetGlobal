@@ -435,11 +435,23 @@ export function OpenLayersMap({
     source.clear();
 
     if (showCorridor && locations.length > 1) {
-      const sorted = [...locations].sort((a, b) => b.coordinates[1] - a.coordinates[1]);
-      source.addFeature(new Feature({
-        geometry: new LineString(sorted.map((l) => fromLonLat(l.coordinates))),
-        kind: 'corridor',
-      }));
+      // Draw real links from the user's own organisation to each plotted
+      // partner. The previous implementation joined every pin in latitude
+      // order, which invented trade corridors that do not exist.
+      const hub = locations.find((loc) => loc.markerKind === 'my-org');
+      if (hub) {
+        locations
+          .filter((loc) => loc.id !== hub.id)
+          .forEach((loc) => {
+            source.addFeature(new Feature({
+              geometry: new LineString([
+                fromLonLat(hub.coordinates),
+                fromLonLat(loc.coordinates),
+              ]),
+              kind: 'corridor',
+            }));
+          });
+      }
     }
 
     locations.forEach((loc) => {

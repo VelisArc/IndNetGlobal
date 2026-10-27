@@ -18,6 +18,7 @@ import { VerificationCase } from './entities/verification-case.entity';
 import { SupplierProfile } from './entities/supplier-profile.entity';
 import { AuditModule } from '../audit/audit.module';
 import { Organization } from '../iam/entities/organization.entity';
+import { User } from '../iam/entities/user.entity';
 import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
 
 @Module({
@@ -37,6 +38,7 @@ import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
       VerificationCase,
       SupplierProfile,
       Organization,
+      User,
       CompanyLogoAsset,
     ]),
   ],

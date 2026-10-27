@@ -16,6 +16,26 @@ import { Modal } from '@/components/ui/modal';
 import { Toaster, toast } from 'sonner';
 import { COUNTRY_OPTIONS } from '@/lib/catalog-options';
 import { formatDecimal } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth-store';
+
+const MANAGED_NETWORK_ROLES = [
+  'org_admin',
+  'workspace_owner',
+  'procurement_manager',
+  'approver',
+  'finance_viewer',
+  'owner',
+  'super_admin',
+];
+const SCORECARD_ROLES = [
+  'org_admin',
+  'workspace_owner',
+  'procurement_manager',
+  'finance_viewer',
+  'owner',
+  'super_admin',
+];
+const CONNECTION_MANAGER_ROLES = ['org_admin', 'workspace_owner', 'owner', 'super_admin'];
 
 interface Supplier {
   id: string;
@@ -55,6 +75,11 @@ interface SupplierScorecard {
 }
 
 export default function SuppliersPage() {
+  const { user } = useAuthStore();
+  const role = String(user?.role || '').toLowerCase();
+  const canViewManaged = MANAGED_NETWORK_ROLES.includes(role);
+  const canViewScorecard = SCORECARD_ROLES.includes(role);
+  const canManageConnections = CONNECTION_MANAGER_ROLES.includes(role);
   const [activeTab, setActiveTab] = useState('discover');
   const [discovered, setDiscovered] = useState<Supplier[]>([]);
   const [managed, setManaged] = useState<Supplier[]>([]);
@@ -83,7 +108,12 @@ export default function SuppliersPage() {
       if (verification) params.verification_status = verification;
       const [publicResult, privateResult] = await Promise.all([
         apiGet<{ suppliers: Supplier[] }>('/suppliers', params),
-        apiGet<Supplier[]>('/private/procurement/suppliers').catch(() => []),
+        // The private supplier book is role-gated on the server; skip the call
+        // for roles that would always receive a 403 (it previously blanked the
+        // managed list and looked like an empty network).
+        canViewManaged
+          ? apiGet<Supplier[]>('/private/procurement/suppliers').catch(() => [])
+          : Promise.resolve([]),
       ]);
       setDiscovered(publicResult.suppliers || []);
       setManaged(Array.isArray(privateResult) ? privateResult : []);
@@ -130,6 +160,10 @@ export default function SuppliersPage() {
   };
 
   const openScorecard = async (supplier: Supplier) => {
+    if (!canViewScorecard) {
+      toast.error('Your role does not have access to supplier scorecards');
+      return;
+    }
     setScorecardSupplier(supplier);
     setScorecard(null);
     setScorecardLoading(true);
@@ -191,14 +225,15 @@ export default function SuppliersPage() {
         <div className="flex bg-transparent -mb-[1px]">
           {[
             { id: 'discover', label: 'Find Companies', count: discovered.length },
-            { id: 'managed', label: 'Managed Network', count: managed.length },
+            ...(canViewManaged
+              ? [{ id: 'managed', label: 'Managed Network', count: managed.length }]
+              : []),
             { id: 'connections', label: 'B2B Connections', count: connections.length },
           ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => {
                 setActiveTab(tab.id);
-                setQuery('');
                 if (tab.id === 'connections') {
                   fetchConnections();
                 }
@@ -406,13 +441,15 @@ export default function SuppliersPage() {
                       <span className="truncate font-medium text-text">{supplierLocation(supplier)}</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => openScorecard(supplier)}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-slate-900"
-                      >
-                        <BarChart3 className="h-3 w-3" /> Scorecard
-                      </button>
+                      {canViewScorecard && (
+                        <button
+                          type="button"
+                          onClick={() => openScorecard(supplier)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-slate-900"
+                        >
+                          <BarChart3 className="h-3 w-3" /> Scorecard
+                        </button>
+                      )}
                       <Link href={supplierHref(supplier)} className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 hover:text-primary-700">
                         Open Profile <ArrowRight className="h-3 w-3" />
                       </Link>
@@ -461,21 +498,29 @@ export default function SuppliersPage() {
                             </div>
                           </div>
                           <div className="mt-3 flex gap-1.5">
-                            <Button 
-                              size="sm" 
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] py-1 flex-1 font-bold h-7 !rounded-none"
-                              onClick={() => handleAcceptConnection(conn.id)}
-                            >
-                              Accept
-                            </Button>
-                            <Button 
-                              size="sm" 
-                              variant="outline" 
-                              className="border-danger-200 text-danger-600 hover:bg-danger-50 hover:text-danger-700 text-[10px] py-1 flex-1 font-bold h-7 !rounded-none"
-                              onClick={() => handleRejectConnection(conn.id)}
-                            >
-                              Reject
-                            </Button>
+                            {canManageConnections ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] py-1 flex-1 font-bold h-7 !rounded-none"
+                                  onClick={() => handleAcceptConnection(conn.id)}
+                                >
+                                  Accept
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="border-danger-200 text-danger-600 hover:bg-danger-50 hover:text-danger-700 text-[10px] py-1 flex-1 font-bold h-7 !rounded-none"
+                                  onClick={() => handleRejectConnection(conn.id)}
+                                >
+                                  Reject
+                                </Button>
+                              </>
+                            ) : (
+                              <span className="text-[10px] text-slate-400 font-semibold">
+                                An organisation admin must accept this request.
+                              </span>
+                            )}
                           </div>
                         </Card>
                       );

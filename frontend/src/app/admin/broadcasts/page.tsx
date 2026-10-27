@@ -158,15 +158,15 @@ export default function AdminBroadcastsPage() {
         <StatCard
           label="Delivery Channels"
           value="In-App + Email"
-          hint="Multi-channel gateway"
+          hint="Email requires SMTP configuration"
           tone="indigo"
           icon={<Radio className="h-5 w-5" />}
         />
         <StatCard
-          label="Gateway Status"
-          value="Active"
-          hint="Ready for dispatch"
-          tone="emerald"
+          label="Dispatch Mode"
+          value="Best effort"
+          hint="Per-chunk failures are logged, not retried"
+          tone="amber"
           icon={<CheckCircle className="h-5 w-5" />}
         />
       </div>

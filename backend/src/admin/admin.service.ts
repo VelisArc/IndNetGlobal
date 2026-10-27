@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -19,6 +20,7 @@ import {
 import { SubscriptionPlan } from '../subscription/entities/subscription-plan.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
+import { Quote } from '../procurement/entities/quote.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { Invoice, PaymentTransaction } from '../payment/entities';
 import { Document } from '../document/entities';
@@ -27,7 +29,11 @@ import { GeoListing } from '../geo/entities';
 import { AuditService } from '../audit/audit.service';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { Invitation } from '../auth/entities/invitation.entity';
+import { Notification } from '../notifications/entities/notification.entity';
+import { NotificationService } from '../notifications/services/notification.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { AuthService } from '../auth/services/auth.service';
+import { MetricsService } from '../observability/metrics.service';
 import { UserRole } from '../types';
 import {
   isPlatformStaffRole,
@@ -58,6 +64,7 @@ function parsePagination(page?: string | number, limit?: string | number) {
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
@@ -77,6 +84,8 @@ export class AdminService {
     private readonly inquiryRepo: Repository<Inquiry>,
     @InjectRepository(PurchaseOrder)
     private readonly poRepo: Repository<PurchaseOrder>,
+    @InjectRepository(Quote)
+    private readonly quoteRepo: Repository<Quote>,
     @InjectRepository(GeoListing)
     private readonly geoListingRepo: Repository<GeoListing>,
     @InjectRepository(Team)
@@ -99,8 +108,13 @@ export class AdminService {
     private readonly companyProfileRepo: Repository<CompanyProfile>,
     @InjectRepository(Invitation)
     private readonly invitationRepo: Repository<Invitation>,
+    @InjectRepository(Notification)
+    private readonly notificationRepo: Repository<Notification>,
     private readonly authService: AuthService,
     private readonly auditService: AuditService,
+    private readonly metricsService: MetricsService,
+    private readonly notificationService: NotificationService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async getConnectionStatusSummary(): Promise<
@@ -1864,6 +1878,22 @@ export class AdminService {
     };
   }
 
+  private missingOrganization(id: string) {
+    return {
+      id,
+      name: 'Deleted organisation',
+      type: 'Unknown',
+      verification_status: 'unverified',
+      city: null,
+      state: null,
+      country: null,
+      logo_url: null,
+      is_active: false,
+      website: null,
+      description: null,
+    };
+  }
+
   async getConnectionDetail(id: string): Promise<Record<string, any>> {
     const connection = await this.connectionRepo.findOne({ where: { id } });
     if (!connection) throw new NotFoundException('Connection not found');
@@ -1873,8 +1903,12 @@ export class AdminService {
       connection.receiver_org_id,
     ]);
 
-    const sender = orgMap.get(connection.sender_org_id);
-    const receiver = orgMap.get(connection.receiver_org_id);
+    const sender =
+      orgMap.get(connection.sender_org_id) ??
+      this.missingOrganization(connection.sender_org_id);
+    const receiver =
+      orgMap.get(connection.receiver_org_id) ??
+      this.missingOrganization(connection.receiver_org_id);
 
     const [
       senderMembers,
@@ -1944,6 +1978,90 @@ export class AdminService {
     };
   }
 
+  /**
+   * Platform moderation of an organisation connection must reach the tenant
+   * users who can act on it, not just the audit log. Notifications and live
+   * socket updates are best-effort so moderation never fails because of them.
+   */
+  private async notifyConnectionModeration(
+    connection: OrganizationConnection,
+    previousStatus: string,
+    action: 'status' | 'deleted' = 'status',
+  ): Promise<void> {
+    try {
+      const organizationIds = [
+        connection.sender_org_id,
+        connection.receiver_org_id,
+      ];
+      const organizations = await this.orgRepo.find({
+        where: { id: In(organizationIds) },
+        select: ['id', 'name'],
+      });
+      const names = new Map(
+        organizations.map((organization) => [
+          organization.id,
+          organization.name,
+        ]),
+      );
+      const members = await this.userRepo.find({
+        where: { organization_id: In(organizationIds), status: 'active' },
+        select: ['id', 'organization_id', 'role'],
+      });
+      const admins = members.filter((member) =>
+        ['org_admin', 'workspace_owner', 'owner', 'super_admin'].includes(
+          String(member.role || '').toLowerCase(),
+        ),
+      );
+      const recipients = admins.length ? admins : members;
+
+      for (const recipient of recipients) {
+        const partnerOrgId =
+          recipient.organization_id === connection.sender_org_id
+            ? connection.receiver_org_id
+            : connection.sender_org_id;
+        const partnerName = names.get(partnerOrgId) || 'another company';
+        let title: string;
+        let body: string;
+        let type: string;
+        if (action === 'deleted') {
+          title = 'Partnership removed';
+          body = `Platform moderation removed your connection with ${partnerName}.`;
+          type = 'connection_removed';
+        } else if (connection.status === 'accepted') {
+          title = 'Partnership approved';
+          body = `Platform moderation approved your connection with ${partnerName}.`;
+          type = 'connection_accepted';
+        } else if (connection.status === 'rejected') {
+          title = 'Partnership declined';
+          body = `Platform moderation declined your connection with ${partnerName}.`;
+          type = 'connection_rejected';
+        } else {
+          title = 'Partnership reopened for review';
+          body = `Platform moderation reopened your connection with ${partnerName}.`;
+          type = 'connection_pending';
+        }
+        await this.notificationService.sendInApp(recipient.id, {
+          title,
+          body,
+          type,
+          action: '/workspace/connections',
+        });
+      }
+
+      for (const organizationId of organizationIds) {
+        this.realtime.emitOrgEvent(organizationId, 'connection:update', {
+          id: connection.id,
+          status: action === 'deleted' ? 'deleted' : connection.status,
+          previous_status: previousStatus,
+        });
+      }
+    } catch (error: any) {
+      this.logger.warn(
+        `Connection moderation notification failed: ${error?.message || error}`,
+      );
+    }
+  }
+
   async updateConnectionStatus(
     id: string,
     status: string,
@@ -1958,6 +2076,7 @@ export class AdminService {
     const connection = await this.connectionRepo.findOne({ where: { id } });
     if (!connection) throw new NotFoundException('Connection not found');
 
+    const previousStatus = connection.status;
     connection.status = status;
     const saved = await this.connectionRepo.save(connection);
 
@@ -1969,6 +2088,7 @@ export class AdminService {
       resource_id: saved.id,
       metadata: { status },
     });
+    await this.notifyConnectionModeration(saved, previousStatus);
 
     return { id: saved.id, status: saved.status };
   }
@@ -1994,6 +2114,11 @@ export class AdminService {
         previous_status: connection.status,
       },
     });
+    await this.notifyConnectionModeration(
+      connection,
+      connection.status,
+      'deleted',
+    );
 
     return { success: true, id };
   }
@@ -2014,10 +2139,18 @@ export class AdminService {
         'ids must be a non-empty array of connection IDs',
       );
     }
+    if (ids.length > 200) {
+      throw new BadRequestException(
+        'A bulk update accepts at most 200 connection IDs',
+      );
+    }
 
     const connections = await this.connectionRepo.find({
       where: { id: In(ids) },
     });
+    const previousStatuses = new Map(
+      connections.map((conn) => [conn.id, conn.status]),
+    );
 
     for (const conn of connections) {
       conn.status = status;
@@ -2033,6 +2166,10 @@ export class AdminService {
         resource_id: conn.id,
         metadata: { status },
       });
+      await this.notifyConnectionModeration(
+        conn,
+        previousStatuses.get(conn.id) || 'unknown',
+      );
     }
 
     return { updated: connections.length, status };
@@ -2056,7 +2193,9 @@ export class AdminService {
       .skip(skip)
       .take(limit);
     if (query.status) {
-      qb.andWhere('txn.status = :status', { status: query.status });
+      qb.andWhere('LOWER(txn.status) = LOWER(:status)', {
+        status: String(query.status).trim(),
+      });
     }
     if (query.organization_id) {
       qb.andWhere('txn.organization_id = :orgId', {
@@ -2340,47 +2479,43 @@ export class AdminService {
     author_name?: string;
     recipient_count: number;
     created_at: string;
-  }> = [
-    {
-      id: 'bc-sample-1',
-      title: 'Platform Maintenance Notice: Sunday 02:00 UTC',
-      message:
-        'Scheduled database infrastructure upgrade. All active workspaces will operate in read-only mode for 15 minutes.',
-      priority: 'normal',
-      audience: 'all',
-      channel: 'both',
-      sent_by: 'system',
-      author_name: 'Platform Operations',
-      recipient_count: 142,
-      created_at: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
-    },
-  ];
+  }> = [];
+
+  private broadcastRecipientQuery(audience: string) {
+    const qb = this.userRepo
+      .createQueryBuilder('u')
+      .innerJoin(Organization, 'org', 'org.id = u.organization_id')
+      .where('u.status = :status', { status: 'active' });
+    if (audience === 'suppliers') {
+      qb.andWhere('LOWER(org.type) IN (:...types)', {
+        types: ['supplier', 'manufacturer', 'distributor', 'exporter'],
+      });
+    } else if (audience === 'buyers') {
+      qb.andWhere('LOWER(org.type) = :type', { type: 'buyer' });
+    } else if (audience === 'verified') {
+      qb.andWhere('LOWER(org.verification_status) = :verified', {
+        verified: 'verified',
+      });
+    }
+    return qb;
+  }
 
   async listBroadcasts() {
     return this.broadcasts;
   }
 
   async getBroadcastAudienceCount(audience: string) {
-    let orgCount = 0;
-    let userCount = 0;
-    if (audience === 'suppliers') {
-      orgCount = await this.orgRepo.count({
-        where: { type: In(['Supplier', 'Manufacturer', 'Distributor']) },
-      });
-      userCount = Math.max(orgCount * 2, 1);
-    } else if (audience === 'buyers') {
-      orgCount = await this.orgRepo.count({ where: { type: 'Buyer' } });
-      userCount = Math.max(orgCount * 2, 1);
-    } else if (audience === 'verified') {
-      orgCount = await this.orgRepo.count({
-        where: { verification_status: 'verified' },
-      });
-      userCount = Math.max(orgCount * 3, 1);
-    } else {
-      orgCount = await this.orgRepo.count();
-      userCount = await this.userRepo.count({ where: { status: 'active' } });
-    }
-    return { audience, org_count: orgCount, estimated_recipients: userCount };
+    const recipients = await this.broadcastRecipientQuery(audience)
+      .select(['u.id', 'u.organization_id'])
+      .getMany();
+    const orgIds = new Set(
+      recipients.map((user) => user.organization_id).filter(Boolean),
+    );
+    return {
+      audience,
+      org_count: orgIds.size,
+      estimated_recipients: recipients.length,
+    };
   }
 
   async createBroadcast(
@@ -2399,8 +2534,11 @@ export class AdminService {
     const audience = data.audience || 'all';
     const priority = data.priority || 'normal';
     const channel = data.channel || 'in_app';
-    const { estimated_recipients } =
-      await this.getBroadcastAudienceCount(audience);
+    // Resolve the real audience; the old implementation counted a heuristic
+    // and then dispatched to every active user regardless of the filter.
+    const recipients = await this.broadcastRecipientQuery(audience)
+      .select(['u.id', 'u.email', 'u.first_name', 'u.organization_id'])
+      .getMany();
 
     const actor = await this.userRepo.findOne({ where: { id: actorId } });
     const authorName = actor
@@ -2416,37 +2554,52 @@ export class AdminService {
       channel,
       sent_by: actorId,
       author_name: authorName,
-      recipient_count: estimated_recipients,
+      recipient_count: recipients.length,
       created_at: new Date().toISOString(),
     };
     this.broadcasts.unshift(record);
 
-    try {
-      const activeUsers = await this.userRepo.find({
-        where: { status: 'active' },
-        select: ['id'],
-        take: 300,
-      });
-      if (activeUsers.length > 0) {
-        await this.orgRepo.manager
-          .createQueryBuilder()
-          .insert()
-          .into('notifications')
-          .values(
-            activeUsers.map((u) => ({
-              user_id: u.id,
-              type: 'platform_broadcast',
-              title: record.title,
-              body: record.message,
-              priority: record.priority,
-              is_read: false,
-              action_data: JSON.stringify({ broadcast_id: record.id }),
-            })),
-          )
-          .execute();
+    if (recipients.length > 0 && ['in_app', 'both'].includes(channel)) {
+      // Bulk-insert in chunks so a large audience cannot exceed the driver's
+      // parameter limit; each chunk is independent and best-effort.
+      for (let index = 0; index < recipients.length; index += 500) {
+        const chunk = recipients.slice(index, index + 500);
+        try {
+          await this.orgRepo.manager
+            .createQueryBuilder()
+            .insert()
+            .into('notifications')
+            .values(
+              chunk.map((u) => ({
+                user_id: u.id,
+                type: 'platform_broadcast',
+                title: record.title,
+                body: record.message,
+                priority: record.priority,
+                is_read: false,
+                action_data: JSON.stringify({ broadcast_id: record.id }),
+              })),
+            )
+            .execute();
+        } catch (err) {
+          this.logger.warn(
+            `Broadcast in-app chunk failed: ${(err as Error).message}`,
+          );
+        }
       }
-    } catch {
-      // Best-effort in-app dispatch
+    }
+
+    if (recipients.length > 0 && ['email', 'both'].includes(channel)) {
+      const emails = recipients
+        .map((user) => user.email)
+        .filter((email): email is string => Boolean(email));
+      for (let index = 0; index < emails.length; index += 50) {
+        await this.notificationService.sendEmail({
+          to: emails.slice(index, index + 50),
+          subject: record.title,
+          text: record.message,
+        });
+      }
     }
 
     await this.auditService.log({
@@ -2459,7 +2612,7 @@ export class AdminService {
         title: record.title,
         audience,
         channel,
-        recipient_count: estimated_recipients,
+        recipient_count: recipients.length,
       },
     });
 
@@ -2554,6 +2707,9 @@ export class AdminService {
     const poVolumeRaw = await this.poRepo
       .createQueryBuilder('po')
       .select('SUM(CAST(po.total_amount AS NUMERIC))', 'total_gmv')
+      .where('po.status NOT IN (:...excludedStatuses)', {
+        excludedStatuses: ['draft', 'rejected', 'cancelled'],
+      })
       .getRawOne();
     const totalGMV = Number(poVolumeRaw?.total_gmv) || 0;
 
@@ -2564,9 +2720,11 @@ export class AdminService {
       .groupBy('o.type')
       .getRawMany();
 
-    const quotesEstimated = Math.round(totalInquiries * 0.75);
+    // Quotes are persisted rows; the old 75%-of-inquiries estimate was
+    // fabricated and made the funnel meaningless.
+    const totalQuotes = await this.quoteRepo.count();
     const acceptedPOs = await this.poRepo.count({
-      where: { status: 'accepted' },
+      where: { status: In(['acknowledged', 'received', 'closed']) },
     });
     const completedShipments = await this.shipmentRepo.count({
       where: { status: 'delivered' },
@@ -2580,9 +2738,9 @@ export class AdminService {
       },
       {
         stage: 'Quotation Submissions',
-        count: quotesEstimated,
+        count: totalQuotes,
         percentage: totalInquiries
-          ? Math.min(Math.round((quotesEstimated / totalInquiries) * 100), 100)
+          ? Math.min(Math.round((totalQuotes / totalInquiries) * 100), 100)
           : 0,
       },
       {
@@ -2611,6 +2769,7 @@ export class AdminService {
       overview: {
         total_gmv: totalGMV,
         total_inquiries: totalInquiries,
+        total_quotes: totalQuotes,
         total_purchase_orders: totalPOs,
         total_products: totalProducts,
         total_organizations: orgsCount,
@@ -2639,18 +2798,7 @@ export class AdminService {
     status: string;
     notes?: string;
     created_at: string;
-  }> = [
-    {
-      id: 'cr-sample-1',
-      reporter_org_id: 'org-sample-1',
-      reporter_org_name: 'Apex Precision Metals',
-      reported_org_id: 'org-sample-2',
-      reported_org_name: 'Global Raw Materials Co',
-      reason: 'Spam inquiry requests with unrelated advertising text.',
-      status: 'pending',
-      created_at: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-    },
-  ];
+  }> = [];
 
   async listChatReports() {
     return this.chatReports;
@@ -2718,12 +2866,16 @@ export class AdminService {
 
     return {
       timeframe: 'last_24_hours',
-      rate_limit_hits: 12,
+      // Live count of throttled (HTTP 429) responses in this process. The
+      // previous hardcoded 12 made the console look instrumented when it was
+      // not.
+      rate_limit_hits: this.metricsService.statusTotals()['429'] || 0,
       abuse_flags_triggered: this.chatReports.filter(
         (r) => r.status === 'pending',
       ).length,
       failed_authentication_attempts: failedAttempts,
       active_ip_blocks: 0,
+      note: 'Rate-limit counters are per process and reset on restart.',
       recent_security_events: authLogs.map((e) => ({
         id: e.id,
         action: e.action,
@@ -2734,38 +2886,23 @@ export class AdminService {
   }
 
   async getDeliveryHistory() {
-    return [
-      {
-        id: 'dh-1',
-        channel: 'email',
-        provider: 'Resend / SMTP',
-        recipient: 'finance@verified-buyer.example',
-        subject: 'Invoice & PO Receipt #INV-2026-081',
-        status: 'delivered',
-        attempts: 1,
-        created_at: new Date(Date.now() - 22 * 60 * 1000).toISOString(),
-      },
-      {
-        id: 'dh-2',
-        channel: 'in_app',
-        provider: 'WebSocket Event Gateway',
-        recipient: 'connected-partners',
-        subject: 'B2B Connection Accepted',
-        status: 'delivered',
-        attempts: 1,
-        created_at: new Date(Date.now() - 55 * 60 * 1000).toISOString(),
-      },
-      {
-        id: 'dh-3',
-        channel: 'webhook',
-        provider: 'Outbound ERP Webhook',
-        recipient: 'https://erp.partner.example/api/v1/shipments/hook',
-        subject: 'Shipment Dispatched Event',
-        status: 'delivered',
-        attempts: 1,
-        created_at: new Date(Date.now() - 110 * 60 * 1000).toISOString(),
-      },
-    ];
+    // In-app notifications are the only channel with persisted delivery
+    // records. Returning seeded rows made the console look populated while
+    // showing deliveries that never happened.
+    const notifications = await this.notificationRepo.find({
+      order: { created_at: 'DESC' },
+      take: 100,
+    });
+    return notifications.map((notification) => ({
+      id: notification.id,
+      channel: 'in_app',
+      provider: 'In-App Notification Service',
+      recipient: notification.user_id,
+      subject: notification.title,
+      status: notification.is_read ? 'read' : 'delivered',
+      attempts: 1,
+      created_at: notification.created_at,
+    }));
   }
 
   async processAdminRefund(
@@ -2777,7 +2914,68 @@ export class AdminService {
       where: { id: transactionId },
     });
     if (!txn) throw new NotFoundException('Transaction not found');
-    txn.status = 'refunded';
+    if (!['completed', 'partial'].includes(String(txn.status))) {
+      throw new BadRequestException(
+        `Only completed payments can be refunded (current status: ${txn.status})`,
+      );
+    }
+    const paidAmount = Number(txn.amount || 0);
+    const previousRefunds = await this.transactionRepo.find({
+      where: {
+        reference_transaction_id: txn.id,
+        transaction_type: 'refund',
+      },
+    });
+    const alreadyRefunded = previousRefunds
+      .filter((row) => String(row.status) !== 'failed')
+      .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const refundable = Math.round((paidAmount - alreadyRefunded) * 100) / 100;
+    if (refundable <= 0) {
+      throw new BadRequestException('This payment has already been fully refunded');
+    }
+    const refundAmount =
+      data?.amount === undefined || data?.amount === null
+        ? refundable
+        : Number(data.amount);
+    if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+      throw new BadRequestException('Refund amount must be a positive number');
+    }
+    if (refundAmount > refundable + 1e-9) {
+      throw new BadRequestException(
+        `Refund amount exceeds the remaining refundable amount (${refundable} ${txn.currency})`,
+      );
+    }
+    const reason = String(data?.reason || '').trim();
+    if (!reason) {
+      throw new BadRequestException('A refund reason is required');
+    }
+
+    // Keep an auditable ledger: a refund is its own transaction row linked to
+    // the original payment instead of silently relabelling history.
+    const refund = this.transactionRepo.create({
+      organization_id: txn.organization_id,
+      invoice_id: txn.invoice_id,
+      po_id: txn.po_id,
+      amount: refundAmount,
+      currency: txn.currency,
+      payment_method: txn.payment_method,
+      transaction_type: 'refund',
+      transaction_reference: `REF-${txn.transaction_reference || txn.id}`.slice(
+        0,
+        100,
+      ),
+      reference: txn.reference,
+      reference_transaction_id: txn.id,
+      status: 'completed',
+      notes: `Admin refund: ${reason}`,
+      payment_date: new Date(),
+    });
+    const savedRefund = await this.transactionRepo.save(refund);
+
+    txn.status =
+      alreadyRefunded + refundAmount >= paidAmount - 1e-9
+        ? 'refunded'
+        : 'partial';
     await this.transactionRepo.save(txn);
 
     await this.auditService.log({
@@ -2786,9 +2984,21 @@ export class AdminService {
       action: 'payment.admin_refund',
       resource_type: 'payment_transaction',
       resource_id: transactionId,
-      metadata: { reason: data.reason, amount: data.amount || txn.amount },
+      metadata: {
+        reason,
+        amount: refundAmount,
+        refund_transaction_id: savedRefund.id,
+        manual: true,
+      },
     });
 
-    return { success: true, transaction: txn };
+    return {
+      success: true,
+      transaction: txn,
+      refund: savedRefund,
+      // Provider capture is recorded as a manual refund by platform finance;
+      // the ledger entry is what downstream reconciliation reads.
+      manual: true,
+    };
   }
 }

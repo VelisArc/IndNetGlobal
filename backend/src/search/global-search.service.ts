@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, Brackets } from 'typeorm';
 import { SearchSynonym, SearchHistory } from './entities/search.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
@@ -58,6 +58,7 @@ export class GlobalSearchService {
     query: string,
     types?: ('product' | 'supplier')[],
     limit: number = 20,
+    userId?: string,
   ): Promise<SearchResult[]> {
     const normalizedQuery = (query || '').trim();
     if (!normalizedQuery) return [];
@@ -69,63 +70,104 @@ export class GlobalSearchService {
         Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 20,
       ),
     );
-    const expandedQuery = await this.expandQuery(normalizedQuery, orgId);
+    const searchTerms = await this.expandTerms(normalizedQuery, orgId);
     const searchTypes = types || ['product', 'supplier'];
     const results: SearchResult[] = [];
 
     if (searchTypes.includes('product')) {
       const products = await this.searchProducts(
         orgId,
-        expandedQuery,
+        searchTerms,
         safeLimit,
+        normalizedQuery,
       );
       results.push(...products);
     }
     if (searchTypes.includes('supplier')) {
       const suppliers = await this.searchSuppliers(
         orgId,
-        expandedQuery,
+        searchTerms,
         safeLimit,
+        normalizedQuery,
       );
       results.push(...suppliers);
     }
     // Anonymous public searches are not persisted in organisation-scoped
     // history (the column is non-nullable and has no tenant).
     if (orgId) {
-      await this.recordSearch(orgId, normalizedQuery, results.length);
+      await this.recordSearch(orgId, normalizedQuery, results.length, userId);
     }
     return results.sort((a, b) => b.score - a.score).slice(0, safeLimit);
   }
 
+  /**
+   * Build the list of LIKE terms for a query. Synonym expansion must stay a
+   * list of terms: joining them into `term ("a" OR "b")` and interpolating
+   * the result into `%…%` made every synonym-backed search return nothing.
+   */
+  private async expandTerms(
+    query: string,
+    orgId?: string | null,
+  ): Promise<string[]> {
+    const terms = new Set<string>([query]);
+    const words = query.split(/\s+/).filter(Boolean);
+    for (const word of words) {
+      const synonyms = await this.getSynonyms(word, orgId);
+      for (const synonym of synonyms) {
+        const trimmed = synonym.trim();
+        if (trimmed.length >= 2) terms.add(trimmed);
+      }
+    }
+    return Array.from(terms).slice(0, 12);
+  }
+
   private async searchProducts(
     orgId: string | null,
-    query: string,
+    searchTerms: string[],
     limit: number,
+    originalQuery: string,
   ): Promise<SearchResult[]> {
     try {
       const qb = this.productRepo.createQueryBuilder('p');
       if (orgId) {
-        qb.andWhere('p.organization_id = :orgId', { orgId });
+        // Authenticated users search their own catalogue *and* the public
+        // marketplace; previously only their own products were returned.
+        qb.andWhere(
+          '(p.organization_id = :orgId OR (p.status = :status AND p.is_active = :active AND p.visibility = :visibility))',
+          {
+            orgId,
+            status: 'active',
+            active: true,
+            visibility: 'public',
+          },
+        );
       } else {
         // Public catalogue: never surface drafts, inactive or private items.
         qb.andWhere('p.status = :status', { status: 'active' })
           .andWhere('p.is_active = :active', { active: true })
           .andWhere('p.visibility = :visibility', { visibility: 'public' });
       }
-      const products = await qb
-        .andWhere(
-          '(p.name LIKE :q OR p.description LIKE :q OR p.sku LIKE :q OR p.tags LIKE :q)',
-          { q: `%${query}%` },
-        )
-        .take(limit)
-        .getMany();
+      const parameters: Record<string, string> = {};
+      qb.andWhere(
+        new Brackets((where) => {
+          searchTerms.forEach((term, index) => {
+            const key = `productTerm${index}`;
+            parameters[key] = `%${term}%`;
+            where.orWhere(
+              `(p.name LIKE :${key} OR p.description LIKE :${key} OR p.sku LIKE :${key} OR p.tags LIKE :${key})`,
+            );
+          });
+        }),
+      );
+      qb.setParameters(parameters);
+      const products = await qb.take(limit).getMany();
       return products.map((p) => ({
         type: 'product' as const,
         id: p.id,
         title: p.name,
         description: p.description || '',
         score: this.computeScore(
-          query,
+          originalQuery,
           [p.name, p.sku, (p.tags || []).join(' '), p.description || '']
             .filter(Boolean)
             .join(' '),
@@ -145,11 +187,12 @@ export class GlobalSearchService {
 
   private async searchSuppliers(
     orgId: string | null,
-    query: string,
+    searchTerms: string[],
     limit: number,
+    originalQuery: string,
   ): Promise<SearchResult[]> {
     try {
-      const suppliers = await this.supplierRepo
+      const supplierQuery = this.supplierRepo
         .createQueryBuilder('s')
         .where(
           orgId
@@ -162,13 +205,21 @@ export class GlobalSearchService {
           {
             notBlacklisted: false,
           },
-        )
-        .andWhere(
-          '(s.company_name LIKE :q OR s.main_products LIKE :q OR s.region LIKE :q)',
-          { q: `%${query}%` },
-        )
-        .take(limit)
-        .getMany();
+        );
+      const parameters: Record<string, string> = {};
+      supplierQuery.andWhere(
+        new Brackets((where) => {
+          searchTerms.forEach((term, index) => {
+            const key = `supplierTerm${index}`;
+            parameters[key] = `%${term}%`;
+            where.orWhere(
+              `(s.company_name LIKE :${key} OR s.main_products LIKE :${key} OR s.region LIKE :${key})`,
+            );
+          });
+        }),
+      );
+      supplierQuery.setParameters(parameters);
+      const suppliers = await supplierQuery.take(limit).getMany();
       return suppliers.map((s) => ({
         type: 'supplier' as const,
         id: s.id,
@@ -177,7 +228,7 @@ export class GlobalSearchService {
           ? s.main_products.join(', ')
           : s.main_products || '',
         score: this.computeScore(
-          query,
+          originalQuery,
           [
             s.company_name || '',
             Array.isArray(s.main_products)
@@ -242,11 +293,12 @@ export class GlobalSearchService {
     }
     const products = await productQuery.limit(safeLimit).getRawMany();
     const suggestions = products.map((p: any) => p.name);
-    const synonymQuery = this.synonymRepo
-      .createQueryBuilder('s')
-      .where('s.term LIKE :prefix OR s.synonyms LIKE :prefix', {
-        prefix: `${trimmed}%`,
-      });
+    const synonymQuery = this.synonymRepo.createQueryBuilder('s').where(
+      new Brackets((where) => {
+        where.where('s.term LIKE :prefix').orWhere('s.synonyms LIKE :prefix');
+      }),
+      { prefix: `${trimmed}%` },
+    );
     if (!orgId) {
       synonymQuery.andWhere('s.scope != :orgScope', { orgScope: 'org' });
     } else {
@@ -334,20 +386,8 @@ export class GlobalSearchService {
     return Array.from(result);
   }
 
-  async expandQuery(query: string, orgId?: string | null): Promise<string> {
-    const normalizedQuery = (query || '').trim();
-    if (!normalizedQuery) return '';
-
-    const words = normalizedQuery.split(/\s+/);
-    const expanded = new Set<string>([normalizedQuery]);
-    for (const word of words) {
-      const synonyms = await this.getSynonyms(word, orgId);
-      if (synonyms.length > 1) {
-        const orGroup = synonyms.map((s) => `"${s}"`).join(' OR ');
-        expanded.add(`(${orGroup})`);
-      }
-    }
-    return Array.from(expanded).join(' ');
+  async expandQuery(query: string, orgId?: string | null): Promise<string[]> {
+    return this.expandTerms(query, orgId);
   }
 
   // ============================================================

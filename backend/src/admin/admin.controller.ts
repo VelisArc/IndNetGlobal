@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -25,11 +26,23 @@ import {
   PLATFORM_AUDIT_ROLES,
   PLATFORM_OPERATIONS_ROLES,
   PLATFORM_PAYMENT_ROLES,
+  PLATFORM_REFUND_ROLES,
   PLATFORM_READ_ROLES,
   PLATFORM_SUPPORT_ROLES,
   PLATFORM_TEAM_READ_ROLES,
   PLATFORM_USER_READ_ROLES,
 } from './platform-team.constants';
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Reject malformed identifiers before they reach a uuid-typed column. */
+function assertOptionalUuid(value: unknown, field: string): void {
+  if (value === undefined || value === null || value === '') return;
+  if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
+    throw new BadRequestException(`${field} must be a valid UUID`);
+  }
+}
 
 /**
  * Platform administration API with owner, administrator, and read-only staff
@@ -350,6 +363,7 @@ export class AdminController {
   @Get('connections')
   @Roles(...PLATFORM_TEAM_READ_ROLES)
   async connections(@Query() query: any) {
+    assertOptionalUuid(query.organization_id, 'organization_id');
     return this.adminService.listConnections({
       q: query.q,
       status: query.status,
@@ -394,8 +408,17 @@ export class AdminController {
     @Body() body: { ids: string[]; status: string },
     @Req() req: any,
   ) {
+    const ids = Array.isArray(body?.ids) ? body.ids : [];
+    if (ids.length > 500) {
+      throw new BadRequestException(
+        'At most 500 connections can be updated at once',
+      );
+    }
+    for (const id of ids) {
+      assertOptionalUuid(id, 'ids');
+    }
     return this.adminService.bulkUpdateConnectionStatus(
-      body?.ids ?? [],
+      ids,
       body?.status ?? '',
       req.user.id,
     );
@@ -404,6 +427,7 @@ export class AdminController {
   @Get('payments')
   @Roles(...PLATFORM_PAYMENT_ROLES)
   async payments(@Query() query: any) {
+    assertOptionalUuid(query.organization_id, 'organization_id');
     return this.adminService.listPayments({
       q: query.q,
       status: query.status,
@@ -618,7 +642,7 @@ export class AdminController {
   }
 
   @Post('payments/:id/refund')
-  @Roles(...PLATFORM_PAYMENT_ROLES)
+  @Roles(...PLATFORM_REFUND_ROLES)
   async processRefund(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { reason: string; amount?: number },

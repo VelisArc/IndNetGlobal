@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { 
   Building2, 
@@ -33,6 +33,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { Modal } from '@/components/ui/modal';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
 import { getFullImageUrl } from '@/lib/utils';
+import { REALTIME_CONNECTION_EVENT } from '@/lib/realtime';
 import type { Product } from '@/lib/types';
 
 interface Organization {
@@ -155,6 +156,8 @@ export default function ConnectionsPage() {
   const [requestAttachmentsLink, setRequestAttachmentsLink] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
   const [sendingRequest, setSendingRequest] = useState(false);
+  const registryRequestSeq = useRef(0);
+  const requestModalSeq = useRef(0);
 
   const fetchConnectionsAndRegistry = async () => {
     setLoading(true);
@@ -168,8 +171,11 @@ export default function ConnectionsPage() {
       // was never upgraded from "personal".
       try {
         const setup = await apiGet<any>('/me/profile/setup-status');
-        setIsPersonalOrg(!setup?.exists);
-      } catch { setIsPersonalOrg(true); }
+        setIsPersonalOrg(setup?.exists === false);
+      } catch {
+        // A transient failure must not lock the user out of connecting; the
+        // backend remains the authority on whether the org is personal.
+      }
 
       // Load partner directory contacts for accepted connections
       const enrichedConnections = await Promise.all((connectionsData || []).map(async (conn) => {
@@ -206,19 +212,32 @@ export default function ConnectionsPage() {
     const type = typeOverride !== undefined ? typeOverride : registryTypeFilter;
     const loc = locOverride !== undefined ? locOverride : registryLocationFilter;
 
+    const trimmed = (term || '').trim();
+    if (trimmed.length === 1) {
+      toast.error('Enter at least 2 characters to search the registry');
+      return;
+    }
+
+    const seq = ++registryRequestSeq.current;
     setRegistryLoading(true);
-    setHasRegistrySearched(true);
     try {
       const params: Record<string, string> = {};
-      if (term && term.trim().length >= 2) params.q = term.trim();
+      if (trimmed.length >= 2) params.q = trimmed;
       if (type && type !== 'all') params.type = type;
       if (loc && loc !== 'all') params.country = loc;
       const orgsData = await apiGet<Organization[]>('/public/organizations', params);
-      setAllOrganizations(orgsData || []);
+      // Ignore responses from superseded searches so a slow request cannot
+      // overwrite newer results.
+      if (seq === registryRequestSeq.current) {
+        setAllOrganizations(orgsData || []);
+        setHasRegistrySearched(true);
+      }
     } catch {
-      toast.error('Failed to search organizations');
+      if (seq === registryRequestSeq.current) {
+        toast.error('Failed to search organizations');
+      }
     } finally {
-      setRegistryLoading(false);
+      if (seq === registryRequestSeq.current) setRegistryLoading(false);
     }
   };
 
@@ -233,13 +252,41 @@ export default function ConnectionsPage() {
     void fetchConnectionsAndRegistry();
   }, []);
 
+  // A partner (or platform moderation) can change a connection without this
+  // user acting. Refresh the directory as soon as the gateway reports it so
+  // pending invites and accepted partners never require a manual reload.
+  useEffect(() => {
+    const handleConnectionUpdate = () => {
+      void fetchConnectionsAndRegistry();
+    };
+    window.addEventListener(REALTIME_CONNECTION_EVENT, handleConnectionUpdate);
+    return () =>
+      window.removeEventListener(
+        REALTIME_CONNECTION_EVENT,
+        handleConnectionUpdate,
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (activeTab === 'registry' && !hasRegistrySearched) {
       void searchRegistry();
     }
   }, [activeTab, hasRegistrySearched]);
 
+  const canManageConnections = ['org_admin', 'workspace_owner', 'owner', 'super_admin'].includes(
+    String(user?.role || '').toLowerCase(),
+  );
+  const requireConnectionAdmin = () => {
+    if (!canManageConnections) {
+      toast.error('Only an organisation admin can manage company connections.');
+      return false;
+    }
+    return true;
+  };
+
   const handleAcceptConnection = async (id: string) => {
+    if (!requireConnectionAdmin()) return;
     try {
       await apiPut(`/private/iam/connections/${id}/accept`);
       toast.success('Connection request accepted!');
@@ -250,6 +297,7 @@ export default function ConnectionsPage() {
   };
 
   const handleRejectConnection = async (id: string) => {
+    if (!requireConnectionAdmin()) return;
     try {
       await apiPut(`/private/iam/connections/${id}/reject`);
       toast.success('Connection request rejected');
@@ -260,6 +308,7 @@ export default function ConnectionsPage() {
   };
 
   const handleDisconnectConnection = async (id: string, partnerName: string) => {
+    if (!requireConnectionAdmin()) return;
     if (!window.confirm(`Disconnect from ${partnerName}? You will lose access to their directory contacts and direct chat.`)) {
       return;
     }
@@ -280,6 +329,7 @@ export default function ConnectionsPage() {
       setCompanyProfileGateOpen(true);
       return;
     }
+    if (!requireConnectionAdmin()) return;
     try {
       await apiPost('/private/iam/connections', { receiver_org_id: receiverOrgId });
       toast.success('Connection invite sent successfully!');
@@ -470,12 +520,18 @@ export default function ConnectionsPage() {
     setSelectedOrgForRequest(org);
     setIsRequestModalOpen(true);
     setRequestSubject(`Product Request to ${org.name}`);
+    setPartnerProducts([]);
+    setMyProfile(null);
     setRequestDataLoading(true);
+    // Tag this load so a slower previous partner's response can never populate
+    // the form for the company the user is now asking.
+    const seq = ++requestModalSeq.current;
     try {
       const [supplierProductsResult, profileResult] = await Promise.allSettled([
         apiGet<{ products: Product[] }>('/public/catalog/products', { orgId: org.id, limit: 100 }),
         apiGet<any>('/me/profile'),
       ]);
+      if (seq !== requestModalSeq.current) return;
 
       if (supplierProductsResult.status === 'fulfilled') {
         const products = supplierProductsResult.value.products || [];
@@ -497,7 +553,7 @@ export default function ConnectionsPage() {
         setMyProfile(null);
       }
     } finally {
-      setRequestDataLoading(false);
+      if (seq === requestModalSeq.current) setRequestDataLoading(false);
     }
   };
 
@@ -598,9 +654,11 @@ export default function ConnectionsPage() {
   });
 
   const uniqueLocations = useMemo(() => {
+    // The registry API filters on `country`; offering a city here sent a value
+    // that could never match and produced an empty result list.
     const locations = allOrganizations
-      .filter(org => org.id !== myOrgId && (org.city || org.country))
-      .map(org => org.country || org.city);
+      .filter(org => org.id !== myOrgId && org.country)
+      .map(org => org.country);
     return Array.from(new Set(locations)).filter(Boolean) as string[];
   }, [allOrganizations, myOrgId]);
 
@@ -621,7 +679,7 @@ export default function ConnectionsPage() {
           {[
             { id: 'directory', label: 'My Network', count: acceptedConnections.length },
             { id: 'inbox', label: 'Invites Inbox', count: pendingReceived.length + pendingSent.length },
-            { id: 'registry', label: 'Discover Registry', count: discoverableOrgsCount },
+            { id: 'registry', label: 'Discover Registry', count: hasRegistrySearched ? discoverableOrgsCount : null },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -635,9 +693,11 @@ export default function ConnectionsPage() {
               }`}
             >
               <span>{tab.label}</span>
-              <span className="ml-1 text-[9px] font-normal text-slate-500">
-                ({tab.count})
-              </span>
+              {tab.count !== null && (
+                <span className="ml-1 text-[9px] font-normal text-slate-500">
+                  ({tab.count})
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -752,9 +812,15 @@ export default function ConnectionsPage() {
                             })}
                           </td>
                           <td className="p-2.5">
-                            <span className="font-semibold text-warning-805 bg-warning-50 px-1.5 py-0.5 !rounded-none border border-warning-100/50 flex items-center gap-0.5 w-fit">
-                              <Star className="w-3 h-3 fill-warning-400 stroke-none" /> {partner.trust_score || '4.2'}
-                            </span>
+                            {typeof partner.trust_score === 'number' && partner.trust_score > 0 ? (
+                              <span className="font-semibold text-warning-805 bg-warning-50 px-1.5 py-0.5 !rounded-none border border-warning-100/50 flex items-center gap-0.5 w-fit">
+                                <Star className="w-3 h-3 fill-warning-400 stroke-none" /> {partner.trust_score.toFixed(1)}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-slate-400 font-semibold" title="No approved reviews yet">
+                                Not rated
+                              </span>
+                            )}
                           </td>
                           <td className="p-2.5 text-slate-500 max-w-xs truncate font-medium">
                             {partner.description || 'Verified connection relationship.'}
@@ -880,23 +946,31 @@ export default function ConnectionsPage() {
                       </div>
 
                       <div className="mt-4 flex gap-2 pt-2 border-t border-slate-100">
-                        <Button 
-                          size="sm" 
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white flex-1 text-xs justify-center font-bold !rounded-none h-8"
-                          onClick={() => handleAcceptConnection(conn.id)}
-                          leftIcon={<UserCheck className="w-3 h-3" />}
-                        >
-                          Accept
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          variant="outline" 
-                          className="border-danger-200 text-danger-650 hover:bg-danger-50 flex-1 text-xs justify-center font-bold !rounded-none h-8"
-                          onClick={() => handleRejectConnection(conn.id)}
-                          leftIcon={<X className="w-3 h-3" />}
-                        >
-                          Reject
-                        </Button>
+                        {canManageConnections ? (
+                          <>
+                            <Button 
+                              size="sm" 
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white flex-1 text-xs justify-center font-bold !rounded-none h-8"
+                              onClick={() => handleAcceptConnection(conn.id)}
+                              leftIcon={<UserCheck className="w-3 h-3" />}
+                            >
+                              Accept
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="outline" 
+                              className="border-danger-200 text-danger-650 hover:bg-danger-50 flex-1 text-xs justify-center font-bold !rounded-none h-8"
+                              onClick={() => handleRejectConnection(conn.id)}
+                              leftIcon={<X className="w-3 h-3" />}
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        ) : (
+                          <p className="text-[10px] text-slate-400 font-semibold">
+                            An organisation admin must accept this request.
+                          </p>
+                        )}
                       </div>
                     </Card>
                   );
@@ -994,6 +1068,13 @@ export default function ConnectionsPage() {
                   <option value="all">All Ecosystem</option>
                   <option value="Supplier">Suppliers</option>
                   <option value="Buyer">Buyers</option>
+                  <option value="Manufacturer">Manufacturers</option>
+                  <option value="Distributor">Distributors</option>
+                  <option value="Exporter">Exporters</option>
+                  <option value="Importer">Importers</option>
+                  <option value="ServiceProvider">Service Providers</option>
+                  <option value="LogisticsPartner">Logistics Partners</option>
+                  <option value="WarehouseOperator">Warehouse Operators</option>
                 </select>
               </div>
 
@@ -1098,8 +1179,17 @@ export default function ConnectionsPage() {
                         </p>
 
                         <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-600 bg-slate-50/80 p-1.5 px-2.5 border border-slate-200 !rounded-none">
-                          <Star className="w-3 h-3 fill-amber-500 stroke-none" />
-                          <span>Trust Signal: <span className="font-extrabold text-slate-900">{org.trust_score || '4.5'}</span> / 5.0</span>
+                          {typeof org.trust_score === 'number' && org.trust_score > 0 ? (
+                            <>
+                              <Star className="w-3 h-3 fill-amber-500 stroke-none" />
+                              <span>Trust Signal: <span className="font-extrabold text-slate-900">{org.trust_score.toFixed(1)}</span> / 5.0</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck className="w-3 h-3 text-slate-400" />
+                              <span>No verified reviews yet</span>
+                            </>
+                          )}
                         </div>
                       </div>
 

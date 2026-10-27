@@ -37,24 +37,41 @@ export default function SearchPage() {
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialLoadRef = useRef(true);
+  const pageFirstRunRef = useRef(true);
+  const filterFirstRunRef = useRef(true);
+  const skipPageSearchRef = useRef(false);
+  const searchSeqRef = useRef(0);
+  const urlParamsAppliedRef = useRef(false);
+  const skipInitialQuerySearchRef = useRef(false);
+  const pendingCategoryRef = useRef<string | null>(null);
   const suggestionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suggestionSeqRef = useRef(0);
   // Set while applying a suggestion so the input change does not immediately
   // re-open the dropdown with the same term.
   const suppressedTermRef = useRef<string | null>(null);
 
-  // `/search?type=suppliers` (linked from the workspace) switches the public
-  // search into supplier-discovery mode.
+  // Deep links: `/search?type=suppliers` and `/search?category=<name>` (used by
+  // the public category hub). Apply once, then let the normal effects search.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const type = new URLSearchParams(window.location.search).get('type');
-    if (type === 'suppliers') setSearchType('suppliers');
+    if (typeof window === 'undefined' || urlParamsAppliedRef.current) return;
+    urlParamsAppliedRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const category = params.get('category');
+    if (category) pendingCategoryRef.current = category;
+    if (params.get('type') === 'suppliers') {
+      skipInitialQuerySearchRef.current = true;
+      setSearchType('suppliers');
+      setPage(1);
+      void executeSearch(undefined, 'suppliers', 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const executeSearch = useCallback(async (searchQuery?: string, overrideType?: 'products' | 'suppliers') => {
+  const executeSearch = useCallback(async (searchQuery?: string, overrideType?: 'products' | 'suppliers', overridePage?: number) => {
+    const seq = ++searchSeqRef.current;
     setLoading(true);
     const activeType = overrideType ?? searchType;
-    const activePage = overrideType ? 1 : page;
+    const activePage = overridePage ?? (overrideType ? 1 : page);
     try {
       const q = searchQuery ?? query;
       if (activeType === 'suppliers') {
@@ -65,6 +82,7 @@ export default function SearchPage() {
           sort_by: filters.sort_by || 'rating',
           sort_order: (filters.sort_order || 'DESC').toUpperCase(),
         });
+        if (seq !== searchSeqRef.current) return;
         setSuppliers(data.suppliers ?? []);
         setTotalPages(data.totalPages ?? 1);
       } else {
@@ -77,36 +95,76 @@ export default function SearchPage() {
         if (filters.company) params.companyName = filters.company;
         if (filters.sort_by) { params.sortBy = filters.sort_by; params.sortOrder = (filters.sort_order || 'ASC').toUpperCase(); }
         const data = await apiGet<{ products: Product[]; total: number; page: number; totalPages: number }>('/public/catalog/products', params);
+        if (seq !== searchSeqRef.current) return;
         setProducts(data.products ?? []);
         setTotalPages(data.totalPages ?? 1);
       }
-    } catch { toast.error(activeType === 'suppliers' ? 'Supplier search failed' : 'Search failed'); }
-    finally { setLoading(false); }
+    } catch {
+      if (seq === searchSeqRef.current) {
+        toast.error(activeType === 'suppliers' ? 'Supplier search failed' : 'Search failed');
+      }
+    }
+    finally { if (seq === searchSeqRef.current) setLoading(false); }
   }, [query, page, filters, searchType]);
 
   const switchSearchType = (next: 'products' | 'suppliers') => {
     if (next === searchType) return;
     setSearchType(next);
-    setPage(1);
+    if (page !== 1) {
+      skipPageSearchRef.current = true;
+      setPage(1);
+    }
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    void executeSearch(query, next);
+    void executeSearch(query, next, 1);
   };
 
-  // Debounced search when query changes (300ms idle)
+  // Debounced search when the query changes (300ms idle).
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!query && page === 1) { executeSearch(); return; } // initial load
-    debounceRef.current = setTimeout(() => { executeSearch(); }, 300);
+    if (initialLoadRef.current) {
+      initialLoadRef.current = false;
+      // A deep link already performed the initial request (e.g. suppliers).
+      if (skipInitialQuerySearchRef.current) {
+        skipInitialQuerySearchRef.current = false;
+        return;
+      }
+      // Initial catalogue/supplier load on mount.
+      void executeSearch();
+      return;
+    }
+    if (page !== 1) {
+      // Reset paging without triggering a duplicate request from the page
+      // effect; the debounced search below uses page 1 explicitly.
+      skipPageSearchRef.current = true;
+      setPage(1);
+    }
+    const trimmed = query.trim();
+    if (!trimmed) {
+      void executeSearch(undefined, undefined, 1);
+      return;
+    }
+    debounceRef.current = setTimeout(() => {
+      void executeSearch(undefined, undefined, 1);
+    }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
-  // Immediate search on filter/page changes (skip initial mount to avoid double-fetch)
+  // Immediate search on page changes.
   useEffect(() => {
-    if (initialLoadRef.current) { initialLoadRef.current = false; return; }
-    executeSearch();
-  }, [page, filters]);
+    if (pageFirstRunRef.current) { pageFirstRunRef.current = false; return; }
+    if (skipPageSearchRef.current) { skipPageSearchRef.current = false; return; }
+    void executeSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
-  useEffect(() => { setPage(1); }, [query]);
+  // Immediate search on filter changes (resets to page 1 first).
+  useEffect(() => {
+    if (filterFirstRunRef.current) { filterFirstRunRef.current = false; return; }
+    if (page !== 1) { setPage(1); return; }
+    void executeSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
 
   // Debounced catalogue autocomplete (public endpoint, no auth required).
   useEffect(() => {
@@ -180,6 +238,31 @@ export default function SearchPage() {
       catch { setCategories([]); }
     })();
   }, []);
+
+  // Resolve a `?category=<name>` deep link to the category id once the tree is
+  // loaded. The links come from the public category hub and previously landed
+  // on an unfiltered catalogue.
+  useEffect(() => {
+    const pending = pendingCategoryRef.current;
+    if (!pending || categories.length === 0) return;
+    pendingCategoryRef.current = null;
+    const needle = pending.trim().toLowerCase();
+    const match = categories.find(
+      (item) =>
+        item.name?.trim().toLowerCase() === needle ||
+        (item as any).slug?.trim().toLowerCase() === needle,
+    );
+    if (match) {
+      setFilters((current) =>
+        current.category === match.id ? current : { ...current, category: match.id },
+      );
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('category');
+        window.history.replaceState({}, '', url.pathname + url.search);
+      }
+    }
+  }, [categories]);
 
   const resetFilters = () => { setFilters({ category: '', origin_country: '', min_price: '', max_price: '', company: '', sort_by: '', sort_order: '', currency: '' }); setQuery(''); };
 

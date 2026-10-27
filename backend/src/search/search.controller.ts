@@ -38,6 +38,7 @@ export class SearchController {
         query,
         typeList,
         parseBoundedInt(limit, 20, 1, 100),
+        req.user.id,
       ),
     };
   }

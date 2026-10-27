@@ -21,6 +21,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth-store';
+import { canManageUserStatus } from '@/lib/admin-access';
 import {
   AdminSectionCard,
   Def,
@@ -172,33 +174,37 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
             </div>
           </div>
           <div className="flex shrink-0 gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="!rounded-none border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-              isLoading={busyAction === 'Activate'}
-              onClick={() => act('Activate', { status: 'active' })}
-            >
-              <Power className="mr-1 h-3.5 w-3.5" /> Activate
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="!rounded-none border-amber-200 text-amber-700 hover:bg-amber-50"
-              isLoading={busyAction === 'Suspend'}
-              onClick={() => act('Suspend', { status: 'suspended' })}
-            >
-              <ShieldOff className="mr-1 h-3.5 w-3.5" /> Suspend
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="!rounded-none border-rose-200 text-rose-700 hover:bg-rose-50"
-              isLoading={busyAction === 'Deactivate'}
-              onClick={() => act('Deactivate', { status: 'deactivated' })}
-            >
-              <ShieldOff className="mr-1 h-3.5 w-3.5" /> Deactivate
-            </Button>
+            {canManageUserStatus(useAuthStore.getState().user?.role) && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="!rounded-none border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                  isLoading={busyAction === 'Activate'}
+                  onClick={() => act('Activate', { status: 'active' })}
+                >
+                  <Power className="mr-1 h-3.5 w-3.5" /> Activate
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="!rounded-none border-amber-200 text-amber-700 hover:bg-amber-50"
+                  isLoading={busyAction === 'Suspend'}
+                  onClick={() => act('Suspend', { status: 'suspended' })}
+                >
+                  <ShieldOff className="mr-1 h-3.5 w-3.5" /> Suspend
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="!rounded-none border-rose-200 text-rose-700 hover:bg-rose-50"
+                  isLoading={busyAction === 'Deactivate'}
+                  onClick={() => act('Deactivate', { status: 'deactivated' })}
+                >
+                  <ShieldOff className="mr-1 h-3.5 w-3.5" /> Deactivate
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -274,9 +280,13 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
               <span key={`${s.id}-l`}>{s.location ?? '—'}</span>,
               <span key={`${s.id}-a`}>{formatDateTime(s.last_activity_at)}</span>,
               <span key={`${s.id}-e`}>{formatDateTime(s.expires_at)}</span>,
-              <Button key={`${s.id}-revoke`} size="sm" variant="outline" disabled={busyAction === s.id} onClick={() => void revokeSession(s.id)}>
-                <ShieldOff className="mr-1 h-3 w-3" /> Revoke
-              </Button>,
+              canManageUserStatus(useAuthStore.getState().user?.role) ? (
+                <Button key={`${s.id}-revoke`} size="sm" variant="outline" disabled={busyAction === s.id} onClick={() => void revokeSession(s.id)}>
+                  <ShieldOff className="mr-1 h-3 w-3" /> Revoke
+                </Button>
+              ) : (
+                <span key={`${s.id}-ro`} className="text-[10px] text-slate-400">Read only</span>
+              ),
             ])}
           />
         </AdminSectionCard>

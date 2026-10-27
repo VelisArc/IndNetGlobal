@@ -641,16 +641,29 @@ export default function ChatPage() {
           const decrypted = await decryptMessagesList(rawMessages, selected.id, currentEcdhKey);
           setMessages(decrypted);
           
-          // 7. Auto-advertise our own public key if not found in history
-          if (!foundSelfPub && myPublicKeyHex) {
+          // 7. Auto-advertise our own public key once per conversation. The
+          // localStorage guard is now read (it used to be written only), so a
+          // history reload no longer posts a duplicate advert each time.
+          let advertisedConvs: string[] = [];
+          try {
+            advertisedConvs = JSON.parse(
+              localStorage.getItem(`indnet_e2ee_advertised_convs_${user?.id}`) || '[]',
+            );
+          } catch {
+            advertisedConvs = [];
+          }
+          if (
+            !foundSelfPub &&
+            myPublicKeyHex &&
+            !advertisedConvs.includes(selected.id)
+          ) {
             apiPost(`/private/chat/conversations/${selected.id}/messages`, {
               content: `[E2EE-ECDH-PUBKEY] key:${myPublicKeyHex}`,
               message_type: 'text'
             }).then(() => {
-              const advertised = JSON.parse(localStorage.getItem(`indnet_e2ee_advertised_convs_${user?.id}`) || '[]');
-              if (!advertised.includes(selected.id)) {
-                advertised.push(selected.id);
-                localStorage.setItem(`indnet_e2ee_advertised_convs_${user?.id}`, JSON.stringify(advertised));
+              if (!advertisedConvs.includes(selected.id)) {
+                advertisedConvs.push(selected.id);
+                localStorage.setItem(`indnet_e2ee_advertised_convs_${user?.id}`, JSON.stringify(advertisedConvs));
               }
             }).catch(e => logger.error('Failed to post public key advertisement', e));
           }
@@ -832,11 +845,34 @@ export default function ChatPage() {
       if (dmConv) {
         toast.success('Started DM session!');
         await loadConversations();
-        setSelected(dmConv);
+        setSelected(await hydrateDmConversation(dmConv, contactUserId));
       }
     } catch {
       toast.error('Failed to start chat session with partner');
     }
+  };
+
+  /**
+   * `POST /chat/dm/:userId` returns the bare conversation row without
+   * participants. Selecting it left the E2EE handshake without a partner id,
+   * so messages were encrypted with an unsendable PBKDF2 fallback. Load the
+   * conversation detail (which includes participants) and merge the target
+   * user as a safety net.
+   */
+  const hydrateDmConversation = async (conversation: any, partnerUserId: string) => {
+    let hydrated = conversation;
+    try {
+      hydrated = await apiGet<any>(`/private/chat/conversations/${conversation.id}`);
+    } catch {
+      // Fall through to the minimal participant below.
+    }
+    const participants = Array.isArray(hydrated?.participants)
+      ? [...hydrated.participants]
+      : [];
+    if (partnerUserId && !participants.some((p: any) => p.user_id === partnerUserId)) {
+      participants.push({ user_id: partnerUserId });
+    }
+    return { ...hydrated, participants };
   };
 
   // Resolve DM chat automatically from query parameters (?org=... or ?user=...)
@@ -884,7 +920,7 @@ export default function ChatPage() {
         const dmConv = await apiPost<any>(`/private/chat/dm/${targetUserId}`);
         if (dmConv) {
           await loadConversations(true);
-          setSelected(dmConv);
+          setSelected(await hydrateDmConversation(dmConv, targetUserId));
           toast.success('Secure E2EE DM Session established');
         }
       }
@@ -950,6 +986,8 @@ export default function ChatPage() {
 
       loadConversationsSilent();
     } catch {
+      // Restore the draft so a failed send never loses the user's message.
+      setMessageText(content);
       toast.error('Failed to send SCM message');
     }
   };

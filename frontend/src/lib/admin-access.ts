@@ -17,7 +17,7 @@ export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
   platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans', '/admin/api-keys', '/admin/monitoring', '/admin/analytics'],
   platform_auditor: [
     '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/payments', '/admin/audit', '/admin/api-keys', '/admin/monitoring',
-    '/admin/analytics', '/admin/chat-moderation',
+    '/admin/analytics',
   ],
   platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem', '/admin/catalog', '/admin/api-keys', '/admin/monitoring', '/admin/analytics'],
 };

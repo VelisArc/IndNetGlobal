@@ -2,13 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Download, ExternalLink, RefreshCw, Search, Wallet } from 'lucide-react';
-import { apiGet } from '@/lib/api';
+import { Download, ExternalLink, RefreshCw, RotateCcw, Search, Wallet } from 'lucide-react';
+import { apiGet, apiPost } from '@/lib/api';
 import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useAuthStore } from '@/stores/auth-store';
 import { Toaster, toast } from 'sonner';
 import {
   AdminPageHeader,
@@ -47,8 +49,11 @@ const fieldClass =
   'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400';
 
 const PAYMENT_STATUSES = ['pending', 'completed', 'failed', 'refunded', 'partial'];
+const REFUND_ROLES = ['owner', 'super_admin', 'platform_admin', 'platform_finance'];
 
 export default function AdminPaymentsPage() {
+  const { user } = useAuthStore();
+  const canRefund = REFUND_ROLES.includes(String(user?.role || '').toLowerCase());
   const [items, setItems] = useState<AdminPayment[]>([]);
   const [summary, setSummary] = useState<SummaryRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -62,6 +67,43 @@ export default function AdminPaymentsPage() {
   const [orgFilter, setOrgFilter] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [refundTarget, setRefundTarget] = useState<AdminPayment | null>(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refunding, setRefunding] = useState(false);
+
+  const openRefund = (row: AdminPayment) => {
+    setRefundTarget(row);
+    setRefundAmount(String(row.amount));
+    setRefundReason('');
+  };
+
+  const submitRefund = async () => {
+    if (!refundTarget) return;
+    const amount = Number(refundAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error('Enter a positive refund amount');
+      return;
+    }
+    if (!refundReason.trim()) {
+      toast.error('A refund reason is required');
+      return;
+    }
+    setRefunding(true);
+    try {
+      await apiPost(`/private/admin/payments/${refundTarget.id}/refund`, {
+        amount,
+        reason: refundReason.trim(),
+      });
+      toast.success('Refund recorded in the payment ledger');
+      setRefundTarget(null);
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Refund failed'));
+    } finally {
+      setRefunding(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -226,7 +268,8 @@ export default function AdminPaymentsPage() {
                 <th className="p-3">Method</th>
                 <th className="p-3">Type</th>
                 <th className="p-3">Status</th>
-                <th className="p-3 pr-4">Paid on</th>
+                <th className="p-3">Paid on</th>
+                <th className="p-3 pr-4 text-right">Actions</th>
               </AdminTableHead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((t) => (
@@ -253,7 +296,21 @@ export default function AdminPaymentsPage() {
                     <td className="p-3">
                       <StatusPill status={t.status} />
                     </td>
-                    <td className="p-3 pr-4 text-slate-500">{formatDate(t.payment_date || t.created_at)}</td>
+                    <td className="p-3 text-slate-500">{formatDate(t.payment_date || t.created_at)}</td>
+                    <td className="p-3 pr-4 text-right">
+                      {canRefund && ['completed', 'partial'].includes(String(t.status).toLowerCase()) ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="!rounded-none border-amber-200 text-amber-700 hover:bg-amber-50 h-7 px-2"
+                          onClick={() => openRefund(t)}
+                        >
+                          <RotateCcw className="mr-1 h-3 w-3" /> Refund
+                        </Button>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -267,6 +324,49 @@ export default function AdminPaymentsPage() {
           </div>
         </>
       )}
+
+      <Modal
+        isOpen={!!refundTarget}
+        onClose={() => setRefundTarget(null)}
+        title="Record payment refund"
+        size="md"
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-slate-600">
+            Refunding <strong>{refundTarget ? formatMoney(refundTarget.amount, refundTarget.currency) : ''}</strong>
+            {refundTarget ? ` · ${refundTarget.organization_name}` : ''}. A linked refund entry is written to the
+            ledger and the original payment status is updated.
+          </p>
+          <label className="block text-[11px] font-bold text-slate-600">
+            Refund amount
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              className={`${fieldClass} mt-1`}
+              value={refundAmount}
+              onChange={(event) => setRefundAmount(event.target.value)}
+            />
+          </label>
+          <label className="block text-[11px] font-bold text-slate-600">
+            Reason
+            <textarea
+              className={`${fieldClass} mt-1 h-20 resize-none`}
+              value={refundReason}
+              onChange={(event) => setRefundReason(event.target.value)}
+              placeholder="Why is this payment being refunded?"
+            />
+          </label>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefundTarget(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" className="!rounded-none bg-amber-600 hover:bg-amber-700 text-white" isLoading={refunding} onClick={() => void submitRefund()}>
+              <RotateCcw className="mr-1 h-3.5 w-3.5" /> Record refund
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

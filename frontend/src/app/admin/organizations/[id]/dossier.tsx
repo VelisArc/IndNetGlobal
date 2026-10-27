@@ -31,6 +31,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth-store';
+import { canManageCustomerTeams } from '@/lib/admin-access';
 import {
   AdminSectionCard,
   Def,
@@ -238,7 +240,9 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            <Button
+            {canManageCustomerTeams(useAuthStore.getState().user?.role) && (
+              <>
+                <Button
               size="sm"
               variant="outline"
               className="!rounded-none border-emerald-200 text-emerald-700 hover:bg-emerald-50"
@@ -282,6 +286,8 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
             >
               <Power className="mr-1 h-3.5 w-3.5" /> Activate
             </Button>
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -117,7 +117,7 @@ export default function AdminFeatureFlagsPage() {
 
       <AdminPageHeader
         title="Feature Flag Management"
-        description="Toggle live feature switches, rollout capabilities, and manage operational runtime flags across the platform without deployment restarts."
+        description="Inspect and stage the platform's feature switches. Enforcement is not wired to application code yet, and values are held per process."
         action={
           <div className="flex items-center gap-2">
             {!readOnly && (
@@ -142,6 +142,11 @@ export default function AdminFeatureFlagsPage() {
           </div>
         }
       />
+
+      <div className="border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
+        Staged configuration only: toggles are stored in process memory, reset on deploy, and are
+        not yet read by feature code. Use environment configuration for live behaviour changes.
+      </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

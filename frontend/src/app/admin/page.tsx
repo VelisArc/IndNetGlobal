@@ -146,49 +146,49 @@ export default function AdminOverviewPage() {
           value={stats.organizations.total}
           hint={`${stats.organizations.company} companies · ${stats.organizations.personal} personal`}
           icon={<Building2 className="h-4 w-4" />}
-          accent="bg-slate-900"
+          accent="bg-blue-700"
         />
         <StatCard
           label="Verified orgs"
           value={stats.organizations.verified}
           hint={`${stats.organizations.active} active`}
           icon={<Activity className="h-4 w-4" />}
-          accent="bg-slate-900"
+          accent="bg-emerald-700"
         />
         <StatCard
           label="Active subscriptions"
           value={stats.subscriptions.active}
           hint={`${stats.subscriptions.custom_plans} custom plans`}
           icon={<CreditCard className="h-4 w-4" />}
-          accent="bg-slate-900"
+          accent="bg-violet-700"
         />
         <StatCard
           label="Products"
           value={stats.products.total}
           hint="Catalog listings"
           icon={<Package className="h-4 w-4" />}
-          accent="bg-slate-900"
+          accent="bg-amber-700"
         />
         <StatCard
           label="Inquiries"
           value={stats.inquiries.total}
           hint={`${stats.inquiries.pending} pending`}
           icon={<Inbox className="h-4 w-4" />}
-          accent="bg-slate-900"
+          accent="bg-rose-700"
         />
         <StatCard
           label="Purchase orders"
           value={stats.purchase_orders.total}
           hint="Across all tenants"
           icon={<ShoppingCart className="h-4 w-4" />}
-          accent="bg-slate-900"
+          accent="bg-teal-700"
         />
         <StatCard
           label="Audit events (24h)"
           value={stats.audit_events_24h}
           hint={`${stats.geo_listings.active}/${stats.geo_listings.total} geo listings active`}
           icon={<MapPin className="h-4 w-4" />}
-          accent="bg-slate-900"
+          accent="bg-slate-700"
         />
       </div>
 
@@ -242,7 +242,7 @@ export default function AdminOverviewPage() {
             </div>
             <div className="flex items-center justify-between">
               <dt className="font-semibold text-slate-500">Health probes</dt>
-              <dd className="font-bold text-slate-700">/healthz · /readyz</dd>
+              <dd className="font-bold text-emerald-700">/healthz · /readyz</dd>
             </div>
           </dl>
         </Card>

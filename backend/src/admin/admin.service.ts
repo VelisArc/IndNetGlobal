@@ -654,6 +654,31 @@ export class AdminService {
     };
   }
 
+  async revokeUserSession(
+    userId: string,
+    sessionId: string,
+    actorId: string,
+  ): Promise<{ success: true; session_id: string }> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const session = await this.sessionRepo.findOne({
+      where: { id: sessionId, user_id: userId, is_active: true },
+    });
+    if (!session) throw new NotFoundException('Active session not found for this user');
+
+    session.is_active = false;
+    await this.sessionRepo.save(session);
+    await this.auditService.log({
+      organization_id: session.organization_id || user.organization_id || PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'user.session.revoke',
+      resource_type: 'session',
+      resource_id: session.id,
+      metadata: { target_user_id: userId, device_type: session.device_type },
+    });
+    return { success: true, session_id: session.id };
+  }
+
   async listPlatformTeam(): Promise<Record<string, any>> {
     await this.ensurePlatformTeamOrganization();
     const members = await this.userRepo.find({

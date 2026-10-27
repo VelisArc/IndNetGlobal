@@ -265,6 +265,16 @@ export class AdminController {
     });
   }
 
+  @Delete('users/:id/sessions/:sessionId')
+  @Roles(...PLATFORM_SUPPORT_ROLES)
+  async revokeUserSession(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.revokeUserSession(id, sessionId, req.user.id);
+  }
+
   @Get('synonyms')
   @Roles(...PLATFORM_ADMIN_ROLES)
   async synonyms(@Query() query: any) {

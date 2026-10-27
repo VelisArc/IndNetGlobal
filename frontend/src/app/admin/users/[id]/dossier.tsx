@@ -15,7 +15,7 @@ import {
   User as UserIcon,
   Users2,
 } from 'lucide-react';
-import { apiGet, apiPatch } from '@/lib/api';
+import { apiDelete, apiGet, apiPatch } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -81,6 +81,19 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
       await load();
     } catch (err) {
       toast.error(errorMessage(err, `${label} failed`));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const revokeSession = async (sessionId: string) => {
+    setBusyAction(sessionId);
+    try {
+      await apiDelete(`/private/admin/users/${id}/sessions/${sessionId}`);
+      toast.success('User session revoked');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not revoke user session'));
     } finally {
       setBusyAction(null);
     }
@@ -253,7 +266,7 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
           count={dossier.sessions.length}
         >
           <SimpleTable
-            columns={['Device', 'IP', 'Location', 'Last activity', 'Expires']}
+            columns={['Device', 'IP', 'Location', 'Last activity', 'Expires', 'Action']}
             empty="No active sessions for this user."
             rows={dossier.sessions.map((s: any) => [
               <span key={s.id}>{s.device_info || s.device_type || 'Unknown device'}</span>,
@@ -261,6 +274,9 @@ export function AdminUserDossierPage({ dossierId }: { dossierId?: string } = {})
               <span key={`${s.id}-l`}>{s.location ?? '—'}</span>,
               <span key={`${s.id}-a`}>{formatDateTime(s.last_activity_at)}</span>,
               <span key={`${s.id}-e`}>{formatDateTime(s.expires_at)}</span>,
+              <Button key={`${s.id}-revoke`} size="sm" variant="outline" disabled={busyAction === s.id} onClick={() => void revokeSession(s.id)}>
+                <ShieldOff className="mr-1 h-3 w-3" /> Revoke
+              </Button>,
             ])}
           />
         </AdminSectionCard>

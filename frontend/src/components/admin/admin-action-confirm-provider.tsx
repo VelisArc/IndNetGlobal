@@ -41,6 +41,9 @@ function describeAction({ method, url, data }: AdminAction) {
     payments: 'payment', features: 'feature setting', ecosystem: 'ecosystem setting',
   };
   const noun = labels[key] || resource.replace(/[-_]/g, ' ');
+  if (verb === 'DELETE' && /\/users\/[^/]+\/sessions\//i.test(path)) {
+    return { title: 'Revoke user session?', description: 'This will sign the user out of this device and invalidate its active session.' };
+  }
   if (key === 'organizations' || key === 'companies') {
     if (changes.verification_status === 'verified') return { title: 'Verify organization?', description: 'This will mark the organization as verified.' };
     if (changes.verification_status === 'unverified') return { title: 'Remove organization verification?', description: 'This will remove the verified status from the organization.' };

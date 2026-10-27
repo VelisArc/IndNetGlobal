@@ -75,7 +75,7 @@ function startsWith(buffer: Buffer, bytes: number[]): boolean {
 }
 
 export async function validateUploadedFile(
-  file: { path?: string; originalname: string; mimetype?: string; size?: number },
+  file: { path?: string; buffer?: Buffer; originalname: string; mimetype?: string; size?: number },
   options: {
     allowedExtensions: string[];
     maxBytes?: number;
@@ -101,19 +101,22 @@ export async function validateUploadedFile(
     throw new BadRequestException('File content type does not match its extension');
   }
 
-  if (file.path && SIGNATURES[extension] && SIGNATURES[extension].length > 0) {
-    let handle: any;
-    try {
-      handle = await fs.open(file.path, 'r');
-      const header = Buffer.alloc(12);
-      await handle.read(header, 0, header.length, 0);
-      if (!SIGNATURES[extension].some((sig) => startsWith(header, sig))) {
-        throw new BadRequestException(
-          'File signature does not match its extension',
-        );
+  if (SIGNATURES[extension] && SIGNATURES[extension].length > 0) {
+    let header: Buffer | undefined;
+    if (file.buffer) {
+      header = file.buffer.subarray(0, 12);
+    } else if (file.path) {
+      let handle: any;
+      try {
+        handle = await fs.open(file.path, 'r');
+        header = Buffer.alloc(12);
+        await handle.read(header, 0, header.length, 0);
+      } finally {
+        await handle?.close();
       }
-    } finally {
-      await handle?.close();
+    }
+    if (header && !SIGNATURES[extension].some((sig) => startsWith(header!, sig))) {
+      throw new BadRequestException('File signature does not match its extension');
     }
   }
 

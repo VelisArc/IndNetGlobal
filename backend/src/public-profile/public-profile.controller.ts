@@ -12,7 +12,10 @@ import {
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  NotFoundException,
   ParseUUIDPipe,
+  StreamableFile,
+  Header,
 } from '@nestjs/common';
 import { PublicProfileService } from './public-profile.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -22,13 +25,9 @@ import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import { parsePagination } from '../utils/validation.util';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { extname, join } from 'path';
-import { v4 as uuidv4 } from 'uuid';
-import { existsSync, mkdirSync } from 'fs';
+import { memoryStorage } from 'multer';
 import {
   IMAGE_EXTENSIONS,
-  removeFileQuietly,
   validateUploadedFile,
 } from '../utils/upload-validation.util';
 import {
@@ -161,19 +160,7 @@ export class PublicProfileController {
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: diskStorage({
-        destination: (req: any, file: any, cb: any) => {
-          const dir = join(process.cwd(), 'uploads', 'logos');
-          if (!existsSync(dir)) {
-            mkdirSync(dir, { recursive: true });
-          }
-          cb(null, dir);
-        },
-        filename: (req: any, file: any, cb: any) => {
-          const uniqueName = `${uuidv4()}${extname(file.originalname)}`;
-          cb(null, uniqueName);
-        },
-      }),
+      storage: memoryStorage(),
       limits: {
         fileSize: 2 * 1024 * 1024, // 2MB limit
       },
@@ -191,20 +178,30 @@ export class PublicProfileController {
       },
     }),
   )
-  async uploadLogo(@UploadedFile() file: any) {
+  async uploadLogo(@UploadedFile() file: any, @Req() req: any) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
-    try {
-      await validateUploadedFile(file, {
-        allowedExtensions: IMAGE_EXTENSIONS,
-        maxBytes: 2 * 1024 * 1024,
-      });
-    } catch (error) {
-      await removeFileQuietly(file.path);
-      throw error;
-    }
-    return { logo_url: `/uploads/logos/${file.filename}` };
+    await validateUploadedFile(file, {
+      allowedExtensions: IMAGE_EXTENSIONS,
+      maxBytes: 2 * 1024 * 1024,
+    });
+    return this.publicProfileService.saveCompanyLogo(req.user.organization_id, file);
+  }
+
+  @Get('public/organizations/:organizationId/logo')
+  @Public()
+  @Header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600')
+  async getCompanyLogo(
+    @Param('organizationId', ParseUUIDPipe) organizationId: string,
+  ) {
+    const logo = await this.publicProfileService.getCompanyLogo(organizationId);
+    if (!logo) throw new NotFoundException('Company logo not found');
+    return new StreamableFile(logo.buffer, {
+      type: logo.mimeType,
+      disposition: 'inline',
+      length: logo.buffer.length,
+    });
   }
 
   @Put('me/profile/status')

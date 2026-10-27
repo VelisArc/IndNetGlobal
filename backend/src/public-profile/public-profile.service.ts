@@ -20,6 +20,7 @@ import { SupplierProfile } from './entities/supplier-profile.entity';
 import { ProductSpecialization } from './entities/product-specialization.entity';
 import { Capability } from './entities/capability.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
 
 import {
   CreateCompanyProfileDto,
@@ -67,8 +68,45 @@ export class PublicProfileService {
     private readonly capabilityRepo: Repository<Capability>,
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
+    @InjectRepository(CompanyLogoAsset)
+    private readonly companyLogoRepo: Repository<CompanyLogoAsset>,
     private readonly auditService: AuditService,
   ) {}
+
+  async saveCompanyLogo(orgId: string, file: { buffer: Buffer; mimetype: string }) {
+    if (!file?.buffer?.length) throw new BadRequestException('Uploaded logo is empty');
+    const logoUrl = `/api/v1/public/organizations/${orgId}/logo`;
+    const asset = await this.companyLogoRepo.findOne({ where: { organization_id: orgId } });
+    await this.companyLogoRepo.save(this.companyLogoRepo.create({
+      ...(asset || {}),
+      organization_id: orgId,
+      logo_data: file.buffer.toString('base64'),
+      mime_type: file.mimetype,
+    }));
+
+    const profile = await this.profileRepo.findOne({ where: { org_id: orgId } });
+    if (profile) {
+      profile.logo_url = logoUrl;
+      const saved = await this.profileRepo.save(profile);
+      await this.syncOrganizationIdentity(orgId, saved);
+    } else {
+      await this.orgRepo.update(orgId, { logo_url: logoUrl });
+    }
+    return { logo_url: logoUrl };
+  }
+
+  async getCompanyLogo(orgId: string) {
+    const asset = await this.companyLogoRepo
+      .createQueryBuilder('asset')
+      .addSelect('asset.logo_data')
+      .where('asset.organization_id = :orgId', { orgId })
+      .getOne();
+    if (!asset) return null;
+    return {
+      buffer: Buffer.from(asset.logo_data, 'base64'),
+      mimeType: asset.mime_type,
+    };
+  }
 
   // ============================================================
   // Company Profile CRUD

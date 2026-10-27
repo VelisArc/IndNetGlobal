@@ -176,32 +176,39 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
 
   const downloadKeyFile = () => {
     if (!revealedSecret) return;
-    const fileContents = {
-      format_version: 2,
-      service: 'IndNetGlobal',
-      key_id: revealedSecret.id,
-      key_name: revealedSecret.name,
-      key_prefix: revealedSecret.key_prefix,
-      // The complete, server-generated secret is included exactly once here.
-      api_key: revealedSecret.value,
-      key_scope: scope,
-      permissions: revealedSecret.scopes,
-      expires_at: revealedSecret.expires_at,
-      created_at: revealedSecret.created_at,
-      authentication: { header: 'x-api-key' },
-      security: 'Treat this file like a password. Store it in a secure password manager or secrets vault. Do not commit it to source control or share it.',
-    };
-    const blob = new Blob([JSON.stringify(fileContents, null, 2)], { type: 'application/json' });
+    const metadata = [
+      '# IndNetGlobal API key PEM envelope v1',
+      `# key-id: ${revealedSecret.id}`,
+      `# key-name: ${revealedSecret.name}`,
+      `# key-scope: ${scope}`,
+      `# permissions: ${revealedSecret.scopes.join(',')}`,
+      `# expires-at: ${revealedSecret.expires_at}`,
+      '# Decode the PEM payload as UTF-8 and send it in the x-api-key HTTP header.',
+      '# This is a bearer API credential. PEM Base64 encoding is not encryption.',
+    ].map((line) => line.replace(/[\r\n\x00-\x1f\x7f]/g, ' '));
+    const bytes = new TextEncoder().encode(revealedSecret.value);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    const encoded = btoa(binary);
+    const pemLines = encoded.match(/.{1,64}/g) || [];
+    const fileContents = [
+      ...metadata,
+      '-----BEGIN INDNET API KEY-----',
+      ...pemLines,
+      '-----END INDNET API KEY-----',
+      '',
+    ].join('\n');
+    const blob = new Blob([fileContents], { type: 'application/x-pem-file' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     const safePrefix = (revealedSecret.key_prefix || 'key').replace(/[^a-zA-Z0-9_-]/g, '');
     anchor.href = url;
-    anchor.download = `indnet-${scope}-api-key-${safePrefix}.json`;
+    anchor.download = `indnet-${scope}-api-key-${safePrefix}.pem`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.success('API key file downloaded. Store it securely.');
+    toast.success('PEM API key file downloaded. Store it securely.');
   };
 
   return <div className="space-y-5">
@@ -222,7 +229,7 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
       <div className="flex items-center justify-between border-b border-slate-200 p-4"><div><h2 className="font-bold text-slate-900">API keys</h2><p className="mt-1 text-xs text-slate-500">Secrets are never shown again after creation.</p></div><Button size="sm" variant="outline" onClick={() => void load()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>Refresh</Button></div>
       {loading ? <p className="p-6 text-sm text-slate-500">Loading keys…</p> : keys.length === 0 ? <p className="p-6 text-sm text-slate-500">No API keys created yet.</p> : <div className="divide-y divide-slate-100">{keys.map((key) => <div key={key.id} className="flex flex-col justify-between gap-3 p-4 md:flex-row md:items-center"><div><div className="flex items-center gap-2"><p className="text-sm font-bold text-slate-900">{key.name}</p><span className={`text-[10px] font-bold uppercase ${key.is_active ? 'text-emerald-700' : 'text-slate-400'}`}>{key.is_active ? 'Active' : key.revoked_at ? 'Revoked' : key.disabled_at ? 'Disabled' : key.is_expired ? 'Expired' : 'Inactive'}</span></div><p className="mt-1 font-mono text-xs text-slate-500">{key.key_prefix}•••••••• · expires {new Date(key.expires_at).toLocaleDateString()}</p><p className="mt-1 text-xs text-slate-500">{key.scopes.map((item) => labels[item] || item).join(' · ')}</p><p className="mt-1 text-[11px] text-slate-400">Last used: {key.last_used_at ? new Date(key.last_used_at).toLocaleString() : 'Never'} · Created: {new Date((key as any).created_at).toLocaleDateString()}</p></div><div className="flex flex-wrap gap-1.5">{!key.revoked_at && <><Button size="sm" variant="outline" onClick={() => openEdit(key)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</Button>{!key.is_expired && <Button size="sm" variant="outline" onClick={() => void setEnabled(key, !key.disabled_at)} leftIcon={key.disabled_at ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}>{key.disabled_at ? 'Enable' : 'Disable'}</Button>}<Button size="sm" variant="outline" onClick={() => void rotate(key)} leftIcon={<RotateCw className="h-3.5 w-3.5" />}>Rotate</Button><Button size="sm" variant="outline" onClick={() => void revoke(key)} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Revoke</Button></>}</div></div>)}</div>}
     </div>
-    <Modal isOpen={!!revealedSecret} onClose={() => setRevealedSecret(null)} title="Save your API key" size="md"><div className="space-y-4"><div className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><p className="font-bold">This secret is shown once.</p><p className="mt-1">Download the key file and keep it in a secure password manager or secrets vault. You cannot download this secret again later.</p></div><div className="break-all border border-slate-200 bg-slate-50 p-3 font-mono text-xs">{revealedSecret?.value}</div><div className="flex flex-wrap gap-2"><Button size="sm" onClick={downloadKeyFile} leftIcon={<Download className="h-4 w-4" />}>Download key file (.json)</Button><Button size="sm" variant="outline" onClick={() => revealedSecret && void copy(revealedSecret.value)} leftIcon={<Copy className="h-4 w-4" />}>Copy API key</Button></div><p className="text-[11px] text-slate-500">Send it using the <code className="font-mono">x-api-key</code> request header. The downloaded file contains the secret in plain text; protect it like a password.</p></div></Modal>
+    <Modal isOpen={!!revealedSecret} onClose={() => setRevealedSecret(null)} title="Save your API key" size="md"><div className="space-y-4"><div className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><p className="font-bold">This secret is shown once.</p><p className="mt-1">Download the PEM file and keep it in a secure password manager or secrets vault. You cannot download this secret again later.</p></div><div className="break-all border border-slate-200 bg-slate-50 p-3 font-mono text-xs">{revealedSecret?.value}</div><div className="flex flex-wrap gap-2"><Button size="sm" onClick={downloadKeyFile} leftIcon={<Download className="h-4 w-4" />}>Download API key (.pem)</Button><Button size="sm" variant="outline" onClick={() => revealedSecret && void copy(revealedSecret.value)} leftIcon={<Copy className="h-4 w-4" />}>Copy API key</Button></div><p className="text-[11px] text-slate-500">The PEM block contains your actual API token encoded as Base64. Decode it to use the <code className="font-mono">x-api-key</code> header. PEM encoding does not encrypt it; this bearer token is not an OpenSSL/TLS private key.</p></div></Modal>
 <Modal isOpen={!!editingKey} onClose={() => setEditingKey(null)} title="Edit API key" size="lg"><form onSubmit={saveEdit} className="space-y-4"><label className="block text-xs font-semibold">Key name<Input value={editName} onChange={(event) => setEditName(event.target.value)} maxLength={120} className="mt-1" /></label><label className="block text-xs font-semibold">Expiry date (within 365 days)<input required type="date" min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)} max={new Date(Date.now() + 364 * 86400000).toISOString().slice(0, 10)} value={editExpiryDate} onChange={(event) => setEditExpiryDate(event.target.value)} className="mt-1 w-full border border-slate-200 bg-white p-2 text-sm" /></label><fieldset className="border border-slate-200 p-3"><legend className="px-1 text-xs font-bold">Permissions</legend><div className="grid gap-2 sm:grid-cols-2">{availableScopes.map((item) => <label key={item} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={editScopes.includes(item)} onChange={(event) => setEditScopes((current) => event.target.checked ? [...current, item] : current.filter((value) => value !== item))} />{labels[item] || item}</label>)}</div></fieldset><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setEditingKey(null)}>Cancel</Button><Button type="submit">Save changes</Button></div></form></Modal>
     <Modal isOpen={!!pendingAction} onClose={() => !actionBusy && setPendingAction(null)} title={pendingAction?.kind === 'revoke' ? 'Revoke API key?' : pendingAction?.kind === 'rotate' ? 'Rotate API key?' : 'Disable API key?'} size="sm"><div className="space-y-4"><div className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{pendingAction?.kind === 'revoke' ? `“${pendingAction.key.name}” will be permanently invalidated. This cannot be undone.` : pendingAction?.kind === 'rotate' ? `The current secret for “${pendingAction.key.name}” will stop working as soon as it is rotated.` : `Requests using “${pendingAction?.key.name}” will stop working until an authorized manager enables it again.`}</div><div className="flex justify-end gap-2"><Button variant="outline" disabled={actionBusy} onClick={() => setPendingAction(null)}>Cancel</Button><Button variant={pendingAction?.kind === 'revoke' ? 'danger' : 'primary'} disabled={actionBusy} onClick={() => void confirmPendingAction()}>{actionBusy ? 'Working…' : pendingAction?.kind === 'revoke' ? 'Revoke key' : pendingAction?.kind === 'rotate' ? 'Rotate key' : 'Disable key'}</Button></div></div></Modal>
   </div>;

@@ -25,8 +25,8 @@ import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils'
 export default function ProductDetailPage() {
   const params = useParams();
   const pathname = usePathname() || '';
-  // Keep a pathname fallback for deployments that provide a static shell;
-  // normal Next routing supplies `params.id` on the dynamic route.
+  // Pages rewrites deep links to the static /product shell. Keep the original
+  // pathname as the ID source so `/product/:id` survives that rewrite.
   const pathnameId = pathname.match(/^\/product\/([^/]+)\/?$/)?.[1];
   const productId = String((params as { id?: string })?.id || pathnameId || '');
   const router = useRouter();

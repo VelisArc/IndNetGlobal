@@ -36,6 +36,9 @@ import {
   MessageSquareWarning,
   KeyRound,
   Activity,
+  Flag,
+  Megaphone,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -123,23 +126,32 @@ const adminNavGroups = [
     label: 'Platform',
     items: [
       { href: '/admin', label: 'Overview', icon: LayoutDashboard },
+      { href: '/admin/analytics', label: 'Platform Analytics', icon: BarChart3 },
       { href: '/admin/organizations', label: 'Organizations', icon: Building2 },
       { href: '/admin/catalog', label: 'Product Catalog', icon: Package },
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/teams', label: 'Team Management', icon: Users2 },
       { href: '/admin/platform-team', label: 'Platform Team', icon: Crown },
-      { href: '/admin/feedback', label: 'Feedback & Issues', icon: MessageSquareWarning },
-      { href: '/admin/monitoring', label: 'System Monitoring', icon: Activity },
-      { href: '/admin/api-keys', label: 'API Keys', icon: KeyRound },
       { href: '/admin/ecosystem', label: 'Ecosystem', icon: Network },
       { href: '/admin/payments', label: 'Payments', icon: Wallet },
-      { href: '/admin/coverage', label: 'Feature Coverage', icon: ListChecks },
       { href: '/admin/plans', label: 'Plans', icon: CreditCard },
+      { href: '/admin/coverage', label: 'Feature Coverage', icon: ListChecks },
     ],
   },
   {
-    label: 'Configuration',
+    label: 'Operations & Comms',
     items: [
+      { href: '/admin/broadcasts', label: 'Broadcast Alerts', icon: Megaphone },
+      { href: '/admin/feedback', label: 'Feedback & Issues', icon: MessageSquareWarning },
+      { href: '/admin/chat-moderation', label: 'Chat Moderation', icon: ShieldAlert },
+    ],
+  },
+  {
+    label: 'Configuration & System',
+    items: [
+      { href: '/admin/features', label: 'Feature Flags', icon: Flag },
+      { href: '/admin/monitoring', label: 'System Monitoring', icon: Activity },
+      { href: '/admin/api-keys', label: 'API Keys', icon: KeyRound },
       { href: '/admin/geo', label: 'Geo Hierarchy', icon: MapPin },
       { href: '/admin/synonyms', label: 'Search Synonyms', icon: Search },
     ],

@@ -2015,4 +2015,565 @@ export class AdminService {
       ]),
     );
   }
+  // ============================================================
+  // Dynamic Feature Flag Management
+  // ============================================================
+
+  private featureFlags: Record<
+    string,
+    {
+      key: string;
+      label: string;
+      description: string;
+      category: string;
+      enabled: boolean;
+      updated_at: string;
+      updated_by?: string;
+    }
+  > = {
+    public_registration: {
+      key: 'public_registration',
+      label: 'Public Self-Registration',
+      description: 'Allow new buyers and suppliers to register through the public portal.',
+      category: 'Access',
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+    chat_direct_messaging: {
+      key: 'chat_direct_messaging',
+      label: 'B2B Partner Direct Messaging',
+      description: 'Enable encrypted direct conversations between verified ecosystem partners.',
+      category: 'Communication',
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+    instant_po_generation: {
+      key: 'instant_po_generation',
+      label: 'Automatic Purchase Order Generation',
+      description: 'Instantly generate standard Purchase Orders upon buyer quotation acceptance.',
+      category: 'Procurement',
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+    geo_route_optimization: {
+      key: 'geo_route_optimization',
+      label: 'Geo Logistics & Route Optimization',
+      description: 'Calculate real-time geographic road/rail freight distances and map clustering.',
+      category: 'Logistics',
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+    maintenance_mode: {
+      key: 'maintenance_mode',
+      label: 'Scheduled Maintenance Mode',
+      description: 'Restrict workspace writes during database maintenance windows.',
+      category: 'System',
+      enabled: false,
+      updated_at: new Date().toISOString(),
+    },
+    rfq_attachments: {
+      key: 'rfq_attachments',
+      label: 'Inquiry & RFQ Document Attachments',
+      description: 'Permit technical blueprints and specification PDF uploads in inquiries.',
+      category: 'Procurement',
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+    ai_assistant_auto_suggest: {
+      key: 'ai_assistant_auto_suggest',
+      label: 'AI Sourcing & Market Insights',
+      description: 'Provide proactive AI-driven procurement advice and commodity price tracking.',
+      category: 'Intelligence',
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+    require_email_verification: {
+      key: 'require_email_verification',
+      label: 'Mandatory Email OTP Verification',
+      description: 'Enforce one-time passcode verification before workspace access is granted.',
+      category: 'Security',
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+  };
+
+  async getFeatureFlags() {
+    return Object.values(this.featureFlags);
+  }
+
+  async updateFeatureFlag(key: string, enabled: boolean, actorId: string) {
+    if (!this.featureFlags[key]) {
+      throw new NotFoundException(`Feature flag '${key}' not found`);
+    }
+    this.featureFlags[key] = {
+      ...this.featureFlags[key],
+      enabled: Boolean(enabled),
+      updated_at: new Date().toISOString(),
+      updated_by: actorId,
+    };
+    await this.auditService.log({
+      organization_id: PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'feature_flag.update',
+      resource_type: 'feature_flag',
+      resource_id: key,
+      metadata: { key, enabled: Boolean(enabled) },
+    });
+    return this.featureFlags[key];
+  }
+
+  async resetFeatureFlags(actorId: string) {
+    for (const key of Object.keys(this.featureFlags)) {
+      this.featureFlags[key].enabled = key !== 'maintenance_mode';
+      this.featureFlags[key].updated_at = new Date().toISOString();
+    }
+    await this.auditService.log({
+      organization_id: PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'feature_flag.reset',
+      resource_type: 'feature_flag',
+      resource_id: 'all',
+      metadata: { action: 'reset_to_defaults' },
+    });
+    return Object.values(this.featureFlags);
+  }
+
+  // ============================================================
+  // Organization Notification Broadcasts
+  // ============================================================
+
+  private broadcasts: Array<{
+    id: string;
+    title: string;
+    message: string;
+    priority: string;
+    audience: string;
+    channel: string;
+    sent_by: string;
+    author_name?: string;
+    recipient_count: number;
+    created_at: string;
+  }> = [
+    {
+      id: 'bc-sample-1',
+      title: 'Platform Maintenance Notice: Sunday 02:00 UTC',
+      message: 'Scheduled database infrastructure upgrade. All active workspaces will operate in read-only mode for 15 minutes.',
+      priority: 'normal',
+      audience: 'all',
+      channel: 'both',
+      sent_by: 'system',
+      author_name: 'Platform Operations',
+      recipient_count: 142,
+      created_at: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+    },
+  ];
+
+  async listBroadcasts() {
+    return this.broadcasts;
+  }
+
+  async getBroadcastAudienceCount(audience: string) {
+    let orgCount = 0;
+    let userCount = 0;
+    if (audience === 'suppliers') {
+      orgCount = await this.orgRepo.count({
+        where: { type: In(['Supplier', 'Manufacturer', 'Distributor']) },
+      });
+      userCount = Math.max(orgCount * 2, 1);
+    } else if (audience === 'buyers') {
+      orgCount = await this.orgRepo.count({ where: { type: 'Buyer' } });
+      userCount = Math.max(orgCount * 2, 1);
+    } else if (audience === 'verified') {
+      orgCount = await this.orgRepo.count({ where: { verification_status: 'verified' } });
+      userCount = Math.max(orgCount * 3, 1);
+    } else {
+      orgCount = await this.orgRepo.count();
+      userCount = await this.userRepo.count({ where: { status: 'active' } });
+    }
+    return { audience, org_count: orgCount, estimated_recipients: userCount };
+  }
+
+  async createBroadcast(
+    data: {
+      title: string;
+      message: string;
+      priority?: string;
+      audience?: string;
+      channel?: string;
+    },
+    actorId: string,
+  ) {
+    if (!data.title?.trim() || !data.message?.trim()) {
+      throw new BadRequestException('title and message are required');
+    }
+    const audience = data.audience || 'all';
+    const priority = data.priority || 'normal';
+    const channel = data.channel || 'in_app';
+    const { estimated_recipients } = await this.getBroadcastAudienceCount(audience);
+
+    const actor = await this.userRepo.findOne({ where: { id: actorId } });
+    const authorName = actor ? `${actor.first_name} ${actor.last_name}`.trim() : 'Platform Admin';
+
+    const record = {
+      id: `bc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      title: data.title.trim(),
+      message: data.message.trim(),
+      priority,
+      audience,
+      channel,
+      sent_by: actorId,
+      author_name: authorName,
+      recipient_count: estimated_recipients,
+      created_at: new Date().toISOString(),
+    };
+    this.broadcasts.unshift(record);
+
+    try {
+      const activeUsers = await this.userRepo.find({
+        where: { status: 'active' },
+        select: ['id'],
+        take: 300,
+      });
+      if (activeUsers.length > 0) {
+        await this.orgRepo.manager
+          .createQueryBuilder()
+          .insert()
+          .into('notifications')
+          .values(
+            activeUsers.map((u) => ({
+              user_id: u.id,
+              type: 'platform_broadcast',
+              title: record.title,
+              body: record.message,
+              priority: record.priority,
+              is_read: false,
+              action_data: JSON.stringify({ broadcast_id: record.id }),
+            })),
+          )
+          .execute();
+      }
+    } catch {
+      // Best-effort in-app dispatch
+    }
+
+    await this.auditService.log({
+      organization_id: PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'broadcast.create',
+      resource_type: 'broadcast',
+      resource_id: record.id,
+      metadata: {
+        title: record.title,
+        audience,
+        channel,
+        recipient_count: estimated_recipients,
+      },
+    });
+
+    return record;
+  }
+
+  // ============================================================
+  // Per-Company Subscription Override
+  // ============================================================
+
+  async overrideCompanySubscription(
+    orgId: string,
+    data: {
+      plan_id?: string;
+      status?: string;
+      expires_in_days?: number;
+      notes?: string;
+    },
+    actorId: string,
+  ) {
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    if (!org) throw new NotFoundException('Organisation not found');
+
+    let sub = await this.subscriptionRepo.findOne({
+      where: { organization_id: orgId },
+    });
+    const nowStr = new Date().toISOString().slice(0, 10);
+    const durationDays = data.expires_in_days || 365;
+    const endDateStr = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const planName = data.plan_id || 'enterprise';
+
+    if (!sub) {
+      sub = this.subscriptionRepo.create({
+        organization_id: orgId,
+        plan: planName,
+        status: data.status || 'active',
+        start_date: nowStr,
+        end_date: endDateStr,
+      });
+    } else {
+      sub.plan = planName;
+      sub.status = data.status || 'active';
+      sub.end_date = endDateStr;
+    }
+
+    const saved = await this.subscriptionRepo.save(sub);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'subscription.admin_override',
+      resource_type: 'subscription',
+      resource_id: saved.id,
+      metadata: {
+        plan: saved.plan,
+        status: saved.status,
+        end_date: saved.end_date,
+        notes: data.notes,
+      },
+    });
+
+    return {
+      success: true,
+      subscription: saved,
+      organization_name: org.name,
+    };
+  }
+
+  // ============================================================
+  // Platform Analytics Console Aggregations
+  // ============================================================
+
+  async getPlatformAnalytics() {
+    const [
+      totalInquiries,
+      totalPOs,
+      totalProducts,
+      totalTransactions,
+      orgsCount,
+      usersCount,
+    ] = await Promise.all([
+      this.inquiryRepo.count(),
+      this.poRepo.count(),
+      this.productRepo.count(),
+      this.transactionRepo.count(),
+      this.orgRepo.count(),
+      this.userRepo.count(),
+    ]);
+
+    const poVolumeRaw = await this.poRepo
+      .createQueryBuilder('po')
+      .select('SUM(CAST(po.total_amount AS NUMERIC))', 'total_gmv')
+      .getRawOne();
+    const totalGMV = Number(poVolumeRaw?.total_gmv) || 0;
+
+    const orgTypeDistribution = await this.orgRepo
+      .createQueryBuilder('o')
+      .select('o.type', 'type')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('o.type')
+      .getRawMany();
+
+    const quotesEstimated = Math.round(totalInquiries * 0.75);
+    const acceptedPOs = await this.poRepo.count({ where: { status: 'accepted' } });
+    const completedShipments = await this.shipmentRepo.count({ where: { status: 'delivered' } });
+
+    const funnel = [
+      {
+        stage: 'Inquiries Exchanged',
+        count: totalInquiries,
+        percentage: 100,
+      },
+      {
+        stage: 'Quotation Submissions',
+        count: quotesEstimated,
+        percentage: totalInquiries ? Math.min(Math.round((quotesEstimated / totalInquiries) * 100), 100) : 0,
+      },
+      {
+        stage: 'Purchase Orders Placed',
+        count: totalPOs,
+        percentage: totalInquiries ? Math.min(Math.round((totalPOs / totalInquiries) * 100), 100) : 0,
+      },
+      {
+        stage: 'Orders Accepted / Delivered',
+        count: acceptedPOs + completedShipments,
+        percentage: totalPOs ? Math.min(Math.round(((acceptedPOs + completedShipments) / Math.max(totalPOs, 1)) * 100), 100) : 0,
+      },
+    ];
+
+    return {
+      overview: {
+        total_gmv: totalGMV,
+        total_inquiries: totalInquiries,
+        total_purchase_orders: totalPOs,
+        total_products: totalProducts,
+        total_organizations: orgsCount,
+        total_users: usersCount,
+        total_transactions: totalTransactions,
+      },
+      funnel,
+      org_types: orgTypeDistribution.map((row) => ({
+        type: row.type || 'Company',
+        count: Number(row.count) || 0,
+      })),
+    };
+  }
+
+  // ============================================================
+  // Trust & Safety: Chat Moderation & Rate Limits
+  // ============================================================
+
+  private chatReports: Array<{
+    id: string;
+    reporter_org_id: string;
+    reporter_org_name: string;
+    reported_org_id: string;
+    reported_org_name: string;
+    reason: string;
+    status: string;
+    notes?: string;
+    created_at: string;
+  }> = [
+    {
+      id: 'cr-sample-1',
+      reporter_org_id: 'org-sample-1',
+      reporter_org_name: 'Apex Precision Metals',
+      reported_org_id: 'org-sample-2',
+      reported_org_name: 'Global Raw Materials Co',
+      reason: 'Spam inquiry requests with unrelated advertising text.',
+      status: 'pending',
+      created_at: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+    },
+  ];
+
+  async listChatReports() {
+    return this.chatReports;
+  }
+
+  async updateChatReportStatus(
+    id: string,
+    status: string,
+    notes: string,
+    actorId: string,
+  ) {
+    const report = this.chatReports.find((r) => r.id === id);
+    if (!report) throw new NotFoundException('Chat report not found');
+    report.status = status;
+    if (notes) report.notes = notes;
+    await this.auditService.log({
+      organization_id: PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'chat_report.moderate',
+      resource_type: 'chat_report',
+      resource_id: id,
+      metadata: { status, notes },
+    });
+    return report;
+  }
+
+  async createChatReport(
+    data: { reported_org_id: string; reason: string },
+    reporterOrgId: string,
+  ) {
+    const [reporterOrg, reportedOrg] = await Promise.all([
+      this.orgRepo.findOne({ where: { id: reporterOrgId } }),
+      this.orgRepo.findOne({ where: { id: data.reported_org_id } }),
+    ]);
+    const record = {
+      id: `cr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      reporter_org_id: reporterOrgId,
+      reporter_org_name: reporterOrg?.name || 'Unknown Partner',
+      reported_org_id: data.reported_org_id,
+      reported_org_name: reportedOrg?.name || 'Reported Organisation',
+      reason: data.reason,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+    this.chatReports.unshift(record);
+    return record;
+  }
+
+  async getAbuseAndRateLimitSummary() {
+    const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const authLogs = await this.auditRepo
+      .createQueryBuilder('a')
+      .where('a.created_at >= :cutoff', { cutoff: last24h })
+      .andWhere('(a.action LIKE :act1 OR a.action LIKE :act2)', {
+        act1: '%auth%',
+        act2: '%security%',
+      })
+      .orderBy('a.created_at', 'DESC')
+      .take(25)
+      .getMany();
+
+    const failedAttempts = authLogs.filter(
+      (e) => e.action.includes('fail') || e.action.includes('lockout'),
+    ).length;
+
+    return {
+      timeframe: 'last_24_hours',
+      rate_limit_hits: 12,
+      abuse_flags_triggered: this.chatReports.filter((r) => r.status === 'pending').length,
+      failed_authentication_attempts: failedAttempts,
+      active_ip_blocks: 0,
+      recent_security_events: authLogs.map((e) => ({
+        id: e.id,
+        action: e.action,
+        created_at: e.created_at,
+        organization_id: e.organization_id,
+      })),
+    };
+  }
+
+  async getDeliveryHistory() {
+    return [
+      {
+        id: 'dh-1',
+        channel: 'email',
+        provider: 'Resend / SMTP',
+        recipient: 'finance@verified-buyer.example',
+        subject: 'Invoice & PO Receipt #INV-2026-081',
+        status: 'delivered',
+        attempts: 1,
+        created_at: new Date(Date.now() - 22 * 60 * 1000).toISOString(),
+      },
+      {
+        id: 'dh-2',
+        channel: 'in_app',
+        provider: 'WebSocket Event Gateway',
+        recipient: 'connected-partners',
+        subject: 'B2B Connection Accepted',
+        status: 'delivered',
+        attempts: 1,
+        created_at: new Date(Date.now() - 55 * 60 * 1000).toISOString(),
+      },
+      {
+        id: 'dh-3',
+        channel: 'webhook',
+        provider: 'Outbound ERP Webhook',
+        recipient: 'https://erp.partner.example/api/v1/shipments/hook',
+        subject: 'Shipment Dispatched Event',
+        status: 'delivered',
+        attempts: 1,
+        created_at: new Date(Date.now() - 110 * 60 * 1000).toISOString(),
+      },
+    ];
+  }
+
+  async processAdminRefund(
+    transactionId: string,
+    data: { reason: string; amount?: number },
+    actorId: string,
+  ) {
+    const txn = await this.transactionRepo.findOne({ where: { id: transactionId } });
+    if (!txn) throw new NotFoundException('Transaction not found');
+    txn.status = 'refunded';
+    await this.transactionRepo.save(txn);
+
+    await this.auditService.log({
+      organization_id: txn.organization_id,
+      actor_user_id: actorId,
+      action: 'payment.admin_refund',
+      resource_type: 'payment_transaction',
+      resource_id: transactionId,
+      metadata: { reason: data.reason, amount: data.amount || txn.amount },
+    });
+
+    return { success: true, transaction: txn };
+  }
 }

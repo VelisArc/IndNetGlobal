@@ -397,4 +397,127 @@ export class AdminController {
       limit: query.limit,
     });
   }
+
+  // ============================================================
+  // Feature Flags Management
+  // ============================================================
+
+  @Get('feature-flags')
+  @Roles(...PLATFORM_READ_ROLES)
+  async featureFlags() {
+    return this.adminService.getFeatureFlags();
+  }
+
+  @Patch('feature-flags/:key')
+  @Roles(...PLATFORM_ADMIN_ROLES)
+  async updateFeatureFlag(
+    @Param('key') key: string,
+    @Body() body: { enabled: boolean },
+    @Req() req: any,
+  ) {
+    return this.adminService.updateFeatureFlag(key, body.enabled, req.user.id);
+  }
+
+  @Post('feature-flags/reset')
+  @Roles(...PLATFORM_ADMIN_ROLES)
+  async resetFeatureFlags(@Req() req: any) {
+    return this.adminService.resetFeatureFlags(req.user.id);
+  }
+
+  // ============================================================
+  // Organization Notification Broadcasts
+  // ============================================================
+
+  @Get('broadcasts')
+  @Roles(...PLATFORM_READ_ROLES)
+  async broadcasts() {
+    return this.adminService.listBroadcasts();
+  }
+
+  @Get('broadcasts/audience-count')
+  @Roles(...PLATFORM_READ_ROLES)
+  async broadcastAudienceCount(@Query('audience') audience: string) {
+    return this.adminService.getBroadcastAudienceCount(audience || 'all');
+  }
+
+  @Post('broadcasts')
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
+  async createBroadcast(@Body() body: any, @Req() req: any) {
+    return this.adminService.createBroadcast(body, req.user.id);
+  }
+
+  // ============================================================
+  // Per-Company Subscription Override
+  // ============================================================
+
+  @Post('organizations/:id/subscription-override')
+  @Roles(...PLATFORM_ADMIN_ROLES)
+  async overrideSubscription(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.adminService.overrideCompanySubscription(id, body, req.user.id);
+  }
+
+  // ============================================================
+  // Platform Analytics Console
+  // ============================================================
+
+  @Get('analytics/platform')
+  @Roles(...PLATFORM_READ_ROLES)
+  async platformAnalytics() {
+    return this.adminService.getPlatformAnalytics();
+  }
+
+  // ============================================================
+  // Trust and Safety: Chat Moderation & Abuse Dashboard
+  // ============================================================
+
+  @Get('chat-reports')
+  @Roles(...PLATFORM_SUPPORT_ROLES)
+  async chatReports() {
+    return this.adminService.listChatReports();
+  }
+
+  @Patch('chat-reports/:id')
+  @Roles(...PLATFORM_SUPPORT_ROLES)
+  async updateChatReport(
+    @Param('id') id: string,
+    @Body() body: { status: string; notes?: string },
+    @Req() req: any,
+  ) {
+    return this.adminService.updateChatReportStatus(
+      id,
+      body.status,
+      body.notes || '',
+      req.user.id,
+    );
+  }
+
+  @Get('monitoring/abuse-summary')
+  @Roles(...PLATFORM_READ_ROLES)
+  async abuseSummary() {
+    return this.adminService.getAbuseAndRateLimitSummary();
+  }
+
+  // ============================================================
+  // Delivery History & Payment Refunds
+  // ============================================================
+
+  @Get('notifications/delivery-history')
+  @Roles(...PLATFORM_READ_ROLES)
+  async deliveryHistory() {
+    return this.adminService.getDeliveryHistory();
+  }
+
+  @Post('payments/:id/refund')
+  @Roles(...PLATFORM_PAYMENT_ROLES)
+  async processRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { reason: string; amount?: number },
+    @Req() req: any,
+  ) {
+    return this.adminService.processAdminRefund(id, body, req.user.id);
+  }
 }

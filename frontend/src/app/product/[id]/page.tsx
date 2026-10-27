@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, Loader2, AlertTriangle, UserCircle } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
@@ -24,6 +24,11 @@ import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils'
 
 export default function ProductDetailPage() {
   const params = useParams();
+  const pathname = usePathname() || '';
+  // Cloudflare Pages serves a static shell for parameterized routes. Keep the
+  // original browser path so `/product/:id` still resolves after its rewrite.
+  const pathnameId = pathname.match(/^\/product\/([^/]+)\/?$/)?.[1];
+  const productId = String((params as { id?: string })?.id || pathnameId || '');
   const router = useRouter();
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,7 +72,7 @@ export default function ProductDetailPage() {
     if (saved) { try { setFavorites(JSON.parse(saved)); } catch {} }
     const fetchProduct = async () => {
       try {
-        const data = await apiGet<Product>(`/public/catalog/products/${params.id}`);
+        const data = await apiGet<Product>(`/public/catalog/products/${encodeURIComponent(productId)}`);
         setProduct(data);
         const orgId = data.organization_id || data.organization?.id;
         if (orgId) {
@@ -91,14 +96,14 @@ export default function ProductDetailPage() {
         }
       } catch {
         toast.error('Product not found');
-        router.push('/search');
       } finally { 
         setLoading(false); 
         setConnectionLoading(false);
       }
     };
-    if (params.id) fetchProduct();
-  }, [params.id, router]);
+    if (productId) fetchProduct();
+    else setLoading(false);
+  }, [productId]);
 
   const isFav = product ? favorites.includes(product.id) : false;
 
@@ -322,7 +327,24 @@ export default function ProductDetailPage() {
     );
   }
 
-  if (!product) return null;
+  if (!product) {
+    return (
+      <div className="flex min-h-screen flex-col bg-surface-muted">
+        <PublicHeader />
+        <main className="page-shell flex flex-1 items-center justify-center py-12">
+          <div className="max-w-md text-center">
+            <Package className="mx-auto mb-4 h-12 w-12 text-text-light" />
+            <h1 className="mb-2 text-xl font-bold text-text">Product not found</h1>
+            <p className="mb-5 text-sm text-text-muted">This product may have been removed or the link may be incorrect.</p>
+            <Link href="/search" className="inline-flex items-center gap-2 bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">
+              <ArrowLeft className="h-4 w-4" /> Browse products
+            </Link>
+          </div>
+        </main>
+        <PublicFooter />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-surface-muted">

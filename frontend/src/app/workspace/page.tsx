@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users } from 'lucide-react';
+import { ArrowRight, CheckCircle, Clock, Crown, Inbox, KeyRound, MapPin, MessageSquare, Package, ShieldCheck, ShoppingCart, Users } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +18,12 @@ interface ActivityItem {
   time: string;
   link?: string;
   status?: string;
+}
+
+interface WorkspaceApiKeyPolicy {
+  version: string;
+  title: string;
+  rules: Array<{ id: string; title: string; detail: string; enforcement: string }>;
 }
 
 const hasPaidSubscription = (subscription: any) =>
@@ -41,6 +47,7 @@ export default function WorkspaceOverviewPage() {
   const [plan, setPlan] = useState('free');
   const [loading, setLoading] = useState(true);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [apiKeyPolicy, setApiKeyPolicy] = useState<WorkspaceApiKeyPolicy | null>(null);
 
   const [config, setConfig] = useState({
     refresh: 10,
@@ -66,6 +73,14 @@ export default function WorkspaceOverviewPage() {
     };
     window.addEventListener('indnet-ecosystem-update', handleUpdate);
     return () => window.removeEventListener('indnet-ecosystem-update', handleUpdate);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiGet<{ usage_policy?: WorkspaceApiKeyPolicy }>('/private/api-keys/templates')
+      .then((result) => { if (active) setApiKeyPolicy(result.usage_policy || null); })
+      .catch(() => { if (active) setApiKeyPolicy(null); });
+    return () => { active = false; };
   }, []);
 
   const fetchAll = async () => {
@@ -165,6 +180,20 @@ export default function WorkspaceOverviewPage() {
             </Badge>
           )}
         </div>
+      </section>
+
+      <section className="border border-slate-200 bg-white p-5" aria-labelledby="workspace-api-policy-title">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-slate-200 bg-slate-50 text-slate-800"><KeyRound className="h-5 w-5" /></div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2"><h3 id="workspace-api-policy-title" className="text-sm font-bold text-slate-900">{apiKeyPolicy?.title || 'Workspace API key policy'}</h3>{apiKeyPolicy && <span className="border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{apiKeyPolicy.version}</span>}</div>
+              <p className="mt-1 text-xs text-slate-500">Keys are limited to your workspace and current role. Keep each integration on the minimum permissions it needs.</p>
+            </div>
+          </div>
+          <Link href="/workspace/api-keys" className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-slate-900 hover:underline">Review policy and manage keys <ArrowRight className="h-3.5 w-3.5" /></Link>
+        </div>
+        {apiKeyPolicy ? <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{apiKeyPolicy.rules.map((rule) => <li key={rule.id} className="flex items-start gap-2 border border-slate-100 bg-slate-50 p-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><div><p className="text-xs font-bold text-slate-800">{rule.title}</p><p className="mt-1 text-xs leading-5 text-slate-500">{rule.detail}</p></div></li>)}</ul> : <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">Read the workspace API key policy before creating a key. New key creation requires policy acknowledgment.</p>}
       </section>
 
       {loading ? (

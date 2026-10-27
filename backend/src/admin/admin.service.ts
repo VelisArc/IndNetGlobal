@@ -449,7 +449,8 @@ export class AdminService {
     const qb = this.productRepo
       .createQueryBuilder('product')
       .leftJoinAndSelect('product.organization', 'organization')
-      .leftJoinAndSelect('product.category', 'category');
+      .leftJoinAndSelect('product.category', 'category')
+      .leftJoinAndSelect('product.images', 'images', 'images.is_active = :imageActive', { imageActive: true });
     if (query.q?.trim()) {
       qb.andWhere(
         '(LOWER(product.name) LIKE :q OR LOWER(COALESCE(product.sku, \'\')) LIKE :q OR LOWER(COALESCE(organization.name, \'\')) LIKE :q)',

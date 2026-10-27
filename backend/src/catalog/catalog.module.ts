@@ -16,6 +16,7 @@ import { ProductImage } from './entities/product-image.entity';
 import { ProductGroup } from './entities/product-group.entity';
 import { AuditModule } from '../audit/audit.module';
 import { IamModule } from '../iam/iam.module';
+import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.entity';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { IamModule } from '../iam/iam.module';
       PriceTier,
       ProductImage,
       ProductGroup,
+      CompanyLogoAsset,
     ]),
   ],
   controllers: [CatalogController],

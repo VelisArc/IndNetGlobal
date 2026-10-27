@@ -3,6 +3,7 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -13,6 +14,8 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { JwtUtil } from '../../utils/jwt.util';
 import { SessionService } from '../services/session.service';
 import { User } from '../../iam/entities/user.entity';
+import { ApiKey } from '../entities/api-key.entity';
+import { createHash } from 'crypto';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -24,6 +27,8 @@ export class JwtAuthGuard implements CanActivate {
     private readonly sessionService: SessionService,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(ApiKey)
+    private readonly apiKeyRepo: Repository<ApiKey>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -38,7 +43,34 @@ export class JwtAuthGuard implements CanActivate {
 
     const request = context
       .switchToHttp()
-      .getRequest<Request & { user?: any }>();
+      .getRequest<Request & { user?: any; apiKeyContext?: any }>();
+    const apiKeyHeader = request.headers['x-api-key'];
+    if (apiKeyHeader) {
+      if (Array.isArray(apiKeyHeader) || request.headers.authorization) {
+        throw new UnauthorizedException('Send one API key credential only');
+      }
+      const hash = createHash('sha256').update(apiKeyHeader).digest('hex');
+      const key = await this.apiKeyRepo.createQueryBuilder('key')
+        .addSelect('key.secret_hash')
+        .where('key.secret_hash = :hash', { hash })
+        .andWhere('key.revoked_at IS NULL')
+        .getOne();
+      if (!key || (key.expires_at && new Date(key.expires_at).getTime() <= Date.now())) {
+        throw new UnauthorizedException('API key is invalid or expired');
+      }
+      const user = await this.userRepo.findOne({ where: { id: key.owner_user_id } });
+      if (!user || user.status !== 'active' || (key.key_scope === 'workspace' && user.organization_id !== key.organization_id)) {
+        throw new UnauthorizedException('API key owner is no longer active');
+      }
+      const requiredScope = this.requiredApiScope(request.path, request.method, key.key_scope);
+      if (!requiredScope || !key.scopes?.includes(requiredScope) || !this.roleScopeAllows(key.key_scope, user.role, requiredScope)) {
+        throw new ForbiddenException('This API key does not include permission for this operation');
+      }
+      request.user = { id: user.id, email: user.email, organization_id: user.organization_id, role: user.role, permissions: [] };
+      request.apiKeyContext = { id: key.id, key_scope: key.key_scope, scopes: key.scopes };
+      void this.apiKeyRepo.update(key.id, { last_used_at: new Date() });
+      return true;
+    }
     const token = this.extractBearerToken(request);
 
     if (!token) {
@@ -85,6 +117,53 @@ export class JwtAuthGuard implements CanActivate {
       this.logger.error(`JWT validation failed: ${error.message}`);
       throw new UnauthorizedException('Invalid or expired token');
     }
+  }
+
+  private requiredApiScope(path: string, method: string, keyScope: string): string | null {
+    const verb = method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD' ? 'read' : 'write';
+    if (keyScope === 'workspace') {
+      if (!path.includes('/private/') || path.includes('/private/admin/')) return null;
+      const mappings: Array<[RegExp, string]> = [
+        [/catalog|products|bom/i, 'products'], [/supplier/i, 'suppliers'], [/connection/i, 'connections'],
+        [/inquir/i, 'inquiries'], [/quote/i, 'quotes'], [/purchase-orders|orders|approv/i, 'orders'],
+        [/inventory/i, 'inventory'], [/shipment/i, 'shipments'], [/document/i, 'documents'],
+        [/analytics|dashboard|overview/i, 'analytics'], [/payment/i, 'payments'], [/feedback/i, 'feedback'],
+      ];
+      const mapping = mappings.find(([pattern]) => pattern.test(path));
+      if (!mapping) return null;
+      if (mapping[1] === 'suppliers' && verb === 'write') return null;
+      return `${mapping[1]}:${verb}`;
+    }
+    if (!path.includes('/private/admin/')) return null;
+    const mappings: Array<[RegExp, string]> = [
+      [/organizations/i, 'organizations'], [/users/i, 'users'], [/teams|platform-team/i, 'teams'],
+      [/catalog|products/i, 'catalog'], [/payments/i, 'payments'], [/feedback/i, 'feedback'],
+      [/audit/i, 'audit'], [/ecosystem/i, 'ecosystem'], [/geo|synonyms|configuration/i, 'configuration'],
+      [/plans|billing/i, 'billing'], [/analytics|overview/i, 'analytics'],
+    ];
+    const mapping = mappings.find(([pattern]) => pattern.test(path));
+    return mapping ? `${mapping[1]}:${verb}` : null;
+  }
+
+  /** Recheck current role grants on every use so a later role downgrade takes effect immediately. */
+  private roleScopeAllows(keyScope: string, role: string, scope: string): boolean {
+    if (['owner', 'super_admin', 'platform_admin'].includes(role)) return true;
+    const workspace: Record<string, string[]> = {
+      org_admin: ['products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'payments:read', 'feedback:write'],
+      procurement_manager: ['products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read'],
+      approver: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'documents:read', 'analytics:read'],
+      product_designer: ['products:read', 'products:write', 'suppliers:read', 'analytics:read'],
+      finance_viewer: ['orders:read', 'payments:read', 'analytics:read'],
+      viewer: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'orders:read', 'inventory:read', 'shipments:read', 'documents:read', 'analytics:read'],
+    };
+    const platform: Record<string, string[]> = {
+      platform_operations: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'feedback:read', 'feedback:write', 'ecosystem:read', 'ecosystem:write', 'configuration:read', 'analytics:read'],
+      platform_support: ['organizations:read', 'users:read', 'users:write', 'teams:read', 'catalog:read', 'feedback:read', 'feedback:write', 'ecosystem:read', 'analytics:read'],
+      platform_finance: ['organizations:read', 'payments:read', 'billing:read', 'billing:write', 'analytics:read'],
+      platform_auditor: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'payments:read', 'feedback:read', 'audit:read', 'ecosystem:read', 'configuration:read', 'billing:read', 'analytics:read'],
+      platform_viewer: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read'],
+    };
+    return (keyScope === 'platform' ? platform : workspace)[role]?.includes(scope) || false;
   }
 
   private extractBearerToken(request: Request): string | null {

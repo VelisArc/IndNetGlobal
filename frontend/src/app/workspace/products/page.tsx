@@ -41,6 +41,7 @@ import type { Blueprint, Category, Product } from '@/lib/types';
 import { Toaster, toast } from 'sonner';
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, UNIT_OPTIONS } from '@/lib/catalog-options';
 import { formatProductPrice } from '@/lib/utils';
+import { ProductImage } from '@/components/product-image';
 
 interface CatalogProduct extends Product {
   base_price?: number;
@@ -528,7 +529,7 @@ export default function ProductsPage() {
                   <div className="flex items-center gap-3.5 md:w-[28%] min-w-0 bg-transparent">
                     <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden !rounded-none border border-slate-200 bg-white/80 shadow-none">
                       {product.images?.[0]?.url ? (
-                        <img src={product.images[0].url} alt={product.name} className="h-full w-full object-cover" />
+                        <ProductImage src={product.images[0].url} fallbackSrc={(product.organization as any)?.logo_url} alt={product.name} className="h-full w-full object-cover" />
                       ) : (
                         <ImageIcon className="h-5 w-5 text-slate-400" />
                       )}

@@ -1,0 +1,16 @@
+export const FEEDBACK_CATEGORIES = [
+  { value: 'problem', label: 'Bug / something is broken' },
+  { value: 'account_access', label: 'Account access or sign-in problem' },
+  { value: 'account_profile', label: 'Personal account or profile' },
+  { value: 'company_profile', label: 'Company profile or verification' },
+  { value: 'products_catalog', label: 'Products and catalog' },
+  { value: 'supplier_network', label: 'Supplier network and connections' },
+  { value: 'procurement', label: 'Procurement, quotes, and orders' },
+  { value: 'payments', label: 'Payments and billing' },
+  { value: 'security', label: 'Security or suspicious activity' },
+  { value: 'api_integrations', label: 'API keys and integrations' },
+  { value: 'data_privacy', label: 'Data, privacy, or export request' },
+  { value: 'performance', label: 'Performance or page loading' },
+  { value: 'feature_request', label: 'Feature request' },
+  { value: 'other', label: 'Other' },
+] as const;

@@ -14,6 +14,7 @@ import { getFullImageUrl } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
 import { AdminPageHeader, AdminTableHead, AdminTableShell, StatusPill } from '@/components/admin/admin-ui';
+import { ProductImage } from '@/components/product-image';
 
 type CatalogProduct = {
   id: string;
@@ -113,7 +114,7 @@ export default function AdminCatalogPage() {
             <AdminTableHead><th className="p-3 pl-4">Product</th><th className="p-3">Company</th><th className="p-3">Category</th><th className="p-3">Status</th><th className="p-3">Visibility</th><th className="p-3">Updated</th><th className="p-3 pr-4 text-right">Actions</th></AdminTableHead>
             <tbody className="divide-y divide-slate-100">{items.map((product) => (
               <tr key={product.id} className="hover:bg-slate-50/60">
-                <td className="p-3 pl-4"><div className="flex items-center gap-2.5"><div className="h-9 w-9 shrink-0 border border-slate-200 bg-slate-50">{product.images?.[0]?.url && <img src={getFullImageUrl(product.images[0].url)} alt="" className="h-full w-full object-cover" />}</div><div className="min-w-0"><p className="max-w-52 truncate font-bold text-slate-900">{product.name}</p><p className="text-[10px] text-slate-500">{product.sku || 'No SKU'}</p></div></div></td>
+                <td className="p-3 pl-4"><div className="flex items-center gap-2.5"><div className="h-9 w-9 shrink-0 border border-slate-200 bg-slate-50">{product.images?.[0]?.url && <ProductImage src={product.images[0].url} fallbackSrc={(product.organization as any)?.logo_url} alt={product.name} className="h-full w-full object-cover" />}</div><div className="min-w-0"><p className="max-w-52 truncate font-bold text-slate-900">{product.name}</p><p className="text-[10px] text-slate-500">{product.sku || 'No SKU'}</p></div></div></td>
                 <td className="p-3">{product.organization?.id ? <Link className="font-semibold text-blue-700 hover:underline" target="_blank" href={`/admin/organizations/view?id=${product.organization.id}`}>{product.organization.name}</Link> : '—'}</td>
                 <td className="p-3">{product.category?.name || 'Uncategorized'}</td>
                 <td className="p-3"><StatusPill status={!product.is_active ? 'deactivated' : product.status} /></td>

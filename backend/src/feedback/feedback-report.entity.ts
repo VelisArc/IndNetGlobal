@@ -3,7 +3,8 @@ import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateCol
 @Entity('feedback_reports')
 export class FeedbackReport {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column() user_id: string;
+  @Column({ nullable: true }) user_id: string | null;
+  @Column({ length: 320, nullable: true }) reporter_email: string | null;
   @Column({ nullable: true }) organization_id: string;
   @Column({ length: 200 }) title: string;
   @Column({ length: 60, default: 'problem' }) category: string;

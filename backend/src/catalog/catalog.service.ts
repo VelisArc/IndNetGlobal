@@ -6,14 +6,15 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
-import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
-import { extname, join, resolve, sep } from 'path';
+import { readFile, unlink } from 'fs/promises';
+import { join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { parsePagination } from '../utils/validation.util';
 import { Category } from './entities/category.entity';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
+import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.entity';
 
 const defaultIndustryCategories = [
   'Agriculture & Farming',
@@ -49,6 +50,8 @@ export class CatalogService {
     private readonly productRepo: Repository<Product>,
     @InjectRepository(ProductImage)
     private readonly imageRepo: Repository<ProductImage>,
+    @InjectRepository(CompanyLogoAsset)
+    private readonly companyLogoRepo: Repository<CompanyLogoAsset>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -654,13 +657,6 @@ export class CatalogService {
       );
     }
     const product = await this.getOwnedProduct(productId, organizationId);
-    const extension =
-      extname(file.originalname).toLowerCase() ||
-      this.extensionForMime(file.mimetype);
-    const directory = resolve(this.storageRoot, organizationId, productId);
-    await mkdir(directory, { recursive: true });
-    const storagePath = resolve(directory, `${randomUUID()}${extension}`);
-    await writeFile(storagePath, file.buffer, { flag: 'wx' });
     const imageId = randomUUID();
     const apiBase = (
       process.env.API_PUBLIC_URL || 'http://localhost:3001'
@@ -673,7 +669,8 @@ export class CatalogService {
         id: imageId,
         product_id: productId,
         url: `${apiBase}/api/v1/public/catalog/products/${productId}/images/${imageId}/content`,
-        storage_path: storagePath,
+        storage_path: null,
+        image_data: file.buffer.toString('base64'),
         original_name: file.originalname,
         mime_type: file.mimetype,
         size_bytes: file.size,
@@ -693,23 +690,52 @@ export class CatalogService {
   }
 
   async getPublicProductImage(productId: string, imageId: string) {
-    const image = await this.imageRepo.findOne({
-      where: { id: imageId, product_id: productId, is_active: true },
-      relations: ['product'],
-    });
+    const image = await this.imageRepo
+      .createQueryBuilder('image')
+      .addSelect('image.image_data')
+      .leftJoinAndSelect('image.product', 'product')
+      .where('image.id = :imageId AND image.product_id = :productId AND image.is_active = true', { imageId, productId })
+      .getOne();
     if (
       !image ||
-      !image.storage_path ||
+      (!image.storage_path && !image.image_data) ||
       !image.product?.is_active ||
       image.product.visibility !== 'public' ||
       image.product.status !== 'active'
     ) {
       throw new NotFoundException('Image not found');
     }
-    return {
-      buffer: await readFile(image.storage_path),
-      mimeType: image.mime_type || 'application/octet-stream',
-    };
+    if (image.image_data) {
+      return {
+        buffer: Buffer.from(image.image_data, 'base64'),
+        mimeType: image.mime_type || 'application/octet-stream',
+      };
+    }
+
+    // Legacy uploads used local disk. If the hosting instance was replaced,
+    // show the tenant's durable logo rather than returning a broken image 500.
+    if (image.storage_path) {
+      try {
+        return {
+          buffer: await readFile(image.storage_path),
+          mimeType: image.mime_type || 'application/octet-stream',
+        };
+      } catch (error: any) {
+        if (error?.code !== 'ENOENT') throw error;
+      }
+    }
+    const companyLogo = await this.companyLogoRepo
+      .createQueryBuilder('logo')
+      .addSelect('logo.logo_data')
+      .where('logo.organization_id = :organizationId', { organizationId: image.product.organization_id })
+      .getOne();
+    if (companyLogo?.logo_data) {
+      return {
+        buffer: Buffer.from(companyLogo.logo_data, 'base64'),
+        mimeType: companyLogo.mime_type || 'image/png',
+      };
+    }
+    throw new NotFoundException('Product image is no longer available');
   }
 
   async deleteProductImage(
@@ -787,14 +813,6 @@ export class CatalogService {
     } catch (error: any) {
       if (error?.code !== 'ENOENT') throw error;
     }
-  }
-
-  private extensionForMime(mimeType: string): string {
-    return mimeType === 'image/png'
-      ? '.png'
-      : mimeType === 'image/webp'
-        ? '.webp'
-        : '.jpg';
   }
 
   private slugify(value: string): string {

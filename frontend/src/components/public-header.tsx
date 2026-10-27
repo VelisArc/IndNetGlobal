@@ -3,9 +3,10 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowRight, Menu, Search, X } from 'lucide-react';
+import { ArrowRight, Menu, MessageSquareText, Search, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { useAuthStore } from '@/stores/auth-store';
+import { FeedbackReportModal } from './feedback-report-modal';
 
 const navLinks = [
   { href: '/search', label: 'Marketplace' },
@@ -17,6 +18,7 @@ const navLinks = [
 
 export function PublicHeader() {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [feedbackOpen, setFeedbackOpen] = React.useState(false);
   const { isAuthenticated, loadUser } = useAuthStore();
   const pathname = usePathname();
 
@@ -82,6 +84,9 @@ export function PublicHeader() {
               <Search className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">Search</span>
             </Link>
+            <Button variant="ghost" size="sm" className="hidden md:inline-flex" onClick={() => setFeedbackOpen(true)} leftIcon={<MessageSquareText className="h-3.5 w-3.5" />}>
+              Help
+            </Button>
             <Link href={isAuthenticated ? '/workspace' : '/login'} className="hidden sm:block">
               <Button variant="ghost" size="sm" className="font-medium hover:text-slate-900">{isAuthenticated ? 'Workspace' : 'Sign In'}</Button>
             </Link>
@@ -127,6 +132,9 @@ export function PublicHeader() {
                     </Link>
                   );
                 })}
+                <button type="button" onClick={() => { setMobileOpen(false); setFeedbackOpen(true); }} className="flex min-h-[44px] items-center gap-2 px-3 py-3 text-left text-base font-medium text-slate-700 hover:bg-slate-100">
+                  <MessageSquareText className="h-4 w-4" /> Report a problem / account access
+                </button>
                 <div className="my-2 border-t border-slate-200" />
                 <Link
                   href={isAuthenticated ? '/workspace' : '/login'}
@@ -149,6 +157,7 @@ export function PublicHeader() {
           </div>
         </>
       )}
+      <FeedbackReportModal isOpen={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </header>
   );
 }

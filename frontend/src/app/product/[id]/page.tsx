@@ -21,6 +21,7 @@ import { CompanyProfileRequiredModal } from '@/components/company-profile-requir
 import { Toaster, toast } from 'sonner';
 import type { Product } from '@/lib/types';
 import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils';
+import { ProductImage } from '@/components/product-image';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -366,7 +367,7 @@ export default function ProductDetailPage() {
             <Card className="p-0 overflow-hidden">
               <div className="aspect-[16/9] bg-surface-muted flex items-center justify-center">
                 {product.images && product.images.length > 0 ? (
-                  <img src={product.images[selectedImage]?.url} alt={product.name} className="w-full h-full object-contain p-6" />
+                  <ProductImage src={product.images[selectedImage]?.url} fallbackSrc={(product.organization as any)?.logo_url} alt={product.name} className="w-full h-full object-contain p-6" />
                 ) : (
                   <Package className="w-20 h-20 text-text-light" />
                 )}

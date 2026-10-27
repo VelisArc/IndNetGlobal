@@ -177,6 +177,7 @@ async function bootstrap() {
     allowedHeaders: [
       'Content-Type',
       'Authorization',
+      'x-api-key',
       'x-org-id',
       'x-session-id',
       'x-razorpay-signature',

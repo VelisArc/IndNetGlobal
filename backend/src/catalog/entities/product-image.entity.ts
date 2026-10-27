@@ -22,6 +22,10 @@ export class ProductImage {
   @Column({ nullable: true, length: 1000 })
   storage_path: string;
 
+  /** Durable image bytes; local filesystem paths disappear on ephemeral hosts. */
+  @Column({ type: 'text', nullable: true, select: false })
+  image_data: string | null;
+
   @Column({ nullable: true, length: 255 })
   original_name: string;
 

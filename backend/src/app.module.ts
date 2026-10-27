@@ -38,6 +38,7 @@ import { appConfig } from './config/app.config';
 import { ClientThrottlerGuard } from './guards/client-throttler.guard';
 import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
 import { FeedbackModule } from './feedback/feedback.module';
+import { ApiKeysModule } from './auth/api-keys.module';
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { FeedbackModule } from './feedback/feedback.module';
     AdminModule,
     AssistantModule,
     FeedbackModule,
+    ApiKeysModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

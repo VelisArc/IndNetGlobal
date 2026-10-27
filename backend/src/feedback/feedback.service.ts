@@ -4,6 +4,12 @@ import { In, Repository } from 'typeorm';
 import { FeedbackReport } from './feedback-report.entity';
 import { User } from '../iam/entities/user.entity';
 
+export const FEEDBACK_CATEGORIES = [
+  'problem', 'account_access', 'account_profile', 'company_profile', 'products_catalog',
+  'supplier_network', 'procurement', 'payments', 'security', 'api_integrations',
+  'data_privacy', 'performance', 'feature_request', 'suggestion', 'account', 'payment', 'other',
+] as const;
+
 @Injectable()
 export class FeedbackService {
   constructor(
@@ -15,12 +21,19 @@ export class FeedbackService {
     const title = String(body.title || '').trim();
     const description = String(body.description || '').trim();
     if (!title || !description) throw new BadRequestException('Title and description are required');
+    const category = String(body.category || 'problem').trim();
+    if (!FEEDBACK_CATEGORIES.includes(category as any)) throw new BadRequestException('Choose a valid feedback category');
+    const reporterEmail = String(user?.email || body.reporter_email || '').trim().toLowerCase();
+    if (!reporterEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reporterEmail)) {
+      throw new BadRequestException('A valid contact email is required so support can respond');
+    }
     return this.repo.save(this.repo.create({
-      user_id: user.id,
-      organization_id: user.organization_id || null,
+      user_id: user?.id || null,
+      reporter_email: reporterEmail.slice(0, 320),
+      organization_id: user?.organization_id || null,
       title: title.slice(0, 200),
-      category: String(body.category || 'problem').slice(0, 60),
-      description,
+      category,
+      description: description.slice(0, 20000),
       page_url: String(body.page_url || '').slice(0, 2000),
       image_urls: files.map((file) => `/uploads/feedback/${file.filename}`),
     }));
@@ -31,11 +44,13 @@ export class FeedbackService {
     const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
     const qb = this.repo.createQueryBuilder('f');
     if (query.status) qb.andWhere('f.status = :status', { status: query.status });
+    if (query.category) qb.andWhere('f.category = :category', { category: query.category });
     if (query.q?.trim()) qb.andWhere('(LOWER(f.title) LIKE :q OR LOWER(f.description) LIKE :q)', { q: `%${query.q.trim().toLowerCase()}%` });
     const [items, total] = await qb.orderBy('f.created_at', 'DESC').skip((page - 1) * limit).take(limit).getManyAndCount();
-    const users = items.length ? await this.userRepo.findBy({ id: In(items.map((item) => item.user_id)) }) : [];
+    const userIds = items.map((item) => item.user_id).filter(Boolean) as string[];
+    const users = userIds.length ? await this.userRepo.findBy({ id: In(userIds) }) : [];
     const userMap = new Map(users.map((user) => [user.id, user]));
-    return { items: items.map((item) => ({ ...item, user: userMap.get(item.user_id) || null })), total, page, limit, totalPages: Math.max(Math.ceil(total / limit), 1) };
+    return { items: items.map((item) => ({ ...item, user: item.user_id ? userMap.get(item.user_id) || null : null })), total, page, limit, totalPages: Math.max(Math.ceil(total / limit), 1) };
   }
 
   async update(id: string, body: any, actorId: string) {

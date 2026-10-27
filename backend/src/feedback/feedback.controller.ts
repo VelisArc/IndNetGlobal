@@ -9,6 +9,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { IMAGE_EXTENSIONS, removeFileQuietly, validateUploadedFile } from '../utils/upload-validation.util';
 import { FeedbackService } from './feedback.service';
+import { Public } from '../auth/decorators/public.decorator';
 
 const uploadDir = join(process.cwd(), 'uploads', 'feedback');
 mkdirSync(uploadDir, { recursive: true });
@@ -20,6 +21,7 @@ export class FeedbackController {
   constructor(private readonly feedback: FeedbackService) {}
 
   @Post('private/feedback')
+  @Public()
   @UseInterceptors(FilesInterceptor('images', 3, {
     storage: diskStorage({
       destination: uploadDir,

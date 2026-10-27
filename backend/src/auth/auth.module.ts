@@ -12,6 +12,7 @@ import { SessionService } from './services/session.service';
 import { TOTPService } from './services/totp.service';
 import { AuthSecurityService } from './services/auth-security.service';
 import { User } from '../iam/entities/user.entity';
+import { ApiKey } from './entities/api-key.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { Session } from './entities/session.entity';
 import { Invitation } from './entities/invitation.entity';
@@ -35,6 +36,7 @@ import { appConfig } from '../config/app.config';
   imports: [
     TypeOrmModule.forFeature([
       User,
+      ApiKey,
       Organization,
       Session,
       Invitation,

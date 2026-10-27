@@ -25,8 +25,8 @@ import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils'
 export default function ProductDetailPage() {
   const params = useParams();
   const pathname = usePathname() || '';
-  // Cloudflare Pages serves a static shell for parameterized routes. Keep the
-  // original browser path so `/product/:id` still resolves after its rewrite.
+  // Keep a pathname fallback for deployments that provide a static shell;
+  // normal Next routing supplies `params.id` on the dynamic route.
   const pathnameId = pathname.match(/^\/product\/([^/]+)\/?$/)?.[1];
   const productId = String((params as { id?: string })?.id || pathnameId || '');
   const router = useRouter();

@@ -58,17 +58,6 @@ if (await stat(nextServerDir).catch(() => null)) {
   console.log("Copied pre-rendered HTML pages to output.");
 }
 
-// Cloudflare Pages applies rewrites recursively. Rewriting /product/:id to
-// /product/index.html would match the same wildcard again, then fall through
-// to the root document (the homepage). Keep the route shell outside that
-// wildcard so deep links hydrate the ProductDetailPage at the original URL.
-const productShell = path.join(outputDir, "product", "index.html");
-if (await stat(productShell).catch(() => null)) {
-  await cp(productShell, path.join(outputDir, "product-route.html"));
-} else {
-  throw new Error(`Product route shell was not generated: ${productShell}`);
-}
-
 console.log(
   `Prepared Cloudflare Pages output at ${path.relative(projectRoot, outputDir)}`,
 );

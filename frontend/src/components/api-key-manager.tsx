@@ -13,7 +13,7 @@ import { formatRoleLabel } from '@/lib/role-labels';
 type Template = { id: string; name: string; description: string; recommended: boolean; scopes: string[] };
 type ApiKeyRecord = { id: string; name: string; key_prefix: string; template_id: string; scopes: string[]; expires_at: string; revoked_at?: string | null; disabled_at?: string | null; last_used_at?: string | null; created_at: string; is_active: boolean; is_expired?: boolean };
 type TemplateResponse = { templates: Template[]; available_scopes: string[] };
-type RevealedSecret = { value: string; name: string; key_prefix: string; scopes: string[]; expires_at: string; created_at: string };
+type RevealedSecret = { value: string; id: string; name: string; key_prefix: string; scopes: string[]; expires_at: string; created_at: string };
 
 const labels: Record<string, string> = {
   'products:read': 'View products', 'products:write': 'Manage products', 'suppliers:read': 'View suppliers', 'suppliers:write': 'Manage supplier records',
@@ -97,7 +97,7 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
       const created = await apiPost<ApiKeyRecord & { api_key: string }>(base, {
         name, template_id: templateId || 'custom', scopes, expires_in_days: expiry,
       });
-      setRevealedSecret({ value: created.api_key, name: created.name, key_prefix: created.key_prefix, scopes: created.scopes, expires_at: created.expires_at, created_at: created.created_at });
+      setRevealedSecret({ value: created.api_key, id: created.id, name: created.name, key_prefix: created.key_prefix, scopes: created.scopes, expires_at: created.expires_at, created_at: created.created_at });
       toast.success('API key created. Download and store the key file; the secret is shown only once.');
       setTemplateId('');
       setScopes([]);
@@ -153,7 +153,7 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
         toast.success('API key disabled');
       } else {
         const result = await apiPost<ApiKeyRecord & { api_key: string }>(`${base}/${key.id}/rotate`);
-        setRevealedSecret({ value: result.api_key, name: result.name, key_prefix: result.key_prefix, scopes: result.scopes, expires_at: result.expires_at, created_at: result.created_at });
+        setRevealedSecret({ value: result.api_key, id: result.id, name: result.name, key_prefix: result.key_prefix, scopes: result.scopes, expires_at: result.expires_at, created_at: result.created_at });
         toast.success('API key rotated. Download and store the new key file; the old key is invalid.');
       }
       await load();
@@ -177,9 +177,12 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
   const downloadKeyFile = () => {
     if (!revealedSecret) return;
     const fileContents = {
+      format_version: 2,
       service: 'IndNetGlobal',
+      key_id: revealedSecret.id,
       key_name: revealedSecret.name,
       key_prefix: revealedSecret.key_prefix,
+      // The complete, server-generated secret is included exactly once here.
       api_key: revealedSecret.value,
       key_scope: scope,
       permissions: revealedSecret.scopes,

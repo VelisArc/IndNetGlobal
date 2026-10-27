@@ -38,7 +38,7 @@ export class MetricsInterceptor implements NestInterceptor {
     const route =
       request?.route?.path ||
       request?.baseUrl ||
-      (request?.url ? String(request.url).split('?')[0] : 'unknown');
+      'unmatched';
     this.metrics.record(method, route, status, Date.now() - start);
   }
 }

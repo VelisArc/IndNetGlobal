@@ -25,11 +25,13 @@ import { AuditModule } from '../audit/audit.module';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { AuthModule } from '../auth/auth.module';
 import { Invitation } from '../auth/entities/invitation.entity';
+import { MetricsModule } from '../observability/metrics.module';
 
 @Module({
   imports: [
     AuditModule,
     AuthModule,
+    MetricsModule,
     TypeOrmModule.forFeature([
       User,
       Organization,

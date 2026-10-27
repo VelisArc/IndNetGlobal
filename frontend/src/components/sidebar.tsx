@@ -35,6 +35,7 @@ import {
   ListChecks,
   MessageSquareWarning,
   KeyRound,
+  Activity,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -128,6 +129,7 @@ const adminNavGroups = [
       { href: '/admin/teams', label: 'Team Management', icon: Users2 },
       { href: '/admin/platform-team', label: 'Platform Team', icon: Crown },
       { href: '/admin/feedback', label: 'Feedback & Issues', icon: MessageSquareWarning },
+      { href: '/admin/monitoring', label: 'System Monitoring', icon: Activity },
       { href: '/admin/api-keys', label: 'API Keys', icon: KeyRound },
       { href: '/admin/ecosystem', label: 'Ecosystem', icon: Network },
       { href: '/admin/payments', label: 'Payments', icon: Wallet },

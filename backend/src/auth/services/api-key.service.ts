@@ -69,6 +69,11 @@ const TEMPLATE_DEFINITIONS = {
 
 @Injectable()
 export class ApiKeyService {
+  static roleCanUseScope(scope: 'workspace' | 'platform', role: string, permission: string): boolean {
+    const grants = scope === 'platform' ? PLATFORM_ROLE_SCOPES : WORKSPACE_ROLE_SCOPES;
+    return grants[role]?.includes(permission) || false;
+  }
+
   constructor(
     @InjectRepository(ApiKey) private readonly keyRepo: Repository<ApiKey>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
@@ -122,7 +127,7 @@ export class ApiKeyService {
     const days = Number(body.expires_in_days ?? 90);
     if (!Number.isInteger(days) || days < 1 || days > 365) throw new BadRequestException('Expiry must be between 1 and 365 days');
 
-    const key = `indnet_${scope === 'platform' ? 'platform' : 'workspace'}_${randomBytes(32).toString('base64url')}`;
+    const key = this.generateSecret(scope);
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
     const entity = await this.keyRepo.save(this.keyRepo.create({
       owner_user_id: actor.id,
@@ -217,7 +222,7 @@ export class ApiKeyService {
   async rotate(scope: 'workspace' | 'platform', id: string, actor: any) {
     const key = await this.getManageableKey(scope, id, actor);
     if (key.revoked_at) throw new BadRequestException('A revoked API key cannot be rotated');
-    const secret = `indnet_${scope === 'platform' ? 'platform' : 'workspace'}_${randomBytes(32).toString('base64url')}`;
+    const secret = this.generateSecret(scope);
     key.secret_hash = this.hash(secret);
     key.key_prefix = secret.slice(0, 24);
     key.last_used_at = null;
@@ -260,6 +265,11 @@ export class ApiKeyService {
 
   private hash(value: string) {
     return createHash('sha256').update(value).digest('hex');
+  }
+
+  /** Generate 384 bits of server-side entropy; only the hash is persisted. */
+  private generateSecret(scope: 'workspace' | 'platform') {
+    return `indnet_${scope}_${randomBytes(48).toString('base64url')}`;
   }
 
   private safeKey(key: ApiKey) {

@@ -7,6 +7,8 @@ interface RouteStats {
   statusCounts: Map<string, number>;
 }
 
+interface RequestSample { at: number; durationMs: number; status: number; route: string; method: string }
+
 /**
  * Lightweight in-process metrics. Deliberately dependency-free: the free-tier
  * deployment should not need a Prometheus client library to expose request
@@ -16,8 +18,10 @@ interface RouteStats {
 export class MetricsService {
   private readonly startedAt = Date.now();
   private readonly routes = new Map<string, RouteStats>();
+  private readonly recentRequests: RequestSample[] = [];
 
   record(method: string, route: string, status: number, durationMs: number) {
+    const now = Date.now();
     const key = `${method} ${route}`;
     let stats = this.routes.get(key);
     if (!stats) {
@@ -29,6 +33,61 @@ export class MetricsService {
     if (status >= 500) stats.errorCount++;
     const statusKey = String(status);
     stats.statusCounts.set(statusKey, (stats.statusCounts.get(statusKey) || 0) + 1);
+    this.recentRequests.push({ at: now, durationMs, status, route, method });
+    if (this.recentRequests.length > 10_000) this.recentRequests.splice(0, this.recentRequests.length - 10_000);
+  }
+
+  snapshot() {
+    const now = Date.now();
+    const since5m = now - 5 * 60_000;
+    const since1m = now - 60_000;
+    const recent5m = this.recentRequests.filter((sample) => sample.at >= since5m);
+    const recent1m = recent5m.filter((sample) => sample.at >= since1m);
+    const errors5m = recent5m.filter((sample) => sample.status >= 500).length;
+    const routeCounts = new Map<string, { count: number; errors: number; durationMs: number }>();
+    for (const sample of recent5m) {
+      const key = `${sample.method} ${sample.route}`;
+      const row = routeCounts.get(key) || { count: 0, errors: 0, durationMs: 0 };
+      row.count++;
+      row.errors += sample.status >= 500 ? 1 : 0;
+      row.durationMs += sample.durationMs;
+      routeCounts.set(key, row);
+    }
+    const routes = [...routeCounts.entries()]
+      .map(([route, value]) => ({ route, requests_5m: value.count, errors_5m: value.errors, avg_latency_ms: Number((value.durationMs / value.count).toFixed(1)) }))
+      .sort((a, b) => b.requests_5m - a.requests_5m)
+      .slice(0, 20);
+    const totalRequests = [...this.routes.values()].reduce((sum, stats) => sum + stats.count, 0);
+    const totalErrors = [...this.routes.values()].reduce((sum, stats) => sum + stats.errorCount, 0);
+    const allLatency = [...this.routes.values()].reduce((sum, stats) => sum + stats.durationMsSum, 0);
+    const allLatencyCount = totalRequests;
+    const memory = process.memoryUsage();
+    const os = require('os') as typeof import('os');
+    return {
+      captured_at: new Date(now).toISOString(),
+      process: {
+        uptime_seconds: Math.round(process.uptime()),
+        memory_rss_bytes: memory.rss,
+        heap_used_bytes: memory.heapUsed,
+        heap_total_bytes: memory.heapTotal,
+        cpu_count: os.cpus().length,
+        load_average_1m: os.loadavg()[0],
+      },
+      traffic: {
+        requests_total_since_restart: totalRequests,
+        errors_5xx_since_restart: totalErrors,
+        error_rate_since_restart_percent: totalRequests ? Number((totalErrors / totalRequests * 100).toFixed(2)) : 0,
+        avg_latency_since_restart_ms: allLatencyCount ? Number((allLatency / allLatencyCount).toFixed(1)) : 0,
+        requests_last_1m: recent1m.length,
+        requests_last_5m: recent5m.length,
+        requests_per_minute_last_5m: Number((recent5m.length / 5).toFixed(2)),
+        errors_last_5m: errors5m,
+        error_rate_last_5m_percent: recent5m.length ? Number((errors5m / recent5m.length * 100).toFixed(2)) : 0,
+        avg_latency_last_5m_ms: recent5m.length ? Number((recent5m.reduce((sum, sample) => sum + sample.durationMs, 0) / recent5m.length).toFixed(1)) : 0,
+        metrics_window_note: 'Traffic window is per process and resets on restart; recent sample is capped at 10,000 requests.',
+      },
+      top_routes_last_5m: routes,
+    };
   }
 
   render(): string {

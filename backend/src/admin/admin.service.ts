@@ -103,6 +103,17 @@ export class AdminService {
     private readonly auditService: AuditService,
   ) {}
 
+  async getConnectionStatusSummary(): Promise<Array<{ status: string; count: number }>> {
+    return this.connectionRepo
+      .createQueryBuilder('connection')
+      .select('connection.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('connection.status')
+      .orderBy('connection.status', 'ASC')
+      .getRawMany()
+      .then((rows) => rows.map((row) => ({ status: String(row.status), count: Number(row.count) || 0 })));
+  }
+
   // ============================================================
   // Overview
   // ============================================================

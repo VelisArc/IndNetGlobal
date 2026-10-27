@@ -16,6 +16,7 @@ import { SessionService } from '../services/session.service';
 import { User } from '../../iam/entities/user.entity';
 import { ApiKey } from '../entities/api-key.entity';
 import { createHash } from 'crypto';
+import { ApiKeyService } from '../services/api-key.service';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -154,7 +155,7 @@ export class JwtAuthGuard implements CanActivate {
       [/catalog|products/i, 'catalog'], [/payments/i, 'payments'], [/feedback/i, 'feedback'],
       [/audit/i, 'audit'], [/ecosystem/i, 'ecosystem'], [/geo|synonyms|coverage|feature|configuration/i, 'configuration'],
       [/verification/i, 'organizations'],
-      [/plans|billing|dunning/i, 'billing'], [/analytics|overview/i, 'analytics'],
+      [/plans|billing|dunning/i, 'billing'], [/analytics|overview|monitoring/i, 'analytics'],
     ];
     const mapping = mappings.find(([pattern]) => pattern.test(path));
     return mapping ? `${mapping[1]}:${verb}` : null;
@@ -162,25 +163,8 @@ export class JwtAuthGuard implements CanActivate {
 
   /** Recheck current role grants on every use so a later role downgrade takes effect immediately. */
   private roleScopeAllows(keyScope: string, role: string, scope: string): boolean {
-    if (keyScope === 'platform' && ['owner', 'super_admin', 'platform_admin'].includes(role)) return true;
-    if (keyScope === 'workspace' && ['owner', 'super_admin', 'workspace_owner', 'org_admin'].includes(role)) return true;
-    const workspace: Record<string, string[]> = {
-      workspace_owner: ['products:read', 'products:write', 'suppliers:read', 'suppliers:write', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'payments:read', 'payments:write', 'feedback:write', 'account:read', 'account:write', 'profile:read', 'profile:write', 'team:read', 'team:write', 'settings:read', 'settings:write', 'favorites:read', 'favorites:write', 'geo:read', 'geo:write', 'chat:read', 'chat:write', 'notifications:read', 'notifications:write', 'assistant:read', 'audit:read', 'subscription:read', 'subscription:write'],
-      org_admin: ['products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'payments:read', 'payments:write', 'feedback:write', 'account:read', 'account:write', 'profile:read', 'profile:write', 'team:read', 'team:write', 'settings:read', 'settings:write', 'favorites:read', 'favorites:write', 'geo:read', 'geo:write', 'chat:read', 'chat:write', 'notifications:read', 'notifications:write', 'assistant:read', 'audit:read', 'subscription:read', 'subscription:write'],
-      procurement_manager: ['products:read', 'products:write', 'suppliers:read', 'suppliers:write', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'account:read', 'profile:read', 'team:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'geo:write', 'chat:read', 'chat:write', 'notifications:read', 'notifications:write', 'assistant:read', 'audit:read', 'subscription:read'],
-      approver: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'documents:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read'],
-      product_designer: ['products:read', 'products:write', 'suppliers:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read'],
-      finance_viewer: ['orders:read', 'payments:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'notifications:read', 'subscription:read'],
-      viewer: ['products:read', 'suppliers:read', 'connections:read', 'inquiries:read', 'quotes:read', 'orders:read', 'inventory:read', 'shipments:read', 'documents:read', 'analytics:read', 'payments:read', 'account:read', 'profile:read', 'team:read', 'settings:read', 'favorites:read', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read', 'audit:read', 'subscription:read'],
-    };
-    const platform: Record<string, string[]> = {
-      platform_operations: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'feedback:read', 'feedback:write', 'ecosystem:read', 'ecosystem:write', 'configuration:read', 'analytics:read', 'connections:read', 'connections:write'],
-      platform_support: ['organizations:read', 'users:read', 'users:write', 'teams:read', 'catalog:read', 'feedback:read', 'feedback:write', 'ecosystem:read', 'analytics:read', 'connections:read'],
-      platform_finance: ['organizations:read', 'payments:read', 'billing:read', 'billing:write', 'analytics:read'],
-      platform_auditor: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'payments:read', 'feedback:read', 'audit:read', 'ecosystem:read', 'configuration:read', 'billing:read', 'analytics:read', 'connections:read'],
-      platform_viewer: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read', 'connections:read'],
-    };
-    return (keyScope === 'platform' ? platform : workspace)[role]?.includes(scope) || false;
+    if (keyScope !== 'platform' && keyScope !== 'workspace') return false;
+    return ApiKeyService.roleCanUseScope(keyScope, role, scope);
   }
 
   private extractBearerToken(request: Request): string | null {

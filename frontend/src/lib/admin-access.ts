@@ -3,19 +3,19 @@ export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
   super_admin: ['*'],
   platform_admin: [
     '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog',
-    '/admin/payments', '/admin/coverage', '/admin/plans', '/admin/geo', '/admin/synonyms', '/admin/audit', '/admin/feedback', '/admin/api-keys',
+    '/admin/payments', '/admin/coverage', '/admin/plans', '/admin/geo', '/admin/synonyms', '/admin/audit', '/admin/feedback', '/admin/api-keys', '/admin/monitoring',
   ],
   platform_operations: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring',
   ],
   platform_support: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring',
   ],
-  platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans', '/admin/api-keys'],
+  platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans', '/admin/api-keys', '/admin/monitoring'],
   platform_auditor: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/payments', '/admin/audit', '/admin/api-keys',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/payments', '/admin/audit', '/admin/api-keys', '/admin/monitoring',
   ],
-  platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem', '/admin/catalog', '/admin/api-keys'],
+  platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem', '/admin/catalog', '/admin/api-keys', '/admin/monitoring'],
 };
 
 export const PLATFORM_PANEL_NAMES: Record<string, string> = {

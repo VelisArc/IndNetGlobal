@@ -775,10 +775,27 @@ export class IamService {
     const senderOrg = await this.orgRepository.findOne({
       where: { id: senderOrgId },
     });
-    if (!senderOrg || senderOrg.type === 'personal') {
-      throw new BadRequestException(
-        'Please create your company profile first before connecting with other companies. Go to Ecosystem Profile > Business Identity > Create Company.',
-      );
+    if (!senderOrg) {
+      throw new NotFoundException('Sender organization not found');
+    }
+    if (senderOrg.type?.toLowerCase() === 'personal') {
+      // Check if user has created a company profile that hasn't synced the legacy org type yet
+      const companyProfile = await this.orgRepository.manager
+        .createQueryBuilder()
+        .select('p.id', 'id')
+        .addSelect('p.company_type', 'company_type')
+        .from('company_profiles', 'p')
+        .where('p.org_id = :orgId', { orgId: senderOrgId })
+        .getRawOne();
+
+      if (companyProfile) {
+        senderOrg.type = companyProfile.company_type || 'Company';
+        await this.orgRepository.save(senderOrg);
+      } else {
+        throw new BadRequestException(
+          'Please create your company profile first before connecting with other companies. Go to Ecosystem Profile > Business Identity > Create Company.',
+        );
+      }
     }
 
     if (senderOrgId === receiverOrgId) {
@@ -1128,41 +1145,45 @@ export class IamService {
     const myLat = myOrg?.latitude ? Number(myOrg.latitude) : null;
     const myLng = myOrg?.longitude ? Number(myOrg.longitude) : null;
 
-    return connections.map((conn) => {
-      const partnerOrg =
-        conn.sender_org_id === orgId
-          ? conn.receiver_organization
-          : conn.sender_organization;
+    return connections
+      .map((conn) => {
+        const partnerOrg =
+          conn.sender_org_id === orgId
+            ? conn.receiver_organization
+            : conn.sender_organization;
 
-      let distance_km: number | null = null;
-      if (
-        myLat !== null &&
-        myLng !== null &&
-        partnerOrg.latitude &&
-        partnerOrg.longitude
-      ) {
-        distance_km = this.haversineDistance(
-          myLat,
-          myLng,
-          Number(partnerOrg.latitude),
-          Number(partnerOrg.longitude),
-        );
-      }
+        if (!partnerOrg) return null;
 
-      return {
-        id: partnerOrg.id,
-        name: partnerOrg.name,
-        type: partnerOrg.type,
-        latitude: partnerOrg.latitude ? Number(partnerOrg.latitude) : null,
-        longitude: partnerOrg.longitude ? Number(partnerOrg.longitude) : null,
-        city: partnerOrg.city || null,
-        state: partnerOrg.state || null,
-        country: partnerOrg.country || null,
-        status: partnerOrg.status,
-        connection_status: conn.status,
-        distance_km,
-      };
-    });
+        let distance_km: number | null = null;
+        if (
+          myLat !== null &&
+          myLng !== null &&
+          partnerOrg.latitude &&
+          partnerOrg.longitude
+        ) {
+          distance_km = this.haversineDistance(
+            myLat,
+            myLng,
+            Number(partnerOrg.latitude),
+            Number(partnerOrg.longitude),
+          );
+        }
+
+        return {
+          id: partnerOrg.id,
+          name: partnerOrg.name,
+          type: partnerOrg.type,
+          latitude: partnerOrg.latitude ? Number(partnerOrg.latitude) : null,
+          longitude: partnerOrg.longitude ? Number(partnerOrg.longitude) : null,
+          city: partnerOrg.city || null,
+          state: partnerOrg.state || null,
+          country: partnerOrg.country || null,
+          status: partnerOrg.status,
+          connection_status: conn.status,
+          distance_km,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
   }
 
   private haversineDistance(

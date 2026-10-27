@@ -140,6 +140,9 @@ export class AdminService {
       subscriptionsActive,
       customPlans,
       auditEvents24h,
+      connectionsTotal,
+      connectionsAccepted,
+      connectionsPending,
     ] = await Promise.all([
       this.userRepo.count(),
       this.userRepo.count({ where: { status: 'active' } }),
@@ -163,6 +166,9 @@ export class AdminService {
         .createQueryBuilder('a')
         .where('a.created_at >= :cutoff', { cutoff: last24h })
         .getCount(),
+      this.connectionRepo.count(),
+      this.connectionRepo.count({ where: { status: 'accepted' } }),
+      this.connectionRepo.count({ where: { status: 'pending' } }),
     ]);
 
     const [byTypeRaw, recentOrganizations, recentActivity] = await Promise.all([
@@ -218,6 +224,11 @@ export class AdminService {
         geo_listings: { total: listingsTotal, active: listingsActive },
         subscriptions: { active: subscriptionsActive, custom_plans: customPlans },
         audit_events_24h: auditEvents24h,
+        connections: {
+          total: connectionsTotal,
+          accepted: connectionsAccepted,
+          pending: connectionsPending,
+        },
       },
       organizations_by_type: byTypeRaw.map((row) => ({
         type: row.type || 'unknown',
@@ -1633,41 +1644,73 @@ export class AdminService {
       });
     }
     if (query.q?.trim()) {
-      const matchingOrgs = await this.orgRepo
-        .createQueryBuilder('org')
-        .select('org.id')
-        .where('LOWER(org.name) LIKE :q', {
-          q: `%${query.q.trim().toLowerCase()}%`,
-        })
-        .getMany();
-      const matchingIds = matchingOrgs.map((org) => org.id);
-      if (matchingIds.length) {
-        qb.andWhere(
-          '(c.sender_org_id IN (:...matchingIds) OR c.receiver_org_id IN (:...matchingIds))',
-          { matchingIds },
-        );
+      const trimmed = query.q.trim();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
+      if (isUuid) {
+        qb.andWhere('(c.id = :searchUuid OR c.sender_org_id = :searchUuid OR c.receiver_org_id = :searchUuid)', {
+          searchUuid: trimmed,
+        });
       } else {
-        qb.andWhere('1 = 0');
+        const matchingOrgs = await this.orgRepo
+          .createQueryBuilder('org')
+          .select('org.id')
+          .where('LOWER(org.name) LIKE :q OR LOWER(org.city) LIKE :q OR LOWER(org.country) LIKE :q', {
+            q: `%${trimmed.toLowerCase()}%`,
+          })
+          .getMany();
+        const matchingIds = matchingOrgs.map((org) => org.id);
+        if (matchingIds.length) {
+          qb.andWhere(
+            '(c.sender_org_id IN (:...matchingIds) OR c.receiver_org_id IN (:...matchingIds))',
+            { matchingIds },
+          );
+        } else {
+          qb.andWhere('1 = 0');
+        }
       }
     }
     qb.skip(skip).take(limit);
     const [rows, total] = await qb.getManyAndCount();
 
-    const orgNameMap = await this.orgNamesFor([
+    const orgMap = await this.orgDetailsFor([
       ...rows.map((r) => r.sender_org_id),
       ...rows.map((r) => r.receiver_org_id),
     ]);
 
-    const connections = rows.map((c) => ({
-      id: c.id,
-      status: c.status,
-      sender_org_id: c.sender_org_id,
-      sender_org_name: orgNameMap.get(c.sender_org_id) ?? 'Unknown',
-      receiver_org_id: c.receiver_org_id,
-      receiver_org_name: orgNameMap.get(c.receiver_org_id) ?? 'Unknown',
-      created_at: c.created_at,
-      updated_at: c.updated_at,
-    }));
+    const connections = rows.map((c) => {
+      const sender = orgMap.get(c.sender_org_id);
+      const receiver = orgMap.get(c.receiver_org_id);
+      return {
+        id: c.id,
+        status: c.status,
+        sender_org_id: c.sender_org_id,
+        sender_org_name: sender?.name ?? 'Unknown',
+        sender_org_type: sender?.type ?? 'Unknown',
+        sender_verification_status: sender?.verification_status ?? 'unverified',
+        sender_city: sender?.city ?? null,
+        sender_state: sender?.state ?? null,
+        sender_country: sender?.country ?? null,
+        sender_logo_url: sender?.logo_url ?? null,
+        receiver_org_id: c.receiver_org_id,
+        receiver_org_name: receiver?.name ?? 'Unknown',
+        receiver_org_type: receiver?.type ?? 'Unknown',
+        receiver_verification_status: receiver?.verification_status ?? 'unverified',
+        receiver_city: receiver?.city ?? null,
+        receiver_state: receiver?.state ?? null,
+        receiver_country: receiver?.country ?? null,
+        receiver_logo_url: receiver?.logo_url ?? null,
+        created_at: c.created_at,
+        updated_at: c.updated_at,
+      };
+    });
+
+    const statusCounts = await this.getConnectionStatusSummary();
+    const summary = {
+      total: statusCounts.reduce((acc, curr) => acc + curr.count, 0),
+      accepted: statusCounts.find((s) => s.status.toLowerCase() === 'accepted')?.count || 0,
+      pending: statusCounts.find((s) => s.status.toLowerCase() === 'pending')?.count || 0,
+      rejected: statusCounts.find((s) => s.status.toLowerCase() === 'rejected')?.count || 0,
+    };
 
     return {
       connections,
@@ -1675,6 +1718,54 @@ export class AdminService {
       page,
       limit,
       totalPages: Math.max(Math.ceil(total / limit), 1),
+      summary,
+    };
+  }
+
+  async getConnectionDetail(id: string): Promise<Record<string, any>> {
+    const connection = await this.connectionRepo.findOne({ where: { id } });
+    if (!connection) throw new NotFoundException('Connection not found');
+
+    const orgMap = await this.orgDetailsFor([
+      connection.sender_org_id,
+      connection.receiver_org_id,
+    ]);
+
+    const sender = orgMap.get(connection.sender_org_id);
+    const receiver = orgMap.get(connection.receiver_org_id);
+
+    const [senderMembers, receiverMembers, senderProducts, receiverProducts, exchangedInquiries] =
+      await Promise.all([
+        this.userRepo.count({ where: { organization_id: connection.sender_org_id } }),
+        this.userRepo.count({ where: { organization_id: connection.receiver_org_id } }),
+        this.productRepo.count({ where: { organization_id: connection.sender_org_id } }),
+        this.productRepo.count({ where: { organization_id: connection.receiver_org_id } }),
+        this.inquiryRepo.count({
+          where: [
+            { buyer_org_id: connection.sender_org_id, supplier_org_id: connection.receiver_org_id },
+            { buyer_org_id: connection.receiver_org_id, supplier_org_id: connection.sender_org_id },
+          ],
+        }),
+      ]);
+
+    return {
+      id: connection.id,
+      status: connection.status,
+      created_at: connection.created_at,
+      updated_at: connection.updated_at,
+      sender: {
+        ...sender,
+        member_count: senderMembers,
+        product_count: senderProducts,
+      },
+      receiver: {
+        ...receiver,
+        member_count: receiverMembers,
+        product_count: receiverProducts,
+      },
+      activity: {
+        exchanged_inquiries: exchangedInquiries,
+      },
     };
   }
 
@@ -1705,6 +1796,67 @@ export class AdminService {
     });
 
     return { id: saved.id, status: saved.status };
+  }
+
+  async deleteConnection(
+    id: string,
+    actorId: string,
+  ): Promise<{ success: boolean; id: string }> {
+    const connection = await this.connectionRepo.findOne({ where: { id } });
+    if (!connection) throw new NotFoundException('Connection not found');
+
+    await this.connectionRepo.delete({ id });
+
+    await this.auditService.log({
+      organization_id: connection.sender_org_id,
+      actor_user_id: actorId,
+      action: 'connection.admin_delete',
+      resource_type: 'organization_connection',
+      resource_id: id,
+      metadata: {
+        sender_org_id: connection.sender_org_id,
+        receiver_org_id: connection.receiver_org_id,
+        previous_status: connection.status,
+      },
+    });
+
+    return { success: true, id };
+  }
+
+  async bulkUpdateConnectionStatus(
+    ids: string[],
+    status: string,
+    actorId: string,
+  ): Promise<{ updated: number; status: string }> {
+    const allowed = ['pending', 'accepted', 'rejected'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException(`status must be one of: ${allowed.join(', ')}`);
+    }
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new BadRequestException('ids must be a non-empty array of connection IDs');
+    }
+
+    const connections = await this.connectionRepo.find({
+      where: { id: In(ids) },
+    });
+
+    for (const conn of connections) {
+      conn.status = status;
+    }
+    await this.connectionRepo.save(connections);
+
+    for (const conn of connections) {
+      await this.auditService.log({
+        organization_id: conn.sender_org_id,
+        actor_user_id: actorId,
+        action: 'connection.admin_bulk_update_status',
+        resource_type: 'organization_connection',
+        resource_id: conn.id,
+        metadata: { status },
+      });
+    }
+
+    return { updated: connections.length, status };
   }
 
   // ============================================================
@@ -1808,5 +1960,59 @@ export class AdminService {
       select: ['id', 'name'],
     });
     return new Map(orgs.map((org) => [org.id, org.name]));
+  }
+
+  private async orgDetailsFor(
+    organizationIds: Array<string | null | undefined>,
+  ): Promise<
+    Map<
+      string,
+      {
+        id: string;
+        name: string;
+        type: string;
+        verification_status: string;
+        city: string | null;
+        state: string | null;
+        country: string | null;
+        logo_url: string | null;
+        is_active: boolean;
+      }
+    >
+  > {
+    const unique = Array.from(
+      new Set(organizationIds.filter((id): id is string => !!id)),
+    );
+    if (unique.length === 0) return new Map();
+    const orgs = await this.orgRepo.find({
+      where: { id: In(unique) },
+      select: [
+        'id',
+        'name',
+        'type',
+        'verification_status',
+        'city',
+        'state',
+        'country',
+        'logo_url',
+        'is_active',
+      ],
+    });
+    return new Map(
+      orgs.map((org) => [
+        org.id,
+        {
+          id: org.id,
+          name: org.name,
+          type: org.type,
+          verification_status: org.verification_status,
+          city: org.city || null,
+          state: org.state || null,
+          country: org.country || null,
+          logo_url: org.logo_url || null,
+          is_active: org.is_active,
+        },
+      ]),
+    );
   }
 }

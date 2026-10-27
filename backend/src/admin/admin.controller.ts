@@ -250,6 +250,12 @@ export class AdminController {
     });
   }
 
+  @Get('connections/:id')
+  @Roles(...PLATFORM_TEAM_READ_ROLES)
+  async connectionDetail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getConnectionDetail(id);
+  }
+
   @Patch('connections/:id')
   @Roles(...PLATFORM_OPERATIONS_ROLES)
   async updateConnection(
@@ -260,6 +266,28 @@ export class AdminController {
     return this.adminService.updateConnectionStatus(
       id,
       String(body?.status ?? ''),
+      req.user.id,
+    );
+  }
+
+  @Delete('connections/:id')
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
+  async deleteConnection(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.deleteConnection(id, req.user.id);
+  }
+
+  @Post('connections/bulk-status')
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
+  async bulkUpdateConnectionStatus(
+    @Body() body: { ids: string[]; status: string },
+    @Req() req: any,
+  ) {
+    return this.adminService.bulkUpdateConnectionStatus(
+      body?.ids ?? [],
+      body?.status ?? '',
       req.user.id,
     );
   }

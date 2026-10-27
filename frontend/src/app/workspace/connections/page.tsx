@@ -577,8 +577,9 @@ export default function ConnectionsPage() {
     const partner = c.sender_org_id === myOrgId ? c.receiver_organization : c.sender_organization;
     if (!partner) return false;
 
+    const partnerName = partner.name || '';
     const matchesSearch = 
-      partner.name.toLowerCase().includes(directorySearchTerm.toLowerCase()) ||
+      partnerName.toLowerCase().includes(directorySearchTerm.toLowerCase()) ||
       (partner.description && partner.description.toLowerCase().includes(directorySearchTerm.toLowerCase()));
       
     const matchesType = directoryTypeFilter === 'all' || partner.type === directoryTypeFilter;
@@ -714,7 +715,7 @@ export default function ConnectionsPage() {
                                 {partner.logo_url ? (
                                   <img src={getFullImageUrl(partner.logo_url)} alt="Logo" className="w-full h-full object-cover" />
                                 ) : (
-                                  <span>{partner.name[0]}</span>
+                                  <span>{(partner.name || '?')[0]}</span>
                                 )}
                               </div>
                               <div className="flex flex-col">

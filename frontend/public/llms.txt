@@ -1,0 +1,21 @@
+# IndNetGlobal
+
+> IndNetGlobal is a B2B supplier discovery and procurement workspace. This index points agents to public information and API discovery resources.
+
+## Public information
+
+- [Home](https://indnet.in/): https://indnet.in/
+- [API integrations guide](https://indnet.in/api-integrations): https://indnet.in/api-integrations
+- [Plain-text API integration guide](https://indnet.in/api-integrations.md): https://indnet.in/api-integrations.md
+- [Security](https://indnet.in/security): https://indnet.in/security
+- [Terms of Service](https://indnet.in/terms): https://indnet.in/terms
+- [XML sitemap](https://indnet.in/sitemap.xml): https://indnet.in/sitemap.xml
+
+## API discovery
+
+- Interactive API reference: https://indnet.in/api/docs
+- OpenAPI JSON: https://indnet.in/api/docs-json
+- API base URL: https://indnet.in/api/v1
+- Public catalog categories: https://indnet.in/api/v1/public/catalog/categories
+
+Public documentation does not authorize access to private workspace data. Key-based integrations must use a workspace-provisioned `x-api-key` and stay within that key's granted scopes. See the API integrations guide before calling private endpoints.

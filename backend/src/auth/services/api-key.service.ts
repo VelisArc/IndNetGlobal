@@ -25,43 +25,6 @@ const PLATFORM_SCOPES = [
   'billing:write', 'analytics:read', 'connections:read', 'connections:write',
 ];
 
-const WORKSPACE_API_KEY_POLICY = {
-  version: 'workspace-api-key-v1',
-  title: 'Workspace API key use policy',
-  rules: [
-    {
-      id: 'workspace-boundary',
-      title: 'Workspace boundary',
-      detail: 'A workspace key is bound to its organization. It cannot be used to access another workspace, and it stops working if its owner is inactive or leaves that organization.',
-      enforcement: 'Enforced on every request',
-    },
-    {
-      id: 'least-privilege',
-      title: 'Use only the permissions required',
-      detail: 'Choose the smallest set of scopes needed for the integration. Your role limits the scopes you can grant, and the backend checks both the key scopes and your current role on every request.',
-      enforcement: 'Enforced on create, edit, and every request',
-    },
-    {
-      id: 'lifetime',
-      title: 'Set an expiry and manage access',
-      detail: 'Keys must expire within 365 days. Disable a key to pause access, rotate it to replace its secret, or revoke it when it is no longer needed or may have been exposed.',
-      enforcement: 'Expiry, disable, rotation, and revocation enforced',
-    },
-    {
-      id: 'secret-handling',
-      title: 'Protect the bearer secret',
-      detail: 'Keep keys in a server-side secrets manager. Never put them in browser or mobile app code, source control, URLs, screenshots, prompts, or logs. Send them only over HTTPS. The downloaded PEM file contains the bearer secret as Base64; it is not encrypted.',
-      enforcement: 'Handling guidance; protect the downloaded file as a secret',
-    },
-    {
-      id: 'audit',
-      title: 'Review and audit key use',
-      detail: 'Key creation and management actions are recorded in the audit log, and the last successful use time is shown in the key list. Review keys regularly and remove integrations that are no longer active.',
-      enforcement: 'Audit events and last-use timestamps recorded',
-    },
-  ],
-} as const;
-
 const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
   workspace_owner: WORKSPACE_SCOPES,
   owner: WORKSPACE_SCOPES,
@@ -133,11 +96,7 @@ export class ApiKeyService {
         scopes: template.scopes.filter((item) => allowed.has(item)),
       }))
       .filter((template) => template.scopes.length > 0);
-    return {
-      templates,
-      available_scopes: [...allowed],
-      ...(scope === 'workspace' ? { usage_policy: WORKSPACE_API_KEY_POLICY } : {}),
-    };
+    return { templates, available_scopes: [...allowed] };
   }
 
   async list(scope: 'workspace' | 'platform', actor: any) {
@@ -155,9 +114,6 @@ export class ApiKeyService {
 
   async create(scope: 'workspace' | 'platform', actor: any, body: any) {
     this.assertScopeRole(scope, actor.role);
-    if (scope === 'workspace' && body.policy_version !== WORKSPACE_API_KEY_POLICY.version) {
-      throw new BadRequestException('Review and accept the current workspace API key use policy before creating a key');
-    }
     const name = String(body.name || '').trim();
     if (!name) throw new BadRequestException('API key name is required');
     if (name.length > 120) throw new BadRequestException('API key name must be 120 characters or less');
@@ -193,14 +149,7 @@ export class ApiKeyService {
       action: 'api_key.create',
       resource_type: 'api_key',
       resource_id: entity.id,
-      metadata: {
-        key_scope: scope,
-        name,
-        template_id: templateId,
-        scopes: requestedScopes,
-        expires_at: expiresAt.toISOString(),
-        ...(scope === 'workspace' ? { policy_version: WORKSPACE_API_KEY_POLICY.version } : {}),
-      },
+      metadata: { key_scope: scope, name, template_id: templateId, scopes: requestedScopes, expires_at: expiresAt.toISOString() },
     });
     return { ...this.safeKey(entity), api_key: key };
   }

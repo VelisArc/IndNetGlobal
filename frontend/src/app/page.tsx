@@ -461,6 +461,22 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        <section className="border-t border-slate-200 bg-slate-50 py-8" aria-labelledby="api-integrations-home-title">
+          <div className="page-shell flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center border border-slate-200 bg-white text-slate-800"><FileText className="h-5 w-5" /></span>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Developer resources</p>
+                <h2 id="api-integrations-home-title" className="mt-1 text-lg font-bold text-slate-900">API integrations and AI agent access</h2>
+                <p className="mt-1 max-w-2xl text-sm text-slate-600">Find the API usage guide, OpenAPI reference, and public discovery files for automated clients.</p>
+              </div>
+            </div>
+            <Link href="/api-integrations" className="inline-flex shrink-0 items-center gap-2 border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-900">
+              Read integration guide <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </section>
       </main>
 
       <PublicFooter />

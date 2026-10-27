@@ -1,5 +1,8 @@
 User-agent: *
 Allow: /
+# Public API documentation is crawlable; private API endpoints stay blocked.
+Allow: /api/docs
+Allow: /api/docs-json
 Disallow: /workspace/
 Disallow: /api/
 Disallow: /login

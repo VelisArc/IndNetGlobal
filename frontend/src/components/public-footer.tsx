@@ -28,6 +28,7 @@ const footerSections = [
       { href: '/about', label: 'About' },
       { href: '/contact', label: 'Contact' },
       { href: '/security', label: 'Security' },
+      { href: '/api-integrations', label: 'API Integrations Policy' },
       { href: '/privacy', label: 'Privacy' },
       { href: '/terms', label: 'Terms' },
       { href: '/cookie-policy', label: 'Cookies' },

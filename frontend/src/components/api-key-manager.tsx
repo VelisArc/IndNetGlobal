@@ -12,8 +12,7 @@ import { formatRoleLabel } from '@/lib/role-labels';
 
 type Template = { id: string; name: string; description: string; recommended: boolean; scopes: string[] };
 type ApiKeyRecord = { id: string; name: string; key_prefix: string; template_id: string; scopes: string[]; expires_at: string; revoked_at?: string | null; disabled_at?: string | null; last_used_at?: string | null; created_at: string; is_active: boolean; is_expired?: boolean };
-type UsagePolicy = { version: string; title: string; rules: Array<{ id: string; title: string; detail: string; enforcement: string }> };
-type TemplateResponse = { templates: Template[]; available_scopes: string[]; usage_policy?: UsagePolicy };
+type TemplateResponse = { templates: Template[]; available_scopes: string[] };
 type RevealedSecret = { value: string; id: string; name: string; key_prefix: string; scopes: string[]; expires_at: string; created_at: string };
 
 const labels: Record<string, string> = {
@@ -46,8 +45,6 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
   const base = scope === 'workspace' ? '/private/api-keys' : '/private/admin/api-keys';
   const [templates, setTemplates] = useState<Template[]>([]);
   const [availableScopes, setAvailableScopes] = useState<string[]>([]);
-  const [usagePolicy, setUsagePolicy] = useState<UsagePolicy | null>(null);
-  const [acceptedPolicy, setAcceptedPolicy] = useState(false);
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [name, setName] = useState('');
@@ -73,7 +70,6 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
       const templateItems = templateResult.templates || [];
       setTemplates(templateItems);
       setAvailableScopes(templateResult.available_scopes || []);
-      setUsagePolicy(templateResult.usage_policy || null);
       setKeys(Array.isArray(keyResult) ? keyResult : []);
       if (!templateId && templateItems.length) {
         setTemplateId(templateItems[0].id);
@@ -96,19 +92,16 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
   const createKey = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim() || !scopes.length) { toast.error('Add a name and at least one permission'); return; }
-    if (scope === 'workspace' && (!usagePolicy || !acceptedPolicy)) { toast.error('Review and accept the workspace API key use policy first'); return; }
     setSaving(true);
     try {
       const created = await apiPost<ApiKeyRecord & { api_key: string }>(base, {
         name, template_id: templateId || 'custom', scopes, expires_in_days: expiry,
-        ...(scope === 'workspace' ? { policy_version: usagePolicy?.version } : {}),
       });
       setRevealedSecret({ value: created.api_key, id: created.id, name: created.name, key_prefix: created.key_prefix, scopes: created.scopes, expires_at: created.expires_at, created_at: created.created_at });
       toast.success('API key created. Download and store the key file; the secret is shown only once.');
       setTemplateId('');
       setScopes([]);
       setName('');
-      setAcceptedPolicy(false);
       await load();
     } catch (error: any) { reportApiError(error, 'Could not create API key'); }
     finally { setSaving(false); }
@@ -222,11 +215,6 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
     <div className="border border-slate-200 bg-white p-5">
       <div className="mb-4 flex items-start gap-3"><div className="rounded-md bg-blue-50 p-2 text-blue-700"><KeyRound className="h-5 w-5" /></div><div><h2 className="font-bold text-slate-900">Create an API key</h2><p className="mt-1 text-xs text-slate-500">Choose a task template. Permissions are limited by your {scope === 'workspace' ? 'workspace' : 'platform'} role.</p><p className="mt-2 inline-flex items-center gap-1.5 border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700"><ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />Current access: {formatRoleLabel(user?.role)} · {availableScopes.length} available permissions</p></div></div>
       <form onSubmit={createKey} className="space-y-4">
-        {scope === 'workspace' && usagePolicy && <section aria-labelledby="workspace-key-policy-title" className="border border-blue-200 bg-blue-50/50 p-4">
-          <div className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" /><div><h3 id="workspace-key-policy-title" className="text-sm font-bold text-slate-900">{usagePolicy.title}</h3><p className="mt-1 text-xs text-slate-600">Version {usagePolicy.version}. These rules apply to every key created for this workspace.</p></div></div>
-          <ul className="mt-3 grid gap-3 md:grid-cols-2">{usagePolicy.rules.map((rule) => <li key={rule.id} className="border border-slate-200 bg-white p-3"><p className="text-xs font-bold text-slate-800">{rule.title}</p><p className="mt-1 text-xs leading-5 text-slate-600">{rule.detail}</p><p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-blue-700">{rule.enforcement}</p></li>)}</ul>
-          <label className="mt-3 flex items-start gap-2 border-t border-blue-200 pt-3 text-xs font-medium text-slate-800"><input required type="checkbox" checked={acceptedPolicy} onChange={(event) => setAcceptedPolicy(event.target.checked)} className="mt-0.5" /><span>I have reviewed this policy and will use this workspace key accordingly.</span></label>
-        </section>}
         <div className="grid gap-3 md:grid-cols-2">
           <label className="text-xs font-semibold text-slate-700">Suggested use case<select value={templateId} onChange={(event) => selectTemplate(event.target.value)} className="mt-1 w-full border border-slate-200 bg-white p-2.5 text-sm"><option value="">Custom permissions</option>{templates.map((item) => <option key={item.id} value={item.id}>{item.name}{item.recommended ? ' · Recommended' : ''}</option>)}</select></label>
           <label className="text-xs font-semibold text-slate-700">Key name<Input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Product sync assistant" className="mt-1" maxLength={120} /></label>
@@ -234,7 +222,7 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
         {selectedTemplate && <p className="-mt-2 text-xs text-slate-500">{selectedTemplate.description}</p>}
         <div className="grid gap-3 md:grid-cols-2"><label className="text-xs font-semibold text-slate-700">Expires after<select value={expiry} onChange={(event) => setExpiry(Number(event.target.value))} className="mt-1 w-full border border-slate-200 bg-white p-2.5 text-sm"><option value={30}>30 days</option><option value={90}>90 days</option><option value={180}>180 days</option><option value={365}>365 days</option></select></label><div className="flex items-end text-xs text-slate-500"><ShieldCheck className="mr-1.5 h-4 w-4 text-emerald-600" />Keys are stored hashed and can be revoked at any time.</div></div>
         <fieldset className="border border-slate-200 p-3"><legend className="px-1 text-xs font-bold text-slate-700">Permissions ({scopes.length})</legend><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{availableScopes.map((item) => <label key={item} className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={scopes.includes(item)} onChange={(event) => { setTemplateId(''); setScopes((current) => event.target.checked ? [...current, item] : current.filter((value) => value !== item)); }} />{labels[item] || item}</label>)}</div></fieldset>
-        <Button size="sm" type="submit" disabled={saving || loading || (scope === 'workspace' && (!usagePolicy || !acceptedPolicy))}>{saving ? 'Creating…' : 'Create API key'}</Button>
+        <Button size="sm" type="submit" disabled={saving || loading}>{saving ? 'Creating…' : 'Create API key'}</Button>
       </form>
     </div>
     <div className="border border-slate-200 bg-white">

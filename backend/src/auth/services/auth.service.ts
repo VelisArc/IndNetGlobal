@@ -97,7 +97,7 @@ export class AuthService {
     let organization: Organization;
     // Public self-service registration always creates an organisation admin.
     // Roles can only be assigned by consuming a valid invitation.
-    let role = 'org_admin';
+    let role = 'workspace_owner';
     let acceptedInvitation: Invitation | null = null;
 
     // Handle invitation

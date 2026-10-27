@@ -26,6 +26,7 @@ const PLATFORM_SCOPES = [
 ];
 
 const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
+  workspace_owner: WORKSPACE_SCOPES,
   owner: WORKSPACE_SCOPES,
   super_admin: WORKSPACE_SCOPES,
   org_admin: WORKSPACE_SCOPES,
@@ -50,11 +51,11 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
 const TEMPLATE_DEFINITIONS = {
   workspace: [
     { id: 'workspace-read-only', name: 'Workspace read-only assistant', description: 'Search products, suppliers, records and analytics without changing data.', scopes: WORKSPACE_SCOPES.filter((scope) => scope.endsWith(':read')), roles: Object.keys(WORKSPACE_ROLE_SCOPES) },
-    { id: 'workspace-full-access', name: 'Full workspace access (owner)', description: 'Full read and write access to every workspace API scope available to your role.', scopes: WORKSPACE_SCOPES, roles: ['owner', 'super_admin', 'org_admin'] },
-    { id: 'catalog-manager', name: 'Product catalog manager', description: 'Create and update product listings and inspect supplier records.', scopes: ['products:read', 'products:write', 'suppliers:read'], roles: ['owner', 'super_admin', 'org_admin', 'procurement_manager', 'product_designer'] },
-    { id: 'procurement-agent', name: 'Procurement automation', description: 'Handle inquiries, quotes and purchase orders with read access to supplier and product data.', scopes: ['products:read', 'suppliers:read', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'analytics:read'], roles: ['owner', 'super_admin', 'org_admin', 'procurement_manager'] },
-    { id: 'operations-agent', name: 'Operations automation', description: 'Manage inventory, shipments and documents alongside procurement records.', scopes: ['products:read', 'inquiries:read', 'quotes:read', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write'], roles: ['owner', 'super_admin', 'org_admin', 'procurement_manager'] },
-    { id: 'finance-review', name: 'Finance review assistant', description: 'Review payment, order and analytics data without write access.', scopes: ['orders:read', 'payments:read', 'analytics:read'], roles: ['owner', 'super_admin', 'org_admin', 'finance_viewer'] },
+    { id: 'workspace-full-access', name: 'Full workspace access (owner/admin)', description: 'Full read and write access to every workspace API scope available to your role.', scopes: WORKSPACE_SCOPES, roles: ['workspace_owner', 'owner', 'super_admin', 'org_admin'] },
+    { id: 'catalog-manager', name: 'Product catalog manager', description: 'Create and update product listings and inspect supplier records.', scopes: ['products:read', 'products:write', 'suppliers:read'], roles: ['workspace_owner', 'owner', 'super_admin', 'org_admin', 'procurement_manager', 'product_designer'] },
+    { id: 'procurement-agent', name: 'Procurement automation', description: 'Handle inquiries, quotes and purchase orders with read access to supplier and product data.', scopes: ['products:read', 'suppliers:read', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'analytics:read'], roles: ['workspace_owner', 'owner', 'super_admin', 'org_admin', 'procurement_manager'] },
+    { id: 'operations-agent', name: 'Operations automation', description: 'Manage inventory, shipments and documents alongside procurement records.', scopes: ['products:read', 'inquiries:read', 'quotes:read', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write'], roles: ['workspace_owner', 'owner', 'super_admin', 'org_admin', 'procurement_manager'] },
+    { id: 'finance-review', name: 'Finance review assistant', description: 'Review payment, order and analytics data without write access.', scopes: ['orders:read', 'payments:read', 'analytics:read'], roles: ['workspace_owner', 'owner', 'super_admin', 'org_admin', 'finance_viewer'] },
   ],
   platform: [
     { id: 'platform-read-only', name: 'Platform read-only analyst', description: 'Review organizations, users, catalog, teams, ecosystem and analytics.', scopes: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read'], roles: Object.keys(PLATFORM_ROLE_SCOPES) },
@@ -98,7 +99,7 @@ export class ApiKeyService {
     const where: any = { key_scope: scope };
     if (scope === 'workspace') {
       where.organization_id = actor.organization_id;
-      if (!['owner', 'super_admin', 'org_admin', 'procurement_manager'].includes(actor.role)) where.owner_user_id = actor.id;
+      if (!['owner', 'super_admin', 'workspace_owner', 'org_admin'].includes(actor.role)) where.owner_user_id = actor.id;
     } else if (!['owner', 'super_admin', 'platform_admin'].includes(actor.role)) {
       where.owner_user_id = actor.id;
     }
@@ -153,7 +154,7 @@ export class ApiKeyService {
     const key = await this.keyRepo.findOne({ where: { id, key_scope: scope } });
     if (!key) throw new NotFoundException('API key not found');
     const isManager = scope === 'workspace'
-      ? ['owner', 'super_admin', 'org_admin', 'procurement_manager'].includes(actor.role)
+      ? ['owner', 'super_admin', 'workspace_owner', 'org_admin'].includes(actor.role)
       : ['owner', 'super_admin', 'platform_admin'].includes(actor.role);
     if ((scope === 'workspace' && key.organization_id !== actor.organization_id) || (!isManager && key.owner_user_id !== actor.id)) {
       throw new NotFoundException('API key not found');
@@ -251,7 +252,7 @@ export class ApiKeyService {
     const key = await this.keyRepo.findOne({ where: { id, key_scope: scope } });
     if (!key) throw new NotFoundException('API key not found');
     const isManager = scope === 'workspace'
-      ? ['owner', 'super_admin', 'org_admin', 'procurement_manager'].includes(actor.role)
+      ? ['owner', 'super_admin', 'workspace_owner', 'org_admin'].includes(actor.role)
       : ['owner', 'super_admin', 'platform_admin'].includes(actor.role);
     if ((scope === 'workspace' && key.organization_id !== actor.organization_id) || (!isManager && key.owner_user_id !== actor.id)) throw new NotFoundException('API key not found');
     return key;

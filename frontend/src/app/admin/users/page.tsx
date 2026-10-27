@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { PLATFORM_ROLE_LABELS, canManageUserStatus } from '@/lib/admin-access';
+import { formatRoleLabel } from '@/lib/role-labels';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -263,9 +264,7 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="p-3">
                         <span className="inline-flex border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold capitalize text-slate-600">
-                          {item.role === 'owner' || item.role === 'super_admin'
-                            ? 'Owner'
-                            : PLATFORM_ROLE_LABELS[item.role] || item.role.replace(/_/g, ' ')}
+                          {PLATFORM_ROLE_LABELS[item.role] || formatRoleLabel(item.role)}
                         </span>
                       </td>
                       <td className="p-3">

@@ -274,3 +274,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     MODULE_PERMISSIONS.ANALYTICS_VIEW,
   ],
 };
+
+// Workspace owners have the same company permissions as org_admin, while
+// retaining a distinct role identity for ownership labels and API-key policy.
+ROLE_PERMISSIONS.workspace_owner = ROLE_PERMISSIONS.org_admin;

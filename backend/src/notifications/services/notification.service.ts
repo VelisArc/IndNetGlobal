@@ -713,7 +713,7 @@ export class NotificationService {
   ): Promise<void> {
     if (targetUserId === actor.id) return;
     if (actor.role === 'super_admin' || actor.role === 'owner') return;
-    if (actor.role !== 'org_admin') {
+    if (!['org_admin', 'workspace_owner'].includes(actor.role)) {
       throw new ForbiddenException(
         'You can only dispatch notifications to your own account',
       );

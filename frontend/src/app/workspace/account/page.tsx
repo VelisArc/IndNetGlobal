@@ -8,6 +8,7 @@ import {
   Shield, Navigation
 } from 'lucide-react';
 import { COUNTRY_CODES } from '@/lib/country-codes';
+import { formatRoleLabel } from '@/lib/role-labels';
 import type { UserLocation } from '@/lib/types';
 import { apiGet, apiPost, apiPut, apiDelete, apiUpload, apiErrorMessage } from '@/lib/api';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -898,7 +899,7 @@ export default function AccountPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500 font-semibold">Ecosystem Security Role</span>
-                  <span className="font-bold text-slate-800 capitalize">{user?.role?.replace('_', ' ')}</span>
+                  <span className="font-bold text-slate-800">{formatRoleLabel(user?.role)}</span>
                 </div>
               </div>
               <div className="border border-slate-200 p-4 bg-amber-50/50 flex gap-3 text-slate-700">
@@ -1600,7 +1601,7 @@ export default function AccountPage() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-slate-800">{member.first_name} {member.last_name}{member.id === user?.id ? ' (You)' : ''}</p>
-                        <p className="truncate text-xs text-slate-500">{member.email} · {member.role?.replaceAll('_', ' ')}</p>
+                        <p className="truncate text-xs text-slate-500">{member.email} · {formatRoleLabel(member.role)}</p>
                       </div>
                       <Badge variant={member.status === 'active' ? 'success' : 'warning'} className="text-[10px] py-0.5 px-2 capitalize rounded-none">
                         {member.status}
@@ -1677,7 +1678,7 @@ export default function AccountPage() {
                   <div key={invite.id} className="flex flex-col gap-2 border border-slate-100 p-3 sm:flex-row sm:items-center justify-between text-xs hover:border-slate-300 transition-colors">
                     <div className="flex-1">
                       <p className="font-bold text-slate-800">{invite.email}</p>
-                      <p className="text-[10px] text-slate-500 mt-0.5">{invite.role?.replaceAll('_', ' ')} · expires {new Date(invite.expires_at).toLocaleDateString()}</p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">{formatRoleLabel(invite.role)} · expires {new Date(invite.expires_at).toLocaleDateString()}</p>
                     </div>
                     <Button variant="outline" onClick={async () => { 
                       try { 

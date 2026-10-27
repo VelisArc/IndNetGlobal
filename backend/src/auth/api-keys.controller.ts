@@ -4,7 +4,7 @@ import { RolesGuard } from './guards/roles.guard';
 import { ApiKeyService } from './services/api-key.service';
 import { PLATFORM_READ_ROLES } from '../admin/platform-team.constants';
 
-const workspaceKeyRoles = ['owner', 'super_admin', 'org_admin', 'procurement_manager', 'approver', 'finance_viewer', 'product_designer', 'viewer'];
+const workspaceKeyRoles = ['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager', 'approver', 'finance_viewer', 'product_designer', 'viewer'];
 
 @Controller('api/v1/private/api-keys')
 @UseGuards(RolesGuard)

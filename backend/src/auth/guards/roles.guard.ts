@@ -29,7 +29,7 @@ export class RolesGuard implements CanActivate {
     }
 
     const canonicalRole = (role: string) =>
-      role === 'super_admin' ? 'owner' : role;
+      role === 'super_admin' ? 'owner' : role === 'workspace_owner' ? 'org_admin' : role;
     const userRole = canonicalRole(String(user.role || ''));
     if (
       !requiredRoles.some(

@@ -281,7 +281,7 @@ export class AuthSecurityService {
       user = await this.userRepo.save(user);
     } else {
       // Resolve the target organisation. For existing organisations, only the
-      // first member gets org_admin; everyone else is a viewer until promoted.
+      // First member owns the workspace; everyone else is a viewer until promoted.
       let organization: Organization | null = null;
       if (orgId) {
         organization = await this.organizationRepo.findOne({
@@ -316,7 +316,7 @@ export class AuthSecurityService {
         avatar_url: oauthData.picture,
         email_verified: true,
         organization_id: organization.id,
-        role: memberCount === 0 ? 'org_admin' : 'viewer',
+        role: memberCount === 0 ? 'workspace_owner' : 'viewer',
         oauth_provider_id: identity.subject,
         status: 'active',
         last_login_at: new Date(),

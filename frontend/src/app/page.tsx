@@ -374,13 +374,22 @@ export default function HomePage() {
                   Source across critical industrial categories.
                 </h2>
               </div>
-              <Link
-                href="/search"
-                className="inline-flex items-center gap-2 border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-900"
-              >
-                Browse marketplace
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href="/categories"
+                  className="inline-flex items-center gap-2 border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-900"
+                >
+                  Explore All Categories
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/search"
+                  className="inline-flex items-center gap-2 border border-slate-900 bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+                >
+                  Browse Marketplace
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
             </div>
 
             <div className="grid gap-px border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-3">

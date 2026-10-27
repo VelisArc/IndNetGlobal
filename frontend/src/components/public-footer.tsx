@@ -8,6 +8,7 @@ const footerSections = [
     title: 'Platform',
     links: [
       { href: '/search', label: 'Marketplace' },
+      { href: '/categories', label: 'Categories Hub' },
       { href: '/supplier-network', label: 'Supplier Network' },
       { href: '/procurement', label: 'Procurement OS' },
       { href: '/pricing', label: 'Pricing' },

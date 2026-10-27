@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, Clock3, RefreshCw, Server, XCircle } from 'lucide-react';
+import Link from 'next/link';
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, RefreshCw, Server, XCircle } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { AdminPageHeader, StatCard } from '@/components/admin/admin-ui';
@@ -77,8 +78,49 @@ export default function SystemMonitoringPage() {
     </section>
 
     <section className="border border-slate-200 bg-white">
-      <div className="border-b border-slate-100 p-4"><h2 className="text-sm font-bold text-slate-900">Workspace ecosystem connections</h2><p className="mt-1 text-xs text-slate-500">Company to company links, grouped by their current platform status.</p></div>
-      <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">{data.ecosystem_connections.map((item) => <div key={item.status} className="border border-slate-100 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{item.status}</p><p className="mt-1 text-xl font-bold text-slate-900">{item.count}</p></div>)}{!data.ecosystem_connections.length && <p className="col-span-full text-xs text-slate-400">No company connections recorded.</p>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">Workspace ecosystem connections</h2>
+          <p className="mt-1 text-xs text-slate-500">Company to company links, grouped by their current platform status.</p>
+        </div>
+        <Link
+          href="/admin/ecosystem"
+          className="inline-flex items-center gap-1.5 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-900 hover:bg-slate-50"
+        >
+          Manage Ecosystem Network <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
+        {data.ecosystem_connections.map((item) => {
+          const isAccepted = item.status.toLowerCase() === 'accepted';
+          const isPending = item.status.toLowerCase() === 'pending';
+          const isRejected = item.status.toLowerCase() === 'rejected';
+          const badgeClass = isAccepted
+            ? 'border-emerald-200 bg-emerald-50/50'
+            : isPending
+            ? 'border-amber-200 bg-amber-50/50'
+            : isRejected
+            ? 'border-rose-200 bg-rose-50/50'
+            : 'border-slate-100';
+          const textClass = isAccepted
+            ? 'text-emerald-700'
+            : isPending
+            ? 'text-amber-700'
+            : isRejected
+            ? 'text-rose-700'
+            : 'text-slate-900';
+
+          return (
+            <div key={item.status} className={`border p-3 ${badgeClass}`}>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{item.status}</p>
+              <p className={`mt-1 text-2xl font-bold ${textClass}`}>{item.count.toLocaleString('en-IN')}</p>
+            </div>
+          );
+        })}
+        {!data.ecosystem_connections.length && (
+          <p className="col-span-full text-xs text-slate-400">No company connections recorded.</p>
+        )}
+      </div>
     </section>
 
     <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">

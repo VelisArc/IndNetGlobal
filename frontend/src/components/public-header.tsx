@@ -10,6 +10,7 @@ import { FeedbackReportModal } from './feedback-report-modal';
 
 const navLinks = [
   { href: '/search', label: 'Marketplace' },
+  { href: '/categories', label: 'Categories' },
   { href: '/supplier-network', label: 'Suppliers' },
   { href: '/procurement', label: 'Procurement' },
   { href: '/geo-commerce', label: 'Geo Commerce' },

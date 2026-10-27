@@ -201,11 +201,14 @@ export default function AdminEcosystemPage() {
                     <td className="p-3 text-slate-500">{formatDate(c.created_at)}</td>
                     <td className="p-3 text-slate-500">{formatDate(c.updated_at)}</td>
                     <td className="p-3 pr-4 text-right">
-                      {readOnly ? <span className="text-[10px] text-slate-400">Read only</span> : c.status === 'pending' ? (
+                      {readOnly ? (
+                        <span className="text-[10px] text-slate-400">Read only</span>
+                      ) : c.status === 'pending' ? (
                         <div className="flex justify-end gap-1">
                           <Button
                             size="sm"
                             variant="outline"
+                            title="Accept connection"
                             className="!rounded-none border-emerald-200 text-emerald-700 hover:bg-emerald-50"
                             isLoading={busyId === c.id}
                             onClick={() => decide(c, 'accepted')}
@@ -215,6 +218,7 @@ export default function AdminEcosystemPage() {
                           <Button
                             size="sm"
                             variant="outline"
+                            title="Reject connection"
                             className="!rounded-none border-rose-200 text-rose-700 hover:bg-rose-50"
                             isLoading={busyId === c.id}
                             onClick={() => decide(c, 'rejected')}
@@ -222,16 +226,48 @@ export default function AdminEcosystemPage() {
                             <X className="h-3.5 w-3.5" />
                           </Button>
                         </div>
+                      ) : c.status === 'accepted' ? (
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="!rounded-none text-slate-600 hover:bg-slate-50"
+                            isLoading={busyId === c.id}
+                            onClick={() => decide(c, 'pending')}
+                          >
+                            Reopen
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="!rounded-none border-rose-200 text-rose-700 hover:bg-rose-50"
+                            isLoading={busyId === c.id}
+                            onClick={() => decide(c, 'rejected')}
+                          >
+                            Revoke
+                          </Button>
+                        </div>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="!rounded-none"
-                          isLoading={busyId === c.id}
-                          onClick={() => decide(c, 'pending')}
-                        >
-                          Reopen
-                        </Button>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="!rounded-none border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                            isLoading={busyId === c.id}
+                            onClick={() => decide(c, 'accepted')}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="!rounded-none text-slate-600 hover:bg-slate-50"
+                            isLoading={busyId === c.id}
+                            onClick={() => decide(c, 'pending')}
+                          >
+                            Reopen
+                          </Button>
+                        </div>
                       )}
                     </td>
                   </tr>

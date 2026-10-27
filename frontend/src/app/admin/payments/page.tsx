@@ -2,8 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, RefreshCw, Search, Wallet } from 'lucide-react';
+import { Download, ExternalLink, RefreshCw, Search, Wallet } from 'lucide-react';
 import { apiGet } from '@/lib/api';
+import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -60,6 +61,7 @@ export default function AdminPaymentsPage() {
   const [status, setStatus] = useState('');
   const [orgFilter, setOrgFilter] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,17 +86,54 @@ export default function AdminPaymentsPage() {
     void load();
   }, [load, refreshKey]);
 
+  const exportPayments = async () => {
+    setExporting(true);
+    try {
+      const count = await downloadAdminCsv<AdminPayment>({
+        filename: `indnet-payments-${new Date().toISOString().slice(0, 10)}.csv`,
+        columns: [
+          { label: 'Transaction ID', value: (row) => row.id },
+          { label: 'Organization', value: (row) => row.organization_name },
+          { label: 'Organization ID', value: (row) => row.organization_id },
+          { label: 'Amount', value: (row) => row.amount },
+          { label: 'Currency', value: (row) => row.currency },
+          { label: 'Payment method', value: (row) => row.payment_method },
+          { label: 'Type', value: (row) => row.transaction_type },
+          { label: 'Reference', value: (row) => row.transaction_reference },
+          { label: 'Status', value: (row) => row.status },
+          { label: 'Payment date', value: (row) => row.payment_date },
+          { label: 'Created', value: (row) => row.created_at },
+        ],
+        fetchPage: (requestedPage, limit) => fetchAdminPage<AdminPayment>(
+          '/private/admin/payments',
+          { q: appliedSearch || undefined, status: status || undefined, organization_id: orgFilter.trim() || undefined },
+          requestedPage,
+          limit,
+          'transactions',
+        ),
+      });
+      toast.success(`Exported ${count.toLocaleString()} payments`);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not export payments'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Toaster position="top-right" richColors />
       <AdminPageHeader
         title="Payments Monitoring"
         description={`${total.toLocaleString('en-IN')} transactions across the platform — every company drill-through links to its full dossier.`}
-        action={
+        action={<div className="flex gap-2">
+          <Button size="sm" variant="outline" className="!rounded-none" onClick={() => void exportPayments()} disabled={exporting}>
+            <Download className="mr-1 h-3.5 w-3.5" /> {exporting ? 'Exporting…' : 'Export CSV'}
+          </Button>
           <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefreshKey((k) => k + 1)}>
             <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
           </Button>
-        }
+        </div>}
       />
 
       {!loading && summary.length > 0 && (

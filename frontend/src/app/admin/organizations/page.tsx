@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Building2,
+  Download,
   Pencil,
   RefreshCw,
   Search,
@@ -12,6 +13,7 @@ import {
   Power,
 } from 'lucide-react';
 import { apiGet, apiPatch } from '@/lib/api';
+import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
@@ -93,6 +95,7 @@ export default function AdminOrganizationsPage() {
   const [status, setStatus] = useState('');
   const [verification, setVerification] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
 
   const [editing, setEditing] = useState<AdminOrganization | null>(null);
   const [saving, setSaving] = useState(false);
@@ -199,23 +202,60 @@ export default function AdminOrganizationsPage() {
     }
   };
 
+  const exportOrganizations = async () => {
+    setExporting(true);
+    try {
+      const count = await downloadAdminCsv<AdminOrganization>({
+        filename: `indnet-organizations-${new Date().toISOString().slice(0, 10)}.csv`,
+        columns: [
+          { label: 'Organization ID', value: (row) => row.id },
+          { label: 'Name', value: (row) => row.name },
+          { label: 'Type', value: (row) => row.type },
+          { label: 'Status', value: (row) => row.status },
+          { label: 'Verification', value: (row) => row.verification_status },
+          { label: 'Email', value: (row) => row.email },
+          { label: 'Phone', value: (row) => row.phone },
+          { label: 'Website', value: (row) => row.website },
+          { label: 'City', value: (row) => row.city },
+          { label: 'State', value: (row) => row.state },
+          { label: 'Country', value: (row) => row.country },
+          { label: 'Members', value: (row) => row.member_count },
+          { label: 'Created', value: (row) => row.created_at },
+        ],
+        fetchPage: (requestedPage, limit) => fetchAdminPage<AdminOrganization>(
+          '/private/admin/organizations',
+          {
+            q: appliedSearch || undefined,
+            type: type || undefined,
+            status: status || undefined,
+            verification_status: verification || undefined,
+          },
+          requestedPage,
+          limit,
+        ),
+      });
+      toast.success(`Exported ${count.toLocaleString()} organizations`);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not export organizations'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Toaster position="top-right" />
       <AdminPageHeader
         title="Organizations"
         description="Verify, suspend and edit every tenant on the platform."
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRefreshKey((key) => key + 1)}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            className="!rounded-none"
-          >
+        action={<div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => void exportOrganizations()} disabled={exporting} leftIcon={<Download className="h-3.5 w-3.5" />} className="!rounded-none">
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setRefreshKey((key) => key + 1)} leftIcon={<RefreshCw className="h-3.5 w-3.5" />} className="!rounded-none">
             Refresh
           </Button>
-        }
+        </div>}
       />
 
       <div className="grid gap-2 border border-slate-200 bg-white p-3 md:grid-cols-[1fr_170px_170px_180px_auto]">

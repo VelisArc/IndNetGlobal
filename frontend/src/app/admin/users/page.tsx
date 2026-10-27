@@ -2,8 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { RefreshCw, Search, UserCog, Users } from 'lucide-react';
+import { Download, RefreshCw, Search, UserCog, Users } from 'lucide-react';
 import { apiGet, apiPatch } from '@/lib/api';
+import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -62,6 +63,7 @@ export default function AdminUsersPage() {
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
   const canChangeStatus = canManageUserStatus(currentUser?.role);
 
   const load = useCallback(async () => {
@@ -114,23 +116,53 @@ export default function AdminUsersPage() {
     patchUser(target, { status: nextStatus }, nextStatus === 'active' ? 'User activated' : 'User suspended');
   };
 
+  const exportUsers = async () => {
+    setExporting(true);
+    try {
+      const count = await downloadAdminCsv<AdminUser>({
+        filename: `indnet-users-${new Date().toISOString().slice(0, 10)}.csv`,
+        columns: [
+          { label: 'User ID', value: (row) => row.id },
+          { label: 'First name', value: (row) => row.first_name },
+          { label: 'Last name', value: (row) => row.last_name },
+          { label: 'Email', value: (row) => row.email },
+          { label: 'Role', value: (row) => row.role },
+          { label: 'Status', value: (row) => row.status },
+          { label: 'Organization', value: (row) => row.organization_name },
+          { label: 'Organization ID', value: (row) => row.organization_id },
+          { label: 'Email verified', value: (row) => row.email_verified },
+          { label: 'Last login', value: (row) => row.last_login_at },
+          { label: 'Created', value: (row) => row.created_at },
+        ],
+        fetchPage: (requestedPage, limit) => fetchAdminPage<AdminUser>(
+          '/private/admin/users',
+          { q: appliedSearch || undefined, role: role || undefined, status: status || undefined },
+          requestedPage,
+          limit,
+        ),
+      });
+      toast.success(`Exported ${count.toLocaleString()} users`);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not export users'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Toaster position="top-right" />
       <AdminPageHeader
         title="Users"
         description="Review platform users and account status. Each company manages its own members’ workspace roles."
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRefreshKey((key) => key + 1)}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            className="!rounded-none"
-          >
+        action={<div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => void exportUsers()} disabled={exporting} leftIcon={<Download className="h-3.5 w-3.5" />} className="!rounded-none">
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setRefreshKey((key) => key + 1)} leftIcon={<RefreshCw className="h-3.5 w-3.5" />} className="!rounded-none">
             Refresh
           </Button>
-        }
+        </div>}
       />
 
       <div className="grid gap-2 border border-slate-200 bg-white p-3 md:grid-cols-[1fr_180px_170px_auto]">

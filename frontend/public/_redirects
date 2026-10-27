@@ -1,5 +1,5 @@
 # The admin console moved out of the business workspace.
 /workspace/admin /admin 308
 /workspace/admin/* /admin/:splat 308
-/product/* /product-route/ 200
+/product/* /product-route/?id=:splat 200
 /supplier/* /company-profile?id=:splat 302

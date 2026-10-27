@@ -49,7 +49,7 @@ function OrgLink({ id, name }: { id: string; name: string }) {
       href={`/admin/organizations/view?id=${id}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+      className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:underline"
     >
       {name}
       <ExternalLink className="h-3 w-3" />
@@ -206,7 +206,7 @@ export default function AdminEcosystemPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="!rounded-none border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                            className="!rounded-none border-slate-300 text-slate-700 hover:bg-slate-50"
                             isLoading={busyId === c.id}
                             onClick={() => decide(c, 'accepted')}
                           >
@@ -215,7 +215,7 @@ export default function AdminEcosystemPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="!rounded-none border-rose-200 text-rose-700 hover:bg-rose-50"
+                            className="!rounded-none border-slate-300 text-slate-700 hover:bg-slate-50"
                             isLoading={busyId === c.id}
                             onClick={() => decide(c, 'rejected')}
                           >

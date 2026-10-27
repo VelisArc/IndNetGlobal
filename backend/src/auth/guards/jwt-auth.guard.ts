@@ -54,6 +54,7 @@ export class JwtAuthGuard implements CanActivate {
         .addSelect('key.secret_hash')
         .where('key.secret_hash = :hash', { hash })
         .andWhere('key.revoked_at IS NULL')
+        .andWhere('key.disabled_at IS NULL')
         .getOne();
       if (!key || (key.expires_at && new Date(key.expires_at).getTime() <= Date.now())) {
         throw new UnauthorizedException('API key is invalid or expired');
@@ -68,7 +69,11 @@ export class JwtAuthGuard implements CanActivate {
       }
       request.user = { id: user.id, email: user.email, organization_id: user.organization_id, role: user.role, permissions: [] };
       request.apiKeyContext = { id: key.id, key_scope: key.key_scope, scopes: key.scopes };
-      void this.apiKeyRepo.update(key.id, { last_used_at: new Date() });
+      try {
+        await this.apiKeyRepo.update(key.id, { last_used_at: new Date() });
+      } catch (error: any) {
+        this.logger.warn(`Could not update last-used timestamp for API key ${key.id}: ${error?.message || error}`);
+      }
       return true;
     }
     const token = this.extractBearerToken(request);
@@ -122,24 +127,34 @@ export class JwtAuthGuard implements CanActivate {
   private requiredApiScope(path: string, method: string, keyScope: string): string | null {
     const verb = method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD' ? 'read' : 'write';
     if (keyScope === 'workspace') {
-      if (!path.includes('/private/') || path.includes('/private/admin/')) return null;
+      const isWorkspaceRoute = /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations))/i.test(path);
+      if ((!path.includes('/private/') && !isWorkspaceRoute) || path.includes('/private/admin/')) return null;
       const mappings: Array<[RegExp, string]> = [
-        [/catalog|products|bom/i, 'products'], [/supplier/i, 'suppliers'], [/connection/i, 'connections'],
+        [/api-keys/i, 'api_keys'], [/catalog|products|bom|blueprint/i, 'products'], [/supplier-profile/i, 'profile'], [/supplier/i, 'suppliers'], [/connection/i, 'connections'],
         [/inquir/i, 'inquiries'], [/quote/i, 'quotes'], [/purchase-orders|orders|approv/i, 'orders'],
         [/inventory/i, 'inventory'], [/shipment/i, 'shipments'], [/document/i, 'documents'],
-        [/analytics|dashboard|overview/i, 'analytics'], [/payment/i, 'payments'], [/feedback/i, 'feedback'],
+        [/procurement\//i, 'orders'], [/payment/i, 'payments'], [/feedback/i, 'feedback'],
+        [/private\/iam\/users\/me|auth\/(?:update-profile|update-address)/i, 'account'],
+        [/private\/iam\/users|private\/iam\/teams|auth\/(?:invite|invitations)/i, 'team'],
+        [/coordinates|organizations\/nearby/i, 'geo'], [/private\/iam\/organizations/i, 'profile'],
+        [/me\/profile/i, 'profile'], [/settings/i, 'settings'], [/favorites/i, 'favorites'],
+        [/\/geo\//i, 'geo'], [/\/chat\//i, 'chat'], [/\/notifications(?:\/|$)/i, 'notifications'],
+        [/\/assistant\//i, 'assistant'], [/\/audit\//i, 'audit'], [/subscription(?:\/|$)/i, 'subscription'],
+        [/analytics|dashboard|overview/i, 'analytics'],
       ];
       const mapping = mappings.find(([pattern]) => pattern.test(path));
       if (!mapping) return null;
-      if (mapping[1] === 'suppliers' && verb === 'write') return null;
+      if (mapping[1] === 'assistant' && verb === 'write') return null;
       return `${mapping[1]}:${verb}`;
     }
-    if (!path.includes('/private/admin/')) return null;
+    const isPlatformRoute = path.includes('/private/admin/') || /\/api\/v1\/(admin\/|verifications)/i.test(path);
+    if (!isPlatformRoute) return null;
     const mappings: Array<[RegExp, string]> = [
-      [/organizations/i, 'organizations'], [/users/i, 'users'], [/teams|platform-team/i, 'teams'],
+      [/organizations/i, 'organizations'], [/users/i, 'users'], [/teams|platform-team/i, 'teams'], [/connections/i, 'connections'],
       [/catalog|products/i, 'catalog'], [/payments/i, 'payments'], [/feedback/i, 'feedback'],
-      [/audit/i, 'audit'], [/ecosystem/i, 'ecosystem'], [/geo|synonyms|configuration/i, 'configuration'],
-      [/plans|billing/i, 'billing'], [/analytics|overview/i, 'analytics'],
+      [/audit/i, 'audit'], [/ecosystem/i, 'ecosystem'], [/geo|synonyms|coverage|feature|configuration/i, 'configuration'],
+      [/verification/i, 'organizations'],
+      [/plans|billing|dunning/i, 'billing'], [/analytics|overview/i, 'analytics'],
     ];
     const mapping = mappings.find(([pattern]) => pattern.test(path));
     return mapping ? `${mapping[1]}:${verb}` : null;
@@ -147,21 +162,22 @@ export class JwtAuthGuard implements CanActivate {
 
   /** Recheck current role grants on every use so a later role downgrade takes effect immediately. */
   private roleScopeAllows(keyScope: string, role: string, scope: string): boolean {
-    if (['owner', 'super_admin', 'platform_admin'].includes(role)) return true;
+    if (keyScope === 'platform' && ['owner', 'super_admin', 'platform_admin'].includes(role)) return true;
+    if (keyScope === 'workspace' && ['owner', 'super_admin', 'org_admin'].includes(role)) return true;
     const workspace: Record<string, string[]> = {
-      org_admin: ['products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'payments:read', 'feedback:write'],
-      procurement_manager: ['products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read'],
-      approver: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'documents:read', 'analytics:read'],
-      product_designer: ['products:read', 'products:write', 'suppliers:read', 'analytics:read'],
-      finance_viewer: ['orders:read', 'payments:read', 'analytics:read'],
-      viewer: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'orders:read', 'inventory:read', 'shipments:read', 'documents:read', 'analytics:read'],
+      org_admin: ['products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'payments:read', 'payments:write', 'feedback:write', 'account:read', 'account:write', 'profile:read', 'profile:write', 'team:read', 'team:write', 'settings:read', 'settings:write', 'favorites:read', 'favorites:write', 'geo:read', 'geo:write', 'chat:read', 'chat:write', 'notifications:read', 'notifications:write', 'assistant:read', 'audit:read', 'subscription:read', 'subscription:write'],
+      procurement_manager: ['products:read', 'products:write', 'suppliers:read', 'suppliers:write', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'account:read', 'profile:read', 'team:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'geo:write', 'chat:read', 'chat:write', 'notifications:read', 'notifications:write', 'assistant:read', 'audit:read', 'subscription:read'],
+      approver: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'documents:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read'],
+      product_designer: ['products:read', 'products:write', 'suppliers:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read'],
+      finance_viewer: ['orders:read', 'payments:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'notifications:read', 'subscription:read'],
+      viewer: ['products:read', 'suppliers:read', 'connections:read', 'inquiries:read', 'quotes:read', 'orders:read', 'inventory:read', 'shipments:read', 'documents:read', 'analytics:read', 'payments:read', 'account:read', 'profile:read', 'team:read', 'settings:read', 'favorites:read', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read', 'audit:read', 'subscription:read'],
     };
     const platform: Record<string, string[]> = {
-      platform_operations: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'feedback:read', 'feedback:write', 'ecosystem:read', 'ecosystem:write', 'configuration:read', 'analytics:read'],
-      platform_support: ['organizations:read', 'users:read', 'users:write', 'teams:read', 'catalog:read', 'feedback:read', 'feedback:write', 'ecosystem:read', 'analytics:read'],
+      platform_operations: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'feedback:read', 'feedback:write', 'ecosystem:read', 'ecosystem:write', 'configuration:read', 'analytics:read', 'connections:read', 'connections:write'],
+      platform_support: ['organizations:read', 'users:read', 'users:write', 'teams:read', 'catalog:read', 'feedback:read', 'feedback:write', 'ecosystem:read', 'analytics:read', 'connections:read'],
       platform_finance: ['organizations:read', 'payments:read', 'billing:read', 'billing:write', 'analytics:read'],
-      platform_auditor: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'payments:read', 'feedback:read', 'audit:read', 'ecosystem:read', 'configuration:read', 'billing:read', 'analytics:read'],
-      platform_viewer: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read'],
+      platform_auditor: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'payments:read', 'feedback:read', 'audit:read', 'ecosystem:read', 'configuration:read', 'billing:read', 'analytics:read', 'connections:read'],
+      platform_viewer: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read', 'connections:read'],
     };
     return (keyScope === 'platform' ? platform : workspace)[role]?.includes(scope) || false;
   }

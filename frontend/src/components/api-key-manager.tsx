@@ -1,31 +1,41 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyRound, Copy, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { KeyRound, Copy, RefreshCw, ShieldCheck, Trash2, Pencil, RotateCw, Pause, Play } from 'lucide-react';
 import { toast } from 'sonner';
-import { apiDelete, apiGet, apiPost } from '@/lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 
 type Template = { id: string; name: string; description: string; recommended: boolean; scopes: string[] };
-type ApiKeyRecord = { id: string; name: string; key_prefix: string; template_id: string; scopes: string[]; expires_at: string; revoked_at?: string | null; last_used_at?: string | null; is_active: boolean };
+type ApiKeyRecord = { id: string; name: string; key_prefix: string; template_id: string; scopes: string[]; expires_at: string; revoked_at?: string | null; disabled_at?: string | null; last_used_at?: string | null; created_at: string; is_active: boolean; is_expired?: boolean };
 type TemplateResponse = { templates: Template[]; available_scopes: string[] };
 
 const labels: Record<string, string> = {
-  'products:read': 'View products', 'products:write': 'Manage products', 'suppliers:read': 'View suppliers',
+  'products:read': 'View products', 'products:write': 'Manage products', 'suppliers:read': 'View suppliers', 'suppliers:write': 'Manage supplier records',
   'connections:read': 'View connections', 'connections:write': 'Manage connections', 'inquiries:read': 'View inquiries',
   'inquiries:write': 'Manage inquiries', 'quotes:read': 'View quotes', 'quotes:write': 'Manage quotes',
   'orders:read': 'View orders', 'orders:write': 'Manage orders', 'inventory:read': 'View inventory',
   'inventory:write': 'Manage inventory', 'shipments:read': 'View shipments', 'shipments:write': 'Manage shipments',
   'documents:read': 'View documents', 'documents:write': 'Manage documents', 'analytics:read': 'View analytics',
-  'payments:read': 'View payments', 'feedback:write': 'Submit feedback', 'organizations:read': 'View organizations',
+  'payments:read': 'View payments', 'payments:write': 'Manage payment operations', 'feedback:write': 'Submit feedback', 'organizations:read': 'View organizations',
   'organizations:write': 'Manage organizations', 'users:read': 'View users', 'users:write': 'Manage users',
   'teams:read': 'View teams', 'teams:write': 'Manage teams', 'catalog:read': 'View platform catalog',
-  'catalog:write': 'Manage platform catalog', 'feedback:read': 'View feedback', 'audit:read': 'View audit log',
+  'catalog:write': 'Manage platform catalog', 'feedback:read': 'View feedback', 'audit:read': 'View workspace or platform audit log',
   'ecosystem:read': 'View ecosystem', 'ecosystem:write': 'Manage ecosystem', 'configuration:read': 'View configuration',
   'configuration:write': 'Manage configuration', 'billing:read': 'View billing', 'billing:write': 'Manage billing',
+  'account:read': 'View account', 'account:write': 'Manage account', 'profile:read': 'View company profile', 'profile:write': 'Manage company profile',
+  'team:read': 'View workspace team', 'team:write': 'Manage workspace team', 'settings:read': 'View settings', 'settings:write': 'Manage settings',
+  'favorites:read': 'View saved items', 'favorites:write': 'Manage saved items', 'geo:read': 'View location data', 'geo:write': 'Manage location data',
+  'chat:read': 'View messages', 'chat:write': 'Manage messages', 'notifications:read': 'View notifications', 'notifications:write': 'Manage notifications',
+  'assistant:read': 'Use AI insights', 'subscription:read': 'View subscription', 'subscription:write': 'Manage subscription',
 };
+
+function reportApiError(error: any, fallback: string) {
+  if (error?.code === 'ERR_CANCELED') return;
+  toast.error(error?.response?.data?.message || fallback);
+}
 
 export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
   const base = scope === 'workspace' ? '/private/api-keys' : '/private/admin/api-keys';
@@ -39,6 +49,12 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [revealedKey, setRevealedKey] = useState('');
+  const [editingKey, setEditingKey] = useState<ApiKeyRecord | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editScopes, setEditScopes] = useState<string[]>([]);
+  const [editExpiryDate, setEditExpiryDate] = useState('');
+  const [pendingAction, setPendingAction] = useState<{ kind: 'disable' | 'rotate' | 'revoke'; key: ApiKeyRecord } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
   const selectedTemplate = useMemo(() => templates.find((item) => item.id === templateId), [templates, templateId]);
   const load = useCallback(async () => {
@@ -83,17 +99,70 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
       setScopes([]);
       setName('');
       await load();
-    } catch (error: any) { toast.error(error?.response?.data?.message || 'Could not create API key'); }
+    } catch (error: any) { reportApiError(error, 'Could not create API key'); }
     finally { setSaving(false); }
   };
 
-  const revoke = async (key: ApiKeyRecord) => {
-    if (!window.confirm(`Revoke “${key.name}”? Any integrations using it will stop working.`)) return;
+  const revoke = async (key: ApiKeyRecord) => scope === 'platform'
+    ? executeAction('revoke', key)
+    : setPendingAction({ kind: 'revoke', key });
+
+  const openEdit = (key: ApiKeyRecord) => {
+    setEditingKey(key);
+    setEditName(key.name);
+    setEditScopes(key.scopes);
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    setEditExpiryDate(key.expires_at && new Date(key.expires_at) > new Date() ? new Date(key.expires_at).toISOString().slice(0, 10) : tomorrow);
+  };
+
+  const saveEdit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingKey) return;
     try {
-      await apiDelete(`${base}/${key.id}`);
-      toast.success('API key revoked');
+      await apiPatch(`${base}/${editingKey.id}`, { name: editName, scopes: editScopes, expires_at: new Date(`${editExpiryDate}T23:59:59.999Z`).toISOString() });
+      toast.success('API key settings updated');
+      setEditingKey(null);
       await load();
-    } catch (error: any) { toast.error(error?.response?.data?.message || 'Could not revoke API key'); }
+    } catch (error: any) { reportApiError(error, 'Could not update API key'); }
+  };
+
+  const setEnabled = async (key: ApiKeyRecord, enabled: boolean) => {
+    if (!enabled && scope === 'workspace') { setPendingAction({ kind: 'disable', key }); return; }
+    try {
+      await apiPost(`${base}/${key.id}/enable`, { enabled });
+      toast.success(enabled ? 'API key enabled' : 'API key disabled');
+      await load();
+    } catch (error: any) { reportApiError(error, 'Could not change API key status'); }
+  };
+
+  const rotate = async (key: ApiKeyRecord) => scope === 'platform'
+    ? executeAction('rotate', key)
+    : setPendingAction({ kind: 'rotate', key });
+
+  const executeAction = async (kind: 'disable' | 'rotate' | 'revoke', key: ApiKeyRecord) => {
+    try {
+      if (kind === 'revoke') {
+        await apiDelete(`${base}/${key.id}`);
+        toast.success('API key revoked');
+      } else if (kind === 'disable') {
+        await apiPost(`${base}/${key.id}/enable`, { enabled: false });
+        toast.success('API key disabled');
+      } else {
+        const result = await apiPost<ApiKeyRecord & { api_key: string }>(`${base}/${key.id}/rotate`);
+        setRevealedKey(result.api_key);
+        toast.success('API key rotated. Copy the new secret now.');
+      }
+      await load();
+    } catch (error: any) { reportApiError(error, 'Could not complete API key action'); }
+  };
+
+  const confirmPendingAction = async () => {
+    if (!pendingAction) return;
+    setActionBusy(true);
+    try {
+      await executeAction(pendingAction.kind, pendingAction.key);
+      setPendingAction(null);
+    } finally { setActionBusy(false); }
   };
 
   const copy = async (value: string) => {
@@ -117,8 +186,10 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
     </div>
     <div className="border border-slate-200 bg-white">
       <div className="flex items-center justify-between border-b border-slate-200 p-4"><div><h2 className="font-bold text-slate-900">API keys</h2><p className="mt-1 text-xs text-slate-500">Secrets are never shown again after creation.</p></div><Button size="sm" variant="outline" onClick={() => void load()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>Refresh</Button></div>
-      {loading ? <p className="p-6 text-sm text-slate-500">Loading keys…</p> : keys.length === 0 ? <p className="p-6 text-sm text-slate-500">No API keys created yet.</p> : <div className="divide-y divide-slate-100">{keys.map((key) => <div key={key.id} className="flex flex-col justify-between gap-3 p-4 md:flex-row md:items-center"><div><div className="flex items-center gap-2"><p className="text-sm font-bold text-slate-900">{key.name}</p><span className={`text-[10px] font-bold uppercase ${key.is_active ? 'text-emerald-700' : 'text-slate-400'}`}>{key.is_active ? 'Active' : 'Inactive'}</span></div><p className="mt-1 font-mono text-xs text-slate-500">{key.key_prefix}•••••••• · expires {new Date(key.expires_at).toLocaleDateString()}</p><p className="mt-1 text-xs text-slate-500">{key.scopes.map((item) => labels[item] || item).join(' · ')}</p></div>{key.is_active && <Button size="sm" variant="outline" onClick={() => void revoke(key)} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Revoke</Button>}</div>)}</div>}
+      {loading ? <p className="p-6 text-sm text-slate-500">Loading keys…</p> : keys.length === 0 ? <p className="p-6 text-sm text-slate-500">No API keys created yet.</p> : <div className="divide-y divide-slate-100">{keys.map((key) => <div key={key.id} className="flex flex-col justify-between gap-3 p-4 md:flex-row md:items-center"><div><div className="flex items-center gap-2"><p className="text-sm font-bold text-slate-900">{key.name}</p><span className={`text-[10px] font-bold uppercase ${key.is_active ? 'text-emerald-700' : 'text-slate-400'}`}>{key.is_active ? 'Active' : key.revoked_at ? 'Revoked' : key.disabled_at ? 'Disabled' : key.is_expired ? 'Expired' : 'Inactive'}</span></div><p className="mt-1 font-mono text-xs text-slate-500">{key.key_prefix}•••••••• · expires {new Date(key.expires_at).toLocaleDateString()}</p><p className="mt-1 text-xs text-slate-500">{key.scopes.map((item) => labels[item] || item).join(' · ')}</p><p className="mt-1 text-[11px] text-slate-400">Last used: {key.last_used_at ? new Date(key.last_used_at).toLocaleString() : 'Never'} · Created: {new Date((key as any).created_at).toLocaleDateString()}</p></div><div className="flex flex-wrap gap-1.5">{!key.revoked_at && <><Button size="sm" variant="outline" onClick={() => openEdit(key)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</Button>{!key.is_expired && <Button size="sm" variant="outline" onClick={() => void setEnabled(key, !key.disabled_at)} leftIcon={key.disabled_at ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}>{key.disabled_at ? 'Enable' : 'Disable'}</Button>}<Button size="sm" variant="outline" onClick={() => void rotate(key)} leftIcon={<RotateCw className="h-3.5 w-3.5" />}>Rotate</Button><Button size="sm" variant="outline" onClick={() => void revoke(key)} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Revoke</Button></>}</div></div>)}</div>}
     </div>
     <Modal isOpen={!!revealedKey} onClose={() => setRevealedKey('')} title="Copy your API key" size="md"><div className="space-y-4"><p className="text-sm text-slate-600">This secret is shown once. Copy it to your integration now and store it securely.</p><div className="break-all border border-amber-200 bg-amber-50 p-3 font-mono text-xs">{revealedKey}</div><Button size="sm" onClick={() => void copy(revealedKey)} leftIcon={<Copy className="h-4 w-4" />}>Copy API key</Button></div></Modal>
+<Modal isOpen={!!editingKey} onClose={() => setEditingKey(null)} title="Edit API key" size="lg"><form onSubmit={saveEdit} className="space-y-4"><label className="block text-xs font-semibold">Key name<Input value={editName} onChange={(event) => setEditName(event.target.value)} maxLength={120} className="mt-1" /></label><label className="block text-xs font-semibold">Expiry date (within 365 days)<input required type="date" min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)} max={new Date(Date.now() + 364 * 86400000).toISOString().slice(0, 10)} value={editExpiryDate} onChange={(event) => setEditExpiryDate(event.target.value)} className="mt-1 w-full border border-slate-200 bg-white p-2 text-sm" /></label><fieldset className="border border-slate-200 p-3"><legend className="px-1 text-xs font-bold">Permissions</legend><div className="grid gap-2 sm:grid-cols-2">{availableScopes.map((item) => <label key={item} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={editScopes.includes(item)} onChange={(event) => setEditScopes((current) => event.target.checked ? [...current, item] : current.filter((value) => value !== item))} />{labels[item] || item}</label>)}</div></fieldset><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setEditingKey(null)}>Cancel</Button><Button type="submit">Save changes</Button></div></form></Modal>
+    <Modal isOpen={!!pendingAction} onClose={() => !actionBusy && setPendingAction(null)} title={pendingAction?.kind === 'revoke' ? 'Revoke API key?' : pendingAction?.kind === 'rotate' ? 'Rotate API key?' : 'Disable API key?'} size="sm"><div className="space-y-4"><div className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{pendingAction?.kind === 'revoke' ? `“${pendingAction.key.name}” will be permanently invalidated. This cannot be undone.` : pendingAction?.kind === 'rotate' ? `The current secret for “${pendingAction.key.name}” will stop working as soon as it is rotated.` : `Requests using “${pendingAction?.key.name}” will stop working until an authorized manager enables it again.`}</div><div className="flex justify-end gap-2"><Button variant="outline" disabled={actionBusy} onClick={() => setPendingAction(null)}>Cancel</Button><Button variant={pendingAction?.kind === 'revoke' ? 'danger' : 'primary'} disabled={actionBusy} onClick={() => void confirmPendingAction()}>{actionBusy ? 'Working…' : pendingAction?.kind === 'revoke' ? 'Revoke key' : pendingAction?.kind === 'rotate' ? 'Rotate key' : 'Disable key'}</Button></div></div></Modal>
   </div>;
 }

@@ -3,6 +3,7 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Update
 @Entity('api_keys')
 @Index('IDX_api_keys_owner_scope', ['owner_user_id', 'key_scope'])
 @Index('IDX_api_keys_prefix', ['key_prefix'])
+@Index('UQ_api_keys_secret_hash', ['secret_hash'], { unique: true })
 export class ApiKey {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ length: 36 }) owner_user_id: string;
@@ -15,6 +16,7 @@ export class ApiKey {
   @Column({ type: 'simple-json' }) scopes: string[];
   @Column({ nullable: true }) expires_at: Date | null;
   @Column({ nullable: true }) revoked_at: Date | null;
+  @Column({ nullable: true }) disabled_at: Date | null;
   @Column({ nullable: true }) last_used_at: Date | null;
   @CreateDateColumn() created_at: Date;
   @UpdateDateColumn() updated_at: Date;

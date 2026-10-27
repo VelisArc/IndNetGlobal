@@ -41,6 +41,15 @@ function describeAction({ method, url, data }: AdminAction) {
     payments: 'payment', features: 'feature setting', ecosystem: 'ecosystem setting',
   };
   const noun = labels[key] || resource.replace(/[-_]/g, ' ');
+  if (/\/api-keys(?:\/|$)/i.test(path)) {
+    if (verb === 'DELETE') return { title: 'Revoke API key?', description: 'This key will be permanently invalidated. Any integration using it will stop working.' };
+    if (verb === 'POST' && /\/rotate$/i.test(path)) return { title: 'Rotate API key?', description: 'The current secret will stop working immediately. The new secret will be shown once.' };
+    if (verb === 'POST' && /\/enable$/i.test(path)) return changes.enabled === false
+      ? { title: 'Disable API key?', description: 'Requests using this key will stop working until an authorized manager enables it again.' }
+      : { title: 'Enable API key?', description: 'This will allow integrations using this key to make requests again.' };
+    if (verb === 'PATCH') return { title: 'Save API key settings?', description: 'This will apply the name, expiry, and permission changes shown for this key.' };
+    if (verb === 'POST') return { title: 'Create API key?', description: 'A new secret will be generated and displayed once. It will receive only the selected permissions.' };
+  }
   if (verb === 'DELETE' && /\/users\/[^/]+\/sessions\//i.test(path)) {
     return { title: 'Revoke user session?', description: 'This will sign the user out of this device and invalidate its active session.' };
   }

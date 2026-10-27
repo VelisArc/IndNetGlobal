@@ -8,27 +8,31 @@ import { PLATFORM_ORGANIZATION_ID } from '../../admin/platform-team.constants';
 import { User } from '../../iam/entities/user.entity';
 
 const WORKSPACE_SCOPES = [
-  'products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write',
+  'products:read', 'products:write', 'suppliers:read', 'suppliers:write', 'connections:read', 'connections:write',
   'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write',
   'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read',
-  'documents:write', 'analytics:read', 'payments:read', 'feedback:write',
+  'documents:write', 'analytics:read', 'payments:read', 'payments:write', 'feedback:write',
+  'account:read', 'account:write', 'profile:read', 'profile:write', 'team:read', 'team:write',
+  'settings:read', 'settings:write', 'favorites:read', 'favorites:write', 'geo:read', 'geo:write',
+  'chat:read', 'chat:write', 'notifications:read', 'notifications:write', 'assistant:read',
+  'audit:read', 'subscription:read', 'subscription:write',
 ];
 
 const PLATFORM_SCOPES = [
   'organizations:read', 'organizations:write', 'users:read', 'users:write', 'teams:read', 'teams:write',
   'catalog:read', 'catalog:write', 'payments:read', 'feedback:read', 'feedback:write', 'audit:read',
   'ecosystem:read', 'ecosystem:write', 'configuration:read', 'configuration:write', 'billing:read',
-  'billing:write', 'analytics:read',
+  'billing:write', 'analytics:read', 'connections:read', 'connections:write',
 ];
 
 const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
   owner: WORKSPACE_SCOPES,
   super_admin: WORKSPACE_SCOPES,
   org_admin: WORKSPACE_SCOPES,
-  procurement_manager: ['products:read', 'products:write', 'suppliers:read', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read'],
-  approver: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'documents:read', 'analytics:read'],
-  product_designer: ['products:read', 'products:write', 'suppliers:read', 'analytics:read'],
-  finance_viewer: ['orders:read', 'payments:read', 'analytics:read'],
+  procurement_manager: ['products:read', 'products:write', 'suppliers:read', 'suppliers:write', 'connections:read', 'connections:write', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write', 'analytics:read', 'account:read', 'profile:read', 'team:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'geo:write', 'chat:read', 'chat:write', 'notifications:read', 'notifications:write', 'assistant:read', 'audit:read', 'subscription:read'],
+  approver: ['products:read', 'suppliers:read', 'inquiries:read', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'documents:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read'],
+  product_designer: ['products:read', 'products:write', 'suppliers:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'favorites:write', 'geo:read', 'chat:read', 'notifications:read', 'assistant:read'],
+  finance_viewer: ['orders:read', 'payments:read', 'analytics:read', 'account:read', 'profile:read', 'settings:read', 'favorites:read', 'notifications:read', 'subscription:read'],
   viewer: WORKSPACE_SCOPES.filter((scope) => scope.endsWith(':read')),
 };
 
@@ -36,16 +40,17 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
   owner: PLATFORM_SCOPES,
   super_admin: PLATFORM_SCOPES,
   platform_admin: PLATFORM_SCOPES,
-  platform_operations: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'feedback:read', 'feedback:write', 'ecosystem:read', 'ecosystem:write', 'configuration:read', 'analytics:read'],
-  platform_support: ['organizations:read', 'users:read', 'users:write', 'teams:read', 'catalog:read', 'feedback:read', 'feedback:write', 'ecosystem:read', 'analytics:read'],
+  platform_operations: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'feedback:read', 'feedback:write', 'ecosystem:read', 'ecosystem:write', 'configuration:read', 'analytics:read', 'connections:read', 'connections:write'],
+  platform_support: ['organizations:read', 'users:read', 'users:write', 'teams:read', 'catalog:read', 'feedback:read', 'feedback:write', 'ecosystem:read', 'analytics:read', 'connections:read'],
   platform_finance: ['organizations:read', 'payments:read', 'billing:read', 'billing:write', 'analytics:read'],
-  platform_auditor: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'payments:read', 'feedback:read', 'audit:read', 'ecosystem:read', 'configuration:read', 'billing:read', 'analytics:read'],
-  platform_viewer: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read'],
+  platform_auditor: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'payments:read', 'feedback:read', 'audit:read', 'ecosystem:read', 'configuration:read', 'billing:read', 'analytics:read', 'connections:read'],
+  platform_viewer: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read', 'connections:read'],
 };
 
 const TEMPLATE_DEFINITIONS = {
   workspace: [
     { id: 'workspace-read-only', name: 'Workspace read-only assistant', description: 'Search products, suppliers, records and analytics without changing data.', scopes: WORKSPACE_SCOPES.filter((scope) => scope.endsWith(':read')), roles: Object.keys(WORKSPACE_ROLE_SCOPES) },
+    { id: 'workspace-full-access', name: 'Full workspace access (owner)', description: 'Full read and write access to every workspace API scope available to your role.', scopes: WORKSPACE_SCOPES, roles: ['owner', 'super_admin', 'org_admin'] },
     { id: 'catalog-manager', name: 'Product catalog manager', description: 'Create and update product listings and inspect supplier records.', scopes: ['products:read', 'products:write', 'suppliers:read'], roles: ['owner', 'super_admin', 'org_admin', 'procurement_manager', 'product_designer'] },
     { id: 'procurement-agent', name: 'Procurement automation', description: 'Handle inquiries, quotes and purchase orders with read access to supplier and product data.', scopes: ['products:read', 'suppliers:read', 'inquiries:read', 'inquiries:write', 'quotes:read', 'quotes:write', 'orders:read', 'orders:write', 'analytics:read'], roles: ['owner', 'super_admin', 'org_admin', 'procurement_manager'] },
     { id: 'operations-agent', name: 'Operations automation', description: 'Manage inventory, shipments and documents alongside procurement records.', scopes: ['products:read', 'inquiries:read', 'quotes:read', 'orders:read', 'orders:write', 'inventory:read', 'inventory:write', 'shipments:read', 'shipments:write', 'documents:read', 'documents:write'], roles: ['owner', 'super_admin', 'org_admin', 'procurement_manager'] },
@@ -53,8 +58,9 @@ const TEMPLATE_DEFINITIONS = {
   ],
   platform: [
     { id: 'platform-read-only', name: 'Platform read-only analyst', description: 'Review organizations, users, catalog, teams, ecosystem and analytics.', scopes: ['organizations:read', 'users:read', 'teams:read', 'catalog:read', 'ecosystem:read', 'analytics:read'], roles: Object.keys(PLATFORM_ROLE_SCOPES) },
+    { id: 'platform-full-access', name: 'Full platform access (owner/admin)', description: 'Full read and write access to every platform API scope available to your role.', scopes: PLATFORM_SCOPES, roles: ['owner', 'super_admin', 'platform_admin'] },
     { id: 'support-triage', name: 'Support and account-access triage', description: 'Review account and organization records, and manage support feedback.', scopes: ['organizations:read', 'users:read', 'users:write', 'teams:read', 'feedback:read', 'feedback:write'], roles: ['owner', 'super_admin', 'platform_admin', 'platform_support'] },
-    { id: 'platform-operations', name: 'Platform operations', description: 'Manage organizations, teams, catalog moderation and ecosystem operations.', scopes: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'ecosystem:read', 'ecosystem:write', 'feedback:read', 'feedback:write'], roles: ['owner', 'super_admin', 'platform_admin', 'platform_operations'] },
+    { id: 'platform-operations', name: 'Platform operations', description: 'Manage organizations, teams, catalog moderation and ecosystem operations.', scopes: ['organizations:read', 'organizations:write', 'users:read', 'teams:read', 'teams:write', 'catalog:read', 'catalog:write', 'ecosystem:read', 'ecosystem:write', 'connections:read', 'connections:write', 'feedback:read', 'feedback:write'], roles: ['owner', 'super_admin', 'platform_admin', 'platform_operations'] },
     { id: 'platform-finance-review', name: 'Platform finance reviewer', description: 'Review payments and subscription plan information.', scopes: ['organizations:read', 'payments:read', 'billing:read', 'analytics:read'], roles: ['owner', 'super_admin', 'platform_admin', 'platform_finance', 'platform_auditor'] },
     { id: 'platform-audit', name: 'Platform audit assistant', description: 'Read organization, user, payment, configuration and audit records.', scopes: PLATFORM_SCOPES.filter((scope) => scope.endsWith(':read')), roles: ['owner', 'super_admin', 'platform_admin', 'platform_auditor'] },
   ],
@@ -80,7 +86,7 @@ export class ApiKeyService {
         id: template.id,
         name: template.name,
         description: template.description,
-        recommended: true,
+        recommended: template.id.endsWith('-read-only'),
         scopes: template.scopes.filter((item) => allowed.has(item)),
       }))
       .filter((template) => template.scopes.length > 0);
@@ -128,6 +134,7 @@ export class ApiKeyService {
       scopes: requestedScopes,
       expires_at: expiresAt,
       revoked_at: null,
+      disabled_at: null,
       last_used_at: null,
     }));
     await this.auditService.log({
@@ -166,6 +173,58 @@ export class ApiKeyService {
     return { success: true, id: key.id, revoked_at: key.revoked_at };
   }
 
+  async update(scope: 'workspace' | 'platform', id: string, actor: any, body: any) {
+    const key = await this.getManageableKey(scope, id, actor);
+    if (key.revoked_at) throw new BadRequestException('A revoked API key cannot be edited');
+    if (body.name !== undefined) {
+      const name = String(body.name).trim();
+      if (!name || name.length > 120) throw new BadRequestException('Key name must be between 1 and 120 characters');
+      key.name = name;
+    }
+    if (body.scopes !== undefined) {
+      const allowed = new Set(this.allowedScopes(scope, actor.role));
+      const requested: string[] = Array.from(new Set<string>(Array.isArray(body.scopes) ? body.scopes.map((item: unknown) => String(item)) : []));
+      if (!requested.length || requested.some((item) => !allowed.has(item))) throw new ForbiddenException('The selected permissions exceed your current role access');
+      key.scopes = requested;
+    }
+    if (body.expires_at !== undefined) {
+      const expiresAt = new Date(body.expires_at);
+      const duration = expiresAt.getTime() - Date.now();
+      if (!Number.isFinite(expiresAt.getTime()) || duration <= 0 || duration > 365 * 24 * 60 * 60 * 1000) {
+        throw new BadRequestException('Expiry must be a future date within 365 days');
+      }
+      key.expires_at = expiresAt;
+    } else if (body.expires_in_days !== undefined) {
+      const days = Number(body.expires_in_days);
+      if (!Number.isInteger(days) || days < 1 || days > 365) throw new BadRequestException('Expiry must be between 1 and 365 days');
+      key.expires_at = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    }
+    const saved = await this.keyRepo.save(key);
+    await this.auditService.log({ organization_id: actor.organization_id || PLATFORM_ORGANIZATION_ID, actor_user_id: actor.id, action: 'api_key.update', resource_type: 'api_key', resource_id: key.id, metadata: { key_scope: scope, name: key.name, scopes: key.scopes, expires_at: key.expires_at?.toISOString() } });
+    return this.safeKey(saved);
+  }
+
+  async setEnabled(scope: 'workspace' | 'platform', id: string, actor: any, enabled: boolean) {
+    const key = await this.getManageableKey(scope, id, actor);
+    if (key.revoked_at) throw new BadRequestException('A revoked API key cannot be re-enabled');
+    key.disabled_at = enabled ? null : (key.disabled_at || new Date());
+    const saved = await this.keyRepo.save(key);
+    await this.auditService.log({ organization_id: actor.organization_id || PLATFORM_ORGANIZATION_ID, actor_user_id: actor.id, action: enabled ? 'api_key.enable' : 'api_key.disable', resource_type: 'api_key', resource_id: key.id, metadata: { key_scope: scope, name: key.name, key_prefix: key.key_prefix } });
+    return this.safeKey(saved);
+  }
+
+  async rotate(scope: 'workspace' | 'platform', id: string, actor: any) {
+    const key = await this.getManageableKey(scope, id, actor);
+    if (key.revoked_at) throw new BadRequestException('A revoked API key cannot be rotated');
+    const secret = `indnet_${scope === 'platform' ? 'platform' : 'workspace'}_${randomBytes(32).toString('base64url')}`;
+    key.secret_hash = this.hash(secret);
+    key.key_prefix = secret.slice(0, 24);
+    key.last_used_at = null;
+    const saved = await this.keyRepo.save(key);
+    await this.auditService.log({ organization_id: actor.organization_id || PLATFORM_ORGANIZATION_ID, actor_user_id: actor.id, action: 'api_key.rotate', resource_type: 'api_key', resource_id: key.id, metadata: { key_scope: scope, name: key.name, key_prefix: key.key_prefix } });
+    return { ...this.safeKey(saved), api_key: secret };
+  }
+
   async authenticate(rawKey: string) {
     const hash = this.hash(rawKey);
     const key = await this.keyRepo.createQueryBuilder('key')
@@ -173,7 +232,7 @@ export class ApiKeyService {
       .where('key.secret_hash = :hash', { hash })
       .andWhere('key.revoked_at IS NULL')
       .getOne();
-    if (!key || (key.expires_at && new Date(key.expires_at).getTime() <= Date.now())) return null;
+    if (!key || key.disabled_at || (key.expires_at && new Date(key.expires_at).getTime() <= Date.now())) return null;
     const user = await this.userRepo.findOne({ where: { id: key.owner_user_id } });
     if (!user || user.status !== 'active' || (key.key_scope === 'workspace' && user.organization_id !== key.organization_id)) return null;
     await this.keyRepo.update(key.id, { last_used_at: new Date() });
@@ -185,6 +244,17 @@ export class ApiKeyService {
 
   private assertScopeRole(scope: 'workspace' | 'platform', role: string) {
     if (!this.allowedScopes(scope, role).length) throw new ForbiddenException('Your role cannot manage these API keys');
+  }
+
+  private async getManageableKey(scope: 'workspace' | 'platform', id: string, actor: any) {
+    this.assertScopeRole(scope, actor.role);
+    const key = await this.keyRepo.findOne({ where: { id, key_scope: scope } });
+    if (!key) throw new NotFoundException('API key not found');
+    const isManager = scope === 'workspace'
+      ? ['owner', 'super_admin', 'org_admin', 'procurement_manager'].includes(actor.role)
+      : ['owner', 'super_admin', 'platform_admin'].includes(actor.role);
+    if ((scope === 'workspace' && key.organization_id !== actor.organization_id) || (!isManager && key.owner_user_id !== actor.id)) throw new NotFoundException('API key not found');
+    return key;
   }
 
   private hash(value: string) {
@@ -201,10 +271,11 @@ export class ApiKeyService {
       scopes: key.scopes,
       expires_at: key.expires_at,
       revoked_at: key.revoked_at,
+      disabled_at: key.disabled_at,
       last_used_at: key.last_used_at,
       created_at: key.created_at,
       is_expired: !!key.expires_at && new Date(key.expires_at).getTime() <= Date.now(),
-      is_active: !key.revoked_at && (!key.expires_at || new Date(key.expires_at).getTime() > Date.now()),
+      is_active: !key.revoked_at && !key.disabled_at && (!key.expires_at || new Date(key.expires_at).getTime() > Date.now()),
     };
   }
 }

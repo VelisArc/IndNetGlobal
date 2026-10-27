@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { Roles } from './decorators/roles.decorator';
 import { RolesGuard } from './guards/roles.guard';
 import { ApiKeyService } from './services/api-key.service';
@@ -34,6 +34,24 @@ export class WorkspaceApiKeysController {
   revoke(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.apiKeys.revoke('workspace', id, req.user);
   }
+
+  @Patch(':id')
+  @Roles(...workspaceKeyRoles)
+  update(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+    return this.apiKeys.update('workspace', id, req.user, body);
+  }
+
+  @Post(':id/enable')
+  @Roles(...workspaceKeyRoles)
+  enable(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+    return this.apiKeys.setEnabled('workspace', id, req.user, body.enabled === true);
+  }
+
+  @Post(':id/rotate')
+  @Roles(...workspaceKeyRoles)
+  rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.apiKeys.rotate('workspace', id, req.user);
+  }
 }
 
 @Controller('api/v1/private/admin/api-keys')
@@ -63,5 +81,23 @@ export class PlatformApiKeysController {
   @Roles(...PLATFORM_READ_ROLES)
   revoke(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.apiKeys.revoke('platform', id, req.user);
+  }
+
+  @Patch(':id')
+  @Roles(...PLATFORM_READ_ROLES)
+  update(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+    return this.apiKeys.update('platform', id, req.user, body);
+  }
+
+  @Post(':id/enable')
+  @Roles(...PLATFORM_READ_ROLES)
+  enable(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+    return this.apiKeys.setEnabled('platform', id, req.user, body.enabled === true);
+  }
+
+  @Post(':id/rotate')
+  @Roles(...PLATFORM_READ_ROLES)
+  rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.apiKeys.rotate('platform', id, req.user);
   }
 }

@@ -127,7 +127,7 @@ export class JwtAuthGuard implements CanActivate {
   private requiredApiScope(path: string, method: string, keyScope: string): string | null {
     const verb = method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD' ? 'read' : 'write';
     if (keyScope === 'workspace') {
-      const isWorkspaceRoute = /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations))/i.test(path);
+      const isWorkspaceRoute = /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations)|public\/catalog\/admin(?:\/|$))/i.test(path);
       if ((!path.includes('/private/') && !isWorkspaceRoute) || path.includes('/private/admin/')) return null;
       const mappings: Array<[RegExp, string]> = [
         [/api-keys/i, 'api_keys'], [/catalog|products|bom|blueprint/i, 'products'], [/supplier-profile/i, 'profile'], [/supplier/i, 'suppliers'], [/connection/i, 'connections'],

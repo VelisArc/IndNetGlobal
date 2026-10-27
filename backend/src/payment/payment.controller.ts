@@ -45,10 +45,7 @@ export class PaymentController {
 
   @Get('terms/:id')
   async getTermById(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.paymentService.getPaymentTermById(
-      id,
-      req.user.organization_id,
-    );
+    return this.paymentService.getPaymentTermById(id, req.user.organization_id);
   }
 
   @Put('terms/:id')
@@ -107,10 +104,7 @@ export class PaymentController {
 
   @Get('invoices/:id')
   async getInvoice(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.paymentService.getInvoiceById(
-      id,
-      req.user.organization_id,
-    );
+    return this.paymentService.getInvoiceById(id, req.user.organization_id);
   }
 
   @Put('invoices/:id/status')
@@ -171,11 +165,11 @@ export class PaymentController {
   }
 
   @Get('payments/:id')
-  async getPaymentById(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.paymentService.getPaymentById(
-      id,
-      req.user.organization_id,
-    );
+  async getPaymentById(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.paymentService.getPaymentById(id, req.user.organization_id);
   }
 
   // ============================================================

@@ -30,9 +30,8 @@ export class SupplierBlacklist20261025130000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    if (!(await queryRunner.hasTable('procurement_supplier_blacklists'))) return;
-    await queryRunner.query(
-      `DROP TABLE "procurement_supplier_blacklists"`,
-    );
+    if (!(await queryRunner.hasTable('procurement_supplier_blacklists')))
+      return;
+    await queryRunner.query(`DROP TABLE "procurement_supplier_blacklists"`);
   }
 }

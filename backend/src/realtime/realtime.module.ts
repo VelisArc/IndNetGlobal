@@ -6,9 +6,7 @@ import { ConversationParticipant } from '../chat/entities';
 
 @Global()
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Session, ConversationParticipant]),
-  ],
+  imports: [TypeOrmModule.forFeature([Session, ConversationParticipant])],
   providers: [RealtimeGateway],
   exports: [RealtimeGateway],
 })

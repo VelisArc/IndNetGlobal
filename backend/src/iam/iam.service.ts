@@ -96,7 +96,8 @@ export class IamService {
     organizationId?: string,
     actorRole?: string,
   ): void {
-    if (!organizationId || actorRole === 'super_admin' || actorRole === 'owner') return;
+    if (!organizationId || actorRole === 'super_admin' || actorRole === 'owner')
+      return;
     if (user.organization_id !== organizationId) {
       // Return 404 rather than 403 so ids from other tenants are not
       // enumerable.
@@ -139,7 +140,9 @@ export class IamService {
         where: { id: data.team_id, organization_id: data.organization_id },
       });
       if (!team) {
-        throw new BadRequestException('Team does not belong to this organization');
+        throw new BadRequestException(
+          'Team does not belong to this organization',
+        );
       }
     }
 
@@ -487,25 +490,35 @@ export class IamService {
   async findAllOrganizations(
     filter?: Partial<Organization> & { q?: string },
   ): Promise<Organization[]> {
-    // Search-first: require search query for scalability — don't load all companies
-    if (!filter?.q || filter.q.trim().length < 2) {
-      return [];
-    }
-
     const qb = this.orgRepository
       .createQueryBuilder('org')
       .where('org.is_active = true')
-      .andWhere('org.type != :personal', { personal: 'personal' })
-      .andWhere('(org.name LIKE :q OR org.description LIKE :q)', {
-        q: `%${filter.q}%`,
+      .andWhere('(org.type IS NULL OR LOWER(org.type) != :personal)', {
+        personal: 'personal',
       });
 
-    if (filter.type) qb.andWhere('org.type = :type', { type: filter.type });
-    if (filter.country)
-      qb.andWhere('org.country = :country', { country: filter.country });
+    const trimmedQuery = filter?.q?.trim();
+    if (trimmedQuery && trimmedQuery.length >= 2) {
+      qb.andWhere(
+        '(LOWER(org.name) LIKE :q OR LOWER(org.description) LIKE :q)',
+        {
+          q: `%${trimmedQuery.toLowerCase()}%`,
+        },
+      );
+    }
+
+    if (filter?.type && filter.type !== 'all') {
+      qb.andWhere('LOWER(org.type) = LOWER(:type)', { type: filter.type });
+    }
+    if (filter?.country && filter.country !== 'all') {
+      qb.andWhere('LOWER(org.country) = LOWER(:country)', {
+        country: filter.country,
+      });
+    }
 
     const organizations = await qb
-      .orderBy('org.created_at', 'DESC')
+      .orderBy('org.verification_status', 'DESC')
+      .addOrderBy('org.created_at', 'DESC')
       .take(50)
       .getMany();
 
@@ -735,11 +748,7 @@ export class IamService {
     orgId?: string,
     actorRole?: string,
   ): Promise<boolean> {
-    const permissions = await this.getUserPermissions(
-      userId,
-      orgId,
-      actorRole,
-    );
+    const permissions = await this.getUserPermissions(userId, orgId, actorRole);
     return permissions.includes(permission);
   }
 
@@ -815,7 +824,15 @@ export class IamService {
         existing.status = 'pending';
         existing.sender_org_id = senderOrgId;
         existing.receiver_org_id = receiverOrgId;
-        return this.connectionRepository.save(existing);
+        const saved = await this.connectionRepository.save(existing);
+        await this.auditService.log({
+          organization_id: senderOrgId,
+          action: 'connection.request_reopened',
+          resource_type: 'organization_connection',
+          resource_id: saved.id,
+          metadata: { receiver_org_id: receiverOrgId },
+        });
+        return saved;
       }
       return existing;
     }
@@ -825,7 +842,15 @@ export class IamService {
       receiver_org_id: receiverOrgId,
       status: 'pending',
     });
-    return this.connectionRepository.save(conn);
+    const saved = await this.connectionRepository.save(conn);
+    await this.auditService.log({
+      organization_id: senderOrgId,
+      action: 'connection.request_created',
+      resource_type: 'organization_connection',
+      resource_id: saved.id,
+      metadata: { receiver_org_id: receiverOrgId },
+    });
+    return saved;
   }
 
   async acceptConnectionRequest(
@@ -842,7 +867,15 @@ export class IamService {
       );
     }
     conn.status = 'accepted';
-    return this.connectionRepository.save(conn);
+    const saved = await this.connectionRepository.save(conn);
+    await this.auditService.log({
+      organization_id: orgId,
+      action: 'connection.request_accepted',
+      resource_type: 'organization_connection',
+      resource_id: saved.id,
+      metadata: { partner_org_id: conn.sender_org_id },
+    });
+    return saved;
   }
 
   async rejectConnectionRequest(
@@ -859,7 +892,15 @@ export class IamService {
       );
     }
     conn.status = 'rejected';
-    return this.connectionRepository.save(conn);
+    const saved = await this.connectionRepository.save(conn);
+    await this.auditService.log({
+      organization_id: orgId,
+      action: 'connection.request_rejected',
+      resource_type: 'organization_connection',
+      resource_id: saved.id,
+      metadata: { partner_org_id: conn.sender_org_id },
+    });
+    return saved;
   }
 
   async getConnectionStatus(

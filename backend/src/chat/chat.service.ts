@@ -19,10 +19,7 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { User } from '../iam/entities/user.entity';
 import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
 import { Inquiry } from '../subscription/entities/subscription.entity';
-import {
-  requireEnum,
-  requireString,
-} from '../utils/validation.util';
+import { requireEnum, requireString } from '../utils/validation.util';
 
 export interface SendMessageDto {
   conversationId: string;
@@ -70,7 +67,10 @@ export class ChatService {
   // Access control helpers
   // ============================================================
 
-  async isParticipant(conversationId: string, userId: string): Promise<boolean> {
+  async isParticipant(
+    conversationId: string,
+    userId: string,
+  ): Promise<boolean> {
     const participant = await this.participantRepo.findOne({
       where: {
         conversation_id: conversationId,
@@ -298,7 +298,9 @@ export class ChatService {
     const [lastMessages, participantUsers] = await Promise.all([
       this.messageRepo
         .createQueryBuilder('message')
-        .where('message.conversation_id IN (:...conversationIds)', { conversationIds })
+        .where('message.conversation_id IN (:...conversationIds)', {
+          conversationIds,
+        })
         .andWhere(
           'message.created_at = (SELECT MAX(latest.created_at) FROM chat_messages latest WHERE latest.conversation_id = message.conversation_id)',
         )
@@ -317,20 +319,34 @@ export class ChatService {
             ),
           ),
         },
-        select: ['id', 'email', 'first_name', 'last_name', 'role', 'avatar_url'],
+        select: [
+          'id',
+          'email',
+          'first_name',
+          'last_name',
+          'role',
+          'avatar_url',
+        ],
       }),
     ]);
     const lastMessageByConversation = new Map<string, Message>();
     for (const message of lastMessages) {
       const current = lastMessageByConversation.get(message.conversation_id);
-      if (!current || new Date(message.created_at) > new Date(current.created_at)) {
+      if (
+        !current ||
+        new Date(message.created_at) > new Date(current.created_at)
+      ) {
         lastMessageByConversation.set(message.conversation_id, message);
       }
     }
-    const userById = new Map(participantUsers.map((participant) => [participant.id, participant]));
+    const userById = new Map(
+      participantUsers.map((participant) => [participant.id, participant]),
+    );
     for (const membership of memberships) {
       if (!membership.conversation) continue;
-      membership.conversation.participants = (membership.conversation.participants || [])
+      membership.conversation.participants = (
+        membership.conversation.participants || []
+      )
         .filter((participant) => participant.is_active)
         .map((participant) => ({
           ...participant,
@@ -402,9 +418,7 @@ export class ChatService {
 
   async sendMessage(dto: SendMessageDto): Promise<Message> {
     await this.assertParticipant(dto.conversationId, dto.senderId);
-    const attachments = Array.isArray(dto.attachments)
-      ? dto.attachments
-      : [];
+    const attachments = Array.isArray(dto.attachments) ? dto.attachments : [];
     const content = requireString(dto.content, 'content', { max: 20000 });
     if (!content && attachments.length === 0) {
       throw new BadRequestException(
@@ -487,10 +501,16 @@ export class ChatService {
     userId?: string,
   ): Promise<Message[]> {
     if (userId) await this.assertParticipant(conversationId, userId);
-    const safePage = Math.max(1, Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1);
+    const safePage = Math.max(
+      1,
+      Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1,
+    );
     const safeLimit = Math.min(
       100,
-      Math.max(1, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50),
+      Math.max(
+        1,
+        Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50,
+      ),
     );
     return this.messageRepo.find({
       where: { conversation_id: conversationId },
@@ -969,10 +989,7 @@ export class ChatService {
     return this.getConversation(id, userId);
   }
 
-  async pinConversation(
-    id: string,
-    userId?: string,
-  ): Promise<Conversation> {
+  async pinConversation(id: string, userId?: string): Promise<Conversation> {
     if (userId) await this.assertParticipant(id, userId);
     await this.conversationRepo.update(id, { is_pinned: true });
     return this.getConversation(id, userId);

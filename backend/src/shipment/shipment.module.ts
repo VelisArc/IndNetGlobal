@@ -7,10 +7,7 @@ import { ShipmentController } from './shipment.controller';
 import { AuditModule } from '../audit/audit.module';
 
 @Module({
-  imports: [
-    AuditModule,
-    TypeOrmModule.forFeature([Shipment, PurchaseOrder]),
-  ],
+  imports: [AuditModule, TypeOrmModule.forFeature([Shipment, PurchaseOrder])],
   controllers: [ShipmentController],
   providers: [ShipmentService],
   exports: [ShipmentService],

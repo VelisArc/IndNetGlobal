@@ -75,9 +75,7 @@ export class DocumentController {
         );
         if (!allowed.includes(file.mimetype)) {
           return cb(
-            new BadRequestException(
-              `Unsupported file type: ${file.mimetype}`,
-            ),
+            new BadRequestException(`Unsupported file type: ${file.mimetype}`),
             false,
           );
         }

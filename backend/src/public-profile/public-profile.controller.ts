@@ -186,7 +186,10 @@ export class PublicProfileController {
       allowedExtensions: IMAGE_EXTENSIONS,
       maxBytes: 2 * 1024 * 1024,
     });
-    return this.publicProfileService.saveCompanyLogo(req.user.organization_id, file);
+    return this.publicProfileService.saveCompanyLogo(
+      req.user.organization_id,
+      file,
+    );
   }
 
   @Get('public/organizations/:organizationId/logo')

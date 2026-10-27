@@ -214,9 +214,7 @@ export class AuthController {
       req.user.organization_id,
     );
     // Never expose the invite token through the listings endpoint.
-    return invitations.map(
-      ({ token, ...invitation }: any) => invitation,
-    );
+    return invitations.map(({ token, ...invitation }: any) => invitation);
   }
 
   @Delete('invitations/:id')

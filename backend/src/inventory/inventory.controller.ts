@@ -136,10 +136,7 @@ export class InventoryController {
 
   @Get('items/:id')
   async getItem(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.inventoryService.getInventoryItemById(
-      id,
-      this.getOrgId(req),
-    );
+    return this.inventoryService.getInventoryItemById(id, this.getOrgId(req));
   }
 
   @Put('items/:id')

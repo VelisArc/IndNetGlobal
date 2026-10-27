@@ -48,7 +48,10 @@ export class AdminController {
   @Get('monitoring')
   @Roles(...PLATFORM_READ_ROLES)
   async monitoring() {
-    let database: { status: string; latency_ms: number | null } = { status: 'unknown', latency_ms: null };
+    let database: { status: string; latency_ms: number | null } = {
+      status: 'unknown',
+      latency_ms: null,
+    };
     const startedAt = Date.now();
     try {
       await this.dataSource.query('SELECT 1');
@@ -57,17 +60,45 @@ export class AdminController {
       database = { status: 'unavailable', latency_ms: Date.now() - startedAt };
     }
     const configured = (value: unknown) => Boolean(value);
-    const emailConfigured = configured(process.env.RESEND_API_KEY) || Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+    const emailConfigured =
+      configured(process.env.RESEND_API_KEY) ||
+      Boolean(
+        process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS,
+      );
     const redisConfigured = configured(process.env.REDIS_URL);
-    const razorpayConfigured = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
-    const stripeConfigured = Boolean(process.env.STRIPE_PUBLIC_KEY && process.env.STRIPE_SECRET_KEY);
-    const paypalConfigured = Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET);
+    const razorpayConfigured = Boolean(
+      process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET,
+    );
+    const stripeConfigured = Boolean(
+      process.env.STRIPE_PUBLIC_KEY && process.env.STRIPE_SECRET_KEY,
+    );
+    const paypalConfigured = Boolean(
+      process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET,
+    );
     const upiConfigured = Boolean(process.env.UPI_VPA);
-    const bankConfigured = Boolean(process.env.BANK_ACCOUNT_NAME && process.env.BANK_ACCOUNT_NUMBER && process.env.BANK_IFSC && process.env.BANK_NAME);
-    const manualPaymentsEnabled = process.env.MANUAL_PAYMENTS_ENABLED !== 'false';
-    const integration = (id: string, name: string, isConfigured: boolean, note: string, live = false) => ({
-      id, name,
-      status: resolveIntegrationStatus(id, isConfigured, database.status, manualPaymentsEnabled),
+    const bankConfigured = Boolean(
+      process.env.BANK_ACCOUNT_NAME &&
+      process.env.BANK_ACCOUNT_NUMBER &&
+      process.env.BANK_IFSC &&
+      process.env.BANK_NAME,
+    );
+    const manualPaymentsEnabled =
+      process.env.MANUAL_PAYMENTS_ENABLED !== 'false';
+    const integration = (
+      id: string,
+      name: string,
+      isConfigured: boolean,
+      note: string,
+      live = false,
+    ) => ({
+      id,
+      name,
+      status: resolveIntegrationStatus(
+        id,
+        isConfigured,
+        database.status,
+        manualPaymentsEnabled,
+      ),
       check_type: live ? 'live_probe' : 'configuration',
       latency_ms: id === 'database' ? database.latency_ms : null,
       note,
@@ -76,19 +107,93 @@ export class AdminController {
       captured_at: new Date().toISOString(),
       environment: process.env.NODE_ENV || 'development',
       integrations: [
-        integration('backend', 'Backend API', true, 'This authenticated monitoring request reached the API.', true),
-        integration('database', 'PostgreSQL database', database.status === 'healthy', 'Checked using SELECT 1.', true),
-        integration('email', 'Email delivery (Resend / SMTP)', emailConfigured, emailConfigured ? 'Credentials are configured; delivery-provider reachability is not probed here.' : 'No email provider credentials configured.'),
-        integration('redis', 'Redis / realtime adapter', redisConfigured, redisConfigured ? 'Redis URL is configured; adapter connectivity is not exposed as a live health probe.' : 'Redis is not configured; realtime runs in single-instance mode.'),
-        integration('razorpay', 'Razorpay', razorpayConfigured, razorpayConfigured ? 'Credentials are configured; provider API reachability is not probed.' : 'Razorpay credentials are incomplete.'),
-        integration('stripe', 'Stripe', stripeConfigured, stripeConfigured ? 'Credentials are configured; provider API reachability is not probed.' : 'Stripe credentials are incomplete.'),
-        integration('paypal', 'PayPal', paypalConfigured, paypalConfigured ? `Credentials are configured (${process.env.PAYPAL_SANDBOX === 'true' ? 'sandbox' : 'live'} mode); provider reachability is not probed.` : 'PayPal credentials are incomplete.'),
-        integration('upi', 'UPI payments', upiConfigured, upiConfigured ? 'VPA is configured; payment processing is not probed.' : 'UPI VPA is not configured.'),
-        integration('bank_transfer', 'Bank transfer', bankConfigured, bankConfigured ? 'Bank details are configured; settlement is not probed.' : 'Bank transfer configuration is incomplete.'),
-        integration('manual_payments', 'Manual payment review', manualPaymentsEnabled, manualPaymentsEnabled ? 'Manual payment flow is enabled by configuration.' : 'Manual payment flow is disabled by configuration.'),
-        integration('private_storage', 'Private file storage', true, 'Application uses its private local storage path; disk capacity and persistence are not probed.'),
+        integration(
+          'backend',
+          'Backend API',
+          true,
+          'This authenticated monitoring request reached the API.',
+          true,
+        ),
+        integration(
+          'database',
+          'PostgreSQL database',
+          database.status === 'healthy',
+          'Checked using SELECT 1.',
+          true,
+        ),
+        integration(
+          'email',
+          'Email delivery (Resend / SMTP)',
+          emailConfigured,
+          emailConfigured
+            ? 'Credentials are configured; delivery-provider reachability is not probed here.'
+            : 'No email provider credentials configured.',
+        ),
+        integration(
+          'redis',
+          'Redis / realtime adapter',
+          redisConfigured,
+          redisConfigured
+            ? 'Redis URL is configured; adapter connectivity is not exposed as a live health probe.'
+            : 'Redis is not configured; realtime runs in single-instance mode.',
+        ),
+        integration(
+          'razorpay',
+          'Razorpay',
+          razorpayConfigured,
+          razorpayConfigured
+            ? 'Credentials are configured; provider API reachability is not probed.'
+            : 'Razorpay credentials are incomplete.',
+        ),
+        integration(
+          'stripe',
+          'Stripe',
+          stripeConfigured,
+          stripeConfigured
+            ? 'Credentials are configured; provider API reachability is not probed.'
+            : 'Stripe credentials are incomplete.',
+        ),
+        integration(
+          'paypal',
+          'PayPal',
+          paypalConfigured,
+          paypalConfigured
+            ? `Credentials are configured (${process.env.PAYPAL_SANDBOX === 'true' ? 'sandbox' : 'live'} mode); provider reachability is not probed.`
+            : 'PayPal credentials are incomplete.',
+        ),
+        integration(
+          'upi',
+          'UPI payments',
+          upiConfigured,
+          upiConfigured
+            ? 'VPA is configured; payment processing is not probed.'
+            : 'UPI VPA is not configured.',
+        ),
+        integration(
+          'bank_transfer',
+          'Bank transfer',
+          bankConfigured,
+          bankConfigured
+            ? 'Bank details are configured; settlement is not probed.'
+            : 'Bank transfer configuration is incomplete.',
+        ),
+        integration(
+          'manual_payments',
+          'Manual payment review',
+          manualPaymentsEnabled,
+          manualPaymentsEnabled
+            ? 'Manual payment flow is enabled by configuration.'
+            : 'Manual payment flow is disabled by configuration.',
+        ),
+        integration(
+          'private_storage',
+          'Private file storage',
+          true,
+          'Application uses its private local storage path; disk capacity and persistence are not probed.',
+        ),
       ],
-      ecosystem_connections: await this.adminService.getConnectionStatusSummary(),
+      ecosystem_connections:
+        await this.adminService.getConnectionStatusSummary(),
       metrics: this.metricsService.snapshot(),
       monitoring_limits: [
         'Traffic counters and latency are process-local and reset when this instance restarts.',
@@ -189,7 +294,11 @@ export class AdminController {
     @Param('invitationId', ParseUUIDPipe) invitationId: string,
     @Req() req: any,
   ) {
-    return this.adminService.revokeTeamInvitation(id, invitationId, req.user.id);
+    return this.adminService.revokeTeamInvitation(
+      id,
+      invitationId,
+      req.user.id,
+    );
   }
 
   // Internal IndNet staff are isolated from customer workspace teams.
@@ -376,10 +485,7 @@ export class AdminController {
 
   @Delete('synonyms/:id')
   @Roles(...PLATFORM_ADMIN_ROLES)
-  async deleteSynonym(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: any,
-  ) {
+  async deleteSynonym(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.adminService.deleteSynonym(id, {
       id: req.user.id,
       organization_id: req.user.organization_id,

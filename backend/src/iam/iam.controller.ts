@@ -70,9 +70,7 @@ export class IamController {
       req.user.role !== Role.OWNER &&
       id !== req.user.organization_id
     ) {
-      throw new ForbiddenException(
-        'You can only update your own organization',
-      );
+      throw new ForbiddenException('You can only update your own organization');
     }
     return this.iamService.updateOrganization(id, body, req.user.id);
   }
@@ -396,12 +394,12 @@ export class IamController {
       min: -90,
       max: 90,
       required: true,
-    })!;
+    });
     const longitude = requireNumber(body.longitude, 'longitude', {
       min: -180,
       max: 180,
       required: true,
-    })!;
+    });
     return this.iamService.updateOrgCoordinates(
       req.user.organization_id,
       latitude,
@@ -435,16 +433,16 @@ export class IamController {
       min: -90,
       max: 90,
       required: true,
-    })!;
+    });
     const longitude = requireNumber(lng, 'lng', {
       min: -180,
       max: 180,
       required: true,
-    })!;
+    });
     const radiusKm = requireNumber(radius ?? 100, 'radius', {
       min: 0.1,
       max: 20000,
-    })!;
+    });
     const results = await this.iamService.findNearbyOrganizations(
       latitude,
       longitude,

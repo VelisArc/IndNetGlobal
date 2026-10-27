@@ -106,7 +106,10 @@ export class CatalogController {
 
   @Delete('admin/categories/:id')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  async deleteCategory(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+  async deleteCategory(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     await this.catalogService.deleteCategory(
       id,
       req.user.organization_id,

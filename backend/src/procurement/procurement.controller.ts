@@ -133,10 +133,7 @@ export class ProcurementController {
     @Param('blueprintId', ParseUUIDPipe) blueprintId: string,
     @Req() req: any,
   ) {
-    return this.procurementService.getBomItems(
-      this.getOrgId(req),
-      blueprintId,
-    );
+    return this.procurementService.getBomItems(this.getOrgId(req), blueprintId);
   }
 
   // Single BOM item lookup. The blueprint-scoped list route above remains the
@@ -148,10 +145,7 @@ export class ProcurementController {
     @Param('bomItemId', ParseUUIDPipe) bomItemId: string,
     @Req() req: any,
   ) {
-    return this.procurementService.getBomItem(
-      this.getOrgId(req),
-      bomItemId,
-    );
+    return this.procurementService.getBomItem(this.getOrgId(req), bomItemId);
   }
 
   @Delete('bom-items/:bomItemId')
@@ -449,11 +443,7 @@ export class ProcurementController {
   )
   async getPoDetails(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     // Suppliers may read POs addressed to them, in addition to buyers.
-    return this.procurementService.getPoDetails(
-      this.getOrgId(req),
-      id,
-      true,
-    );
+    return this.procurementService.getPoDetails(this.getOrgId(req), id, true);
   }
 
   @Put('purchase-orders/:id')
@@ -713,9 +703,7 @@ export class ProcurementController {
   @Get('suppliers/blacklist')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
   async listBlacklistedSuppliers(@Req() req: any) {
-    return this.procurementService.listBlacklistedSuppliers(
-      this.getOrgId(req),
-    );
+    return this.procurementService.listBlacklistedSuppliers(this.getOrgId(req));
   }
 
   @Post('suppliers/:supplierId/blacklist')

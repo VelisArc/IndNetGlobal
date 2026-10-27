@@ -927,7 +927,9 @@ export class ProcurementService {
     const quoteInquiries = quoteInquiryIds.length
       ? await this.inquiryRepo.find({ where: { id: In(quoteInquiryIds) } })
       : [];
-    const inquiryMap = new Map(quoteInquiries.map((inquiry) => [inquiry.id, inquiry]));
+    const inquiryMap = new Map(
+      quoteInquiries.map((inquiry) => [inquiry.id, inquiry]),
+    );
     for (const quote of allQuotes) {
       if (quote.inquiry_id && inquiryMap.has(quote.inquiry_id)) {
         (quote as any).inquiry = inquiryMap.get(quote.inquiry_id);

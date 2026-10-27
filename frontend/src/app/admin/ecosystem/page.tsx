@@ -104,6 +104,7 @@ interface ConnectionDetailData {
   };
   activity: {
     exchanged_inquiries: number;
+    exchanged_orders?: number;
   };
 }
 
@@ -982,12 +983,20 @@ export default function AdminEcosystemPage() {
 
             {/* Interaction Stats */}
             <div className="border border-slate-200 bg-slate-50/50 p-3">
-              <div className="flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-bold text-slate-800">Direct Commerce Inquiries Exchanged: </span>
-                  <span className="font-black text-blue-700 tabular-nums">
-                    {detailData.activity.exchanged_inquiries}
-                  </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-4">
+                  <div>
+                    <span className="font-bold text-slate-800">Direct Inquiries: </span>
+                    <span className="font-black text-blue-700 tabular-nums">
+                      {detailData.activity.exchanged_inquiries}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-800">Purchase Orders: </span>
+                    <span className="font-black text-emerald-700 tabular-nums">
+                      {detailData.activity.exchanged_orders ?? 0}
+                    </span>
+                  </div>
                 </div>
                 <span className="text-[11px] text-slate-500">
                   {detailData.status === 'accepted'

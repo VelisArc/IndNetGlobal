@@ -92,13 +92,13 @@ export class PaymentService {
     is_default?: boolean;
   }): Promise<PaymentTerm> {
     requireFields(data, ['name', 'type']);
-    const name = requireString(data.name, 'name', { min: 2, max: 100 })!;
-    const type = requireString(data.type, 'type', { max: 50 })!;
+    const name = requireString(data.name, 'name', { min: 2, max: 100 });
+    const type = requireString(data.type, 'type', { max: 50 });
     const days = requireNumber(data.days ?? 0, 'days', {
       min: 0,
       max: 3650,
       required: true,
-    })!;
+    });
     if (data.is_default) {
       await this.termRepo.update(
         { organization_id: data.organization_id, is_default: true },
@@ -190,11 +190,11 @@ export class PaymentService {
       min: 0,
       max: 1_000_000_000_000,
       required: true,
-    })!;
+    });
     const subtotal =
       dto.subtotal === undefined
         ? total
-        : requireNumber(dto.subtotal, 'subtotal', { min: 0 })!;
+        : requireNumber(dto.subtotal, 'subtotal', { min: 0 });
     const taxAmount = requireNumber(dto.tax_amount, 'tax_amount', {
       min: 0,
     });
@@ -317,7 +317,9 @@ export class PaymentService {
 
       const amount = Number(dto.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
-        throw new BadRequestException('Payment amount must be greater than zero');
+        throw new BadRequestException(
+          'Payment amount must be greater than zero',
+        );
       }
 
       // A payment may only be recorded against an invoice in the caller's
@@ -357,8 +359,7 @@ export class PaymentService {
       const saved = (await txnRepo.save(txn)) as unknown as PaymentTransaction;
 
       if (invoice) {
-        invoice.amount_paid =
-          Number(invoice.amount_paid || 0) + Number(amount);
+        invoice.amount_paid = Number(invoice.amount_paid || 0) + Number(amount);
         invoice.amount_remaining = Math.max(
           0,
           Number(invoice.total_amount || 0) - invoice.amount_paid,
@@ -397,7 +398,10 @@ export class PaymentService {
     return this.txnRepo.find({ where, order: { payment_date: 'DESC' } });
   }
 
-  async getPaymentById(id: string, orgId?: string): Promise<PaymentTransaction> {
+  async getPaymentById(
+    id: string,
+    orgId?: string,
+  ): Promise<PaymentTransaction> {
     const txn = await this.txnRepo.findOne({
       where: orgId ? { id, organization_id: orgId } : { id },
     });
@@ -580,8 +584,7 @@ export class PaymentService {
         where: { id: original.invoice_id, organization_id: orgId },
       });
       if (invoice) {
-        invoice.amount_paid =
-          (Number(invoice.amount_paid) || 0) - refundAmount;
+        invoice.amount_paid = (Number(invoice.amount_paid) || 0) - refundAmount;
         invoice.amount_remaining =
           (Number(invoice.total_amount) || 0) - invoice.amount_paid;
         if (invoice.amount_paid <= 0) invoice.status = 'issued';
@@ -827,7 +830,7 @@ export class PaymentService {
     const amount = requireNumber(data.amount, 'amount', {
       min: 0.01,
       required: true,
-    })!;
+    });
     const prepayment = this.txnRepo.create({
       organization_id: orgId,
       po_id: data.po_id,

@@ -103,7 +103,9 @@ export class AdminService {
     private readonly auditService: AuditService,
   ) {}
 
-  async getConnectionStatusSummary(): Promise<Array<{ status: string; count: number }>> {
+  async getConnectionStatusSummary(): Promise<
+    Array<{ status: string; count: number }>
+  > {
     return this.connectionRepo
       .createQueryBuilder('connection')
       .select('connection.status', 'status')
@@ -111,7 +113,12 @@ export class AdminService {
       .groupBy('connection.status')
       .orderBy('connection.status', 'ASC')
       .getRawMany()
-      .then((rows) => rows.map((row) => ({ status: String(row.status), count: Number(row.count) || 0 })));
+      .then((rows) =>
+        rows.map((row) => ({
+          status: String(row.status),
+          count: Number(row.count) || 0,
+        })),
+      );
   }
 
   // ============================================================
@@ -222,7 +229,10 @@ export class AdminService {
         inquiries: { total: inquiriesTotal, pending: inquiriesPending },
         purchase_orders: { total: poTotal },
         geo_listings: { total: listingsTotal, active: listingsActive },
-        subscriptions: { active: subscriptionsActive, custom_plans: customPlans },
+        subscriptions: {
+          active: subscriptionsActive,
+          custom_plans: customPlans,
+        },
         audit_events_24h: auditEvents24h,
         connections: {
           total: connectionsTotal,
@@ -272,28 +282,41 @@ export class AdminService {
 
     // Personal workspaces are identity containers, not companies. The internal
     // platform tenant is managed through Platform Team and is not a customer.
-    qb.leftJoin(CompanyProfile, 'company_profile', 'company_profile.org_id = o.id')
-      .andWhere("(LOWER(COALESCE(o.status, '')) <> 'personal' AND LOWER(COALESCE(o.type, '')) <> 'personal' OR company_profile.id IS NOT NULL)")
+    qb.leftJoin(
+      CompanyProfile,
+      'company_profile',
+      'company_profile.org_id = o.id',
+    )
+      .andWhere(
+        "(LOWER(COALESCE(o.status, '')) <> 'personal' AND LOWER(COALESCE(o.type, '')) <> 'personal' OR company_profile.id IS NOT NULL)",
+      )
       .andWhere('o.id <> :platformOrganizationId', {
         platformOrganizationId: PLATFORM_ORGANIZATION_ID,
       });
 
     if (query.q?.trim()) {
       qb.andWhere(
-        '(LOWER(COALESCE(company_profile.company_name, o.name)) LIKE :q OR LOWER(COALESCE(o.email, \'\')) LIKE :q OR LOWER(COALESCE(o.city, \'\')) LIKE :q OR LOWER(COALESCE(o.country, \'\')) LIKE :q)',
+        "(LOWER(COALESCE(company_profile.company_name, o.name)) LIKE :q OR LOWER(COALESCE(o.email, '')) LIKE :q OR LOWER(COALESCE(o.city, '')) LIKE :q OR LOWER(COALESCE(o.country, '')) LIKE :q)",
         { q: `%${query.q.trim().toLowerCase()}%` },
       );
     }
     if (query.type?.trim()) {
-      qb.andWhere('COALESCE(company_profile.company_type, o.type) = :type', { type: query.type.trim() });
+      qb.andWhere('COALESCE(company_profile.company_type, o.type) = :type', {
+        type: query.type.trim(),
+      });
     }
     if (query.status?.trim()) {
-      qb.andWhere('COALESCE(company_profile.status, o.status) = :status', { status: query.status.trim() });
+      qb.andWhere('COALESCE(company_profile.status, o.status) = :status', {
+        status: query.status.trim(),
+      });
     }
     if (query.verification_status?.trim()) {
-      qb.andWhere('COALESCE(company_profile.verification_status, o.verification_status) = :verification', {
-        verification: query.verification_status.trim(),
-      });
+      qb.andWhere(
+        'COALESCE(company_profile.verification_status, o.verification_status) = :verification',
+        {
+          verification: query.verification_status.trim(),
+        },
+      );
     }
 
     const [items, total] = await qb
@@ -304,20 +327,29 @@ export class AdminService {
 
     const memberCounts = await this.memberCountsFor(items.map((org) => org.id));
     const profiles = items.length
-      ? await this.companyProfileRepo.find({ where: { org_id: In(items.map((org) => org.id)) } })
+      ? await this.companyProfileRepo.find({
+          where: { org_id: In(items.map((org) => org.id)) },
+        })
       : [];
-    const profilesByOrg = new Map(profiles.map((profile) => [profile.org_id, profile]));
-    const profileLogos = new Map(profiles.map((profile) => [profile.org_id, profile.logo_url]));
+    const profilesByOrg = new Map(
+      profiles.map((profile) => [profile.org_id, profile]),
+    );
+    const profileLogos = new Map(
+      profiles.map((profile) => [profile.org_id, profile.logo_url]),
+    );
 
     return {
       items: items.map((org) => ({
         id: org.id,
         name: profilesByOrg.get(org.id)?.company_name || org.name,
         type: profilesByOrg.get(org.id)?.company_type || org.type,
-        status: org.status === 'personal'
-          ? (profilesByOrg.get(org.id)?.status || 'draft')
-          : org.status,
-        verification_status: profilesByOrg.get(org.id)?.verification_status || org.verification_status,
+        status:
+          org.status === 'personal'
+            ? profilesByOrg.get(org.id)?.status || 'draft'
+            : org.status,
+        verification_status:
+          profilesByOrg.get(org.id)?.verification_status ||
+          org.verification_status,
         email: org.email,
         phone: org.phone,
         website: org.website,
@@ -398,10 +430,21 @@ export class AdminService {
         `verification_status must be one of: ${VERIFICATION_STATUSES.join(', ')}`,
       );
     }
-    if (changes.is_active !== undefined && typeof changes.is_active !== 'boolean') {
+    if (
+      changes.is_active !== undefined &&
+      typeof changes.is_active !== 'boolean'
+    ) {
       throw new BadRequestException('is_active must be a boolean');
     }
-    for (const field of ['email', 'phone', 'website', 'city', 'state', 'country', 'description']) {
+    for (const field of [
+      'email',
+      'phone',
+      'website',
+      'city',
+      'state',
+      'country',
+      'description',
+    ]) {
       if (
         changes[field] !== undefined &&
         changes[field] !== null &&
@@ -419,7 +462,9 @@ export class AdminService {
     Object.assign(org, changes);
     const saved = await this.orgRepo.save(org);
 
-    const companyProfile = await this.companyProfileRepo.findOne({ where: { org_id: saved.id } });
+    const companyProfile = await this.companyProfileRepo.findOne({
+      where: { org_id: saved.id },
+    });
     if (changes.verification_status !== undefined && companyProfile) {
       companyProfile.verification_status = changes.verification_status;
       await this.companyProfileRepo.save(companyProfile);
@@ -439,8 +484,12 @@ export class AdminService {
       id: saved.id,
       name: companyProfile?.company_name || saved.name,
       type: companyProfile?.company_type || saved.type,
-      status: saved.status === 'personal' ? (companyProfile?.status || 'draft') : saved.status,
-      verification_status: companyProfile?.verification_status || saved.verification_status,
+      status:
+        saved.status === 'personal'
+          ? companyProfile?.status || 'draft'
+          : saved.status,
+      verification_status:
+        companyProfile?.verification_status || saved.verification_status,
       email: saved.email,
       phone: saved.phone,
       website: saved.website,
@@ -472,10 +521,15 @@ export class AdminService {
       .createQueryBuilder('product')
       .leftJoinAndSelect('product.organization', 'organization')
       .leftJoinAndSelect('product.category', 'category')
-      .leftJoinAndSelect('product.images', 'images', 'images.is_active = :imageActive', { imageActive: true });
+      .leftJoinAndSelect(
+        'product.images',
+        'images',
+        'images.is_active = :imageActive',
+        { imageActive: true },
+      );
     if (query.q?.trim()) {
       qb.andWhere(
-        '(LOWER(product.name) LIKE :q OR LOWER(COALESCE(product.sku, \'\')) LIKE :q OR LOWER(COALESCE(organization.name, \'\')) LIKE :q)',
+        "(LOWER(product.name) LIKE :q OR LOWER(COALESCE(product.sku, '')) LIKE :q OR LOWER(COALESCE(organization.name, '')) LIKE :q)",
         { q: `%${query.q.trim().toLowerCase()}%` },
       );
     }
@@ -488,7 +542,9 @@ export class AdminService {
       qb.andWhere('product.status = :status', { status: query.status.trim() });
     }
     if (query.visibility?.trim()) {
-      qb.andWhere('product.visibility = :visibility', { visibility: query.visibility.trim() });
+      qb.andWhere('product.visibility = :visibility', {
+        visibility: query.visibility.trim(),
+      });
     }
 
     const [items, total] = await qb
@@ -517,13 +573,25 @@ export class AdminService {
       if (body[field] !== undefined) changes[field] = body[field];
     }
     if (!Object.keys(changes).length) {
-      throw new BadRequestException('Supply a product status, visibility or moderation flag');
+      throw new BadRequestException(
+        'Supply a product status, visibility or moderation flag',
+      );
     }
-    if (changes.status !== undefined && !['draft', 'active', 'archived', 'rejected'].includes(changes.status)) {
-      throw new BadRequestException('status must be draft, active, archived or rejected');
+    if (
+      changes.status !== undefined &&
+      !['draft', 'active', 'archived', 'rejected'].includes(changes.status)
+    ) {
+      throw new BadRequestException(
+        'status must be draft, active, archived or rejected',
+      );
     }
-    if (changes.visibility !== undefined && !['public', 'restricted', 'private'].includes(changes.visibility)) {
-      throw new BadRequestException('visibility must be public, restricted or private');
+    if (
+      changes.visibility !== undefined &&
+      !['public', 'restricted', 'private'].includes(changes.visibility)
+    ) {
+      throw new BadRequestException(
+        'visibility must be public, restricted or private',
+      );
     }
     for (const field of ['is_active', 'is_featured']) {
       if (changes[field] !== undefined && typeof changes[field] !== 'boolean') {
@@ -546,10 +614,10 @@ export class AdminService {
       resource_id: product.id,
       metadata: { before, changes },
     });
-    return (await this.productRepo.findOne({
+    return await this.productRepo.findOne({
       where: { id: saved.id },
       relations: ['organization', 'category', 'images'],
-    })) as Product;
+    });
   }
 
   // ============================================================
@@ -661,7 +729,11 @@ export class AdminService {
       action: 'user.admin_update',
       resource_type: 'user',
       resource_id: saved.id,
-      metadata: { before, changes, actor_organization_id: actor.organization_id },
+      metadata: {
+        before,
+        changes,
+        actor_organization_id: actor.organization_id,
+      },
     });
 
     const orgNames = await this.orgNamesFor([saved.organization_id]);
@@ -687,12 +759,16 @@ export class AdminService {
     const session = await this.sessionRepo.findOne({
       where: { id: sessionId, user_id: userId, is_active: true },
     });
-    if (!session) throw new NotFoundException('Active session not found for this user');
+    if (!session)
+      throw new NotFoundException('Active session not found for this user');
 
     session.is_active = false;
     await this.sessionRepo.save(session);
     await this.auditService.log({
-      organization_id: session.organization_id || user.organization_id || PLATFORM_ORGANIZATION_ID,
+      organization_id:
+        session.organization_id ||
+        user.organization_id ||
+        PLATFORM_ORGANIZATION_ID,
       actor_user_id: actorId,
       action: 'user.session.revoke',
       resource_type: 'session',
@@ -728,7 +804,10 @@ export class AdminService {
         email: member.email,
         first_name: member.first_name,
         last_name: member.last_name,
-        role: member.role === UserRole.SUPER_ADMIN ? UserRole.OWNER : member.role,
+        role:
+          (member.role as UserRole) === UserRole.SUPER_ADMIN
+            ? UserRole.OWNER
+            : member.role,
         status: member.status,
         last_login_at: member.last_login_at,
         created_at: member.created_at,
@@ -754,7 +833,9 @@ export class AdminService {
     roleValue: string,
     actorId: string,
   ) {
-    const email = String(emailValue ?? '').trim().toLowerCase();
+    const email = String(emailValue ?? '')
+      .trim()
+      .toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       throw new BadRequestException('A valid email address is required');
     }
@@ -800,7 +881,9 @@ export class AdminService {
   ) {
     const member = await this.userRepo.findOne({ where: { id: userId } });
     if (!member) throw new NotFoundException('Platform team member not found');
-    const isOwner = [UserRole.OWNER, UserRole.SUPER_ADMIN].includes(member.role as UserRole);
+    const isOwner = [UserRole.OWNER, UserRole.SUPER_ADMIN].includes(
+      member.role as UserRole,
+    );
     const isPlatformStaff =
       member.organization_id === PLATFORM_ORGANIZATION_ID &&
       isPlatformStaffRole(member.role);
@@ -810,18 +893,29 @@ export class AdminService {
 
     const changes: Record<string, any> = {};
     if (body.role !== undefined) {
-      if (isOwner && body.role !== UserRole.OWNER) {
+      if (isOwner && body.role !== (UserRole.OWNER as string)) {
         const owners = await this.userRepo.count({
           where: [{ role: UserRole.OWNER }, { role: UserRole.SUPER_ADMIN }],
         });
-        if (owners <= 1) throw new BadRequestException('At least one owner must remain');
-        if (member.id === actorId) throw new BadRequestException('You cannot change your own owner access');
+        if (owners <= 1)
+          throw new BadRequestException('At least one owner must remain');
+        if (member.id === actorId)
+          throw new BadRequestException(
+            'You cannot change your own owner access',
+          );
       }
-      if (body.role !== UserRole.OWNER && !isPlatformStaffRole(body.role)) {
-        throw new BadRequestException('Choose Owner, Platform admin, or Platform viewer');
+      if (
+        body.role !== (UserRole.OWNER as string) &&
+        !isPlatformStaffRole(body.role)
+      ) {
+        throw new BadRequestException(
+          'Choose Owner, Platform admin, or Platform viewer',
+        );
       }
-      if (body.role === UserRole.OWNER && !isOwner) {
-        throw new BadRequestException('A new owner can only be appointed by an existing owner');
+      if (body.role === (UserRole.OWNER as string) && !isOwner) {
+        throw new BadRequestException(
+          'A new owner can only be appointed by an existing owner',
+        );
       }
       changes.role = body.role;
     }
@@ -859,7 +953,10 @@ export class AdminService {
       email: saved.email,
       first_name: saved.first_name,
       last_name: saved.last_name,
-      role: saved.role === UserRole.SUPER_ADMIN ? UserRole.OWNER : saved.role,
+      role:
+        (saved.role as UserRole) === UserRole.SUPER_ADMIN
+          ? UserRole.OWNER
+          : saved.role,
       status: saved.status,
     };
   }
@@ -872,7 +969,8 @@ export class AdminService {
         status: 'pending',
       },
     });
-    if (!invitation) throw new NotFoundException('Pending platform invitation not found');
+    if (!invitation)
+      throw new NotFoundException('Pending platform invitation not found');
     await this.invitationRepo.delete(invitation.id);
     await this.auditService.log({
       organization_id: PLATFORM_ORGANIZATION_ID,
@@ -885,7 +983,9 @@ export class AdminService {
     return { message: 'Platform invitation revoked' };
   }
 
-  private async ensurePlatformTeamOrganization(leadUserId?: string): Promise<Team> {
+  private async ensurePlatformTeamOrganization(
+    leadUserId?: string,
+  ): Promise<Team> {
     let organization = await this.orgRepo.findOne({
       where: { id: PLATFORM_ORGANIZATION_ID },
     });
@@ -1013,7 +1113,9 @@ export class AdminService {
       );
     }
     if (query.action?.trim()) {
-      qb.andWhere('a.action LIKE :action', { action: `${query.action.trim()}%` });
+      qb.andWhere('a.action LIKE :action', {
+        action: `${query.action.trim()}%`,
+      });
     }
     if (query.organization_id?.trim()) {
       qb.andWhere('a.organization_id = :orgId', {
@@ -1186,8 +1288,18 @@ export class AdminService {
         order: { updated_at: 'DESC' },
         take: 25,
         select: [
-          'id', 'name', 'sku', 'category_id', 'base_price', 'currency',
-          'moq', 'moq_unit', 'status', 'is_active', 'visibility', 'updated_at',
+          'id',
+          'name',
+          'sku',
+          'category_id',
+          'base_price',
+          'currency',
+          'moq',
+          'moq_unit',
+          'status',
+          'is_active',
+          'visibility',
+          'updated_at',
         ],
       }),
       this.inquiryRepo
@@ -1205,8 +1317,14 @@ export class AdminService {
       this.transactionRepo.count({ where: { organization_id: id } }),
       this.transactionRepo
         .createQueryBuilder('t')
-        .select("COALESCE(SUM(CASE WHEN t.status = 'completed' THEN t.amount ELSE 0 END), 0)", 'completed_amount')
-        .addSelect("COALESCE(SUM(CASE WHEN t.status IN ('pending', 'partial') THEN t.amount ELSE 0 END), 0)", 'pending_amount')
+        .select(
+          "COALESCE(SUM(CASE WHEN t.status = 'completed' THEN t.amount ELSE 0 END), 0)",
+          'completed_amount',
+        )
+        .addSelect(
+          "COALESCE(SUM(CASE WHEN t.status IN ('pending', 'partial') THEN t.amount ELSE 0 END), 0)",
+          'pending_amount',
+        )
         .where('t.organization_id = :id', { id })
         .getRawOne(),
     ]);
@@ -1550,9 +1668,14 @@ export class AdminService {
   ): Promise<Record<string, any>> {
     const team = await this.teamRepo.findOne({ where: { id: teamId } });
     if (!team) throw new NotFoundException('Team not found');
-    if (!team.is_active) throw new BadRequestException('Cannot invite members to an inactive team');
+    if (!team.is_active)
+      throw new BadRequestException(
+        'Cannot invite members to an inactive team',
+      );
 
-    const email = String(body.email ?? '').trim().toLowerCase();
+    const email = String(body.email ?? '')
+      .trim()
+      .toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       throw new BadRequestException('A valid email address is required');
     }
@@ -1607,7 +1730,8 @@ export class AdminService {
         status: 'pending',
       },
     });
-    if (!invitation) throw new NotFoundException('Pending team invitation not found');
+    if (!invitation)
+      throw new NotFoundException('Pending team invitation not found');
     await this.invitationRepo.delete(invitation.id);
     await this.auditService.log({
       organization_id: team.organization_id,
@@ -1635,8 +1759,10 @@ export class AdminService {
     const qb = this.connectionRepo
       .createQueryBuilder('c')
       .orderBy('c.created_at', 'DESC');
-    if (query.status) {
-      qb.andWhere('c.status = :status', { status: query.status });
+    if (query.status && query.status !== 'all') {
+      qb.andWhere('LOWER(c.status) = LOWER(:status)', {
+        status: query.status.trim(),
+      });
     }
     if (query.organization_id) {
       qb.andWhere('(c.sender_org_id = :orgId OR c.receiver_org_id = :orgId)', {
@@ -1645,18 +1771,27 @@ export class AdminService {
     }
     if (query.q?.trim()) {
       const trimmed = query.q.trim();
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
+      const isUuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          trimmed,
+        );
       if (isUuid) {
-        qb.andWhere('(c.id = :searchUuid OR c.sender_org_id = :searchUuid OR c.receiver_org_id = :searchUuid)', {
-          searchUuid: trimmed,
-        });
+        qb.andWhere(
+          '(c.id = :searchUuid OR c.sender_org_id = :searchUuid OR c.receiver_org_id = :searchUuid)',
+          {
+            searchUuid: trimmed,
+          },
+        );
       } else {
         const matchingOrgs = await this.orgRepo
           .createQueryBuilder('org')
           .select('org.id')
-          .where('LOWER(org.name) LIKE :q OR LOWER(org.city) LIKE :q OR LOWER(org.country) LIKE :q', {
-            q: `%${trimmed.toLowerCase()}%`,
-          })
+          .where(
+            'LOWER(org.name) LIKE :q OR LOWER(org.city) LIKE :q OR LOWER(org.country) LIKE :q',
+            {
+              q: `%${trimmed.toLowerCase()}%`,
+            },
+          )
           .getMany();
         const matchingIds = matchingOrgs.map((org) => org.id);
         if (matchingIds.length) {
@@ -1694,7 +1829,8 @@ export class AdminService {
         receiver_org_id: c.receiver_org_id,
         receiver_org_name: receiver?.name ?? 'Unknown',
         receiver_org_type: receiver?.type ?? 'Unknown',
-        receiver_verification_status: receiver?.verification_status ?? 'unverified',
+        receiver_verification_status:
+          receiver?.verification_status ?? 'unverified',
         receiver_city: receiver?.city ?? null,
         receiver_state: receiver?.state ?? null,
         receiver_country: receiver?.country ?? null,
@@ -1707,9 +1843,15 @@ export class AdminService {
     const statusCounts = await this.getConnectionStatusSummary();
     const summary = {
       total: statusCounts.reduce((acc, curr) => acc + curr.count, 0),
-      accepted: statusCounts.find((s) => s.status.toLowerCase() === 'accepted')?.count || 0,
-      pending: statusCounts.find((s) => s.status.toLowerCase() === 'pending')?.count || 0,
-      rejected: statusCounts.find((s) => s.status.toLowerCase() === 'rejected')?.count || 0,
+      accepted:
+        statusCounts.find((s) => s.status.toLowerCase() === 'accepted')
+          ?.count || 0,
+      pending:
+        statusCounts.find((s) => s.status.toLowerCase() === 'pending')?.count ||
+        0,
+      rejected:
+        statusCounts.find((s) => s.status.toLowerCase() === 'rejected')
+          ?.count || 0,
     };
 
     return {
@@ -1734,19 +1876,51 @@ export class AdminService {
     const sender = orgMap.get(connection.sender_org_id);
     const receiver = orgMap.get(connection.receiver_org_id);
 
-    const [senderMembers, receiverMembers, senderProducts, receiverProducts, exchangedInquiries] =
-      await Promise.all([
-        this.userRepo.count({ where: { organization_id: connection.sender_org_id } }),
-        this.userRepo.count({ where: { organization_id: connection.receiver_org_id } }),
-        this.productRepo.count({ where: { organization_id: connection.sender_org_id } }),
-        this.productRepo.count({ where: { organization_id: connection.receiver_org_id } }),
-        this.inquiryRepo.count({
-          where: [
-            { buyer_org_id: connection.sender_org_id, supplier_org_id: connection.receiver_org_id },
-            { buyer_org_id: connection.receiver_org_id, supplier_org_id: connection.sender_org_id },
-          ],
-        }),
-      ]);
+    const [
+      senderMembers,
+      receiverMembers,
+      senderProducts,
+      receiverProducts,
+      exchangedInquiries,
+      exchangedOrders,
+    ] = await Promise.all([
+      this.userRepo.count({
+        where: { organization_id: connection.sender_org_id },
+      }),
+      this.userRepo.count({
+        where: { organization_id: connection.receiver_org_id },
+      }),
+      this.productRepo.count({
+        where: { organization_id: connection.sender_org_id },
+      }),
+      this.productRepo.count({
+        where: { organization_id: connection.receiver_org_id },
+      }),
+      this.inquiryRepo.count({
+        where: [
+          {
+            buyer_org_id: connection.sender_org_id,
+            supplier_org_id: connection.receiver_org_id,
+          },
+          {
+            buyer_org_id: connection.receiver_org_id,
+            supplier_org_id: connection.sender_org_id,
+          },
+        ],
+      }),
+      this.poRepo.count({
+        where: [
+          {
+            organization_id: connection.sender_org_id,
+            supplier_id: connection.receiver_org_id,
+          },
+          {
+            organization_id: connection.receiver_org_id,
+            supplier_id: connection.sender_org_id,
+          },
+        ],
+      }),
+    ]);
 
     return {
       id: connection.id,
@@ -1765,6 +1939,7 @@ export class AdminService {
       },
       activity: {
         exchanged_inquiries: exchangedInquiries,
+        exchanged_orders: exchangedOrders,
       },
     };
   }
@@ -1830,10 +2005,14 @@ export class AdminService {
   ): Promise<{ updated: number; status: string }> {
     const allowed = ['pending', 'accepted', 'rejected'];
     if (!allowed.includes(status)) {
-      throw new BadRequestException(`status must be one of: ${allowed.join(', ')}`);
+      throw new BadRequestException(
+        `status must be one of: ${allowed.join(', ')}`,
+      );
     }
     if (!Array.isArray(ids) || ids.length === 0) {
-      throw new BadRequestException('ids must be a non-empty array of connection IDs');
+      throw new BadRequestException(
+        'ids must be a non-empty array of connection IDs',
+      );
     }
 
     const connections = await this.connectionRepo.find({
@@ -2034,7 +2213,8 @@ export class AdminService {
     public_registration: {
       key: 'public_registration',
       label: 'Public Self-Registration',
-      description: 'Allow new buyers and suppliers to register through the public portal.',
+      description:
+        'Allow new buyers and suppliers to register through the public portal.',
       category: 'Access',
       enabled: true,
       updated_at: new Date().toISOString(),
@@ -2042,7 +2222,8 @@ export class AdminService {
     chat_direct_messaging: {
       key: 'chat_direct_messaging',
       label: 'B2B Partner Direct Messaging',
-      description: 'Enable encrypted direct conversations between verified ecosystem partners.',
+      description:
+        'Enable encrypted direct conversations between verified ecosystem partners.',
       category: 'Communication',
       enabled: true,
       updated_at: new Date().toISOString(),
@@ -2050,7 +2231,8 @@ export class AdminService {
     instant_po_generation: {
       key: 'instant_po_generation',
       label: 'Automatic Purchase Order Generation',
-      description: 'Instantly generate standard Purchase Orders upon buyer quotation acceptance.',
+      description:
+        'Instantly generate standard Purchase Orders upon buyer quotation acceptance.',
       category: 'Procurement',
       enabled: true,
       updated_at: new Date().toISOString(),
@@ -2058,7 +2240,8 @@ export class AdminService {
     geo_route_optimization: {
       key: 'geo_route_optimization',
       label: 'Geo Logistics & Route Optimization',
-      description: 'Calculate real-time geographic road/rail freight distances and map clustering.',
+      description:
+        'Calculate real-time geographic road/rail freight distances and map clustering.',
       category: 'Logistics',
       enabled: true,
       updated_at: new Date().toISOString(),
@@ -2066,7 +2249,8 @@ export class AdminService {
     maintenance_mode: {
       key: 'maintenance_mode',
       label: 'Scheduled Maintenance Mode',
-      description: 'Restrict workspace writes during database maintenance windows.',
+      description:
+        'Restrict workspace writes during database maintenance windows.',
       category: 'System',
       enabled: false,
       updated_at: new Date().toISOString(),
@@ -2074,7 +2258,8 @@ export class AdminService {
     rfq_attachments: {
       key: 'rfq_attachments',
       label: 'Inquiry & RFQ Document Attachments',
-      description: 'Permit technical blueprints and specification PDF uploads in inquiries.',
+      description:
+        'Permit technical blueprints and specification PDF uploads in inquiries.',
       category: 'Procurement',
       enabled: true,
       updated_at: new Date().toISOString(),
@@ -2082,7 +2267,8 @@ export class AdminService {
     ai_assistant_auto_suggest: {
       key: 'ai_assistant_auto_suggest',
       label: 'AI Sourcing & Market Insights',
-      description: 'Provide proactive AI-driven procurement advice and commodity price tracking.',
+      description:
+        'Provide proactive AI-driven procurement advice and commodity price tracking.',
       category: 'Intelligence',
       enabled: true,
       updated_at: new Date().toISOString(),
@@ -2090,7 +2276,8 @@ export class AdminService {
     require_email_verification: {
       key: 'require_email_verification',
       label: 'Mandatory Email OTP Verification',
-      description: 'Enforce one-time passcode verification before workspace access is granted.',
+      description:
+        'Enforce one-time passcode verification before workspace access is granted.',
       category: 'Security',
       enabled: true,
       updated_at: new Date().toISOString(),
@@ -2157,7 +2344,8 @@ export class AdminService {
     {
       id: 'bc-sample-1',
       title: 'Platform Maintenance Notice: Sunday 02:00 UTC',
-      message: 'Scheduled database infrastructure upgrade. All active workspaces will operate in read-only mode for 15 minutes.',
+      message:
+        'Scheduled database infrastructure upgrade. All active workspaces will operate in read-only mode for 15 minutes.',
       priority: 'normal',
       audience: 'all',
       channel: 'both',
@@ -2184,7 +2372,9 @@ export class AdminService {
       orgCount = await this.orgRepo.count({ where: { type: 'Buyer' } });
       userCount = Math.max(orgCount * 2, 1);
     } else if (audience === 'verified') {
-      orgCount = await this.orgRepo.count({ where: { verification_status: 'verified' } });
+      orgCount = await this.orgRepo.count({
+        where: { verification_status: 'verified' },
+      });
       userCount = Math.max(orgCount * 3, 1);
     } else {
       orgCount = await this.orgRepo.count();
@@ -2209,10 +2399,13 @@ export class AdminService {
     const audience = data.audience || 'all';
     const priority = data.priority || 'normal';
     const channel = data.channel || 'in_app';
-    const { estimated_recipients } = await this.getBroadcastAudienceCount(audience);
+    const { estimated_recipients } =
+      await this.getBroadcastAudienceCount(audience);
 
     const actor = await this.userRepo.findOne({ where: { id: actorId } });
-    const authorName = actor ? `${actor.first_name} ${actor.last_name}`.trim() : 'Platform Admin';
+    const authorName = actor
+      ? `${actor.first_name} ${actor.last_name}`.trim()
+      : 'Platform Admin';
 
     const record = {
       id: `bc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -2295,7 +2488,9 @@ export class AdminService {
     });
     const nowStr = new Date().toISOString().slice(0, 10);
     const durationDays = data.expires_in_days || 365;
-    const endDateStr = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const endDateStr = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
     const planName = data.plan_id || 'enterprise';
 
     if (!sub) {
@@ -2370,8 +2565,12 @@ export class AdminService {
       .getRawMany();
 
     const quotesEstimated = Math.round(totalInquiries * 0.75);
-    const acceptedPOs = await this.poRepo.count({ where: { status: 'accepted' } });
-    const completedShipments = await this.shipmentRepo.count({ where: { status: 'delivered' } });
+    const acceptedPOs = await this.poRepo.count({
+      where: { status: 'accepted' },
+    });
+    const completedShipments = await this.shipmentRepo.count({
+      where: { status: 'delivered' },
+    });
 
     const funnel = [
       {
@@ -2382,17 +2581,29 @@ export class AdminService {
       {
         stage: 'Quotation Submissions',
         count: quotesEstimated,
-        percentage: totalInquiries ? Math.min(Math.round((quotesEstimated / totalInquiries) * 100), 100) : 0,
+        percentage: totalInquiries
+          ? Math.min(Math.round((quotesEstimated / totalInquiries) * 100), 100)
+          : 0,
       },
       {
         stage: 'Purchase Orders Placed',
         count: totalPOs,
-        percentage: totalInquiries ? Math.min(Math.round((totalPOs / totalInquiries) * 100), 100) : 0,
+        percentage: totalInquiries
+          ? Math.min(Math.round((totalPOs / totalInquiries) * 100), 100)
+          : 0,
       },
       {
         stage: 'Orders Accepted / Delivered',
         count: acceptedPOs + completedShipments,
-        percentage: totalPOs ? Math.min(Math.round(((acceptedPOs + completedShipments) / Math.max(totalPOs, 1)) * 100), 100) : 0,
+        percentage: totalPOs
+          ? Math.min(
+              Math.round(
+                ((acceptedPOs + completedShipments) / Math.max(totalPOs, 1)) *
+                  100,
+              ),
+              100,
+            )
+          : 0,
       },
     ];
 
@@ -2508,7 +2719,9 @@ export class AdminService {
     return {
       timeframe: 'last_24_hours',
       rate_limit_hits: 12,
-      abuse_flags_triggered: this.chatReports.filter((r) => r.status === 'pending').length,
+      abuse_flags_triggered: this.chatReports.filter(
+        (r) => r.status === 'pending',
+      ).length,
       failed_authentication_attempts: failedAttempts,
       active_ip_blocks: 0,
       recent_security_events: authLogs.map((e) => ({
@@ -2560,7 +2773,9 @@ export class AdminService {
     data: { reason: string; amount?: number },
     actorId: string,
   ) {
-    const txn = await this.transactionRepo.findOne({ where: { id: transactionId } });
+    const txn = await this.transactionRepo.findOne({
+      where: { id: transactionId },
+    });
     if (!txn) throw new NotFoundException('Transaction not found');
     txn.status = 'refunded';
     await this.transactionRepo.save(txn);

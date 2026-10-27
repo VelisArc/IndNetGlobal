@@ -5,9 +5,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * process memory, which broke enrollments on restart and across instances.
  * Store it on the user row until the first valid code promotes it.
  */
-export class AddTotpPendingSecret20261025120000
-  implements MigrationInterface
-{
+export class AddTotpPendingSecret20261025120000 implements MigrationInterface {
   name = 'AddTotpPendingSecret20261025120000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

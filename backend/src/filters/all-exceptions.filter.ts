@@ -85,7 +85,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // unconfigured optional providers (OCR, watermark service, ...) and the
     // message is actionable configuration guidance, not internal detail.
     if (Number(status) >= 500) {
-      if (exception instanceof HttpException && status === 503) {
+      if (
+        exception instanceof HttpException &&
+        status === HttpStatus.SERVICE_UNAVAILABLE
+      ) {
         error = 'ServiceUnavailable';
       } else {
         message = 'Internal server error';

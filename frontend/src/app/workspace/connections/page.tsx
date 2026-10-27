@@ -196,19 +196,23 @@ export default function ConnectionsPage() {
     }
   };
 
-  // Search registry: only fetch orgs when user searches
-  const searchRegistry = async (searchTerm?: string) => {
-    const term = searchTerm ?? registrySearchTerm;
-    if (!term || term.trim().length < 2) {
-      setAllOrganizations([]);
-      return;
-    }
+  // Search registry: loads discoverable and matching orgs across the ecosystem
+  const searchRegistry = async (
+    searchTerm?: string,
+    typeOverride?: string,
+    locOverride?: string,
+  ) => {
+    const term = searchTerm !== undefined ? searchTerm : registrySearchTerm;
+    const type = typeOverride !== undefined ? typeOverride : registryTypeFilter;
+    const loc = locOverride !== undefined ? locOverride : registryLocationFilter;
+
     setRegistryLoading(true);
     setHasRegistrySearched(true);
     try {
-      const params: Record<string, string> = { q: term };
-      if (registryTypeFilter !== 'all') params.type = registryTypeFilter;
-      if (registryLocationFilter !== 'all') params.country = registryLocationFilter;
+      const params: Record<string, string> = {};
+      if (term && term.trim().length >= 2) params.q = term.trim();
+      if (type && type !== 'all') params.type = type;
+      if (loc && loc !== 'all') params.country = loc;
       const orgsData = await apiGet<Organization[]>('/public/organizations', params);
       setAllOrganizations(orgsData || []);
     } catch {
@@ -226,8 +230,14 @@ export default function ConnectionsPage() {
   };
 
   useEffect(() => {
-    fetchConnectionsAndRegistry();
+    void fetchConnectionsAndRegistry();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'registry' && !hasRegistrySearched) {
+      void searchRegistry();
+    }
+  }, [activeTab, hasRegistrySearched]);
 
   const handleAcceptConnection = async (id: string) => {
     try {
@@ -974,7 +984,11 @@ export default function ConnectionsPage() {
                 <span className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">Type:</span>
                 <select 
                   value={registryTypeFilter} 
-                  onChange={(e) => setRegistryTypeFilter(e.target.value)}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setRegistryTypeFilter(nextType);
+                    void searchRegistry(registrySearchTerm, nextType, registryLocationFilter);
+                  }}
                   className="text-xs border border-slate-300 hover:border-slate-400 rounded-none px-2 py-1 bg-slate-100/60 focus:bg-white outline-none h-8 font-bold !rounded-none"
                 >
                   <option value="all">All Ecosystem</option>
@@ -987,7 +1001,11 @@ export default function ConnectionsPage() {
                 <span className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">Location:</span>
                 <select 
                   value={registryLocationFilter} 
-                  onChange={(e) => setRegistryLocationFilter(e.target.value)}
+                  onChange={(e) => {
+                    const nextLoc = e.target.value;
+                    setRegistryLocationFilter(nextLoc);
+                    void searchRegistry(registrySearchTerm, registryTypeFilter, nextLoc);
+                  }}
                   className="text-xs border border-slate-300 hover:border-slate-400 rounded-none px-2 py-1 bg-slate-100/60 focus:bg-white outline-none h-8 font-bold !rounded-none max-w-[140px]"
                 >
                   <option value="all">All Locations</option>

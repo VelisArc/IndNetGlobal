@@ -303,7 +303,8 @@ export class AssistantService {
         severity: 'high',
         count: c.overduePos,
         title: `${c.overduePos} purchase order${c.overduePos > 1 ? 's are' : ' is'} past the expected delivery date`,
-        detail: 'Suppliers have not confirmed delivery for POs whose ETA has already passed.',
+        detail:
+          'Suppliers have not confirmed delivery for POs whose ETA has already passed.',
         action: 'Review and chase suppliers',
         route: '/workspace/orders',
       });
@@ -313,7 +314,8 @@ export class AssistantService {
         severity: 'high',
         count: c.expiringQuotes,
         title: `${c.expiringQuotes} quote${c.expiringQuotes > 1 ? 's' : ''} expire within 7 days`,
-        detail: 'Accept or reject soon — after validity lapses the supplier price is no longer guaranteed.',
+        detail:
+          'Accept or reject soon — after validity lapses the supplier price is no longer guaranteed.',
         action: 'Decide on expiring quotes',
         route: '/workspace/quotes',
       });
@@ -323,7 +325,8 @@ export class AssistantService {
         severity: 'medium',
         count: c.pendingInquiries,
         title: `${c.pendingInquiries} buyer inquir${c.pendingInquiries > 1 ? 'ies are' : 'y is'} awaiting a reply`,
-        detail: 'Unanswered inquiries cold out; response time drives conversion in the sourcing network.',
+        detail:
+          'Unanswered inquiries cold out; response time drives conversion in the sourcing network.',
         action: 'Respond to inquiries',
         route: '/workspace/inquiries',
       });
@@ -333,7 +336,8 @@ export class AssistantService {
         severity: 'medium',
         count: c.lowStock,
         title: `${c.lowStock} inventory item${c.lowStock > 1 ? 's are' : ' is'} at or below reorder level`,
-        detail: 'Low stock threatens fulfilment. Reorder or trigger a fresh RFQ.',
+        detail:
+          'Low stock threatens fulfilment. Reorder or trigger a fresh RFQ.',
         action: 'Plan replenishment',
         route: '/workspace/inventory',
       });
@@ -343,7 +347,8 @@ export class AssistantService {
         severity: 'medium',
         count: c.unmatchedBom,
         title: `${c.unmatchedBom} BOM line${c.unmatchedBom > 1 ? 's have' : ' has'} no confirmed supplier`,
-        detail: 'Unmatched components block costing and procurement. Run supplier matching / raise an inquiry.',
+        detail:
+          'Unmatched components block costing and procurement. Run supplier matching / raise an inquiry.',
         action: 'Source unmatched components',
         route: '/workspace/procurement',
       });
@@ -353,7 +358,8 @@ export class AssistantService {
         severity: 'low',
         count: c.watchlistCount,
         title: `${c.watchlistCount} supplier${c.watchlistCount > 1 ? 's are' : ' is'} below the reliability threshold`,
-        detail: 'These suppliers score under 60 on delivery/reliability — consider an alternative source.',
+        detail:
+          'These suppliers score under 60 on delivery/reliability — consider an alternative source.',
         action: 'Review supplier scorecards',
         route: '/workspace/suppliers',
       });
@@ -376,14 +382,20 @@ export class AssistantService {
     const delivered = c.deliveredOnTime + c.deliveredLate;
     if (delivered > 0) {
       const onTimePct = Math.round((c.deliveredOnTime / delivered) * 100);
-      const impact: Severity = onTimePct < 70 ? 'high' : onTimePct < 90 ? 'medium' : 'low';
+      const impact: Severity =
+        onTimePct < 70 ? 'high' : onTimePct < 90 ? 'medium' : 'low';
       risk += ((100 - onTimePct) / 100) * 35;
-      factors.push({ name: 'On-time delivery', value: `${onTimePct}%`, impact });
+      factors.push({
+        name: 'On-time delivery',
+        value: `${onTimePct}%`,
+        impact,
+      });
     }
 
     if (c.activePos > 0) {
       const overduePct = Math.round((c.overduePos / c.activePos) * 100);
-      const impact: Severity = overduePct > 25 ? 'high' : overduePct > 10 ? 'medium' : 'low';
+      const impact: Severity =
+        overduePct > 25 ? 'high' : overduePct > 10 ? 'medium' : 'low';
       risk += (overduePct / 100) * 25;
       factors.push({ name: 'Overdue orders', value: `${overduePct}%`, impact });
     }
@@ -392,7 +404,11 @@ export class AssistantService {
       const coverage = Math.round((c.bomMatched / c.bomTotal) * 100);
       const impact: Severity = coverage < 50 ? 'medium' : 'low';
       risk += ((100 - coverage) / 100) * 20;
-      factors.push({ name: 'BOM sourcing coverage', value: `${coverage}%`, impact });
+      factors.push({
+        name: 'BOM sourcing coverage',
+        value: `${coverage}%`,
+        impact,
+      });
     }
 
     if (c.supplierCount > 0) {
@@ -404,7 +420,13 @@ export class AssistantService {
 
     const riskScore = Math.min(100, Math.max(0, Math.round(risk)));
     const band: 'low' | 'moderate' | 'elevated' | 'high' =
-      riskScore >= 70 ? 'high' : riskScore >= 45 ? 'elevated' : riskScore >= 25 ? 'moderate' : 'low';
+      riskScore >= 70
+        ? 'high'
+        : riskScore >= 45
+          ? 'elevated'
+          : riskScore >= 25
+            ? 'moderate'
+            : 'low';
 
     return {
       health_score: 100 - riskScore,
@@ -455,7 +477,11 @@ export class AssistantService {
       });
     }
 
-    if (ctx.bomTotal > 0 && ctx.unmatchedBom > 0 && ctx.unmatchedBom === ctx.bomTotal) {
+    if (
+      ctx.bomTotal > 0 &&
+      ctx.unmatchedBom > 0 &&
+      ctx.unmatchedBom === ctx.bomTotal
+    ) {
       recs.push({
         priority: 'high',
         confidence: 0.65,
@@ -475,6 +501,8 @@ export class AssistantService {
       });
     }
 
-    return recs.sort((a, b) => order[a.priority] - order[b.priority]).slice(0, 8);
+    return recs
+      .sort((a, b) => order[a.priority] - order[b.priority])
+      .slice(0, 8);
   }
 }

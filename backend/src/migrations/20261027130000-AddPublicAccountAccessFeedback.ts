@@ -11,18 +11,25 @@ export class AddPublicAccountAccessFeedback20261027130000 implements MigrationIn
 
     const userId = table.findColumnByName('user_id');
     if (userId && !userId.isNullable) {
-      await queryRunner.changeColumn('feedback_reports', userId, new TableColumn({
-        ...userId,
-        isNullable: true,
-      }));
+      await queryRunner.changeColumn(
+        'feedback_reports',
+        userId,
+        new TableColumn({
+          ...userId,
+          isNullable: true,
+        }),
+      );
     }
     if (!table.findColumnByName('reporter_email')) {
-      await queryRunner.addColumn('feedback_reports', new TableColumn({
-        name: 'reporter_email',
-        type: 'varchar',
-        length: '320',
-        isNullable: true,
-      }));
+      await queryRunner.addColumn(
+        'feedback_reports',
+        new TableColumn({
+          name: 'reporter_email',
+          type: 'varchar',
+          length: '320',
+          isNullable: true,
+        }),
+      );
     }
   }
 

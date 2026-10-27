@@ -150,9 +150,7 @@ export class AuthService {
           `INSERT INTO company_profiles (id, org_id, company_name, status) VALUES ($1, $2, $3, 'draft')`,
           [profileId, organization.id, dto.organization_name],
         ).catch((err) => {
-          this.logger.error(
-            `Failed to create company profile: ${err.message}`,
-          );
+          this.logger.error(`Failed to create company profile: ${err.message}`);
         });
       } else {
         // Personal user account: no company yet
@@ -400,7 +398,9 @@ export class AuthService {
     // logout, password change and explicit revocation actually revoke refresh
     // tokens, and detects replay of an already-rotated token.
     if (!payload.session_id) {
-      throw new UnauthorizedException('Refresh token is not bound to a session');
+      throw new UnauthorizedException(
+        'Refresh token is not bound to a session',
+      );
     }
 
     const currentSession = await this.sessionRepository.findOne({
@@ -672,9 +672,7 @@ export class AuthService {
     });
 
     if (!resetRecord) {
-      throw new BadRequestException(
-        'This reset session has already been used',
-      );
+      throw new BadRequestException('This reset session has already been used');
     }
 
     const fullUser = await this.userRepository
@@ -1150,8 +1148,7 @@ export class AuthService {
   /** Driver-aware raw query: rewrites Postgres `$n` placeholders for SQLite. */
   private async runRawQuery(sql: string, params: any[] = []): Promise<any> {
     const isSqlite =
-      this.userRepository.manager.connection.options.type ===
-      'better-sqlite3';
+      this.userRepository.manager.connection.options.type === 'better-sqlite3';
     if (!isSqlite) return this.userRepository.query(sql, params);
 
     const bound: any[] = [];

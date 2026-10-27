@@ -48,9 +48,9 @@ export class HealthController {
       database_latency_ms: Date.now() - startedAt,
       email_configured: Boolean(
         process.env.RESEND_API_KEY ||
-          (process.env.SMTP_HOST &&
-            process.env.SMTP_USER &&
-            process.env.SMTP_PASS),
+        (process.env.SMTP_HOST &&
+          process.env.SMTP_USER &&
+          process.env.SMTP_PASS),
       ),
       redis_configured: Boolean(process.env.REDIS_URL),
       uptime: Math.round(process.uptime()),

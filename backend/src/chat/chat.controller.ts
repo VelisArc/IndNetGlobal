@@ -15,7 +15,11 @@ import {
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ChatAccessGuard } from './chat-access.guard';
-import { requireNumber, requireString, requireUuid } from '../utils/validation.util';
+import {
+  requireNumber,
+  requireString,
+  requireUuid,
+} from '../utils/validation.util';
 
 @Controller('api/v1/private/chat')
 @UseGuards(JwtAuthGuard, ChatAccessGuard)
@@ -119,11 +123,7 @@ export class ChatController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    return this.chatService.editMessage(
-      messageId,
-      body.content,
-      req.user.id,
-    );
+    return this.chatService.editMessage(messageId, body.content, req.user.id);
   }
 
   @Delete('messages/:id')
@@ -158,7 +158,10 @@ export class ChatController {
   // ============================================================
 
   @Get('notifications')
-  async getNotifications(@Req() req: any, @Query('unread') unreadOnly?: string) {
+  async getNotifications(
+    @Req() req: any,
+    @Query('unread') unreadOnly?: string,
+  ) {
     return this.chatService.getUserNotifications(
       req.user.id,
       unreadOnly === 'true' || unreadOnly === '1',
@@ -231,10 +234,7 @@ export class ChatController {
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Req() req: any,
   ) {
-    return this.chatService.getTypingParticipants(
-      conversationId,
-      req.user.id,
-    );
+    return this.chatService.getTypingParticipants(conversationId, req.user.id);
   }
 
   // ============================================================
@@ -257,11 +257,11 @@ export class ChatController {
       file_name: requireString(body.file_name, 'file_name', {
         required: true,
         max: 255,
-      })!,
+      }),
       file_url: requireString(body.file_url, 'file_url', {
         required: true,
         max: 2000,
-      })!,
+      }),
       file_size: requireNumber(body.file_size, 'file_size', { min: 0 }),
       mime_type: requireString(body.mime_type, 'mime_type', { max: 150 }),
     };
@@ -340,11 +340,7 @@ export class ChatController {
     @Query('q') query: string,
     @Query('conversationId') conversationId?: string,
   ) {
-    return this.chatService.searchMessages(
-      req.user.id,
-      query,
-      conversationId,
-    );
+    return this.chatService.searchMessages(req.user.id, query, conversationId);
   }
 
   // ============================================================
@@ -473,9 +469,6 @@ export class ChatController {
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Req() req: any,
   ) {
-    return this.chatService.getPinnedMessages(
-      conversationId,
-      req.user.id,
-    );
+    return this.chatService.getPinnedMessages(conversationId, req.user.id);
   }
 }

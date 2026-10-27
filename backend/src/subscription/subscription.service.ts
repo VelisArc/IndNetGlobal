@@ -286,11 +286,11 @@ export class SubscriptionService implements OnModuleInit {
     const subject = requireString(dto.subject, 'subject', {
       min: 2,
       max: 300,
-    })!;
+    });
     const message = requireString(dto.message, 'message', {
       min: 2,
       max: 5000,
-    })!;
+    });
     requireNumber(dto.quantity, 'quantity', { min: 1 });
     optionalUuid((dto as any).product_id, 'product_id');
 
@@ -574,7 +574,9 @@ export class SubscriptionService implements OnModuleInit {
         });
       }
       if (persisted.length > 0) {
-        this.logger.log(`Loaded ${persisted.length} custom subscription plan(s)`);
+        this.logger.log(
+          `Loaded ${persisted.length} custom subscription plan(s)`,
+        );
       }
     } catch (err) {
       this.logger.warn(
@@ -1339,7 +1341,9 @@ export class SubscriptionService implements OnModuleInit {
     }
     const delta = Number(amount);
     if (!Number.isFinite(delta) || delta <= 0 || delta > 10000) {
-      throw new BadRequestException('Usage increment must be between 0 and 10000');
+      throw new BadRequestException(
+        'Usage increment must be between 0 and 10000',
+      );
     }
     const sub = await this.getSubscription(orgId);
     if (!sub.usage)
@@ -1350,8 +1354,7 @@ export class SubscriptionService implements OnModuleInit {
         storage_mb: 0,
         last_reset: new Date(),
       };
-    (sub.usage as any)[resource] =
-      ((sub.usage as any)[resource] || 0) + delta;
+    (sub.usage as any)[resource] = ((sub.usage as any)[resource] || 0) + delta;
     const limit = (sub.limits as any)[`max_${resource}`];
     const limit_exceeded = limit > 0 && (sub.usage as any)[resource] > limit;
     await this.subRepo.save(sub);
@@ -1485,14 +1488,14 @@ export class SubscriptionService implements OnModuleInit {
     return this.listAllPlans()
       .filter((p) => p.is_active)
       .map((p) => ({
-      id: p.id,
-      name: p.name,
-      price: p.price,
-      currency: p.currency,
-      interval: p.interval,
-      features: p.features,
-      limits: p.limits,
-      is_active: p.is_active,
-    }));
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        currency: p.currency,
+        interval: p.interval,
+        features: p.features,
+        limits: p.limits,
+        is_active: p.is_active,
+      }));
   }
 }

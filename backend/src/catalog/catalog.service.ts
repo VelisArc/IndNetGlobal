@@ -187,7 +187,8 @@ export class CatalogService {
     });
     if (!category) throw new NotFoundException('Category not found');
 
-    const name = typeof data.name === 'string' ? data.name.trim() : category.name;
+    const name =
+      typeof data.name === 'string' ? data.name.trim() : category.name;
     if (!name) throw new BadRequestException('Category name is required');
     const duplicate = await this.categoryRepo.findOne({
       where: { organization_id: organizationId, name },
@@ -209,7 +210,9 @@ export class CatalogService {
         const visited = new Set<string>();
         while (ancestor?.parent_id && !visited.has(ancestor.id)) {
           if (ancestor.parent_id === categoryId) {
-            throw new BadRequestException('Category hierarchy cannot contain a cycle');
+            throw new BadRequestException(
+              'Category hierarchy cannot contain a cycle',
+            );
           }
           visited.add(ancestor.id);
           ancestor = await this.categoryRepo.findOne({
@@ -224,10 +227,17 @@ export class CatalogService {
       if (key in data) sanitized[key] = data[key];
     }
     if ('name' in data) sanitized.name = name;
-    if ('name' in data && !('slug' in data)) sanitized.slug = this.slugify(name);
+    if ('name' in data && !('slug' in data))
+      sanitized.slug = this.slugify(name);
     Object.assign(category, sanitized);
     const saved = await this.categoryRepo.save(category);
-    await this.audit(organizationId, actorId, 'catalog.category.update', 'category', categoryId);
+    await this.audit(
+      organizationId,
+      actorId,
+      'catalog.category.update',
+      'category',
+      categoryId,
+    );
     return saved;
   }
 
@@ -241,17 +251,29 @@ export class CatalogService {
     });
     if (!category) throw new NotFoundException('Category not found');
     const [productCount, childCount] = await Promise.all([
-      this.productRepo.count({ where: { category_id: categoryId, organization_id: organizationId } }),
-      this.categoryRepo.count({ where: { parent_id: categoryId, organization_id: organizationId } }),
+      this.productRepo.count({
+        where: { category_id: categoryId, organization_id: organizationId },
+      }),
+      this.categoryRepo.count({
+        where: { parent_id: categoryId, organization_id: organizationId },
+      }),
     ]);
     if (productCount) {
-      throw new BadRequestException('Move or remove products assigned to this category first');
+      throw new BadRequestException(
+        'Move or remove products assigned to this category first',
+      );
     }
     if (childCount) {
       throw new BadRequestException('Move or remove subcategories first');
     }
     await this.categoryRepo.remove(category);
-    await this.audit(organizationId, actorId, 'catalog.category.delete', 'category', categoryId);
+    await this.audit(
+      organizationId,
+      actorId,
+      'catalog.category.delete',
+      'category',
+      categoryId,
+    );
   }
 
   async getPublicProducts(query: any) {
@@ -694,7 +716,10 @@ export class CatalogService {
       .createQueryBuilder('image')
       .addSelect('image.image_data')
       .leftJoinAndSelect('image.product', 'product')
-      .where('image.id = :imageId AND image.product_id = :productId AND image.is_active = true', { imageId, productId })
+      .where(
+        'image.id = :imageId AND image.product_id = :productId AND image.is_active = true',
+        { imageId, productId },
+      )
       .getOne();
     if (
       !image ||
@@ -727,7 +752,9 @@ export class CatalogService {
     const companyLogo = await this.companyLogoRepo
       .createQueryBuilder('logo')
       .addSelect('logo.logo_data')
-      .where('logo.organization_id = :organizationId', { organizationId: image.product.organization_id })
+      .where('logo.organization_id = :organizationId', {
+        organizationId: image.product.organization_id,
+      })
       .getOne();
     if (companyLogo?.logo_data) {
       return {

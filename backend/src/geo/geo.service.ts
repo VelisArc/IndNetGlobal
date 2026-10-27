@@ -157,7 +157,9 @@ export class GeoService {
         );
       }
       if (seen.has(currentId)) {
-        throw new BadRequestException('The existing location hierarchy contains a cycle');
+        throw new BadRequestException(
+          'The existing location hierarchy contains a cycle',
+        );
       }
       seen.add(currentId);
       const ancestor = await this.geoRepo.findOne({
@@ -591,8 +593,8 @@ export class GeoService {
   }): Promise<GeoLead> {
     requireFields(data, ['geo_listing_id', 'name', 'email']);
     requireUuid(data.geo_listing_id, 'geo_listing_id');
-    const name = requireString(data.name, 'name', { min: 2, max: 200 })!;
-    const email = requireString(data.email, 'email', { max: 255 })!;
+    const name = requireString(data.name, 'name', { min: 2, max: 200 });
+    const email = requireString(data.email, 'email', { max: 255 });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
       throw new BadRequestException('A valid email is required');
     }
@@ -654,17 +656,17 @@ export class GeoService {
       min: -90,
       max: 90,
       required: true,
-    })!;
+    });
     const center_lng = requireNumber(data.center_lng, 'center_lng', {
       min: -180,
       max: 180,
       required: true,
-    })!;
+    });
     const radius_km = requireNumber(data.radius_km, 'radius_km', {
       min: 0.1,
       max: 20000,
       required: true,
-    })!;
+    });
     const { type, listing_type } = data;
     const query = this.listingRepo
       .createQueryBuilder('l')

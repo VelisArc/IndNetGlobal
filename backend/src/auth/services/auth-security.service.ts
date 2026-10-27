@@ -168,17 +168,12 @@ export class AuthSecurityService {
     provider: Omit<SSOProvider, 'id'>,
   ): Promise<SsoProviderEntity> {
     const type = provider.type;
-    if (
-      !AuthSecurityService.SSO_PROVIDER_TYPES.includes(
-        type as (typeof AuthSecurityService.SSO_PROVIDER_TYPES)[number],
-      )
-    ) {
+    if (!AuthSecurityService.SSO_PROVIDER_TYPES.includes(type)) {
       throw new BadRequestException(
         `Unsupported SSO provider type. Expected one of: ${AuthSecurityService.SSO_PROVIDER_TYPES.join(', ')}`,
       );
     }
-    const name =
-      typeof provider.name === 'string' ? provider.name.trim() : '';
+    const name = typeof provider.name === 'string' ? provider.name.trim() : '';
     if (!name || name.length > 200) {
       throw new BadRequestException(
         'SSO provider name is required (max 200 characters)',
@@ -217,9 +212,7 @@ export class AuthSecurityService {
   async listSSOProviders(
     orgId: string,
   ): Promise<
-    Array<
-      Omit<SsoProviderEntity, 'config'> & { config: Record<string, any> }
-    >
+    Array<Omit<SsoProviderEntity, 'config'> & { config: Record<string, any> }>
   > {
     const providers = await this.ssoRepo.find({
       where: { organization_id: orgId },
@@ -437,7 +430,11 @@ export class AuthSecurityService {
     }
     const entry = this.oauthStates.get(state);
     this.oauthStates.delete(state);
-    if (!entry || entry.expires_at < Date.now() || entry.provider !== provider) {
+    if (
+      !entry ||
+      entry.expires_at < Date.now() ||
+      entry.provider !== provider
+    ) {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
   }
@@ -559,36 +556,56 @@ export class AuthSecurityService {
     count: number = 10,
   ): Promise<string[]> {
     if (!Number.isInteger(count) || count < 1 || count > 20) {
-      throw new BadRequestException('Backup code count must be between 1 and 20');
+      throw new BadRequestException(
+        'Backup code count must be between 1 and 20',
+      );
     }
     const codes: string[] = [];
     for (let i = 0; i < count; i++) {
-      codes.push(crypto.randomBytes(10).toString('hex').toUpperCase().match(/.{1,4}/g)!.join('-'));
+      codes.push(
+        crypto
+          .randomBytes(10)
+          .toString('hex')
+          .toUpperCase()
+          .match(/.{1,4}/g)
+          .join('-'),
+      );
     }
     await this.backupCodeRepo.manager.transaction(async (manager) => {
       const repository = manager.getRepository(BackupCodeEntity);
       await repository.delete({ user_id: userId });
       await repository.save(
-        codes.map((code) => repository.create({
-          user_id: userId,
-          code: crypto.createHash('sha256').update(code).digest('hex'),
-        })),
+        codes.map((code) =>
+          repository.create({
+            user_id: userId,
+            code: crypto.createHash('sha256').update(code).digest('hex'),
+          }),
+        ),
       );
     });
     return codes;
   }
 
   async verifyBackupCode(userId: string, code: string): Promise<boolean> {
-    const compact = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const compact = String(code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
     if (!compact || compact.length > 40) return false;
     const normalized = compact.match(/.{1,4}/g)?.join('-') || compact;
     const hash = crypto.createHash('sha256').update(normalized).digest('hex');
-    const hashed = await this.backupCodeRepo.delete({ user_id: userId, code: hash });
+    const hashed = await this.backupCodeRepo.delete({
+      user_id: userId,
+      code: hash,
+    });
     if ((hashed.affected || 0) > 0) return true;
 
     // Consume backup codes issued before hashes were stored, then remove the
     // plaintext legacy entry so this account is migrated incrementally.
-    const legacy = await this.backupCodeRepo.delete({ user_id: userId, code: normalized });
+    const legacy = await this.backupCodeRepo.delete({
+      user_id: userId,
+      code: normalized,
+    });
     return (legacy.affected || 0) > 0;
   }
 
@@ -606,21 +623,20 @@ export class AuthSecurityService {
     // not crash the request. Coerce to a string and grade it normally.
     const pw = typeof password === 'string' ? password : '';
     const errors: string[] = [];
-    if (pw.length < 8)
-      errors.push('Password must be at least 8 characters');
+    if (pw.length < 8) errors.push('Password must be at least 8 characters');
     if (pw.length < 12)
       errors.push('Recommended: password should be 12+ characters');
     if (!/[A-Z]/.test(pw))
       errors.push('Password must contain at least one uppercase letter');
     if (!/[a-z]/.test(pw))
       errors.push('Password must contain at least one lowercase letter');
-    if (!/\d/.test(pw))
-      errors.push('Password must contain at least one digit');
+    if (!/\d/.test(pw)) errors.push('Password must contain at least one digit');
     if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pw))
       errors.push('Password must contain at least one special character');
     if (/(.)\1{2,}/.test(pw))
       errors.push('Password cannot contain 3+ repeated characters');
-    if (pw.length > 0 &&
+    if (
+      pw.length > 0 &&
       /^(?:password|123456|qwerty|admin|letmein|welcome|monkey|dragon|1234567890)$/i.test(
         pw,
       )
@@ -785,13 +801,13 @@ export class AuthSecurityService {
     user.email = `deleted-${Date.now()}@anonymized.local`;
     user.first_name = 'Deleted';
     user.last_name = 'User';
-    user.avatar_url = null as any;
-    user.phone = null as any;
+    user.avatar_url = null;
+    user.phone = null;
     // Deactivate the account so it can no longer authenticate. There are no
     // generic soft-delete columns on User; `status` is the authoritative flag.
     user.status = 'deactivated';
-    user.totp_secret = null as any;
-    user.totp_enabled_at = null as any;
+    user.totp_secret = null;
+    user.totp_enabled_at = null;
     user.password_hash = crypto.randomBytes(32).toString('hex');
     anonymizedFields.push(
       'email',
@@ -804,10 +820,7 @@ export class AuthSecurityService {
     await this.userRepo.save(user);
 
     // Revoke every session/refresh token so outstanding credentials die now.
-    await this.sessionRepo.update(
-      { user_id: userId },
-      { is_active: false },
-    );
+    await this.sessionRepo.update({ user_id: userId }, { is_active: false });
 
     await this.deviceRepo.delete({ user_id: userId });
     await this.backupCodeRepo.delete({ user_id: userId });

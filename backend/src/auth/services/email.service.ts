@@ -81,7 +81,9 @@ export class EmailService {
 
     try {
       await this.transporter.verify();
-      this.logger.log('SMTP verify() succeeded - credentials and connection OK');
+      this.logger.log(
+        'SMTP verify() succeeded - credentials and connection OK',
+      );
       return { ok: true };
     } catch (err: any) {
       this.logger.error(`SMTP verify() FAILED: ${err.message}`);

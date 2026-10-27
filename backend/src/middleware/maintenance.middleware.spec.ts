@@ -10,7 +10,7 @@ describe('MaintenanceMiddleware', () => {
     // app.config freezes maintenance mode at import time, so reset modules and
     // set the flag before requiring either module.
     jest.resetModules();
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+
     const { MaintenanceMiddleware } = require('./maintenance.middleware');
     return new MaintenanceMiddleware() as {
       use: (req: any, res: any, next: () => void) => void;
@@ -37,7 +37,11 @@ describe('MaintenanceMiddleware', () => {
     process.env.MAINTENANCE_MODE = 'false';
     const middleware = loadMiddleware();
     const next = jest.fn();
-    middleware.use({ path: '/api/v1/foo', headers: {}, ip: '1.2.3.4' } as any, createResponse(), next);
+    middleware.use(
+      { path: '/api/v1/foo', headers: {}, ip: '1.2.3.4' } as any,
+      createResponse(),
+      next,
+    );
     expect(next).toHaveBeenCalled();
   });
 
@@ -46,7 +50,11 @@ describe('MaintenanceMiddleware', () => {
     const middleware = loadMiddleware();
     const next = jest.fn();
     const res = createResponse();
-    middleware.use({ path: '/api/v1/foo', headers: {}, ip: '1.2.3.4', body: {} } as any, res, next);
+    middleware.use(
+      { path: '/api/v1/foo', headers: {}, ip: '1.2.3.4', body: {} } as any,
+      res,
+      next,
+    );
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(503);
     expect(res.body?.error).toBe('Service Unavailable');
@@ -57,7 +65,11 @@ describe('MaintenanceMiddleware', () => {
     const middleware = loadMiddleware();
     for (const path of ['/healthz', '/readyz', '/', '/api/docs']) {
       const next = jest.fn();
-      middleware.use({ path, headers: {}, ip: '1.2.3.4', body: {} } as any, createResponse(), next);
+      middleware.use(
+        { path, headers: {}, ip: '1.2.3.4', body: {} } as any,
+        createResponse(),
+        next,
+      );
       expect(next).toHaveBeenCalled();
     }
   });

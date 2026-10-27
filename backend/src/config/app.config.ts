@@ -105,10 +105,7 @@ export const appConfig: AppConfig = {
   // Canonical names plus the legacy Twilio names used by older deployments.
   twilioSid: getEnv('TWILIO_SID', getEnv('TWILIO_ACCOUNT_SID', '')),
   twilioToken: getEnv('TWILIO_TOKEN', getEnv('TWILIO_AUTH_TOKEN', '')),
-  twilioFrom: getEnv(
-    'TWILIO_FROM',
-    getEnv('TWILIO_PHONE_NUMBER', ''),
-  ),
+  twilioFrom: getEnv('TWILIO_FROM', getEnv('TWILIO_PHONE_NUMBER', '')),
   supportEmail: getEnv('SUPPORT_EMAIL', 'support@indnet.in'),
   passwordResetTokenExpiryMinutes: parseInt(
     getEnv('PASSWORD_RESET_TOKEN_EXPIRY_MINUTES', '10'),

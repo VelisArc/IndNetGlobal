@@ -57,7 +57,9 @@ export class TOTPService {
 
     await this.userRepo.update(
       { id: userId },
-      { totp_pending_secret: secret.base32 } as any,
+      {
+        totp_pending_secret: secret.base32,
+      },
     );
 
     const qrCode = await QRCode.toDataURL(secret.otpauth_url);
@@ -80,9 +82,7 @@ export class TOTPService {
     // secret so this endpoint also works as a "verify current code" check.
     const secret = user.totp_pending_secret || user.totp_secret;
     if (!secret) {
-      throw new BadRequestException(
-        'Start 2FA setup before verifying a code',
-      );
+      throw new BadRequestException('Start 2FA setup before verifying a code');
     }
 
     const verified = speakeasy.totp.verify({
@@ -98,8 +98,8 @@ export class TOTPService {
         {
           totp_secret: user.totp_pending_secret,
           totp_enabled_at: new Date(),
-          totp_pending_secret: null as any,
-        } as any,
+          totp_pending_secret: null,
+        },
       );
       this.logger.log(`2FA enabled for user ${userId}`);
     }
@@ -160,10 +160,10 @@ export class TOTPService {
     await this.userRepo.update(
       { id: userId },
       {
-        totp_secret: null as any,
-        totp_enabled_at: null as any,
-        totp_pending_secret: null as any,
-      } as any,
+        totp_secret: null,
+        totp_enabled_at: null,
+        totp_pending_secret: null,
+      },
     );
     this.logger.log(`2FA disabled for user ${userId}`);
   }

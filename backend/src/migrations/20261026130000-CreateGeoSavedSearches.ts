@@ -1,18 +1,11 @@
-import {
-  MigrationInterface,
-  QueryRunner,
-  Table,
-  TableIndex,
-} from 'typeorm';
+import { MigrationInterface, QueryRunner, Table, TableIndex } from 'typeorm';
 
 /**
  * Persist saved geo searches. The entity existed in production builds before
  * its table did, so the endpoints failed with "relation does not exist" once
  * the feature was exercised.
  */
-export class CreateGeoSavedSearches20261026130000
-  implements MigrationInterface
-{
+export class CreateGeoSavedSearches20261026130000 implements MigrationInterface {
   name = 'CreateGeoSavedSearches20261026130000';
   transaction = false;
 

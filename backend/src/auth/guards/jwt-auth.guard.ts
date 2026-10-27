@@ -51,29 +51,62 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Send one API key credential only');
       }
       const hash = createHash('sha256').update(apiKeyHeader).digest('hex');
-      const key = await this.apiKeyRepo.createQueryBuilder('key')
+      const key = await this.apiKeyRepo
+        .createQueryBuilder('key')
         .addSelect('key.secret_hash')
         .where('key.secret_hash = :hash', { hash })
         .andWhere('key.revoked_at IS NULL')
         .andWhere('key.disabled_at IS NULL')
         .getOne();
-      if (!key || (key.expires_at && new Date(key.expires_at).getTime() <= Date.now())) {
+      if (
+        !key ||
+        (key.expires_at && new Date(key.expires_at).getTime() <= Date.now())
+      ) {
         throw new UnauthorizedException('API key is invalid or expired');
       }
-      const user = await this.userRepo.findOne({ where: { id: key.owner_user_id } });
-      if (!user || user.status !== 'active' || (key.key_scope === 'workspace' && user.organization_id !== key.organization_id)) {
+      const user = await this.userRepo.findOne({
+        where: { id: key.owner_user_id },
+      });
+      if (
+        !user ||
+        user.status !== 'active' ||
+        (key.key_scope === 'workspace' &&
+          user.organization_id !== key.organization_id)
+      ) {
         throw new UnauthorizedException('API key owner is no longer active');
       }
-      const requiredScope = this.requiredApiScope(request.path, request.method, key.key_scope);
-      if (!requiredScope || !key.scopes?.includes(requiredScope) || !this.roleScopeAllows(key.key_scope, user.role, requiredScope)) {
-        throw new ForbiddenException('This API key does not include permission for this operation');
+      const requiredScope = this.requiredApiScope(
+        request.path,
+        request.method,
+        key.key_scope,
+      );
+      if (
+        !requiredScope ||
+        !key.scopes?.includes(requiredScope) ||
+        !this.roleScopeAllows(key.key_scope, user.role, requiredScope)
+      ) {
+        throw new ForbiddenException(
+          'This API key does not include permission for this operation',
+        );
       }
-      request.user = { id: user.id, email: user.email, organization_id: user.organization_id, role: user.role, permissions: [] };
-      request.apiKeyContext = { id: key.id, key_scope: key.key_scope, scopes: key.scopes };
+      request.user = {
+        id: user.id,
+        email: user.email,
+        organization_id: user.organization_id,
+        role: user.role,
+        permissions: [],
+      };
+      request.apiKeyContext = {
+        id: key.id,
+        key_scope: key.key_scope,
+        scopes: key.scopes,
+      };
       try {
         await this.apiKeyRepo.update(key.id, { last_used_at: new Date() });
       } catch (error: any) {
-        this.logger.warn(`Could not update last-used timestamp for API key ${key.id}: ${error?.message || error}`);
+        this.logger.warn(
+          `Could not update last-used timestamp for API key ${key.id}: ${error?.message || error}`,
+        );
       }
       return true;
     }
@@ -125,22 +158,59 @@ export class JwtAuthGuard implements CanActivate {
     }
   }
 
-  private requiredApiScope(path: string, method: string, keyScope: string): string | null {
-    const verb = method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD' ? 'read' : 'write';
+  private requiredApiScope(
+    path: string,
+    method: string,
+    keyScope: string,
+  ): string | null {
+    const verb =
+      method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD'
+        ? 'read'
+        : 'write';
     if (keyScope === 'workspace') {
-      const isWorkspaceRoute = /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations)|public\/catalog\/admin(?:\/|$))/i.test(path);
-      if ((!path.includes('/private/') && !isWorkspaceRoute) || path.includes('/private/admin/')) return null;
+      const isWorkspaceRoute =
+        /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations)|public\/catalog\/admin(?:\/|$))/i.test(
+          path,
+        );
+      if (
+        (!path.includes('/private/') && !isWorkspaceRoute) ||
+        path.includes('/private/admin/')
+      )
+        return null;
       const mappings: Array<[RegExp, string]> = [
-        [/api-keys/i, 'api_keys'], [/catalog|products|bom|blueprint/i, 'products'], [/supplier-profile/i, 'profile'], [/supplier/i, 'suppliers'], [/connection/i, 'connections'],
-        [/inquir/i, 'inquiries'], [/quote/i, 'quotes'], [/purchase-orders|orders|approv/i, 'orders'],
-        [/inventory/i, 'inventory'], [/shipment/i, 'shipments'], [/document/i, 'documents'],
-        [/procurement\//i, 'orders'], [/payment/i, 'payments'], [/feedback/i, 'feedback'],
-        [/private\/iam\/users\/me|auth\/(?:update-profile|update-address)/i, 'account'],
-        [/private\/iam\/users|private\/iam\/teams|auth\/(?:invite|invitations)/i, 'team'],
-        [/coordinates|organizations\/nearby/i, 'geo'], [/private\/iam\/organizations/i, 'profile'],
-        [/me\/profile/i, 'profile'], [/settings/i, 'settings'], [/favorites/i, 'favorites'],
-        [/\/geo\//i, 'geo'], [/\/chat\//i, 'chat'], [/\/notifications(?:\/|$)/i, 'notifications'],
-        [/\/assistant\//i, 'assistant'], [/\/audit\//i, 'audit'], [/subscription(?:\/|$)/i, 'subscription'],
+        [/api-keys/i, 'api_keys'],
+        [/catalog|products|bom|blueprint/i, 'products'],
+        [/supplier-profile/i, 'profile'],
+        [/supplier/i, 'suppliers'],
+        [/connection/i, 'connections'],
+        [/inquir/i, 'inquiries'],
+        [/quote/i, 'quotes'],
+        [/purchase-orders|orders|approv/i, 'orders'],
+        [/inventory/i, 'inventory'],
+        [/shipment/i, 'shipments'],
+        [/document/i, 'documents'],
+        [/procurement\//i, 'orders'],
+        [/payment/i, 'payments'],
+        [/feedback/i, 'feedback'],
+        [
+          /private\/iam\/users\/me|auth\/(?:update-profile|update-address)/i,
+          'account',
+        ],
+        [
+          /private\/iam\/users|private\/iam\/teams|auth\/(?:invite|invitations)/i,
+          'team',
+        ],
+        [/coordinates|organizations\/nearby/i, 'geo'],
+        [/private\/iam\/organizations/i, 'profile'],
+        [/me\/profile/i, 'profile'],
+        [/settings/i, 'settings'],
+        [/favorites/i, 'favorites'],
+        [/\/geo\//i, 'geo'],
+        [/\/chat\//i, 'chat'],
+        [/\/notifications(?:\/|$)/i, 'notifications'],
+        [/\/assistant\//i, 'assistant'],
+        [/\/audit\//i, 'audit'],
+        [/subscription(?:\/|$)/i, 'subscription'],
         [/analytics|dashboard|overview/i, 'analytics'],
       ];
       const mapping = mappings.find(([pattern]) => pattern.test(path));
@@ -148,21 +218,35 @@ export class JwtAuthGuard implements CanActivate {
       if (mapping[1] === 'assistant' && verb === 'write') return null;
       return `${mapping[1]}:${verb}`;
     }
-    const isPlatformRoute = path.includes('/private/admin/') || /\/api\/v1\/(admin\/|verifications)/i.test(path);
+    const isPlatformRoute =
+      path.includes('/private/admin/') ||
+      /\/api\/v1\/(admin\/|verifications)/i.test(path);
     if (!isPlatformRoute) return null;
     const mappings: Array<[RegExp, string]> = [
-      [/organizations/i, 'organizations'], [/users/i, 'users'], [/teams|platform-team/i, 'teams'], [/connections/i, 'connections'],
-      [/catalog|products/i, 'catalog'], [/payments/i, 'payments'], [/feedback/i, 'feedback'],
-      [/audit/i, 'audit'], [/ecosystem/i, 'ecosystem'], [/geo|synonyms|coverage|feature|configuration/i, 'configuration'],
+      [/organizations/i, 'organizations'],
+      [/users/i, 'users'],
+      [/teams|platform-team/i, 'teams'],
+      [/connections/i, 'connections'],
+      [/catalog|products/i, 'catalog'],
+      [/payments/i, 'payments'],
+      [/feedback/i, 'feedback'],
+      [/audit/i, 'audit'],
+      [/ecosystem/i, 'ecosystem'],
+      [/geo|synonyms|coverage|feature|configuration/i, 'configuration'],
       [/verification/i, 'organizations'],
-      [/plans|billing|dunning/i, 'billing'], [/analytics|overview|monitoring/i, 'analytics'],
+      [/plans|billing|dunning/i, 'billing'],
+      [/analytics|overview|monitoring/i, 'analytics'],
     ];
     const mapping = mappings.find(([pattern]) => pattern.test(path));
     return mapping ? `${mapping[1]}:${verb}` : null;
   }
 
   /** Recheck current role grants on every use so a later role downgrade takes effect immediately. */
-  private roleScopeAllows(keyScope: string, role: string, scope: string): boolean {
+  private roleScopeAllows(
+    keyScope: string,
+    role: string,
+    scope: string,
+  ): boolean {
     if (keyScope !== 'platform' && keyScope !== 'workspace') return false;
     return ApiKeyService.roleCanUseScope(keyScope, role, scope);
   }

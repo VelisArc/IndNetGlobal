@@ -45,7 +45,9 @@ describe('AppController', () => {
       expect(emailService.send).toHaveBeenCalledWith(
         expect.objectContaining({
           subject: '[Contact] Quote BCC: attacker@example.com',
-          html: expect.stringContaining('&lt;b&gt;Hello&lt;/b&gt;<br />Need details'),
+          html: expect.stringContaining(
+            '&lt;b&gt;Hello&lt;/b&gt;<br />Need details',
+          ),
         }),
       );
       expect(emailService.send.mock.calls[0][0].html).toContain(

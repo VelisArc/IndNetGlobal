@@ -537,9 +537,7 @@ export class PaymentGatewayService {
           this.toCurrencySubunits(Number(order.amount)),
           order.currency,
         );
-      } else if (
-        !['bank_transfer', 'upi', 'manual'].includes(order.provider)
-      ) {
+      } else if (!['bank_transfer', 'upi', 'manual'].includes(order.provider)) {
         throw new BadRequestException(
           `Capture is not supported for provider ${order.provider}`,
         );
@@ -547,7 +545,7 @@ export class PaymentGatewayService {
     } catch (error) {
       // Release the claim so the operator can retry after a gateway failure.
       await this.gatewayOrderRepo.update(order.id, {
-        status: previousStatus as any,
+        status: previousStatus,
       });
       throw error;
     }
@@ -662,7 +660,7 @@ export class PaymentGatewayService {
 
     const orderAmount = Number(order.amount);
     const existingRefunds = Array.isArray(order.metadata?.refunds)
-      ? (order.metadata?.refunds as any[])
+      ? order.metadata?.refunds
       : [];
     const alreadyRefunded = existingRefunds
       .filter((refund) => refund?.status !== 'failed')

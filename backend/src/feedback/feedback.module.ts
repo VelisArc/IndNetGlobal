@@ -5,5 +5,9 @@ import { FeedbackController } from './feedback.controller';
 import { FeedbackService } from './feedback.service';
 import { User } from '../iam/entities/user.entity';
 
-@Module({ imports: [TypeOrmModule.forFeature([FeedbackReport, User])], controllers: [FeedbackController], providers: [FeedbackService] })
+@Module({
+  imports: [TypeOrmModule.forFeature([FeedbackReport, User])],
+  controllers: [FeedbackController],
+  providers: [FeedbackService],
+})
 export class FeedbackModule {}

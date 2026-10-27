@@ -1,9 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Rename the platform-wide super_admin role to Owner. */
-export class ConvertSuperAdminsToOwners20261026160000
-  implements MigrationInterface
-{
+export class ConvertSuperAdminsToOwners20261026160000 implements MigrationInterface {
   name = 'ConvertSuperAdminsToOwners20261026160000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

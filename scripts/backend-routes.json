@@ -2,21 +2,161 @@
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
+  "path": "/api/v1/private/admin/monitoring",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
   "path": "/api/v1/private/admin/overview",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": ""
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/organizations",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/admin/organizations/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/organizations/:id/dossier",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/users/:id/dossier",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/teams",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/admin/teams/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/teams/:id/invitations",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/teams/:id/invitations",
+  "pub": false,
+  "roles": "...PLATFORM_TEAM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/admin/teams/:id/invitations/:invitationId",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/platform-team",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/platform-team/invitations",
+  "pub": false,
+  "roles": "Role.OWNER, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/admin/platform-team/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/admin/platform-team/invitations/:invitationId",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/connections",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/connections/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/admin/connections/:id",
+  "pub": false,
+  "roles": "...PLATFORM_TEAM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/admin/connections/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/connections/bulk-status",
+  "pub": false,
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/payments",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/catalog/products",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/admin/catalog/products/:id",
   "pub": false,
   "roles": ""
  },
@@ -31,6 +171,13 @@
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/admin/users/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/admin/users/:id/sessions/:sessionId",
   "pub": false,
   "roles": ""
  },
@@ -53,7 +200,98 @@
   "method": "GET",
   "path": "/api/v1/private/admin/audit-logs",
   "pub": false,
+  "roles": "...PLATFORM_ADMIN_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/feature-flags",
+  "pub": false,
   "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/admin/feature-flags/:key",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/feature-flags/reset",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/broadcasts",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/broadcasts/audience-count",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/broadcasts",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/organizations/:id/subscription-override",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/analytics/platform",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/chat-reports",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/admin/chat-reports/:id",
+  "pub": false,
+  "roles": "...PLATFORM_SUPPORT_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/monitoring/abuse-summary",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/notifications/delivery-history",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/payments/:id/refund",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
@@ -65,16 +303,37 @@
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/analytics/reports/generate",
+  "path": "/api/v1/private/analytics/reports",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
-  "path": "/api/v1/private/analytics/procurement",
+  "path": "/api/v1/private/analytics/reports/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/analytics/reports/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/analytics/reports/generate",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/analytics/procurement",
+  "pub": false,
+  "roles": ""
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
@@ -103,6 +362,34 @@
   "path": "/api/v1/private/analytics/dashboards",
   "pub": false,
   "roles": ""
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/analytics/dashboards",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/analytics/dashboards/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/analytics/dashboards/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\analytics\\analytics.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/analytics/kpis",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
@@ -182,6 +469,27 @@
   "roles": ""
  },
  {
+  "file": "backend\\src\\assistant\\assistant.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/assistant/overview",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\assistant\\assistant.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/assistant/recommendations",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\assistant\\assistant.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/assistant/risk",
+  "pub": false,
+  "roles": ""
+ },
+ {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/logs",
@@ -234,6 +542,104 @@
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/login-history",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/api-keys/templates",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/api-keys",
+  "pub": false,
+  "roles": "...workspaceKeyRoles"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/api-keys",
+  "pub": false,
+  "roles": "...workspaceKeyRoles"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/api-keys/:id",
+  "pub": false,
+  "roles": "...workspaceKeyRoles"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/api-keys/:id",
+  "pub": false,
+  "roles": "...workspaceKeyRoles"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/api-keys/:id/enable",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/api-keys/:id/rotate",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/api-keys/templates",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/api-keys",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/api-keys",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/api-keys/:id",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/api-keys/:id",
+  "pub": false,
+  "roles": "...PLATFORM_READ_ROLES"
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/api-keys/:id/enable",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\api-keys.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/api-keys/:id/rotate",
   "pub": false,
   "roles": ""
  },
@@ -565,6 +971,20 @@
   "path": "/api/v1/public/catalog/admin/categories",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\catalog\\catalog.controller.ts",
+  "method": "PUT",
+  "path": "/api/v1/public/catalog/admin/categories/:id",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\catalog\\catalog.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/public/catalog/admin/categories/:id",
+  "pub": false,
+  "roles": ""
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
@@ -1064,6 +1484,27 @@
   "roles": ""
  },
  {
+  "file": "backend\\src\\feedback\\feedback.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/feedback",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\feedback\\feedback.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/admin/feedback",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\feedback\\feedback.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/admin/feedback/:id",
+  "pub": false,
+  "roles": "...adminRoles"
+ },
+ {
   "file": "backend\\src\\geo\\geo.controller.ts",
   "method": "GET",
   "path": "/api/v1/geo/hierarchy",
@@ -1110,14 +1551,14 @@
   "method": "PUT",
   "path": "/api/v1/geo/entities/:id",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_OPERATIONS"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/geo/entities/:id",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_OPERATIONS"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
@@ -1227,14 +1668,56 @@
  {
   "file": "backend\\src\\health.controller.ts",
   "method": "GET",
-  "path": "/['healthz', 'health', 'api/v1/health', 'api/v1/healthz']",
+  "path": "/healthz",
   "pub": true,
   "roles": ""
  },
  {
   "file": "backend\\src\\health.controller.ts",
   "method": "GET",
-  "path": "/['readyz', 'ready', 'api/v1/readyz', 'api/v1/ready']",
+  "path": "/health",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\health.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/health",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\health.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/healthz",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\health.controller.ts",
+  "method": "GET",
+  "path": "/readyz",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\health.controller.ts",
+  "method": "GET",
+  "path": "/ready",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\health.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/readyz",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\health.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/ready",
   "pub": true,
   "roles": ""
  },
@@ -2090,7 +2573,7 @@
   "method": "DELETE",
   "path": "/api/v1/private/procurement/bom-items/:bomItemId",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
@@ -2507,6 +2990,13 @@
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/me/profile/setup-status",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\public-profile\\public-profile.controller.ts",
   "method": "PUT",
   "path": "/api/v1/me/profile",
   "pub": false,
@@ -2516,6 +3006,13 @@
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
   "method": "POST",
   "path": "/api/v1/me/profile/logo",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\public-profile\\public-profile.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/public/organizations/:organizationId/logo",
   "pub": false,
   "roles": ""
  },
@@ -2714,6 +3211,20 @@
   "path": "/api/v1/me/profile/verification",
   "pub": false,
   "roles": ""
+ },
+ {
+  "file": "backend\\src\\public-profile\\public-profile.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/verifications",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\public-profile\\public-profile.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/verifications/:id/review",
+  "pub": false,
+  "roles": "Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\search\\search.controller.ts",
@@ -3021,28 +3532,28 @@
   "method": "POST",
   "path": "/api/v1/admin/plans/:id/delete",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/admin/dunning/run",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/admin/trials/expire",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/inquiries",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",

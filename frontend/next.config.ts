@@ -39,7 +39,11 @@ const nextConfig: NextConfig = {
     // Static-generation workers are memory hungry. CI and low-memory local
     // machines can cap them with NEXT_BUILD_CPUS; production defaults to the
     // framework's own heuristic.
-    cpus: process.env.NEXT_BUILD_CPUS ? Number(process.env.NEXT_BUILD_CPUS) : undefined,
+    cpus: process.env.NEXT_BUILD_CPUS
+      ? Number(process.env.NEXT_BUILD_CPUS)
+      : process.platform === 'win32'
+        ? 1
+        : undefined,
   },
   typescript: {
     ignoreBuildErrors: false,

@@ -65,7 +65,10 @@ export class RealtimeGateway
     private readonly participantRepo: Repository<ConversationParticipant>,
   ) {}
 
-  private async assertParticipant(socket: AuthenticatedSocket, conversationId: string) {
+  private async assertParticipant(
+    socket: AuthenticatedSocket,
+    conversationId: string,
+  ) {
     if (!socket.user_id || !conversationId) return false;
     const participant = await this.participantRepo.findOne({
       where: {
@@ -85,41 +88,43 @@ export class RealtimeGateway
         `Realtime Redis adapter unavailable; continuing with single-instance sockets: ${message}`,
       );
     });
-    this.server.use(async (socket: AuthenticatedSocket, next) => {
-      try {
-        const token =
-          socket.handshake.auth?.token || socket.handshake.query?.token;
-        if (!token) {
-          next(new Error('Authentication token required'));
-          return;
-        }
-        const payload = this.jwtService.verify(token, {
-          secret: appConfig.jwtSecret,
-        });
+    this.server.use((socket: AuthenticatedSocket, next) => {
+      void (async () => {
+        try {
+          const token =
+            socket.handshake.auth?.token || socket.handshake.query?.token;
+          if (!token) {
+            next(new Error('Authentication token required'));
+            return;
+          }
+          const payload = this.jwtService.verify(token, {
+            secret: appConfig.jwtSecret,
+          });
 
-        // The access token must still be bound to an active session, otherwise
-        // logout / password change / revocation would not affect live sockets.
-        if (!payload.session_id) {
+          // The access token must still be bound to an active session, otherwise
+          // logout / password change / revocation would not affect live sockets.
+          if (!payload.session_id) {
+            next(new Error('Invalid authentication token'));
+            return;
+          }
+          const session = await this.sessionRepo.findOne({
+            where: { id: payload.session_id, user_id: payload.sub },
+          });
+          if (!session || !session.is_active) {
+            next(new Error('Session has been revoked'));
+            return;
+          }
+
+          socket.user_id = payload.sub;
+          socket.organization_id = payload.organization_id;
+          socket.user_name = payload.name;
+          socket.avatar_url = payload.avatar_url;
+          socket.role = payload.role;
+          next();
+        } catch (err) {
           next(new Error('Invalid authentication token'));
-          return;
         }
-        const session = await this.sessionRepo.findOne({
-          where: { id: payload.session_id, user_id: payload.sub },
-        });
-        if (!session || !session.is_active) {
-          next(new Error('Session has been revoked'));
-          return;
-        }
-
-        socket.user_id = payload.sub;
-        socket.organization_id = payload.organization_id;
-        socket.user_name = payload.name;
-        socket.avatar_url = payload.avatar_url;
-        socket.role = payload.role;
-        next();
-      } catch (err) {
-        next(new Error('Invalid authentication token'));
-      }
+      })();
     });
   }
 
@@ -156,7 +161,7 @@ export class RealtimeGateway
       // Namespace instance. Namespace does not expose `adapter()`; the
       // underlying Socket.IO Server does (`namespace.server`).
       const io = ((this.server as unknown as { server?: Server }).server ??
-        (this.server as unknown as Server)) as Server & {
+        this.server) as Server & {
         adapter?: (adapter: unknown) => void;
       };
       if (typeof io.adapter !== 'function') {
@@ -379,9 +384,13 @@ export class RealtimeGateway
     // only to a bounded, well-formed recipient list. Otherwise any socket
     // could spoof messages to arbitrary users.
     if (
-      !['org_admin', 'workspace_owner', 'super_admin', 'owner', 'procurement_manager'].includes(
-        socket.role || '',
-      )
+      ![
+        'org_admin',
+        'workspace_owner',
+        'super_admin',
+        'owner',
+        'procurement_manager',
+      ].includes(socket.role || '')
     ) {
       socket.emit('error', {
         code: 'forbidden',

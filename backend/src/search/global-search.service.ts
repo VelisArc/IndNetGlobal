@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SearchSynonym, SearchHistory } from './entities/search.entity';
@@ -161,9 +157,12 @@ export class GlobalSearchService {
             : 's.verification_status = :verified',
           orgId ? { orgId, verified: 'verified' } : { verified: 'verified' },
         )
-        .andWhere('(s.is_blacklisted = :notBlacklisted OR s.is_blacklisted IS NULL)', {
-          notBlacklisted: false,
-        })
+        .andWhere(
+          '(s.is_blacklisted = :notBlacklisted OR s.is_blacklisted IS NULL)',
+          {
+            notBlacklisted: false,
+          },
+        )
         .andWhere(
           '(s.company_name LIKE :q OR s.main_products LIKE :q OR s.region LIKE :q)',
           { q: `%${query}%` },
@@ -320,9 +319,7 @@ export class GlobalSearchService {
     // Global/industry synonyms are shared. Organisation-scoped synonyms must
     // never leak into another tenant's query expansion.
     const visible = allRows.filter(
-      (s) =>
-        s.scope !== 'org' ||
-        (!!orgId && s.organization_id === orgId),
+      (s) => s.scope !== 'org' || (!!orgId && s.organization_id === orgId),
     );
     const matching = visible.filter(
       (s) =>
@@ -337,10 +334,7 @@ export class GlobalSearchService {
     return Array.from(result);
   }
 
-  async expandQuery(
-    query: string,
-    orgId?: string | null,
-  ): Promise<string> {
+  async expandQuery(query: string, orgId?: string | null): Promise<string> {
     const normalizedQuery = (query || '').trim();
     if (!normalizedQuery) return '';
 
@@ -381,7 +375,9 @@ export class GlobalSearchService {
       });
       await this.historyRepo.save(history);
     } catch (err) {
-      this.logger.warn(`Search history write failed: ${(err as Error).message}`);
+      this.logger.warn(
+        `Search history write failed: ${(err as Error).message}`,
+      );
     }
   }
 

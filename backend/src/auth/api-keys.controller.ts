@@ -1,10 +1,31 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { Roles } from './decorators/roles.decorator';
 import { RolesGuard } from './guards/roles.guard';
 import { ApiKeyService } from './services/api-key.service';
 import { PLATFORM_READ_ROLES } from '../admin/platform-team.constants';
 
-const workspaceKeyRoles = ['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager', 'approver', 'finance_viewer', 'product_designer', 'viewer'];
+const workspaceKeyRoles = [
+  'owner',
+  'super_admin',
+  'workspace_owner',
+  'org_admin',
+  'procurement_manager',
+  'approver',
+  'finance_viewer',
+  'product_designer',
+  'viewer',
+];
 
 @Controller('api/v1/private/api-keys')
 @UseGuards(RolesGuard)
@@ -37,14 +58,27 @@ export class WorkspaceApiKeysController {
 
   @Patch(':id')
   @Roles(...workspaceKeyRoles)
-  update(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+  update(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
     return this.apiKeys.update('workspace', id, req.user, body);
   }
 
   @Post(':id/enable')
   @Roles(...workspaceKeyRoles)
-  enable(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
-    return this.apiKeys.setEnabled('workspace', id, req.user, body.enabled === true);
+  enable(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
+    return this.apiKeys.setEnabled(
+      'workspace',
+      id,
+      req.user,
+      body.enabled === true,
+    );
   }
 
   @Post(':id/rotate')
@@ -85,14 +119,27 @@ export class PlatformApiKeysController {
 
   @Patch(':id')
   @Roles(...PLATFORM_READ_ROLES)
-  update(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+  update(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
     return this.apiKeys.update('platform', id, req.user, body);
   }
 
   @Post(':id/enable')
   @Roles(...PLATFORM_READ_ROLES)
-  enable(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
-    return this.apiKeys.setEnabled('platform', id, req.user, body.enabled === true);
+  enable(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
+    return this.apiKeys.setEnabled(
+      'platform',
+      id,
+      req.user,
+      body.enabled === true,
+    );
   }
 
   @Post(':id/rotate')

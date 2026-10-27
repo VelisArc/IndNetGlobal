@@ -1,7 +1,4 @@
-import {
-  getClientIp,
-  normalizeClientAddress,
-} from './request-client.util';
+import { getClientIp, normalizeClientAddress } from './request-client.util';
 
 describe('request client utilities', () => {
   const originalTrust = process.env.TRUST_PROXY_HEADERS;

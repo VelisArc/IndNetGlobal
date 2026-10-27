@@ -35,10 +35,7 @@ export class MetricsInterceptor implements NestInterceptor {
     const method = request?.method || 'GET';
     // Express exposes the matched route template after routing, which keeps
     // cardinality bounded (no raw UUIDs in metric labels).
-    const route =
-      request?.route?.path ||
-      request?.baseUrl ||
-      'unmatched';
+    const route = request?.route?.path || request?.baseUrl || 'unmatched';
     this.metrics.record(method, route, status, Date.now() - start);
   }
 }

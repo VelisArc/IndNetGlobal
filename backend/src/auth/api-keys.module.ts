@@ -4,7 +4,10 @@ import { AuditModule } from '../audit/audit.module';
 import { User } from '../iam/entities/user.entity';
 import { ApiKey } from './entities/api-key.entity';
 import { ApiKeyService } from './services/api-key.service';
-import { PlatformApiKeysController, WorkspaceApiKeysController } from './api-keys.controller';
+import {
+  PlatformApiKeysController,
+  WorkspaceApiKeysController,
+} from './api-keys.controller';
 
 @Module({
   imports: [TypeOrmModule.forFeature([ApiKey, User]), AuditModule],

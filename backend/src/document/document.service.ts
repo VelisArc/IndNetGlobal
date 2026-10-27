@@ -203,10 +203,7 @@ export class DocumentService {
     return savedVersion;
   }
 
-  async getVersions(
-    docId: string,
-    orgId?: string,
-  ): Promise<DocumentVersion[]> {
+  async getVersions(docId: string, orgId?: string): Promise<DocumentVersion[]> {
     await this.requireDocument(docId, orgId);
     return this.versionRepo.find({
       where: { document_id: docId },
@@ -623,7 +620,9 @@ export class DocumentService {
         ? 0.5
         : Number(config.opacity);
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
-      throw new BadRequestException('Watermark opacity must be between 0 and 1');
+      throw new BadRequestException(
+        'Watermark opacity must be between 0 and 1',
+      );
     }
     const allowedPositions = [
       'top-left',
@@ -784,14 +783,14 @@ export class DocumentService {
     requireFields(data, ['signer_email', 'signer_name']);
     const signerEmail = requireString(data.signer_email, 'signer_email', {
       max: 255,
-    })!;
+    });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(signerEmail)) {
       throw new BadRequestException('A valid signer_email is required');
     }
     const signerName = requireString(data.signer_name, 'signer_name', {
       min: 2,
       max: 200,
-    })!;
+    });
     const expiresInDays =
       requireNumber(data.expires_in_days, 'expires_in_days', {
         min: 1,

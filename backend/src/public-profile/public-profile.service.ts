@@ -73,18 +73,28 @@ export class PublicProfileService {
     private readonly auditService: AuditService,
   ) {}
 
-  async saveCompanyLogo(orgId: string, file: { buffer: Buffer; mimetype: string }) {
-    if (!file?.buffer?.length) throw new BadRequestException('Uploaded logo is empty');
+  async saveCompanyLogo(
+    orgId: string,
+    file: { buffer: Buffer; mimetype: string },
+  ) {
+    if (!file?.buffer?.length)
+      throw new BadRequestException('Uploaded logo is empty');
     const logoUrl = `/api/v1/public/organizations/${orgId}/logo`;
-    const asset = await this.companyLogoRepo.findOne({ where: { organization_id: orgId } });
-    await this.companyLogoRepo.save(this.companyLogoRepo.create({
-      ...(asset || {}),
-      organization_id: orgId,
-      logo_data: file.buffer.toString('base64'),
-      mime_type: file.mimetype,
-    }));
+    const asset = await this.companyLogoRepo.findOne({
+      where: { organization_id: orgId },
+    });
+    await this.companyLogoRepo.save(
+      this.companyLogoRepo.create({
+        ...(asset || {}),
+        organization_id: orgId,
+        logo_data: file.buffer.toString('base64'),
+        mime_type: file.mimetype,
+      }),
+    );
 
-    const profile = await this.profileRepo.findOne({ where: { org_id: orgId } });
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
     if (profile) {
       profile.logo_url = logoUrl;
       const saved = await this.profileRepo.save(profile);
@@ -341,9 +351,19 @@ export class PublicProfileService {
     const profile = await this.profileRepo.findOne({
       where: { org_id: orgId },
       select: [
-        'id', 'company_name', 'company_type', 'website', 'description',
-        'business_description', 'latitude', 'longitude', 'registration_number',
-        'gst_number', 'pan_number', 'verification_status', 'status',
+        'id',
+        'company_name',
+        'company_type',
+        'website',
+        'description',
+        'business_description',
+        'latitude',
+        'longitude',
+        'registration_number',
+        'gst_number',
+        'pan_number',
+        'verification_status',
+        'status',
       ],
     });
     const missingRequired: string[] = [];
@@ -354,21 +374,33 @@ export class PublicProfileService {
       if (!profile.company_name?.trim()) missingRequired.push('Company name');
       if (!profile.company_type?.trim()) missingRequired.push('Company type');
       if (!profile.website?.trim()) recommended.push('Company website');
-      if (!(profile.description?.trim() || profile.business_description?.trim())) {
+      if (
+        !(profile.description?.trim() || profile.business_description?.trim())
+      ) {
         recommended.push('Company description');
       }
       if (profile.latitude == null || profile.longitude == null) {
         recommended.push('Headquarters location');
       }
-      if (!(profile.registration_number || profile.gst_number || profile.pan_number)) {
+      if (
+        !(
+          profile.registration_number ||
+          profile.gst_number ||
+          profile.pan_number
+        )
+      ) {
         recommended.push('Registration or tax ID');
       }
     }
     const completedCount = profile
-      ? 2 - missingRequired.length + (profile.website ? 1 : 0) +
+      ? 2 -
+        missingRequired.length +
+        (profile.website ? 1 : 0) +
         (profile.description || profile.business_description ? 1 : 0) +
         (profile.latitude != null && profile.longitude != null ? 1 : 0) +
-        (profile.registration_number || profile.gst_number || profile.pan_number ? 1 : 0)
+        (profile.registration_number || profile.gst_number || profile.pan_number
+          ? 1
+          : 0)
       : 0;
     return {
       exists: Boolean(profile),
@@ -385,7 +417,20 @@ export class PublicProfileService {
 
   private async syncOrganizationIdentity(
     orgId: string,
-    profile: Pick<CompanyProfile, 'company_name' | 'company_type' | 'website' | 'description' | 'logo_url' | 'cover_image_url' | 'latitude' | 'longitude' | 'registration_number' | 'gst_number' | 'pan_number'>,
+    profile: Pick<
+      CompanyProfile,
+      | 'company_name'
+      | 'company_type'
+      | 'website'
+      | 'description'
+      | 'logo_url'
+      | 'cover_image_url'
+      | 'latitude'
+      | 'longitude'
+      | 'registration_number'
+      | 'gst_number'
+      | 'pan_number'
+    >,
   ) {
     const companyType = String(profile.company_type || '').trim();
     const typeKey = companyType.toLowerCase().replace(/[\s-]+/g, '_');
@@ -403,7 +448,8 @@ export class PublicProfileService {
       logistics_partner: 'LogisticsPartner',
       warehouse_operator: 'WarehouseOperator',
     };
-    const normalizedType = organizationTypeByProfileType[typeKey] ||
+    const normalizedType =
+      organizationTypeByProfileType[typeKey] ||
       (companyType ? companyType : undefined);
     await this.orgRepo.update(orgId, {
       name: profile.company_name,
@@ -414,7 +460,11 @@ export class PublicProfileService {
       cover_image_url: profile.cover_image_url || null,
       latitude: profile.latitude ?? null,
       longitude: profile.longitude ?? null,
-      registration_number: profile.registration_number || profile.gst_number || profile.pan_number || null,
+      registration_number:
+        profile.registration_number ||
+        profile.gst_number ||
+        profile.pan_number ||
+        null,
     });
   }
 

@@ -62,7 +62,8 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
   // `SQLITE_PATH` keeps development/testing databases isolated without
   // touching the checked-in default file.
   const dbPath =
-    process.env.SQLITE_PATH || join(__dirname, '../../data/indnetglobal_dev.sqlite');
+    process.env.SQLITE_PATH ||
+    join(__dirname, '../../data/indnetglobal_dev.sqlite');
   return {
     type: 'better-sqlite3',
     database: dbPath,

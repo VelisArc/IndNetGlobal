@@ -41,9 +41,7 @@ const MIME_BY_EXT: Record<string, string[]> = {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   ],
   xls: ['application/vnd.ms-excel'],
-  xlsx: [
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  ],
+  xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   ppt: ['application/vnd.ms-powerpoint'],
   pptx: [
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -75,13 +73,21 @@ function startsWith(buffer: Buffer, bytes: number[]): boolean {
 }
 
 export async function validateUploadedFile(
-  file: { path?: string; buffer?: Buffer; originalname: string; mimetype?: string; size?: number },
+  file: {
+    path?: string;
+    buffer?: Buffer;
+    originalname: string;
+    mimetype?: string;
+    size?: number;
+  },
   options: {
     allowedExtensions: string[];
     maxBytes?: number;
   },
 ): Promise<{ extension: string }> {
-  const extension = extname(file.originalname || '').replace('.', '').toLowerCase();
+  const extension = extname(file.originalname || '')
+    .replace('.', '')
+    .toLowerCase();
   if (!extension || !options.allowedExtensions.includes(extension)) {
     throw new BadRequestException(
       `Unsupported file type. Allowed: ${options.allowedExtensions.join(', ')}`,
@@ -98,7 +104,9 @@ export async function validateUploadedFile(
     expectedMimes.length > 0 &&
     !expectedMimes.includes(file.mimetype.toLowerCase())
   ) {
-    throw new BadRequestException('File content type does not match its extension');
+    throw new BadRequestException(
+      'File content type does not match its extension',
+    );
   }
 
   if (SIGNATURES[extension] && SIGNATURES[extension].length > 0) {
@@ -115,8 +123,13 @@ export async function validateUploadedFile(
         await handle?.close();
       }
     }
-    if (header && !SIGNATURES[extension].some((sig) => startsWith(header!, sig))) {
-      throw new BadRequestException('File signature does not match its extension');
+    if (
+      header &&
+      !SIGNATURES[extension].some((sig) => startsWith(header, sig))
+    ) {
+      throw new BadRequestException(
+        'File signature does not match its extension',
+      );
     }
   }
 

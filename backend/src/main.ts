@@ -103,7 +103,10 @@ async function bootstrap() {
     next();
   });
 
-  app.getHttpAdapter().getInstance().set('trust proxy', appConfig.trustProxyHops);
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .set('trust proxy', appConfig.trustProxyHops);
 
   app.use(compression());
   app.use(
@@ -210,7 +213,9 @@ async function bootstrap() {
   // Swagger / OpenAPI documentation
   const swaggerConfig = new DocumentBuilder()
     .setTitle('IndNetGlobal B2B Platform API')
-    .setDescription('API documentation for the IndNetGlobal industrial sourcing and B2B commerce platform')
+    .setDescription(
+      'API documentation for the IndNetGlobal industrial sourcing and B2B commerce platform',
+    )
     .setVersion('1.0')
     .addBearerAuth()
     .addApiKey({ type: 'apiKey', in: 'header', name: 'x-api-key' }, 'x-api-key')

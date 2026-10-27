@@ -4,9 +4,7 @@ import { MigrationInterface, QueryRunner, Table } from 'typeorm';
  * Persist admin-defined subscription plans. The service used to keep them in
  * an in-memory map, so every restart silently dropped custom plans.
  */
-export class CreateSubscriptionPlans20261025200000
-  implements MigrationInterface
-{
+export class CreateSubscriptionPlans20261025200000 implements MigrationInterface {
   name = 'CreateSubscriptionPlans20261025200000';
   transaction = false;
 

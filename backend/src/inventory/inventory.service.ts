@@ -131,8 +131,8 @@ export class InventoryService {
     actorId?: string,
   ): Promise<Warehouse> {
     requireFields(data, ['name', 'code']);
-    const name = requireString(data.name, 'name', { min: 1, max: 300 })!;
-    const code = requireString(data.code, 'code', { min: 1, max: 100 })!;
+    const name = requireString(data.name, 'name', { min: 1, max: 300 });
+    const code = requireString(data.code, 'code', { min: 1, max: 100 });
     const existing = await this.warehouseRepo.findOne({
       where: { organization_id: data.organization_id, code },
     });
@@ -328,11 +328,10 @@ export class InventoryService {
   ): Promise<InventoryItem> {
     requireFields(data, ['warehouse_id', 'sku', 'name']);
     requireUuid(data.warehouse_id, 'warehouse_id');
-    const sku = requireString(data.sku, 'sku', { min: 1, max: 100 })!;
-    const name = requireString(data.name, 'name', { min: 1, max: 300 })!;
+    const sku = requireString(data.sku, 'sku', { min: 1, max: 100 });
+    const name = requireString(data.name, 'name', { min: 1, max: 300 });
     const quantity =
-      requireNumber(data.quantity_on_hand, 'quantity_on_hand', { min: 0 }) ??
-      0;
+      requireNumber(data.quantity_on_hand, 'quantity_on_hand', { min: 0 }) ?? 0;
     requireNumber(data.unit_cost, 'unit_cost', { min: 0 });
     requireNumber(data.selling_price, 'selling_price', { min: 0 });
     const warehouse = await this.requireWarehouse(data.warehouse_id, orgId);
@@ -365,12 +364,14 @@ export class InventoryService {
 
   async getInventoryItems(
     warehouseId: string | undefined,
-    filters: {
-      sku?: string;
-      status?: string;
-      product_id?: string;
-      low_stock?: boolean;
-    } | undefined,
+    filters:
+      | {
+          sku?: string;
+          status?: string;
+          product_id?: string;
+          low_stock?: boolean;
+        }
+      | undefined,
     orgId: string,
   ): Promise<InventoryItem[]> {
     // When no warehouse is supplied, scope to every warehouse owned by the
@@ -479,10 +480,7 @@ export class InventoryService {
         `Unsupported movement type. Allowed: ${allowedTypes.join(', ')}`,
       );
     }
-    if (
-      data.movement_type === 'transfer' &&
-      !data.destination_warehouse_id
-    ) {
+    if (data.movement_type === 'transfer' && !data.destination_warehouse_id) {
       throw new BadRequestException(
         'destination_warehouse_id is required for transfers',
       );
@@ -536,14 +534,16 @@ export class InventoryService {
   }
 
   async getStockMovements(
-    filters: {
-      warehouse_id?: string;
-      item_id?: string;
-      movement_type?: string;
-      reference?: string;
-      start_date?: Date;
-      end_date?: Date;
-    } | undefined,
+    filters:
+      | {
+          warehouse_id?: string;
+          item_id?: string;
+          movement_type?: string;
+          reference?: string;
+          start_date?: Date;
+          end_date?: Date;
+        }
+      | undefined,
     orgId: string,
   ): Promise<InventoryMovement[]> {
     const where: any = {};

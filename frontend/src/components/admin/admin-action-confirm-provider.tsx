@@ -37,7 +37,7 @@ function describeAction({ method, url, data }: AdminAction) {
   const labels: Record<string, string> = {
     organizations: 'organization', companies: 'company', users: 'user',
     team: 'team', members: 'team member', invitations: 'invitation',
-    feedback: 'feedback item', reports: 'report', plans: 'plan',
+    products: 'product listing', feedback: 'feedback item', reports: 'report', plans: 'plan',
     payments: 'payment', features: 'feature setting', ecosystem: 'ecosystem setting',
   };
   const noun = labels[key] || resource.replace(/[-_]/g, ' ');
@@ -57,6 +57,13 @@ function describeAction({ method, url, data }: AdminAction) {
     if (changes.status === 'suspended' || changes.is_active === false) return { title: 'Suspend user?', description: 'This will suspend the user account.' };
     if (changes.status === 'active' || changes.is_active === true) return { title: 'Activate user?', description: 'This will activate the user account.' };
     if (Object.keys(changes).length) return { title: 'Save user changes?', description: 'This will update the user details you changed.' };
+  }
+  if (key === 'products' || key === 'catalog') {
+    if (changes.status === 'active') return { title: 'Approve product listing?', description: 'This will publish the product listing in the marketplace.' };
+    if (changes.status === 'rejected') return { title: 'Reject product listing?', description: 'This will hide the listing and mark it as rejected.' };
+    if (changes.is_active === false) return { title: 'Deactivate product listing?', description: 'This will remove the listing from public product discovery.' };
+    if (changes.is_active === true) return { title: 'Activate product listing?', description: 'This will make the listing available according to its visibility setting.' };
+    if (Object.keys(changes).length) return { title: 'Update product listing?', description: 'This will apply the product moderation changes shown.' };
   }
   if (verb === 'DELETE') return { title: `Delete ${noun}?`, description: `Are you sure you want to delete this ${noun}?` };
   if (verb === 'POST' && /invite/i.test(path)) return { title: 'Send invitation?', description: 'This will send an invitation to the selected person.' };

@@ -107,8 +107,9 @@ export default function ProductsPage() {
   const [showCategory, setShowCategory] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [categoryName, setCategoryName] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<{ type: 'product' | 'blueprint'; id: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'product' | 'blueprint' | 'category'; id: string } | null>(null);
   const [listingForm, setListingForm] = useState<ProductListingForm>(emptyListing);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [listingImage, setListingImage] = useState<File | null>(null);
   const [listingImagePreview, setListingImagePreview] = useState('');
   const [blueprintForm, setBlueprintForm] = useState<BlueprintForm>(emptyBlueprint);
@@ -324,14 +325,15 @@ export default function ProductsPage() {
   const createCategory = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
-      const category = await apiPost<Category>('/public/catalog/admin/categories', {
-        name: categoryName,
-        description: `${categoryName} products and supplies`,
-      });
-      toast.success('Category created');
+      const payload = { name: categoryName.trim(), description: `${categoryName.trim()} products and supplies` };
+      const category = editingCategoryId
+        ? await apiPut<Category>(`/public/catalog/admin/categories/${editingCategoryId}`, payload)
+        : await apiPost<Category>('/public/catalog/admin/categories', payload);
+      toast.success(editingCategoryId ? 'Category updated' : 'Category created');
       setCategoryName('');
+      setEditingCategoryId(null);
       setShowCategory(false);
-      setListingForm((current) => ({ ...current, category_id: category.id }));
+      if (showListing) setListingForm((current) => ({ ...current, category_id: category.id }));
       loadData();
     } catch {
       toast.error('Failed to create category');
@@ -365,9 +367,11 @@ export default function ProductsPage() {
     try {
       const url = deleteTarget.type === 'product'
         ? `/public/catalog/admin/products/${deleteTarget.id}`
-        : `/private/procurement/blueprints/${deleteTarget.id}`;
+        : deleteTarget.type === 'category'
+          ? `/public/catalog/admin/categories/${deleteTarget.id}`
+          : `/private/procurement/blueprints/${deleteTarget.id}`;
       await apiDelete(url);
-      toast.success(deleteTarget.type === 'product' ? 'Product removed' : 'Blueprint deleted');
+      toast.success(deleteTarget.type === 'product' ? 'Product removed' : deleteTarget.type === 'category' ? 'Category deleted' : 'Blueprint deleted');
       setDeleteTarget(null);
       loadData();
     } catch {
@@ -410,13 +414,21 @@ export default function ProductsPage() {
                 <Plus className="h-3 w-3" />
                 <span>List Product</span>
               </button>
-            ) : (
+            ) : activeTab === 'blueprints' ? (
               <button 
                 onClick={() => setShowBlueprint(true)} 
                 className="!rounded-none h-6 px-2 text-[10px] font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
                 <span>Create Blueprint</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => { setEditingCategoryId(null); setCategoryName(''); setShowCategory(true); }}
+                className="!rounded-none h-6 px-2 text-[10px] font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Add Category</span>
               </button>
             )}
           </div>
@@ -427,6 +439,7 @@ export default function ProductsPage() {
           {[
             { id: 'catalog', label: 'Marketplace Catalog', count: catalogProducts.length },
             { id: 'blueprints', label: 'Private BOM Blueprints', count: blueprints.length },
+            { id: 'categories', label: 'Product Categories', count: categories.length },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -449,7 +462,7 @@ export default function ProductsPage() {
       </div>
 
       {/* Compact filter bar directly on background */}
-      <div className="bg-transparent py-1">
+      {activeTab !== 'categories' && <div className="bg-transparent py-1">
         <div className="max-w-md">
           <Input 
             value={query} 
@@ -459,7 +472,7 @@ export default function ProductsPage() {
             className="!rounded-none border-slate-300 hover:border-slate-400 bg-slate-100/60 focus:bg-white text-xs h-8"
           />
         </div>
-      </div>
+      </div>}
 
       {/* Main content lists directly on page background */}
       <div className="bg-transparent">
@@ -477,6 +490,25 @@ export default function ProductsPage() {
               </Card>
             ))}
           </div>
+        ) : activeTab === 'categories' ? (
+          categories.length === 0 ? (
+            <EmptyState icon={<Layers className="h-10 w-10 text-slate-300" />} title="No product categories yet" description="Create company categories to group your listings and make your catalog easier to browse." action={{ label: 'Create Category', onClick: () => { setEditingCategoryId(null); setCategoryName(''); setShowCategory(true); } }} className="!rounded-none border border-slate-200 bg-white/70 shadow-none" />
+          ) : (
+            <div className="divide-y divide-slate-200 border-y border-slate-200">
+              {categories.map((category) => (
+                <div key={category.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-800">{category.name}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">{category.description || 'Company product category'} · {catalogProducts.filter((product) => product.category_id === category.id).length} products</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" className="!rounded-none" onClick={() => { setEditingCategoryId(category.id); setCategoryName(category.name); setShowCategory(true); }}><Pencil className="mr-1 h-3 w-3" /> Edit</Button>
+                    <Button size="sm" variant="outline" className="!rounded-none text-red-700" onClick={() => setDeleteTarget({ type: 'category', id: category.id })}><Trash2 className="mr-1 h-3 w-3" /> Delete</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
         ) : activeTab === 'catalog' ? (
           filteredProducts.length === 0 ? (
             <EmptyState 
@@ -783,11 +815,11 @@ export default function ProductsPage() {
         </form>
       </Modal>
 
-      <Modal isOpen={showCategory} onClose={() => setShowCategory(false)} title="Create Product Category" size="sm" className="!rounded-none">
+      <Modal isOpen={showCategory} onClose={() => { setShowCategory(false); setEditingCategoryId(null); }} title={editingCategoryId ? 'Edit Product Category' : 'Create Product Category'} size="sm" className="!rounded-none">
         <form onSubmit={createCategory} className="space-y-4">
-          <p className="text-sm text-text-muted">Use a custom category only when the standard industry categories do not fit your product.</p>
+          <p className="text-sm text-text-muted">These categories belong to your company and help buyers find products in your catalog.</p>
           <Input label="Category Name" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g., Precision Robotics" className="!rounded-none" />
-          <div className="flex justify-end gap-3"><Button type="button" variant="outline" className="!rounded-none" onClick={() => setShowCategory(false)}>Cancel</Button><Button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none">Create Category</Button></div>
+          <div className="flex justify-end gap-3"><Button type="button" variant="outline" className="!rounded-none" onClick={() => { setShowCategory(false); setEditingCategoryId(null); }}>Cancel</Button><Button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none">{editingCategoryId ? 'Save Category' : 'Create Category'}</Button></div>
         </form>
       </Modal>
 
@@ -811,8 +843,8 @@ export default function ProductsPage() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={deleteItem}
-        title={deleteTarget?.type === 'product' ? 'Remove Product Listing' : 'Delete Blueprint'}
-        message="This action cannot be undone."
+        title={deleteTarget?.type === 'product' ? 'Remove Product Listing' : deleteTarget?.type === 'category' ? 'Delete Product Category' : 'Delete Blueprint'}
+        message={deleteTarget?.type === 'category' ? 'Categories with products or subcategories cannot be deleted until those items are moved.' : 'This action cannot be undone.'}
         confirmLabel="Delete"
         variant="danger"
       />

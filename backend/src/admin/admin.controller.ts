@@ -216,6 +216,29 @@ export class AdminController {
     });
   }
 
+  @Get('catalog/products')
+  @Roles(...PLATFORM_USER_READ_ROLES)
+  async catalogProducts(@Query() query: any) {
+    return this.adminService.listCatalogProducts({
+      q: query.q,
+      organization_id: query.organization_id,
+      status: query.status,
+      visibility: query.visibility,
+      page: query.page,
+      limit: query.limit,
+    });
+  }
+
+  @Patch('catalog/products/:id')
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
+  async updateCatalogProduct(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: any,
+  ) {
+    return this.adminService.updateCatalogProduct(id, body, req.user.id);
+  }
+
   @Get('users')
   @Roles(...PLATFORM_USER_READ_ROLES)
   async users(@Query() query: any) {

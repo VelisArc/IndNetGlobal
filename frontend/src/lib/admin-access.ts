@@ -2,20 +2,20 @@ export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
   owner: ['*'],
   super_admin: ['*'],
   platform_admin: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog',
     '/admin/payments', '/admin/coverage', '/admin/plans', '/admin/geo', '/admin/synonyms', '/admin/audit', '/admin/feedback',
   ],
   platform_operations: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/feedback',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback',
   ],
   platform_support: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/feedback',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback',
   ],
   platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans'],
   platform_auditor: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/payments', '/admin/audit',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/payments', '/admin/audit',
   ],
-  platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem'],
+  platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem', '/admin/catalog'],
 };
 
 export const PLATFORM_PANEL_NAMES: Record<string, string> = {

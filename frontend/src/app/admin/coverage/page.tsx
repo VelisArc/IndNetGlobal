@@ -24,7 +24,7 @@ export default function AdminCoveragePage() {
       <AdminPageHeader title="Admin feature coverage" description="A live register of admin tools that are available, partial or still missing." />
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          { label: 'Available', value: 'Organizations, user dossiers, teams, ecosystem, payments, audit' },
+          { label: 'Available', value: 'Organizations, users, customer teams, platform team, product moderation, ecosystem, payments, audit' },
           { label: 'Partial', value: gaps.filter((g) => g.status === 'Partial').length },
           { label: 'Missing', value: gaps.filter((g) => g.status === 'Not built').length },
         ].map((item) => <div key={item.label} className="border border-slate-200 bg-white p-4"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{item.label}</p><p className="mt-1 text-sm font-bold text-slate-900">{item.value}</p></div>)}
@@ -42,7 +42,7 @@ export default function AdminCoveragePage() {
           ))}
         </div>
       </AdminSectionCard>
-      <p className="text-[10px] text-slate-500">The available admin modules are linked in the sidebar. Open <Link href="/admin/organizations" className="font-bold text-slate-800 underline">organizations</Link>, <Link href="/admin/users" className="font-bold text-slate-800 underline">users</Link>, <Link href="/admin/teams" className="font-bold text-slate-800 underline">teams</Link>, <Link href="/admin/ecosystem" className="font-bold text-slate-800 underline">ecosystem</Link> and <Link href="/admin/payments" className="font-bold text-slate-800 underline">payments</Link>.</p>
+      <p className="text-[10px] text-slate-500">The available admin modules are linked in the sidebar. Open <Link href="/admin/organizations" className="font-bold text-slate-800 underline">organizations</Link>, <Link href="/admin/catalog" className="font-bold text-slate-800 underline">product catalog</Link>, <Link href="/admin/users" className="font-bold text-slate-800 underline">users</Link>, <Link href="/admin/teams" className="font-bold text-slate-800 underline">teams</Link>, <Link href="/admin/ecosystem" className="font-bold text-slate-800 underline">ecosystem</Link> and <Link href="/admin/payments" className="font-bold text-slate-800 underline">payments</Link>.</p>
     </div>
   );
 }

@@ -89,6 +89,32 @@ export class CatalogController {
     );
   }
 
+  @Put('admin/categories/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  updateCategory(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
+    return this.catalogService.updateCategory(
+      id,
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('admin/categories/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async deleteCategory(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    await this.catalogService.deleteCategory(
+      id,
+      req.user.organization_id,
+      req.user.id,
+    );
+    return { success: true };
+  }
+
   @Get('admin/products')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   getAdminProducts(@Req() req: any, @Query() query: any) {

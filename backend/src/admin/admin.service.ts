@@ -434,6 +434,102 @@ export class AdminService {
   }
 
   // ============================================================
+  // Platform catalog moderation
+  // ============================================================
+
+  async listCatalogProducts(query: {
+    q?: string;
+    organization_id?: string;
+    status?: string;
+    visibility?: string;
+    page?: string | number;
+    limit?: string | number;
+  }): Promise<Record<string, any>> {
+    const { page, limit, skip } = parsePagination(query.page, query.limit);
+    const qb = this.productRepo
+      .createQueryBuilder('product')
+      .leftJoinAndSelect('product.organization', 'organization')
+      .leftJoinAndSelect('product.category', 'category');
+    if (query.q?.trim()) {
+      qb.andWhere(
+        '(LOWER(product.name) LIKE :q OR LOWER(COALESCE(product.sku, \'\')) LIKE :q OR LOWER(COALESCE(organization.name, \'\')) LIKE :q)',
+        { q: `%${query.q.trim().toLowerCase()}%` },
+      );
+    }
+    if (query.organization_id?.trim()) {
+      qb.andWhere('product.organization_id = :organizationId', {
+        organizationId: query.organization_id.trim(),
+      });
+    }
+    if (query.status?.trim()) {
+      qb.andWhere('product.status = :status', { status: query.status.trim() });
+    }
+    if (query.visibility?.trim()) {
+      qb.andWhere('product.visibility = :visibility', { visibility: query.visibility.trim() });
+    }
+
+    const [items, total] = await qb
+      .orderBy('product.updated_at', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(Math.ceil(total / limit), 1),
+    };
+  }
+
+  async updateCatalogProduct(
+    id: string,
+    body: Record<string, any>,
+    actorId: string,
+  ): Promise<Product> {
+    const product = await this.productRepo.findOne({ where: { id } });
+    if (!product) throw new NotFoundException('Product not found');
+    const changes: Record<string, any> = {};
+    for (const field of ['status', 'visibility', 'is_active', 'is_featured']) {
+      if (body[field] !== undefined) changes[field] = body[field];
+    }
+    if (!Object.keys(changes).length) {
+      throw new BadRequestException('Supply a product status, visibility or moderation flag');
+    }
+    if (changes.status !== undefined && !['draft', 'active', 'archived', 'rejected'].includes(changes.status)) {
+      throw new BadRequestException('status must be draft, active, archived or rejected');
+    }
+    if (changes.visibility !== undefined && !['public', 'restricted', 'private'].includes(changes.visibility)) {
+      throw new BadRequestException('visibility must be public, restricted or private');
+    }
+    for (const field of ['is_active', 'is_featured']) {
+      if (changes[field] !== undefined && typeof changes[field] !== 'boolean') {
+        throw new BadRequestException(`${field} must be a boolean`);
+      }
+    }
+    const before = {
+      status: product.status,
+      visibility: product.visibility,
+      is_active: product.is_active,
+      is_featured: product.is_featured,
+    };
+    Object.assign(product, changes);
+    const saved = await this.productRepo.save(product);
+    await this.auditService.log({
+      organization_id: product.organization_id || PLATFORM_ORGANIZATION_ID,
+      actor_user_id: actorId,
+      action: 'catalog.product.platform_moderation',
+      resource_type: 'product',
+      resource_id: product.id,
+      metadata: { before, changes },
+    });
+    return (await this.productRepo.findOne({
+      where: { id: saved.id },
+      relations: ['organization', 'category', 'images'],
+    })) as Product;
+  }
+
+  // ============================================================
   // Users
   // ============================================================
 

@@ -121,6 +121,7 @@ const adminNavGroups = [
     items: [
       { href: '/admin', label: 'Overview', icon: LayoutDashboard },
       { href: '/admin/organizations', label: 'Organizations', icon: Building2 },
+      { href: '/admin/catalog', label: 'Product Catalog', icon: Package },
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/teams', label: 'Team Management', icon: Users2 },
       { href: '/admin/platform-team', label: 'Platform Team', icon: Crown },

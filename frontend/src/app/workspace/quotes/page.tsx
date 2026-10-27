@@ -15,7 +15,7 @@ import {
   BarChart3,
   Clock
 } from 'lucide-react';
-import { apiGet, apiPost, apiPut } from '@/lib/api';
+import { apiGet, apiPost, apiPut, apiErrorMessage } from '@/lib/api';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -141,14 +141,14 @@ export default function QuotesPage() {
 
   const fetchQuotes = async () => {
     try { 
-      const data = await apiGet<Quote[]>('/private/procurement/quotes'); 
-      setQuotes(data); 
+      const data = await apiGet<Quote[]>('/private/procurement/quotes');
+      setQuotes(data);
     }
-    catch { 
-      toast.error('Failed to load quotes'); 
+    catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load quotes'));
     }
-    finally { 
-      setLoading(false); 
+    finally {
+      setLoading(false);
     }
   };
 

@@ -889,62 +889,53 @@ export class ProcurementService {
   }
 
   async listQuotes(orgId: string, page = 1, limit = 20): Promise<Quote[]> {
-    const quotes = await this.quoteRepo
-      .createQueryBuilder('quote')
-      .leftJoinAndSelect('quote.line_items', 'line_items')
-      .leftJoinAndSelect('quote.quote_request', 'quote_request')
-      .where('quote.organization_id = :orgId', { orgId })
-      .orWhere('quote_request.organization_id = :orgId', { orgId })
-      .getMany();
+    // Resolve the owning records first, then query quotes by their indexed
+    // foreign-key columns. This avoids a correlated EXISTS across the legacy
+    // RFQ and inquiry schemas and keeps every branch scoped to this tenant.
+    const [quoteRequests, inquiries] = await Promise.all([
+      this.quoteReqRepo.find({
+        select: ['id'],
+        where: { organization_id: orgId },
+      }),
+      this.inquiryRepo.find({
+        select: ['id'],
+        where: [{ buyer_org_id: orgId }, { supplier_org_id: orgId }],
+      }),
+    ]);
 
-    const inquiryQuotes = await this.quoteRepo
-      .createQueryBuilder('quote')
-      .leftJoinAndSelect('quote.line_items', 'line_items')
-      .where('quote.inquiry_id IS NOT NULL')
-      .andWhere(
-        (qb) =>
-          'EXISTS ' +
-          qb
-            .subQuery()
-            .select('i.id')
-            .from(Inquiry, 'i')
-            .where('i.id = quote.inquiry_id')
-            .andWhere('(i.buyer_org_id = :orgId OR i.supplier_org_id = :orgId)')
-            .getQuery(),
-      )
-      .setParameter('orgId', orgId)
-      .getMany();
+    const quoteRequestIds = quoteRequests.map((request) => request.id);
+    const inquiryIds = inquiries.map((inquiry) => inquiry.id);
+    const quoteConditions: Array<Record<string, unknown>> = [
+      { organization_id: orgId },
+    ];
+    if (quoteRequestIds.length) {
+      quoteConditions.push({ quote_request_id: In(quoteRequestIds) });
+    }
+    if (inquiryIds.length) {
+      quoteConditions.push({ inquiry_id: In(inquiryIds) });
+    }
 
-    const filteredInquiryQuotes: Quote[] = [];
-    if (inquiryQuotes.length > 0) {
-      const inquiryIds = inquiryQuotes.map((q) => q.inquiry_id).filter(Boolean);
-      const inquiries = await this.inquiryRepo.find({
-        where: { id: In(inquiryIds) },
-      });
-      const inquiryMap = new Map(inquiries.map((inq) => [inq.id, inq]));
+    const allQuotes = await this.quoteRepo.find({
+      where: quoteConditions,
+      relations: ['line_items', 'quote_request'],
+      order: { created_at: 'DESC' },
+    });
 
-      for (const q of quotes) {
-        if (q.inquiry_id && inquiryMap.has(q.inquiry_id)) {
-          (q as any).inquiry = inquiryMap.get(q.inquiry_id);
-        }
-      }
-
-      for (const q of inquiryQuotes) {
-        if (inquiryMap.has(q.inquiry_id)) {
-          if (!quotes.some((existing) => existing.id === q.id)) {
-            (q as any).inquiry = inquiryMap.get(q.inquiry_id);
-            filteredInquiryQuotes.push(q);
-          }
-        }
+    const quoteInquiryIds = Array.from(
+      new Set(allQuotes.map((quote) => quote.inquiry_id).filter(Boolean)),
+    );
+    const quoteInquiries = quoteInquiryIds.length
+      ? await this.inquiryRepo.find({ where: { id: In(quoteInquiryIds) } })
+      : [];
+    const inquiryMap = new Map(quoteInquiries.map((inquiry) => [inquiry.id, inquiry]));
+    for (const quote of allQuotes) {
+      if (quote.inquiry_id && inquiryMap.has(quote.inquiry_id)) {
+        (quote as any).inquiry = inquiryMap.get(quote.inquiry_id);
       }
     }
 
-    const allQuotes = [...quotes, ...filteredInquiryQuotes].sort(
-      (a, b) => b.created_at.getTime() - a.created_at.getTime(),
-    );
-
     const supplierIds = Array.from(
-      new Set(allQuotes.map((q) => q.supplier_profile_id)),
+      new Set(allQuotes.map((q) => q.supplier_profile_id).filter(Boolean)),
     );
     if (supplierIds.length > 0) {
       const suppliers = await this.supplierProfileRepo.find({

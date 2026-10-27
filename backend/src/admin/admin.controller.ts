@@ -19,6 +19,7 @@ import { Role } from '../auth/dto/login.dto';
 import { AdminService } from './admin.service';
 import { DataSource } from 'typeorm';
 import { MetricsService } from '../observability/metrics.service';
+import { resolveIntegrationStatus } from './monitoring.util';
 import {
   PLATFORM_ADMIN_ROLES,
   PLATFORM_AUDIT_ROLES,
@@ -66,7 +67,7 @@ export class AdminController {
     const manualPaymentsEnabled = process.env.MANUAL_PAYMENTS_ENABLED !== 'false';
     const integration = (id: string, name: string, isConfigured: boolean, note: string, live = false) => ({
       id, name,
-      status: id === 'backend' ? 'healthy' : id === 'database' ? database.status : isConfigured ? 'configured' : 'not_configured',
+      status: resolveIntegrationStatus(id, isConfigured, database.status, manualPaymentsEnabled),
       check_type: live ? 'live_probe' : 'configuration',
       latency_ms: id === 'database' ? database.latency_ms : null,
       note,

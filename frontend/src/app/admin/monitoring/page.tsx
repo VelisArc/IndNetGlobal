@@ -10,7 +10,7 @@ import { toast, Toaster } from 'sonner';
 type Monitoring = {
   captured_at: string;
   environment: string;
-  integrations: Array<{ id: string; name: string; status: string; check_type: string; latency_ms: number | null; note: string }>;
+  integrations: Array<{ id: string; name: string; status: 'healthy' | 'unavailable' | 'configured' | 'not_configured' | 'enabled' | 'disabled'; check_type: string; latency_ms: number | null; note: string }>;
   ecosystem_connections: Array<{ status: string; count: number }>;
   metrics: {
     process: { uptime_seconds: number; memory_rss_bytes: number; heap_used_bytes: number; heap_total_bytes: number; cpu_count: number; load_average_1m: number };
@@ -27,9 +27,11 @@ function IntegrationStatus({ status }: { status: string }) {
   const live = status === 'healthy';
   const configured = status === 'configured';
   const bad = status === 'unavailable';
-  const Icon = live ? CheckCircle2 : bad ? XCircle : configured ? AlertTriangle : Clock3;
-  const tone = live ? 'text-emerald-700 bg-emerald-50' : bad ? 'text-red-700 bg-red-50' : configured ? 'text-amber-700 bg-amber-50' : 'text-slate-500 bg-slate-100';
-  const label = live ? 'Healthy' : bad ? 'Unavailable' : configured ? 'Configured · not probed' : 'Not configured';
+  const disabled = status === 'disabled';
+  const enabled = status === 'enabled';
+  const Icon = live ? CheckCircle2 : bad ? XCircle : configured || enabled ? AlertTriangle : disabled ? XCircle : Clock3;
+  const tone = live ? 'text-emerald-700 bg-emerald-50' : bad ? 'text-red-700 bg-red-50' : configured || enabled ? 'text-amber-700 bg-amber-50' : 'text-slate-500 bg-slate-100';
+  const label = live ? 'Healthy' : bad ? 'Unavailable' : configured ? 'Configured · not probed' : enabled ? 'Enabled · not probed' : disabled ? 'Disabled by configuration' : 'Not configured';
   return <span className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-[10px] font-bold ${tone}`}><Icon className="h-3 w-3" />{label}</span>;
 }
 
@@ -38,7 +40,8 @@ export default function SystemMonitoringPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async (manual = false) => {
-    manual ? setRefreshing(true) : setLoading(true);
+    if (manual) setRefreshing(true);
+    else setLoading(true);
     try { setData(await apiGet<Monitoring>('/private/admin/monitoring')); }
     catch { toast.error('Could not load system monitoring data'); }
     finally { setLoading(false); setRefreshing(false); }

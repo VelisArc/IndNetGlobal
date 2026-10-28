@@ -82,6 +82,15 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // Flight/RSC payloads carry a deployment-specific router hash. Letting a
+      // CDN cache them for a year (Next sets s-maxage) means a stale edge copy
+      // can keep answering prefetches after a deploy, which browsers surface
+      // as redirect/RSC fetch failures. Keep them per-request instead.
+      {
+        source: '/:path*',
+        has: [{ type: 'query', key: '_rsc' }],
+        headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
+      },
       {
         source: '/:path*',
         headers: [

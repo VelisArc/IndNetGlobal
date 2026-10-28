@@ -1227,16 +1227,16 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="relative flex [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.75] h-[calc(100%+0.75rem)] lg:h-[calc(100%+2.5rem)] -mx-3 -mb-3 lg:-mt-6 lg:-mx-4 lg:-mb-4 overflow-hidden bg-[#f3f6fb]">
+    <div className="relative flex h-full min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.75] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
       <Toaster position="top-right" />
 
       {/* ================= CONVERSATION LIST ================= */}
       <aside
-        className={`${mobileChatOpen && selected ? 'hidden md:flex' : 'flex'} w-full md:w-[340px] shrink-0 flex-col border-r border-slate-200/70 bg-[#f8f9fb]`}
+        className={`${mobileChatOpen && selected ? 'hidden md:flex' : 'flex'} min-h-0 w-full md:w-[340px] shrink-0 flex-col border-r border-slate-200 bg-white`}
       >
         <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm shadow-slate-900/10">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-900 text-white">
               <MessageSquare className="h-4 w-4" />
             </div>
             <div className="min-w-0">
@@ -1262,7 +1262,7 @@ export default function ChatPage() {
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-10 w-full rounded-xl border border-transparent bg-white pl-9 pr-8 text-[12.5px] font-normal text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-slate-300 focus:bg-white focus:ring-4 focus:ring-slate-900/5"
+              className="h-9 w-full rounded-md border border-slate-200 bg-white pl-9 pr-8 text-[12.5px] font-normal text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5"
               placeholder={listTab === 'chats' ? 'Search conversations…' : 'Search partners or people…'}
             />
             {searchQuery && (
@@ -1296,7 +1296,7 @@ export default function ChatPage() {
               {label}
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-medium ${
-                  listTab === key ? 'bg-slate-900/5 text-slate-700' : 'bg-slate-100/80 text-slate-400'
+                  listTab === key ? 'bg-transparent text-slate-600' : 'bg-transparent text-slate-400'
                 }`}
               >
                 {count}
@@ -1305,13 +1305,13 @@ export default function ChatPage() {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-2 py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
           {listTab === 'chats' ? (
             loading ? (
               <div className="space-y-1 p-1">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="flex items-center gap-3 rounded-xl p-2.5">
-                    <Skeleton className="h-10 w-10 rounded-full bg-slate-100" />
+                  <div key={i} className="flex items-center gap-3 rounded-md p-2.5">
+                    <Skeleton className="h-10 w-10 rounded-md bg-slate-100" />
                     <div className="flex-1 space-y-1.5">
                       <Skeleton className="h-3 w-1/2 bg-slate-100" />
                       <Skeleton className="h-2.5 w-3/4 bg-slate-100" />
@@ -1321,7 +1321,7 @@ export default function ChatPage() {
               </div>
             ) : filteredConversations.length === 0 ? (
               <div className="mx-auto mt-8 max-w-[220px] text-center">
-                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-md bg-slate-100 text-slate-400">
                   <MessageCircle className="h-5 w-5" />
                 </div>
                 <p className="text-xs font-medium text-slate-600">
@@ -1343,14 +1343,14 @@ export default function ChatPage() {
                     <button
                       key={c.id}
                       onClick={() => selectConversation(c)}
-                      className={`group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-all ${
+                      className={`group flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition-colors ${
                         isSelected
-                          ? 'bg-white shadow-sm ring-1 ring-inset ring-slate-200/80'
-                          : 'hover:bg-white/70'
+                          ? 'bg-slate-100/80'
+                          : 'hover:bg-slate-50'
                       }`}
                     >
                       <div
-                        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold shadow-sm ${getAvatarGradient(title)}`}
+                        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-xs font-medium text-slate-600 ring-1 ring-slate-200/70`}
                       >
                         {c.type === 'direct' ? (title[0] || '?').toUpperCase() : <Hash className="h-4 w-4" />}
                       </div>
@@ -1386,12 +1386,12 @@ export default function ChatPage() {
           ) : loadingContacts ? (
             <div className="space-y-2 p-1">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-11 w-full rounded-xl bg-slate-100" />
+                <div key={i} className="h-11 w-full rounded-md bg-slate-100" />
               ))}
             </div>
           ) : filteredPartners.length === 0 ? (
             <div className="mx-auto mt-8 max-w-[230px] text-center">
-              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-md bg-slate-100 text-slate-400">
                 <Building2 className="h-5 w-5" />
               </div>
               <p className="text-xs font-medium text-slate-600">
@@ -1406,15 +1406,15 @@ export default function ChatPage() {
               {filteredPartners.map((partner) => {
                 const isExpanded = !!expandedPartners[partner.id];
                 return (
-                  <div key={partner.id} className="rounded-xl">
+                  <div key={partner.id} className="rounded-md">
                     <button
                       onClick={() => togglePartnerExpand(partner.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition-colors ${
-                        isExpanded ? 'bg-slate-50' : 'hover:bg-white/70'
+                      className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2.5 text-left transition-colors ${
+                        isExpanded ? 'bg-slate-50' : 'hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500">
                           <Building2 className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
@@ -1448,7 +1448,7 @@ export default function ChatPage() {
                                 <div className="flex min-w-0 items-center gap-2">
                                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                                   <div
-                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold ${getAvatarGradient(empName)}`}
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded bg-slate-100 text-[9px] font-medium text-slate-500 ring-1 ring-slate-200/60`}
                                   >
                                     {(empName[0] || 'U').toUpperCase()}
                                   </div>
@@ -1486,12 +1486,12 @@ export default function ChatPage() {
 
       {/* ================= ACTIVE CONVERSATION ================= */}
       <section
-        className={`${mobileChatOpen && selected ? 'flex' : 'hidden md:flex'} relative min-w-0 flex-1 flex-col bg-[#f8fafc]`}
+        className={`${mobileChatOpen && selected ? 'flex' : 'hidden md:flex'} relative min-h-0 min-w-0 flex-1 flex-col bg-white`}
       >
         {!selected ? (
           <div className="flex flex-1 items-center justify-center p-8">
             <div className="max-w-md text-center">
-              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-900 text-white shadow-lg shadow-slate-900/10">
+              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-lg bg-slate-900 text-white">
                 <MessageSquare className="h-7 w-7" />
               </div>
               <h2 className="text-base font-semibold text-slate-900">Your sourcing command centre</h2>
@@ -1501,29 +1501,29 @@ export default function ChatPage() {
                 to start a secure, real-time conversation.
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-500">
                   <Lock className="h-3 w-3 text-emerald-500" /> E2EE by default
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200">
-                  <Building2 className="h-3 w-3 text-primary-600" /> Partner-only threads
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+                  <Building2 className="h-3 w-3 text-slate-400" /> Partner-only threads
                 </span>
               </div>
             </div>
           </div>
         ) : (
           <>
-            <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md">
+            <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setMobileChatOpen(false)}
-                  className="-ml-1 flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 md:hidden"
+                  className="-ml-1 flex h-9 w-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 md:hidden"
                   aria-label="Back to conversations"
                 >
                   <ArrowLeft className="h-4.5 w-4.5" />
                 </button>
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold shadow-sm ${getAvatarGradient(getConversationTitle(selected))}`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-sm font-semibold text-slate-600 ring-1 ring-slate-200/70`}
                 >
                   {selected.type === 'direct' ? (
                     (getConversationTitle(selected)[0] || '?').toUpperCase()
@@ -1537,14 +1537,7 @@ export default function ChatPage() {
                   </h2>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-normal text-slate-400">
                     {partnerTyping ? (
-                      <span className="flex items-center gap-1 font-medium text-slate-600">
-                        <span className="flex gap-0.5">
-                          <span className="h-1 w-1 animate-bounce rounded-full bg-slate-400" />
-                          <span className="h-1 w-1 animate-bounce rounded-full bg-slate-400 [animation-delay:120ms]" />
-                          <span className="h-1 w-1 animate-bounce rounded-full bg-slate-400 [animation-delay:240ms]" />
-                        </span>
-                        typing…
-                      </span>
+                      <span className="font-medium text-slate-500">typing…</span>
                     ) : selected.type === 'direct' && partnerOnline ? (
                       <span className="flex items-center gap-1 font-medium text-emerald-600">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> online now
@@ -1569,7 +1562,7 @@ export default function ChatPage() {
                   type="button"
                   onClick={() => setShowDetails((value) => !value)}
                   title="Conversation details & encryption"
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors ${
                     showDetails ? 'bg-slate-100 text-slate-700' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                   }`}
                 >
@@ -1579,7 +1572,7 @@ export default function ChatPage() {
                   type="button"
                   onClick={() => setReportOpen(true)}
                   title="Report this conversation"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                 >
                   <MoreVertical className="h-4 w-4" />
                 </button>
@@ -1592,12 +1585,12 @@ export default function ChatPage() {
                 const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
                 setAtBottom(distance < 80);
               }}
-              className="relative flex-1 overflow-y-auto overscroll-contain px-4 py-5 [background-image:radial-gradient(rgba(148,163,184,0.09)_1px,transparent_1px)] [background-size:22px_22px] lg:px-8"
+              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#fafafa] px-4 py-5 lg:px-8"
             >
               {messages.length === 0 ? (
                 <div className="flex h-full items-center justify-center">
                   <div className="text-center">
-                    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-slate-400 ring-1 ring-slate-200">
+                    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-md bg-white text-slate-400 ring-1 ring-slate-200">
                       <MessageCircle className="h-5 w-5" />
                     </div>
                     <p className="text-xs font-medium text-slate-600">No messages yet</p>
@@ -1611,7 +1604,7 @@ export default function ChatPage() {
                   <div key={dateStr} className="mb-6 last:mb-0">
                     <div className="mb-5 flex items-center gap-3">
                       <span className="h-px flex-1 bg-slate-200/60" />
-                      <span className="rounded-full bg-white/70 px-2.5 py-1 text-[10px] font-medium text-slate-400 ring-1 ring-slate-200/60">{dateStr}</span>
+                      <span className="px-1 text-[10px] font-medium text-slate-400">{dateStr}</span>
                       <span className="h-px flex-1 bg-slate-200/60" />
                     </div>
 
@@ -1639,7 +1632,7 @@ export default function ChatPage() {
                             <div className="w-8 shrink-0">
                               {!grouped && (
                                 <div
-                                  className={`flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-semibold shadow-sm ${getAvatarGradient(senderName)}`}
+                                  className={`flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200/60`}
                                 >
                                   {(senderName[0] || 'U').toUpperCase()}
                                 </div>
@@ -1656,8 +1649,8 @@ export default function ChatPage() {
                             <div
                               className={`break-words px-4 py-2.5 text-[13.5px] font-normal leading-[1.65] ${
                                 isMine
-                                  ? 'rounded-2xl rounded-br-lg bg-slate-900 text-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.12)]'
-                                  : 'rounded-2xl rounded-bl-lg bg-white text-slate-700 ring-1 ring-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+                                  ? 'rounded-lg bg-slate-900 text-white'
+                                  : 'rounded-lg border border-slate-200 bg-white text-slate-700'
                               }`}
                             >
                               <p className="whitespace-pre-wrap">{m.content}</p>
@@ -1667,19 +1660,11 @@ export default function ChatPage() {
                                 isMine ? 'mr-1 text-slate-400' : 'ml-1 text-slate-400'
                               }`}
                             >
-                              <span
-                                title={
-                                  isDecrypted
-                                    ? 'E2EE AES-GCM decrypted'
-                                    : 'Decryption key mismatch'
-                                }
-                              >
-                                {isDecrypted ? (
-                                  <Lock className="h-2.5 w-2.5 text-emerald-500" />
-                                ) : (
+                              {!isDecrypted && (
+                                <span title="Decryption key mismatch">
                                   <Unlock className="h-2.5 w-2.5 text-rose-500" />
-                                )}
-                              </span>
+                                </span>
+                              )}
                               <span>{formatTime(m.created_at)}</span>
                               
                             </div>
@@ -1691,16 +1676,6 @@ export default function ChatPage() {
                 ))
               )}
 
-              {partnerTyping && (
-                <div className="mt-2 flex items-end gap-2.5">
-                  <div className="w-8 shrink-0" />
-                  <div className="flex items-center gap-1 rounded-2xl rounded-bl-lg bg-white px-4 py-3 ring-1 ring-slate-200/70">
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" />
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms]" />
-                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms]" />
-                  </div>
-                </div>
-              )}
               <div ref={messagesEndRef} />
             </div>
 
@@ -1708,7 +1683,7 @@ export default function ChatPage() {
               <button
                 type="button"
                 onClick={() => scrollToBottom()}
-                className="absolute bottom-24 right-5 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-600 shadow-lg ring-1 ring-slate-200 transition-transform hover:scale-105"
+                className="absolute bottom-24 right-5 z-10 flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 shadow-sm transition-colors hover:bg-slate-50"
                 aria-label="Scroll to latest message"
               >
                 <ChevronDown className="h-4 w-4" />
@@ -1717,12 +1692,12 @@ export default function ChatPage() {
 
             <form
               onSubmit={handleSendMessage}
-              className="shrink-0 border-t border-slate-200/80 bg-white/95 px-3 py-3 backdrop-blur-md lg:px-4"
+              className="shrink-0 border-t border-slate-200 bg-white px-3 py-3 lg:px-4"
             >
-              <div className="flex items-end gap-2 rounded-[18px] border border-slate-200 bg-white p-1.5 pl-2 shadow-[0_2px_12px_rgba(15,23,42,0.04)] transition-all focus-within:border-slate-300 focus-within:ring-4 focus-within:ring-slate-900/5">
+              <div className="flex items-end gap-2 rounded-lg border border-slate-200 bg-white p-1.5 pl-2 transition-colors focus-within:border-slate-400">
                 <button
                   type="button"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
                   onClick={() => toast.info('File attachments are qualified through product inquiries and blueprints')}
                   aria-label="Attachments"
                 >
@@ -1748,7 +1723,7 @@ export default function ChatPage() {
                 <button
                   type="submit"
                   disabled={!messageText.trim()}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
                   aria-label="Send message"
                 >
                   <Send className="h-4 w-4" />
@@ -1771,11 +1746,11 @@ export default function ChatPage() {
       {selected && showDetails && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[1px] xl:hidden"
+            className="fixed inset-0 z-40 bg-slate-900/25 xl:hidden"
             onClick={() => setShowDetails(false)}
             aria-hidden="true"
           />
-          <aside className="fixed inset-y-0 right-0 z-50 flex w-[330px] max-w-[90vw] flex-col overflow-y-auto border-l border-slate-200 bg-[#fcfdfe] shadow-2xl xl:static xl:z-auto xl:shadow-none">
+          <aside className="fixed inset-y-0 right-0 z-50 flex w-[330px] max-w-[90vw] flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-2xl xl:static xl:z-auto xl:shadow-none">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
               <h3 className="text-[13px] font-semibold text-slate-900">Conversation details</h3>
               <button
@@ -1790,7 +1765,7 @@ export default function ChatPage() {
 
             <div className="flex flex-col items-center border-b border-slate-100 px-5 py-6 text-center">
               <div
-                className={`flex h-16 w-16 items-center justify-center rounded-full text-xl font-semibold shadow-md ${getAvatarGradient(getConversationTitle(selected))}`}
+                className={`flex h-16 w-16 items-center justify-center rounded-lg bg-slate-100 text-xl font-medium text-slate-600 ring-1 ring-slate-200/70`}
               >
                 {selected.type === 'direct' ? (
                   (getConversationTitle(selected)[0] || '?').toUpperCase()
@@ -1802,7 +1777,7 @@ export default function ChatPage() {
               <p className="mt-1 text-[11px] font-medium text-slate-500">
                 {selected.type === 'direct' ? 'Direct sourcing conversation' : `${selected.type} thread`}
               </p>
-              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+              <span className="mt-2 inline-flex items-center gap-1 rounded-md border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                 <Lock className="h-3 w-3" /> E2EE secured
               </span>
             </div>
@@ -1818,7 +1793,7 @@ export default function ChatPage() {
                   return (
                     <div key={participant.user_id} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
                       <div
-                        className={`flex h-7 w-7 items-center justify-center rounded-full text-[9px] font-semibold ${getAvatarGradient(name)}`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-[9px] font-medium text-slate-500 ring-1 ring-slate-200/60`}
                       >
                         {(name[0] || 'U').toUpperCase()}
                       </div>
@@ -1837,7 +1812,7 @@ export default function ChatPage() {
             </div>
 
             <div className="space-y-3 px-4 py-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <div className="rounded-md border border-slate-200 p-3">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-emerald-600" />
                   <p className="text-[11.5px] font-medium text-slate-800">Encryption keys</p>
@@ -1864,21 +1839,21 @@ export default function ChatPage() {
                   <button
                     type="button"
                     onClick={() => void handleExportPrivateKey()}
-                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1.5 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200 transition-colors hover:bg-slate-50 hover:text-slate-800"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800"
                   >
                     <Copy className="h-3 w-3" /> Copy recovery key
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleResetIdentityKey()}
-                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1.5 text-[10px] font-medium text-rose-600 ring-1 ring-rose-100 transition-colors hover:bg-rose-50"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-medium text-rose-600 transition-colors hover:bg-rose-50"
                   >
                     <RotateCcw className="h-3 w-3" /> Reset identity
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 p-3">
+              <div className="rounded-md border border-slate-200 p-3">
                 <div className="flex items-center gap-2">
                   <KeyRound className="h-4 w-4 text-primary-600" />
                   <p className="text-[11.5px] font-medium text-slate-800">Restore a recovery key</p>
@@ -1897,7 +1872,7 @@ export default function ChatPage() {
                   type="button"
                   onClick={() => void handleImportPrivateKey()}
                   disabled={!backupKeyInput.trim()}
-                  className="mt-2 inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[10px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-40"
+                  className="mt-2 inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-[10px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-40"
                 >
                   <Check className="h-3 w-3" /> Import key
                 </button>
@@ -1909,7 +1884,7 @@ export default function ChatPage() {
                   setShowDetails(false);
                   setReportOpen(true);
                 }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2 text-[11px] font-medium text-rose-600 transition-colors hover:bg-rose-50"
+                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] font-medium text-rose-600 transition-colors hover:bg-slate-50"
               >
                 <MoreVertical className="h-3.5 w-3.5" /> Report this conversation
               </button>
@@ -1920,7 +1895,7 @@ export default function ChatPage() {
 
       {reportOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">Report conversation</h3>
@@ -1942,7 +1917,7 @@ export default function ChatPage() {
                 <select
                   value={reportReason}
                   onChange={(e) => setReportReason(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-primary-500 focus:bg-white"
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-slate-400"
                 >
                   <option value="harassment">Harassment or threats</option>
                   <option value="spam">Spam or unsolicited promotion</option>
@@ -1960,7 +1935,7 @@ export default function ChatPage() {
                   rows={4}
                   maxLength={2000}
                   placeholder="Describe what happened. Do not include passwords or secrets."
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-primary-500 focus:bg-white"
+                  className="mt-1 w-full resize-none rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-slate-400"
                 />
               </label>
               <p className="text-[10px] leading-relaxed text-slate-400">
@@ -1969,14 +1944,14 @@ export default function ChatPage() {
               </p>
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
-              <Button variant="outline" size="sm" onClick={() => setReportOpen(false)} className="rounded-xl">
+              <Button variant="outline" size="sm" onClick={() => setReportOpen(false)} className="rounded-md">
                 Cancel
               </Button>
               <Button
                 size="sm"
                 onClick={() => void submitReport()}
                 isLoading={reportSubmitting}
-                className="rounded-xl bg-rose-600 text-white hover:bg-rose-700"
+                className="rounded-md bg-rose-600 text-white hover:bg-rose-700"
               >
                 Submit report
               </Button>

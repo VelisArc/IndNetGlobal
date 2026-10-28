@@ -1,0 +1,116 @@
+import { tag } from '../lib/fixtures.mjs';
+
+const PLATFORM_ORG = '00000000-0000-4000-8000-000000000001';
+
+export default {
+  id: '10-account',
+  title: 'account, teams, preferences, coordinates and connections',
+  async run(ctx) {
+    let teamId = null;
+    let connectionId = null;
+    let originalCoords = null;
+
+    ctx.cleanup('delete QA team and connection', async () => {
+      if (teamId) await ctx.ws.del(`/private/iam/teams/${teamId}`);
+      if (connectionId) await ctx.ws.del(`/private/iam/connections/${connectionId}`);
+    });
+    ctx.cleanup('restore organization coordinates', async () => {
+      if (originalCoords?.latitude != null && originalCoords?.longitude != null) {
+        await ctx.ws.put('/private/iam/organizations/my/coordinates', originalCoords);
+      }
+    });
+
+    await ctx.test('account identity and user directory', async () => {
+      const me = await ctx.ws.get('/private/iam/users/me');
+      const meBody = ctx.data(me, 'users/me');
+      ctx.expect(!!meBody.id, 'users/me id missing', me);
+      const list = await ctx.ws.get('/private/iam/users');
+      const listBody = ctx.data(list, 'users list');
+      const users = Array.isArray(listBody) ? listBody : listBody?.users || [];
+      ctx.expect(users.some((user) => user.id === meBody.id), 'current user missing from directory', list);
+      return `${users.length} users`;
+    });
+
+    await ctx.test('permission introspection', async () => {
+      const me = await ctx.ws.get('/private/iam/users/me');
+      const id = me.body?.id;
+      const permissions = await ctx.ws.get(`/private/iam/users/${id}/permissions`);
+      const body = ctx.data(permissions, 'permissions');
+      ctx.expect(Array.isArray(body?.permissions), 'permissions not an array', permissions);
+      const check = await ctx.ws.get(`/private/iam/users/${id}/has-permission`, {
+        query: { permission: 'products:read' },
+      });
+      ctx.expectStatus(check, 200, 'has-permission');
+    });
+
+    await ctx.test('team lifecycle', async () => {
+      const create = await ctx.ws.post('/private/iam/teams', {
+        name: tag(ctx.marker, 'QA Team'),
+        description: 'QA automation fixture',
+      });
+      const body = ctx.data(create, 'create team');
+      teamId = body?.id;
+      ctx.expect(!!teamId, 'team id missing', create);
+      ctx.dbRow('iam_teams', teamId);
+
+      const read = await ctx.ws.get(`/private/iam/teams/${teamId}`);
+      ctx.expectStatus(read, 200, 'read team');
+      const update = await ctx.ws.put(`/private/iam/teams/${teamId}`, {
+        description: 'QA automation fixture updated',
+      });
+      ctx.expectStatus(update, 200, 'update team');
+      const del = await ctx.ws.del(`/private/iam/teams/${teamId}`);
+      ctx.expectStatus(del, [200, 204], 'delete team');
+      teamId = null;
+    });
+
+    await ctx.test('workspace preferences round-trip', async () => {
+      const before = await ctx.ws.get('/private/settings/preferences');
+      const original = ctx.data(before, 'preferences');
+      const update = await ctx.ws.post('/private/settings/preferences', original || {});
+      ctx.expectStatus(update, [200, 201], 'update preferences');
+      const after = await ctx.ws.get('/private/settings/preferences');
+      ctx.expectStatus(after, 200, 're-read preferences');
+    });
+
+    await ctx.test('organization coordinates and nearby', async () => {
+      const before = await ctx.ws.get('/private/iam/organizations/my/coordinates');
+      originalCoords = ctx.data(before, 'coordinates');
+      const update = await ctx.ws.put('/private/iam/organizations/my/coordinates', {
+        latitude: 19.076,
+        longitude: 72.8777,
+      });
+      ctx.expectStatus(update, [200, 201], 'update coordinates');
+      const nearby = await ctx.ws.get('/private/iam/organizations/nearby', {
+        query: { lat: 19.076, lng: 72.8777, radius: 100 },
+      });
+      ctx.expectStatus(nearby, 200, 'nearby organizations');
+    });
+
+    await ctx.test('connection directory reads', async () => {
+      for (const path of [
+        '/private/iam/connections',
+        '/private/iam/connections/suggestions',
+        '/private/iam/connections/map',
+      ]) {
+        const res = await ctx.ws.get(path);
+        ctx.expectStatus(res, 200, path);
+      }
+    });
+
+    await ctx.test('connection invite is blocked until a company profile exists', async () => {
+      const invite = await ctx.ws.post('/private/iam/connections', {
+        receiver_org_id: PLATFORM_ORG,
+      });
+      // This QA workspace is a personal account; the API correctly refuses
+      // connections until a company profile is created.
+      ctx.expectStatus(invite, 400, 'connection invite');
+      ctx.warn('connection invite', 'Blocked because the QA workspace has no company profile');
+    });
+
+    await ctx.test('connection status for a non-connected org', async () => {
+      const status = await ctx.ws.get(`/private/iam/connections/status/${PLATFORM_ORG}`);
+      ctx.expectStatus(status, [200, 404], 'connection status');
+    });
+  },
+};

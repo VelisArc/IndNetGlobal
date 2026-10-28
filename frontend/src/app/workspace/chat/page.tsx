@@ -269,9 +269,10 @@ export default function ChatPage() {
   };
 
   useEffect(() => {
+    if (!user?.id) return;
     loadConversations();
     fetchSourcingContacts();
-  }, []);
+  }, [user?.id]);
 
   // Fetch messages when conversation selection changes
   useEffect(() => {

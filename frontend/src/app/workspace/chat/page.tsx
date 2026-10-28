@@ -1220,7 +1220,7 @@ export default function ChatPage() {
                                 hasAttachments ? 'p-2' : 'px-4 py-2.5'
                               } ${
                                 isMine
-                                  ? 'rounded-lg bg-slate-900 text-white'
+                                  ? 'rounded-lg bg-primary-600 text-white'
                                   : 'rounded-lg border border-slate-200 bg-white text-slate-700'
                               }`}
                             >

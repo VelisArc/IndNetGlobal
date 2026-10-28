@@ -35,6 +35,13 @@ export class RolesGuard implements CanActivate {
           ? 'org_admin'
           : role;
     const userRole = canonicalRole(String(user.role || ''));
+    // The platform owner holds every workspace capability as well as every
+    // platform one. Without this, the owner account is locked out of ordinary
+    // workspace screens (teams, suppliers, analytics) because those list only
+    // org-level roles.
+    if (userRole === 'owner') {
+      return true;
+    }
     if (
       !requiredRoles.some(
         (requiredRole) => canonicalRole(requiredRole) === userRole,

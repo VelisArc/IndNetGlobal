@@ -478,9 +478,19 @@ export class PublicProfileService {
     const normalizedType =
       organizationTypeByProfileType[typeKey] ||
       (companyType ? companyType : undefined);
+    const current = await this.orgRepo.findOne({
+      where: { id: orgId },
+      select: ['id', 'status'],
+    });
+    // Finishing the company profile turns a personal account into a real
+    // company. If the legacy status stays "personal", public product and
+    // supplier listings keep hiding the organisation after onboarding.
+    const promoteFromPersonal =
+      String(current?.status || '').toLowerCase() === 'personal';
     await this.orgRepo.update(orgId, {
       name: profile.company_name,
       ...(normalizedType ? { type: normalizedType } : {}),
+      ...(promoteFromPersonal ? { status: 'active' } : {}),
       website: profile.website || null,
       description: profile.description || null,
       logo_url: profile.logo_url || null,

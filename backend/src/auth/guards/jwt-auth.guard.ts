@@ -75,15 +75,21 @@ export class JwtAuthGuard implements CanActivate {
       ) {
         throw new UnauthorizedException('API key owner is no longer active');
       }
-      const requiredScope = this.requiredApiScope(
-        request.path,
-        request.method,
-        key.key_scope,
-      );
+      // Identity is not data access: any valid key may read the profile of the
+      // user it was issued to, otherwise integrations cannot verify themselves.
+      const isIdentityRoute = /^\/api\/v1\/auth\/me\/?$/i.test(request.path);
+      const requiredScope = isIdentityRoute
+        ? null
+        : this.requiredApiScope(
+            request.path,
+            request.method,
+            key.key_scope,
+          );
       if (
-        !requiredScope ||
-        !key.scopes?.includes(requiredScope) ||
-        !this.roleScopeAllows(key.key_scope, user.role, requiredScope)
+        !isIdentityRoute &&
+        (!requiredScope ||
+          !key.scopes?.includes(requiredScope) ||
+          !this.roleScopeAllows(key.key_scope, user.role, requiredScope))
       ) {
         throw new ForbiddenException(
           'This API key does not include permission for this operation',
@@ -178,7 +184,9 @@ export class JwtAuthGuard implements CanActivate {
       )
         return null;
       const mappings: Array<[RegExp, string]> = [
-        [/api-keys/i, 'api_keys'],
+        // Key management is a workspace-administration capability, covered by
+        // the settings scopes that every owner/admin role already holds.
+        [/api-keys/i, 'settings'],
         [/catalog|products|bom|blueprint/i, 'products'],
         [/supplier-profile/i, 'profile'],
         [/supplier/i, 'suppliers'],
@@ -223,6 +231,9 @@ export class JwtAuthGuard implements CanActivate {
       /\/api\/v1\/(admin\/|verifications)/i.test(path);
     if (!isPlatformRoute) return null;
     const mappings: Array<[RegExp, string]> = [
+      // Platform key management rides on the configuration scopes held by
+      // platform administrators.
+      [/api-keys/i, 'configuration'],
       [/organizations/i, 'organizations'],
       [/users/i, 'users'],
       [/teams|platform-team/i, 'teams'],

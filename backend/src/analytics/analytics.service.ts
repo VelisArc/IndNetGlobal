@@ -304,8 +304,8 @@ export class AnalyticsService {
       this.runRawQuery(
         `SELECT q.status, COUNT(*) as count, COALESCE(SUM(q.total_amount), 0) as total 
          FROM procurement_quotes q 
-         LEFT JOIN inquiries i ON q.inquiry_id = i.id
-         WHERE (q.organization_id = $1 OR i.buyer_org_id = $1) AND q.created_at >= $2 
+         LEFT JOIN inquiries i ON q.inquiry_id = i.id::text
+         WHERE (q.organization_id = $1::text OR i.buyer_org_id::text = $1::text) AND q.created_at >= $2 
          GROUP BY q.status`,
         [orgId, startStr],
       ),
@@ -356,7 +356,7 @@ export class AnalyticsService {
            COALESCE(SUM(CASE WHEN q.total_amount > po.total_amount THEN q.total_amount - po.total_amount ELSE 0 END), 0) as savings,
            COALESCE(SUM(po.total_amount), 0) as spend
          FROM procurement_purchase_orders po
-         LEFT JOIN procurement_quotes q ON po.quote_id = q.id
+         LEFT JOIN procurement_quotes q ON po.quote_id = q.id::text
          WHERE po.organization_id = $1 AND po.created_at >= $2
          GROUP BY month
          ORDER BY month ASC`,
@@ -583,8 +583,8 @@ export class AnalyticsService {
       const quotes = await this.runRawQuery(
         `SELECT status, COUNT(*) as count, COALESCE(SUM(total_amount), 0) as total 
          FROM procurement_quotes
-         WHERE organization_id = $1
-            OR inquiry_id IN (SELECT id FROM inquiries WHERE buyer_org_id = $1)
+         WHERE organization_id = $1::text
+            OR inquiry_id IN (SELECT id::text FROM inquiries WHERE buyer_org_id::text = $1::text)
          GROUP BY status`,
         [orgId],
       );
@@ -807,7 +807,7 @@ export class AnalyticsService {
       const result = await this.runRawQuery(
         `SELECT 
           (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id = $1 AND created_at BETWEEN $2 AND $3) as inquiries_created,
-          (SELECT COUNT(*) FROM procurement_quotes q WHERE (q.organization_id = $1 OR q.inquiry_id IN (SELECT id FROM inquiries WHERE buyer_org_id = $1)) AND q.created_at BETWEEN $2 AND $3) as quotes_received,
+          (SELECT COUNT(*) FROM procurement_quotes q WHERE (q.organization_id = $1::text OR q.inquiry_id IN (SELECT id::text FROM inquiries WHERE buyer_org_id::text = $1::text)) AND q.created_at BETWEEN $2 AND $3) as quotes_received,
           (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id = $1 AND status IN ('responded', 'closed') AND created_at BETWEEN $2 AND $3) as inquiries_responded,
           (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3) as purchase_orders,
           (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1 AND po.status = 'received' AND po.created_at BETWEEN $2 AND $3) as orders_received`,
@@ -911,7 +911,7 @@ export class AnalyticsService {
           po.created_at,
           (COALESCE(q.total_amount, po.total_amount) - po.total_amount) as savings
          FROM procurement_purchase_orders po
-         LEFT JOIN procurement_quotes q ON po.quote_id = q.id
+         LEFT JOIN procurement_quotes q ON po.quote_id = q.id::text
          WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3`,
         [orgId, start.toISOString(), end.toISOString()],
       );

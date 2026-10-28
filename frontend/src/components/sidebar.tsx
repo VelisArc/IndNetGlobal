@@ -210,7 +210,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
                 <Link
                   key={item.href}
                   href={item.href}
-                  prefetch={item.href === '/workspace/subscriptions' ? false : undefined}
+                  prefetch={false}
                   onClick={() => mobile && setMobileOpen(false)}
                   className={`group/item relative flex items-center gap-3 rounded-none px-3 py-2 text-sm transition-all duration-150 ${
                     active
@@ -234,7 +234,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
   return (
     <>
       <div className="fixed left-0 right-0 top-0 z-50 flex h-12 items-center justify-between border-b border-slate-200 bg-white px-3 lg:hidden">
-        <Link href={isAdmin ? '/admin' : '/workspace'} className="flex items-center gap-2">
+        <Link href={isAdmin ? '/admin' : '/workspace'} prefetch={false} className="flex items-center gap-2">
           <img src="/logo.png" alt="IndNetGlobal" className="h-7 w-7 object-contain" />
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-bold text-slate-900">IndNetGlobal</span>
@@ -243,7 +243,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
         </Link>
         <div className="flex items-center gap-1">
           {!isAdmin && (
-            <Link href="/search" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-none animate-fade-in" aria-label="Search">
+            <Link href="/search" prefetch={false} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-none animate-fade-in" aria-label="Search">
               <Search className="h-[18px] w-[18px]" />
             </Link>
           )}

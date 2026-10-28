@@ -196,7 +196,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                     ))}
                   </div>
                 )}
-                <Link href="/workspace/settings" className="block px-4 py-2 text-xs text-slate-900 font-bold hover:bg-slate-50 hover:text-slate-950 transition-colors text-center border-t border-slate-200">
+                <Link href="/workspace/settings" prefetch={false} className="block px-4 py-2 text-xs text-slate-900 font-bold hover:bg-slate-50 hover:text-slate-950 transition-colors text-center border-t border-slate-200">
                   Notification Settings
                 </Link>
               </div>

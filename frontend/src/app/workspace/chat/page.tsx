@@ -3,23 +3,22 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { 
   MessageSquare, 
-  Send, 
   Users, 
   Search, 
   Paperclip, 
   ChevronDown, 
   ChevronRight, 
-  Hash, 
   MessageCircle, 
   Building2, 
   ShieldCheck, 
-  MoreVertical, 
   Plus,
-  Info,
   Lock,
   Unlock,
   X,
-  ArrowLeft,
+  ChevronLeft,
+  ArrowUp,
+  PanelRight,
+  Flag,
   KeyRound,
   Copy,
   RotateCcw,
@@ -1227,7 +1226,7 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.75] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div className="fixed inset-x-0 bottom-0 top-16 z-10 flex overflow-hidden bg-white md:static md:z-auto md:h-full md:min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.6]">
       <Toaster position="top-right" />
 
       {/* ================= CONVERSATION LIST ================= */}
@@ -1350,9 +1349,9 @@ export default function ChatPage() {
                       }`}
                     >
                       <div
-                        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-xs font-medium text-slate-600 ring-1 ring-slate-200/70`}
+                        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700`}
                       >
-                        {c.type === 'direct' ? (title[0] || '?').toUpperCase() : <Hash className="h-4 w-4" />}
+                        {c.type === 'direct' ? (title[0] || '?').toUpperCase() : <Users className="h-4 w-4" />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
@@ -1448,7 +1447,7 @@ export default function ChatPage() {
                                 <div className="flex min-w-0 items-center gap-2">
                                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                                   <div
-                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded bg-slate-100 text-[9px] font-medium text-slate-500 ring-1 ring-slate-200/60`}
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[9px] font-semibold text-slate-600`}
                                   >
                                     {(empName[0] || 'U').toUpperCase()}
                                   </div>
@@ -1520,15 +1519,15 @@ export default function ChatPage() {
                   className="-ml-1 flex h-9 w-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 md:hidden"
                   aria-label="Back to conversations"
                 >
-                  <ArrowLeft className="h-4.5 w-4.5" />
+                  <ChevronLeft className="h-5 w-5" />
                 </button>
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-sm font-semibold text-slate-600 ring-1 ring-slate-200/70`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white`}
                 >
                   {selected.type === 'direct' ? (
                     (getConversationTitle(selected)[0] || '?').toUpperCase()
                   ) : (
-                    <Hash className="h-4 w-4" />
+                    <Users className="h-4 w-4" />
                   )}
                 </div>
                 <div className="min-w-0">
@@ -1566,7 +1565,7 @@ export default function ChatPage() {
                     showDetails ? 'bg-slate-100 text-slate-700' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                   }`}
                 >
-                  <Info className="h-4 w-4" />
+                  <PanelRight className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
@@ -1574,7 +1573,7 @@ export default function ChatPage() {
                   title="Report this conversation"
                   className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                 >
-                  <MoreVertical className="h-4 w-4" />
+                  <Flag className="h-4 w-4" />
                 </button>
               </div>
             </header>
@@ -1632,7 +1631,7 @@ export default function ChatPage() {
                             <div className="w-8 shrink-0">
                               {!grouped && (
                                 <div
-                                  className={`flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200/60`}
+                                  className={`flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-600`}
                                 >
                                   {(senderName[0] || 'U').toUpperCase()}
                                 </div>
@@ -1726,7 +1725,7 @@ export default function ChatPage() {
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
                   aria-label="Send message"
                 >
-                  <Send className="h-4 w-4" />
+                  <ArrowUp className="h-4 w-4" />
                 </button>
               </div>
               <div className="mt-1.5 flex items-center justify-between px-1">
@@ -1765,12 +1764,12 @@ export default function ChatPage() {
 
             <div className="flex flex-col items-center border-b border-slate-100 px-5 py-6 text-center">
               <div
-                className={`flex h-16 w-16 items-center justify-center rounded-lg bg-slate-100 text-xl font-medium text-slate-600 ring-1 ring-slate-200/70`}
+                className={`flex h-16 w-16 items-center justify-center rounded-full bg-slate-900 text-xl font-medium text-white`}
               >
                 {selected.type === 'direct' ? (
                   (getConversationTitle(selected)[0] || '?').toUpperCase()
                 ) : (
-                  <Hash className="h-6 w-6" />
+                  <Users className="h-6 w-6" />
                 )}
               </div>
               <h4 className="mt-3 text-sm font-semibold text-slate-900">{getConversationTitle(selected)}</h4>
@@ -1793,7 +1792,7 @@ export default function ChatPage() {
                   return (
                     <div key={participant.user_id} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
                       <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-[9px] font-medium text-slate-500 ring-1 ring-slate-200/60`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-[9px] font-semibold text-slate-600`}
                       >
                         {(name[0] || 'U').toUpperCase()}
                       </div>
@@ -1886,7 +1885,7 @@ export default function ChatPage() {
                 }}
                 className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] font-medium text-rose-600 transition-colors hover:bg-slate-50"
               >
-                <MoreVertical className="h-3.5 w-3.5" /> Report this conversation
+                <Flag className="h-3.5 w-3.5" /> Report this conversation
               </button>
             </div>
           </aside>

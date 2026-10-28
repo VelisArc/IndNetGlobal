@@ -507,6 +507,11 @@ export default function ChatPage() {
             // Decrypt the last message preview for the sidebar
             if (fullConv.last_message?.content) {
               const content = fullConv.last_message.content;
+              // Key-exchange control messages are not conversation content;
+              // never leak the raw advertisement into the thread preview.
+              if (content.startsWith('[E2EE-ECDH-PUBKEY]')) {
+                fullConv.last_message.content = 'Secure channel established';
+              }
               const isEcdh = content.startsWith('[E2EE-AES-GCM-ECDH]');
               const isPassphrase = content.startsWith('[E2EE-AES-GCM-PBKDF2]') || content.startsWith('[E2EE-AES-GCM]');
               
@@ -1544,7 +1549,7 @@ export default function ChatPage() {
                     )}
                     {selected.participants && (
                       <span className="flex items-center gap-1">
-                        <Users className="h-3 w-3" /> {selected.participants.length}
+                        <Users className="h-3 w-3" /> {selected.participants.length} members
                       </span>
                     )}
                     <span className="flex items-center gap-1 font-semibold text-emerald-600">

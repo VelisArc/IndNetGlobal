@@ -10,7 +10,7 @@ import { readFile, unlink } from 'fs/promises';
 import { join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
-import { parsePagination } from '../utils/validation.util';
+import { parsePagination, requireUuid } from '../utils/validation.util';
 import { Category } from './entities/category.entity';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
@@ -174,10 +174,31 @@ export class CatalogService {
   ): Promise<Category> {
     const name = data.name?.trim();
     if (!name) throw new BadRequestException('Category name is required');
-    const duplicate = await this.categoryRepo.findOne({
-      where: { organization_id: organizationId, name },
-    });
-    if (duplicate) throw new ConflictException('Category already exists');
+    const slug = data.slug ? String(data.slug).trim() : this.slugify(name);
+    const duplicate = await this.categoryRepo
+      .createQueryBuilder('category')
+      .where('category.organization_id = :organizationId', { organizationId })
+      .andWhere(
+        new Brackets((where) => {
+          where
+            .where('LOWER(category.name) = LOWER(:name)', { name })
+            .orWhere('LOWER(category.slug) = LOWER(:slug)', { slug });
+        }),
+      )
+      .getOne();
+    if (duplicate)
+      throw new ConflictException('Category name or slug already exists');
+
+    let parentLevel = 0;
+    if (data.parent_id) {
+      requireUuid(data.parent_id, 'parent_id');
+      const parent = await this.categoryRepo.findOne({
+        where: { id: String(data.parent_id), organization_id: organizationId },
+      });
+      if (!parent) throw new BadRequestException('Invalid parent category');
+      parentLevel = Number(parent.level || 0) + 1;
+    }
+
     const sanitized: Record<string, any> = {};
     for (const key of this.allowedCategoryFields) {
       if (key in data) sanitized[key] = data[key];
@@ -186,9 +207,13 @@ export class CatalogService {
       this.categoryRepo.create({
         ...sanitized,
         name,
-        slug: data.slug || this.slugify(name),
+        slug,
+        parent_id: data.parent_id || null,
         organization_id: organizationId,
-        level: data.level || 0,
+        level:
+          data.level !== undefined && data.level !== null
+            ? Number(data.level)
+            : parentLevel,
         status: data.status || 'active',
       }),
     );
@@ -216,22 +241,42 @@ export class CatalogService {
     const name =
       typeof data.name === 'string' ? data.name.trim() : category.name;
     if (!name) throw new BadRequestException('Category name is required');
-    const duplicate = await this.categoryRepo.findOne({
-      where: { organization_id: organizationId, name },
-    });
-    if (duplicate && duplicate.id !== categoryId) {
-      throw new ConflictException('Category already exists');
+    const nextSlug =
+      typeof data.slug === 'string' && data.slug.trim()
+        ? data.slug.trim()
+        : 'name' in data
+          ? this.slugify(name)
+          : category.slug;
+    const duplicate = await this.categoryRepo
+      .createQueryBuilder('category')
+      .where('category.organization_id = :organizationId', { organizationId })
+      .andWhere('category.id != :categoryId', { categoryId })
+      .andWhere(
+        new Brackets((where) => {
+          where
+            .where('LOWER(category.name) = LOWER(:name)', { name })
+            .orWhere('LOWER(category.slug) = LOWER(:slug)', {
+              slug: nextSlug,
+            });
+        }),
+      )
+      .getOne();
+    if (duplicate) {
+      throw new ConflictException('Category name or slug already exists');
     }
 
+    let nextLevel: number | undefined;
     if ('parent_id' in data) {
       if (data.parent_id === categoryId) {
         throw new BadRequestException('A category cannot be its own parent');
       }
       if (data.parent_id) {
+        requireUuid(data.parent_id, 'parent_id');
         const parent = await this.categoryRepo.findOne({
           where: { id: data.parent_id, organization_id: organizationId },
         });
         if (!parent) throw new BadRequestException('Invalid parent category');
+        nextLevel = Number(parent.level || 0) + 1;
         let ancestor: Category | null = parent;
         const visited = new Set<string>();
         while (ancestor?.parent_id && !visited.has(ancestor.id)) {
@@ -245,6 +290,8 @@ export class CatalogService {
             where: { id: ancestor.parent_id, organization_id: organizationId },
           });
         }
+      } else {
+        nextLevel = 0;
       }
     }
 
@@ -255,6 +302,7 @@ export class CatalogService {
     if ('name' in data) sanitized.name = name;
     if ('name' in data && !('slug' in data))
       sanitized.slug = this.slugify(name);
+    if (nextLevel !== undefined) sanitized.level = nextLevel;
     Object.assign(category, sanitized);
     const saved = await this.categoryRepo.save(category);
     await this.audit(
@@ -344,6 +392,20 @@ export class CatalogService {
     return [...ids];
   }
 
+  private parsePriceFilter(value: unknown, field: string): number | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (Array.isArray(value)) {
+      throw new BadRequestException(`${field} must be a single number`);
+    }
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      throw new BadRequestException(
+        `${field} must be a non-negative number`,
+      );
+    }
+    return parsed;
+  }
+
   async getPublicProducts(query: any) {
     const { page, limit } = parsePagination(query);
     const qb = this.productRepo
@@ -366,10 +428,13 @@ export class CatalogService {
       .andWhere('organization.is_active = :orgActive', { orgActive: true })
       .andWhere(
         "(organization.type IS NULL OR LOWER(organization.type) != 'personal')",
+      )
+      .andWhere(
+        `(organization.status IS NULL OR LOWER(organization.status) NOT IN ('personal', 'suspended', 'blocked', 'deactivated', 'deleted'))`,
       );
     if (query.q || query.search) {
-      const term = `%${query.q || query.search}%`;
-      const searchVal = (query.q || query.search).trim();
+      const searchVal = String(query.q || query.search).trim();
+      const term = `%${searchVal.toLowerCase()}%`;
       const isUuid =
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
           searchVal,
@@ -378,10 +443,10 @@ export class CatalogService {
       qb.andWhere(
         new Brackets((sub) => {
           sub
-            .where('product.name LIKE :term', { term })
-            .orWhere('product.description LIKE :term', { term })
-            .orWhere('product.sku LIKE :term', { term })
-            .orWhere('organization.name LIKE :term', { term });
+            .where('LOWER(product.name) LIKE :term', { term })
+            .orWhere('LOWER(product.description) LIKE :term', { term })
+            .orWhere('LOWER(product.sku) LIKE :term', { term })
+            .orWhere('LOWER(organization.name) LIKE :term', { term });
 
           if (isUuid) {
             sub.orWhere('product.id = :exactId', { exactId: searchVal });
@@ -390,8 +455,8 @@ export class CatalogService {
       );
     }
     if (query.companyName) {
-      qb.andWhere('organization.name LIKE :companyName', {
-        companyName: `%${query.companyName}%`,
+      qb.andWhere('LOWER(organization.name) LIKE :companyName', {
+        companyName: `%${String(query.companyName).trim().toLowerCase()}%`,
       });
     }
     if (query.categoryId) {
@@ -408,19 +473,32 @@ export class CatalogService {
     }
     if (query.orgId)
       qb.andWhere('product.organization_id = :orgId', { orgId: query.orgId });
-    if (query.country)
+    const country = query.country ? String(query.country) : undefined;
+    const currency = query.currency ? String(query.currency) : undefined;
+    if (country)
       qb.andWhere('product.origin_country = :country', {
-        country: query.country,
+        country,
       });
-    if (query.currency)
-      qb.andWhere('product.currency = :currency', { currency: query.currency });
-    if (query.minPrice)
+    if (currency)
+      qb.andWhere('product.currency = :currency', { currency });
+    const minPrice = this.parsePriceFilter(query.minPrice, 'minPrice');
+    const maxPrice = this.parsePriceFilter(query.maxPrice, 'maxPrice');
+    if (
+      minPrice !== undefined &&
+      maxPrice !== undefined &&
+      maxPrice < minPrice
+    ) {
+      throw new BadRequestException(
+        'maxPrice must be greater than or equal to minPrice',
+      );
+    }
+    if (minPrice !== undefined)
       qb.andWhere('product.base_price >= :minPrice', {
-        minPrice: Number(query.minPrice),
+        minPrice,
       });
-    if (query.maxPrice)
+    if (maxPrice !== undefined)
       qb.andWhere('product.base_price <= :maxPrice', {
-        maxPrice: Number(query.maxPrice),
+        maxPrice,
       });
     const sortColumnMap: Record<string, string> = {
       price: 'product.base_price',
@@ -508,7 +586,10 @@ export class CatalogService {
     if (
       !org ||
       org.is_active === false ||
-      String(org.type || '').toLowerCase() === 'personal'
+      String(org.type || '').toLowerCase() === 'personal' ||
+      ['personal', 'suspended', 'blocked', 'deactivated', 'deleted'].includes(
+        String(org.status || '').toLowerCase(),
+      )
     ) {
       throw new NotFoundException('Product not found');
     }

@@ -1143,6 +1143,13 @@
  {
   "file": "backend\\src\\chat\\chat.controller.ts",
   "method": "POST",
+  "path": "/api/v1/private/chat/conversations/:id/report",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\chat\\chat.controller.ts",
+  "method": "POST",
   "path": "/api/v1/private/chat/messages/:id/reactions",
   "pub": false,
   "roles": ""
@@ -1738,6 +1745,13 @@
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
+  "path": "/api/v1/public/organizations/directory",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\iam\\iam.controller.ts",
+  "method": "GET",
   "path": "/api/v1/public/organizations/:id",
   "pub": false,
   "roles": ""
@@ -1746,7 +1760,7 @@
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/iam/organizations",
-  "pub": true,
+  "pub": false,
   "roles": ""
  },
  {
@@ -1893,6 +1907,13 @@
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/iam/connections",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\iam\\iam.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/iam/connections/suggestions",
   "pub": false,
   "roles": ""
  },

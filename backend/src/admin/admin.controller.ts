@@ -409,9 +409,9 @@ export class AdminController {
     @Req() req: any,
   ) {
     const ids = Array.isArray(body?.ids) ? body.ids : [];
-    if (ids.length > 500) {
+    if (ids.length > 200) {
       throw new BadRequestException(
-        'At most 500 connections can be updated at once',
+        'At most 200 connections can be updated at once',
       );
     }
     for (const id of ids) {

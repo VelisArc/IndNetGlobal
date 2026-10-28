@@ -13,6 +13,7 @@ import {
   ValidationPipe,
   ParseUUIDPipe,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { IamService } from './iam.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -21,7 +22,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
-import { requireNumber } from '../utils/validation.util';
+import { requireNumber, parseBoundedInt } from '../utils/validation.util';
 
 @Controller('api/v1')
 @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
@@ -44,10 +45,28 @@ export class IamController {
     });
   }
 
+  @Get('public/organizations/directory')
+  @Public()
+  async organizationDirectory(@Query() query: any) {
+    return this.iamService.findOrganizationDirectory(
+      {
+        q: query.q,
+        type: query.type,
+        country: query.country,
+      },
+      parseBoundedInt(query.page, 1, 1, 100000),
+      parseBoundedInt(query.limit, 24, 1, 60),
+    );
+  }
+
   @Get('public/organizations/:id')
   @Public()
   async getOrganization(@Param('id', ParseUUIDPipe) id: string) {
-    return this.iamService.findPublicOrganizationById(id);
+    const organization = await this.iamService.findPublicOrganizationById(id);
+    if (!organization) {
+      throw new NotFoundException('Organization not found');
+    }
+    return organization;
   }
 
   @Post('private/iam/organizations')
@@ -319,6 +338,18 @@ export class IamController {
   @UseGuards(JwtAuthGuard)
   async listConnections(@Req() req: any) {
     return this.iamService.listMyConnections(req.user.organization_id);
+  }
+
+  @Get('private/iam/connections/suggestions')
+  @UseGuards(JwtAuthGuard)
+  async connectionSuggestions(
+    @Req() req: any,
+    @Query('limit') limit?: string,
+  ) {
+    return this.iamService.getConnectionSuggestions(
+      req.user.organization_id,
+      parseBoundedInt(limit, 8, 1, 20),
+    );
   }
 
   @Put('private/iam/connections/:id/accept')

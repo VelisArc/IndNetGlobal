@@ -52,7 +52,9 @@ export class PublicProfileController {
   @Public()
   @Get('orgs/:id')
   async getOrgProfile(@Param('id', ParseUUIDPipe) id: string) {
-    return this.publicProfileService.getProfile(id, true);
+    const profile = await this.publicProfileService.getProfile(id, true);
+    if (!profile) throw new NotFoundException('Company profile not found');
+    return profile;
   }
 
   @Public()

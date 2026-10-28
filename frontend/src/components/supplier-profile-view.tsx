@@ -418,7 +418,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
                 <div>
                   <p className="text-[10px] text-slate-400 uppercase font-semibold">Trust Score</p>
                   <p className="text-base font-bold text-slate-800 mt-0.5">
-                    {formatDecimal(supplier.trust_score, 1, '0.0')} <span className="text-xs text-slate-400 font-normal">/ 10</span>
+                    {formatDecimal(supplier.trust_score, 1, '0.0')} <span className="text-xs text-slate-400 font-normal">/ 100</span>
                   </p>
                 </div>
               </div>

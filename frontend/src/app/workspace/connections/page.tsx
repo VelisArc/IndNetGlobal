@@ -60,6 +60,11 @@ interface Connection {
   partner_users?: any[]; // Enriched with representative users
 }
 
+interface SuggestedOrganization extends Organization {
+  match_score: number;
+  match_reasons: string[];
+}
+
 interface DeliveryLocationOption {
   id: string;
   label: string;
@@ -98,10 +103,15 @@ const getProductImageUrl = (product?: Product | null) => {
 export default function ConnectionsPage() {
   const { user } = useAuthStore();
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [suggestions, setSuggestions] = useState<SuggestedOrganization[]>([]);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [allOrganizations, setAllOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [registryLoading, setRegistryLoading] = useState(false);
+  const [registryLoadingMore, setRegistryLoadingMore] = useState(false);
+  const [registryPage, setRegistryPage] = useState(1);
+  const [registryTotal, setRegistryTotal] = useState(0);
+  const [registryTotalPages, setRegistryTotalPages] = useState(1);
   const [hasRegistrySearched, setHasRegistrySearched] = useState(false);
   const [isPersonalOrg, setIsPersonalOrg] = useState(false);
   const [companyProfileGateOpen, setCompanyProfileGateOpen] = useState(false);
@@ -159,6 +169,23 @@ export default function ConnectionsPage() {
   const registryRequestSeq = useRef(0);
   const requestModalSeq = useRef(0);
 
+  const loadSuggestions = async () => {
+    try {
+      const data = await apiGet<SuggestedOrganization[]>(
+        '/private/iam/connections/suggestions',
+        { limit: 6 },
+      );
+      const unique = new Map<string, SuggestedOrganization>();
+      (Array.isArray(data) ? data : []).forEach((org) => {
+        if (org?.id) unique.set(org.id, org);
+      });
+      setSuggestions(Array.from(unique.values()));
+    } catch {
+      // Keep the previous strip: a transient failure should not blank the
+      // partner suggestions while the rest of the page still works.
+    }
+  };
+
   const fetchConnectionsAndRegistry = async () => {
     setLoading(true);
     try {
@@ -195,6 +222,9 @@ export default function ConnectionsPage() {
       }));
 
       setConnections(enrichedConnections);
+      // Connection state decides which partners are still actionable, so the
+      // suggestion strip must be reloaded whenever the network changes.
+      void loadSuggestions();
     } catch {
       toast.error('Failed to load platform registry and B2B connections');
     } finally {
@@ -207,10 +237,12 @@ export default function ConnectionsPage() {
     searchTerm?: string,
     typeOverride?: string,
     locOverride?: string,
+    pageOverride?: number,
   ) => {
     const term = searchTerm !== undefined ? searchTerm : registrySearchTerm;
     const type = typeOverride !== undefined ? typeOverride : registryTypeFilter;
     const loc = locOverride !== undefined ? locOverride : registryLocationFilter;
+    const pageToLoad = Math.max(pageOverride || 1, 1);
 
     const trimmed = (term || '').trim();
     if (trimmed.length === 1) {
@@ -219,17 +251,37 @@ export default function ConnectionsPage() {
     }
 
     const seq = ++registryRequestSeq.current;
-    setRegistryLoading(true);
+    if (pageToLoad === 1) setRegistryLoading(true);
+    else setRegistryLoadingMore(true);
     try {
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = {
+        page: String(pageToLoad),
+        limit: '24',
+      };
       if (trimmed.length >= 2) params.q = trimmed;
       if (type && type !== 'all') params.type = type;
       if (loc && loc !== 'all') params.country = loc;
-      const orgsData = await apiGet<Organization[]>('/public/organizations', params);
+      const data = await apiGet<{
+        organizations: Organization[];
+        total: number;
+        page: number;
+        totalPages: number;
+      }>('/public/organizations/directory', params);
       // Ignore responses from superseded searches so a slow request cannot
       // overwrite newer results.
       if (seq === registryRequestSeq.current) {
-        setAllOrganizations(orgsData || []);
+        const organizations = data.organizations || [];
+        setAllOrganizations((previous) => {
+          if (pageToLoad === 1) return organizations;
+          const seen = new Set(previous.map((org) => org.id));
+          return [
+            ...previous,
+            ...organizations.filter((org) => !seen.has(org.id)),
+          ];
+        });
+        setRegistryPage(data.page || pageToLoad);
+        setRegistryTotal(data.total || 0);
+        setRegistryTotalPages(data.totalPages || 1);
         setHasRegistrySearched(true);
       }
     } catch {
@@ -237,7 +289,10 @@ export default function ConnectionsPage() {
         toast.error('Failed to search organizations');
       }
     } finally {
-      if (seq === registryRequestSeq.current) setRegistryLoading(false);
+      if (seq === registryRequestSeq.current) {
+        setRegistryLoading(false);
+        setRegistryLoadingMore(false);
+      }
     }
   };
 
@@ -250,27 +305,34 @@ export default function ConnectionsPage() {
 
   useEffect(() => {
     void fetchConnectionsAndRegistry();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // A partner (or platform moderation) can change a connection without this
   // user acting. Refresh the directory as soon as the gateway reports it so
   // pending invites and accepted partners never require a manual reload.
   useEffect(() => {
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const handleConnectionUpdate = () => {
-      void fetchConnectionsAndRegistry();
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        void fetchConnectionsAndRegistry();
+      }, 400);
     };
     window.addEventListener(REALTIME_CONNECTION_EVENT, handleConnectionUpdate);
-    return () =>
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
       window.removeEventListener(
         REALTIME_CONNECTION_EVENT,
         handleConnectionUpdate,
       );
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (activeTab === 'registry' && !hasRegistrySearched) {
-      void searchRegistry();
+      void searchRegistry(undefined, undefined, undefined, 1);
     }
   }, [activeTab, hasRegistrySearched]);
 
@@ -574,7 +636,11 @@ export default function ConnectionsPage() {
     return allOrganizations.filter(org => org.id !== myOrgId);
   }, [allOrganizations, myOrgId]);
 
-  const discoverableOrgsCount = filteredRegistry.length;
+  const registryDisplayTotal = Math.max(
+    registryTotal -
+      (allOrganizations.some((org) => org.id === myOrgId) ? 1 : 0),
+    0,
+  );
 
   const deliveryLocationOptions = useMemo<DeliveryLocationOption[]>(() => {
     if (!myProfile) return [];
@@ -679,7 +745,7 @@ export default function ConnectionsPage() {
           {[
             { id: 'directory', label: 'My Network', count: acceptedConnections.length },
             { id: 'inbox', label: 'Invites Inbox', count: pendingReceived.length + pendingSent.length },
-            { id: 'registry', label: 'Discover Registry', count: hasRegistrySearched ? discoverableOrgsCount : null },
+            { id: 'registry', label: 'Discover Registry', count: hasRegistrySearched ? registryDisplayTotal : null },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1033,20 +1099,107 @@ export default function ConnectionsPage() {
       ) : (
         /* TAB 3: DISCOVER REGISTRY TAB (Moved to last position) */
         <div className="space-y-3 bg-transparent animate-fadeIn">
+          {suggestions.length > 0 && (
+            <div className="border border-slate-200 bg-white p-3">
+              <div className="mb-2">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  Suggested partners
+                </h3>
+                <p className="text-[10px] text-slate-500">
+                  Ranked by shared product categories, location, verification and trust.
+                </p>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {suggestions.map((org) => {
+                  const { status } = getConnectionStatus(org.id);
+                  return (
+                    <div
+                      key={org.id}
+                      className="flex flex-col gap-2 border border-slate-200 bg-slate-50/40 p-2.5"
+                    >
+                      <div className="flex items-start gap-2">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-300 bg-slate-100 text-[10px] font-bold text-slate-700">
+                          {org.logo_url ? (
+                            <img
+                              src={getFullImageUrl(org.logo_url)}
+                              alt="Logo"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <span>{org.name?.[0] || 'C'}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1">
+                            <span className="truncate text-[11px] font-bold text-slate-900" title={org.name}>
+                              {org.name}
+                            </span>
+                            {org.verification_status === 'verified' && (
+                              <ShieldCheck className="h-3 w-3 shrink-0 text-blue-500" />
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-500">
+                            {org.type}
+                            {org.city ? ` · ${org.city}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(org.match_reasons || []).map((reason) => (
+                          <span
+                            key={reason}
+                            className="border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600"
+                          >
+                            {reason}
+                          </span>
+                        ))}
+                      </div>
+                      {status === 'accepted' ? (
+                        <span className="text-[10px] font-bold text-emerald-700">
+                          Connected
+                        </span>
+                      ) : status === 'pending' ? (
+                        <span className="text-[10px] font-bold text-amber-700">
+                          Invite pending
+                        </span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 w-full justify-center !rounded-none border-slate-300 text-[10px] font-bold"
+                          disabled={!canManageConnections}
+                          title={
+                            canManageConnections
+                              ? `Connect with ${org.name}`
+                              : 'Only an organisation admin can send connection invites'
+                          }
+                          onClick={() => handleSendConnectionInvite(org.id)}
+                          leftIcon={<UserPlus className="h-3 w-3" />}
+                        >
+                          Connect
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Filters Bar blended with background */}
           <div className="py-1 flex flex-wrap gap-2 items-center bg-transparent">
             <div className="flex-1 min-w-[200px] relative">
               <input 
                 value={registrySearchTerm}
                 onChange={(e) => setRegistrySearchTerm(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') searchRegistry(); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') searchRegistry(undefined, undefined, undefined, 1); }}
                 placeholder="Search company name or product to discover..."
                 className="w-full pl-8 pr-2.5 py-1.5 border border-slate-300 hover:border-slate-400 bg-slate-100/60 focus:bg-white text-xs h-8 outline-none !rounded-none transition-colors"
               />
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             </div>
             <Button
-              onClick={() => searchRegistry()}
+              onClick={() => searchRegistry(undefined, undefined, undefined, 1)}
               className="px-3 py-1.5 bg-slate-900 text-white text-xs font-bold !rounded-none h-8 hover:bg-slate-800 transition-colors flex items-center gap-1.5 cursor-pointer"
               leftIcon={<Search className="w-3 h-3" />}
             >
@@ -1061,7 +1214,7 @@ export default function ConnectionsPage() {
                   onChange={(e) => {
                     const nextType = e.target.value;
                     setRegistryTypeFilter(nextType);
-                    void searchRegistry(registrySearchTerm, nextType, registryLocationFilter);
+                    void searchRegistry(registrySearchTerm, nextType, registryLocationFilter, 1);
                   }}
                   className="text-xs border border-slate-300 hover:border-slate-400 rounded-none px-2 py-1 bg-slate-100/60 focus:bg-white outline-none h-8 font-bold !rounded-none"
                 >
@@ -1085,7 +1238,7 @@ export default function ConnectionsPage() {
                   onChange={(e) => {
                     const nextLoc = e.target.value;
                     setRegistryLocationFilter(nextLoc);
-                    void searchRegistry(registrySearchTerm, registryTypeFilter, nextLoc);
+                    void searchRegistry(registrySearchTerm, registryTypeFilter, nextLoc, 1);
                   }}
                   className="text-xs border border-slate-300 hover:border-slate-400 rounded-none px-2 py-1 bg-slate-100/60 focus:bg-white outline-none h-8 font-bold !rounded-none max-w-[140px]"
                 >
@@ -1182,7 +1335,7 @@ export default function ConnectionsPage() {
                           {typeof org.trust_score === 'number' && org.trust_score > 0 ? (
                             <>
                               <Star className="w-3 h-3 fill-amber-500 stroke-none" />
-                              <span>Trust Signal: <span className="font-extrabold text-slate-900">{org.trust_score.toFixed(1)}</span> / 5.0</span>
+                              <span>Trust Signal: <span className="font-extrabold text-slate-900">{org.trust_score.toFixed(1)}</span> / 100</span>
                             </>
                           ) : (
                             <>
@@ -1213,6 +1366,8 @@ export default function ConnectionsPage() {
                                 <Button 
                                   size="sm" 
                                   className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-7 text-[10px] !rounded-none" 
+                                  disabled={!canManageConnections}
+                                  title={canManageConnections ? undefined : 'Only an organisation admin can accept connection requests'}
                                   onClick={() => handleAcceptConnection(connectionId!)}
                                 >
                                   Accept Request
@@ -1221,6 +1376,8 @@ export default function ConnectionsPage() {
                                   size="sm" 
                                   variant="outline" 
                                   className="flex-1 border-red-200 text-red-655 font-bold h-7 text-[10px] !rounded-none"
+                                  disabled={!canManageConnections}
+                                  title={canManageConnections ? undefined : 'Only an organisation admin can reject connection requests'}
                                   onClick={() => handleRejectConnection(connectionId!)}
                                 >
                                   Reject
@@ -1235,6 +1392,8 @@ export default function ConnectionsPage() {
                             <Button 
                               size="sm" 
                               className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold h-7 text-[10px] justify-center !rounded-none"
+                              disabled={!canManageConnections}
+                              title={canManageConnections ? undefined : 'Only an organisation admin can send connection invites'}
                               onClick={() => handleSendConnectionInvite(org.id)}
                               leftIcon={<UserPlus className="w-3 h-3" />}
                             >
@@ -1257,6 +1416,30 @@ export default function ConnectionsPage() {
                     </Card>
                   );
                 })}
+              </div>
+            )}
+            {!registryLoading && hasRegistrySearched && registryPage < registryTotalPages && (
+              <div className="flex flex-col items-center gap-1.5 pt-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="!rounded-none border-slate-300 font-bold text-[11px]"
+                  isLoading={registryLoadingMore}
+                  onClick={() =>
+                    searchRegistry(
+                      undefined,
+                      undefined,
+                      undefined,
+                      registryPage + 1,
+                    )
+                  }
+                >
+                  Load more companies
+                </Button>
+                <span className="text-[10px] text-slate-500">
+                  Showing {filteredRegistry.length} of {registryDisplayTotal}{' '}
+                  discoverable companies
+                </span>
               </div>
             )}
           </div>

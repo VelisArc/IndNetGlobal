@@ -205,6 +205,22 @@ export class PublicProfileService {
     orgId: string,
     publicView = false,
   ): Promise<CompanyProfileWithRelations | null> {
+    if (publicView) {
+      const publicOrg = await this.orgRepo.findOne({
+        where: { id: orgId },
+        select: ['id', 'type', 'status', 'is_active'],
+      });
+      if (
+        !publicOrg ||
+        publicOrg.is_active === false ||
+        String(publicOrg.type || '').toLowerCase() === 'personal' ||
+        ['personal', 'suspended', 'blocked', 'deactivated', 'deleted'].includes(
+          String(publicOrg.status || '').toLowerCase(),
+        )
+      ) {
+        return null;
+      }
+    }
     const profile = await this.profileRepo.findOne({
       where: { org_id: orgId },
       relations: [
@@ -487,7 +503,16 @@ export class PublicProfileService {
    */
   private async buildOrganizationFallback(orgId: string): Promise<any> {
     const org = await this.orgRepo.findOne({ where: { id: orgId } });
-    if (!org || org.is_active === false) return null;
+    if (
+      !org ||
+      org.is_active === false ||
+      String(org.type || '').toLowerCase() === 'personal' ||
+      ['personal', 'suspended', 'blocked', 'deactivated', 'deleted'].includes(
+        String(org.status || '').toLowerCase(),
+      )
+    ) {
+      return null;
+    }
 
     const hasAddress = Boolean(org.address || org.city || org.country);
     return {
@@ -1552,31 +1577,41 @@ export class PublicProfileService {
       .leftJoinAndSelect('p.certifications', 'certs')
       .leftJoin('catalog_products', 'prod', 'prod.organization_id = org.id')
       .where('p.is_active = true AND org.is_active = true')
-      .andWhere("org.type != 'personal'");
+      .andWhere("(org.type IS NULL OR LOWER(org.type) != 'personal')")
+      .andWhere(
+        `(org.status IS NULL OR LOWER(org.status) NOT IN ('personal', 'suspended', 'blocked', 'deactivated', 'deleted'))`,
+      );
 
     // Search company name OR product name
     if (q)
       query.andWhere(
-        '(p.company_name LIKE :q OR org.name LIKE :q OR prod.name LIKE :q)',
+        '(LOWER(p.company_name) LIKE :q OR LOWER(org.name) LIKE :q OR LOWER(prod.name) LIKE :q)',
         {
-          q: `%${q}%`,
+          q: `%${q.trim().toLowerCase()}%`,
         },
       );
     if (location)
       query.andWhere(
         new Brackets((where) => {
           where
-            .where('org.state LIKE :loc', { loc: `%${location}%` })
-            .orWhere('org.country LIKE :loc', { loc: `%${location}%` });
+            .where('LOWER(org.state) LIKE :loc', {
+              loc: `%${location.toLowerCase()}%`,
+            })
+            .orWhere('LOWER(org.country) LIKE :loc', {
+              loc: `%${location.toLowerCase()}%`,
+            });
         }),
       );
     if (verification_status)
-      query.andWhere('p.verification_status = :vs', {
-        vs: verification_status,
+      query.andWhere('LOWER(p.verification_status) = :vs', {
+        vs: String(verification_status).toLowerCase(),
       });
     if (min_rating && Number.isFinite(Number(min_rating)))
       query.andWhere('p.rating >= :mr', { mr: Number(min_rating) });
-    if (type) query.andWhere('org.type = :type', { type });
+    if (type)
+      query.andWhere('LOWER(org.type) = :type', {
+        type: String(type).toLowerCase(),
+      });
     if (has_certification) query.andWhere('certs.id IS NOT NULL');
 
     // Deduplicate results when joining products (one company may have many products matching)

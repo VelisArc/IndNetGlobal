@@ -108,6 +108,14 @@ interface ConnectionDetailData {
     exchanged_inquiries: number;
     exchanged_orders?: number;
   };
+  timeline?: Array<{
+    id: string;
+    action: string;
+    actor_user_id: string | null;
+    actor_name: string | null;
+    metadata: Record<string, any> | null;
+    created_at: string;
+  }>;
 }
 
 const fieldClass =
@@ -193,13 +201,19 @@ export default function AdminEcosystemPage() {
   // Tenant-side actions (new request, accept, disconnect) are pushed live so
   // the moderation queue counts stay accurate without a manual refresh.
   useEffect(() => {
-    const handleConnectionUpdate = () => setRefreshKey((k) => k + 1);
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const handleConnectionUpdate = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => setRefreshKey((k) => k + 1), 300);
+    };
     window.addEventListener(REALTIME_CONNECTION_EVENT, handleConnectionUpdate);
-    return () =>
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
       window.removeEventListener(
         REALTIME_CONNECTION_EVENT,
         handleConnectionUpdate,
       );
+    };
   }, []);
 
   // Handle single status update
@@ -1014,6 +1028,44 @@ export default function AdminEcosystemPage() {
                 </span>
               </div>
             </div>
+
+            {/* Moderation timeline */}
+            {detailData.timeline && detailData.timeline.length > 0 && (
+              <div className="border border-slate-200 bg-white">
+                <div className="flex items-center gap-1.5 border-b border-slate-100 px-3 py-2">
+                  <Clock className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                    Connection timeline
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    ({detailData.timeline.length})
+                  </span>
+                </div>
+                <ul className="divide-y divide-slate-100">
+                  {detailData.timeline.map((event) => (
+                    <li
+                      key={event.id}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-[11px]"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-800">
+                          {event.action
+                            .replace(/[._]/g, ' ')
+                            .replace(/\b\w/g, (char) => char.toUpperCase())}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          {event.actor_name || 'System'} ·{' '}
+                          {formatDate(event.created_at)}
+                        </p>
+                      </div>
+                      {event.metadata?.status && (
+                        <StatusPill status={String(event.metadata.status)} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Modal Actions */}
             {!readOnly && (

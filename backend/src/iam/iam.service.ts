@@ -493,6 +493,18 @@ export class IamService {
       ],
     });
     if (!organization) return undefined;
+    // Personal, suspended, blocked and deactivated accounts are never a public
+    // company profile, even when their id is known from another response.
+    const organizationType = String(organization.type || '').toLowerCase();
+    const organizationStatus = String(organization.status || '').toLowerCase();
+    if (
+      organizationType === 'personal' ||
+      ['personal', 'suspended', 'blocked', 'deactivated', 'deleted'].includes(
+        organizationStatus,
+      )
+    ) {
+      return undefined;
+    }
     const trustScores = await this.trustScoreMap([organization.id]);
     return {
       ...organization,
@@ -500,15 +512,18 @@ export class IamService {
     } as Partial<Organization>;
   }
 
-  async findAllOrganizations(
+  private buildPublicOrganizationQuery(
     filter?: Partial<Organization> & { q?: string },
-  ): Promise<Organization[]> {
+  ) {
     const qb = this.orgRepository
       .createQueryBuilder('org')
       .where('org.is_active = true')
       .andWhere('(org.type IS NULL OR LOWER(org.type) != :personal)', {
         personal: 'personal',
-      });
+      })
+      .andWhere(
+        `(org.status IS NULL OR LOWER(org.status) NOT IN ('personal', 'suspended', 'blocked', 'deactivated', 'deleted'))`,
+      );
 
     const trimmedQuery = filter?.q?.trim();
     if (trimmedQuery && trimmedQuery.length >= 2) {
@@ -551,13 +566,14 @@ export class IamService {
         country: filter.country,
       });
     }
-
-    const organizations = await qb
+    return qb
       .orderBy('org.verification_status', 'DESC')
-      .addOrderBy('org.created_at', 'DESC')
-      .take(50)
-      .getMany();
+      .addOrderBy('org.created_at', 'DESC');
+  }
 
+  private async projectPublicOrganizations(
+    organizations: Organization[],
+  ): Promise<Organization[]> {
     // Public listing: strip tax ids, registration numbers and contact data.
     const publicFields = [
       'id',
@@ -590,6 +606,51 @@ export class IamService {
       return result;
     }) as Organization[];
   }
+
+  async findAllOrganizations(
+    filter?: Partial<Organization> & { q?: string },
+  ): Promise<Organization[]> {
+    const organizations = await this.buildPublicOrganizationQuery(filter)
+      .take(50)
+      .getMany();
+    return this.projectPublicOrganizations(organizations);
+  }
+
+  /**
+   * Paginated public company directory used by ecosystem discovery. Returns a
+   * stable envelope so the UI can show how many companies exist and load more
+   * without silently truncating the network at 50 rows.
+   */
+  async findOrganizationDirectory(
+    filter?: Partial<Organization> & { q?: string },
+    page = 1,
+    limit = 24,
+  ): Promise<{
+    organizations: Organization[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> {
+    const safePage = Math.max(Math.floor(Number(page) || 1), 1);
+    const safeLimit = Math.min(
+      Math.max(Math.floor(Number(limit) || 24), 1),
+      60,
+    );
+    const [organizations, total] =
+      await this.buildPublicOrganizationQuery(filter)
+        .skip((safePage - 1) * safeLimit)
+        .take(safeLimit)
+        .getManyAndCount();
+    return {
+      organizations: await this.projectPublicOrganizations(organizations),
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.max(Math.ceil(total / safeLimit), 1),
+    };
+  }
+
 
   async updateOrganization(
     id: string,
@@ -894,6 +955,160 @@ export class IamService {
       // Notifications are best-effort and must never break the connection flow.
       this.logger.warn(`Connection notification failed: ${err.message}`);
     }
+  }
+
+  /**
+   * Relevant companies the caller is not connected to yet. Ranking blends
+   * verification, shared catalogue categories, geography and trust score so a
+   * new tenant sees a useful starting network instead of an empty directory.
+   */
+  async getConnectionSuggestions(
+    orgId: string,
+    limit = 8,
+  ): Promise<
+    Array<
+      Partial<Organization> & {
+        match_score: number;
+        match_reasons: string[];
+      }
+    >
+  > {
+    const caller = await this.orgRepository.findOne({ where: { id: orgId } });
+    if (
+      !caller ||
+      String(caller.type || '').toLowerCase() === 'personal' ||
+      String(caller.status || '').toLowerCase() === 'personal'
+    ) {
+      return [];
+    }
+
+    const connections = await this.connectionRepository.find({
+      where: [
+        { sender_org_id: orgId, status: In(['accepted', 'pending']) },
+        { receiver_org_id: orgId, status: In(['accepted', 'pending']) },
+      ],
+      select: ['sender_org_id', 'receiver_org_id'],
+    });
+    const excluded = new Set<string>([orgId]);
+    for (const connection of connections) {
+      excluded.add(
+        connection.sender_org_id === orgId
+          ? connection.receiver_org_id
+          : connection.sender_org_id,
+      );
+    }
+
+    const take = Math.min(Math.max(Math.floor(Number(limit) || 8), 1), 20);
+    const candidates = await this.buildPublicOrganizationQuery()
+      .take(200)
+      .getMany();
+    const eligible = candidates.filter((org) => !excluded.has(org.id));
+    if (eligible.length === 0) return [];
+
+    const orgIds = [orgId, ...eligible.map((org) => org.id)];
+    const productRows = await this.orgRepository.manager
+      .createQueryBuilder()
+      .select('product.organization_id', 'organization_id')
+      .addSelect('product.category_id', 'category_id')
+      .from('catalog_products', 'product')
+      .where('product.organization_id IN (:...orgIds)', { orgIds })
+      .andWhere('product.category_id IS NOT NULL')
+      .andWhere('product.is_active = :active', { active: true })
+      .andWhere('product.status = :status', { status: 'active' })
+      .andWhere('product.visibility = :visibility', {
+        visibility: 'public',
+      })
+      .getRawMany<{ organization_id: string; category_id: string }>();
+
+    const categoryIds = Array.from(
+      new Set(productRows.map((row) => row.category_id)),
+    );
+    const categoryRows = categoryIds.length
+      ? await this.orgRepository.manager
+          .createQueryBuilder()
+          .select('category.id', 'id')
+          .addSelect('category.slug', 'slug')
+          .addSelect('category.name', 'name')
+          .from('catalog_categories', 'category')
+          .where('category.id IN (:...categoryIds)', { categoryIds })
+          .getRawMany<{ id: string; slug: string | null; name: string }>()
+      : [];
+    const categoryKeys = new Map(
+      categoryRows.map((category) => [
+        category.id,
+        (category.slug || category.name || category.id).toLowerCase(),
+      ]),
+    );
+
+    const categoriesByOrg = new Map<string, Set<string>>();
+    for (const row of productRows) {
+      if (!categoriesByOrg.has(row.organization_id)) {
+        categoriesByOrg.set(row.organization_id, new Set());
+      }
+      // Category rows are tenant-specific; compare the shared slug so two
+      // companies in the same industry actually match.
+      categoriesByOrg
+        .get(row.organization_id)!
+        .add(categoryKeys.get(row.category_id) || row.category_id);
+    }
+    const callerCategories = categoriesByOrg.get(orgId) || new Set<string>();
+
+    const trustScores = await this.trustScoreMap(orgIds);
+    const scored = eligible.map((org) => {
+      let score = 0;
+      const reasons: string[] = [];
+      const trust = trustScores.get(org.id) || 0;
+
+      if (String(org.verification_status || '').toLowerCase() === 'verified') {
+        score += 3;
+        reasons.push('Verified company');
+      }
+      if (caller.country && org.country &&
+          caller.country.toLowerCase() === org.country.toLowerCase()) {
+        score += 2;
+        reasons.push(`Same country: ${org.country}`);
+      }
+      if (caller.state && org.state &&
+          caller.state.toLowerCase() === org.state.toLowerCase()) {
+        score += 1;
+        reasons.push(`Same state: ${org.state}`);
+      }
+      if (caller.city && org.city &&
+          caller.city.toLowerCase() === org.city.toLowerCase()) {
+        score += 2;
+        reasons.push(`Same city: ${org.city}`);
+      }
+
+      const categories = categoriesByOrg.get(org.id) || new Set<string>();
+      let shared = 0;
+      for (const categoryId of categories) {
+        if (callerCategories.has(categoryId)) shared += 1;
+      }
+      if (shared > 0) {
+        score += Math.min(shared, 5) * 5;
+        reasons.push(
+          `${shared} shared product ${shared === 1 ? 'category' : 'categories'}`,
+        );
+      }
+      if (trust > 0) {
+        score += trust;
+        if (trust >= 4) reasons.push(`High trust score (${trust.toFixed(1)})`);
+      }
+      if (reasons.length === 0) reasons.push('New company on the network');
+
+      return { org, score, reasons };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, take);
+    const projected = await this.projectPublicOrganizations(
+      top.map((item) => item.org),
+    );
+    return projected.map((organization, index) => ({
+      ...organization,
+      match_score: top[index].score,
+      match_reasons: top[index].reasons.slice(0, 3),
+    }));
   }
 
   async createConnectionRequest(

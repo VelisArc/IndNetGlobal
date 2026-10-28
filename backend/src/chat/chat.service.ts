@@ -12,6 +12,7 @@ import {
   Message,
   ConversationParticipant,
   ChatNotification,
+  ChatReport,
 } from './entities';
 import { AuditService } from '../audit/audit.service';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -53,6 +54,8 @@ export class ChatService {
     private readonly participantRepo: Repository<ConversationParticipant>,
     @InjectRepository(ChatNotification)
     private readonly notificationRepo: Repository<ChatNotification>,
+    @InjectRepository(ChatReport)
+    private readonly reportRepo: Repository<ChatReport>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
     @InjectRepository(OrganizationConnection)
@@ -684,6 +687,127 @@ export class ChatService {
       createdBy: userId1,
       participantIds: [userId2],
     });
+  }
+
+  // ============================================================
+  // Trust & Safety: user-submitted conversation reports
+  // ============================================================
+
+  async createChatReport(
+    conversationId: string,
+    reporterUserId: string,
+    payload: { reason: string; details?: string; message_id?: string },
+  ): Promise<ChatReport> {
+    await this.assertParticipant(conversationId, reporterUserId);
+
+    const reason = requireEnum(payload.reason, 'reason', [
+      'harassment',
+      'spam',
+      'fraud',
+      'inappropriate',
+      'impersonation',
+      'other',
+    ] as const);
+    const details =
+      typeof payload.details === 'string'
+        ? payload.details.trim().slice(0, 2000)
+        : null;
+
+    let reportedUserId: string | null = null;
+    let messageId: string | null = null;
+    if (payload.message_id) {
+      const message = await this.getMessageForUser(
+        payload.message_id,
+        reporterUserId,
+      );
+      if (message.conversation_id !== conversationId) {
+        throw new BadRequestException(
+          'Reported message does not belong to this conversation',
+        );
+      }
+      messageId = message.id;
+      if (message.sender_id !== reporterUserId) {
+        reportedUserId = message.sender_id;
+      }
+    }
+
+    const participants = await this.participantRepo.find({
+      where: { conversation_id: conversationId, is_active: true },
+    });
+    const otherIds = participants
+      .map((participant) => participant.user_id)
+      .filter((id) => id !== reporterUserId);
+    const reportedUsers = otherIds.length
+      ? await this.userRepo.find({
+          where: { id: In(otherIds) },
+          select: ['id', 'organization_id'],
+        })
+      : [];
+    if (!reportedUserId && reportedUsers.length === 1) {
+      reportedUserId = reportedUsers[0].id;
+    }
+
+    const reporter = await this.userRepo.findOne({
+      where: { id: reporterUserId },
+      select: ['id', 'organization_id'],
+    });
+    const reporterOrgId = reporter?.organization_id || null;
+    const reportedOrgId =
+      reportedUsers.find(
+        (candidate) =>
+          candidate.organization_id &&
+          candidate.organization_id !== reporterOrgId,
+      )?.organization_id ||
+      reportedUsers[0]?.organization_id ||
+      null;
+
+    const duplicate = await this.reportRepo.findOne({
+      where: {
+        reporter_user_id: reporterUserId,
+        conversation_id: conversationId,
+        status: 'pending',
+      },
+    });
+    if (duplicate) {
+      throw new BadRequestException(
+        'You already have a pending report for this conversation',
+      );
+    }
+
+    const report = await this.reportRepo.save(
+      this.reportRepo.create({
+        reporter_user_id: reporterUserId,
+        reporter_org_id: reporterOrgId,
+        reported_org_id: reportedOrgId,
+        reported_user_id: reportedUserId,
+        conversation_id: conversationId,
+        message_id: messageId,
+        reason,
+        details,
+        status: 'pending',
+      }),
+    );
+
+    if (reporterOrgId) {
+      await this.auditService.log({
+        organization_id: reporterOrgId,
+        actor_user_id: reporterUserId,
+        action: 'chat_report.submitted',
+        resource_type: 'chat_report',
+        resource_id: report.id,
+        metadata: {
+          conversation_id: conversationId,
+          reported_org_id: reportedOrgId,
+          reason,
+        },
+      });
+    }
+
+    this.logger.warn(
+      `Chat report ${report.id} filed by ${reporterUserId} against conversation ${conversationId} (${reason})`,
+    );
+
+    return report;
   }
 
   // ============================================================

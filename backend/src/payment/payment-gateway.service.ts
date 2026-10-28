@@ -716,6 +716,8 @@ export class PaymentGatewayService {
       currency: order.currency,
       reason: data.reason,
       status,
+      provider_refund_id: refundMetadata.razorpay_refund_id || null,
+      manual_required: Boolean(refundMetadata.manual_refund_required),
       created_at: new Date().toISOString(),
     };
     order.metadata = {
@@ -749,6 +751,54 @@ export class PaymentGatewayService {
       },
     });
     return refund;
+  }
+
+  /**
+   * Locate the captured gateway order behind a ledger transaction and refund
+   * it through the provider. Returns null when the payment never went through
+   * a gateway (so callers fall back to a manual ledger entry).
+   */
+  async refundForLedgerTransaction(
+    orgId: string,
+    transaction: {
+      transaction_reference?: string | null;
+      reference?: string | null;
+    },
+    data: { amount: number; reason: string },
+    actorId?: string,
+  ): Promise<any | null> {
+    const candidates = [transaction.transaction_reference, transaction.reference]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => String(value));
+    if (!candidates.length) return null;
+
+    const orders = await this.gatewayOrderRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+      take: 100,
+    });
+    const order = orders.find((candidate) => {
+      if (candidates.includes(candidate.order_id)) return true;
+      const metadata = candidate.metadata || {};
+      return (
+        candidates.includes(String(metadata.captured_payment_id || '')) ||
+        candidates.includes(String(metadata.razorpay_order_id || ''))
+      );
+    });
+    if (!order) return null;
+    // An order that was never captured cannot be refunded at the provider;
+    // the admin ledger remains the source of truth for manual settlements.
+    if (!['captured', 'refunded'].includes(order.status)) return null;
+
+    return this.refundViaGateway(
+      orgId,
+      {
+        original_transaction_id: order.order_id,
+        amount: data.amount,
+        reason: data.reason,
+      },
+      actorId,
+    );
   }
 
   calculateFees(

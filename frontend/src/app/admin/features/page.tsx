@@ -35,8 +35,9 @@ interface FeatureFlag {
   description: string;
   category: string;
   enabled: boolean;
+  enforced: boolean;
   updated_at: string;
-  updated_by?: string;
+  updated_by?: string | null;
 }
 
 export default function AdminFeatureFlagsPage() {
@@ -117,7 +118,7 @@ export default function AdminFeatureFlagsPage() {
 
       <AdminPageHeader
         title="Feature Flag Management"
-        description="Inspect and stage the platform's feature switches. Enforcement is not wired to application code yet, and values are held per process."
+        description="Live platform switches persisted in the database. Enforced flags gate the matching API routes immediately; advisory flags document intent only."
         action={
           <div className="flex items-center gap-2">
             {!readOnly && (
@@ -143,9 +144,9 @@ export default function AdminFeatureFlagsPage() {
         }
       />
 
-      <div className="border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
-        Staged configuration only: toggles are stored in process memory, reset on deploy, and are
-        not yet read by feature code. Use environment configuration for live behaviour changes.
+      <div className="border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-medium text-blue-900">
+        Switches are stored in the platform database and cached for up to 15 seconds per instance.
+        Enforced flags change API behaviour immediately; advisory flags are descriptive only.
       </div>
 
       {/* KPI Cards */}
@@ -240,6 +241,12 @@ export default function AdminFeatureFlagsPage() {
                       <h4 className="text-sm font-bold text-slate-900">{flag.label}</h4>
                       <ToneChip tone="blue" className="text-[9px] py-0">
                         {flag.category}
+                      </ToneChip>
+                      <ToneChip
+                        tone={flag.enforced ? 'emerald' : 'slate'}
+                        className="text-[9px] py-0"
+                      >
+                        {flag.enforced ? 'Enforced' : 'Advisory'}
                       </ToneChip>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">{flag.description}</p>

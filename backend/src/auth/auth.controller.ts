@@ -43,6 +43,8 @@ import {
 import { Session } from './entities/session.entity';
 import { AuthResult } from './services/auth.service';
 import { Throttle } from '@nestjs/throttler';
+import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
+import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import { getClientIp } from '../utils/request-client.util';
 
 @Controller('api/v1/auth')
@@ -71,6 +73,8 @@ export class AuthController {
 
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('public_registration')
   @Post('register')
   async register(@Body() dto: RegisterDto): Promise<AuthResult> {
     return this.authService.register(dto);

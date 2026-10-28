@@ -76,6 +76,31 @@ export default function ChatPage() {
   // Search query to filter active conversations
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Trust & safety: report the active conversation to platform moderation
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('harassment');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+
+  const submitReport = async () => {
+    if (!selected?.id) return;
+    setReportSubmitting(true);
+    try {
+      await apiPost(`/private/chat/conversations/${selected.id}/report`, {
+        reason: reportReason,
+        details: reportDetails.trim() || undefined,
+      });
+      toast.success('Report submitted. Our trust & safety team will review it.');
+      setReportOpen(false);
+      setReportDetails('');
+      setReportReason('harassment');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to submit report');
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
   // SCM Sourcing Contacts (Connected Partners)
   const [partners, setPartners] = useState<PartnerOrg[]>([]);
   const [expandedPartners, setExpandedPartners] = useState<Record<string, boolean>>({});
@@ -1386,7 +1411,11 @@ export default function ChatPage() {
               </div>
               
               <div className="flex items-center gap-3">
-                <button className="p-2 hover:bg-slate-100 rounded-xl text-slate-400 hover:text-slate-600 transition-colors">
+                <button
+                  onClick={() => setReportOpen(true)}
+                  title="Report this conversation"
+                  className="p-2 hover:bg-rose-50 rounded-xl text-slate-400 hover:text-rose-600 transition-colors"
+                >
                   <MoreVertical className="w-4 h-4" />
                 </button>
               </div>
@@ -1499,6 +1528,78 @@ export default function ChatPage() {
           </>
         )}
       </div>
+
+      {reportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Report conversation</h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Flag abusive behaviour, spam or fraud to platform moderation.
+                </p>
+              </div>
+              <button
+                onClick={() => setReportOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Close report dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 px-5 py-4">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Reason
+                <select
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+                >
+                  <option value="harassment">Harassment or threats</option>
+                  <option value="spam">Spam or unsolicited promotion</option>
+                  <option value="fraud">Fraud or payment scam</option>
+                  <option value="inappropriate">Inappropriate content</option>
+                  <option value="impersonation">Impersonation</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Details (optional)
+                <textarea
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  rows={4}
+                  maxLength={2000}
+                  placeholder="Describe what happened. Do not include passwords or secrets."
+                  className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+                />
+              </label>
+              <p className="text-[10px] leading-relaxed text-slate-400">
+                Reports are stored securely and reviewed by the platform trust &amp; safety team.
+                Message contents stay end-to-end encrypted.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setReportOpen(false)}
+                className="rounded-xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => void submitReport()}
+                isLoading={reportSubmitting}
+                className="rounded-xl bg-rose-600 text-white hover:bg-rose-700"
+              >
+                Submit report
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

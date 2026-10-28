@@ -5,9 +5,12 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
+import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 
 @Controller('api/v1/private/assistant')
-@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard, FeatureFlagGuard)
+@RequiresFeatureFlag('ai_assistant_auto_suggest')
 export class AssistantController {
   constructor(private readonly assistantService: AssistantService) {}
 

@@ -29,6 +29,8 @@ import { Invitation } from '../auth/entities/invitation.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { MetricsModule } from '../observability/metrics.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ChatReport } from '../chat/entities';
+import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
 
 @Module({
   imports: [
@@ -59,6 +61,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
       CompanyProfile,
       Invitation,
       Notification,
+      ChatReport,
+      NotificationDeliveryLog,
     ]),
   ],
   controllers: [AdminController],

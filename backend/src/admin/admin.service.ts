@@ -34,6 +34,10 @@ import { NotificationService } from '../notifications/services/notification.serv
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { AuthService } from '../auth/services/auth.service';
 import { MetricsService } from '../observability/metrics.service';
+import { PlatformFlagsService } from '../platform-flags/platform-flags.service';
+import { ChatReport } from '../chat/entities';
+import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
+import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import { UserRole } from '../types';
 import {
   isPlatformStaffRole,
@@ -110,11 +114,17 @@ export class AdminService {
     private readonly invitationRepo: Repository<Invitation>,
     @InjectRepository(Notification)
     private readonly notificationRepo: Repository<Notification>,
+    @InjectRepository(ChatReport)
+    private readonly chatReportRepo: Repository<ChatReport>,
+    @InjectRepository(NotificationDeliveryLog)
+    private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
     private readonly authService: AuthService,
     private readonly auditService: AuditService,
     private readonly metricsService: MetricsService,
     private readonly notificationService: NotificationService,
     private readonly realtime: RealtimeGateway,
+    private readonly platformFlags: PlatformFlagsService,
+    private readonly paymentGateway: PaymentGatewayService,
   ) {}
 
   async getConnectionStatusSummary(): Promise<
@@ -1762,6 +1772,16 @@ export class AdminService {
   // Platform ecosystem (organisation-to-organisation connections)
   // ============================================================
 
+  private normalizeConnectionStatus(value: unknown): string {
+    const status = String(value ?? '').trim().toLowerCase();
+    if (!['pending', 'accepted', 'rejected'].includes(status)) {
+      throw new BadRequestException(
+        'status must be one of: pending, accepted, rejected',
+      );
+    }
+    return status;
+  }
+
   async listConnections(query: {
     q?: string;
     status?: string;
@@ -1773,9 +1793,9 @@ export class AdminService {
     const qb = this.connectionRepo
       .createQueryBuilder('c')
       .orderBy('c.created_at', 'DESC');
-    if (query.status && query.status !== 'all') {
+    if (query.status && String(query.status).toLowerCase() !== 'all') {
       qb.andWhere('LOWER(c.status) = LOWER(:status)', {
-        status: query.status.trim(),
+        status: this.normalizeConnectionStatus(query.status),
       });
     }
     if (query.organization_id) {
@@ -1801,7 +1821,7 @@ export class AdminService {
           .createQueryBuilder('org')
           .select('org.id')
           .where(
-            'LOWER(org.name) LIKE :q OR LOWER(org.city) LIKE :q OR LOWER(org.country) LIKE :q',
+            'LOWER(org.name) LIKE :q OR LOWER(org.city) LIKE :q OR LOWER(org.state) LIKE :q OR LOWER(org.country) LIKE :q',
             {
               q: `%${trimmed.toLowerCase()}%`,
             },
@@ -1917,6 +1937,7 @@ export class AdminService {
       receiverProducts,
       exchangedInquiries,
       exchangedOrders,
+      timelineRows,
     ] = await Promise.all([
       this.userRepo.count({
         where: { organization_id: connection.sender_org_id },
@@ -1954,7 +1975,36 @@ export class AdminService {
           },
         ],
       }),
+      this.auditRepo.find({
+        where: {
+          resource_type: 'organization_connection',
+          resource_id: connection.id,
+        },
+        order: { created_at: 'DESC' },
+        take: 20,
+      }),
     ]);
+
+    const actorIds = Array.from(
+      new Set(
+        timelineRows
+          .map((row) => row.actor_user_id)
+          .filter((id): id is string => !!id),
+      ),
+    );
+    const actors = actorIds.length
+      ? await this.userRepo.find({
+          where: { id: In(actorIds) },
+          select: ['id', 'first_name', 'last_name', 'email'],
+        })
+      : [];
+    const actorNames = new Map(
+      actors.map((actor) => [
+        actor.id,
+        `${actor.first_name || ''} ${actor.last_name || ''}`.trim() ||
+          actor.email,
+      ]),
+    );
 
     return {
       id: connection.id,
@@ -1975,6 +2025,16 @@ export class AdminService {
         exchanged_inquiries: exchangedInquiries,
         exchanged_orders: exchangedOrders,
       },
+      timeline: timelineRows.map((row) => ({
+        id: row.id,
+        action: row.action,
+        actor_user_id: row.actor_user_id || null,
+        actor_name: row.actor_user_id
+          ? actorNames.get(row.actor_user_id) || null
+          : 'System',
+        metadata: row.metadata || null,
+        created_at: row.created_at,
+      })),
     };
   }
 
@@ -1987,6 +2047,7 @@ export class AdminService {
     connection: OrganizationConnection,
     previousStatus: string,
     action: 'status' | 'deleted' = 'status',
+    options: { emitRealtime?: boolean } = {},
   ): Promise<void> {
     try {
       const organizationIds = [
@@ -2049,11 +2110,13 @@ export class AdminService {
       }
 
       for (const organizationId of organizationIds) {
-        this.realtime.emitOrgEvent(organizationId, 'connection:update', {
-          id: connection.id,
-          status: action === 'deleted' ? 'deleted' : connection.status,
-          previous_status: previousStatus,
-        });
+        if (options.emitRealtime !== false) {
+          this.realtime.emitOrgEvent(organizationId, 'connection:update', {
+            id: connection.id,
+            status: action === 'deleted' ? 'deleted' : connection.status,
+            previous_status: previousStatus,
+          });
+        }
       }
     } catch (error: any) {
       this.logger.warn(
@@ -2067,17 +2130,12 @@ export class AdminService {
     status: string,
     actorId: string,
   ): Promise<Record<string, any>> {
-    const allowed = ['pending', 'accepted', 'rejected'];
-    if (!allowed.includes(status)) {
-      throw new BadRequestException(
-        `status must be one of: ${allowed.join(', ')}`,
-      );
-    }
+    const normalizedStatus = this.normalizeConnectionStatus(status);
     const connection = await this.connectionRepo.findOne({ where: { id } });
     if (!connection) throw new NotFoundException('Connection not found');
 
     const previousStatus = connection.status;
-    connection.status = status;
+    connection.status = normalizedStatus;
     const saved = await this.connectionRepo.save(connection);
 
     await this.auditService.log({
@@ -2086,9 +2144,13 @@ export class AdminService {
       action: 'connection.admin_update_status',
       resource_type: 'organization_connection',
       resource_id: saved.id,
-      metadata: { status },
+      metadata: { status: normalizedStatus },
     });
-    await this.notifyConnectionModeration(saved, previousStatus);
+    // Status changes are the only reason to alert the companies; an idempotent
+    // save should not send a duplicate notification.
+    if (previousStatus !== saved.status) {
+      await this.notifyConnectionModeration(saved, previousStatus);
+    }
 
     return { id: saved.id, status: saved.status };
   }
@@ -2128,12 +2190,7 @@ export class AdminService {
     status: string,
     actorId: string,
   ): Promise<{ updated: number; status: string }> {
-    const allowed = ['pending', 'accepted', 'rejected'];
-    if (!allowed.includes(status)) {
-      throw new BadRequestException(
-        `status must be one of: ${allowed.join(', ')}`,
-      );
-    }
+    const normalizedStatus = this.normalizeConnectionStatus(status);
     if (!Array.isArray(ids) || ids.length === 0) {
       throw new BadRequestException(
         'ids must be a non-empty array of connection IDs',
@@ -2153,9 +2210,13 @@ export class AdminService {
     );
 
     for (const conn of connections) {
-      conn.status = status;
+      conn.status = normalizedStatus;
     }
     await this.connectionRepo.save(connections);
+
+    const changed = connections.filter(
+      (conn) => previousStatuses.get(conn.id) !== normalizedStatus,
+    );
 
     for (const conn of connections) {
       await this.auditService.log({
@@ -2164,15 +2225,33 @@ export class AdminService {
         action: 'connection.admin_bulk_update_status',
         resource_type: 'organization_connection',
         resource_id: conn.id,
-        metadata: { status },
+        metadata: { status: normalizedStatus },
       });
+    }
+    for (const conn of changed) {
       await this.notifyConnectionModeration(
         conn,
         previousStatuses.get(conn.id) || 'unknown',
+        'status',
+        { emitRealtime: false },
       );
     }
 
-    return { updated: connections.length, status };
+    // One realtime signal per affected organisation instead of one per row.
+    const organizationIds = new Set<string>();
+    for (const conn of changed) {
+      organizationIds.add(conn.sender_org_id);
+      organizationIds.add(conn.receiver_org_id);
+    }
+    for (const organizationId of organizationIds) {
+      this.realtime.emitOrgEvent(organizationId, 'connection:update', {
+        bulk: true,
+        status: normalizedStatus,
+        count: changed.length,
+      });
+    }
+
+    return { updated: connections.length, status: normalizedStatus };
   }
 
   // ============================================================
@@ -2337,106 +2416,12 @@ export class AdminService {
   // Dynamic Feature Flag Management
   // ============================================================
 
-  private featureFlags: Record<
-    string,
-    {
-      key: string;
-      label: string;
-      description: string;
-      category: string;
-      enabled: boolean;
-      updated_at: string;
-      updated_by?: string;
-    }
-  > = {
-    public_registration: {
-      key: 'public_registration',
-      label: 'Public Self-Registration',
-      description:
-        'Allow new buyers and suppliers to register through the public portal.',
-      category: 'Access',
-      enabled: true,
-      updated_at: new Date().toISOString(),
-    },
-    chat_direct_messaging: {
-      key: 'chat_direct_messaging',
-      label: 'B2B Partner Direct Messaging',
-      description:
-        'Enable encrypted direct conversations between verified ecosystem partners.',
-      category: 'Communication',
-      enabled: true,
-      updated_at: new Date().toISOString(),
-    },
-    instant_po_generation: {
-      key: 'instant_po_generation',
-      label: 'Automatic Purchase Order Generation',
-      description:
-        'Instantly generate standard Purchase Orders upon buyer quotation acceptance.',
-      category: 'Procurement',
-      enabled: true,
-      updated_at: new Date().toISOString(),
-    },
-    geo_route_optimization: {
-      key: 'geo_route_optimization',
-      label: 'Geo Logistics & Route Optimization',
-      description:
-        'Calculate real-time geographic road/rail freight distances and map clustering.',
-      category: 'Logistics',
-      enabled: true,
-      updated_at: new Date().toISOString(),
-    },
-    maintenance_mode: {
-      key: 'maintenance_mode',
-      label: 'Scheduled Maintenance Mode',
-      description:
-        'Restrict workspace writes during database maintenance windows.',
-      category: 'System',
-      enabled: false,
-      updated_at: new Date().toISOString(),
-    },
-    rfq_attachments: {
-      key: 'rfq_attachments',
-      label: 'Inquiry & RFQ Document Attachments',
-      description:
-        'Permit technical blueprints and specification PDF uploads in inquiries.',
-      category: 'Procurement',
-      enabled: true,
-      updated_at: new Date().toISOString(),
-    },
-    ai_assistant_auto_suggest: {
-      key: 'ai_assistant_auto_suggest',
-      label: 'AI Sourcing & Market Insights',
-      description:
-        'Provide proactive AI-driven procurement advice and commodity price tracking.',
-      category: 'Intelligence',
-      enabled: true,
-      updated_at: new Date().toISOString(),
-    },
-    require_email_verification: {
-      key: 'require_email_verification',
-      label: 'Mandatory Email OTP Verification',
-      description:
-        'Enforce one-time passcode verification before workspace access is granted.',
-      category: 'Security',
-      enabled: true,
-      updated_at: new Date().toISOString(),
-    },
-  };
-
   async getFeatureFlags() {
-    return Object.values(this.featureFlags);
+    return this.platformFlags.list();
   }
 
   async updateFeatureFlag(key: string, enabled: boolean, actorId: string) {
-    if (!this.featureFlags[key]) {
-      throw new NotFoundException(`Feature flag '${key}' not found`);
-    }
-    this.featureFlags[key] = {
-      ...this.featureFlags[key],
-      enabled: Boolean(enabled),
-      updated_at: new Date().toISOString(),
-      updated_by: actorId,
-    };
+    const flag = await this.platformFlags.setEnabled(key, enabled, actorId);
     await this.auditService.log({
       organization_id: PLATFORM_ORGANIZATION_ID,
       actor_user_id: actorId,
@@ -2445,14 +2430,11 @@ export class AdminService {
       resource_id: key,
       metadata: { key, enabled: Boolean(enabled) },
     });
-    return this.featureFlags[key];
+    return flag;
   }
 
   async resetFeatureFlags(actorId: string) {
-    for (const key of Object.keys(this.featureFlags)) {
-      this.featureFlags[key].enabled = key !== 'maintenance_mode';
-      this.featureFlags[key].updated_at = new Date().toISOString();
-    }
+    const flags = await this.platformFlags.reset(actorId);
     await this.auditService.log({
       organization_id: PLATFORM_ORGANIZATION_ID,
       actor_user_id: actorId,
@@ -2461,7 +2443,7 @@ export class AdminService {
       resource_id: 'all',
       metadata: { action: 'reset_to_defaults' },
     });
-    return Object.values(this.featureFlags);
+    return flags;
   }
 
   // ============================================================
@@ -2788,20 +2770,56 @@ export class AdminService {
   // Trust & Safety: Chat Moderation & Rate Limits
   // ============================================================
 
-  private chatReports: Array<{
-    id: string;
-    reporter_org_id: string;
-    reporter_org_name: string;
-    reported_org_id: string;
-    reported_org_name: string;
-    reason: string;
-    status: string;
-    notes?: string;
-    created_at: string;
-  }> = [];
+  private static readonly CHAT_REPORT_STATUSES = [
+    'pending',
+    'reviewing',
+    'resolved',
+    'dismissed',
+  ] as const;
 
   async listChatReports() {
-    return this.chatReports;
+    const reports = await this.chatReportRepo.find({
+      order: { created_at: 'DESC' },
+      take: 200,
+    });
+    if (!reports.length) return [];
+
+    const orgIds = Array.from(
+      new Set(
+        reports
+          .flatMap((report) => [report.reporter_org_id, report.reported_org_id])
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const orgs = orgIds.length
+      ? await this.orgRepo.find({
+          where: { id: In(orgIds) },
+          select: ['id', 'name'],
+        })
+      : [];
+    const names = new Map(orgs.map((org) => [org.id, org.name]));
+
+    return reports.map((report) => ({
+      id: report.id,
+      reporter_org_id: report.reporter_org_id,
+      reporter_org_name:
+        (report.reporter_org_id && names.get(report.reporter_org_id)) ||
+        'Unknown Partner',
+      reported_org_id: report.reported_org_id,
+      reported_org_name:
+        (report.reported_org_id && names.get(report.reported_org_id)) ||
+        'Reported Organisation',
+      reason: report.reason,
+      details: report.details,
+      status: report.status,
+      notes: report.notes,
+      conversation_id: report.conversation_id,
+      message_id: report.message_id,
+      reviewed_by: report.reviewed_by,
+      reviewed_at: report.reviewed_at,
+      created_at: report.created_at,
+      updated_at: report.updated_at,
+    }));
   }
 
   async updateChatReportStatus(
@@ -2810,10 +2828,24 @@ export class AdminService {
     notes: string,
     actorId: string,
   ) {
-    const report = this.chatReports.find((r) => r.id === id);
+    if (
+      !AdminService.CHAT_REPORT_STATUSES.includes(
+        status as (typeof AdminService.CHAT_REPORT_STATUSES)[number],
+      )
+    ) {
+      throw new BadRequestException(
+        `status must be one of: ${AdminService.CHAT_REPORT_STATUSES.join(', ')}`,
+      );
+    }
+    const report = await this.chatReportRepo.findOne({ where: { id } });
     if (!report) throw new NotFoundException('Chat report not found');
+
     report.status = status;
-    if (notes) report.notes = notes;
+    if (notes) report.notes = notes.slice(0, 2000);
+    report.reviewed_by = actorId;
+    report.reviewed_at = new Date();
+    await this.chatReportRepo.save(report);
+
     await this.auditService.log({
       organization_id: PLATFORM_ORGANIZATION_ID,
       actor_user_id: actorId,
@@ -2823,28 +2855,6 @@ export class AdminService {
       metadata: { status, notes },
     });
     return report;
-  }
-
-  async createChatReport(
-    data: { reported_org_id: string; reason: string },
-    reporterOrgId: string,
-  ) {
-    const [reporterOrg, reportedOrg] = await Promise.all([
-      this.orgRepo.findOne({ where: { id: reporterOrgId } }),
-      this.orgRepo.findOne({ where: { id: data.reported_org_id } }),
-    ]);
-    const record = {
-      id: `cr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      reporter_org_id: reporterOrgId,
-      reporter_org_name: reporterOrg?.name || 'Unknown Partner',
-      reported_org_id: data.reported_org_id,
-      reported_org_name: reportedOrg?.name || 'Reported Organisation',
-      reason: data.reason,
-      status: 'pending',
-      created_at: new Date().toISOString(),
-    };
-    this.chatReports.unshift(record);
-    return record;
   }
 
   async getAbuseAndRateLimitSummary() {
@@ -2870,9 +2880,9 @@ export class AdminService {
       // previous hardcoded 12 made the console look instrumented when it was
       // not.
       rate_limit_hits: this.metricsService.statusTotals()['429'] || 0,
-      abuse_flags_triggered: this.chatReports.filter(
-        (r) => r.status === 'pending',
-      ).length,
+      abuse_flags_triggered: await this.chatReportRepo.count({
+        where: { status: 'pending' },
+      }),
       failed_authentication_attempts: failedAttempts,
       active_ip_blocks: 0,
       note: 'Rate-limit counters are per process and reset on restart.',
@@ -2886,22 +2896,25 @@ export class AdminService {
   }
 
   async getDeliveryHistory() {
-    // In-app notifications are the only channel with persisted delivery
-    // records. Returning seeded rows made the console look populated while
-    // showing deliveries that never happened.
-    const notifications = await this.notificationRepo.find({
+    // Every channel attempt (in-app, email, SMS, push) is appended to
+    // notification_delivery_logs, including provider rejections and skipped
+    // deliveries. This is the operational source of truth for "did it send?".
+    const logs = await this.deliveryLogRepo.find({
       order: { created_at: 'DESC' },
-      take: 100,
+      take: 200,
     });
-    return notifications.map((notification) => ({
-      id: notification.id,
-      channel: 'in_app',
-      provider: 'In-App Notification Service',
-      recipient: notification.user_id,
-      subject: notification.title,
-      status: notification.is_read ? 'read' : 'delivered',
+    return logs.map((log) => ({
+      id: log.id,
+      channel: log.channel,
+      provider: log.provider || log.channel,
+      recipient: log.recipient || log.recipient_user_id || '—',
+      subject: log.subject || log.notification_type || '—',
+      status: log.status,
       attempts: 1,
-      created_at: notification.created_at,
+      error: log.error,
+      notification_type: log.notification_type,
+      provider_message_id: log.provider_message_id,
+      created_at: log.created_at,
     }));
   }
 
@@ -2950,6 +2963,52 @@ export class AdminService {
       throw new BadRequestException('A refund reason is required');
     }
 
+    // If the payment was captured through a gateway, refund it at the
+    // provider first. A provider rejection aborts before any ledger row is
+    // written, so finance never sees a refund that did not happen.
+    let gatewayRefund: any = null;
+    try {
+      gatewayRefund = await this.paymentGateway.refundForLedgerTransaction(
+        txn.organization_id,
+        {
+          transaction_reference: txn.transaction_reference,
+          reference: txn.reference,
+        },
+        { amount: refundAmount, reason },
+        actorId,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await this.auditService.log({
+        organization_id: txn.organization_id,
+        actor_user_id: actorId,
+        action: 'payment.admin_refund_failed',
+        resource_type: 'payment_transaction',
+        resource_id: transactionId,
+        metadata: { reason, amount: refundAmount, error: message },
+      });
+      throw error;
+    }
+
+    const refundStatus = gatewayRefund
+      ? this.mapGatewayRefundStatus(gatewayRefund.status)
+      : 'completed';
+    const notes = [
+      `Admin refund: ${reason}`,
+      gatewayRefund
+        ? `Gateway ${gatewayRefund.provider} refund ${gatewayRefund.refund_id}${
+            gatewayRefund.provider_refund_id
+              ? ` (${gatewayRefund.provider_refund_id})`
+              : ''
+          } → ${gatewayRefund.status}`
+        : 'Manual ledger entry (no captured gateway order matched).',
+      gatewayRefund?.manual_required
+        ? 'Provider payout must be completed manually by finance.'
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
     // Keep an auditable ledger: a refund is its own transaction row linked to
     // the original payment instead of silently relabelling history.
     const refund = this.transactionRepo.create({
@@ -2960,23 +3019,25 @@ export class AdminService {
       currency: txn.currency,
       payment_method: txn.payment_method,
       transaction_type: 'refund',
-      transaction_reference: `REF-${txn.transaction_reference || txn.id}`.slice(
-        0,
-        100,
-      ),
-      reference: txn.reference,
+      transaction_reference: (gatewayRefund?.provider_refund_id
+        ? `REF-${gatewayRefund.provider_refund_id}`
+        : `REF-${txn.transaction_reference || txn.id}`
+      ).slice(0, 100),
+      reference: gatewayRefund?.order_id || txn.reference,
       reference_transaction_id: txn.id,
-      status: 'completed',
-      notes: `Admin refund: ${reason}`,
+      status: refundStatus,
+      notes,
       payment_date: new Date(),
     });
     const savedRefund = await this.transactionRepo.save(refund);
 
-    txn.status =
-      alreadyRefunded + refundAmount >= paidAmount - 1e-9
-        ? 'refunded'
-        : 'partial';
-    await this.transactionRepo.save(txn);
+    if (refundStatus === 'completed') {
+      txn.status =
+        alreadyRefunded + refundAmount >= paidAmount - 1e-9
+          ? 'refunded'
+          : 'partial';
+      await this.transactionRepo.save(txn);
+    }
 
     await this.auditService.log({
       organization_id: txn.organization_id,
@@ -2988,7 +3049,12 @@ export class AdminService {
         reason,
         amount: refundAmount,
         refund_transaction_id: savedRefund.id,
-        manual: true,
+        manual: !gatewayRefund,
+        gateway_provider: gatewayRefund?.provider,
+        gateway_refund_id: gatewayRefund?.refund_id,
+        gateway_provider_refund_id: gatewayRefund?.provider_refund_id,
+        gateway_status: gatewayRefund?.status,
+        gateway_order_id: gatewayRefund?.order_id,
       },
     });
 
@@ -2996,9 +3062,34 @@ export class AdminService {
       success: true,
       transaction: txn,
       refund: savedRefund,
-      // Provider capture is recorded as a manual refund by platform finance;
-      // the ledger entry is what downstream reconciliation reads.
-      manual: true,
+      manual: !gatewayRefund,
+      gateway: gatewayRefund
+        ? {
+            provider: gatewayRefund.provider,
+            order_id: gatewayRefund.order_id,
+            refund_id: gatewayRefund.refund_id,
+            provider_refund_id: gatewayRefund.provider_refund_id,
+            status: gatewayRefund.status,
+            manual_required: Boolean(gatewayRefund.manual_required),
+          }
+        : null,
     };
+  }
+
+  private mapGatewayRefundStatus(
+    status?: string,
+  ): 'completed' | 'pending' | 'failed' {
+    const value = String(status || '').toLowerCase();
+    if (
+      ['processed', 'captured', 'completed', 'succeeded', 'success'].includes(
+        value,
+      )
+    ) {
+      return 'completed';
+    }
+    if (['failed', 'cancelled', 'canceled', 'rejected'].includes(value)) {
+      return 'failed';
+    }
+    return 'pending';
   }
 }

@@ -8,6 +8,7 @@ import {
   Message,
   ConversationParticipant,
   ChatNotification,
+  ChatReport,
 } from './entities';
 import { AuditModule } from '../audit/audit.module';
 import { User } from '../iam/entities/user.entity';
@@ -22,6 +23,7 @@ import { Inquiry } from '../subscription/entities/subscription.entity';
       Message,
       ConversationParticipant,
       ChatNotification,
+      ChatReport,
       User,
       OrganizationConnection,
       Inquiry,

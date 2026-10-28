@@ -172,6 +172,60 @@ export class ConversationParticipant {
   updated_at: Date;
 }
 
+@Entity('chat_reports')
+@Index(['status'])
+@Index(['created_at'])
+@Index(['reporter_user_id'])
+@Index(['reporter_org_id'])
+@Index(['reported_org_id'])
+@Index(['conversation_id'])
+export class ChatReport {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ nullable: true })
+  reporter_user_id: string;
+
+  @Column({ nullable: true })
+  reporter_org_id: string;
+
+  @Column({ nullable: true })
+  reported_org_id: string;
+
+  @Column({ nullable: true })
+  reported_user_id: string;
+
+  @Column({ nullable: true })
+  conversation_id: string;
+
+  @Column({ nullable: true })
+  message_id: string;
+
+  @Column({ length: 80 })
+  reason: string;
+
+  @Column({ type: 'text', nullable: true })
+  details: string;
+
+  @Column({ length: 30, default: 'pending' })
+  status: string;
+
+  @Column({ type: 'text', nullable: true })
+  notes: string;
+
+  @Column({ nullable: true })
+  reviewed_by: string;
+
+  @Column({ nullable: true })
+  reviewed_at: Date;
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}
+
 @Entity('chat_notifications')
 @Index(['user_id'])
 @Index(['created_at'])

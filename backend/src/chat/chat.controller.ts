@@ -15,6 +15,8 @@ import {
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ChatAccessGuard } from './chat-access.guard';
+import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
+import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import {
   requireNumber,
   requireString,
@@ -188,11 +190,32 @@ export class ChatController {
   // ============================================================
 
   @Post('dm/:userId')
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('chat_direct_messaging')
   async getOrCreateDM(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Req() req: any,
   ) {
     return this.chatService.getOrCreateDM(req.user.id, userId);
+  }
+
+  // ============================================================
+  // Trust & Safety: user-submitted reports
+  // ============================================================
+
+  @Post('conversations/:id/report')
+  async reportConversation(
+    @Param('id', ParseUUIDPipe) conversationId: string,
+    @Body()
+    body: { reason: string; details?: string; message_id?: string },
+    @Req() req: any,
+  ) {
+    if (body?.message_id) requireUuid(body.message_id, 'message_id');
+    return this.chatService.createChatReport(conversationId, req.user.id, {
+      reason: body?.reason,
+      details: body?.details,
+      message_id: body?.message_id,
+    });
   }
 
   // ============================================================

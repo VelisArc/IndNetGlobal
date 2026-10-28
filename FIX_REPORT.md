@@ -990,3 +990,80 @@ returning `user_agent`; three different delete response shapes;
 | Route contract audit | 0 missing endpoints / 0 verb mismatches |
 
 Repeatable checks: `backend/.audit/eco-verify.mjs`, `backend/.audit/admin-verify.mjs`.
+
+## Round 16 — Remaining operational gaps closed (2026-10-28)
+
+### Feature flags — persisted and enforced
+
+- New `platform_feature_flags` entity and `PlatformFlagsModule`. The admin
+  switchboard now reads/writes the platform database (15-second per-instance
+  cache) instead of a process-local map; reset restores the seeded defaults.
+- `FeatureFlagGuard` + `@RequiresFeatureFlag` gate real routes: public
+  registration, mandatory email verification at login, direct messaging, RFQ
+  blueprint creation, geo radius search and the AI assistant.
+- Maintenance mode is enforced by a global `MaintenanceGuard` (env switch +
+  live flag). The old hand-built Express middleware in `main.ts` never received
+  the flag service, so live maintenance never actually blocked traffic; it is
+  removed. Health/docs/auth/admin/webhooks stay reachable so operators can
+  recover.
+
+### Chat reports — partner intake + persistence
+
+- New `chat_reports` table. `POST /private/chat/conversations/:id/report` lets a
+  participant report a conversation (reason, optional details/message id).
+  Reported organisation/user are derived server-side, duplicate pending reports
+  return 400, and the submission is audited.
+- `/admin/chat-moderation` reads the database queue with resolved organisation
+  names; resolve/dismiss/reopen writes reviewer and timestamp. The chat header
+  now opens a working report dialog.
+
+### Delivery logs — every channel
+
+- New append-only `notification_delivery_logs` table. `sendInApp`, `sendEmail`,
+  `sendSms` and `sendPush` record sent/failed/skipped with provider, recipient,
+  provider message id and error text. Logging failures are swallowed so
+  delivery never breaks.
+- `/admin/monitoring` now lists real multi-channel history with status colouring
+  instead of in-app-only rows.
+
+### Refunds — provider-aware
+
+- `PaymentGatewayService.refundForLedgerTransaction` matches a ledger payment to
+  a captured gateway order (by reference/order id/captured payment id) and calls
+  `refundViaGateway`. Razorpay refund ids are stored on the gateway order and the
+  ledger row; manual providers are flagged for finance payout; unmatched
+  payments keep the manual ledger path. Provider errors abort before writing a
+  ledger row; pending refunds leave the original payment open.
+
+### Schema — baseline migration
+
+- `BaselineEntitySchema` migration reconciles every mapped entity against the
+  live schema (tables → columns → indexes → uniques → foreign keys). Verified on
+  an empty SQLite database: 100/100 tables, 49 foreign keys, idempotent second
+  pass. `DB_MIGRATIONS_RUN=true` is now sufficient for a fresh database;
+  `DB_BOOTSTRAP_SCHEMA` remains an additive safety net.
+- Fixed a reconciler bug where SQLite table rebuilds dropped earlier foreign
+  keys (and would have dropped earlier columns/indexes) because the in-memory
+  table snapshot was not updated after each successful DDL statement.
+
+### Build memory
+
+- `frontend/scripts/with-heap.mjs` runs Next/OpenNext builds with a 4 GB old-space
+  heap on every platform. `npm run build` now succeeds with no external
+  `NODE_OPTIONS`; `NEXT_BUILD_MAX_OLD_SPACE_MB` overrides the heap.
+
+### Verification (2026-10-28)
+
+| Check | Result |
+| --- | --- |
+| Backend `tsc` + Jest | PASS — 41 tests / 7 suites |
+| Frontend `tsc` | PASS |
+| Frontend `npm run build` (default script) | PASS |
+| Ecosystem end-to-end (fresh SQLite) | 25/25 PASS |
+| Admin end-to-end (fresh SQLite) | 29/29 PASS |
+| New features end-to-end (flags, reports, delivery logs, refunds) | 40/40 PASS |
+| Baseline migration on empty DB | 100/100 tables; second pass 0 drift |
+
+Repeatable checks: `backend/.audit/eco-verify.mjs`,
+`backend/.audit/admin-verify.mjs`, `backend/.audit/new-features-verify.mjs`,
+`backend/.audit/baseline-migration-verify.mjs`. Audit scripts are gitignored.

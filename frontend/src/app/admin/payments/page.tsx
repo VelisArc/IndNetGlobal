@@ -91,11 +91,17 @@ export default function AdminPaymentsPage() {
     }
     setRefunding(true);
     try {
-      await apiPost(`/private/admin/payments/${refundTarget.id}/refund`, {
+      const result = await apiPost<any>(`/private/admin/payments/${refundTarget.id}/refund`, {
         amount,
         reason: refundReason.trim(),
       });
-      toast.success('Refund recorded in the payment ledger');
+      if (result?.gateway?.manual_required) {
+        toast.success('Refund accepted. Complete the provider payout manually.');
+      } else if (result?.gateway) {
+        toast.success(`Refund submitted to ${result.gateway.provider} (${result.gateway.status})`);
+      } else {
+        toast.success('Refund recorded in the payment ledger');
+      }
       setRefundTarget(null);
       setRefreshKey((key) => key + 1);
     } catch (error) {
@@ -334,8 +340,9 @@ export default function AdminPaymentsPage() {
         <div className="space-y-3">
           <p className="text-xs text-slate-600">
             Refunding <strong>{refundTarget ? formatMoney(refundTarget.amount, refundTarget.currency) : ''}</strong>
-            {refundTarget ? ` · ${refundTarget.organization_name}` : ''}. A linked refund entry is written to the
-            ledger and the original payment status is updated.
+            {refundTarget ? ` · ${refundTarget.organization_name}` : ''}. If the payment was captured through a
+            gateway (Razorpay), the refund is sent to the provider and tracked in the ledger. Otherwise a manual
+            ledger entry is recorded for finance to settle.
           </p>
           <label className="block text-[11px] font-bold text-slate-600">
             Refund amount
@@ -362,7 +369,7 @@ export default function AdminPaymentsPage() {
               Cancel
             </Button>
             <Button size="sm" className="!rounded-none bg-amber-600 hover:bg-amber-700 text-white" isLoading={refunding} onClick={() => void submitRefund()}>
-              <RotateCcw className="mr-1 h-3.5 w-3.5" /> Record refund
+              <RotateCcw className="mr-1 h-3.5 w-3.5" /> Process refund
             </Button>
           </div>
         </div>

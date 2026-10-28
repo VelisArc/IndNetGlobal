@@ -192,7 +192,7 @@ export default function SystemMonitoringPage() {
       <section className="border border-slate-200 bg-white">
         <div className="border-b border-slate-100 p-4">
           <h2 className="text-sm font-bold text-slate-900">Notification delivery history</h2>
-          <p className="mt-1 text-xs text-slate-500">Persisted in-app deliveries. Email, SMS and webhook providers do not keep a delivery log yet.</p>
+          <p className="mt-1 text-xs text-slate-500">Every outbound attempt across in-app, email, SMS and push is logged with its provider outcome, including skipped channels.</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -200,11 +200,15 @@ export default function SystemMonitoringPage() {
               <tr><th className="p-3">Channel</th><th className="p-3">Subject</th><th className="p-3">Status</th><th className="p-3">Sent</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {deliveries.slice(0, 8).map((record) => (
+              {deliveries.slice(0, 12).map((record) => (
                 <tr key={record.id}>
                   <td className="p-3 font-mono text-[10px]">{record.channel}</td>
-                  <td className="max-w-[18rem] truncate p-3 font-semibold text-slate-700">{record.subject}</td>
-                  <td className="p-3">{record.status}</td>
+                  <td className="max-w-[18rem] truncate p-3 font-semibold text-slate-700" title={record.subject}>{record.subject}</td>
+                  <td className="p-3">
+                    <span className={`font-bold ${record.status === 'sent' ? 'text-emerald-700' : record.status === 'failed' ? 'text-rose-700' : 'text-amber-700'}`}>
+                      {record.status}
+                    </span>
+                  </td>
                   <td className="p-3 text-slate-400">{new Date(record.created_at).toLocaleString()}</td>
                 </tr>
               ))}

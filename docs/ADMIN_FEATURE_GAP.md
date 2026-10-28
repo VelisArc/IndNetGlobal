@@ -1,4 +1,4 @@
-# Admin Console — Feature Register (verified 2026-10-27)
+# Admin Console — Feature Register (verified 2026-10-28)
 
 Canonical domain: `indnet.in`. The console lives at `/admin`, reuses the workspace
 shell, and every page is reachable only for the platform roles listed in
@@ -22,47 +22,58 @@ Owner decisions that remain in force:
 | 3 | Governance actions (verify, reject, suspend, block, activate) with role gating | `PATCH /private/admin/organizations/:id`, `…/users/:id` | Available |
 | 4 | Platform team and customer team management | `GET/PATCH/POST/DELETE /private/admin/teams…`, `…/platform-team…` | Available |
 | 5 | Ecosystem network moderation — filter, bulk status, dossier, delete, full-page CSV export | `GET/PATCH/POST/DELETE /private/admin/connections…` | Available |
-| 6 | Payments ledger, status totals, full-page CSV export, ledger-recorded refunds | `GET /private/admin/payments`, `POST /private/admin/payments/:id/refund` | Available (provider capture is manual) |
+| 6 | Payments ledger, status totals, full-page CSV export, provider-aware refunds | `GET /private/admin/payments`, `POST /private/admin/payments/:id/refund` | Available (Razorpay refund API when a captured gateway order matches; manual ledger otherwise) |
 | 7 | Analytics console — real quote counts, non-cancelled GMV, PO funnel, tenant mix | `GET /private/admin/analytics/platform` | Available |
-| 8 | Monitoring — integrations, traffic, live 429/abuse counters, in-app delivery history | `GET /private/admin/monitoring`, `…/monitoring/abuse-summary`, `…/notifications/delivery-history` | Available |
+| 8 | Monitoring — integrations, traffic, live 429/abuse counters, all-channel delivery history | `GET /private/admin/monitoring`, `…/monitoring/abuse-summary`, `…/notifications/delivery-history` | Available |
 | 9 | Broadcast composer — real audience resolution, in-app + SMTP dispatch, actual recipient counts | `GET/POST /private/admin/broadcasts`, `…/audience-count` | Partial (history is per-process) |
 | 10 | Feature coverage register | `/admin/coverage` | Available |
 | 11 | Search synonym management | `GET/DELETE /private/admin/synonyms` | Available |
-| 12 | Feature flags switchboard | `GET/PATCH/POST /private/admin/feature-flags` | Partial (staged only; not enforced) |
-| 13 | Chat moderation queue | `GET/PATCH /private/admin/chat-reports` | Partial (no reporter intake; in-memory) |
+| 12 | Feature flags switchboard — DB-persisted and enforced | `GET/PATCH/POST /private/admin/feature-flags` | Available (advisory flags are labelled) |
+| 13 | Chat moderation queue — partner report intake + persistence | `POST /private/chat/conversations/:id/report`, `GET/PATCH /private/admin/chat-reports` | Available |
 | 14 | Per-company subscription override | `POST /private/admin/organizations/:id/subscription-override` | API only (no console form) |
 
 ## Known limitations (truthful)
 
-1. **Refunds** create a linked refund transaction and audit row and validate the
-   remaining refundable amount. They do **not** call Razorpay/Stripe; finance
-   records them as manual refunds. Auditor role can read payments but cannot
-   refund.
-2. **Feature flags** are stored in process memory, reset on deploy and are not yet
-   read by feature code. The console labels them as staged configuration.
-3. **Chat moderation** has no end-user reporter endpoint yet, so the queue is
-   empty unless reports are created through the admin API. Message content stays
-   end-to-end encrypted by design.
-4. **Delivery history** covers persisted in-app notifications only. Push, SMS and
-   webhook calls are passthrough with no delivery log.
+1. **Refunds** validate the remaining refundable balance and write a linked ledger
+   row. When the payment reference matches a captured gateway order, the provider
+   refund API (Razorpay) is called first; a provider rejection aborts before any
+   ledger write. Non-gateway payments remain manual ledger entries for finance to
+   settle. Auditor role can read payments but cannot refund.
+2. **Feature flags** are persisted in `platform_feature_flags` and cached for 15
+   seconds per instance. Enforced flags gate registration, email-verification
+   login, direct messaging, RFQ blueprints, geo radius search, the AI assistant and
+   maintenance mode. Advisory flags (`instant_po_generation`) document intent only
+   and are labelled as such in the console.
+3. **Chat moderation** accepts partner reports from the chat header; reports are
+   stored in `chat_reports` with reporter/reported organisation, conversation,
+   optional message id, reason and details. Duplicate pending reports are rejected.
+   Message content stays end-to-end encrypted by design.
+4. **Delivery history** is an append-only `notification_delivery_logs` table: every
+   in-app, email, SMS and push attempt records sent/failed/skipped with provider,
+   recipient, provider message id and error reason. History survives restarts.
 5. **Broadcast history** is in memory and resets on restart; dispatch itself uses
    the resolved audience and supports in-app/email channels.
 6. **CSV export** covers ecosystem connections and payments. Organizations, users,
    teams and audit logs do not export yet.
-7. **Schema migrations** do not create every entity table; production relies on
-   `SchemaBootstrapService` (`DB_BOOTSTRAP_SCHEMA`) to reconcile missing tables and
-   columns at boot. Keep that flag enabled until migrations are regenerated.
+7. **Schema lifecycle**: the `BaselineEntitySchema` migration creates every mapped
+   entity table (verified: 100 tables on an empty database) and is idempotent.
+   `DB_MIGRATIONS_RUN=true` is sufficient for a fresh database;
+   `SchemaBootstrapService` remains an additive runtime safety net. Frontend CI
+   builds run through `scripts/with-heap.mjs`, which raises the Node heap to 4 GB
+   so `npm run build` no longer OOMs without extra environment flags.
 
-## Verification (2026-10-27)
+## Verification (2026-10-28)
 
 | Check | Result |
 | --- | --- |
 | Backend TypeScript build | PASS |
 | Frontend TypeScript check | PASS |
-| Frontend production build | PASS |
-| Backend Jest | PASS — 38 tests / 7 suites |
+| Frontend production build (`npm run build`) | PASS without external NODE_OPTIONS |
+| Backend Jest | PASS — 41 tests / 7 suites |
 | Route contract audit | 0 missing endpoints, 0 verb mismatches |
 | Public smoke | 22 routes, 0 server errors |
 | Authenticated smoke | 131 routes, 0 5xx, 0 401/404 |
 | Ecosystem end-to-end | 25/25 checks |
 | Admin end-to-end | 29/29 checks |
+| New features end-to-end (flags, reports, delivery logs, refunds) | 40/40 checks |
+| Baseline migration on empty DB | 100/100 tables, second pass 0 drift |

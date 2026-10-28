@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as nodemailer from 'nodemailer';
 import { Notification } from '../entities/notification.entity';
+import { NotificationDeliveryLog } from '../entities/notification-delivery-log.entity';
 import { User } from '../../iam/entities/user.entity';
 
 export interface SendOptions {
@@ -29,7 +30,51 @@ export class NotificationService {
     private readonly notificationRepo: Repository<Notification>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(NotificationDeliveryLog)
+    private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
   ) {}
+
+  /**
+   * Persist one delivery attempt. Logging must never break the delivery path,
+   * so every failure here is swallowed after being reported.
+   */
+  private async recordDelivery(entry: {
+    channel: 'in_app' | 'email' | 'sms' | 'push';
+    status: 'sent' | 'failed' | 'skipped';
+    recipient_user_id?: string | null;
+    recipient_org_id?: string | null;
+    recipient?: string | null;
+    notification_type?: string | null;
+    subject?: string | null;
+    provider?: string | null;
+    provider_message_id?: string | null;
+    error?: string | null;
+    metadata?: Record<string, any> | null;
+  }): Promise<void> {
+    try {
+      await this.deliveryLogRepo.save(
+        this.deliveryLogRepo.create({
+          channel: entry.channel,
+          status: entry.status,
+          recipient_user_id: entry.recipient_user_id || null,
+          recipient_org_id: entry.recipient_org_id || null,
+          recipient: entry.recipient ? String(entry.recipient).slice(0, 320) : null,
+          notification_type: entry.notification_type || null,
+          subject: entry.subject ? String(entry.subject).slice(0, 300) : null,
+          provider: entry.provider || null,
+          provider_message_id: entry.provider_message_id || null,
+          error: entry.error ? String(entry.error).slice(0, 2000) : null,
+          metadata: entry.metadata || null,
+        }),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not persist ${entry.channel} delivery log: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    }
+  }
 
   async sendInApp(
     userId: string,
@@ -55,9 +100,28 @@ export class NotificationService {
             : undefined,
       });
       await this.notificationRepo.save(notification);
+      await this.recordDelivery({
+        channel: 'in_app',
+        status: 'sent',
+        recipient_user_id: userId,
+        recipient: userId,
+        notification_type: data.type,
+        subject: data.title,
+        provider: 'in_app',
+      });
       return true;
     } catch (err) {
       this.logger.error(`Failed to send in-app notification: ${err.message}`);
+      await this.recordDelivery({
+        channel: 'in_app',
+        status: 'failed',
+        recipient_user_id: userId,
+        recipient: userId,
+        notification_type: data.type,
+        subject: data.title,
+        provider: 'in_app',
+        error: err.message,
+      });
       return false;
     }
   }
@@ -87,21 +151,52 @@ export class NotificationService {
   }
 
   async sendEmail(options: SendOptions): Promise<boolean> {
+    const recipient = Array.isArray(options.to)
+      ? options.to.join(',')
+      : options.to;
     const transporter = this.getTransporter();
     if (!transporter) {
       this.logger.warn(
         'Email notification skipped because SMTP is not configured',
       );
+      await this.recordDelivery({
+        channel: 'email',
+        status: 'skipped',
+        recipient,
+        subject: options.subject,
+        provider: 'smtp',
+        error: 'SMTP is not configured',
+      });
       return false;
     }
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
-      to: Array.isArray(options.to) ? options.to.join(',') : options.to,
-      subject: options.subject,
-      text: options.text,
-      html: options.html,
-    });
-    return true;
+    try {
+      const info = await transporter.sendMail({
+        from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+        to: recipient,
+        subject: options.subject,
+        text: options.text,
+        html: options.html,
+      });
+      await this.recordDelivery({
+        channel: 'email',
+        status: 'sent',
+        recipient,
+        subject: options.subject,
+        provider: 'smtp',
+        provider_message_id: info?.messageId,
+      });
+      return true;
+    } catch (error) {
+      await this.recordDelivery({
+        channel: 'email',
+        status: 'failed',
+        recipient,
+        subject: options.subject,
+        provider: 'smtp',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
   }
 
   async sendSms(phone: string, message: string): Promise<boolean> {
@@ -109,14 +204,42 @@ export class NotificationService {
       this.logger.warn(
         `SMS notification skipped for ${phone}: provider not configured`,
       );
+      await this.recordDelivery({
+        channel: 'sms',
+        status: 'skipped',
+        recipient: phone,
+        provider: 'sms_webhook',
+        error: 'SMS_WEBHOOK_URL is not configured',
+      });
       return false;
     }
-    const response = await fetch(process.env.SMS_WEBHOOK_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, message }),
-    });
-    return response.ok;
+    try {
+      const response = await fetch(process.env.SMS_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, message }),
+      });
+      await this.recordDelivery({
+        channel: 'sms',
+        status: response.ok ? 'sent' : 'failed',
+        recipient: phone,
+        provider: 'sms_webhook',
+        error: response.ok
+          ? null
+          : `SMS provider returned ${response.status}`,
+        metadata: { status_code: response.status },
+      });
+      return response.ok;
+    } catch (error) {
+      await this.recordDelivery({
+        channel: 'sms',
+        status: 'failed',
+        recipient: phone,
+        provider: 'sms_webhook',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
   }
 
   async notifyVerificationChange(
@@ -595,6 +718,14 @@ export class NotificationService {
     const prefs = await this.getUserPreferences(userId);
     const devices = Array.isArray(prefs.push_devices) ? prefs.push_devices : [];
     if (devices.length === 0) {
+      await this.recordDelivery({
+        channel: 'push',
+        status: 'skipped',
+        recipient_user_id: userId,
+        subject: payload.title,
+        provider: 'push_webhook',
+        error: 'No registered push devices',
+      });
       return { sent: false, device_count: 0, message_id: '' };
     }
 
@@ -602,6 +733,15 @@ export class NotificationService {
       this.logger.warn(
         `Push notification skipped for ${userId}: provider not configured`,
       );
+      await this.recordDelivery({
+        channel: 'push',
+        status: 'skipped',
+        recipient_user_id: userId,
+        subject: payload.title,
+        provider: 'push_webhook',
+        error: 'PUSH_WEBHOOK_URL is not configured',
+        metadata: { device_count: devices.length },
+      });
       return { sent: false, device_count: devices.length, message_id: '' };
     }
 
@@ -621,10 +761,20 @@ export class NotificationService {
       }
 
       const body = await response.json().catch(() => ({}));
+      const messageId = String(body.message_id || body.id || '');
+      await this.recordDelivery({
+        channel: 'push',
+        status: 'sent',
+        recipient_user_id: userId,
+        subject: payload.title,
+        provider: 'push_webhook',
+        provider_message_id: messageId,
+        metadata: { device_count: devices.length },
+      });
       return {
         sent: true,
         device_count: devices.length,
-        message_id: String(body.message_id || body.id || ''),
+        message_id: messageId,
       };
     } catch (error) {
       this.logger.error(
@@ -632,6 +782,15 @@ export class NotificationService {
           error instanceof Error ? error.message : 'unknown error'
         }`,
       );
+      await this.recordDelivery({
+        channel: 'push',
+        status: 'failed',
+        recipient_user_id: userId,
+        subject: payload.title,
+        provider: 'push_webhook',
+        error: error instanceof Error ? error.message : String(error),
+        metadata: { device_count: devices.length },
+      });
       return { sent: false, device_count: devices.length, message_id: '' };
     }
   }

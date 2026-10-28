@@ -1,4 +1,4 @@
-import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
@@ -36,9 +36,10 @@ import { SeederService } from './shared/seeder.service';
 import { SchemaBootstrapService } from './shared/schema-bootstrap.service';
 import { appConfig } from './config/app.config';
 import { ClientThrottlerGuard } from './guards/client-throttler.guard';
-import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
+import { MaintenanceGuard } from './middleware/maintenance.guard';
 import { FeedbackModule } from './feedback/feedback.module';
 import { ApiKeysModule } from './auth/api-keys.module';
+import { PlatformFlagsModule } from './platform-flags/platform-flags.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { ApiKeysModule } from './auth/api-keys.module';
       envFilePath: ['.env.local', '.env'],
     }),
     TypeOrmModule.forRoot(databaseConfig),
+    PlatformFlagsModule,
     ThrottlerModule.forRoot([
       {
         ttl: appConfig.rateLimitWindowMs,
@@ -86,15 +88,10 @@ import { ApiKeysModule } from './auth/api-keys.module';
     // Only one schema bootstrap may run: two independent OnApplicationBootstrap
     // services used to race on an empty database and both call synchronize().
     SchemaBootstrapService,
+    // Maintenance first, so a paused platform answers 503 before throttling or
+    // authentication work is done. Auth/admin/health/webhooks stay exempt.
+    { provide: APP_GUARD, useClass: MaintenanceGuard },
     { provide: APP_GUARD, useClass: ClientThrottlerGuard },
   ],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    // MAINTENANCE_MODE=true must actually gate every route. The middleware
-    // itself exempts health probes, docs and payment webhooks.
-    if (appConfig.maintenanceMode) {
-      consumer.apply(MaintenanceMiddleware).forRoutes('*');
-    }
-  }
-}
+export class AppModule {}

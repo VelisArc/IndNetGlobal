@@ -21,6 +21,8 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role, SearchQueryDto } from '../auth/dto/login.dto';
+import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
+import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 
 @Controller('api/v1/private/procurement')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
@@ -48,6 +50,8 @@ export class ProcurementController {
   // ============================================================
 
   @Post('blueprints')
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('rfq_attachments')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PRODUCT_DESIGNER)
   async createBlueprint(@Body() dto: any, @Req() req: any) {
     return this.procurementService.createBlueprint(

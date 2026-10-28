@@ -25,8 +25,8 @@ services:
         value: "false"
       - key: DB_MIGRATIONS_RUN
         value: "true"
-      # Builds the full entity schema once when the database is brand new.
-      # Existing databases are never touched by this bootstrap.
+      # Safety net on top of the baseline migration: adds any entity table,
+      # column, index or FK that is still missing at boot. Additive only.
       - key: DB_BOOTSTRAP_SCHEMA
         value: "true"
       - key: DB_SYNCHRONIZE

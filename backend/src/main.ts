@@ -15,7 +15,6 @@ import { randomUUID } from 'crypto';
 import helmet from 'helmet';
 import compression from 'compression';
 import { appConfig } from './config/app.config';
-import { MaintenanceMiddleware } from './middleware/maintenance.middleware';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -188,13 +187,10 @@ async function bootstrap() {
     ],
   });
 
-  // MAINTENANCE_MODE was previously only logged at boot: register the
-  // middleware so the flag actually pauses the API while keeping probes open.
-  const maintenance = new MaintenanceMiddleware();
-  app.use((req: any, res: any, next: () => void) =>
-    maintenance.use(req, res, next),
-  );
-
+  // MAINTENANCE_MODE and the live `maintenance_mode` feature flag are enforced
+  // by the global MaintenanceGuard, which receives the flag service through
+  // Nest DI. Do not register a hand-built middleware instance here: it cannot
+  // see live flags and produced a second, inconsistent check.
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

@@ -22,6 +22,7 @@ import {
   generateOTP,
 } from '../../utils/hash.util';
 import { JwtUtil, JwtPayload, JwtTokenPair } from '../../utils/jwt.util';
+import { PlatformFlagsService } from '../../platform-flags/platform-flags.service';
 import { User } from '../../iam/entities/user.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { Session } from '../entities/session.entity';
@@ -69,6 +70,7 @@ export class AuthService {
     private readonly passwordResetRepository: Repository<PasswordReset>,
     private readonly jwtUtil: JwtUtil,
     private readonly emailService: EmailService,
+    private readonly platformFlags: PlatformFlagsService,
   ) {}
 
   // ------------------------------------------------------
@@ -249,6 +251,16 @@ export class AuthService {
 
     if (user.status === 'deactivated') {
       throw new UnauthorizedException('Account deactivated');
+    }
+
+    // Optional policy flag: when enabled, unverified accounts cannot sign in.
+    if (
+      !user.email_verified &&
+      (await this.platformFlags.isEnabled('require_email_verification'))
+    ) {
+      throw new UnauthorizedException(
+        'Please verify your email address before signing in.',
+      );
     }
 
     // A suspended/deactivated tenant must not keep minting sessions even if

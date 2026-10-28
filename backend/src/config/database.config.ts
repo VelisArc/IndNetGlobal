@@ -24,8 +24,9 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
       migrationsRun: process.env.DB_MIGRATIONS_RUN === 'true',
       migrationsTransactionMode: 'each',
       // Production never auto-syncs on every boot. A brand-new database is
-      // built once by SchemaBootstrapService (guarded by DB_BOOTSTRAP_SCHEMA),
-      // which only acts when the core `iam_users` table is missing.
+      // built by the BaselineEntitySchema migration (migrationsRun), and
+      // SchemaBootstrapService remains an additive safety net for deployments
+      // that boot without running migrations.
       synchronize:
         process.env.DB_SYNCHRONIZE === 'true' ||
         process.env.NODE_ENV !== 'production',

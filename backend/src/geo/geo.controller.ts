@@ -23,6 +23,8 @@ import {
   requireFields,
   requireString,
 } from '../utils/validation.util';
+import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
+import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 
 @Controller('api/v1/geo')
 export class GeoController {
@@ -180,6 +182,8 @@ export class GeoController {
 
   @Public()
   @Post('listings/radius')
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('geo_route_optimization')
   async radiusSearch(
     @Body()
     body: {

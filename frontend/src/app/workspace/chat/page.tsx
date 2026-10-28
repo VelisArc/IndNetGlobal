@@ -14,7 +14,7 @@ import {
   Plus,
   X,
   ChevronLeft,
-  SendHorizontal,
+  Send,
   PanelRight,
   Flag,
   FileText,
@@ -798,7 +798,7 @@ export default function ChatPage() {
   }, [messages]);
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-16 z-10 flex overflow-hidden bg-white md:static md:z-auto md:h-full md:min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.6]">
+    <div className="fixed inset-x-0 bottom-0 top-12 z-10 flex overflow-hidden bg-white md:static md:z-auto md:h-full md:min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.6]">
       <Toaster position="top-right" />
 
       {/* ================= CONVERSATION LIST ================= */}
@@ -1083,7 +1083,7 @@ export default function ChatPage() {
           </div>
         ) : (
           <>
-            <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4">
+            <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 sm:h-16 sm:px-4">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
@@ -1153,7 +1153,7 @@ export default function ChatPage() {
                 const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
                 setAtBottom(distance < 80);
               }}
-              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#fafafa] px-4 py-5 lg:px-8"
+              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#fafafa] px-3 py-4 sm:px-4 lg:px-8 lg:py-5"
             >
               {messages.length === 0 ? (
                 <div className="flex h-full items-center justify-center">
@@ -1170,7 +1170,7 @@ export default function ChatPage() {
               ) : (
                 Object.keys(messageGroups).map((dateStr) => (
                   <div key={dateStr} className="mb-6 last:mb-0">
-                    <div className="mb-5 flex items-center gap-3">
+                    <div className="mb-4 flex items-center gap-3">
                       <span className="h-px flex-1 bg-slate-200/60" />
                       <span className="px-1 text-[10px] font-medium text-slate-400">{dateStr}</span>
                       <span className="h-px flex-1 bg-slate-200/60" />
@@ -1209,7 +1209,7 @@ export default function ChatPage() {
                             </div>
                           )}
 
-                          <div className={`flex max-w-[78%] flex-col ${isMine ? 'items-end' : 'items-start'} lg:max-w-[68%]`}>
+                          <div className={`flex max-w-[85%] flex-col ${isMine ? 'items-end' : 'items-start'} lg:max-w-[68%]`}>
                             {!isMine && !grouped && (
                               <span className="mb-1 ml-1.5 text-[11px] font-medium text-slate-500">
                                 {senderName}
@@ -1266,7 +1266,7 @@ export default function ChatPage() {
 
             <form
               onSubmit={handleSendMessage}
-              className="shrink-0 border-t border-slate-200 bg-white px-3 py-3 lg:px-4"
+              className="shrink-0 border-t border-slate-200 bg-white px-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-3 sm:py-3 lg:px-4"
             >
               <div className="flex items-end gap-2 rounded-lg border border-slate-200 bg-white p-1.5 pl-2 transition-colors focus-within:border-slate-400">
                 <input
@@ -1313,7 +1313,7 @@ export default function ChatPage() {
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-600 text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Send message"
                 >
-                  <SendHorizontal className="h-4 w-4" />
+                  <Send className="h-4 w-4" fill="currentColor" />
                 </button>
               </div>
               <div className="mt-1.5 flex items-center justify-between px-1">

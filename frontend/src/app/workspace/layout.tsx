@@ -166,7 +166,7 @@ export default function WorkspaceLayout({
         <WorkspaceHeader />
         <div className={
           isChat
-            ? 'flex-1 min-h-0 overflow-hidden'
+            ? 'flex-1 min-h-0 overflow-hidden pt-12 lg:pt-0'
             : `flex-1 pt-16 overflow-y-auto lg:pt-6 ${
                 settings.layoutDensity === 'compact' ? 'p-2 lg:p-3' : 'p-3 lg:p-4'
               } animate-slide-up`

@@ -737,6 +737,11 @@ export default function ChatPage() {
     }
   }, [selected, e2eePassphrase, myPrivateKey, myPublicKeyHex]);
 
+  // A freshly opened thread always starts at the latest message.
+  useEffect(() => {
+    setAtBottom(true);
+  }, [selected?.id]);
+
   // Scroll to bottom when messages load/change, unless the reader scrolled up.
   useEffect(() => {
     if (!atBottom) return;

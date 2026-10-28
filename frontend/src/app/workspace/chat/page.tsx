@@ -5,31 +5,30 @@ import {
   MessageSquare, 
   Send, 
   Users, 
-  Pin, 
   Search, 
   Paperclip, 
   ChevronDown, 
   ChevronRight, 
   Hash, 
   MessageCircle, 
-  ArrowLeftRight, 
   Building2, 
   ShieldCheck, 
   MoreVertical, 
-  User,
   Plus,
-  Key,
   Info,
   Lock,
   Unlock,
-  X
+  X,
+  ArrowLeft,
+  KeyRound,
+  Copy,
+  RotateCcw,
+  Check,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { getRealtimeSocket } from '@/lib/realtime';
 import { logger } from '@/lib/logger';
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { formatTime, formatDate, getAvatarGradient } from '@/lib/utils';
@@ -125,6 +124,30 @@ export default function ChatPage() {
   const [backupKeyInput, setBackupKeyInput] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+
+  // Redesigned messenger UI state
+  const [listTab, setListTab] = useState<'chats' | 'contacts'>('chats');
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [atBottom, setAtBottom] = useState(true);
+
+  // Keep the composer compact until the draft needs more room.
+  useEffect(() => {
+    const element = composerRef.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(element.scrollHeight, 140)}px`;
+  }, [messageText]);
+
+  const selectConversation = (conversation: any) => {
+    setSelected(conversation);
+    setMobileChatOpen(true);
+  };
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+  };
 
   // --- CRYPTO API HELPERS FOR CLIENT-SIDE E2EE ---
 
@@ -709,10 +732,11 @@ export default function ChatPage() {
     }
   }, [selected, e2eePassphrase, myPrivateKey, myPublicKeyHex]);
 
-  // Scroll to bottom when messages load/change
+  // Scroll to bottom when messages load/change, unless the reader scrolled up.
   useEffect(() => {
+    if (!atBottom) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, atBottom]);
 
   // Pull down only messages the UI has not seen yet (skips re-decrypting
   // known ones). Shared by the fallback poll and realtime push triggers.
@@ -1045,6 +1069,25 @@ export default function ChatPage() {
     });
   }, [conversations, searchQuery, userCache, user]);
 
+  // Filter connected partner organisations and their published contacts
+  const filteredPartners = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return partners;
+    return partners
+      .map((partner) => {
+        if (partner.name.toLowerCase().includes(query)) return partner;
+        const users = (partner.users || []).filter((person) => {
+          const name = `${person.first_name || ''} ${person.last_name || ''}`.trim();
+          return (
+            name.toLowerCase().includes(query) ||
+            String(person.email || '').toLowerCase().includes(query)
+          );
+        });
+        return { ...partner, users };
+      })
+      .filter((partner) => partner.name.toLowerCase().includes(query) || (partner.users || []).length > 0);
+  }, [partners, searchQuery]);
+
   // Resolve DM chat title
   const getConversationTitle = (conv: any) => {
     if (conv.name) return conv.name;
@@ -1174,320 +1217,462 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] lg:h-[calc(100vh-4.5rem)] -mx-3 -mb-3 lg:-mt-6 lg:-mx-4 lg:-mb-4 bg-transparent overflow-hidden relative">
+    <div className="relative flex h-[calc(100vh-4rem)] lg:h-[calc(100vh-4.5rem)] -mx-3 -mb-3 lg:-mt-6 lg:-mx-4 lg:-mb-4 overflow-hidden bg-[#f3f6fb]">
       <Toaster position="top-right" />
 
-      {/* LEFT SIDEBAR PANEL: PREMIUM REDESIGN */}
-      <div className="w-80 shrink-0 border-r border-slate-200 rounded-none bg-white/70 backdrop-blur-md text-slate-800 flex flex-col p-0 shadow-none z-10">
-        
-        {/* Workspace SCM Header */}
-        <div className="p-4 border-b border-slate-200 bg-white/80 backdrop-blur-md flex items-center justify-between shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center border border-blue-100 shadow-sm">
-              <MessageSquare className="w-4.5 h-4.5" />
+      {/* ================= CONVERSATION LIST ================= */}
+      <aside
+        className={`${mobileChatOpen && selected ? 'hidden md:flex' : 'flex'} w-full md:w-[336px] shrink-0 flex-col border-r border-slate-200/80 bg-white`}
+      >
+        <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary-600 to-indigo-600 text-white shadow-sm shadow-primary-600/20">
+              <MessageSquare className="h-4 w-4" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 tracking-tight">SCM Messenger</h2>
-              <p className="text-[10px] text-slate-400 font-bold truncate max-w-[150px] uppercase mt-0.5 tracking-wider">
-                {user?.organization_name || 'B2B Hub'}
+            <div className="min-w-0">
+              <h1 className="truncate text-[15px] font-bold tracking-tight text-slate-900">
+                SCM Messenger
+              </h1>
+              <p className="mt-0.5 flex items-center gap-1 truncate text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <ShieldCheck className="h-3 w-3 text-emerald-500" />
+                {user?.organization_name || 'Secure B2B workspace'}
               </p>
             </div>
           </div>
           {unreadCount > 0 && (
-            <Badge className="bg-red-500 hover:bg-red-600 text-white font-extrabold h-5 px-2 text-[10px] flex items-center justify-center rounded-full animate-bounce">
-              {unreadCount}
-            </Badge>
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white shadow-sm">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
           )}
         </div>
 
-        {/* Filter Search Input */}
-        <div className="p-3 border-b border-slate-100 bg-slate-50/20">
+        <div className="px-4 pb-3">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input 
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 focus:border-blue-500 rounded-xl outline-none text-slate-800 focus:ring-2 focus:ring-blue-500/10 transition-all placeholder-slate-400"
-              placeholder="Search chat or contact..." 
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-primary-400 focus:bg-white focus:ring-4 focus:ring-primary-500/10"
+              placeholder={listTab === 'chats' ? 'Search conversations…' : 'Search partners or people…'}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Scrollable Listings */}
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-          
-          {/* Active Conversations Section */}
-          <div className="p-3 space-y-2">
-            <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold uppercase tracking-wider px-1">
-              <span>Active Threads</span>
-              <MessageCircle className="w-3.5 h-3.5 text-slate-400" />
-            </div>
+        <div className="flex gap-1 border-b border-slate-100 px-4">
+          {([
+            ['chats', 'Chats', filteredConversations.length],
+            ['contacts', 'Sourcing contacts', partners.length],
+          ] as const).map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setListTab(key)}
+              className={`relative -mb-px flex items-center gap-1.5 border-b-2 px-2.5 pb-2.5 pt-1 text-[11px] font-bold transition-colors ${
+                listTab === key
+                  ? 'border-primary-600 text-primary-700'
+                  : 'border-transparent text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              {label}
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                  listTab === key ? 'bg-primary-50 text-primary-700' : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          ))}
+        </div>
 
-            {loading ? (
-              <div className="space-y-2 py-2">
-                {[1, 2].map(i => (
-                  <div key={i} className="flex items-center gap-2.5 p-2">
-                    <Skeleton className="h-9 w-9 rounded-full bg-slate-200 animate-pulse" />
-                    <div className="flex-1 space-y-1">
-                      <Skeleton className="h-3.5 w-1/2 bg-slate-200 animate-pulse" />
-                      <Skeleton className="h-2.5 w-3/4 bg-slate-200 animate-pulse" />
+        <div className="flex-1 overflow-y-auto overscroll-contain px-2 py-2">
+          {listTab === 'chats' ? (
+            loading ? (
+              <div className="space-y-1 p-1">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="flex items-center gap-3 rounded-xl p-2.5">
+                    <Skeleton className="h-10 w-10 rounded-full bg-slate-100" />
+                    <div className="flex-1 space-y-1.5">
+                      <Skeleton className="h-3 w-1/2 bg-slate-100" />
+                      <Skeleton className="h-2.5 w-3/4 bg-slate-100" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : filteredConversations.length === 0 ? (
-              <div className="text-center py-8 text-xs text-slate-400 italic">
-                No active conversations
+              <div className="mx-auto mt-8 max-w-[220px] text-center">
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                  <MessageCircle className="h-5 w-5" />
+                </div>
+                <p className="text-xs font-semibold text-slate-600">
+                  {searchQuery ? 'No matching conversations' : 'No conversations yet'}
+                </p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                  {searchQuery
+                    ? 'Try a different name or clear the search.'
+                    : 'Open Sourcing contacts and message a partner to start.'}
+                </p>
               </div>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {filteredConversations.map((c) => {
                   const isSelected = selected?.id === c.id;
                   const title = getConversationTitle(c);
-                  
+                  const unread = Number(c.unread_count || 0);
                   return (
-                    <button 
-                      key={c.id} 
-                      onClick={() => setSelected(c)} 
-                      className={`w-full text-left p-3 rounded-xl transition-all flex items-center gap-3 border ${
-                        isSelected 
-                          ? 'bg-blue-50/70 text-slate-950 border-blue-100 shadow-[0_2px_8px_rgba(37,99,235,0.06)]' 
-                          : 'hover:bg-slate-200/40 text-slate-700 border-transparent'
+                    <button
+                      key={c.id}
+                      onClick={() => selectConversation(c)}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-all ${
+                        isSelected
+                          ? 'bg-primary-50/80 ring-1 ring-inset ring-primary-100'
+                          : 'hover:bg-slate-50'
                       }`}
                     >
-                      {/* Avatar represent */}
-                      <div className={`h-9 w-9 rounded-full flex items-center justify-center text-xs shrink-0 font-extrabold border ${
-                        isSelected ? 'bg-blue-600 border-blue-500 text-white' : getAvatarGradient(title)
-                      }`}>
-                        {c.type === 'direct' ? title[0] : <Hash className="w-4 h-4" />}
+                      <div
+                        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-extrabold shadow-sm ${getAvatarGradient(title)}`}
+                      >
+                        {c.type === 'direct' ? (title[0] || '?').toUpperCase() : <Hash className="h-4 w-4" />}
                       </div>
-
-                      {/* Info preview */}
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between">
-                          <span className={`text-xs truncate ${isSelected ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>{title}</span>
-                          <span className={`text-[9px] font-medium shrink-0 ml-1 ${isSelected ? 'text-blue-600' : 'text-slate-400'}`}>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span
+                            className={`truncate text-[12.5px] ${
+                              isSelected ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'
+                            }`}
+                          >
+                            {title}
+                          </span>
+                          <span className="shrink-0 text-[9.5px] font-medium text-slate-400">
                             {c.updated_at ? formatTime(c.updated_at) : ''}
                           </span>
                         </div>
-                        <p className={`text-[11px] truncate mt-0.5 leading-snug ${isSelected ? 'text-slate-700 font-medium' : 'text-slate-500 font-normal'}`}>
-                          {c.last_message?.content || 'No messages yet'}
-                        </p>
+                        <div className="mt-0.5 flex items-center justify-between gap-2">
+                          <p className="truncate text-[11px] leading-snug text-slate-500">
+                            {c.last_message?.content || 'No messages yet'}
+                          </p>
+                          {unread > 0 && (
+                            <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 px-1 text-[9px] font-bold text-white">
+                              {unread}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                   );
                 })}
               </div>
-            )}
-          </div>
-
-          {/* Connected SCM Sourcing Partners Quick-Start */}
-          <div className="p-3 space-y-2">
-            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider px-1 flex items-center justify-between">
-              <span>SCM Sourcing Contacts</span>
-              <ArrowLeftRight className="w-3.5 h-3.5 text-slate-400" />
+            )
+          ) : loadingContacts ? (
+            <div className="space-y-2 p-1">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-11 w-full rounded-xl bg-slate-100" />
+              ))}
             </div>
-
-            {loadingContacts ? (
-              <div className="space-y-2 py-2">
-                {[1, 2].map(i => (
-                  <div key={i} className="h-8 w-full bg-slate-250/50 rounded-xl animate-pulse" />
-                ))}
+          ) : filteredPartners.length === 0 ? (
+            <div className="mx-auto mt-8 max-w-[230px] text-center">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                <Building2 className="h-5 w-5" />
               </div>
-            ) : partners.length === 0 ? (
-              <div className="text-center py-6 text-xs text-slate-400 italic bg-white rounded-xl border border-slate-100 p-3 shadow-[0_1px_2px_rgba(15,23,42,0.01)]">
-                No connected partners. Send a connection invite in the Connections tab to start chats!
-              </div>
-            ) : (
-              <div className="space-y-1 pt-1">
-                {partners.map((partner) => {
-                  const isExpanded = expandedPartners[partner.id];
-                  
-                  return (
-                    <div key={partner.id} className="space-y-1">
-                      {/* Organization Accordion Header */}
-                      <button
-                        onClick={() => togglePartnerExpand(partner.id)}
-                        className="w-full text-left flex items-center justify-between text-xs font-bold p-2 rounded-xl hover:bg-slate-200/50 text-slate-700"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                          <span className="truncate">{partner.name}</span>
-                        </div>
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                      </button>
-
-                      {/* Employees List */}
-                      {isExpanded && (
-                        <div className="pl-5 space-y-1.5 animate-slide-down">
-                          {partner.users && partner.users.length > 0 ? (
-                            partner.users.map((employee) => {
-                              const empName = `${employee.first_name || ''} ${employee.last_name || ''}`.trim() || employee.email;
-                              
-                              return (
-                                <button
-                                  key={employee.id}
-                                  onClick={() => handleStartDM(employee.id)}
-                                  className="w-full text-left flex items-center justify-between text-[11px] p-2 rounded-lg hover:bg-slate-200/50 text-slate-500 hover:text-slate-900 transition-colors"
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-sm" />
-                                    <span className="truncate font-semibold">{empName}</span>
-                                  </div>
-                                  <Plus className="w-3.5 h-3.5 text-slate-400 hover:text-blue-600 transition-colors" />
-                                </button>
-                              );
-                            })
-                          ) : (
-                            <p className="text-[10px] text-slate-400 italic pl-3.5 py-1">No employees published</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-        </div>
-      </div>
-
-      {/* RIGHT MAIN CHAT SCREEN */}
-      <div className="flex-1 flex flex-col rounded-none border-none p-0 shadow-none bg-transparent animate-fadeIn relative">
-        {!selected ? (
-          <div className="flex-1 flex items-center justify-center p-8 bg-transparent">
-            <div className="text-center max-w-sm">
-              <div className="h-16 w-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-blue-150 shadow-[0_4px_12px_rgba(37,99,235,0.06)]">
-                <MessageSquare className="w-8 h-8" />
-              </div>
-              <h3 className="text-sm font-bold text-slate-900">SCM Collaboration Hub</h3>
-              <p className="mt-2 text-xs text-slate-500 leading-relaxed font-medium">
-                Select a sourcing thread from the sidebar or click the "plus" icon next to any connected SCM partner employee to start a secure, real-time B2B collaboration.
+              <p className="text-xs font-semibold text-slate-600">
+                {searchQuery ? 'No matching partners' : 'No connected partners'}
               </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                Send a connection invite from Connections, then start a secure chat here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {filteredPartners.map((partner) => {
+                const isExpanded = !!expandedPartners[partner.id];
+                return (
+                  <div key={partner.id} className="rounded-xl">
+                    <button
+                      onClick={() => togglePartnerExpand(partner.id)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition-colors ${
+                        isExpanded ? 'bg-slate-50' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                          <Building2 className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-[12px] font-bold text-slate-800">{partner.name}</p>
+                          <p className="truncate text-[10px] font-medium text-slate-400">
+                            {partner.type || 'Partner'}
+                            {partner.verification_status === 'verified' ? ' · Verified' : ''}
+                          </p>
+                        </div>
+                      </div>
+                      {isExpanded ? (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                      )}
+                    </button>
+
+                    {isExpanded && (
+                      <div className="ml-4 space-y-0.5 border-l border-slate-100 pl-3 pb-2">
+                        {partner.users && partner.users.length > 0 ? (
+                          partner.users.map((employee) => {
+                            const empName =
+                              `${employee.first_name || ''} ${employee.last_name || ''}`.trim() ||
+                              employee.email;
+                            return (
+                              <button
+                                key={employee.id}
+                                onClick={() => handleStartDM(employee.id)}
+                                className="group flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-primary-50/70"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                  <div
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${getAvatarGradient(empName)}`}
+                                  >
+                                    {(empName[0] || 'U').toUpperCase()}
+                                  </div>
+                                  <span className="truncate text-[11.5px] font-semibold text-slate-600 group-hover:text-slate-900">
+                                    {empName}
+                                  </span>
+                                </div>
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors group-hover:bg-primary-600 group-hover:text-white">
+                                  <Plus className="h-3.5 w-3.5" />
+                                </span>
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <p className="px-2 py-1.5 text-[10px] italic text-slate-400">
+                            No employees published
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-slate-100 px-4 py-2.5">
+          <p className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
+            <Lock className="h-3 w-3 text-emerald-500" />
+            Messages are end-to-end encrypted in this browser
+          </p>
+        </div>
+      </aside>
+
+      {/* ================= ACTIVE CONVERSATION ================= */}
+      <section
+        className={`${mobileChatOpen && selected ? 'flex' : 'hidden md:flex'} relative min-w-0 flex-1 flex-col bg-[#f8fafc]`}
+      >
+        {!selected ? (
+          <div className="flex flex-1 items-center justify-center p-8">
+            <div className="max-w-md text-center">
+              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-primary-600 to-indigo-600 text-white shadow-lg shadow-primary-600/20">
+                <MessageSquare className="h-7 w-7" />
+              </div>
+              <h2 className="text-base font-bold text-slate-900">Your sourcing command centre</h2>
+              <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-slate-500">
+                Pick a thread on the left, or open <span className="font-semibold text-slate-700">Sourcing contacts</span>{' '}
+                and hit <span className="font-semibold text-slate-700">+</span> next to a partner&apos;s team member
+                to start a secure, real-time conversation.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                  <Lock className="h-3 w-3 text-emerald-500" /> E2EE by default
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                  <Building2 className="h-3 w-3 text-primary-600" /> Partner-only threads
+                </span>
+              </div>
             </div>
           </div>
         ) : (
           <>
-            {/* Active Conversation Header */}
-            <div className="p-4 border-b border-slate-200 bg-white/80 backdrop-blur-md flex items-center justify-between shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
-              <div className="flex items-center gap-3">
-                <div className={`h-10 w-10 rounded-full text-white flex items-center justify-center font-extrabold text-sm border ${getAvatarGradient(getConversationTitle(selected))}`}>
-                  {selected.type === 'direct' ? getConversationTitle(selected)[0] : <Hash className="w-5 h-5" />}
+            <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md">
+              <div className="flex min-w-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMobileChatOpen(false)}
+                  className="-ml-1 flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 md:hidden"
+                  aria-label="Back to conversations"
+                >
+                  <ArrowLeft className="h-4.5 w-4.5" />
+                </button>
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-extrabold shadow-sm ${getAvatarGradient(getConversationTitle(selected))}`}
+                >
+                  {selected.type === 'direct' ? (
+                    (getConversationTitle(selected)[0] || '?').toUpperCase()
+                  ) : (
+                    <Hash className="h-4 w-4" />
+                  )}
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-950 leading-none">
+                <div className="min-w-0">
+                  <h2 className="truncate text-[14px] font-bold leading-tight text-slate-900">
                     {getConversationTitle(selected)}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
-                    <span className="px-2 py-0.5 bg-slate-100 border border-slate-200/80 rounded-md text-slate-600 font-bold">
-                      {selected.type === 'direct' ? 'Direct Sourcing DM' : `${selected.type} Thread`}
-                    </span>
-                    {selected.participants && (
-                      <span className="flex items-center gap-1">
-                        • <Users className="w-3.5 h-3.5" /> {selected.participants.length} Participants
-                      </span>
-                    )}
-                    <span className="flex items-center gap-1 text-emerald-600 font-bold normal-case">
-                      • <Lock className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500/10 stroke-[2.5]" /> End-to-End Encrypted
-                    </span>
+                  </h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-medium text-slate-400">
                     {partnerTyping ? (
-                      <span className="flex items-center gap-1 text-blue-600 font-bold normal-case animate-pulse">
-                        • typing…
+                      <span className="flex items-center gap-1 font-semibold text-primary-600">
+                        <span className="flex gap-0.5">
+                          <span className="h-1 w-1 animate-bounce rounded-full bg-primary-500" />
+                          <span className="h-1 w-1 animate-bounce rounded-full bg-primary-500 [animation-delay:120ms]" />
+                          <span className="h-1 w-1 animate-bounce rounded-full bg-primary-500 [animation-delay:240ms]" />
+                        </span>
+                        typing…
+                      </span>
+                    ) : selected.type === 'direct' && partnerOnline ? (
+                      <span className="flex items-center gap-1 font-semibold text-emerald-600">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> online now
                       </span>
                     ) : (
-                      selected.type === 'direct' && partnerOnline && (
-                        <span className="flex items-center gap-1 text-emerald-600 font-bold normal-case">
-                          • <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" /> online now
-                        </span>
-                      )
+                      <span>{selected.type === 'direct' ? 'Direct sourcing DM' : `${selected.type} thread`}</span>
                     )}
+                    {selected.participants && (
+                      <span className="flex items-center gap-1">
+                        <Users className="h-3 w-3" /> {selected.participants.length}
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1 font-semibold text-emerald-600">
+                      <Lock className="h-3 w-3" /> Encrypted
+                    </span>
                   </div>
                 </div>
               </div>
-              
-              <div className="flex items-center gap-3">
+
+              <div className="flex shrink-0 items-center gap-1">
                 <button
+                  type="button"
+                  onClick={() => setShowDetails((value) => !value)}
+                  title="Conversation details & encryption"
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                    showDetails ? 'bg-primary-50 text-primary-700' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                  }`}
+                >
+                  <Info className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => setReportOpen(true)}
                   title="Report this conversation"
-                  className="p-2 hover:bg-rose-50 rounded-xl text-slate-400 hover:text-rose-600 transition-colors"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                 >
-                  <MoreVertical className="w-4 h-4" />
+                  <MoreVertical className="h-4 w-4" />
                 </button>
               </div>
-            </div>
+            </header>
 
-            {/* Scrollable Messages viewport */}
-            {/* TODO: Add virtual scrolling (react-window) for large message lists */}
-            <div className="flex-grow overflow-y-auto p-5 space-y-6 bg-transparent">
+            <div
+              onScroll={(event) => {
+                const element = event.currentTarget;
+                const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+                setAtBottom(distance < 80);
+              }}
+              className="relative flex-1 overflow-y-auto overscroll-contain px-4 py-5 [background-image:radial-gradient(rgba(148,163,184,0.14)_1px,transparent_1px)] [background-size:22px_22px] lg:px-8"
+            >
               {messages.length === 0 ? (
-                <div className="h-full flex items-center justify-center">
-                  <p className="text-xs text-slate-400 font-medium italic">No message history yet. Type below to kick off collaboration.</p>
+                <div className="flex h-full items-center justify-center">
+                  <div className="text-center">
+                    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-slate-400 ring-1 ring-slate-200">
+                      <MessageCircle className="h-5 w-5" />
+                    </div>
+                    <p className="text-xs font-semibold text-slate-600">No messages yet</p>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Say hello — your first message starts the secure thread.
+                    </p>
+                  </div>
                 </div>
               ) : (
-                Object.keys(messageGroups).map(dateStr => (
-                  <div key={dateStr} className="space-y-5">
-                    {/* Date Divider */}
-                    <div className="flex items-center justify-center my-8">
-                      <div className="border-t border-slate-200/80 flex-grow" />
-                      <span className="mx-4 text-[9px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200/50 shadow-[0_1px_2px_rgba(15,23,42,0.01)]">
+                Object.keys(messageGroups).map((dateStr) => (
+                  <div key={dateStr} className="mb-6 last:mb-0">
+                    <div className="mb-4 flex items-center justify-center">
+                      <span className="rounded-full border border-slate-200/80 bg-white/90 px-3 py-1 text-[9.5px] font-bold uppercase tracking-widest text-slate-400 shadow-sm">
                         {dateStr}
                       </span>
-                      <div className="border-t border-slate-200/80 flex-grow" />
                     </div>
 
-                    {messageGroups[dateStr].map((m: any) => {
+                    {messageGroups[dateStr].map((m: any, index: number) => {
                       const isMine = m.sender_id === user?.id;
                       const senderName = getUserFullName(m.sender_id);
-                      const isDecrypted = !m.content.startsWith('[🔒 Decryption failed');
-                      
+                      const isDecrypted = !String(m.content).startsWith('[🔒 Decryption failed');
+                      const previous = index > 0 ? messageGroups[dateStr][index - 1] : null;
+                      const sameSender = previous && previous.sender_id === m.sender_id;
+                      const closeInTime =
+                        previous &&
+                        Math.abs(
+                          new Date(m.created_at).getTime() - new Date(previous.created_at).getTime(),
+                        ) < 5 * 60 * 1000;
+                      const grouped = !!sameSender && !!closeInTime;
+
                       return (
-                        <div key={m.id} className={`w-full flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                          <div className={`flex gap-3 max-w-[70%] ${isMine ? 'flex-row-reverse' : 'flex-row'} items-end`}>
-                            
-                            {/* Sender Avatar */}
-                            <div className={`h-8 w-8 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center shrink-0 border border-slate-100 shadow-sm ${
-                              isMine ? 'bg-blue-600 border-blue-500' : getAvatarGradient(senderName)
-                            }`}>
-                              {senderName[0] || 'U'}
-                            </div>
-
-                            <div className="flex flex-col">
-                              {/* Sender Name metadata */}
-                              {!isMine && (
-                                <span className="text-[10px] font-bold text-slate-500 ml-1 mb-1 block">
-                                  {senderName}
-                                </span>
+                        <div
+                          key={m.id}
+                          className={`flex w-full items-end gap-2.5 ${isMine ? 'justify-end' : 'justify-start'} ${
+                            grouped ? 'mt-1' : 'mt-4 first:mt-0'
+                          }`}
+                        >
+                          {!isMine && (
+                            <div className="w-8 shrink-0">
+                              {!grouped && (
+                                <div
+                                  className={`flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-extrabold shadow-sm ${getAvatarGradient(senderName)}`}
+                                >
+                                  {(senderName[0] || 'U').toUpperCase()}
+                                </div>
                               )}
-
-                              {/* Message text bubble */}
-                              <div className={`p-3.5 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] text-[13px] leading-relaxed break-words max-w-md ${
-                                isMine 
-                                  ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-br-none' 
-                                  : 'bg-white border border-slate-200 text-slate-900 rounded-bl-none font-medium'
-                              }`}>
-                                <p className="whitespace-pre-wrap">{m.content}</p>
-                              </div>
-                              
-                              {/* Relative time + encryption lock indicator */}
-                              <div className={`flex items-center gap-1.5 mt-1.5 text-[9px] text-slate-400 font-bold tracking-wide ${
-                                isMine ? 'justify-end mr-1' : 'justify-start ml-1'
-                              }`}>
-                                <span title={isDecrypted ? "E2EE AES-GCM Decrypted" : "Decryption Key Mismatch"}>
-                                  {isDecrypted ? (
-                                    <Lock className="w-3 h-3 text-emerald-500 fill-emerald-500/10" />
-                                  ) : (
-                                    <Unlock className="w-3 h-3 text-red-500" />
-                                  )}
-                                </span>
-                                <span>{formatTime(m.created_at)}</span>
-                              </div>
                             </div>
+                          )}
 
+                          <div className={`flex max-w-[78%] flex-col ${isMine ? 'items-end' : 'items-start'} lg:max-w-[68%]`}>
+                            {!isMine && !grouped && (
+                              <span className="mb-1 ml-1 text-[10px] font-bold text-slate-500">
+                                {senderName}
+                              </span>
+                            )}
+                            <div
+                              className={`break-words px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm ${
+                                isMine
+                                  ? 'rounded-2xl rounded-br-md bg-gradient-to-br from-primary-600 to-indigo-600 text-white'
+                                  : 'rounded-2xl rounded-bl-md bg-white text-slate-800 ring-1 ring-slate-200/80'
+                              }`}
+                            >
+                              <p className="whitespace-pre-wrap">{m.content}</p>
+                            </div>
+                            <div
+                              className={`mt-1 flex items-center gap-1 text-[9px] font-semibold ${
+                                isMine ? 'mr-1 text-slate-400' : 'ml-1 text-slate-400'
+                              }`}
+                            >
+                              <span
+                                title={
+                                  isDecrypted
+                                    ? 'E2EE AES-GCM decrypted'
+                                    : 'Decryption key mismatch'
+                                }
+                              >
+                                {isDecrypted ? (
+                                  <Lock className="h-2.5 w-2.5 text-emerald-500" />
+                                ) : (
+                                  <Unlock className="h-2.5 w-2.5 text-rose-500" />
+                                )}
+                              </span>
+                              <span>{formatTime(m.created_at)}</span>
+                              
+                            </div>
                           </div>
                         </div>
                       );
@@ -1495,39 +1680,233 @@ export default function ChatPage() {
                   </div>
                 ))
               )}
+
+              {partnerTyping && (
+                <div className="mt-2 flex items-end gap-2.5">
+                  <div className="w-8 shrink-0" />
+                  <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-white px-3.5 py-3 ring-1 ring-slate-200/80">
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms]" />
+                  </div>
+                </div>
+              )}
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Input area */}
-            <form onSubmit={handleSendMessage} className="p-4 bg-white border-t border-slate-200 flex items-center gap-3 shadow-[0_-1px_3px_rgba(15,23,42,0.015)]">
-              <button 
+            {!atBottom && messages.length > 0 && (
+              <button
                 type="button"
-                className="p-2.5 text-slate-405 hover:text-slate-600 hover:bg-slate-50 border border-slate-200 rounded-xl transition-all shadow-inner"
-                onClick={() => toast.info('File attachments are qualified through product inquiries and blueprints')}
+                onClick={() => scrollToBottom()}
+                className="absolute bottom-24 right-5 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-600 shadow-lg ring-1 ring-slate-200 transition-transform hover:scale-105"
+                aria-label="Scroll to latest message"
               >
-                <Paperclip className="w-4 h-4" />
+                <ChevronDown className="h-4 w-4" />
               </button>
+            )}
 
-              <input 
-                value={messageText} 
-                onChange={e => { setMessageText(e.target.value); notifyTyping(); }} 
-                placeholder={`Message ${getConversationTitle(selected)}...`} 
-                className="flex-grow px-4 py-3 text-xs bg-slate-50 border border-slate-200 focus:border-blue-500 focus:bg-white rounded-xl outline-none focus:ring-2 focus:ring-blue-500/10 text-slate-800 transition-all placeholder-slate-400 font-semibold" 
-              />
-
-              <Button 
-                type="submit" 
-                size="md" 
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-11 px-5 rounded-xl shrink-0 transition-all shadow-button flex items-center gap-2" 
-                disabled={!messageText.trim()}
-              >
-                <Send className="w-3.5 h-3.5" />
-                Send
-              </Button>
+            <form
+              onSubmit={handleSendMessage}
+              className="shrink-0 border-t border-slate-200/80 bg-white/95 px-3 py-3 backdrop-blur-md lg:px-4"
+            >
+              <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 pl-2 transition-all focus-within:border-primary-400 focus-within:ring-4 focus-within:ring-primary-500/10">
+                <button
+                  type="button"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                  onClick={() => toast.info('File attachments are qualified through product inquiries and blueprints')}
+                  aria-label="Attachments"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </button>
+                <textarea
+                  ref={composerRef}
+                  rows={1}
+                  value={messageText}
+                  onChange={(e) => {
+                    setMessageText(e.target.value);
+                    notifyTyping();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      if (messageText.trim()) void handleSendMessage();
+                    }
+                  }}
+                  placeholder={`Message ${getConversationTitle(selected)}…`}
+                  className="max-h-[140px] flex-1 resize-none bg-transparent px-1 py-2.5 text-[13px] font-medium leading-relaxed text-slate-800 outline-none placeholder:text-slate-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!messageText.trim()}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary-600 to-indigo-600 text-white shadow-sm transition-all hover:from-primary-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Send message"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between px-1">
+                <p className="text-[9.5px] font-medium text-slate-400">
+                  Enter to send · Shift + Enter for a new line
+                </p>
+                <p className="hidden items-center gap-1 text-[9.5px] font-semibold text-emerald-600 sm:flex">
+                  <ShieldCheck className="h-3 w-3" /> End-to-end encrypted
+                </p>
+              </div>
             </form>
           </>
         )}
-      </div>
+      </section>
+
+      {/* ================= DETAILS / ENCRYPTION PANE ================= */}
+      {selected && showDetails && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[1px] xl:hidden"
+            onClick={() => setShowDetails(false)}
+            aria-hidden="true"
+          />
+          <aside className="fixed inset-y-0 right-0 z-50 flex w-[330px] max-w-[90vw] flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-2xl xl:static xl:z-auto xl:shadow-none">
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
+              <h3 className="text-[13px] font-bold text-slate-900">Conversation details</h3>
+              <button
+                type="button"
+                onClick={() => setShowDetails(false)}
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Close details"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center border-b border-slate-100 px-5 py-6 text-center">
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-full text-xl font-extrabold shadow-md ${getAvatarGradient(getConversationTitle(selected))}`}
+              >
+                {selected.type === 'direct' ? (
+                  (getConversationTitle(selected)[0] || '?').toUpperCase()
+                ) : (
+                  <Hash className="h-6 w-6" />
+                )}
+              </div>
+              <h4 className="mt-3 text-sm font-bold text-slate-900">{getConversationTitle(selected)}</h4>
+              <p className="mt-1 text-[11px] font-medium text-slate-500">
+                {selected.type === 'direct' ? 'Direct sourcing conversation' : `${selected.type} thread`}
+              </p>
+              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                <Lock className="h-3 w-3" /> E2EE secured
+              </span>
+            </div>
+
+            <div className="border-b border-slate-100 px-4 py-4">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Participants ({selected.participants?.length || 0})
+              </p>
+              <div className="space-y-1.5">
+                {(selected.participants || []).map((participant: any) => {
+                  const name = getUserFullName(participant.user_id);
+                  const isSelf = participant.user_id === user?.id;
+                  return (
+                    <div key={participant.user_id} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
+                      <div
+                        className={`flex h-7 w-7 items-center justify-center rounded-full text-[9px] font-bold ${getAvatarGradient(name)}`}
+                      >
+                        {(name[0] || 'U').toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[11.5px] font-semibold text-slate-700">
+                          {name} {isSelf && <span className="font-normal text-slate-400">(you)</span>}
+                        </p>
+                        <p className="truncate text-[9.5px] text-slate-400">
+                          {participant.role || (isSelf ? 'Creator' : 'Member')}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-3 px-4 py-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  <p className="text-[11.5px] font-bold text-slate-800">Encryption keys</p>
+                </div>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
+                  Messages are encrypted in this browser with AES-GCM. Compare fingerprints with your
+                  partner over a trusted channel to verify the handshake.
+                </p>
+                <div className="mt-2.5 space-y-1.5">
+                  <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
+                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Your fingerprint</p>
+                    <p className="mt-0.5 break-all font-mono text-[10.5px] font-semibold text-slate-700">
+                      {myFingerprint || 'Initialising…'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
+                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Partner fingerprint</p>
+                    <p className="mt-0.5 break-all font-mono text-[10.5px] font-semibold text-slate-700">
+                      {partnerFingerprint || 'Awaiting key exchange'}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleExportPrivateKey()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50 hover:text-slate-800"
+                  >
+                    <Copy className="h-3 w-3" /> Copy recovery key
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleResetIdentityKey()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-100 transition-colors hover:bg-rose-50"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Reset identity
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-3">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-primary-600" />
+                  <p className="text-[11.5px] font-bold text-slate-800">Restore a recovery key</p>
+                </div>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
+                  Paste a previously exported key to read older messages on this device.
+                </p>
+                <textarea
+                  value={backupKeyInput}
+                  onChange={(e) => setBackupKeyInput(e.target.value)}
+                  rows={2}
+                  placeholder="Paste recovery key…"
+                  className="mt-2 w-full resize-none rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-[10px] text-slate-700 outline-none focus:border-primary-400 focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleImportPrivateKey()}
+                  disabled={!backupKeyInput.trim()}
+                  className="mt-2 inline-flex items-center gap-1 rounded-lg bg-primary-600 px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:bg-primary-700 disabled:opacity-40"
+                >
+                  <Check className="h-3 w-3" /> Import key
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDetails(false);
+                  setReportOpen(true);
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2 text-[11px] font-bold text-rose-600 transition-colors hover:bg-rose-50"
+              >
+                <MoreVertical className="h-3.5 w-3.5" /> Report this conversation
+              </button>
+            </div>
+          </aside>
+        </>
+      )}
 
       {reportOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
@@ -1553,7 +1932,7 @@ export default function ChatPage() {
                 <select
                   value={reportReason}
                   onChange={(e) => setReportReason(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-primary-500 focus:bg-white"
                 >
                   <option value="harassment">Harassment or threats</option>
                   <option value="spam">Spam or unsolicited promotion</option>
@@ -1571,7 +1950,7 @@ export default function ChatPage() {
                   rows={4}
                   maxLength={2000}
                   placeholder="Describe what happened. Do not include passwords or secrets."
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+                  className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-primary-500 focus:bg-white"
                 />
               </label>
               <p className="text-[10px] leading-relaxed text-slate-400">
@@ -1580,12 +1959,7 @@ export default function ChatPage() {
               </p>
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setReportOpen(false)}
-                className="rounded-xl"
-              >
+              <Button variant="outline" size="sm" onClick={() => setReportOpen(false)} className="rounded-xl">
                 Cancel
               </Button>
               <Button

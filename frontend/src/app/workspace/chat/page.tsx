@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import {
-  MessageSquare,
+  MessagesSquare,
   Users,
   Search,
   Paperclip,
@@ -14,11 +14,19 @@ import {
   Plus,
   X,
   ChevronLeft,
-  ArrowUp,
+  SendHorizontal,
   PanelRight,
   Flag,
+  FileText,
+  Loader2,
 } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import {
+  apiGet,
+  apiPost,
+  apiUpload,
+  apiErrorMessage,
+  resolveAssetUrl,
+} from '@/lib/api';
 import { getRealtimeSocket } from '@/lib/realtime';
 import { logger } from '@/lib/logger';
 import { Button } from '@/components/ui/button';
@@ -53,25 +61,93 @@ const isLegacyCiphertext = (content?: string) =>
   typeof content === 'string' &&
   (content.startsWith('[E2EE') || content.startsWith('[🔒'));
 
-const conversationPreview = (content?: string) => {
-  if (!content) return '';
-  if (isLegacyCiphertext(content)) return 'Message unavailable';
-  return content;
+const formatFileSize = (bytes?: number) => {
+  if (!bytes || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
+
+interface ChatAttachment {
+  file_name?: string;
+  file_url?: string;
+  file_size?: number;
+  mime_type?: string;
+}
+
+function MessageAttachments({
+  attachments,
+  mine,
+}: {
+  attachments?: ChatAttachment[];
+  mine: boolean;
+}) {
+  if (!Array.isArray(attachments) || attachments.length === 0) return null;
+
+  return (
+    <div className="space-y-1.5">
+      {attachments.map((attachment, index) => {
+        const url = resolveAssetUrl(attachment.file_url);
+        if (!url) return null;
+        const isImage = String(attachment.mime_type || '').startsWith('image/');
+        const label = attachment.file_name || 'Attachment';
+
+        if (isImage) {
+          return (
+            <a
+              key={`${url}-${index}`}
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className="block overflow-hidden rounded-md border border-black/5"
+            >
+              <img
+                src={url}
+                alt={label}
+                loading="lazy"
+                className="max-h-60 w-auto max-w-full object-cover"
+              />
+            </a>
+          );
+        }
+
+        return (
+          <a
+            key={`${url}-${index}`}
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            download={label}
+            className={`flex items-center gap-2 rounded-md border px-2.5 py-2 text-[11px] transition-colors ${
+              mine
+                ? 'border-white/15 bg-white/10 text-white hover:bg-white/15'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <FileText className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+            <span
+              className={`shrink-0 text-[9.5px] ${
+                mine ? 'text-white/60' : 'text-slate-400'
+              }`}
+            >
+              {formatFileSize(attachment.file_size)}
+            </span>
+          </a>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function ChatPage() {
   const { user } = useAuthStore();
   const [conversations, setConversations] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
-  const messagesRef = useRef<any[]>([]);
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
-
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
 
   // Realtime presence/typing states, fed by the /ws gateway.
   const [partnerTyping, setPartnerTyping] = useState(false);
@@ -118,6 +194,9 @@ export default function ChatPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const sendingRef = useRef(false);
+  const [uploading, setUploading] = useState(false);
 
   // Redesigned messenger UI state
   const [listTab, setListTab] = useState<'chats' | 'contacts'>('chats');
@@ -185,7 +264,17 @@ export default function ChatPage() {
             const fullConv = p.conversation;
 
             if (fullConv.last_message) {
-              fullConv.last_message.content = conversationPreview(fullConv.last_message.content);
+              const last = fullConv.last_message;
+              if (isLegacyCiphertext(last.content)) {
+                last.content = 'Message unavailable';
+              } else if (!last.content) {
+                const firstAttachment = Array.isArray(last.attachments)
+                  ? last.attachments[0]
+                  : null;
+                if (firstAttachment?.file_name) {
+                  last.content = `Attachment · ${firstAttachment.file_name}`;
+                }
+              }
             }
 
             formattedConvs.push(fullConv);
@@ -309,20 +398,24 @@ export default function ChatPage() {
   }, [messages, atBottom]);
 
   // Pull down only messages the UI has not seen yet. Shared by the fallback
-  // poll and realtime push triggers.
+  // poll and realtime push triggers. Deduplication is done against the latest
+  // state inside the updater so a realtime push and the poll cannot add the
+  // same row twice.
   const refreshNewMessages = React.useCallback(async () => {
     if (!selected) return;
-
-    const knownMessageIds = new Set(messagesRef.current.map((m: any) => m.id));
 
     apiGet<any[]>(`/private/chat/conversations/${selected.id}/messages?limit=50`)
       .then((data) => {
         const loadedMsg = Array.isArray(data) ? data.reverse() : [];
-        const newMessages = loadedMsg
-          .filter((m: any) => !knownMessageIds.has(m.id))
-          .filter((m: any) => !isLegacyCiphertext(m.content));
-        if (newMessages.length === 0) return;
-        setMessages(prev => [...prev, ...newMessages]);
+        const incoming = loadedMsg.filter(
+          (m: any) => !isLegacyCiphertext(m.content),
+        );
+        if (incoming.length === 0) return;
+        setMessages(prev => {
+          const known = new Set(prev.map((m: any) => m.id));
+          const additions = incoming.filter((m: any) => !known.has(m.id));
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
       })
       .catch(() => {});
   }, [selected]);
@@ -539,10 +632,20 @@ export default function ChatPage() {
     }
   }, [user]);
 
+  const appendMessage = (message: any) => {
+    setMessages(prev =>
+      prev.some((m: any) => m.id === message.id) ? prev : [...prev, message],
+    );
+  };
+
   // Send message
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!messageText.trim() || !selected) return;
+    // A form submit and the Enter shortcut can fire together; never post the
+    // same draft twice.
+    if (sendingRef.current) return;
+    sendingRef.current = true;
 
     const content = messageText.trim();
     setMessageText(''); // Clear input box instantly
@@ -553,7 +656,7 @@ export default function ChatPage() {
         message_type: 'text'
       });
 
-      setMessages(prev => [...prev, newMsg]);
+      appendMessage(newMsg);
 
       // Stop the peer's typing indicator: the answer has arrived.
       getRealtimeSocket()?.emit('typing:stop', { conversation_id: selected.id });
@@ -565,6 +668,54 @@ export default function ChatPage() {
       // Restore the draft so a failed send never loses the user's message.
       setMessageText(content);
       toast.error('Failed to send message');
+    } finally {
+      sendingRef.current = false;
+    }
+  };
+
+  // Upload a file first, then post it as a message (with any draft caption).
+  const handleFilePicked = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !selected || uploading) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File is larger than 10 MB');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const uploaded = await apiUpload<{
+        file_name: string;
+        file_url: string;
+        file_size: number;
+        mime_type: string;
+      }>('/private/chat/upload', formData);
+
+      const caption = messageText.trim();
+      const newMsg = await apiPost<any>(
+        `/private/chat/conversations/${selected.id}/messages`,
+        {
+          content: caption,
+          message_type: String(uploaded.mime_type || '').startsWith('image/')
+            ? 'image'
+            : 'file',
+          attachments: [uploaded],
+        },
+      );
+
+      appendMessage(newMsg);
+      setMessageText('');
+      getRealtimeSocket()?.emit('typing:stop', { conversation_id: selected.id });
+      loadConversationsSilent();
+      toast.success('File sent');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'File upload failed'));
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -656,8 +807,8 @@ export default function ChatPage() {
       >
         <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-900 text-white">
-              <MessageSquare className="h-4 w-4" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-primary-600">
+              <MessagesSquare className="h-4 w-4" />
             </div>
             <div className="min-w-0">
               <h1 className="truncate [font-family:var(--font-outfit)] text-[16px] font-medium tracking-tight text-slate-900">
@@ -770,7 +921,7 @@ export default function ChatPage() {
                       }`}
                     >
                       <div
-                        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700`}
+                        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-600`}
                       >
                         {c.type === 'direct' ? (title[0] || '?').toUpperCase() : <Users className="h-4 w-4" />}
                       </div>
@@ -792,7 +943,7 @@ export default function ChatPage() {
                             {c.last_message?.content || 'No messages yet'}
                           </p>
                           {unread > 0 && (
-                            <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-slate-900 px-1 text-[9px] font-medium text-white">
+                            <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 px-1 text-[9px] font-medium text-white">
                               {unread}
                             </span>
                           )}
@@ -868,7 +1019,7 @@ export default function ChatPage() {
                                 <div className="flex min-w-0 items-center gap-2">
                                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                                   <div
-                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[9px] font-semibold text-slate-600`}
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[9px] font-semibold text-slate-600`}
                                   >
                                     {(empName[0] || 'U').toUpperCase()}
                                   </div>
@@ -911,8 +1062,8 @@ export default function ChatPage() {
         {!selected ? (
           <div className="flex flex-1 items-center justify-center p-8">
             <div className="max-w-md text-center">
-              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-lg bg-slate-900 text-white">
-                <MessageSquare className="h-7 w-7" />
+              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-lg border border-slate-200 bg-white text-primary-600">
+                <MessagesSquare className="h-7 w-7" />
               </div>
               <h2 className="text-base font-semibold text-slate-900">Your sourcing command centre</h2>
               <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-slate-500">
@@ -943,7 +1094,7 @@ export default function ChatPage() {
                   <ChevronLeft className="h-5 w-5" />
                 </button>
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-semibold text-slate-700`}
                 >
                   {selected.type === 'direct' ? (
                     (getConversationTitle(selected)[0] || '?').toUpperCase()
@@ -1036,6 +1187,8 @@ export default function ChatPage() {
                           new Date(m.created_at).getTime() - new Date(previous.created_at).getTime(),
                         ) < 5 * 60 * 1000;
                       const grouped = !!sameSender && !!closeInTime;
+                      const hasAttachments =
+                        Array.isArray(m.attachments) && m.attachments.length > 0;
 
                       return (
                         <div
@@ -1048,7 +1201,7 @@ export default function ChatPage() {
                             <div className="w-8 shrink-0">
                               {!grouped && (
                                 <div
-                                  className={`flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-600`}
+                                  className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[10px] font-semibold text-slate-600`}
                                 >
                                   {(senderName[0] || 'U').toUpperCase()}
                                 </div>
@@ -1063,13 +1216,24 @@ export default function ChatPage() {
                               </span>
                             )}
                             <div
-                              className={`break-words px-4 py-2.5 text-[13.5px] font-normal leading-[1.65] ${
+                              className={`break-words text-[13.5px] font-normal leading-[1.65] ${
+                                hasAttachments ? 'p-2' : 'px-4 py-2.5'
+                              } ${
                                 isMine
                                   ? 'rounded-lg bg-slate-900 text-white'
                                   : 'rounded-lg border border-slate-200 bg-white text-slate-700'
                               }`}
                             >
-                              <p className="whitespace-pre-wrap">{m.content}</p>
+                              <MessageAttachments attachments={m.attachments} mine={isMine} />
+                              {m.content && (
+                                <p
+                                  className={`whitespace-pre-wrap ${
+                                    hasAttachments ? 'px-1 pb-0.5 pt-2' : ''
+                                  }`}
+                                >
+                                  {m.content}
+                                </p>
+                              )}
                             </div>
                             <div
                               className={`mt-1 flex items-center gap-1 text-[10px] font-normal ${
@@ -1105,13 +1269,26 @@ export default function ChatPage() {
               className="shrink-0 border-t border-slate-200 bg-white px-3 py-3 lg:px-4"
             >
               <div className="flex items-end gap-2 rounded-lg border border-slate-200 bg-white p-1.5 pl-2 transition-colors focus-within:border-slate-400">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={handleFilePicked}
+                  accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                />
                 <button
                   type="button"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                  onClick={() => toast.info('File attachments are qualified through product inquiries and blueprints')}
-                  aria-label="Attachments"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  aria-label="Attach a file"
+                  title="Attach a file (max 10 MB)"
                 >
-                  <Paperclip className="h-4 w-4" />
+                  {uploading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Paperclip className="h-4 w-4" />
+                  )}
                 </button>
                 <textarea
                   ref={composerRef}
@@ -1132,16 +1309,16 @@ export default function ChatPage() {
                 />
                 <button
                   type="submit"
-                  disabled={!messageText.trim()}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
+                  disabled={!messageText.trim() || uploading}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary-600 text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Send message"
                 >
-                  <ArrowUp className="h-4 w-4" />
+                  <SendHorizontal className="h-4 w-4" />
                 </button>
               </div>
               <div className="mt-1.5 flex items-center justify-between px-1">
                 <p className="text-[9.5px] font-medium text-slate-400">
-                  Enter to send · Shift + Enter for a new line
+                  Enter to send · Shift + Enter for a new line · Files up to 10 MB
                 </p>
                 <p className="hidden items-center gap-1 text-[10px] font-medium text-slate-400 sm:flex">
                   <ShieldCheck className="h-3 w-3" /> Delivered securely over HTTPS
@@ -1175,7 +1352,7 @@ export default function ChatPage() {
 
             <div className="flex flex-col items-center border-b border-slate-100 px-5 py-6 text-center">
               <div
-                className={`flex h-16 w-16 items-center justify-center rounded-full bg-slate-900 text-xl font-medium text-white`}
+                className={`flex h-16 w-16 items-center justify-center rounded-full border border-slate-200 bg-white text-xl font-medium text-slate-700`}
               >
                 {selected.type === 'direct' ? (
                   (getConversationTitle(selected)[0] || '?').toUpperCase()
@@ -1200,7 +1377,7 @@ export default function ChatPage() {
                   return (
                     <div key={participant.user_id} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
                       <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-[9px] font-semibold text-slate-600`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[9px] font-semibold text-slate-600`}
                       >
                         {(name[0] || 'U').toUpperCase()}
                       </div>

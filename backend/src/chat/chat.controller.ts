@@ -11,17 +11,39 @@ import {
   UseGuards,
   ParseUUIDPipe,
   BadRequestException,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname, isAbsolute, join } from 'path';
+import { existsSync, mkdirSync } from 'fs';
+import { v4 as uuidv4 } from 'uuid';
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ChatAccessGuard } from './chat-access.guard';
 import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
 import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
+import { appConfig } from '../config/app.config';
+import {
+  DOCUMENT_EXTENSIONS,
+  removeFileQuietly,
+  validateUploadedFile,
+} from '../utils/upload-validation.util';
 import {
   requireNumber,
   requireString,
   requireUuid,
 } from '../utils/validation.util';
+
+const CHAT_UPLOAD_DIR = isAbsolute(appConfig.uploadDir)
+  ? join(appConfig.uploadDir, 'chat')
+  : join(process.cwd(), appConfig.uploadDir, 'chat');
+
+const CHAT_UPLOAD_MAX_BYTES = parseInt(
+  appConfig.uploadMaxSize || process.env.MAX_FILE_SIZE || '10485760',
+  10,
+);
 
 @Controller('api/v1/private/chat')
 @UseGuards(JwtAuthGuard, ChatAccessGuard)
@@ -263,6 +285,61 @@ export class ChatController {
   // ============================================================
   // File Upload Attachments
   // ============================================================
+
+  /**
+   * Stores one chat attachment on disk and returns the metadata that the
+   * message endpoint accepts in `attachments`. Files are validated by magic
+   * bytes, never trusted by extension alone.
+   */
+  @Post('upload')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (_req: any, _file: any, cb: any) => {
+          if (!existsSync(CHAT_UPLOAD_DIR)) {
+            mkdirSync(CHAT_UPLOAD_DIR, { recursive: true });
+          }
+          cb(null, CHAT_UPLOAD_DIR);
+        },
+        filename: (_req: any, file: any, cb: any) => {
+          cb(null, `${uuidv4()}${extname(file.originalname)}`);
+        },
+      }),
+      limits: { fileSize: CHAT_UPLOAD_MAX_BYTES },
+      fileFilter: (_req: any, file: any, cb: any) => {
+        const allowed = appConfig.uploadAllowedMimeTypes.map((mime) =>
+          mime.trim(),
+        );
+        if (!allowed.includes(file.mimetype)) {
+          return cb(
+            new BadRequestException(`Unsupported file type: ${file.mimetype}`),
+            false,
+          );
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  async uploadAttachment(@UploadedFile() file: any) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    try {
+      await validateUploadedFile(file, {
+        allowedExtensions: DOCUMENT_EXTENSIONS,
+        maxBytes: CHAT_UPLOAD_MAX_BYTES,
+      });
+    } catch (error) {
+      await removeFileQuietly(file.path);
+      throw error;
+    }
+    return {
+      file_name: String(file.originalname || 'attachment').slice(0, 255),
+      file_url: `/uploads/chat/${file.filename}`,
+      file_size: file.size,
+      mime_type: file.mimetype,
+    };
+  }
 
   @Post('messages/:id/attachments')
   async addAttachment(

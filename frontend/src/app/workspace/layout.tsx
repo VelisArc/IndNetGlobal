@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { Sidebar } from '@/components/sidebar';
 import { WorkspaceHeader } from '@/components/workspace-header';
@@ -15,6 +15,9 @@ export default function WorkspaceLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  // The messenger is a full-height workspace, not a padded content card.
+  const isChat = pathname === '/workspace/chat';
   const { isAuthenticated, isLoading, hasHydrated, loadUser } = useAuthStore();
   // Workspace UI state
   const [settings, setSettings] = useState({
@@ -161,9 +164,13 @@ export default function WorkspaceLayout({
       <Sidebar />
       <main className="flex-1 flex flex-col overflow-hidden">
         <WorkspaceHeader />
-        <div className={`flex-1 pt-16 overflow-y-auto lg:pt-6 ${
-          settings.layoutDensity === 'compact' ? 'p-2 lg:p-3' : 'p-3 lg:p-4'
-        } animate-slide-up`}>
+        <div className={
+          isChat
+            ? 'flex-1 min-h-0 overflow-hidden'
+            : `flex-1 pt-16 overflow-y-auto lg:pt-6 ${
+                settings.layoutDensity === 'compact' ? 'p-2 lg:p-3' : 'p-3 lg:p-4'
+              } animate-slide-up`
+        }>
           <ErrorBoundary>
             {children}
           </ErrorBoundary>

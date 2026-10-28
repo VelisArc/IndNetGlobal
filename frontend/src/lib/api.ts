@@ -18,6 +18,25 @@ const API_BASE_URL = normalizeApiBaseUrl(
   process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL,
 );
 
+/** Public origin of the API host, used for uploaded files (`/uploads/...`). */
+export const API_ORIGIN = (() => {
+  const configured = (process.env.NEXT_PUBLIC_API_ORIGIN || '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (configured) return configured;
+  try {
+    return new URL(API_BASE_URL).origin;
+  } catch {
+    return '';
+  }
+})();
+
+export function resolveAssetUrl(path?: string | null): string {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_ORIGIN}${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 30000,

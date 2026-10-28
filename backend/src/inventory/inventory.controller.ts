@@ -343,7 +343,8 @@ export class InventoryController {
   @Post('transfers/:transferId/receive')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async receiveTransfer(
-    @Param('transferId', ParseUUIDPipe) transferId: string,
+    // Transfer ids are human-readable (TR-<timestamp>), not UUIDs.
+    @Param('transferId') transferId: string,
     @Req() req: any,
   ) {
     return this.inventoryService.receiveTransferOrder(

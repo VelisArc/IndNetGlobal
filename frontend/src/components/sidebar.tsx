@@ -207,10 +207,9 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
             {visibleItems.map((item) => {
               const active = isItemActive(pathname, item.href);
               return (
-                <Link
+                <a
                   key={item.href}
                   href={item.href}
-                  prefetch={false}
                   onClick={() => mobile && setMobileOpen(false)}
                   className={`group/item relative flex items-center gap-3 rounded-none px-3 py-2 text-sm transition-all duration-150 ${
                     active
@@ -220,7 +219,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
                 >
                   <item.icon className={`h-4 w-4 shrink-0 transition-transform duration-150 group-hover/item:scale-105 ${active ? 'text-slate-900' : 'text-slate-400 group-hover/item:text-slate-800'}`} />
                   <span>{item.label}</span>
-                </Link>
+                </a>
               );
             })}
           </div>
@@ -243,9 +242,9 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
         </Link>
         <div className="flex items-center gap-1">
           {!isAdmin && (
-            <Link href="/search" prefetch={false} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-none animate-fade-in" aria-label="Search">
+            <a href="/search" className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-none animate-fade-in" aria-label="Search">
               <Search className="h-[18px] w-[18px]" />
-            </Link>
+            </a>
           )}
           <div className="relative flex items-center">
             <button

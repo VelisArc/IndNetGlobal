@@ -1,28 +1,22 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { 
-  MessageSquare, 
-  Users, 
-  Search, 
-  Paperclip, 
-  ChevronDown, 
-  ChevronRight, 
-  MessageCircle, 
-  Building2, 
-  ShieldCheck, 
+import {
+  MessageSquare,
+  Users,
+  Search,
+  Paperclip,
+  ChevronDown,
+  ChevronRight,
+  MessageCircle,
+  Building2,
+  ShieldCheck,
   Plus,
-  Lock,
-  Unlock,
   X,
   ChevronLeft,
   ArrowUp,
   PanelRight,
   Flag,
-  KeyRound,
-  Copy,
-  RotateCcw,
-  Check,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { getRealtimeSocket } from '@/lib/realtime';
@@ -30,7 +24,7 @@ import { logger } from '@/lib/logger';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
-import { formatTime, formatDate, getAvatarGradient } from '@/lib/utils';
+import { formatTime, formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 
 interface UserProfile {
@@ -49,6 +43,21 @@ interface PartnerOrg {
   verification_status?: string;
   users?: UserProfile[];
 }
+
+/**
+ * Rows written by the retired client-side encryption experiments are still in
+ * the database. They cannot be rendered as text, so they are treated as
+ * tombstones and kept out of the thread and its preview.
+ */
+const isLegacyCiphertext = (content?: string) =>
+  typeof content === 'string' &&
+  (content.startsWith('[E2EE') || content.startsWith('[🔒'));
+
+const conversationPreview = (content?: string) => {
+  if (!content) return '';
+  if (isLegacyCiphertext(content)) return 'Message unavailable';
+  return content;
+};
 
 export default function ChatPage() {
   const { user } = useAuthStore();
@@ -70,7 +79,7 @@ export default function ChatPage() {
   const typingStopTimerRef = useRef<number | undefined>(undefined);
   const typingResetTimerRef = useRef<number | undefined>(undefined);
   const lastTypingSentRef = useRef(0);
-  
+
   // Search query to filter active conversations
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -107,21 +116,6 @@ export default function ChatPage() {
   // Cache for resolved user profiles (user_id -> UserProfile)
   const [userCache, setUserCache] = useState<Record<string, UserProfile>>({});
 
-  // E2EE States
-  const [e2eePassphrase, setE2eePassphrase] = useState('');
-
-  // ECDH Keypair & Fingerprint States
-  const [myPrivateKey, setMyPrivateKey] = useState<CryptoKey | null>(null);
-  const [myPublicKey, setMyPublicKey] = useState<CryptoKey | null>(null);
-  const [myPublicKeyHex, setMyPublicKeyHex] = useState<string>('');
-  const [partnerPublicKeyHex, setPartnerPublicKeyHex] = useState<string | null>(null);
-  const [ecdhDerivedKey, setEcdhDerivedKey] = useState<CryptoKey | null>(null);
-  const [myFingerprint, setMyFingerprint] = useState<string>('');
-  const [partnerFingerprint, setPartnerFingerprint] = useState<string>('');
-
-  // SCM E2EE Backup Recovery Key input
-  const [backupKeyInput, setBackupKeyInput] = useState('');
-
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
@@ -147,319 +141,6 @@ export default function ChatPage() {
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
   };
-
-  // --- CRYPTO API HELPERS FOR CLIENT-SIDE E2EE ---
-
-  // Convert Hex string to Uint8Array
-  const hexToBytes = (hex: string): Uint8Array => {
-    const cleanHex = hex.trim();
-    if (!cleanHex) return new Uint8Array(0);
-    const matches = cleanHex.match(/.{1,2}/g);
-    if (!matches) return new Uint8Array(0);
-    return new Uint8Array(matches.map(byte => parseInt(byte, 16)));
-  };
-
-  // Convert Uint8Array to Hex string
-  const bytesToHex = (bytes: Uint8Array): string => {
-    return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-  };
-
-  // Derive a CryptoKey (AES-GCM 256-bit) from the passphrase and conversation ID
-  const getCryptoKey = async (passphrase: string, conversationId: string): Promise<CryptoKey> => {
-    const encoder = new TextEncoder();
-    const rawKey = encoder.encode(passphrase + conversationId);
-    
-    // Hash the combination using SHA-256 to get a consistent 256-bit raw key
-    const keyHash = await window.crypto.subtle.digest('SHA-256', rawKey as any);
-    
-    return window.crypto.subtle.importKey(
-      'raw',
-      keyHash,
-      { name: 'AES-GCM' },
-      false,
-      ['encrypt', 'decrypt']
-    );
-  };
-
-  // Export public key SPKI as hex
-  const exportPublicKeyHex = async (key: CryptoKey): Promise<string> => {
-    const exported = await window.crypto.subtle.exportKey('spki', key);
-    return bytesToHex(new Uint8Array(exported));
-  };
-
-  // Import public key SPKI from hex
-  const importPublicKeyHex = async (hex: string): Promise<CryptoKey> => {
-    const bytes = hexToBytes(hex);
-    return window.crypto.subtle.importKey(
-      'spki',
-      bytes as any,
-      { name: 'ECDH', namedCurve: 'P-256' },
-      true,
-      []
-    );
-  };
-
-  // Import private key PKCS8 from hex (legacy key support)
-  const importPrivateKeyHex = async (hex: string): Promise<CryptoKey> => {
-    const bytes = hexToBytes(hex);
-    return window.crypto.subtle.importKey(
-      'pkcs8',
-      bytes as any,
-      { name: 'ECDH', namedCurve: 'P-256' },
-      true,
-      ['deriveKey', 'deriveBits']
-    );
-  };
-
-  // Get safety fingerprint of a public key hex
-  const getFingerprint = async (pubKeyHex: string): Promise<string> => {
-    try {
-      const bytes = hexToBytes(pubKeyHex);
-      const hash = await window.crypto.subtle.digest('SHA-256', bytes as any);
-      const hashArray = Array.from(new Uint8Array(hash));
-      const hex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-      const chunks = hex.match(/.{1,4}/g);
-      return chunks ? chunks.slice(0, 6).join('-') : hex.slice(0, 24);
-    } catch {
-      return 'UNKNOWN-FINGERPRINT';
-    }
-  };
-
-  // Derive ECDH key for a generic conversation and partner
-  const getEcdhKeyForConversation = async (conversationId: string, partnerId: string): Promise<CryptoKey | null> => {
-    if (!myPrivateKey) return null;
-    try {
-      const cachedPubHex = localStorage.getItem(`indnet_e2ee_pubkey_${partnerId}`);
-      if (!cachedPubHex) return null;
-      
-      const partnerPubKey = await importPublicKeyHex(cachedPubHex);
-      return await window.crypto.subtle.deriveKey(
-        { name: 'ECDH', public: partnerPubKey },
-        myPrivateKey,
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['encrypt', 'decrypt']
-      );
-    } catch {
-      return null;
-    }
-  };
-
-  // Encrypt plaintext locally using AES-GCM and a prefix
-  const encryptText = async (text: string, key: CryptoKey, prefix: string): Promise<string> => {
-    const encoder = new TextEncoder();
-    const rawPlaintext = encoder.encode(text);
-    
-    // Generate a random 12-byte IV for AES-GCM
-    const iv = window.crypto.getRandomValues(new Uint8Array(12));
-    
-    const ciphertextBuffer = await window.crypto.subtle.encrypt(
-      {
-        name: 'AES-GCM',
-        iv: iv as any
-      },
-      key,
-      rawPlaintext as any
-    );
-    
-    // Convert IV and Ciphertext buffer to hex strings
-    const ivHex = bytesToHex(iv);
-    const ciphertextHex = bytesToHex(new Uint8Array(ciphertextBuffer));
-    
-    return `${prefix} iv:${ivHex} cipher:${ciphertextHex}`;
-  };
-
-  // Decrypt ciphertext locally using AES-GCM with ecdh/passphrase support
-  const decryptText = async (encryptedText: string, ecdhKey: CryptoKey | null, passphraseKey: CryptoKey): Promise<string> => {
-    const isEcdh = encryptedText.startsWith('[E2EE-AES-GCM-ECDH]');
-    const isPassphrase = encryptedText.startsWith('[E2EE-AES-GCM-PBKDF2]') || encryptedText.startsWith('[E2EE-AES-GCM]');
-    
-    if (!isEcdh && !isPassphrase) return encryptedText;
-    
-    try {
-      const match = encryptedText.match(/iv:([0-9a-f]+) cipher:([0-9a-f]+)/);
-      if (!match) return '[🔒 Decryption failed: invalid format]';
-      
-      const ivHex = match[1];
-      const cipherHex = match[2];
-      
-      const iv = hexToBytes(ivHex);
-      const ciphertext = hexToBytes(cipherHex);
-      
-      let keyToUse = passphraseKey;
-      if (isEcdh) {
-        if (!ecdhKey) {
-          return '[🔒 Decryption failed: ECDH key handshake pending]';
-        }
-        keyToUse = ecdhKey;
-      }
-      
-      const decryptedBuffer = await window.crypto.subtle.decrypt(
-        {
-          name: 'AES-GCM',
-          iv: iv as any
-        },
-        keyToUse,
-        ciphertext as any
-      );
-      
-      const decoder = new TextDecoder();
-      return decoder.decode(decryptedBuffer);
-    } catch {
-      return '[🔒 Decryption failed: key mismatch]';
-    }
-  };
-
-  // Decrypt a list of messages in bulk
-  const decryptMessagesList = async (msgList: any[], conversationId: string, currentEcdhKey: CryptoKey | null) => {
-    try {
-      const passKey = await getCryptoKey(e2eePassphrase, conversationId);
-      const decrypted = await Promise.all(msgList.map(async (msg) => {
-        if (msg.content && (msg.content.startsWith('[E2EE-AES-GCM-ECDH]') || msg.content.startsWith('[E2EE-AES-GCM-PBKDF2]') || msg.content.startsWith('[E2EE-AES-GCM]'))) {
-          const decryptedContent = await decryptText(msg.content, currentEcdhKey, passKey);
-          return { ...msg, content: decryptedContent };
-        }
-        return msg;
-      }));
-      return decrypted;
-    } catch {
-      return msgList;
-    }
-  };
-
-  // Initialize passphrase and ECDH keys from localStorage
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedPassphrase = localStorage.getItem('indnet_scm_e2ee_passphrase');
-      if (savedPassphrase) {
-        setE2eePassphrase(savedPassphrase);
-      } else {
-        const generated = Array.from(window.crypto.getRandomValues(new Uint8Array(16)))
-          .map(b => b.toString(16).padStart(2, '0')).join('');
-        localStorage.setItem('indnet_scm_e2ee_passphrase', generated);
-        setE2eePassphrase(generated);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    
-    const initKeys = async () => {
-      try {
-        let pubHex = localStorage.getItem(`indnet_e2ee_pubkey_self_${user.id}`);
-        let privStored = localStorage.getItem(`indnet_e2ee_privkey_self_${user.id}`);
-        
-        let myPrivKey: CryptoKey;
-        let myPubKey: CryptoKey;
-        
-        if (pubHex && privStored) {
-          try {
-            // Check if it's base64 JWK or legacy Hex PKCS8
-            if (privStored.startsWith('{') || !/^[0-9a-fA-F]+$/.test(privStored)) {
-              let jwkObj;
-              if (privStored.startsWith('{')) {
-                jwkObj = JSON.parse(privStored);
-              } else {
-                jwkObj = JSON.parse(atob(privStored));
-              }
-              myPrivKey = await window.crypto.subtle.importKey(
-                'jwk',
-                jwkObj,
-                { name: 'ECDH', namedCurve: 'P-256' },
-                true,
-                ['deriveKey', 'deriveBits']
-              );
-              myPubKey = await importPublicKeyHex(pubHex);
-            } else {
-              // Legacy Hex PKCS8 format
-              myPrivKey = await importPrivateKeyHex(privStored);
-              myPubKey = await importPublicKeyHex(pubHex);
-            }
-          } catch (e) {
-            logger.error('Failed to load existing keys, regenerating', e);
-            const keyPair = await window.crypto.subtle.generateKey(
-              { name: 'ECDH', namedCurve: 'P-256' },
-              true,
-              ['deriveKey', 'deriveBits']
-            );
-            myPrivKey = keyPair.privateKey;
-            myPubKey = keyPair.publicKey;
-            pubHex = await exportPublicKeyHex(myPubKey);
-            const privJwk = await window.crypto.subtle.exportKey('jwk', myPrivKey);
-            privStored = btoa(JSON.stringify(privJwk));
-            localStorage.setItem(`indnet_e2ee_pubkey_self_${user.id}`, pubHex);
-            localStorage.setItem(`indnet_e2ee_privkey_self_${user.id}`, privStored);
-          }
-        } else {
-          // Generate new ECDH P-256 keypair
-          const keyPair = await window.crypto.subtle.generateKey(
-            { name: 'ECDH', namedCurve: 'P-256' },
-            true,
-            ['deriveKey', 'deriveBits']
-          );
-          myPrivKey = keyPair.privateKey;
-          myPubKey = keyPair.publicKey;
-          pubHex = await exportPublicKeyHex(myPubKey);
-          const privJwk = await window.crypto.subtle.exportKey('jwk', myPrivKey);
-          privStored = btoa(JSON.stringify(privJwk));
-          localStorage.setItem(`indnet_e2ee_pubkey_self_${user.id}`, pubHex);
-          localStorage.setItem(`indnet_e2ee_privkey_self_${user.id}`, privStored);
-        }
-        
-        setMyPrivateKey(myPrivKey);
-        setMyPublicKey(myPubKey);
-        setMyPublicKeyHex(pubHex);
-      } catch (err) {
-        logger.error('Failed to initialize ECDH keys', err);
-        toast.error('ECDH key generation failed. Falling back to passphrase encryption.');
-      }
-    };
-    
-    initKeys();
-  }, [user]);
-
-  // Compute fingerprints
-  useEffect(() => {
-    if (myPublicKeyHex) {
-      getFingerprint(myPublicKeyHex).then(setMyFingerprint);
-    } else {
-      setMyFingerprint('');
-    }
-  }, [myPublicKeyHex]);
-
-  useEffect(() => {
-    if (partnerPublicKeyHex) {
-      getFingerprint(partnerPublicKeyHex).then(setPartnerFingerprint);
-    } else {
-      setPartnerFingerprint('');
-    }
-  }, [partnerPublicKeyHex]);
-
-  // Derive active chat's ECDH key reactively
-  useEffect(() => {
-    const deriveSharedKey = async () => {
-      if (!myPrivateKey || !partnerPublicKeyHex) {
-        setEcdhDerivedKey(null);
-        return;
-      }
-      try {
-        const partnerPubKey = await importPublicKeyHex(partnerPublicKeyHex);
-        const derived = await window.crypto.subtle.deriveKey(
-          { name: 'ECDH', public: partnerPubKey },
-          myPrivateKey,
-          { name: 'AES-GCM', length: 256 },
-          false,
-          ['encrypt', 'decrypt']
-        );
-        setEcdhDerivedKey(derived);
-      } catch (err) {
-        logger.error('Failed to derive ECDH shared key', err);
-        setEcdhDerivedKey(null);
-      }
-    };
-    deriveSharedKey();
-  }, [myPrivateKey, partnerPublicKeyHex]);
 
   // Resolve Full Name from user cache
   const getUserFullName = (userId: string) => {
@@ -502,31 +183,9 @@ export default function ChatPage() {
         if (p.conversation) {
           try {
             const fullConv = p.conversation;
-            
-            // Decrypt the last message preview for the sidebar
-            if (fullConv.last_message?.content) {
-              const content = fullConv.last_message.content;
-              // Key-exchange control messages are not conversation content;
-              // never leak the raw advertisement into the thread preview.
-              if (content.startsWith('[E2EE-ECDH-PUBKEY]')) {
-                fullConv.last_message.content = 'Secure channel established';
-              }
-              const isEcdh = content.startsWith('[E2EE-AES-GCM-ECDH]');
-              const isPassphrase = content.startsWith('[E2EE-AES-GCM-PBKDF2]') || content.startsWith('[E2EE-AES-GCM]');
-              
-              if (isEcdh) {
-                const otherPart = fullConv.participants?.find((part: any) => part.user_id !== user?.id);
-                if (otherPart?.user_id) {
-                  const ecdhKey = await getEcdhKeyForConversation(fullConv.id, otherPart.user_id);
-                  const passKey = await getCryptoKey(e2eePassphrase, fullConv.id);
-                  fullConv.last_message.content = await decryptText(content, ecdhKey, passKey);
-                } else {
-                  fullConv.last_message.content = '[🔒 Secure message]';
-                }
-              } else if (isPassphrase) {
-                const passKey = await getCryptoKey(e2eePassphrase, fullConv.id);
-                fullConv.last_message.content = await decryptText(content, null, passKey);
-              }
+
+            if (fullConv.last_message) {
+              fullConv.last_message.content = conversationPreview(fullConv.last_message.content);
             }
 
             formattedConvs.push(fullConv);
@@ -569,10 +228,10 @@ export default function ChatPage() {
 
       const resolvedPartners: PartnerOrg[] = [];
       for (const conn of acceptedConns) {
-        const partnerOrg = conn.sender_org_id === user?.organization_id 
-          ? conn.receiver_organization 
+        const partnerOrg = conn.sender_org_id === user?.organization_id
+          ? conn.receiver_organization
           : conn.sender_organization;
-        
+
         if (partnerOrg) {
           try {
             // Accepted connections expose their active member directory.
@@ -612,115 +271,17 @@ export default function ChatPage() {
   useEffect(() => {
     loadConversations();
     fetchSourcingContacts();
-  }, [e2eePassphrase, myPrivateKey]); // Reload previews if key or passphrase changes
+  }, []);
 
-  // Fetch and decrypt messages when conversation selection changes
+  // Fetch messages when conversation selection changes
   useEffect(() => {
     if (selected) {
-      // 1. Identify partner user ID
-      const otherParticipant = selected.participants?.find((p: any) => p.user_id !== user?.id);
-      const partnerId = otherParticipant?.user_id;
-      
-      // 2. Load cached partner public key if it exists
-      if (partnerId) {
-        const cachedPubHex = localStorage.getItem(`indnet_e2ee_pubkey_${partnerId}`);
-        setPartnerPublicKeyHex(cachedPubHex);
-      } else {
-        setPartnerPublicKeyHex(null);
-      }
-
-      // 3. Fetch messages
       apiGet<any[]>(`/private/chat/conversations/${selected.id}/messages`)
         .then(async (data) => {
           const rawMessages = Array.isArray(data) ? data.reverse() : [];
-          
-          // 4. Scan messages for key advertisements
-          let foundPartnerPubHex = null;
-          let foundSelfPub = false;
-          
-          rawMessages.forEach(msg => {
-            if (msg.content && msg.content.startsWith('[E2EE-ECDH-PUBKEY]')) {
-              const match = msg.content.match(/key:([0-9a-f]+)/);
-              if (match) {
-                if (msg.sender_id === partnerId) {
-                  foundPartnerPubHex = match[1];
-                } else if (msg.sender_id === user?.id) {
-                  foundSelfPub = true;
-                }
-              }
-            }
-          });
+          setMessages(rawMessages.filter((msg: any) => !isLegacyCiphertext(msg.content)));
 
-          // 5. Update partner public key and cache if found
-          let currentEcdhKey: CryptoKey | null = null;
-          if (foundPartnerPubHex) {
-            localStorage.setItem(`indnet_e2ee_pubkey_${partnerId}`, foundPartnerPubHex);
-            setPartnerPublicKeyHex(foundPartnerPubHex);
-            
-            if (myPrivateKey) {
-              try {
-                const partnerPubKey = await importPublicKeyHex(foundPartnerPubHex);
-                currentEcdhKey = await window.crypto.subtle.deriveKey(
-                  { name: 'ECDH', public: partnerPubKey },
-                  myPrivateKey,
-                  { name: 'AES-GCM', length: 256 },
-                  false,
-                  ['encrypt', 'decrypt']
-                );
-              } catch (err) {
-                logger.error(err);
-              }
-            }
-          } else {
-            const cachedPubHex = partnerId ? localStorage.getItem(`indnet_e2ee_pubkey_${partnerId}`) : null;
-            if (cachedPubHex && myPrivateKey) {
-              try {
-                const partnerPubKey = await importPublicKeyHex(cachedPubHex);
-                currentEcdhKey = await window.crypto.subtle.deriveKey(
-                  { name: 'ECDH', public: partnerPubKey },
-                  myPrivateKey,
-                  { name: 'AES-GCM', length: 256 },
-                  false,
-                  ['encrypt', 'decrypt']
-                );
-              } catch (err) {
-                logger.error(err);
-              }
-            }
-          }
-
-          // 6. Decrypt messages
-          const decrypted = await decryptMessagesList(rawMessages, selected.id, currentEcdhKey);
-          setMessages(decrypted);
-          
-          // 7. Auto-advertise our own public key once per conversation. The
-          // localStorage guard is now read (it used to be written only), so a
-          // history reload no longer posts a duplicate advert each time.
-          let advertisedConvs: string[] = [];
-          try {
-            advertisedConvs = JSON.parse(
-              localStorage.getItem(`indnet_e2ee_advertised_convs_${user?.id}`) || '[]',
-            );
-          } catch {
-            advertisedConvs = [];
-          }
-          if (
-            !foundSelfPub &&
-            myPublicKeyHex &&
-            !advertisedConvs.includes(selected.id)
-          ) {
-            apiPost(`/private/chat/conversations/${selected.id}/messages`, {
-              content: `[E2EE-ECDH-PUBKEY] key:${myPublicKeyHex}`,
-              message_type: 'text'
-            }).then(() => {
-              if (!advertisedConvs.includes(selected.id)) {
-                advertisedConvs.push(selected.id);
-                localStorage.setItem(`indnet_e2ee_advertised_convs_${user?.id}`, JSON.stringify(advertisedConvs));
-              }
-            }).catch(e => logger.error('Failed to post public key advertisement', e));
-          }
-
-          // 8. Mark conversation messages as read
+          // Mark conversation messages as read
           apiPost(`/private/chat/conversations/${selected.id}/messages/read`)
             .then(() => {
               apiGet<any>('/private/chat/unread').then(d => setUnreadCount(d?.total ?? d?.unread_count ?? 0));
@@ -732,9 +293,8 @@ export default function ChatPage() {
         });
     } else {
       setMessages([]);
-      setPartnerPublicKeyHex(null);
     }
-  }, [selected, e2eePassphrase, myPrivateKey, myPublicKeyHex]);
+  }, [selected]);
 
   // A freshly opened thread always starts at the latest message.
   useEffect(() => {
@@ -747,58 +307,27 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, atBottom]);
 
-  // Pull down only messages the UI has not seen yet (skips re-decrypting
-  // known ones). Shared by the fallback poll and realtime push triggers.
+  // Pull down only messages the UI has not seen yet. Shared by the fallback
+  // poll and realtime push triggers.
   const refreshNewMessages = React.useCallback(async () => {
     if (!selected) return;
 
-    {
-      const otherParticipant = selected.participants?.find((p: any) => p.user_id !== user?.id);
-      const partnerId = otherParticipant?.user_id;
-      const knownMessageIds = new Set(messagesRef.current.map((m: any) => m.id));
+    const knownMessageIds = new Set(messagesRef.current.map((m: any) => m.id));
 
-      apiGet<any[]>(`/private/chat/conversations/${selected.id}/messages?limit=50`)
-        .then(async (data) => {
-          const loadedMsg = Array.isArray(data) ? data.reverse() : [];
-          const newMessages = loadedMsg.filter((m: any) => !knownMessageIds.has(m.id));
-          if (newMessages.length === 0) return;
+    apiGet<any[]>(`/private/chat/conversations/${selected.id}/messages?limit=50`)
+      .then((data) => {
+        const loadedMsg = Array.isArray(data) ? data.reverse() : [];
+        const newMessages = loadedMsg
+          .filter((m: any) => !knownMessageIds.has(m.id))
+          .filter((m: any) => !isLegacyCiphertext(m.content));
+        if (newMessages.length === 0) return;
+        setMessages(prev => [...prev, ...newMessages]);
+      })
+      .catch(() => {});
+  }, [selected]);
 
-          // Scan for partner public key
-          let foundPartnerPubHex = null;
-          newMessages.forEach(msg => {
-            if (msg.content && msg.content.startsWith('[E2EE-ECDH-PUBKEY]') && msg.sender_id === partnerId) {
-              const match = msg.content.match(/key:([0-9a-f]+)/);
-              if (match) {
-                foundPartnerPubHex = match[1];
-              }
-            }
-          });
-
-          let currentEcdhKey = ecdhDerivedKey;
-          if (foundPartnerPubHex && foundPartnerPubHex !== partnerPublicKeyHex) {
-            localStorage.setItem(`indnet_e2ee_pubkey_${partnerId}`, foundPartnerPubHex);
-            setPartnerPublicKeyHex(foundPartnerPubHex);
-            if (myPrivateKey) {
-              const partnerPubKey = await importPublicKeyHex(foundPartnerPubHex);
-              currentEcdhKey = await window.crypto.subtle.deriveKey(
-                { name: 'ECDH', public: partnerPubKey },
-                myPrivateKey,
-                { name: 'AES-GCM', length: 256 },
-                false,
-                ['encrypt', 'decrypt']
-              );
-            }
-          }
-
-          const decrypted = await decryptMessagesList(newMessages, selected.id, currentEcdhKey);
-          setMessages(prev => [...prev, ...decrypted]);
-        })
-        .catch(() => {});
-    }
-  }, [selected, user?.id, myPrivateKey, ecdhDerivedKey, partnerPublicKeyHex]);
-
-  // Fallback poll. Realtime pushes now trigger the same refresh within
-  // milliseconds, so the safety-net interval can relax from 5s to 15s.
+  // Fallback poll. Realtime pushes trigger the same refresh within
+  // milliseconds, so the safety-net interval stays relaxed.
   useEffect(() => {
     if (!selected) return;
     const id = window.setInterval(() => {
@@ -901,7 +430,7 @@ export default function ChatPage() {
     try {
       const dmConv = await apiPost<any>(`/private/chat/dm/${contactUserId}`);
       if (dmConv) {
-        toast.success('Started DM session!');
+        toast.success('Chat opened');
         await loadConversations();
         setSelected(await hydrateDmConversation(dmConv, contactUserId));
       }
@@ -912,10 +441,8 @@ export default function ChatPage() {
 
   /**
    * `POST /chat/dm/:userId` returns the bare conversation row without
-   * participants. Selecting it left the E2EE handshake without a partner id,
-   * so messages were encrypted with an unsendable PBKDF2 fallback. Load the
-   * conversation detail (which includes participants) and merge the target
-   * user as a safety net.
+   * participants. Load the conversation detail (which includes participants)
+   * and merge the target user as a safety net so titles resolve immediately.
    */
   const hydrateDmConversation = async (conversation: any, partnerUserId: string) => {
     let hydrated = conversation;
@@ -938,7 +465,7 @@ export default function ChatPage() {
     try {
       let targetUserId = userId;
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      
+
       // If only orgId is provided, fetch the organization's first employee/user
       if (!targetUserId && orgId) {
         // Safe check for invalid orgId values like 'undefined' or 'null'
@@ -979,18 +506,18 @@ export default function ChatPage() {
         if (dmConv) {
           await loadConversations(true);
           setSelected(await hydrateDmConversation(dmConv, targetUserId));
-          toast.success('Secure E2EE DM Session established');
+          toast.success('Chat opened');
         }
       }
-      
+
       // Clean query parameters from address bar silently
       if (typeof window !== 'undefined') {
         const cleanUrl = window.location.pathname;
         window.history.replaceState({}, '', cleanUrl);
       }
     } catch (err) {
-      logger.error('Failed to resolve E2EE DM session from params', err);
-      toast.error('Failed to start secure chat session');
+      logger.error('Failed to resolve chat session from params', err);
+      toast.error('Failed to start chat session');
       // Clean query parameters from address bar silently
       if (typeof window !== 'undefined') {
         const cleanUrl = window.location.pathname;
@@ -1001,7 +528,7 @@ export default function ChatPage() {
 
   // Hook to listen to query string parameters for automated DM resolution
   useEffect(() => {
-    if (typeof window !== 'undefined' && user?.id && myPrivateKey) {
+    if (typeof window !== 'undefined' && user?.id) {
       const params = new URLSearchParams(window.location.search);
       const userId = params.get('user');
       const orgId = params.get('org');
@@ -1009,9 +536,9 @@ export default function ChatPage() {
         resolveChatFromParams(userId, orgId);
       }
     }
-  }, [user, myPrivateKey]);
+  }, [user]);
 
-  // Send encrypted message
+  // Send message
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!messageText.trim() || !selected) return;
@@ -1020,22 +547,12 @@ export default function ChatPage() {
     setMessageText(''); // Clear input box instantly
 
     try {
-      let encryptedContent: string;
-      if (ecdhDerivedKey) {
-        encryptedContent = await encryptText(content, ecdhDerivedKey, '[E2EE-AES-GCM-ECDH]');
-      } else {
-        const key = await getCryptoKey(e2eePassphrase, selected.id);
-        encryptedContent = await encryptText(content, key, '[E2EE-AES-GCM-PBKDF2]');
-      }
-
-      // Transmit ciphertext
       const newMsg = await apiPost<any>(`/private/chat/conversations/${selected.id}/messages`, {
-        content: encryptedContent,
+        content,
         message_type: 'text'
       });
-      
-      const decryptedMsg = { ...newMsg, content };
-      setMessages(prev => [...prev, decryptedMsg]);
+
+      setMessages(prev => [...prev, newMsg]);
 
       // Stop the peer's typing indicator: the answer has arrived.
       getRealtimeSocket()?.emit('typing:stop', { conversation_id: selected.id });
@@ -1046,7 +563,7 @@ export default function ChatPage() {
     } catch {
       // Restore the draft so a failed send never loses the user's message.
       setMessageText(content);
-      toast.error('Failed to send SCM message');
+      toast.error('Failed to send message');
     }
   };
 
@@ -1116,8 +633,7 @@ export default function ChatPage() {
   const messageGroups = useMemo(() => {
     const groups: { [key: string]: any[] } = {};
     messages.forEach(msg => {
-      // Filter out public key exchange advertisements from the chat interface
-      if (msg.content && msg.content.startsWith('[E2EE-ECDH-PUBKEY]')) {
+      if (isLegacyCiphertext(msg.content)) {
         return;
       }
       const dateStr = formatDate(msg.created_at);
@@ -1128,102 +644,6 @@ export default function ChatPage() {
     });
     return groups;
   }, [messages]);
-
-  // Export private key backup
-  const handleExportPrivateKey = async () => {
-    if (!myPrivateKey) {
-      toast.error('No private key available to export.');
-      return;
-    }
-    try {
-      const jwk = await window.crypto.subtle.exportKey('jwk', myPrivateKey);
-      const b64 = btoa(JSON.stringify(jwk));
-      await navigator.clipboard.writeText(b64);
-      toast.success('Your E2EE Private Recovery Key has been copied to the clipboard! Store it securely.');
-    } catch (err) {
-      logger.error(err);
-      toast.error('Failed to export private key.');
-    }
-  };
-
-  // Import private key backup
-  const handleImportPrivateKey = async () => {
-    if (!backupKeyInput.trim()) {
-      toast.error('Please enter a recovery key.');
-      return;
-    }
-    try {
-      const decoded = atob(backupKeyInput.trim());
-      const jwkPriv = JSON.parse(decoded);
-      
-      const privKey = await window.crypto.subtle.importKey(
-        'jwk',
-        jwkPriv,
-        { name: 'ECDH', namedCurve: 'P-256' },
-        true,
-        ['deriveKey', 'deriveBits']
-      );
-      
-      const jwkPub = { ...jwkPriv };
-      delete jwkPub.d;
-      const pubKey = await window.crypto.subtle.importKey(
-        'jwk',
-        jwkPub,
-        { name: 'ECDH', namedCurve: 'P-256' },
-        true,
-        []
-      );
-      
-      const pubHex = await exportPublicKeyHex(pubKey);
-      
-      localStorage.setItem(`indnet_e2ee_pubkey_self_${user?.id}`, pubHex);
-      localStorage.setItem(`indnet_e2ee_privkey_self_${user?.id}`, backupKeyInput.trim());
-      
-      // Clear advertised list to re-advertise imported key
-      localStorage.removeItem(`indnet_e2ee_advertised_convs_${user?.id}`);
-      
-      setMyPrivateKey(privKey);
-      setMyPublicKey(pubKey);
-      setMyPublicKeyHex(pubHex);
-      
-      setBackupKeyInput('');
-      toast.success('Successfully imported and restored E2EE security keys!');
-    } catch (err) {
-      logger.error(err);
-      toast.error('Invalid recovery key format. Please make sure the key is correct.');
-    }
-  };
-
-  // Reset Identity Key
-  const handleResetIdentityKey = async () => {
-    if (!window.confirm('Are you sure you want to reset your identity key? This will generate a new key pair. You will not be able to read previous ECDH messages in this browser unless you have backed up your current private key.')) {
-      return;
-    }
-    try {
-      const keyPair = await window.crypto.subtle.generateKey(
-        { name: 'ECDH', namedCurve: 'P-256' },
-        true,
-        ['deriveKey', 'deriveBits']
-      );
-      const pubHex = await exportPublicKeyHex(keyPair.publicKey);
-      const privJwk = await window.crypto.subtle.exportKey('jwk', keyPair.privateKey);
-      const privB64 = btoa(JSON.stringify(privJwk));
-      
-      localStorage.setItem(`indnet_e2ee_pubkey_self_${user?.id}`, pubHex);
-      localStorage.setItem(`indnet_e2ee_privkey_self_${user?.id}`, privB64);
-      
-      localStorage.removeItem(`indnet_e2ee_advertised_convs_${user?.id}`);
-      
-      setMyPrivateKey(keyPair.privateKey);
-      setMyPublicKey(keyPair.publicKey);
-      setMyPublicKeyHex(pubHex);
-      
-      toast.success('Generated new security keys! Re-advertising to conversations.');
-    } catch (err) {
-      logger.error(err);
-      toast.error('Failed to reset identity key.');
-    }
-  };
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-16 z-10 flex overflow-hidden bg-white md:static md:z-auto md:h-full md:min-h-0 [font-family:var(--font-inter),ui-sans-serif,system-ui,sans-serif] [&_svg]:[stroke-width:1.6]">
@@ -1397,7 +817,7 @@ export default function ChatPage() {
                 {searchQuery ? 'No matching partners' : 'No connected partners'}
               </p>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                Send a connection invite from Connections, then start a secure chat here.
+                Send a connection invite from Connections, then start a chat here.
               </p>
             </div>
           ) : (
@@ -1477,8 +897,8 @@ export default function ChatPage() {
 
         <div className="border-t border-slate-100 px-4 py-2.5">
           <p className="flex items-center gap-1.5 text-[11px] font-normal text-slate-400">
-            <Lock className="h-3 w-3 text-emerald-500" />
-            Messages are end-to-end encrypted in this browser
+            <ShieldCheck className="h-3 w-3 text-emerald-500" />
+            Visible to thread members only
           </p>
         </div>
       </aside>
@@ -1497,14 +917,14 @@ export default function ChatPage() {
               <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-slate-500">
                 Pick a thread on the left, or open <span className="font-semibold text-slate-700">Sourcing contacts</span>{' '}
                 and hit <span className="font-semibold text-slate-700">+</span> next to a partner&apos;s team member
-                to start a secure, real-time conversation.
+                to start a real-time conversation.
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-500">
-                  <Lock className="h-3 w-3 text-emerald-500" /> E2EE by default
+                  <Building2 className="h-3 w-3 text-slate-400" /> Partner-only threads
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-500">
-                  <Building2 className="h-3 w-3 text-slate-400" /> Partner-only threads
+                  <ShieldCheck className="h-3 w-3 text-emerald-500" /> Signed-in members only
                 </span>
               </div>
             </div>
@@ -1549,9 +969,6 @@ export default function ChatPage() {
                         <Users className="h-3 w-3" /> {selected.participants.length} members
                       </span>
                     )}
-                    <span className="flex items-center gap-1 font-medium text-emerald-600/90">
-                      <Lock className="h-3 w-3" /> Encrypted
-                    </span>
                   </div>
                 </div>
               </div>
@@ -1560,7 +977,7 @@ export default function ChatPage() {
                 <button
                   type="button"
                   onClick={() => setShowDetails((value) => !value)}
-                  title="Conversation details & encryption"
+                  title="Conversation details"
                   className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors ${
                     showDetails ? 'bg-slate-100 text-slate-700' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                   }`}
@@ -1594,7 +1011,7 @@ export default function ChatPage() {
                     </div>
                     <p className="text-xs font-medium text-slate-600">No messages yet</p>
                     <p className="mt-1 text-[11px] text-slate-400">
-                      Say hello — your first message starts the secure thread.
+                      Say hello — your first message starts the thread.
                     </p>
                   </div>
                 </div>
@@ -1610,7 +1027,6 @@ export default function ChatPage() {
                     {messageGroups[dateStr].map((m: any, index: number) => {
                       const isMine = m.sender_id === user?.id;
                       const senderName = getUserFullName(m.sender_id);
-                      const isDecrypted = !String(m.content).startsWith('[🔒 Decryption failed');
                       const previous = index > 0 ? messageGroups[dateStr][index - 1] : null;
                       const sameSender = previous && previous.sender_id === m.sender_id;
                       const closeInTime =
@@ -1659,13 +1075,7 @@ export default function ChatPage() {
                                 isMine ? 'mr-1 text-slate-400' : 'ml-1 text-slate-400'
                               }`}
                             >
-                              {!isDecrypted && (
-                                <span title="Decryption key mismatch">
-                                  <Unlock className="h-2.5 w-2.5 text-rose-500" />
-                                </span>
-                              )}
                               <span>{formatTime(m.created_at)}</span>
-                              
                             </div>
                           </div>
                         </div>
@@ -1732,8 +1142,8 @@ export default function ChatPage() {
                 <p className="text-[9.5px] font-medium text-slate-400">
                   Enter to send · Shift + Enter for a new line
                 </p>
-                <p className="hidden items-center gap-1 text-[10px] font-medium text-emerald-600/90 sm:flex">
-                  <ShieldCheck className="h-3 w-3" /> End-to-end encrypted
+                <p className="hidden items-center gap-1 text-[10px] font-medium text-slate-400 sm:flex">
+                  <ShieldCheck className="h-3 w-3" /> Delivered securely over HTTPS
                 </p>
               </div>
             </form>
@@ -1741,7 +1151,7 @@ export default function ChatPage() {
         )}
       </section>
 
-      {/* ================= DETAILS / ENCRYPTION PANE ================= */}
+      {/* ================= DETAILS PANE ================= */}
       {selected && showDetails && (
         <>
           <div
@@ -1749,7 +1159,7 @@ export default function ChatPage() {
             onClick={() => setShowDetails(false)}
             aria-hidden="true"
           />
-          <aside className="fixed inset-y-0 right-0 z-50 flex w-[330px] max-w-[90vw] flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-2xl xl:static xl:z-auto xl:shadow-none">
+          <aside className="fixed inset-y-0 right-0 z-50 flex w-[300px] max-w-[90vw] flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-2xl xl:static xl:z-auto xl:shadow-none">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
               <h3 className="text-[13px] font-semibold text-slate-900">Conversation details</h3>
               <button
@@ -1776,9 +1186,6 @@ export default function ChatPage() {
               <p className="mt-1 text-[11px] font-medium text-slate-500">
                 {selected.type === 'direct' ? 'Direct sourcing conversation' : `${selected.type} thread`}
               </p>
-              <span className="mt-2 inline-flex items-center gap-1 rounded-md border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
-                <Lock className="h-3 w-3" /> E2EE secured
-              </span>
             </div>
 
             <div className="border-b border-slate-100 px-4 py-4">
@@ -1814,67 +1221,12 @@ export default function ChatPage() {
               <div className="rounded-md border border-slate-200 p-3">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                  <p className="text-[11.5px] font-medium text-slate-800">Encryption keys</p>
+                  <p className="text-[11.5px] font-medium text-slate-800">Access</p>
                 </div>
                 <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
-                  Messages are encrypted in this browser with AES-GCM. Compare fingerprints with your
-                  partner over a trusted channel to verify the handshake.
+                  Only signed-in members of this thread can open it. Messages travel over HTTPS
+                  and are stored with your workspace data.
                 </p>
-                <div className="mt-2.5 space-y-1.5">
-                  <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
-                    <p className="text-[9.5px] font-medium text-slate-400">Your fingerprint</p>
-                    <p className="mt-0.5 break-all font-mono text-[10.5px] font-normal text-slate-600">
-                      {myFingerprint || 'Initialising…'}
-                    </p>
-                  </div>
-                  <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
-                    <p className="text-[9.5px] font-medium text-slate-400">Partner fingerprint</p>
-                    <p className="mt-0.5 break-all font-mono text-[10.5px] font-normal text-slate-600">
-                      {partnerFingerprint || 'Awaiting key exchange'}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleExportPrivateKey()}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800"
-                  >
-                    <Copy className="h-3 w-3" /> Copy recovery key
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleResetIdentityKey()}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-medium text-rose-600 transition-colors hover:bg-rose-50"
-                  >
-                    <RotateCcw className="h-3 w-3" /> Reset identity
-                  </button>
-                </div>
-              </div>
-
-              <div className="rounded-md border border-slate-200 p-3">
-                <div className="flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-primary-600" />
-                  <p className="text-[11.5px] font-medium text-slate-800">Restore a recovery key</p>
-                </div>
-                <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
-                  Paste a previously exported key to read older messages on this device.
-                </p>
-                <textarea
-                  value={backupKeyInput}
-                  onChange={(e) => setBackupKeyInput(e.target.value)}
-                  rows={2}
-                  placeholder="Paste recovery key…"
-                  className="mt-2 w-full resize-none rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-[10px] text-slate-700 outline-none focus:border-primary-400 focus:bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleImportPrivateKey()}
-                  disabled={!backupKeyInput.trim()}
-                  className="mt-2 inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-[10px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-40"
-                >
-                  <Check className="h-3 w-3" /> Import key
-                </button>
               </div>
 
               <button
@@ -1938,8 +1290,8 @@ export default function ChatPage() {
                 />
               </label>
               <p className="text-[10px] leading-relaxed text-slate-400">
-                Reports are stored securely and reviewed by the platform trust &amp; safety team.
-                Message contents stay end-to-end encrypted.
+                Reports are stored with your workspace data and reviewed by the platform
+                trust &amp; safety team.
               </p>
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">

@@ -1227,7 +1227,7 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="relative flex h-[calc(100vh-4rem)] lg:h-[calc(100vh-4.5rem)] -mx-3 -mb-3 lg:-mt-6 lg:-mx-4 lg:-mb-4 overflow-hidden bg-[#f3f6fb]">
+    <div className="relative flex h-[calc(100%+0.75rem)] lg:h-[calc(100%+2.5rem)] -mx-3 -mb-3 lg:-mt-6 lg:-mx-4 lg:-mb-4 overflow-hidden bg-[#f3f6fb]">
       <Toaster position="top-right" />
 
       {/* ================= CONVERSATION LIST ================= */}

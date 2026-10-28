@@ -34,8 +34,6 @@ async function bootstrap() {
     'SMTP_HOST',
     'SMTP_USER',
     'SMTP_PASS',
-    'TWILIO_SID',
-    'TWILIO_TOKEN',
     'AWS_ACCESS_KEY_ID',
     'AWS_SECRET_ACCESS_KEY',
     'REDIS_URL',

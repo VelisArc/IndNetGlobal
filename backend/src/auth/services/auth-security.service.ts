@@ -233,14 +233,15 @@ export class AuthSecurityService {
   }
 
   // ============================================================
-  // OAuth Login (Google, LinkedIn, etc.)
+  // OAuth Login (Google, GitHub, Microsoft)
   // ============================================================
 
   async handleOAuthLogin(
     orgId: string,
-    provider: 'google' | 'linkedin' | 'github' | 'microsoft',
+    provider: 'google' | 'github' | 'microsoft',
     oauthData: {
       access_token: string;
+      id_token?: string;
       state: string;
       name?: string;
       picture?: string;
@@ -259,6 +260,7 @@ export class AuthSecurityService {
     const identity = await this.verifyOAuthToken(
       provider,
       oauthData.access_token,
+      oauthData.id_token,
     );
 
     let user = await this.userRepo.findOne({
@@ -358,52 +360,206 @@ export class AuthSecurityService {
     };
   }
 
+  // Exchanges an OAuth authorization code for a provider access token.
+  async exchangeOAuthCode(
+    provider: string,
+    code: string,
+    redirectUri: string,
+  ): Promise<{ accessToken: string; idToken?: string }> {
+    const clientId = process.env[`${provider.toUpperCase()}_CLIENT_ID`];
+    const clientSecret =
+      process.env[`${provider.toUpperCase()}_CLIENT_SECRET`];
+    if (!clientId || !clientSecret) {
+      throw new UnauthorizedException(
+        `OAuth is not configured for ${provider}`,
+      );
+    }
+
+    let url: string;
+    const body: Record<string, string> = {
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+    };
+    if (provider === 'google') {
+      url = 'https://oauth2.googleapis.com/token';
+      body.grant_type = 'authorization_code';
+    } else if (provider === 'github') {
+      url = 'https://github.com/login/oauth/access_token';
+    } else if (provider === 'microsoft') {
+      const tenant = process.env.MICROSOFT_TENANT_ID || 'common';
+      url = `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`;
+      body.grant_type = 'authorization_code';
+      body.scope = 'openid profile email';
+    } else {
+      throw new UnauthorizedException(`OAuth is not supported for ${provider}`);
+    }
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'application/json',
+      },
+      body: new URLSearchParams(body),
+    });
+    const json: any = await response.json().catch(() => ({}));
+    if (!response.ok || !json?.access_token) {
+      const detail =
+        json?.error_description || json?.error || `HTTP ${response.status}`;
+      this.logger.error(
+        `OAuth code exchange failed for ${provider}: ${detail}`,
+      );
+      throw new UnauthorizedException(
+        `OAuth code exchange failed for ${provider}`,
+      );
+    }
+    return {
+      accessToken: json.access_token as string,
+      idToken: typeof json.id_token === 'string' ? json.id_token : undefined,
+    };
+  }
+
+  private decodeJwtPayload(token: string): any {
+    try {
+      const part = token.split('.')[1];
+      if (!part) return null;
+      const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(Buffer.from(normalized, 'base64').toString('utf8'));
+    } catch {
+      return null;
+    }
+  }
+
   private async verifyOAuthToken(
     provider: string,
     accessToken: string,
+    idToken?: string,
   ): Promise<{ email: string; subject: string }> {
     try {
-      const providerEndpoints: Record<string, string> = {
-        google: `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(
-          accessToken,
-        )}`,
-      };
-      const url = providerEndpoints[provider];
-      if (!url) {
-        throw new UnauthorizedException(
-          `OAuth token verification is not configured for ${provider}`,
+      if (provider === 'google') {
+        const response = await fetch(
+          `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(
+            accessToken,
+          )}`,
         );
+        if (!response.ok) {
+          throw new UnauthorizedException(
+            'OAuth token verification failed for google',
+          );
+        }
+        const tokenInfo: any = await response.json();
+        if (!tokenInfo.email || !tokenInfo.sub) {
+          throw new UnauthorizedException(
+            'OAuth provider did not return a verified identity',
+          );
+        }
+        if (tokenInfo.email_verified === false) {
+          throw new UnauthorizedException(
+            'OAuth email not verified with provider',
+          );
+        }
+        if (
+          tokenInfo.aud &&
+          process.env.GOOGLE_CLIENT_ID &&
+          tokenInfo.aud !== process.env.GOOGLE_CLIENT_ID
+        ) {
+          throw new UnauthorizedException(
+            'OAuth token was issued for a different client',
+          );
+        }
+        return {
+          email: String(tokenInfo.email).toLowerCase(),
+          subject: String(tokenInfo.sub),
+        };
       }
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new UnauthorizedException(
-          `OAuth token verification failed for ${provider}`,
+
+      if (provider === 'microsoft') {
+        // The ID token was issued to us directly by Microsoft's token endpoint,
+        // so its claims can be trusted without a second Graph round-trip.
+        if (idToken) {
+          const claims = this.decodeJwtPayload(idToken);
+          const email =
+            claims?.email || claims?.preferred_username || claims?.upn;
+          const subject = claims?.oid || claims?.sub;
+          if (email && subject) {
+            return {
+              email: String(email).toLowerCase(),
+              subject: String(subject),
+            };
+          }
+        }
+        const response = await fetch(
+          'https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName',
+          { headers: { authorization: `Bearer ${accessToken}` } },
         );
+        if (!response.ok) {
+          this.logger.error(
+            `Microsoft Graph /me failed: HTTP ${response.status}`,
+          );
+          throw new UnauthorizedException(
+            'OAuth token verification failed for microsoft',
+          );
+        }
+        const profile: any = await response.json();
+        const email = profile?.mail || profile?.userPrincipalName;
+        if (!email || !profile?.id) {
+          throw new UnauthorizedException(
+            'OAuth provider did not return a verified identity',
+          );
+        }
+        return { email: String(email).toLowerCase(), subject: String(profile.id) };
       }
-      const tokenInfo = await response.json();
-      if (!tokenInfo.email || !tokenInfo.sub) {
-        throw new UnauthorizedException(
-          'OAuth provider did not return a verified identity',
-        );
+
+      if (provider === 'github') {
+        const headers = {
+          authorization: `Bearer ${accessToken}`,
+          accept: 'application/vnd.github+json',
+          'user-agent': 'IndNetGlobal',
+        };
+        const response = await fetch('https://api.github.com/user', {
+          headers,
+        });
+        if (!response.ok) {
+          throw new UnauthorizedException(
+            'OAuth token verification failed for github',
+          );
+        }
+        const profile: any = await response.json();
+        let email: string | null = profile?.email || null;
+        let verified = Boolean(email);
+        if (!email) {
+          const emailsResponse = await fetch(
+            'https://api.github.com/user/emails',
+            { headers },
+          );
+          if (emailsResponse.ok) {
+            const emails: any = await emailsResponse.json();
+            const match = Array.isArray(emails)
+              ? emails.find((entry: any) => entry.primary && entry.verified) ||
+                emails.find((entry: any) => entry.verified)
+              : null;
+            if (match?.email) {
+              email = match.email;
+              verified = true;
+            }
+          }
+        }
+        if (!email || !verified || !profile?.id) {
+          throw new UnauthorizedException(
+            'OAuth provider did not return a verified email',
+          );
+        }
+        return {
+          email: String(email).toLowerCase(),
+          subject: String(profile.id),
+        };
       }
-      if (tokenInfo.email_verified === false) {
-        throw new UnauthorizedException(
-          'OAuth email not verified with provider',
-        );
-      }
-      if (
-        tokenInfo.aud &&
-        process.env[`${provider.toUpperCase()}_CLIENT_ID`] &&
-        tokenInfo.aud !== process.env[`${provider.toUpperCase()}_CLIENT_ID`]
-      ) {
-        throw new UnauthorizedException(
-          'OAuth token was issued for a different client',
-        );
-      }
-      return {
-        email: tokenInfo.email.toLowerCase(),
-        subject: String(tokenInfo.sub),
-      };
+
+      throw new UnauthorizedException(
+        `OAuth token verification is not configured for ${provider}`,
+      );
     } catch (err: any) {
       if (err instanceof UnauthorizedException) throw err;
       this.logger.error(
@@ -440,7 +596,7 @@ export class AuthSecurityService {
   }
 
   buildOAuthUrl(
-    provider: 'google' | 'linkedin' | 'github' | 'microsoft',
+    provider: 'google' | 'github' | 'microsoft',
     clientId: string,
     redirectUri: string,
     state: string,
@@ -448,13 +604,11 @@ export class AuthSecurityService {
     const scopes: Record<string, string> = {
       google:
         'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
-      linkedin: 'r_liteprofile r_emailaddress',
       github: 'user:email',
       microsoft: 'openid profile email',
     };
     const authUrls: Record<string, string> = {
       google: 'https://accounts.google.com/o/oauth2/v2/auth',
-      linkedin: 'https://www.linkedin.com/oauth/v2/authorization',
       github: 'https://github.com/login/oauth/authorize',
       microsoft:
         'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',

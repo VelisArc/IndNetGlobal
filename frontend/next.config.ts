@@ -93,7 +93,7 @@ const nextConfig: NextConfig = {
           {
             key: 'Permissions-Policy',
             value:
-              'camera=(), microphone=(), geolocation=(self), payment=(self), usb=(), serial=(), accelerometer=(), gyroscope=(), magnetometer=(), ambient-light-sensor=(), autoplay=(), battery=(), display-capture=(), document-domain=(), encrypted-media=(), execution-while-not-rendered=(), execution-while-out-of-viewport=(), fullscreen=(), gamepad=(), hid=(), idle-detection=(), interest-cohort=(), midi=(), picture-in-picture=(), publickey-credentials-get=(), screen-wake-lock=(), sync-xhr=(), xr-spatial-tracking=()',
+              'camera=(), microphone=(), geolocation=(self), payment=(self), usb=(), serial=(), accelerometer=(), gyroscope=(), magnetometer=(), autoplay=(), display-capture=(), encrypted-media=(), fullscreen=(), gamepad=(), hid=(), idle-detection=(), midi=(), picture-in-picture=(), publickey-credentials-get=(), screen-wake-lock=(), sync-xhr=(), xr-spatial-tracking=()',
           },
         ],
       },

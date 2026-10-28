@@ -14,6 +14,7 @@ import {
   ValidationPipe,
   Query,
   ParseUUIDPipe,
+  Res,
 } from '@nestjs/common';
 import { AuthService } from './services/auth.service';
 import { SessionService } from './services/session.service';
@@ -57,6 +58,24 @@ export class AuthController {
     private readonly authSecurityService: AuthSecurityService,
     private readonly emailService: EmailService,
   ) {}
+
+  @Get('me')
+  async me(@Req() req: any) {
+    const user = await this.authService.findUser(req.user?.id);
+    if (!user) {
+      throw new BadRequestException('User not found');
+    }
+    return {
+      id: user.id,
+      email: user.email,
+      organization_id: user.organization_id,
+      role: user.role,
+      first_name: user.first_name || undefined,
+      last_name: user.last_name || undefined,
+      phone: user.phone || undefined,
+      requires2FA: !!user.totp_secret,
+    };
+  }
 
   @Public()
   @Get('health/smtp')
@@ -351,8 +370,11 @@ export class AuthController {
   @Public()
   @Get('oauth/:provider/url')
   async oauthUrl(
-    @Param('provider') provider: 'google' | 'linkedin' | 'github' | 'microsoft',
+    @Param('provider') provider: 'google' | 'github' | 'microsoft',
   ) {
+    if (!['google', 'github', 'microsoft'].includes(provider)) {
+      throw new BadRequestException(`${provider} OAuth is not supported.`);
+    }
     const state = this.authSecurityService.generateOAuthState(provider);
     const clientId = process.env[`${provider.toUpperCase()}_CLIENT_ID`];
     if (!clientId) {
@@ -373,9 +395,61 @@ export class AuthController {
   }
 
   @Public()
+  @Get('oauth/:provider/callback')
+  async oauthCallbackRedirect(
+    @Param('provider') provider: 'google' | 'github' | 'microsoft',
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') oauthError: string | undefined,
+    @Res() res: any,
+  ) {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000')
+      .replace(/\/+$/, '');
+    try {
+      if (!['google', 'github', 'microsoft'].includes(provider)) {
+        throw new BadRequestException(`${provider} OAuth is not supported.`);
+      }
+      if (oauthError) {
+        throw new BadRequestException(`OAuth was cancelled (${oauthError})`);
+      }
+      if (!code || !state) {
+        throw new BadRequestException(
+          'OAuth callback is missing code or state.',
+        );
+      }
+      const redirectUri = `${process.env.BACKEND_URL || 'http://localhost:3001'}/api/v1/auth/oauth/${provider}/callback`;
+      const { accessToken, idToken } =
+        await this.authSecurityService.exchangeOAuthCode(
+          provider,
+          code,
+          redirectUri,
+        );
+      const result = await this.authSecurityService.handleOAuthLogin(
+        '',
+        provider,
+        { access_token: accessToken, id_token: idToken, state },
+      );
+      const fragment = new URLSearchParams({
+        access_token: result.access_token,
+        refresh_token: result.refresh_token,
+        session_id: result.sessionId,
+        is_new: String(result.is_new),
+      }).toString();
+      return res.redirect(302, `${frontendUrl}/auth/callback#${fragment}`);
+    } catch (err: any) {
+      const raw = Array.isArray(err?.message) ? err.message[0] : err?.message;
+      const message = String(raw || 'OAuth sign-in failed');
+      return res.redirect(
+        302,
+        `${frontendUrl}/login#oauth_error=${encodeURIComponent(message)}`,
+      );
+    }
+  }
+
+  @Public()
   @Post('oauth/:provider/callback')
   async oauthCallback(
-    @Param('provider') provider: 'google' | 'linkedin' | 'github' | 'microsoft',
+    @Param('provider') provider: 'google' | 'github' | 'microsoft',
     @Body()
     body: {
       code?: string;
@@ -386,6 +460,9 @@ export class AuthController {
       access_token?: string;
     },
   ) {
+    if (!['google', 'github', 'microsoft'].includes(provider)) {
+      throw new BadRequestException(`${provider} OAuth is not supported.`);
+    }
     if (!body.state || !body.access_token) {
       throw new BadRequestException(
         'OAuth callback requires state and provider access token.',

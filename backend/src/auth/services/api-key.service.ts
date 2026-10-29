@@ -80,6 +80,10 @@ const PLATFORM_SCOPES = [
   'analytics:read',
   'connections:read',
   'connections:write',
+  'chat:read',
+  'chat:write',
+  'notifications:read',
+  'notifications:write',
 ];
 
 const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
@@ -193,6 +197,10 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'analytics:read',
     'connections:read',
     'connections:write',
+    'chat:read',
+    'chat:write',
+    'notifications:read',
+    'notifications:write',
   ],
   platform_support: [
     'organizations:read',
@@ -205,6 +213,10 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'ecosystem:read',
     'analytics:read',
     'connections:read',
+    'chat:read',
+    'chat:write',
+    'notifications:read',
+    'notifications:write',
   ],
   platform_finance: [
     'organizations:read',
@@ -226,6 +238,8 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'billing:read',
     'analytics:read',
     'connections:read',
+    'chat:read',
+    'notifications:read',
   ],
   platform_viewer: [
     'organizations:read',
@@ -235,6 +249,7 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'ecosystem:read',
     'analytics:read',
     'connections:read',
+    'notifications:read',
   ],
 };
 

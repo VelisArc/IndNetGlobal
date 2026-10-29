@@ -272,6 +272,8 @@ export class JwtAuthGuard implements CanActivate {
       [/catalog|products/i, 'catalog'],
       [/payments/i, 'payments'],
       [/feedback/i, 'feedback'],
+      [/chat/i, 'chat'],
+      [/broadcast|notifications/i, 'notifications'],
       [/audit/i, 'audit'],
       [/ecosystem/i, 'ecosystem'],
       [/geo|synonyms|coverage|feature|configuration/i, 'configuration'],

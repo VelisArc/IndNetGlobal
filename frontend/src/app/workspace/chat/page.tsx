@@ -21,7 +21,7 @@ import {
   Loader2,
   SmilePlus,
 } from 'lucide-react';
-import {
+import api, {
   apiDelete,
   apiGet,
   apiPost,
@@ -129,12 +129,41 @@ const attachmentMime = (attachment: ChatAttachment) =>
 function MessageAttachments({
   attachments,
   mine,
+  messageId,
 }: {
   attachments?: ChatAttachment[];
   mine: boolean;
+  messageId?: string;
 }) {
   const list = parseAttachments(attachments);
   if (list.length === 0) return null;
+
+  const downloadAttachment = async (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    index: number,
+    label: string,
+  ) => {
+    if (!messageId) return;
+    event.preventDefault();
+    try {
+      // Cross-origin `download` attributes are ignored, so fetch the file as
+      // a blob to preserve the original (often non-ASCII) filename.
+      const response = await api.get(
+        `/private/chat/messages/${messageId}/attachments/${index}/download`,
+        { responseType: 'blob' },
+      );
+      const url = URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = label;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Download failed'));
+    }
+  };
 
   return (
     <div className="space-y-1.5">
@@ -170,6 +199,7 @@ function MessageAttachments({
             target="_blank"
             rel="noreferrer"
             download={label}
+            onClick={(event) => void downloadAttachment(event, index, label)}
             className={`flex items-center gap-2 rounded-md border px-2.5 py-2 text-[11px] transition-colors ${
               mine
                 ? 'border-white/15 bg-white/10 text-white hover:bg-white/15'
@@ -1354,7 +1384,11 @@ export default function ChatPage() {
                                   : 'rounded-lg border border-slate-200 bg-white text-slate-700'
                               }`}
                             >
-                              <MessageAttachments attachments={m.attachments} mine={isMine} />
+                              <MessageAttachments
+                                attachments={m.attachments}
+                                mine={isMine}
+                                messageId={m.id}
+                              />
                               {m.content && (
                                 <p
                                   className={`whitespace-pre-wrap ${

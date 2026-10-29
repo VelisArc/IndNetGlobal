@@ -162,6 +162,11 @@ export class SubscriptionService implements OnModuleInit {
 
   private hasValidPaidEntitlement(sub: Subscription): boolean {
     const billing = sub.billing;
+    // Platform-granted plans are legitimate entitlements even though no
+    // Razorpay payment exists; the override window is the end date.
+    if (billing?.manual_override) {
+      return this.isDateTodayOrFuture(sub.end_date);
+    }
     const lastPayment = billing?.last_payment;
     const hasCapturedPayment =
       lastPayment?.provider === 'razorpay' &&

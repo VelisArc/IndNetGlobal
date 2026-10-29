@@ -100,6 +100,33 @@ async function bootstrap() {
     next();
   });
 
+  // Express parses repeated keys (`?q=a&q=b`) and bracket syntax into arrays
+  // and objects, which crashed string filters with `.trim is not a function`.
+  // Every endpoint here expects scalar query values, so flatten them once and
+  // shadow the prototype getter with a writable own property.
+  app.use((req: any, _res: any, next: () => void) => {
+    const parsed = req.query;
+    if (parsed && typeof parsed === 'object') {
+      const normalized: Record<string, string> = {};
+      for (const [key, value] of Object.entries(parsed)) {
+        if (Array.isArray(value)) {
+          normalized[key] = String(value[0] ?? '');
+        } else if (value !== null && typeof value === 'object') {
+          normalized[key] = '';
+        } else {
+          normalized[key] = value == null ? '' : String(value);
+        }
+      }
+      Object.defineProperty(req, 'query', {
+        value: normalized,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
+    }
+    next();
+  });
+
   app
     .getHttpAdapter()
     .getInstance()
@@ -142,12 +169,15 @@ async function bootstrap() {
     express.static(resolve(process.cwd(), appConfig.uploadDir), {
       dotfiles: 'deny',
       index: false,
-      setHeaders: (res) => {
+      setHeaders: (res, filePath) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
-        // Force downloads for direct navigation so stored HTML/SVG can never
-        // execute as a document on the API origin. <img> rendering is
-        // unaffected.
-        res.setHeader('Content-Disposition', 'attachment');
+        // Images may render inline (chat previews); every other stored file is
+        // forced to download so HTML/SVG can never execute as a document on
+        // the API origin.
+        res.setHeader(
+          'Content-Disposition',
+          /\.(?:png|jpe?g|gif|webp)$/i.test(filePath) ? 'inline' : 'attachment',
+        );
         res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         res.setHeader('Cache-Control', 'public, max-age=86400');
       },

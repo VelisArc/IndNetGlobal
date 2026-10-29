@@ -74,7 +74,8 @@ export class HealthController {
       throw new UnauthorizedException('Invalid internal API key');
     }
 
-    const email = body.email?.trim().toLowerCase();
+    const email =
+      typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (!email) {
       return { ok: false, reason: 'email_required' };
     }

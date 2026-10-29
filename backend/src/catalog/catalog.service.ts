@@ -173,7 +173,8 @@ export class CatalogService {
     data: Record<string, any>,
     actorId?: string,
   ): Promise<Category> {
-    const name = data.name?.trim();
+    const name =
+      typeof data?.name === 'string' ? data.name.trim() : '';
     if (!name) throw new BadRequestException('Category name is required');
     const slug = data.slug ? String(data.slug).trim() : this.slugify(name);
     const duplicate = await this.categoryRepo

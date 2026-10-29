@@ -8,15 +8,18 @@ import {
   Query,
   Body,
   Req,
+  Res,
   UseGuards,
   ParseUUIDPipe,
+  ParseIntPipe,
   BadRequestException,
+  NotFoundException,
   UseInterceptors,
   UploadedFile,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
-import { extname, isAbsolute, join } from 'path';
+import { basename, extname, isAbsolute, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { ChatService } from './chat.service';
@@ -27,6 +30,7 @@ import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import { appConfig } from '../config/app.config';
 import {
   DOCUMENT_EXTENSIONS,
+  attachmentContentDisposition,
   decodeUploadFilename,
   removeFileQuietly,
   validateUploadedFile,
@@ -375,6 +379,57 @@ export class ChatController {
     @Req() req: any,
   ) {
     return this.chatService.getAttachments(messageId, req.user.id);
+  }
+
+  /**
+   * Download one attachment with its original (possibly non-ASCII) filename.
+   * Cross-origin `download` attributes are ignored by browsers, so the client
+   * fetches this endpoint as a blob and saves it locally instead.
+   */
+  @Get('messages/:id/attachments/:index/download')
+  async downloadAttachment(
+    @Param('id', ParseUUIDPipe) messageId: string,
+    @Param('index', ParseIntPipe) index: number,
+    @Req() req: any,
+    @Res() res: any,
+  ) {
+    const message = await this.chatService.getMessageForUser(
+      messageId,
+      req.user.id,
+    );
+    let attachments: any[] = [];
+    if (Array.isArray(message.attachments)) {
+      attachments = message.attachments;
+    } else if (typeof message.attachments === 'string') {
+      try {
+        const parsed = JSON.parse(message.attachments);
+        attachments = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        attachments = [];
+      }
+    }
+    const attachment = attachments[index];
+    if (!attachment || typeof attachment !== 'object') {
+      throw new NotFoundException('Attachment not found');
+    }
+    const fileUrl = String(attachment.file_url || attachment.url || '');
+    if (!/^\/uploads\/chat\/[A-Za-z0-9._-]+$/.test(fileUrl)) {
+      throw new BadRequestException('Attachment reference is invalid');
+    }
+    const physicalPath = join(CHAT_UPLOAD_DIR, basename(fileUrl));
+    if (!existsSync(physicalPath)) {
+      throw new NotFoundException('Attachment file is no longer available');
+    }
+    res.setHeader(
+      'Content-Type',
+      String(attachment.mime_type || attachment.mimetype || 'application/octet-stream'),
+    );
+    res.setHeader(
+      'Content-Disposition',
+      attachmentContentDisposition(attachment.file_name || attachment.name),
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(physicalPath);
   }
 
   // ============================================================

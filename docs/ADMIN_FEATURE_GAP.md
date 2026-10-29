@@ -25,12 +25,12 @@ Owner decisions that remain in force:
 | 6 | Payments ledger, status totals, full-page CSV export, provider-aware refunds | `GET /private/admin/payments`, `POST /private/admin/payments/:id/refund` | Available (Razorpay refund API when a captured gateway order matches; manual ledger otherwise) |
 | 7 | Analytics console — real quote counts, non-cancelled GMV, PO funnel, tenant mix | `GET /private/admin/analytics/platform` | Available |
 | 8 | Monitoring — integrations, traffic, live 429/abuse counters, all-channel delivery history | `GET /private/admin/monitoring`, `…/monitoring/abuse-summary`, `…/notifications/delivery-history` | Available |
-| 9 | Broadcast composer — real audience resolution, in-app + SMTP dispatch, actual recipient counts | `GET/POST /private/admin/broadcasts`, `…/audience-count` | Partial (history is per-process) |
+| 9 | Broadcast composer — real audience resolution, in-app + SMTP dispatch, actual recipient counts | `GET/POST /private/admin/broadcasts`, `…/audience-count` | Available (history persisted in `platform_broadcasts`) |
 | 10 | Feature coverage register | `/admin/coverage` | Available |
 | 11 | Search synonym management | `GET/DELETE /private/admin/synonyms` | Available |
 | 12 | Feature flags switchboard — DB-persisted and enforced | `GET/PATCH/POST /private/admin/feature-flags` | Available (advisory flags are labelled) |
 | 13 | Chat moderation queue — partner report intake + persistence | `POST /private/chat/conversations/:id/report`, `GET/PATCH /private/admin/chat-reports` | Available |
-| 14 | Per-company subscription override | `POST /private/admin/organizations/:id/subscription-override` | API only (no console form) |
+| 14 | Per-company subscription override | `POST /private/admin/organizations/:id/subscription-override` | Available (Billing-tab form; manual grant survives entitlement normalisation) |
 
 ## Known limitations (truthful)
 
@@ -51,11 +51,16 @@ Owner decisions that remain in force:
 4. **Delivery history** is an append-only `notification_delivery_logs` table: every
    in-app, email, SMS and push attempt records sent/failed/skipped with provider,
    recipient, provider message id and error reason. History survives restarts.
-5. **Broadcast history** is in memory and resets on restart; dispatch itself uses
-   the resolved audience and supports in-app/email channels.
-6. **CSV export** covers ecosystem connections and payments. Organizations, users,
-   teams and audit logs do not export yet.
-7. **Schema lifecycle**: the `BaselineEntitySchema` migration creates every mapped
+5. **Broadcast history** is persisted in `platform_broadcasts` before dispatch,
+   so it survives restarts and failed mail chunks; the in-app fan-out is
+   chunked and best-effort per chunk.
+6. **CSV export** covers ecosystem connections, payments, organizations, users,
+   teams and the audit log (10,000-row guard, formula-injection safe).
+7. **Chat attachments** keep their original UTF-8 filenames end to end
+   (latin1 multipart decoding fixed for chat, documents and product images),
+   legacy rows are repaired on read, and downloads use an authenticated
+   endpoint with RFC 5987 filenames instead of the UUID on disk.
+8. **Schema lifecycle**: the `BaselineEntitySchema` migration creates every mapped
    entity table (verified: 100 tables on an empty database) and is idempotent.
    `DB_MIGRATIONS_RUN=true` is sufficient for a fresh database;
    `SchemaBootstrapService` remains an additive runtime safety net. Frontend CI
@@ -77,3 +82,15 @@ Owner decisions that remain in force:
 | Admin end-to-end | 29/29 checks |
 | New features end-to-end (flags, reports, delivery logs, refunds) | 40/40 checks |
 | Baseline migration on empty DB | 100/100 tables, second pass 0 drift |
+
+## Verification (2026-10-29 sweep)
+
+| Check | Result |
+| --- | --- |
+| Backend Jest | PASS — 49 tests / 8 suites |
+| Malformed GET fuzz (invalid ids, bad dates, hostile query keys) | 230 routes, 0 5xx |
+| Chat attachment pipeline | 17/17 (UTF-8 round trip, byte-perfect download, legacy repair, disguised payload rejection) |
+| Portability & entitlement sweep | 21/21 (assistant/geo SQL, carrier window, aging date, lot dates, plan-override survival, query flattening) |
+| Regression harness | 20/20 |
+| Round-2 feature checks | 23/23 |
+| Public / authenticated smoke | 22 routes / 134 routes, 0 server errors |

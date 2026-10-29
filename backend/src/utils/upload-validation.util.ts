@@ -71,6 +71,24 @@ export function decodeUploadFilename(name?: string | null): string {
   return decoded.replace(/[\\/\u0000-\u001f\u007f]/g, ' ').trim();
 }
 
+/**
+ * Safe `Content-Disposition` value for a user-supplied filename. Header values
+ * are latin1-only, so non-ASCII names are sent through RFC 5987 `filename*`.
+ */
+export function attachmentContentDisposition(name?: string | null): string {
+  const clean = decodeUploadFilename(name) || 'attachment';
+  const fallback =
+    clean
+      .replace(/[^\x20-\x7e]/g, '_')
+      .replace(/["\\]/g, '_')
+      .slice(0, 200) || 'attachment';
+  const encoded = encodeURIComponent(clean).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
 
 export const DOCUMENT_EXTENSIONS = [
   'pdf',

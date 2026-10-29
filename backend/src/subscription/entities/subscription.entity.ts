@@ -66,6 +66,11 @@ export class Subscription {
     trial_end?: string;
     cancel_at_period_end?: boolean;
     cancelled_at?: string;
+    /** Set by a platform admin override; survives entitlement normalisation. */
+    manual_override?: boolean;
+    override_by?: string;
+    override_at?: string;
+    override_notes?: string;
     pending_payment?: {
       provider: 'razorpay';
       order_id: string;

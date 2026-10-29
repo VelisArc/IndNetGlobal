@@ -2658,13 +2658,19 @@ export class AdminService {
 
     const ALLOWED_PLANS = SUBSCRIPTION_PLANS;
     const ALLOWED_STATUSES = SUBSCRIPTION_STATUSES;
-    const planName = (data.plan_id || 'enterprise').trim().toLowerCase();
+    if (typeof data?.plan_id !== 'string' || !data.plan_id.trim()) {
+      throw new BadRequestException('plan_id is required');
+    }
+    const planName = data.plan_id.trim().toLowerCase();
     if (!ALLOWED_PLANS.includes(planName)) {
       throw new BadRequestException(
         `Plan must be one of: ${ALLOWED_PLANS.join(', ')}`,
       );
     }
-    const status = (data.status || 'active').trim().toLowerCase();
+    const status =
+      typeof data.status === 'string' && data.status.trim()
+        ? data.status.trim().toLowerCase()
+        : 'active';
     if (!ALLOWED_STATUSES.includes(status)) {
       throw new BadRequestException(
         `Status must be one of: ${ALLOWED_STATUSES.join(', ')}`,
@@ -2689,6 +2695,23 @@ export class AdminService {
       .toISOString()
       .slice(0, 10);
 
+    const billing = {
+      ...(sub.billing || {}),
+      plan_id: planName,
+      amount: 0,
+      currency: sub.billing?.currency || 'INR',
+      interval: sub.billing?.interval || ('monthly' as const),
+      next_billing_date: endDateStr,
+      // Without this marker the entitlement normaliser would treat a
+      // platform-granted paid plan as unpaid and downgrade it to free.
+      manual_override: planName !== 'free',
+      override_by: actorId,
+      override_at: new Date().toISOString(),
+      override_notes:
+        typeof data.notes === 'string' ? data.notes.slice(0, 500) : undefined,
+      pending_payment: undefined,
+    };
+
     if (!sub) {
       sub = this.subscriptionRepo.create({
         organization_id: orgId,
@@ -2698,6 +2721,7 @@ export class AdminService {
         end_date: endDateStr,
         features: PLAN_FEATURES[planName],
         limits: PLAN_LIMITS[planName],
+        billing,
       });
     } else {
       sub.plan = planName;
@@ -2708,6 +2732,7 @@ export class AdminService {
       sub.end_date = endDateStr;
       sub.features = PLAN_FEATURES[planName];
       sub.limits = PLAN_LIMITS[planName];
+      sub.billing = billing;
     }
 
     const saved = await this.subscriptionRepo.save(sub);

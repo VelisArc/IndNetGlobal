@@ -1028,7 +1028,20 @@ export class ChatService {
       ? await this.assertMessageOwner(messageId, userId)
       : await this.messageRepo.findOne({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found');
-    const attachments = msg.attachments || [];
+    let attachments: any[] = [];
+    if (Array.isArray(msg.attachments)) {
+      attachments = [...msg.attachments];
+    } else if (typeof msg.attachments === 'string') {
+      try {
+        const parsed = JSON.parse(msg.attachments);
+        attachments = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        attachments = [];
+      }
+    }
+    if (attachments.length >= 10) {
+      throw new BadRequestException('A message can hold at most 10 attachments');
+    }
     attachments.push({
       ...this.normalizeAttachment(attachment),
       uploaded_at: new Date(),
@@ -1041,7 +1054,7 @@ export class ChatService {
     const msg = await this.messageRepo.findOne({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found');
     if (userId) await this.assertParticipant(msg.conversation_id, userId);
-    return msg.attachments || [];
+    return this.serializeMessage(msg).attachments || [];
   }
 
   // ============================================================

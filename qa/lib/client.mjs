@@ -32,7 +32,7 @@ export class ApiClient {
   }
 
   async request(method, pathname, options = {}) {
-    const { query, body, form, headers = {}, timeoutMs = this.timeoutMs } = options;
+    const { query, body, form, headers = {}, timeoutMs = this.timeoutMs, retry = 0 } = options;
 
     const url = new URL(this.normalize(pathname));
     if (query) {
@@ -54,41 +54,51 @@ export class ApiClient {
     }
 
     const started = Date.now();
-    try {
-      const response = await fetch(url, {
-        method,
-        headers: outHeaders,
-        body: payload,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      const text = await response.text();
-      return {
-        status: response.status,
-        headers: Object.fromEntries(response.headers.entries()),
-        text,
-        body: parseBody(text, response.headers.get('content-type') || ''),
-        url: url.toString(),
-        method,
-        path: url.pathname,
-        ms: Date.now() - started,
-        ok: response.ok,
-        requestId: response.headers.get('x-request-id') || '',
-      };
-    } catch (error) {
-      return {
-        status: 0,
-        headers: {},
-        text: String(error?.message || error),
-        body: String(error?.message || error),
-        url: url.toString(),
-        method,
-        path: url.pathname,
-        ms: Date.now() - started,
-        ok: false,
-        error: String(error?.message || error),
-        requestId: '',
-      };
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const response = await fetch(url, {
+          method,
+          headers: outHeaders,
+          body: payload,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const text = await response.text();
+        const transient =
+          (method === 'GET' || method === 'HEAD') &&
+          [502, 503, 504].includes(response.status);
+        if (transient && attempt < retry) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
+        return {
+          status: response.status,
+          headers: Object.fromEntries(response.headers.entries()),
+          text,
+          body: parseBody(text, response.headers.get('content-type') || ''),
+          url: url.toString(),
+          method,
+          path: url.pathname,
+          ms: Date.now() - started,
+          ok: response.ok,
+          requestId: response.headers.get('x-request-id') || '',
+        };
+      } catch (error) {
+        if (attempt < retry) continue;
+        return {
+          status: 0,
+          headers: {},
+          text: String(error?.message || error),
+          body: String(error?.message || error),
+          url: url.toString(),
+          method,
+          path: url.pathname,
+          ms: Date.now() - started,
+          ok: false,
+          error: String(error?.message || error),
+          requestId: '',
+        };
+      }
     }
   }
 

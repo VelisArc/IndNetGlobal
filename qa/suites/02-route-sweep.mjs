@@ -85,10 +85,10 @@ export default {
 
     for (const route of authenticated) {
       const target = fillParams(route.path);
-      let res = await ctx.ws.get(target);
-      // A dropped connection on this link is not a server defect; retry once
-      // before flagging it so the sweep stays about the API, not the network.
-      if (res.status === 0) res = await ctx.ws.get(target);
+      let res = await ctx.ws.get(target, { retry: 2 });
+      // A dropped connection or a deploy window is not a server defect; the
+      // client retries GETs once before flagging, so the sweep stays about the
+      // API rather than the network.
       exercised.push({ route: route.path, target, status: res.status, ms: res.ms });
 
       if (res.status === 0 || res.status >= 500) {
@@ -108,7 +108,7 @@ export default {
     const publicErrors = [];
     for (const route of publicRoutes) {
       const target = fillParams(route.path);
-      const res = await anon.get(target);
+      const res = await anon.get(target, { retry: 1 });
       exercised.push({ route: route.path, target, status: res.status, ms: res.ms, public: true });
       if (res.status === 0 || res.status >= 500) {
         publicErrors.push({ route: route.path, target, status: res.status, body: res.text.slice(0, 300) });

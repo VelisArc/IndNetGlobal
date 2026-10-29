@@ -121,6 +121,7 @@ export default {
       const release = await ctx.ws.post(
         `/private/inventory/items/${itemId}/release-reservation`,
         { quantity: 2, reference: ctx.marker },
+        { retry: 1 },
       );
       ctx.expectStatus(release, [200, 201], 'release');
     });

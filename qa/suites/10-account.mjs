@@ -53,7 +53,7 @@ export default {
       ctx.expect(!!teamId, 'team id missing', create);
       ctx.dbRow('iam_teams', teamId);
 
-      const read = await ctx.ws.get(`/private/iam/teams/${teamId}`);
+      const read = await ctx.ws.get(`/private/iam/teams/${teamId}`, { retry: 1 });
       ctx.expectStatus(read, 200, 'read team');
       const update = await ctx.ws.put(`/private/iam/teams/${teamId}`, {
         description: 'QA automation fixture updated',

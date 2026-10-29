@@ -1,0 +1,21 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Session } from '../auth/entities/session.entity';
+import { PasswordReset } from '../auth/entities/password-reset.entity';
+import { EmailVerification } from '../auth/entities/email-verification.entity';
+import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
+import { RetentionService } from './retention.service';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      Session,
+      PasswordReset,
+      EmailVerification,
+      NotificationDeliveryLog,
+    ]),
+  ],
+  providers: [RetentionService],
+  exports: [RetentionService],
+})
+export class MaintenanceModule {}

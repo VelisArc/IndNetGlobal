@@ -1,0 +1,13 @@
+[Unit]
+Description=IndNetGlobal PostgreSQL backup
+Documentation=file:/opt/indnetglobal/scripts/backup-db.sh
+After=postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+WorkingDirectory=/var/backups/indnet
+ExecStart=/opt/indnetglobal/scripts/backup-db.sh
+Nice=10
+IOSchedulingClass=idle

@@ -40,6 +40,7 @@ import { MaintenanceGuard } from './middleware/maintenance.guard';
 import { FeedbackModule } from './feedback/feedback.module';
 import { ApiKeysModule } from './auth/api-keys.module';
 import { PlatformFlagsModule } from './platform-flags/platform-flags.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ import { PlatformFlagsModule } from './platform-flags/platform-flags.module';
     AssistantModule,
     FeedbackModule,
     ApiKeysModule,
+    MaintenanceModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

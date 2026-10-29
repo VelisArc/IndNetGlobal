@@ -326,7 +326,11 @@ export class CatalogService {
     if (!category) throw new NotFoundException('Category not found');
     const [activeProductCount, childCount] = await Promise.all([
       this.productRepo.count({
-        where: { category_id: categoryId, organization_id: organizationId, is_active: true },
+        where: {
+          category_id: categoryId,
+          organization_id: organizationId,
+          is_active: true,
+        },
       }),
       this.categoryRepo.count({
         where: { parent_id: categoryId, organization_id: organizationId },
@@ -347,10 +351,10 @@ export class CatalogService {
       .createQueryBuilder()
       .update(Product)
       .set({ category_id: null } as any)
-      .where('category_id = :categoryId AND organization_id = :organizationId', {
-        categoryId,
-        organizationId,
-      })
+      .where(
+        'category_id = :categoryId AND organization_id = :organizationId',
+        { categoryId, organizationId },
+      )
       .execute();
     await this.categoryRepo.remove(category);
     await this.audit(
@@ -838,6 +842,12 @@ export class CatalogService {
     await this.imageRepo.remove(images);
     product.is_active = false;
     product.status = 'archived';
+    // Free the SKU for reuse. The unique index covers archived rows, so
+    // keeping the old value permanently blocked creating a replacement.
+    if (product.sku) {
+      const suffix = `~ARCHIVED-${Date.now()}`;
+      product.sku = `${String(product.sku).slice(0, Math.max(0, 120 - suffix.length))}${suffix}`;
+    }
     await this.productRepo.save(product);
     await this.audit(
       organizationId,

@@ -159,6 +159,12 @@ export default {
       productId = null;
     });
 
+    await ctx.test('delete category after its last product was deleted', async () => {
+      const res = await ctx.ws.del(`/public/catalog/admin/categories/${categoryId}`);
+      ctx.expectStatus(res, [200, 204], 'delete archived-product category');
+      categoryId = null;
+    });
+
     await ctx.test('delete an empty category', async () => {
       const create = await ctx.ws.post('/public/catalog/admin/categories', {
         name: tag(ctx.marker, 'Empty Category'),

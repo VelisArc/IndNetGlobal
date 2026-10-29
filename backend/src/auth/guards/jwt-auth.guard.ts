@@ -66,12 +66,17 @@ export class JwtAuthGuard implements CanActivate {
       }
       const user = await this.userRepo.findOne({
         where: { id: key.owner_user_id },
+        relations: ['organization'],
       });
       if (
         !user ||
         user.status !== 'active' ||
         (key.key_scope === 'workspace' &&
-          user.organization_id !== key.organization_id)
+          user.organization_id !== key.organization_id) ||
+        (user.organization &&
+          ['suspended', 'deactivated', 'disabled'].includes(
+            user.organization.status,
+          ))
       ) {
         throw new UnauthorizedException('API key owner is no longer active');
       }
@@ -124,9 +129,15 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const payload = this.jwtUtil.verifyAccessToken(token);
+      if (!payload?.sub) {
+        throw new UnauthorizedException('Invalid or expired token');
+      }
 
       // Dynamic database lookup to verify user exists, is active, and is in the correct org
-      const user = await this.userRepo.findOne({ where: { id: payload.sub } });
+      const user = await this.userRepo.findOne({
+        where: { id: payload.sub },
+        relations: ['organization'],
+      });
       if (!user) {
         throw new UnauthorizedException('User not found');
       }
@@ -135,14 +146,28 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('User account is not active');
       }
 
-      if (user.organization_id !== payload.organization_id) {
+      if (
+        user.organization &&
+        ['suspended', 'deactivated', 'disabled'].includes(
+          user.organization.status,
+        )
+      ) {
+        throw new UnauthorizedException('Organization is not active');
+      }
+
+      // `organization_id` and the `organization` relation share one column in
+      // the entity map; read the relation id when hydration replaced the
+      // scalar, otherwise an unrelated membership mismatch is reported.
+      const organizationId =
+        (user.organization as any)?.id || user.organization_id;
+      if (organizationId !== payload.organization_id) {
         throw new UnauthorizedException('Organization membership mismatch');
       }
 
       request.user = {
         id: user.id,
         email: user.email,
-        organization_id: user.organization_id,
+        organization_id: organizationId,
         role: user.role,
         permissions: payload.permissions || [],
       } as any;

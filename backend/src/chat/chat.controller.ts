@@ -27,6 +27,7 @@ import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import { appConfig } from '../config/app.config';
 import {
   DOCUMENT_EXTENSIONS,
+  decodeUploadFilename,
   removeFileQuietly,
   validateUploadedFile,
 } from '../utils/upload-validation.util';
@@ -302,7 +303,7 @@ export class ChatController {
           cb(null, CHAT_UPLOAD_DIR);
         },
         filename: (_req: any, file: any, cb: any) => {
-          cb(null, `${uuidv4()}${extname(file.originalname)}`);
+          cb(null, `${uuidv4()}${extname(decodeUploadFilename(file.originalname))}`);
         },
       }),
       limits: { fileSize: CHAT_UPLOAD_MAX_BYTES },
@@ -334,7 +335,7 @@ export class ChatController {
       throw error;
     }
     return {
-      file_name: String(file.originalname || 'attachment').slice(0, 255),
+      file_name: decodeUploadFilename(file.originalname).slice(0, 255) || 'attachment',
       file_url: `/uploads/chat/${file.filename}`,
       file_size: file.size,
       mime_type: file.mimetype,

@@ -21,6 +21,7 @@ import { User } from '../iam/entities/user.entity';
 import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { requireEnum, requireString } from '../utils/validation.util';
+import { decodeUploadFilename } from '../utils/upload-validation.util';
 
 export interface SendMessageDto {
   conversationId: string;
@@ -275,7 +276,7 @@ export class ChatService {
 
     return {
       ...conv,
-      last_message: lastMessage || null,
+      last_message: lastMessage ? this.serializeMessage(lastMessage) : null,
     };
   }
 
@@ -371,8 +372,12 @@ export class ChatService {
           ...participant,
           user: userById.get(participant.user_id) || null,
         }));
-      (membership.conversation as any).last_message =
-        lastMessageByConversation.get(membership.conversation_id) || null;
+      const lastMessage = lastMessageByConversation.get(
+        membership.conversation_id,
+      );
+      (membership.conversation as any).last_message = lastMessage
+        ? this.serializeMessage(lastMessage)
+        : null;
     }
     return visibleMemberships;
   }
@@ -544,12 +549,44 @@ export class ChatService {
         Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50,
       ),
     );
-    return this.messageRepo.find({
+    return (await this.messageRepo.find({
       where: { conversation_id: conversationId },
       order: { created_at: 'DESC' },
       skip: (safePage - 1) * safeLimit,
       take: safeLimit,
-    });
+    })).map((message) => this.serializeMessage(message));
+  }
+
+  /**
+   * Normalise legacy attachment rows on read: old clients stored a JSON string
+   * inside the JSON column and multipart names arrived latin1-mangled.
+   */
+  private serializeMessage(message: Message): Message {
+    if (message.attachments === undefined || message.attachments === null) {
+      return message;
+    }
+    let stored: any = message.attachments;
+    if (typeof stored === 'string') {
+      try {
+        stored = JSON.parse(stored);
+      } catch {
+        stored = [];
+      }
+    }
+    if (!Array.isArray(stored)) stored = [];
+    message.attachments = stored
+      .filter((item: any) => item && typeof item === 'object')
+      .map((item: any) => {
+        const { name, url, size, mimetype, ...rest } = item;
+        return {
+          ...rest,
+          file_name: decodeUploadFilename(item.file_name || name) || 'attachment',
+          file_url: item.file_url || url,
+          file_size: item.file_size ?? size,
+          mime_type: item.mime_type || mimetype,
+        };
+      });
+    return message;
   }
 
   async editMessage(

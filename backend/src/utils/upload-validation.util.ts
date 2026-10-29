@@ -51,6 +51,27 @@ const MIME_BY_EXT: Record<string, string[]> = {
 };
 
 export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+
+/**
+ * Multipart filename parameters arrive as latin1 from busboy/multer, so a
+ * UTF-8 name such as "रिपोर्ट.pdf" turns into "à¤°à¤¿...". Reinterpret the raw
+ * bytes as UTF-8 when the string is entirely in the latin1 range; anything
+ * already decoded as Unicode is returned untouched.
+ */
+export function decodeUploadFilename(name?: string | null): string {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  for (const char of raw) {
+    if ((char.codePointAt(0) as number) > 0xff) return raw;
+  }
+  const decoded = Buffer.from(raw, 'latin1').toString('utf8');
+  if (decoded.includes('\uFFFD')) return raw;
+  // Strip path separators and control characters; the display name is not a
+  // filesystem path and must never smuggle a second name into a header.
+  return decoded.replace(/[\\/\u0000-\u001f\u007f]/g, ' ').trim();
+}
+
+
 export const DOCUMENT_EXTENSIONS = [
   'pdf',
   'png',

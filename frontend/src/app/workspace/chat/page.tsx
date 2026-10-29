@@ -65,18 +65,66 @@ const isLegacyCiphertext = (content?: string) =>
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '👏'];
 
-const formatFileSize = (bytes?: number) => {  if (!bytes || bytes < 0) return '';
+const formatFileSize = (bytes?: number) => {
+  if (!bytes || bytes < 0) return '';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
+
+/**
+ * Rows written before the server started decoding multipart filenames as
+ * UTF-8 still hold latin1-mangled names ("à¤°à¤¿..."). Recover the original
+ * bytes when they form valid UTF-8, otherwise keep the stored value.
+ */
+function repairFilename(name?: string): string {
+  if (!name) return '';
+  for (const char of name) {
+    if ((char.codePointAt(0) as number) > 0xff) return name;
+  }
+  try {
+    const bytes = Uint8Array.from(name, (char) => char.charCodeAt(0) & 0xff);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return name;
+  }
+}
 
 interface ChatAttachment {
   file_name?: string;
   file_url?: string;
   file_size?: number;
   mime_type?: string;
+  // Legacy rows used shorter keys.
+  name?: string;
+  url?: string;
+  size?: number;
+  mimetype?: string;
 }
+
+/** Tolerate both the current array shape and legacy JSON-string rows. */
+function parseAttachments(value: unknown): ChatAttachment[] {
+  let parsed: unknown = value;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(parsed)
+    ? parsed.filter((item): item is ChatAttachment => !!item && typeof item === 'object')
+    : [];
+}
+
+const attachmentUrl = (attachment: ChatAttachment) =>
+  attachment.file_url || attachment.url || '';
+const attachmentName = (attachment: ChatAttachment) =>
+  repairFilename(attachment.file_name || attachment.name) || 'Attachment';
+const attachmentSize = (attachment: ChatAttachment) =>
+  attachment.file_size ?? attachment.size;
+const attachmentMime = (attachment: ChatAttachment) =>
+  attachment.mime_type || attachment.mimetype || '';
 
 function MessageAttachments({
   attachments,
@@ -85,15 +133,16 @@ function MessageAttachments({
   attachments?: ChatAttachment[];
   mine: boolean;
 }) {
-  if (!Array.isArray(attachments) || attachments.length === 0) return null;
+  const list = parseAttachments(attachments);
+  if (list.length === 0) return null;
 
   return (
     <div className="space-y-1.5">
-      {attachments.map((attachment, index) => {
-        const url = resolveAssetUrl(attachment.file_url);
+      {list.map((attachment, index) => {
+        const url = resolveAssetUrl(attachmentUrl(attachment));
         if (!url) return null;
-        const isImage = String(attachment.mime_type || '').startsWith('image/');
-        const label = attachment.file_name || 'Attachment';
+        const isImage = String(attachmentMime(attachment)).startsWith('image/');
+        const label = attachmentName(attachment);
 
         if (isImage) {
           return (
@@ -134,7 +183,7 @@ function MessageAttachments({
                 mine ? 'text-white/60' : 'text-slate-400'
               }`}
             >
-              {formatFileSize(attachment.file_size)}
+              {formatFileSize(attachmentSize(attachment))}
             </span>
           </a>
         );
@@ -280,11 +329,9 @@ export default function ChatPage() {
               if (isLegacyCiphertext(last.content)) {
                 last.content = 'Message unavailable';
               } else if (!last.content) {
-                const firstAttachment = Array.isArray(last.attachments)
-                  ? last.attachments[0]
-                  : null;
-                if (firstAttachment?.file_name) {
-                  last.content = `Attachment · ${firstAttachment.file_name}`;
+                const firstAttachment = parseAttachments(last.attachments)[0];
+                if (firstAttachment) {
+                  last.content = `Attachment · ${attachmentName(firstAttachment)}`;
                 }
               }
             }
@@ -476,8 +523,8 @@ export default function ChatPage() {
                 JSON.stringify(m.reactions || []) ||
               existing.content !== m.content ||
               existing.is_edited !== m.is_edited ||
-              (existing.attachments?.length || 0) !==
-                (m.attachments?.length || 0)
+              parseAttachments(existing.attachments).length !==
+                parseAttachments(m.attachments).length
             ) {
               known.set(m.id, { ...existing, ...m });
               patched = true;
@@ -1265,7 +1312,7 @@ export default function ChatPage() {
                         ) < 5 * 60 * 1000;
                       const grouped = !!sameSender && !!closeInTime;
                       const hasAttachments =
-                        Array.isArray(m.attachments) && m.attachments.length > 0;
+                        parseAttachments(m.attachments).length > 0;
                       const reactions = Array.isArray(m.reactions)
                         ? m.reactions.filter(
                             (r: any) =>

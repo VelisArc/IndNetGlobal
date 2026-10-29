@@ -11,6 +11,7 @@ import { join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { parsePagination, requireUuid } from '../utils/validation.util';
+import { decodeUploadFilename } from '../utils/upload-validation.util';
 import { Category } from './entities/category.entity';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
@@ -885,7 +886,7 @@ export class CatalogService {
         url: `${apiBase}/api/v1/public/catalog/products/${productId}/images/${imageId}/content`,
         storage_path: null,
         image_data: file.buffer.toString('base64'),
-        original_name: file.originalname,
+        original_name: decodeUploadFilename(file.originalname),
         mime_type: file.mimetype,
         size_bytes: file.size,
         sort_order: existingCount,

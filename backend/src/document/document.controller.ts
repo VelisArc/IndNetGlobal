@@ -31,6 +31,7 @@ import { Role } from '../auth/dto/login.dto';
 import { appConfig } from '../config/app.config';
 import {
   DOCUMENT_EXTENSIONS,
+  decodeUploadFilename,
   removeFileQuietly,
   validateUploadedFile,
 } from '../utils/upload-validation.util';
@@ -62,7 +63,7 @@ export class DocumentController {
           cb(null, UPLOAD_DIR);
         },
         filename: (req: any, file: any, cb: any) => {
-          const uniqueName = `${uuidv4()}${extname(file.originalname)}`;
+          const uniqueName = `${uuidv4()}${extname(decodeUploadFilename(file.originalname))}`;
           cb(null, uniqueName);
         },
       }),
@@ -106,7 +107,7 @@ export class DocumentController {
     }
     return this.docService.uploadDocument(
       {
-        name: body.name || file.originalname,
+        name: body.name || decodeUploadFilename(file.originalname),
         type: body.type || 'other',
         description: body.description,
         // Multer writes into uploads/documents and `/uploads` serves the

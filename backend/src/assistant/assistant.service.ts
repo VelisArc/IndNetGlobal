@@ -96,7 +96,7 @@ export class AssistantService {
         .getRepository(Quote)
         .createQueryBuilder('q')
         .leftJoin(Inquiry, 'inq', 'inq.id::text = q.inquiry_id')
-        .where('(q.organization_id = :org OR inq.buyer_org_id = :org)', {
+        .where('(q.organization_id = :org OR inq.buyer_org_id::text = :org)', {
           org: organizationId,
         })
         .andWhere('q.status NOT IN (:...done)', {
@@ -108,7 +108,7 @@ export class AssistantService {
         .getRepository(Quote)
         .createQueryBuilder('q')
         .leftJoin(Inquiry, 'inq', 'inq.id::text = q.inquiry_id')
-        .where('(q.organization_id = :org OR inq.buyer_org_id = :org)', {
+        .where('(q.organization_id = :org OR inq.buyer_org_id::text = :org)', {
           org: organizationId,
         })
         .andWhere('q.valid_until BETWEEN :now AND :in7', { now, in7 })

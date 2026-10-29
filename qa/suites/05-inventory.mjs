@@ -16,9 +16,15 @@ export default {
     });
 
     await ctx.test('create two warehouses', async () => {
+      // Codes are unique per run: a stale row from an interrupted earlier run
+      // must not turn this suite into a cascade of null-id failures.
+      const runCode = `${ctx.marker.replace(/[^A-Za-z0-9]/g, '').slice(-5)}${Math.random()
+        .toString(36)
+        .slice(2, 5)
+        .toUpperCase()}`;
       const a = await ctx.ws.post('/private/inventory/warehouses', {
         name: tag(ctx.marker, 'Warehouse A'),
-        code: `QA-${ctx.marker.slice(-4)}A`,
+        code: `QA-${runCode}A`,
         city: 'Mumbai',
         state: 'Maharashtra',
         country: 'India',
@@ -29,7 +35,7 @@ export default {
 
       const b = await ctx.ws.post('/private/inventory/warehouses', {
         name: tag(ctx.marker, 'Warehouse B'),
-        code: `QA-${ctx.marker.slice(-4)}B`,
+        code: `QA-${runCode}B`,
         city: 'Pune',
         state: 'Maharashtra',
         country: 'India',

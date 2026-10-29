@@ -12,6 +12,9 @@ the API plus a generated SQL file for resources that have no DELETE endpoint.
 - Every fixture name starts with the run marker (`QA-…`), and every cleanup
   statement is scoped to ids created by the run. Nothing is deleted by name
   alone.
+- When `QA_SSH_HOST` and `QA_SSH_KEY` are set, the runner applies
+  `cleanup.sql` immediately after the run, so a pass leaves no QA rows in
+  production. Use `--no-cleanup` to keep rows for debugging.
 - The route sweep only issues GET requests. Mutations are limited to the
   workflow suites.
 
@@ -33,9 +36,9 @@ QA_SUPPLIER_EMAIL=<supplier owner email>
 # Optional: unlocks the platform/admin suite
 QA_PLATFORM_API_KEY=indnet_platform_...
 
-# Optional: database access for the generated cleanup.sql
+# Optional: database access so the runner applies cleanup.sql automatically
 QA_SSH_HOST=ubuntu@<vm-ip>
-QA_SSH_KEY=~/.ssh/oci_a1
+QA_SSH_KEY=/absolute/path/to/oci_a1   # absolute path; `~` is not expanded
 QA_DB_NAME=indnetglobal
 
 # Optional: skip the 10 MB upload probe on slow links
@@ -47,11 +50,12 @@ Environment variables override `.qa.env`, so CI can inject them instead.
 ## Run
 
 ```bash
-node qa/run.mjs                # all suites
-node qa/run.mjs --suite=03     # one module
+node qa/run.mjs                   # all suites, then apply cleanup over SSH
+node qa/run.mjs --suite=03        # one module
+node qa/run.mjs --no-cleanup      # leave fixtures behind for debugging
 ```
 
-Exit code is `0` when no test fails. Each run writes:
+Exit code is `0` when no test fails and cleanup succeeded. Each run writes:
 
 - `qa/reports/<timestamp>/REPORT.md`
 - `qa/reports/<timestamp>/results.json`
@@ -75,16 +79,17 @@ Exit code is `0` when no test fails. Each run writes:
 | `10-account` | users, teams, preferences, coordinates, connections |
 | `11-misc` | search, geo, feedback, discovery, payment reads |
 | `12-negative` | validation, tenant isolation, upload type rejection |
-| `13-platform` | admin read surfaces and platform key scopes (needs `QA_PLATFORM_API_KEY`) |
+| `13-platform` | all 44 admin GETs, organization/user dossiers, org patch + audit trail, team rename, catalog/feedback/chat moderation, write validation, platform key lifecycle (needs `QA_PLATFORM_API_KEY`) |
 
 ## Cleanup
 
 `cleanup.sql` is generated from the fixtures that could not be deleted through
-the API. Apply it once testing is finished:
+the API. When the SSH variables above are configured the runner applies it
+automatically at the end of the run; otherwise apply it manually:
 
 ```bash
-ssh -i ~/.ssh/oci_a1 ubuntu@<vm-ip> \
-  "sudo -u postgres psql -d indnetglobal -v ON_ERROR_STOP=1 -f -" \
+ssh -i /absolute/path/to/oci_a1 ubuntu@<vm-ip> \
+  "sudo -u postgres psql -d indnetglobal -v ON_ERROR_STOP=1 -q" \
   < qa/reports/<timestamp>/cleanup.sql
 ```
 
@@ -101,8 +106,9 @@ The script runs in one transaction and only touches ids from that run.
 
 ## Known gaps at the time of writing
 
-- Workspace API keys cannot call `/private/search*`, `/private/carriers` or
-  `/private/incoterms`; the scope map has no entry for those paths.
-- Session-security endpoints under `/auth/*` and `/api/v1/verifications`
-  intentionally reject API-key callers.
-- Admin coverage is gated on a platform key.
+- Large uploads (10 MB) are skipped on slow links via `QA_SKIP_SLOW`.
+- Destructive platform operations (broadcast send, payment refunds,
+  feature-flag reset, subscription overrides) are not executed against
+  production; only reachability and input validation are covered.
+- `/verifications` and connection contact lookup stay outside the workspace
+  key's scopes by design; they are reported as warnings, not failures.

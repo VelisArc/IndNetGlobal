@@ -85,7 +85,10 @@ export default {
 
     for (const route of authenticated) {
       const target = fillParams(route.path);
-      const res = await ctx.ws.get(target);
+      let res = await ctx.ws.get(target);
+      // A dropped connection on this link is not a server defect; retry once
+      // before flagging it so the sweep stays about the API, not the network.
+      if (res.status === 0) res = await ctx.ws.get(target);
       exercised.push({ route: route.path, target, status: res.status, ms: res.ms });
 
       if (res.status === 0 || res.status >= 500) {

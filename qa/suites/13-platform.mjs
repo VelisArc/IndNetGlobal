@@ -14,12 +14,24 @@ export default {
     let keyId = null;
     let readKey = null;
     let productId = null;
+    let teamId = null;
+    let descriptionBefore;
 
     ctx.cleanup('revoke platform QA key', async () => {
       if (keyId) await ctx.platform.del(`/private/admin/api-keys/${keyId}`);
     });
     ctx.cleanup('delete platform QA product', async () => {
       if (productId) await ctx.ws.del(`/public/catalog/admin/products/${productId}`);
+    });
+    ctx.cleanup('delete admin QA team', async () => {
+      if (teamId) await ctx.ws.del(`/private/iam/teams/${teamId}`);
+    });
+    ctx.cleanup('restore organization description', async () => {
+      if (descriptionBefore !== undefined) {
+        await ctx.platform.patch(`/private/admin/organizations/${orgId}`, {
+          description: descriptionBefore,
+        });
+      }
     });
 
     const me = await ctx.ws.get('/auth/me');
@@ -164,6 +176,71 @@ export default {
       });
       const patched = ctx.data(patch, 'chat report patch');
       ctx.expect(patched.status === 'resolved', 'chat report not resolved', patch);
+    });
+
+    await ctx.test('admin organization write and audit trail', async () => {
+      const dossier = await ctx.platform.get(`/private/admin/organizations/${orgId}/dossier`);
+      ctx.expectStatus(dossier, 200, 'organization dossier');
+      descriptionBefore = dossier.body?.organization?.description ?? null;
+      const patchedText = tag(ctx.marker, 'admin audit write');
+      const patch = await ctx.platform.patch(`/private/admin/organizations/${orgId}`, {
+        description: patchedText,
+      });
+      const patched = ctx.data(patch, 'admin org patch');
+      ctx.expect(patched.description === patchedText, 'organization not updated', patch);
+
+      const logs = await ctx.platform.get('/private/admin/audit-logs', {
+        query: { limit: 50 },
+      });
+      const entries = Array.isArray(logs.body) ? logs.body : logs.body?.items || [];
+      ctx.expect(
+        entries.some(
+          (entry) =>
+            entry.action === 'organization.admin_update' &&
+            entry.resource_id === orgId,
+        ),
+        'admin write missing from audit log',
+        logs,
+      );
+
+      const restore = await ctx.platform.patch(`/private/admin/organizations/${orgId}`, {
+        description: descriptionBefore,
+      });
+      ctx.expectStatus(restore, 200, 'restore organization description');
+      descriptionBefore = undefined;
+    });
+
+    await ctx.test('admin team rename', async () => {
+      const create = await ctx.ws.post('/private/iam/teams', {
+        name: tag(ctx.marker, 'Admin QA Team'),
+      });
+      const body = ctx.data(create, 'create team');
+      teamId = body?.id;
+      ctx.expect(!!teamId, 'team id missing', create);
+      ctx.dbRow('iam_teams', teamId);
+
+      const renamed = tag(ctx.marker, 'Admin Renamed Team');
+      const patch = await ctx.platform.patch(`/private/admin/teams/${teamId}`, {
+        name: renamed,
+      });
+      const patched = ctx.data(patch, 'admin team patch');
+      ctx.expect(patched.name === renamed, 'team not renamed', patch);
+
+      const del = await ctx.ws.del(`/private/iam/teams/${teamId}`);
+      ctx.expectStatus(del, [200, 204], 'delete team');
+      teamId = null;
+    });
+
+    await ctx.test('admin writes validate input', async () => {
+      const user = await ctx.platform.patch(`/private/admin/users/${userId}`, {
+        status: 'not-a-status',
+      });
+      ctx.expectStatus(user, 400, 'invalid user status');
+      const override = await ctx.platform.post(
+        `/private/admin/organizations/${orgId}/subscription-override`,
+        { plan_id: 'not-a-plan' },
+      );
+      ctx.expectStatus(override, 400, 'invalid plan override');
     });
 
     await ctx.test('create read-only platform key', async () => {

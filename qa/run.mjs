@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { loadConfig, ROOT } from './lib/env.mjs';
 import { ApiClient } from './lib/client.mjs';
 import { runSuites } from './lib/runner.mjs';
@@ -90,7 +91,35 @@ shared.supplierAvailable = Boolean(supplier);
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const outDir = path.join(ROOT, 'qa', 'reports', stamp);
-const { reportPath, payload } = writeReport({ config, shared, startedAt, outDir });
+const { reportPath, payload, cleanupFile } = writeReport({ config, shared, startedAt, outDir });
+
+// Fixtures without a DELETE endpoint leave rows behind. When the database host
+// is configured, apply the generated, id-only cleanup script right away so a
+// run never leaves QA data in production.
+let cleanupError = null;
+if (!process.argv.includes('--no-cleanup') && config.sshHost && config.sshKey) {
+  const sql = fs.readFileSync(cleanupFile, 'utf8');
+  const result = spawnSync(
+    'ssh',
+    [
+      '-i',
+      config.sshKey,
+      '-o',
+      'StrictHostKeyChecking=no',
+      config.sshHost,
+      `sudo -u postgres psql -d ${config.dbName} -v ON_ERROR_STOP=1 -q`,
+    ],
+    { input: sql, encoding: 'utf8', timeout: 120000 },
+  );
+  if (result.status !== 0) {
+    cleanupError = (result.stderr || result.stdout || 'cleanup failed').trim();
+    console.log(`\ncleanup FAILED: ${cleanupError.split(/\r?\n/).slice(-3).join(' | ')}`);
+  } else {
+    console.log(`cleanup applied · ${cleanupFile}`);
+  }
+} else if (!process.argv.includes('--no-cleanup')) {
+  console.log(`cleanup skipped (no QA_SSH_HOST/QA_SSH_KEY) · ${cleanupFile}`);
+}
 
 // Keep a stable pointer for tooling.
 fs.writeFileSync(path.join(ROOT, 'qa', 'reports', 'latest.json'), JSON.stringify(payload, null, 2));
@@ -108,4 +137,4 @@ if (payload.failures.length) {
   }
 }
 
-process.exit(payload.failures.length ? 1 : 0);
+process.exit(payload.failures.length || cleanupError ? 1 : 0);

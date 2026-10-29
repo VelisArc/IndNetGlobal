@@ -31,6 +31,7 @@ import account from './suites/10-account.mjs';
 import misc from './suites/11-misc.mjs';
 import negative from './suites/12-negative.mjs';
 import platformSuite from './suites/13-platform.mjs';
+import surfaces from './suites/14-surfaces.mjs';
 
 const suites = [
   preflight,
@@ -47,6 +48,7 @@ const suites = [
   misc,
   negative,
   platformSuite,
+  surfaces,
 ];
 
 const only = process.argv.find((arg) => arg.startsWith('--suite='))?.split('=')[1];

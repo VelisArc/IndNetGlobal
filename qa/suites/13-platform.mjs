@@ -15,6 +15,9 @@ export default {
     let readKey = null;
     let productId = null;
     let teamId = null;
+    let planId = null;
+    let geoId = null;
+    let synonymId = null;
     let descriptionBefore;
 
     ctx.cleanup('revoke platform QA key', async () => {
@@ -25,6 +28,15 @@ export default {
     });
     ctx.cleanup('delete admin QA team', async () => {
       if (teamId) await ctx.ws.del(`/private/iam/teams/${teamId}`);
+    });
+    ctx.cleanup('delete platform QA plan', async () => {
+      if (planId) await ctx.platform.post(`/admin/plans/${planId}/delete`);
+    });
+    ctx.cleanup('delete platform QA geo entity', async () => {
+      if (geoId) await ctx.platform.del(`/geo/entities/${geoId}`);
+    });
+    ctx.cleanup('delete platform QA synonym', async () => {
+      if (synonymId) await ctx.platform.del(`/private/admin/synonyms/${synonymId}`);
     });
     ctx.cleanup('restore organization description', async () => {
       if (descriptionBefore !== undefined) {
@@ -241,6 +253,132 @@ export default {
         { plan_id: 'not-a-plan' },
       );
       ctx.expectStatus(override, 400, 'invalid plan override');
+    });
+
+    await ctx.test('platform plans CRUD', async () => {
+      planId = `qa-${ctx.marker.replace(/[^a-z0-9]/gi, '').toLowerCase()}-${Math.random()
+        .toString(36)
+        .slice(2, 6)}`;
+      const create = await ctx.platform.post('/admin/plans', {
+        id: planId,
+        name: tag(ctx.marker, 'QA Plan'),
+        price: 0,
+        currency: 'INR',
+        interval: 'monthly',
+        features: ['QA automation fixture'],
+        limits: { max_users: 1 },
+      });
+      ctx.expectStatus(create, [200, 201], 'create plan');
+      ctx.dbRow('subscription_plans', planId);
+
+      const update = await ctx.platform.put(`/admin/plans/${planId}`, {
+        name: tag(ctx.marker, 'QA Plan Updated'),
+      });
+      ctx.expectStatus(update, 200, 'update plan');
+
+      const listed = await ctx.platform.get('/plans');
+      const plans = listed.body?.plans || [];
+      ctx.expect(
+        plans.some((plan) => plan.id === planId),
+        'custom plan missing from public catalog',
+        listed,
+      );
+
+      const del = await ctx.platform.post(`/admin/plans/${planId}/delete`);
+      ctx.expectStatus(del, [200, 201], 'delete plan');
+      planId = null;
+    });
+
+    await ctx.test('platform geo entity CRUD', async () => {
+      const code = `QA${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+      const create = await ctx.platform.post('/geo/entities', {
+        type: 'country',
+        name: tag(ctx.marker, 'Geo Country'),
+        code,
+      });
+      geoId = ctx.data(create, 'geo entity')?.id;
+      ctx.expect(!!geoId, 'geo entity id missing', create);
+      ctx.dbRow('geo_entities', geoId);
+
+      const update = await ctx.platform.put(`/geo/entities/${geoId}`, {
+        name: tag(ctx.marker, 'Geo Country Renamed'),
+      });
+      ctx.expectStatus(update, 200, 'update geo entity');
+
+      const hierarchy = await ctx.platform.get('/geo/hierarchy', {
+        query: { type: 'country' },
+      });
+      const rows = Array.isArray(hierarchy.body) ? hierarchy.body : [];
+      ctx.expect(
+        rows.some((row) => row.id === geoId),
+        'created geo entity missing from hierarchy',
+        hierarchy,
+      );
+
+      const del = await ctx.platform.del(`/geo/entities/${geoId}`);
+      ctx.expectStatus(del, [200, 204], 'delete geo entity');
+      geoId = null;
+    });
+
+    await ctx.test('platform synonym publish and delete', async () => {
+      const term = tag(ctx.marker, 'Coil Alias').toLowerCase();
+      const create = await ctx.platform.post('/private/search/synonyms', {
+        term,
+        synonyms: ['qa alias one', 'qa alias two'],
+        scope: 'global',
+      });
+      ctx.expectStatus(create, [200, 201], 'publish synonym');
+
+      const list = await ctx.platform.get('/private/admin/synonyms', {
+        query: { q: term, limit: 20 },
+      });
+      ctx.expectStatus(list, 200, 'admin synonym list');
+      const rows = Array.isArray(list.body) ? list.body : list.body?.items || [];
+      const match = rows.find((row) => row.term === term);
+      ctx.expect(!!match?.id, 'published synonym missing from admin list', list);
+      synonymId = match?.id;
+
+      const del = await ctx.platform.del(`/private/admin/synonyms/${synonymId}`);
+      ctx.expectStatus(del, [200, 204], 'delete synonym');
+      synonymId = null;
+    });
+
+    await ctx.test('platform validation and not-found paths', async () => {
+      const flag = await ctx.platform.patch('/private/admin/feature-flags/qa_unknown_flag', {
+        enabled: true,
+      });
+      ctx.expectStatus(flag, 404, 'unknown feature flag');
+
+      const session = await ctx.platform.del(
+        `/private/admin/users/${userId}/sessions/00000000-0000-4000-8000-000000000000`,
+      );
+      ctx.expectStatus(session, 404, 'unknown session');
+
+      const refund = await ctx.platform.post(
+        '/private/admin/payments/00000000-0000-4000-8000-000000000000/refund',
+        { reason: 'QA unknown payment' },
+      );
+      ctx.expectStatus(refund, 404, 'unknown payment refund');
+
+      const broadcast = await ctx.platform.post('/private/admin/broadcasts', {});
+      ctx.expectStatus(broadcast, 400, 'broadcast without title');
+
+      const invite = await ctx.platform.post('/private/admin/platform-team/invitations', {
+        email: 'not-an-email',
+        role: 'platform_viewer',
+      });
+      ctx.expectStatus(invite, 400, 'invalid platform invitation');
+
+      const bulk = await ctx.platform.post('/private/admin/connections/bulk-status', {
+        ids: [],
+        status: 'accepted',
+      });
+      ctx.expectStatus(bulk, 400, 'empty bulk connection status');
+
+      const audience = await ctx.platform.get('/private/admin/broadcasts/audience-count', {
+        query: { audience: 'buyers' },
+      });
+      ctx.expectStatus(audience, 200, 'broadcast audience count');
     });
 
     await ctx.test('create read-only platform key', async () => {

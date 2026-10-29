@@ -4,14 +4,14 @@
 **Target:** `https://api.indnet.in/api/v1` (production)
 **Credentials:** scoped workspace keys (buyer and supplier) and a scoped
 platform key
-**Harness:** [`qa/`](../qa/README.md) — 14 suites, repeatable with
+**Harness:** [`qa/`](../qa/README.md) — 15 suites, repeatable with
 `node qa/run.mjs`
 
 ## Result
 
 | Pass | Fail | Skip | Warn |
 | ---: | ---: | ---: | ---: |
-| 158 | 0 | 1 | 3 |
+| 180 | 0 | 1 | 3 |
 
 The skip is the 10 MB upload probe (the test link is too slow for a reliable
 probe). The warnings are two routes the workspace key is intentionally not
@@ -30,6 +30,8 @@ have.
   (`404` for missing records, `400` for required parameters).
 - 44 platform/admin routes were swept with the platform key; every one
   answered without a 401, 403 or 5xx.
+- Platform-adjacent admin routes — geo entity CRUD, search synonyms and
+  `/admin/plans` — are reachable with the platform key as well.
 
 ## Journeys verified end-to-end
 
@@ -52,6 +54,15 @@ have.
   recommendations / risk, notifications, subscription.
 - Account users, teams, preferences, coordinates, connection reads.
 - Search, geo reads, feedback, public discovery, payment reads.
+- Workspace page surfaces: dashboard widgets, company-profile addresses,
+  contacts, certifications, specializations and capabilities; payment terms,
+  invoice → partial payment → paid → receipt; search autocomplete / popular /
+  zero-results / recent; geo listings and saved searches; supplier directory,
+  scorecard and blacklist; quote and purchase-order detail with three-way
+  match; subscription write validation.
+- Ecosystem connections end-to-end: request, receiver acceptance, partner
+  contacts, map, platform reject/re-accept, bulk status and deletion (the QA
+  tenant type is promoted and restored around the test).
 - Negative checks: malformed UUIDs, empty messages, invalid/oversized uploads,
   cross-tenant ids, invalid status transitions.
 
@@ -69,9 +80,16 @@ have.
   - catalog product moderation (visibility/featured), then deletion;
   - feedback moderation to `resolved`;
   - chat report moderation to `resolved`;
-  - platform key create → scoped read → write denied → revoke.
-- Write validation: invalid user status and invalid subscription plan both
-  return `400` without mutating state.
+  - platform key create → scoped read → write denied → revoke;
+  - custom plan create → update → public catalog visibility → delete;
+  - geo country create → rename → hierarchy visibility → delete;
+  - global synonym publish → admin list → delete;
+  - connection moderation: list, detail, reject, re-accept, bulk status,
+    delete.
+- Write validation and not-found paths: invalid user status, invalid
+  subscription plan, unknown feature flag, unknown session, unknown payment
+  refund, broadcast without a title, invalid platform invitation, empty bulk
+  connection update, unknown subscription plan switch.
 - Intentionally not executed against production: broadcasts (would email every
   organization), payment refunds, feature-flag reset, and destructive
   subscription overrides. These are covered by route reachability and input
@@ -98,6 +116,14 @@ have.
   relation.
 - The QA runner applies its generated, id-only `cleanup.sql` over SSH right
   after a run, so a pass leaves no QA rows behind.
+- Platform keys can now use geo entity CRUD and search-synonym configuration;
+  previously those admin-console routes returned 403 for API keys.
+- Platform scope catalog gained `payments:write`, so full platform keys can
+  process refunds instead of failing the scope check.
+- `geo_saved_searches` stored a `varchar(36)` id with no default while the
+  entity expects a generated uuid; saving a search returned 500. The column is
+  now `uuid` with `uuid_generate_v4()`, and the alignment migration is in the
+  repo.
 
 ## Hygiene
 

@@ -148,6 +148,42 @@ export function buildCleanupSql(rows) {
   const connections = ids(rows, 'iam_organization_connections');
   if (connections.length) statement('iam_organization_connections', `${q('iam_organization_connections')} id in (${inList(connections)})`);
 
+  const invoices = ids(rows, 'payment_invoices');
+  if (invoices.length) {
+    statement('payment_transactions', `${q('payment_transactions')} invoice_id in (${inList(invoices)})`);
+    statement('payment_invoices', `${q('payment_invoices')} id in (${inList(invoices)})`);
+  }
+
+  const payments = ids(rows, 'payment_transactions');
+  if (payments.length) statement('payment_transactions', `${q('payment_transactions')} id in (${inList(payments)})`);
+
+  const terms = ids(rows, 'payment_payment_terms');
+  if (terms.length) statement('payment_payment_terms', `${q('payment_payment_terms')} id in (${inList(terms)})`);
+
+  const profileRows = [
+    ['company_addresses', 'company_addresses'],
+    ['company_contacts', 'company_contacts'],
+    ['company_certifications', 'company_certifications'],
+    ['product_specializations', 'product_specializations'],
+    ['company_capabilities', 'company_capabilities'],
+  ];
+  for (const [key, table] of profileRows) {
+    const list = ids(rows, key);
+    if (list.length) statement(table, `${q(table)} id in (${inList(list)})`);
+  }
+
+  const savedSearches = ids(rows, 'geo_saved_searches');
+  if (savedSearches.length) statement('geo_saved_searches', `${q('geo_saved_searches')} id in (${inList(savedSearches)})`);
+
+  const geoEntities = ids(rows, 'geo_entities');
+  if (geoEntities.length) statement('geo_entities', `${q('geo_entities')} id in (${inList(geoEntities)})`);
+
+  const blacklists = ids(rows, 'procurement_supplier_blacklists');
+  if (blacklists.length) statement('procurement_supplier_blacklists', `${q('procurement_supplier_blacklists')} id in (${inList(blacklists)})`);
+
+  const plans = ids(rows, 'subscription_plans');
+  if (plans.length) statement('subscription_plans', `${q('subscription_plans')} id in (${inList(plans)})`);
+
   lines.push('commit;');
 
   return { sql: lines.join('\n'), tables: [...used] };

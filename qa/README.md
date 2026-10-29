@@ -79,7 +79,8 @@ Exit code is `0` when no test fails and cleanup succeeded. Each run writes:
 | `10-account` | users, teams, preferences, coordinates, connections |
 | `11-misc` | search, geo, feedback, discovery, payment reads |
 | `12-negative` | validation, tenant isolation, upload type rejection |
-| `13-platform` | all 44 admin GETs, organization/user dossiers, org patch + audit trail, team rename, catalog/feedback/chat moderation, write validation, platform key lifecycle (needs `QA_PLATFORM_API_KEY`) |
+| `13-platform` | all 44 admin GETs, organization/user dossiers, org patch + audit trail, team rename, catalog/feedback/chat moderation, plans CRUD, geo entity CRUD, synonym publish/delete, connection moderation, write validation, platform key lifecycle (needs `QA_PLATFORM_API_KEY`) |
+| `14-surfaces` | every workspace page's API surface: dashboards, profile records, payment terms/invoices/payments, search, geo saved searches, supplier network, subscriptions and the full connection lifecycle |
 
 ## Cleanup
 
@@ -107,8 +108,11 @@ The script runs in one transaction and only touches ids from that run.
 ## Known gaps at the time of writing
 
 - Large uploads (10 MB) are skipped on slow links via `QA_SKIP_SLOW`.
-- Destructive platform operations (broadcast send, payment refunds,
-  feature-flag reset, subscription overrides) are not executed against
-  production; only reachability and input validation are covered.
+- Destructive platform operations (broadcast send, refunds against real
+  captured payments, feature-flag reset/toggle, subscription overrides,
+  platform-team invitation sends) are not executed against production; only
+  reachability and input validation are covered.
 - `/verifications` and connection contact lookup stay outside the workspace
   key's scopes by design; they are reported as warnings, not failures.
+- The connection suite temporarily changes the QA tenant type to `Buyer`
+  (personal accounts cannot connect) and restores it in cleanup.

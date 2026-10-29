@@ -1,0 +1,370 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  MessageSquare,
+  Package,
+  Settings2,
+  ShieldCheck,
+  Truck,
+  Users,
+} from 'lucide-react';
+import { apiGet, apiPost } from '@/lib/api';
+import { REALTIME_NOTIFICATION_EVENT } from '@/lib/realtime';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Toaster, toast } from 'sonner';
+
+interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  priority: string;
+  is_read: boolean;
+  action_data?: { action?: string };
+  created_at: string;
+}
+
+interface NotificationPage {
+  items: NotificationItem[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+  unread_count: number;
+}
+
+const PAGE_SIZE = 20;
+
+const humanize = (value?: string | null) =>
+  String(value || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const typeMeta = (type: string) => {
+  const key = String(type || '').toLowerCase();
+  if (key.includes('inquiry')) return { icon: MessageSquare, label: 'Inquiry' };
+  if (key.includes('quote')) return { icon: FileText, label: 'Quote' };
+  if (key.includes('shipment') || key.includes('delivery'))
+    return { icon: Truck, label: 'Shipment' };
+  if (key.includes('order') || key.includes('purchase'))
+    return { icon: Package, label: 'Purchase order' };
+  if (key.includes('connection')) return { icon: Users, label: 'Connection' };
+  if (key.includes('approval')) return { icon: ShieldCheck, label: 'Approval' };
+  return { icon: Bell, label: humanize(type) || 'Notification' };
+};
+
+const formatTimestamp = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+export default function NotificationsPage() {
+  const router = useRouter();
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await apiGet<NotificationPage>('/private/notifications/page', {
+        page,
+        limit: PAGE_SIZE,
+        unread: filter === 'unread' ? 'true' : 'false',
+      });
+      setItems(data.items || []);
+      setTotal(data.total || 0);
+      setTotalPages(data.total_pages || 1);
+      setUnreadCount(data.unread_count || 0);
+    } catch {
+      setItems([]);
+      setTotal(0);
+      setTotalPages(1);
+      toast.error('Failed to load notifications');
+    } finally {
+      setLoading(false);
+    }
+  }, [page, filter]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Reading the last item of a filter can leave the viewer on a page that no
+  // longer exists; snap back to the last real page.
+  useEffect(() => {
+    if (!loading && page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [loading, page, totalPages]);
+
+  const markAllRead = async () => {
+    setBusy(true);
+    try {
+      await apiPost('/private/notifications/read-all', {});
+      await load();
+      window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
+      toast.success('All notifications marked as read');
+    } catch {
+      toast.error('Could not mark notifications as read');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openNotification = async (notification: NotificationItem) => {
+    if (!notification.is_read) {
+      try {
+        await apiPost(`/private/notifications/${notification.id}/read`, {});
+        // Let the header bell drop its badge without waiting for the 60s poll.
+        window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
+      } catch {
+        // The action below is still useful even if the read receipt fails.
+      }
+    }
+    const action = notification.action_data?.action;
+    if (action) {
+      router.push(action);
+      return;
+    }
+    // No target: stay on the page but reflect the read state immediately.
+    setItems((current) =>
+      filter === 'unread'
+        ? current.filter((item) => item.id !== notification.id)
+        : current.map((item) =>
+            item.id === notification.id ? { ...item, is_read: true } : item,
+          ),
+    );
+    setUnreadCount((count) => Math.max(0, count - 1));
+    if (filter === 'unread') {
+      setTotal((count) => Math.max(0, count - 1));
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-3">
+      <Toaster position="top-right" />
+
+      <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-base font-bold tracking-tight text-text">Notifications</h1>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {unreadCount > 0
+              ? `${unreadCount} unread · ${total} ${filter === 'unread' ? 'unread' : 'total'}`
+              : `All caught up · ${total} ${filter === 'unread' ? 'unread' : 'total'}`}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 !rounded-none text-[11px] font-bold"
+            onClick={markAllRead}
+            disabled={busy || unreadCount === 0}
+            leftIcon={<CheckCheck className="h-3.5 w-3.5" />}
+          >
+            Mark all read
+          </Button>
+          <Link href="/workspace/settings">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 !rounded-none text-[11px] font-bold text-slate-600"
+              leftIcon={<Settings2 className="h-3.5 w-3.5" />}
+            >
+              Preferences
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 border-b border-slate-200">
+        {[
+          { id: 'all' as const, label: 'All' },
+          { id: 'unread' as const, label: `Unread${unreadCount > 0 ? ` (${unreadCount})` : ''}` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              setFilter(tab.id);
+              setPage(1);
+            }}
+            className={`border-b-2 px-3 py-2 text-[11px] font-bold uppercase tracking-wider transition-colors ${
+              filter === tab.id
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="space-y-2">
+          {[1, 2, 3, 4, 5].map((index) => (
+            <div key={index} className="border border-slate-200 bg-white p-3">
+              <div className="flex items-start gap-3">
+                <Skeleton className="h-7 w-7 shrink-0 !rounded-none" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3 w-1/3 !rounded-none" />
+                  <Skeleton className="h-2.5 w-4/5 !rounded-none" />
+                  <Skeleton className="h-2 w-1/4 !rounded-none" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="border border-dashed border-slate-200 bg-white/75 p-10 text-center">
+          <div className="mx-auto flex h-10 w-10 items-center justify-center border border-slate-200 bg-slate-50 text-slate-400">
+            <Bell className="h-5 w-5" />
+          </div>
+          <h2 className="mt-3 text-sm font-bold text-slate-900">
+            {filter === 'unread' ? 'No unread notifications' : 'No notifications yet'}
+          </h2>
+          <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-slate-500">
+            {filter === 'unread'
+              ? 'You have read everything. New sourcing activity will appear here.'
+              : 'Inquiries, quotes, purchase orders and connection updates will appear here as they happen.'}
+          </p>
+        </div>
+      ) : (
+        <ul className="space-y-2">
+          {items.map((notification) => {
+            const meta = typeMeta(notification.type);
+            const Icon = meta.icon;
+            const action = notification.action_data?.action;
+            const isUrgent = ['high', 'urgent'].includes(
+              String(notification.priority || '').toLowerCase(),
+            );
+
+            return (
+              <li
+                key={notification.id}
+                className={`border border-slate-200 bg-white transition-colors hover:border-slate-300 ${
+                  notification.is_read ? '' : 'border-l-2 border-l-slate-900'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => openNotification(notification)}
+                  className="group flex w-full items-start gap-3 p-3 text-left"
+                >
+                  <span
+                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center border ${
+                      notification.is_read
+                        ? 'border-slate-200 bg-slate-50 text-slate-400'
+                        : 'border-slate-300 bg-white text-slate-700'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`text-xs ${
+                          notification.is_read
+                            ? 'font-semibold text-slate-700'
+                            : 'font-bold text-slate-900'
+                        }`}
+                      >
+                        {notification.title}
+                      </span>
+                      {isUrgent && (
+                        <span className="inline-flex items-center gap-1 border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-700">
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                          {humanize(notification.priority)}
+                        </span>
+                      )}
+                      <span className="ml-auto whitespace-nowrap text-[10px] text-slate-400">
+                        {formatTimestamp(notification.created_at)}
+                      </span>
+                    </div>
+
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                      {notification.body}
+                    </p>
+
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <span className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                        {meta.label}
+                      </span>
+                      {!notification.is_read && (
+                        <span className="text-[10px] font-semibold text-slate-900">
+                          Unread
+                        </span>
+                      )}
+                      {action && (
+                        <span className="text-[10px] font-medium text-slate-400 group-hover:text-slate-700">
+                          Open
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {action && (
+                    <ChevronRight className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-300 transition-colors group-hover:text-slate-700" />
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {!loading && items.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-500">
+          <span>
+            Showing {(page - 1) * PAGE_SIZE + 1}–
+            {Math.min(page * PAGE_SIZE, total)} of {total}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page <= 1}
+              className="inline-flex items-center gap-1 border border-slate-200 px-2 py-1 font-semibold transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3 w-3" /> Prev
+            </button>
+            <span className="font-semibold text-slate-600">
+              Page {page} of {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+              disabled={page >= totalPages}
+              className="inline-flex items-center gap-1 border border-slate-200 px-2 py-1 font-semibold transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next <ChevronRight className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

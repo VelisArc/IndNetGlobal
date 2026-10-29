@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { Breadcrumbs } from './ui/breadcrumbs';
-import { Bell, LogOut, Search, Settings, Building2, Heart, ShieldCheck, MessageSquareWarning } from 'lucide-react';
+import { Bell, ChevronRight, LogOut, Search, Settings, Building2, Heart, ShieldCheck, MessageSquareWarning } from 'lucide-react';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { LogoutConfirmModal } from './logout-confirm-modal';
 import { apiGet, apiPost } from '@/lib/api';
@@ -168,7 +168,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                       <Bell className="w-5 h-5" />
                     </div>
                     <p className="font-bold text-slate-700">No new notifications</p>
-                    <p className="text-xs mt-1 text-slate-400">Manage preferences in Settings</p>
+                    <p className="text-xs mt-1 text-slate-400">New sourcing activity will show up here</p>
                   </div>
                 ) : (
                   <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
@@ -196,8 +196,14 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                     ))}
                   </div>
                 )}
-                <Link href="/workspace/settings" prefetch={false} className="block px-4 py-2 text-xs text-slate-900 font-bold hover:bg-slate-50 hover:text-slate-950 transition-colors text-center border-t border-slate-200">
-                  Notification Settings
+                <Link
+                  href="/workspace/notifications"
+                  prefetch={false}
+                  onClick={() => setNotifOpen(false)}
+                  className="flex items-center justify-center gap-1 px-4 py-2 text-xs text-slate-900 font-bold hover:bg-slate-50 hover:text-slate-950 transition-colors text-center border-t border-slate-200"
+                >
+                  View all notifications
+                  <ChevronRight className="h-3 w-3 text-slate-500" />
                 </Link>
               </div>
             </>
@@ -242,7 +248,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                   onBeforeOpen={() => setDropdownOpen(false)}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none border-b border-slate-100"
                 >
-                  <Building2 className="w-4 h-4 text-slate-400" /> View Company Profile
+                  <Building2 className="w-4 h-4 text-slate-400" /> View Public Profile
                 </CompanyProfileGate>
                 )}
                 {!isAdmin && (

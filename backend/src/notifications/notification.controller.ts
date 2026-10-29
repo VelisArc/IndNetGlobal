@@ -18,7 +18,7 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
-import { requireFields, requireString } from '../utils/validation.util';
+import { requireFields, requireString, parseBoundedInt } from '../utils/validation.util';
 
 @Controller('api/v1/private/notifications')
 @UseGuards(JwtAuthGuard)
@@ -38,6 +38,21 @@ export class NotificationController {
     return {
       unread_count: await this.notificationService.getUnreadCount(req.user.id),
     };
+  }
+
+  @Get('page')
+  async getNotificationPage(
+    @Req() req: any,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('unread') unreadOnly?: string,
+  ) {
+    return this.notificationService.getNotificationPage(
+      req.user.id,
+      parseBoundedInt(page, 1, 1, 100000),
+      parseBoundedInt(limit, 20, 1, 100),
+      unreadOnly === 'true',
+    );
   }
 
   @Post()

@@ -321,6 +321,44 @@ export class NotificationService {
     });
   }
 
+  /**
+   * Paginated feed for the workspace notifications page. The header dropdown
+   * keeps using the lightweight 50-item list above.
+   */
+  async getNotificationPage(
+    userId: string,
+    page: number = 1,
+    limit: number = 20,
+    unreadOnly: boolean = false,
+  ): Promise<{
+    items: Notification[];
+    total: number;
+    page: number;
+    limit: number;
+    total_pages: number;
+    unread_count: number;
+  }> {
+    const where: any = { user_id: userId };
+    if (unreadOnly) where.is_read = false;
+
+    const [items, total] = await this.notificationRepo.findAndCount({
+      where,
+      order: { created_at: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    const unread_count = await this.getUnreadCount(userId);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      total_pages: Math.max(1, Math.ceil(total / limit)),
+      unread_count,
+    };
+  }
+
   async createNotification(data: {
     user_id: string;
     type: string;

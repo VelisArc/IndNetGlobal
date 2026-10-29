@@ -28,6 +28,24 @@ export default {
       }
       ctx.expect(!!partnerId, 'no partner user available for a DM');
 
+      // Direct messaging is only allowed between organisations that are
+      // connected or have exchanged an inquiry. Create a scoped inquiry so the
+      // suite is self-sufficient instead of relying on rows left by a previous
+      // run (cleanup removes those, which used to make this suite fail).
+      if (ctx.config.supplierOrgId) {
+        const eligibility = await ctx.ws.post('/inquiries', {
+          supplier_org_id: ctx.config.supplierOrgId,
+          subject: tag(ctx.marker, 'chat eligibility'),
+          message: 'QA chat eligibility fixture — enables DM for this run.',
+          quantity: 1,
+          metadata: { qa_marker: ctx.marker },
+        });
+        const eligibilityBody = ctx.data(eligibility, 'chat eligibility inquiry');
+        if (eligibilityBody?.id) {
+          ctx.dbRow('inquiries', eligibilityBody.id);
+        }
+      }
+
       const res = await ctx.ws.post(`/private/chat/dm/${partnerId}`, {});
       const body = ctx.data(res, 'open DM');
       conversationId = body?.id;

@@ -11,6 +11,7 @@ import * as nodemailer from 'nodemailer';
 import { Notification } from '../entities/notification.entity';
 import { NotificationDeliveryLog } from '../entities/notification-delivery-log.entity';
 import { User } from '../../iam/entities/user.entity';
+import { RealtimeGateway } from '../../realtime/realtime.gateway';
 
 export interface SendOptions {
   to: string | string[];
@@ -32,7 +33,26 @@ export class NotificationService {
     private readonly userRepo: Repository<User>,
     @InjectRepository(NotificationDeliveryLog)
     private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
+    private readonly realtime: RealtimeGateway,
   ) {}
+
+  /**
+   * Push a persisted notification to the recipient's open sockets. The header
+   * bell subscribes to `notification:new`, so without this every notification
+   * only appeared after the 60-second poll (or a refresh). Failures must never
+   * break persistence.
+   */
+  private emitToRecipient(notification: Notification): void {
+    try {
+      this.realtime.emitNotification(notification.user_id, notification);
+    } catch (err) {
+      this.logger.warn(
+        `Realtime notification push failed: ${
+          err instanceof Error ? err.message : 'unknown error'
+        }`,
+      );
+    }
+  }
 
   /**
    * Persist one delivery attempt. Logging must never break the delivery path,
@@ -100,6 +120,7 @@ export class NotificationService {
             : undefined,
       });
       await this.notificationRepo.save(notification);
+      this.emitToRecipient(notification);
       await this.recordDelivery({
         channel: 'in_app',
         status: 'sent',
@@ -312,7 +333,9 @@ export class NotificationService {
       ...data,
       priority: data.priority || 'normal',
     });
-    return this.notificationRepo.save(notification);
+    const saved = await this.notificationRepo.save(notification);
+    this.emitToRecipient(saved);
+    return saved;
   }
 
   async markAsRead(
@@ -853,8 +876,9 @@ export class NotificationService {
         action_data: notification.metadata,
       }),
     );
-    await this.notificationRepo.save(rows);
-    return { sent: rows.length };
+    const saved = await this.notificationRepo.save(rows);
+    saved.forEach((row) => this.emitToRecipient(row));
+    return { sent: saved.length };
   }
 
   // ============================================================

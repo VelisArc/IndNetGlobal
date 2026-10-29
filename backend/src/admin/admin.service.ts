@@ -2562,27 +2562,37 @@ export class AdminService {
       // parameter limit; each chunk is independent and best-effort.
       for (let index = 0; index < recipients.length; index += 500) {
         const chunk = recipients.slice(index, index + 500);
+        const rows = chunk.map((u) => ({
+          id: randomUUID(),
+          user_id: u.id,
+          type: 'platform_broadcast',
+          title: record.title,
+          body: record.message,
+          priority: record.priority,
+          is_read: false,
+          // Pass the object: the simple-json column transformer encodes it
+          // once. Pre-stringifying produced a doubly encoded JSON value.
+          action_data: { broadcast_id: record.id },
+          created_at: new Date(),
+        }));
         try {
           await this.orgRepo.manager
             .createQueryBuilder()
             .insert()
             .into('notifications')
-            .values(
-              chunk.map((u) => ({
-                id: randomUUID(),
-                user_id: u.id,
-                type: 'platform_broadcast',
-                title: record.title,
-                body: record.message,
-                priority: record.priority,
-                is_read: false,
-                // Pass the object: the simple-json column transformer encodes it
-                // once. Pre-stringifying produced a doubly encoded JSON value.
-                action_data: { broadcast_id: record.id },
-                created_at: new Date(),
-              })),
-            )
+            .values(rows)
             .execute();
+          // Push each stored row so open consoles show the broadcast without
+          // waiting for the periodic notification poll.
+          for (const row of rows) {
+            try {
+              this.realtime.emitNotification(row.user_id, row);
+            } catch (realtimeError) {
+              this.logger.warn(
+                `Broadcast realtime push failed: ${(realtimeError as Error).message}`,
+              );
+            }
+          }
         } catch (err) {
           this.logger.warn(
             `Broadcast in-app chunk failed: ${(err as Error).message}`,

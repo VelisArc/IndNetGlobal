@@ -29,9 +29,9 @@ const controls = [
 
 const checklist = [
   'Production JWT secrets must be configured through environment variables.',
-  'OAuth providers remain disabled until real provider credentials are supplied.',
+  'OAuth sign-in is enabled for Google, GitHub and Microsoft with verified provider credentials.',
   'Payment providers are shown only when live configuration exists.',
-  'Generated supplier and product records are no longer seeded.',
+  'Public pages expose marketing-safe company fields only; KYC documents, drafts and bank details stay private.',
   'Workspace pages are excluded from public search indexing.',
   'Private API access requires authenticated and authorized users.',
 ];

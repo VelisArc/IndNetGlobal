@@ -1092,8 +1092,16 @@ export class InventoryService {
         count: number;
       }
     > = {};
+    // One lookup for every touched item instead of a query per movement.
+    const trackedItemIds = [
+      ...new Set(movements.map((m) => m.item_id).filter(Boolean)),
+    ];
+    const trackedItems = trackedItemIds.length
+      ? await this.itemRepo.find({ where: { id: In(trackedItemIds) } })
+      : [];
+    const itemById = new Map(trackedItems.map((item) => [item.id, item]));
     for (const m of movements) {
-      const item = await this.itemRepo.findOne({ where: { id: m.item_id } });
+      const item = itemById.get(m.item_id);
       if (!item) continue;
       const cost = parseFloat(String(item.average_cost || item.unit_cost)) || 0;
       const value = m.quantity * cost;
@@ -1209,11 +1217,24 @@ export class InventoryService {
       .andWhere('m.created_at >= :start', { start: startDate })
       .andWhere("m.movement_type = 'out'")
       .getMany();
+    // Cost lookup is batched: the previous per-movement findOne issued one
+    // query for every stock movement in the period.
+    const movementItemIds = [
+      ...new Set(movements.map((m) => m.item_id).filter(Boolean)),
+    ];
+    const movementItems = movementItemIds.length
+      ? await this.itemRepo.find({ where: { id: In(movementItemIds) } })
+      : [];
+    const costByItemId = new Map(
+      movementItems.map((item) => [
+        item.id,
+        Number(item.average_cost || item.unit_cost || 0),
+      ]),
+    );
     let cogs = 0;
     for (const m of movements) {
-      const item = await this.itemRepo.findOne({ where: { id: m.item_id } });
-      if (item)
-        cogs += m.quantity * Number(item.average_cost || item.unit_cost || 0);
+      const cost = costByItemId.get(m.item_id);
+      if (cost !== undefined) cogs += Number(m.quantity || 0) * cost;
     }
     const valuation = await this.itemRepo
       .createQueryBuilder('item')

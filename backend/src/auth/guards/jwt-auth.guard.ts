@@ -259,7 +259,9 @@ export class JwtAuthGuard implements CanActivate {
     }
     const isPlatformRoute =
       path.includes('/private/admin/') ||
-      /\/api\/v1\/(admin\/|verifications)/i.test(path);
+      /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/search\/synonyms)/i.test(
+        path,
+      );
     if (!isPlatformRoute) return null;
     const mappings: Array<[RegExp, string]> = [
       // Platform key management rides on the configuration scopes held by

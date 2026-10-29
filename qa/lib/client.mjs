@@ -54,6 +54,10 @@ export class ApiClient {
     }
 
     const started = Date.now();
+    const idempotent = ['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE'].includes(
+      method.toUpperCase(),
+    );
+    const maxRetry = Math.max(retry, idempotent ? 1 : 0);
     for (let attempt = 0; ; attempt += 1) {
       try {
         const response = await fetch(url, {
@@ -64,10 +68,11 @@ export class ApiClient {
           signal: AbortSignal.timeout(timeoutMs),
         });
         const text = await response.text();
+        // GET/HEAD/PUT/PATCH/DELETE are safe to repeat: retry a dropped
+        // connection or a gateway blip once unless the caller opted out.
         const transient =
-          (method === 'GET' || method === 'HEAD') &&
-          [502, 503, 504].includes(response.status);
-        if (transient && attempt < retry) {
+          idempotent && [502, 503, 504].includes(response.status);
+        if (transient && attempt < maxRetry) {
           await new Promise((resolve) => setTimeout(resolve, 500));
           continue;
         }
@@ -84,7 +89,10 @@ export class ApiClient {
           requestId: response.headers.get('x-request-id') || '',
         };
       } catch (error) {
-        if (attempt < retry) continue;
+        if (attempt < maxRetry) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
         return {
           status: 0,
           headers: {},

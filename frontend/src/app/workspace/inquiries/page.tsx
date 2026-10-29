@@ -397,7 +397,7 @@ export default function InquiriesPage() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-90px)] space-y-2.5 -mt-3.5">
+    <div className="flex flex-col h-[calc(100%_+_0.875rem)] min-h-0 space-y-2.5 -mt-3.5">
       <Toaster position="top-right" />
       
       {/* Highly compact title, action buttons, and tabs row */}

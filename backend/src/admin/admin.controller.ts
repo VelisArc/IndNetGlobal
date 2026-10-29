@@ -20,7 +20,7 @@ import { Role } from '../auth/dto/login.dto';
 import { AdminService } from './admin.service';
 import { DataSource } from 'typeorm';
 import { MetricsService } from '../observability/metrics.service';
-import { resolveIntegrationStatus } from './monitoring.util';
+import { probeBackups, resolveIntegrationStatus } from './monitoring.util';
 import {
   PLATFORM_ADMIN_ROLES,
   PLATFORM_AUDIT_ROLES,
@@ -97,6 +97,7 @@ export class AdminController {
     );
     const manualPaymentsEnabled =
       process.env.MANUAL_PAYMENTS_ENABLED !== 'false';
+    const backups = probeBackups();
     const integration = (
       id: string,
       name: string,
@@ -134,6 +135,18 @@ export class AdminController {
           'Checked using SELECT 1.',
           true,
         ),
+        {
+          ...integration(
+            'backups',
+            'Database backups',
+            backups.status === 'healthy',
+            backups.note,
+            true,
+          ),
+          last_backup_at: backups.last_backup_at,
+          age_hours: backups.age_hours,
+          size_bytes: backups.size_bytes,
+        },
         integration(
           'email',
           'Email delivery (Resend / SMTP)',

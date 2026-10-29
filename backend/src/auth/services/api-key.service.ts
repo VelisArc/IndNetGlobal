@@ -68,6 +68,7 @@ const PLATFORM_SCOPES = [
   'catalog:read',
   'catalog:write',
   'payments:read',
+  'payments:write',
   'feedback:read',
   'feedback:write',
   'audit:read',
@@ -221,6 +222,7 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
   platform_finance: [
     'organizations:read',
     'payments:read',
+    'payments:write',
     'billing:read',
     'billing:write',
     'analytics:read',

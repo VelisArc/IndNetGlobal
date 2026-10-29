@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -67,13 +68,13 @@ export class AnalyticsController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async getReport(@Req() req: any, @Param('id') id: string) {
+  async getReport(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.analyticsService.getReport(id, req.user.organization_id);
   }
 
   @Delete('reports/:id')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  async deleteReport(@Req() req: any, @Param('id') id: string) {
+  async deleteReport(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     await this.analyticsService.deleteReport(id, req.user.organization_id);
     return { deleted: true };
   }
@@ -177,7 +178,7 @@ export class AnalyticsController {
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async updateDashboard(
     @Req() req: any,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { name?: string; widgets?: any[]; is_default?: boolean },
   ) {
     return this.analyticsService.updateDashboard(
@@ -189,7 +190,7 @@ export class AnalyticsController {
 
   @Delete('dashboards/:id')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  async deleteDashboard(@Req() req: any, @Param('id') id: string) {
+  async deleteDashboard(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     await this.analyticsService.deleteDashboard(id, req.user.organization_id);
     return { deleted: true };
   }

@@ -9,5 +9,6 @@ import { User } from '../iam/entities/user.entity';
   imports: [TypeOrmModule.forFeature([FeedbackReport, User])],
   controllers: [FeedbackController],
   providers: [FeedbackService],
+  exports: [FeedbackService],
 })
 export class FeedbackModule {}

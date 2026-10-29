@@ -245,8 +245,11 @@ export class ChangePasswordDto {
 }
 
 export class Disable2FADto {
+  // Optional: cancelling a pending (unconfirmed) enrolment needs no code.
+  // Disabling an active TOTP secret still requires one in the service.
+  @IsOptional()
   @IsString()
   @MinLength(6)
   @MaxLength(6)
-  code: string;
+  code?: string;
 }

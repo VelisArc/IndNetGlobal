@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, MoreThan } from 'typeorm';
+import * as crypto from 'crypto';
 import { AuditLog } from './entities/audit-log.entity';
+import { AuditIntegrityCheckpoint } from './entities/audit-integrity-checkpoint.entity';
 
 export interface AuditLogQuery {
   organizationId: string;
@@ -24,6 +26,8 @@ export class AuditService {
   constructor(
     @InjectRepository(AuditLog)
     private readonly auditLogRepository: Repository<AuditLog>,
+    @InjectRepository(AuditIntegrityCheckpoint)
+    private readonly checkpointRepository: Repository<AuditIntegrityCheckpoint>,
   ) {}
 
   async log(params: {
@@ -258,7 +262,13 @@ export class AuditService {
   async exportToCSV(
     params: AuditLogQuery,
   ): Promise<{ filename: string; content: string; mime_type: string }> {
-    const { logs } = await this.findByOrganization(params);
+    // Export the whole filtered result set, not the first page of the default
+    // 50-row query. The previous call silently truncated the evidence pack.
+    const { logs } = await this.findByOrganization({
+      ...params,
+      page: 1,
+      limit: 100000,
+    });
     const headers = [
       'ID',
       'Timestamp',
@@ -403,32 +413,97 @@ export class AuditService {
     organizationId: string,
     startDate?: Date,
     endDate?: Date,
+    actorId?: string,
   ): Promise<{
     verified: boolean;
+    baseline_created: boolean;
     total_logs: number;
     checksum: string;
+    checkpoint_at?: Date;
+    checkpoint_checksum?: string;
     verified_at: Date;
   }> {
+    const latest = await this.checkpointRepository.findOne({
+      where: { organization_id: organizationId },
+      order: { created_at: 'DESC' },
+    });
+
+    if (!latest) {
+      // First run establishes the baseline. Only rows up to `rangeEnd` are
+      // sealed, so normal new audit entries do not invalidate it later.
+      const rangeStart = startDate ?? null;
+      const rangeEnd = endDate ?? new Date();
+      const sealed = await this.loadAuditRange(
+        organizationId,
+        rangeStart,
+        rangeEnd,
+      );
+      const checksum = this.auditChecksum(sealed);
+      await this.checkpointRepository.save(
+        this.checkpointRepository.create({
+          organization_id: organizationId,
+          range_start: rangeStart,
+          range_end: rangeEnd,
+          total_logs: sealed.length,
+          checksum,
+          created_by: actorId ?? null,
+        }),
+      );
+      return {
+        verified: true,
+        baseline_created: true,
+        total_logs: sealed.length,
+        checksum,
+        checkpoint_at: rangeEnd,
+        verified_at: new Date(),
+      };
+    }
+
+    const current = await this.loadAuditRange(
+      organizationId,
+      latest.range_start ? new Date(latest.range_start) : null,
+      new Date(latest.range_end),
+    );
+    const checksum = this.auditChecksum(current);
+    const verified =
+      current.length === Number(latest.total_logs) &&
+      checksum === latest.checksum;
+    return {
+      verified,
+      baseline_created: false,
+      total_logs: current.length,
+      checksum,
+      checkpoint_at: latest.range_end,
+      checkpoint_checksum: latest.checksum,
+      verified_at: new Date(),
+    };
+  }
+
+  private async loadAuditRange(
+    organizationId: string,
+    startDate: Date | null,
+    endDate: Date,
+  ): Promise<AuditLog[]> {
     const where: any = { organization_id: organizationId };
-    if (startDate && endDate) where.created_at = Between(startDate, endDate);
+    where.created_at = startDate
+      ? Between(startDate, endDate)
+      : Between(new Date(0), endDate);
     const logs = await this.auditLogRepository.find({
       where,
       order: { id: 'ASC' },
-      take: 10000,
+      take: 100000,
     });
-    const crypto = await import('crypto');
+    return logs;
+  }
+
+  private auditChecksum(logs: AuditLog[]): string {
     const hash = crypto.createHash('sha256');
     for (const log of logs) {
       hash.update(
         `${log.id}|${log.created_at?.toISOString()}|${log.action}|${log.resource_id}|${JSON.stringify(log.metadata || {})}`,
       );
     }
-    return {
-      verified: true,
-      total_logs: logs.length,
-      checksum: hash.digest('hex'),
-      verified_at: new Date(),
-    };
+    return hash.digest('hex');
   }
 
   // ============================================================

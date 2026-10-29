@@ -1753,10 +1753,15 @@ export class PublicProfileService {
     else if (profile.verification_status === 'pending')
       score += weights.verification * 0.3;
 
-    if (profile.reviews && profile.reviews.length > 0) {
+    // Only moderated reviews count towards the public trust score; otherwise
+    // an unapproved spam review changes the rating before review.
+    const approvedReviews = (profile.reviews || []).filter(
+      (review) => review.is_approved,
+    );
+    if (approvedReviews.length > 0) {
       const avgRating =
-        profile.reviews.reduce((s, r) => s + r.rating, 0) /
-        profile.reviews.length;
+        approvedReviews.reduce((s, r) => s + r.rating, 0) /
+        approvedReviews.length;
       score += weights.reviews * (avgRating / 5);
     }
 

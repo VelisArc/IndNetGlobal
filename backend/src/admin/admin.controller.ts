@@ -613,7 +613,7 @@ export class AdminController {
   @Patch('chat-reports/:id')
   @Roles(...PLATFORM_SUPPORT_ROLES)
   async updateChatReport(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { status: string; notes?: string },
     @Req() req: any,
   ) {

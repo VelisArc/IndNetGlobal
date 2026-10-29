@@ -863,25 +863,27 @@ export class AnalyticsService {
         ['supplier', 'category', 'time', 'department', 'region'].includes(d),
       );
       if (validDims.length === 0) return { dimensions: [], data: [] };
-      const groupBy = validDims
-        .map((d) => {
-          if (d === 'time') return `TO_CHAR(po.created_at, 'YYYY-MM') as time`;
-          if (d === 'supplier') return `po.supplier_name as supplier`;
-          if (d === 'category')
-            return `COALESCE(po.category, 'uncategorized') as category`;
-          if (d === 'department')
-            return `COALESCE(po.department, 'general') as department`;
-          return `COALESCE(po.region, 'global') as region`;
-        })
+      // Select and GROUP BY must use identical expressions: PostgreSQL rejects
+      // grouping by a COALESCE() that differs from the selected column.
+      const expression = (d: string) => {
+        if (d === 'time') return `TO_CHAR(po.created_at, 'YYYY-MM')`;
+        if (d === 'supplier') return `po.supplier_name`;
+        if (d === 'category') return `COALESCE(po.category, 'uncategorized')`;
+        if (d === 'department') return `COALESCE(po.department, 'general')`;
+        return `COALESCE(po.region, 'global')`;
+      };
+      const selectList = validDims
+        .map((d) => `${expression(d)} as ${d}`)
         .join(', ');
+      const groupList = validDims.map((d) => expression(d)).join(', ');
       const result = await this.runRawQuery(
-        `SELECT ${groupBy},
+        `SELECT ${selectList},
                 COUNT(*) as po_count,
                 COALESCE(SUM(po.total_amount), 0) as total_spend,
                 COALESCE(AVG(po.total_amount), 0) as avg_spend
          FROM procurement_purchase_orders po
          WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3
-         GROUP BY ${validDims.map((d) => (d === 'time' ? `TO_CHAR(po.created_at, 'YYYY-MM')` : `COALESCE(po.${d === 'supplier' ? 'supplier_name' : d === 'category' ? 'category' : d === 'department' ? 'department' : 'region'}, '${d === 'supplier' ? 'unknown' : d === 'category' ? 'uncategorized' : d === 'department' ? 'general' : 'global'}')`)).join(', ')}
+         GROUP BY ${groupList}
          ORDER BY total_spend DESC`,
         [orgId, start.toISOString(), end.toISOString()],
       );
@@ -1152,6 +1154,11 @@ export class AnalyticsService {
       /TO_CHAR\(([^,]+),\s*'YYYY-Q'\)/g,
       "strftime('%Y', $1) || '-Q' || (CAST((strftime('%m', $1) - 1) / 3 AS INT) + 1)",
     );
+    // Postgres cast syntax (`$1::text`, `id::uuid`, ...) is not valid SQLite
+    // and produced "unrecognized token: ':'" 500s on the dashboard, funnel,
+    // savings and procurement analytics. SQLite is dynamically typed, so the
+    // cast is not needed at all.
+    sql = sql.replace(/::\s*[a-zA-Z_][a-zA-Z0-9_]*(\s*\[\s*\])?/g, '');
 
     // SQLite positional parameters do not support reuse of a numbered
     // parameter. Expand every `$n` occurrence into its own `?` and rebuild

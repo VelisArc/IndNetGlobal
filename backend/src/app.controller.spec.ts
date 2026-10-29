@@ -2,14 +2,19 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { EmailService } from './auth/services/email.service';
+import { FeedbackService } from './feedback/feedback.service';
 
 describe('AppController', () => {
   let appController: AppController;
   let emailService: { send: jest.Mock };
+  let feedbackService: { create: jest.Mock };
 
   beforeEach(async () => {
     emailService = {
       send: jest.fn().mockResolvedValue(true),
+    };
+    feedbackService = {
+      create: jest.fn().mockResolvedValue({ id: 'feedback-1' }),
     };
 
     const app: TestingModule = await Test.createTestingModule({
@@ -19,6 +24,10 @@ describe('AppController', () => {
         {
           provide: EmailService,
           useValue: emailService,
+        },
+        {
+          provide: FeedbackService,
+          useValue: feedbackService,
         },
       ],
     }).compile();

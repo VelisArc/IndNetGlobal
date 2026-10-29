@@ -19,8 +19,10 @@ import {
   Flag,
   FileText,
   Loader2,
+  SmilePlus,
 } from 'lucide-react';
 import {
+  apiDelete,
   apiGet,
   apiPost,
   apiUpload,
@@ -61,8 +63,9 @@ const isLegacyCiphertext = (content?: string) =>
   typeof content === 'string' &&
   (content.startsWith('[E2EE') || content.startsWith('[🔒'));
 
-const formatFileSize = (bytes?: number) => {
-  if (!bytes || bytes < 0) return '';
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '👏'];
+
+const formatFileSize = (bytes?: number) => {  if (!bytes || bytes < 0) return '';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -203,6 +206,15 @@ export default function ChatPage() {
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
+  const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
+
+  // Dismiss the emoji picker when the user clicks elsewhere in the page.
+  useEffect(() => {
+    if (!reactionPickerFor) return;
+    const dismiss = () => setReactionPickerFor(null);
+    window.addEventListener('click', dismiss);
+    return () => window.removeEventListener('click', dismiss);
+  }, [reactionPickerFor]);
 
   // Keep the composer compact until the draft needs more room.
   useEffect(() => {
@@ -397,6 +409,42 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, atBottom]);
 
+  // Merge a realtime/persisted message row into the open thread. New rows are
+  // appended in arrival order; existing rows are patched in place so reactions
+  // and edits do not reshuffle the conversation.
+  const applyMessageUpdate = React.useCallback((updated: any) => {
+    if (!updated?.id) return;
+    setMessages((prev) => {
+      const index = prev.findIndex((m: any) => m.id === updated.id);
+      if (index === -1) return [...prev, updated];
+      const next = [...prev];
+      next[index] = { ...next[index], ...updated };
+      return next;
+    });
+  }, []);
+
+  const toggleReaction = async (message: any, emoji: string) => {
+    if (!message?.id) return;
+    setReactionPickerFor(null);
+    const mine = Array.isArray(message.reactions)
+      ? message.reactions.some(
+          (r: any) => r?.emoji === emoji && r?.user_ids?.includes(user?.id),
+        )
+      : false;
+    try {
+      const updated = mine
+        ? await apiDelete<any>(
+            `/private/chat/messages/${message.id}/reactions/${encodeURIComponent(emoji)}`,
+          )
+        : await apiPost<any>(`/private/chat/messages/${message.id}/reactions`, {
+            emoji,
+          });
+      applyMessageUpdate(updated);
+    } catch (err: any) {
+      toast.error(apiErrorMessage(err, 'Could not update the reaction'));
+    }
+  };
+
   // Pull down only messages the UI has not seen yet. Shared by the fallback
   // poll and realtime push triggers. Deduplication is done against the latest
   // state inside the updater so a realtime push and the poll cannot add the
@@ -411,10 +459,33 @@ export default function ChatPage() {
           (m: any) => !isLegacyCiphertext(m.content),
         );
         if (incoming.length === 0) return;
-        setMessages(prev => {
-          const known = new Set(prev.map((m: any) => m.id));
-          const additions = incoming.filter((m: any) => !known.has(m.id));
-          return additions.length > 0 ? [...prev, ...additions] : prev;
+        setMessages((prev) => {
+          const known = new Map(prev.map((m: any) => [m.id, m]));
+          const additions: any[] = [];
+          let patched = false;
+          for (const m of incoming) {
+            const existing = known.get(m.id);
+            if (!existing) {
+              additions.push(m);
+              continue;
+            }
+            // Reactions and edits arrive through this path when the socket is
+            // unavailable, so refresh the row when anything visible changed.
+            if (
+              JSON.stringify(existing.reactions || []) !==
+                JSON.stringify(m.reactions || []) ||
+              existing.content !== m.content ||
+              existing.is_edited !== m.is_edited ||
+              (existing.attachments?.length || 0) !==
+                (m.attachments?.length || 0)
+            ) {
+              known.set(m.id, { ...existing, ...m });
+              patched = true;
+            }
+          }
+          if (!patched && additions.length === 0) return prev;
+          const merged = prev.map((m: any) => known.get(m.id) || m);
+          return additions.length > 0 ? [...merged, ...additions] : merged;
         });
       })
       .catch(() => {});
@@ -459,6 +530,10 @@ export default function ChatPage() {
       }
       void refreshNewMessages();
     };
+    const onMessageUpdated = (msg: any) => {
+      if (msg?.conversation_id && msg.conversation_id !== selected.id) return;
+      applyMessageUpdate(msg);
+    };
     const onTypingStart = (data: any) => {
       if (data?.conversation_id === selected.id && data?.user_id !== user?.id) {
         setPartnerTyping(true);
@@ -483,6 +558,7 @@ export default function ChatPage() {
     };
 
     socket.on('message:new', onMessageNew);
+    socket.on('message:updated', onMessageUpdated);
     socket.on('typing:start', onTypingStart);
     socket.on('typing:stop', onTypingStop);
     socket.on('user:online', onUserOnline);
@@ -491,6 +567,7 @@ export default function ChatPage() {
     return () => {
       socket.off('connect', join);
       socket.off('message:new', onMessageNew);
+      socket.off('message:updated', onMessageUpdated);
       socket.off('typing:start', onTypingStart);
       socket.off('typing:stop', onTypingStop);
       socket.off('user:online', onUserOnline);
@@ -500,7 +577,7 @@ export default function ChatPage() {
       setPartnerTyping(false);
       setPartnerOnline(false);
     };
-  }, [selected, user?.id, refreshNewMessages]);
+  }, [selected, user?.id, refreshNewMessages, applyMessageUpdate]);
 
   // Throttled typing announcement for the composer.
   const notifyTyping = () => {
@@ -1189,6 +1266,12 @@ export default function ChatPage() {
                       const grouped = !!sameSender && !!closeInTime;
                       const hasAttachments =
                         Array.isArray(m.attachments) && m.attachments.length > 0;
+                      const reactions = Array.isArray(m.reactions)
+                        ? m.reactions.filter(
+                            (r: any) =>
+                              r?.emoji && (r.count > 0 || r.user_ids?.length > 0),
+                          )
+                        : [];
 
                       return (
                         <div
@@ -1235,12 +1318,79 @@ export default function ChatPage() {
                                 </p>
                               )}
                             </div>
+                            {reactions.length > 0 && (
+                              <div
+                                className={`mt-1 flex flex-wrap items-center gap-1 ${
+                                  isMine ? 'justify-end' : 'justify-start'
+                                }`}
+                              >
+                                {reactions.map((r: any) => {
+                                  const reacted = r.user_ids?.includes(user?.id);
+                                  return (
+                                    <button
+                                      key={r.emoji}
+                                      type="button"
+                                      onClick={() => void toggleReaction(m, r.emoji)}
+                                      title={
+                                        reacted
+                                          ? 'Remove your reaction'
+                                          : 'Add your reaction'
+                                      }
+                                      className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none transition-colors ${
+                                        reacted
+                                          ? 'border-primary-200 bg-primary-50 text-primary-700'
+                                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      <span>{r.emoji}</span>
+                                      {r.count > 1 && (
+                                        <span className="text-[10px] text-slate-400">
+                                          {r.count}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            {reactionPickerFor === m.id && (
+                              <div
+                                onClick={(event) => event.stopPropagation()}
+                                className="mt-1 flex items-center gap-0.5 rounded-md border border-slate-200 bg-white p-1 shadow-sm"
+                              >
+                                {REACTION_EMOJIS.map((emoji) => (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => void toggleReaction(m, emoji)}
+                                    className="flex h-7 w-7 items-center justify-center rounded text-[15px] leading-none transition-colors hover:bg-slate-100"
+                                    aria-label={`React with ${emoji}`}
+                                  >
+                                    {emoji}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                             <div
-                              className={`mt-1 flex items-center gap-1 text-[10px] font-normal ${
+                              className={`mt-1 flex items-center gap-1.5 text-[10px] font-normal ${
                                 isMine ? 'mr-1 text-slate-400' : 'ml-1 text-slate-400'
                               }`}
                             >
                               <span>{formatTime(m.created_at)}</span>
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setReactionPickerFor((current) =>
+                                    current === m.id ? null : m.id,
+                                  );
+                                }}
+                                title="Add a reaction"
+                                aria-label="Add a reaction"
+                                className="flex h-5 w-5 items-center justify-center rounded text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-500"
+                              >
+                                <SmilePlus className="h-3.5 w-3.5" />
+                              </button>
                             </div>
                           </div>
                         </div>

@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Repository, DataSource, In, Not } from 'typeorm';
@@ -809,7 +810,9 @@ export class ProcurementService {
       quote_request_id: rfq ? rfq.id : null,
       inquiry_id: inquiry ? inquiry.id : null,
       organization_id: orgId,
-      status: dto.status || 'submitted',
+      // Status is server-controlled: a supplier submits, only the buyer can
+      // accept/reject later. Never let the request body start as 'accepted'.
+      status: 'submitted',
       total_amount: totalAmount,
       currency: dto.currency || 'INR',
     } as any);
@@ -1114,10 +1117,19 @@ export class ProcurementService {
       quote.status = 'under_review';
     }
 
-    if (dto.shipping_cost !== undefined)
-      quote.shipping_cost = dto.shipping_cost;
-    if (dto.tax_amount !== undefined) quote.tax_amount = dto.tax_amount;
-    if (dto.discounts !== undefined) quote.discounts = dto.discounts;
+    if (dto.shipping_cost !== undefined) {
+      quote.shipping_cost = requireNumber(dto.shipping_cost, 'shipping_cost', {
+        min: 0,
+      });
+    }
+    if (dto.tax_amount !== undefined) {
+      quote.tax_amount = requireNumber(dto.tax_amount, 'tax_amount', {
+        min: 0,
+      });
+    }
+    if (dto.discounts !== undefined) {
+      quote.discounts = requireNumber(dto.discounts, 'discounts', { min: 0 });
+    }
     if (dto.notes !== undefined) quote.notes = dto.notes;
 
     if (dto.line_items && Array.isArray(dto.line_items)) {
@@ -1125,10 +1137,14 @@ export class ProcurementService {
         const item = quote.line_items.find((li) => li.id === lineDto.id);
         if (item) {
           if (lineDto.quantity !== undefined) {
-            item.quantity = lineDto.quantity;
+            item.quantity = requireNumber(lineDto.quantity, 'quantity', {
+              min: 0,
+            });
           }
           if (lineDto.unit_price !== undefined) {
-            item.unit_price = lineDto.unit_price;
+            item.unit_price = requireNumber(lineDto.unit_price, 'unit_price', {
+              min: 0,
+            });
           }
           item.total_price = Number(item.unit_price) * Number(item.quantity);
           if (lineDto.lead_time_days !== undefined) {
@@ -1141,17 +1157,21 @@ export class ProcurementService {
 
     // Recalculate the line-item subtotal only. Shipping, tax and discounts are
     // stored separately and added when a purchase order is generated, so
-    // including them here would double-count them downstream.
-    const subtotal = quote.line_items.reduce(
-      (sum, item) =>
-        sum +
-        Number(
-          item.total_price ??
-            Number(item.quantity || 0) * Number(item.unit_price || 0),
-        ),
-      0,
-    );
-    quote.total_amount = Math.round(subtotal * 100) / 100;
+    // including them here would double-count them downstream. A quote created
+    // with only a lump-sum amount has no line items; keep that amount instead
+    // of silently zeroing the quote on any edit.
+    if (quote.line_items.length > 0) {
+      const subtotal = quote.line_items.reduce(
+        (sum, item) =>
+          sum +
+          Number(
+            item.total_price ??
+              Number(item.quantity || 0) * Number(item.unit_price || 0),
+          ),
+        0,
+      );
+      quote.total_amount = Math.round(subtotal * 100) / 100;
+    }
 
     quote.updated_at = new Date();
     await this.quoteRepo.save(quote);
@@ -1325,6 +1345,17 @@ export class ProcurementService {
           where: { id: approval.resource_id, organization_id: orgId },
         });
         if (po) {
+          // Approving an old approval must not revive a cancelled or already
+          // fulfilled purchase order.
+          if (
+            !(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(
+              'pending_acknowledgement',
+            )
+          ) {
+            throw new BadRequestException(
+              `Cannot approve a purchase order in status '${po.status}'`,
+            );
+          }
           po.status = 'pending_acknowledgement';
           await this.poRepo.save(po);
 
@@ -1519,6 +1550,11 @@ export class ProcurementService {
     const taxAmount = Number(quote.tax_amount) || 0;
     const discounts = Number(quote.discounts) || 0;
     const calculatedTotal = subtotal + shippingCost + taxAmount - discounts;
+    if (!Number.isFinite(calculatedTotal) || calculatedTotal < 0) {
+      throw new BadRequestException(
+        'Purchase order total cannot be negative; check the quote discounts',
+      );
+    }
 
     // Check if any active approval policies apply to this PO value. The
     // threshold must use the full payable amount (incl. shipping/tax), not
@@ -1541,9 +1577,11 @@ export class ProcurementService {
       this.logger.error(`Error checking approval policies: ${err.message}`);
     }
 
+    // The client controls neither branch: a matching policy always requires
+    // approval, and an unmatched PO always starts pending supplier ack.
     const initialStatus = requiresApproval
       ? 'pending_approval'
-      : dto.status || 'pending_acknowledgement';
+      : 'pending_acknowledgement';
 
     const po = this.poRepo.create({
       ...dto,
@@ -1773,6 +1811,22 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<PurchaseOrder> {
     const po = await this.getPoDetails(orgId, poId);
+    if (dto.status !== undefined && dto.status !== po.status) {
+      // Acknowledgement/rejection belong to the supplier flow, which checks
+      // that the caller is the supplier. The buyer-facing update must not
+      // impersonate it.
+      if (['acknowledged', 'rejected'].includes(dto.status)) {
+        throw new BadRequestException(
+          'Purchase order acknowledgement is recorded by the supplier',
+        );
+      }
+      const allowedNext = this.ALLOWED_PO_TRANSITIONS[po.status] || [];
+      if (!allowedNext.includes(dto.status)) {
+        throw new BadRequestException(
+          `Cannot change purchase order from '${po.status}' to '${dto.status}'`,
+        );
+      }
+    }
     // Only mutable business fields; organisation, supplier and amounts are
     // controlled by their own flows.
     const allowed: Array<keyof PurchaseOrder> = [
@@ -2320,9 +2374,18 @@ export class ProcurementService {
     if (quoteBuyerOrg !== orgId) {
       throw new NotFoundException('Quote not found');
     }
+    const supplier = quote.supplier_profile_id
+      ? await this.supplierProfileRepo.findOne({
+          where: { id: quote.supplier_profile_id },
+        })
+      : null;
     const po = this.poRepo.create({
       organization_id: orgId,
       quote_id: data.quote_id,
+      // The supplier must be able to see the contract it is committed to.
+      supplier_id: quote.supplier_profile_id,
+      supplier_name: supplier?.company_name || quote.supplier_profile_id,
+      currency: quote.currency || 'INR',
       status: 'open',
       po_type: 'blanket',
       po_number: data.po_number || `BLK-${Date.now()}`,
@@ -2397,9 +2460,12 @@ export class ProcurementService {
       po_type: 'release',
       po_number: `REL-${blanket.po_number}-${Date.now()}`,
       parent_po_id: blanket.id,
+      supplier_id: blanket.supplier_id,
+      supplier_name: blanket.supplier_name,
       total_amount: data.release_amount,
       currency: blanket.currency,
       payment_terms: blanket.payment_terms,
+      line_items: Array.isArray(data.line_items) ? data.line_items : [],
       notes: data.notes,
     } as any);
     const savedRelease = (await this.poRepo.save(
@@ -2691,6 +2757,16 @@ export class ProcurementService {
     }
 
     if (!po) throw new NotFoundException('Purchase order not found');
+    if (po.organization_id === orgId) {
+      throw new ForbiddenException(
+        'Only the supplier can acknowledge or reject a purchase order',
+      );
+    }
+    if (po.status !== 'pending_acknowledgement') {
+      throw new BadRequestException(
+        `Purchase order is not awaiting acknowledgement (status: ${po.status})`,
+      );
+    }
     if (data.acknowledged) {
       po.status = 'acknowledged';
       po.acknowledgment_date = new Date();
@@ -2777,6 +2853,11 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<{ updated: number }> {
     if (!poIds || poIds.length === 0) return { updated: 0 };
+    if (['acknowledged', 'rejected'].includes(status)) {
+      throw new BadRequestException(
+        'Purchase order acknowledgement is recorded by the supplier',
+      );
+    }
     const pos = await this.poRepo.find({
       where: { id: In(poIds), organization_id: orgId },
     });

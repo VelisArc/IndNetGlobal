@@ -354,13 +354,17 @@ export class RealtimeGateway
   }
 
   @SubscribeMessage('presence:check')
-  handlePresenceCheck(
+  async handlePresenceCheck(
     @MessageBody() data: { user_ids: string[] },
     @ConnectedSocket() socket: AuthenticatedSocket,
   ) {
     const result: Record<string, boolean> = {};
     if (!socket.organization_id) return { online: result };
-    const orgUsers = this.onlineUsers.get(socket.organization_id);
+    // Use the Redis-backed presence set when available so multi-instance
+    // deployments do not report peers connected elsewhere as offline.
+    const onlineUsers = new Set(
+      await this.getOnlineUsers(socket.organization_id),
+    );
     const requested = Array.isArray(data?.user_ids)
       ? data.user_ids
           .filter((id): id is string => typeof id === 'string' && id.length > 0)
@@ -369,7 +373,7 @@ export class RealtimeGateway
     for (const userId of requested) {
       // Online status is only disclosed for members of the caller's own
       // organisation, never for arbitrary platform users.
-      result[userId] = !!orgUsers?.has(userId);
+      result[userId] = onlineUsers.has(userId);
     }
     return { online: result };
   }
@@ -421,6 +425,13 @@ export class RealtimeGateway
     this.server
       .to(`conversation:${conversationId}`)
       .emit('message:new', message);
+  }
+
+  /** Broadcast an edited message state (reactions, edits, deletion). */
+  emitMessageUpdated(conversationId: string, message: any) {
+    this.server
+      .to(`conversation:${conversationId}`)
+      .emit('message:updated', message);
   }
 
   emitNotification(userId: string, notification: any) {

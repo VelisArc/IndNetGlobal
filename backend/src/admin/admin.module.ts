@@ -31,6 +31,7 @@ import { MetricsModule } from '../observability/metrics.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ChatReport } from '../chat/entities';
 import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
+import { PlatformBroadcast } from './entities/platform-broadcast.entity';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { NotificationDeliveryLog } from '../notifications/entities/notification-
       Notification,
       ChatReport,
       NotificationDeliveryLog,
+      PlatformBroadcast,
     ]),
   ],
   controllers: [AdminController],

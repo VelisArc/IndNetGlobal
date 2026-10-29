@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan } from 'typeorm';
+import { Repository, MoreThan, In } from 'typeorm';
 import { User } from '../../iam/entities/user.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { Session } from '../entities/session.entity';
@@ -73,10 +73,9 @@ export interface SuspiciousActivity {
 export class AuthSecurityService {
   private readonly logger = new Logger(AuthSecurityService.name);
 
-  private readonly oauthStates = new Map<
-    string,
-    { provider: string; expires_at: number }
-  >();
+  private get oauthStateSecret(): string {
+    return process.env.OAUTH_STATE_SECRET || appConfig.jwtSecret;
+  }
 
   constructor(
     @InjectRepository(User) private readonly userRepo: Repository<User>,
@@ -272,6 +271,26 @@ export class AuthSecurityService {
       if (user.status !== 'active') {
         throw new UnauthorizedException('Account is not active');
       }
+      if (user.organization_id) {
+        const organization = await this.organizationRepo.findOne({
+          where: { id: user.organization_id },
+        });
+        if (
+          organization &&
+          ['suspended', 'deactivated', 'disabled'].includes(
+            organization.status,
+          )
+        ) {
+          throw new UnauthorizedException('Organization is not active');
+        }
+      }
+      // OAuth must not become a second factor bypass. Accounts with TOTP
+      // enabled have to complete the password + code flow.
+      if (user.totp_secret) {
+        throw new UnauthorizedException(
+          'This account requires two-factor authentication. Sign in with your email and password.',
+        );
+      }
       user.last_login_at = new Date();
       user = await this.userRepo.save(user);
     } else {
@@ -296,6 +315,11 @@ export class AuthSecurityService {
         });
         organization = await this.organizationRepo.save(organization);
       }
+      if (
+        ['suspended', 'deactivated', 'disabled'].includes(organization.status)
+      ) {
+        throw new UnauthorizedException('Organization is not active');
+      }
 
       const memberCount = await this.userRepo.count({
         where: { organization_id: organization.id },
@@ -315,6 +339,10 @@ export class AuthSecurityService {
         oauth_provider_id: identity.subject,
         status: 'active',
         last_login_at: new Date(),
+        // The column is NOT NULL and OAuth accounts never use a password.
+        // A random non-bcrypt value keeps password login disabled while
+        // satisfying the schema (verifyPassword always fails on it).
+        password_hash: crypto.randomBytes(48).toString('hex'),
       } as any) as unknown as User;
       user = await this.userRepo.save(user);
       isNew = true;
@@ -341,6 +369,25 @@ export class AuthSecurityService {
         expires_at: this.parseExpiryDate(appConfig.jwtRefreshExpiresIn),
       }),
     );
+
+    // Same cap as password login: keep the newest N sessions.
+    const maxSessions = Math.max(1, appConfig.maxSessionsPerUser);
+    const activeSessions = await this.sessionRepo.find({
+      where: { user_id: user.id, is_active: true },
+      order: { created_at: 'DESC' },
+    });
+    if (activeSessions.length > maxSessions) {
+      const revokeIds = activeSessions
+        .filter((session) => session.id !== sessionId)
+        .slice(maxSessions - 1)
+        .map((session) => session.id);
+      if (revokeIds.length > 0) {
+        await this.sessionRepo.update(
+          { id: In(revokeIds), user_id: user.id },
+          { is_active: false },
+        );
+      }
+    }
 
     await this.auditService.log({
       organization_id: user.organization_id,
@@ -571,23 +618,96 @@ export class AuthSecurityService {
     }
   }
 
-  generateOAuthState(provider: string): string {
-    const state = crypto.randomBytes(32).toString('hex');
-    this.oauthStates.set(state, {
-      provider,
-      expires_at: Date.now() + 10 * 60 * 1000,
-    });
-    return state;
+  generateOAuthState(provider: string, userAgent?: string): string {
+    // Stateless, signed state: no process-local map, so callbacks work across
+    // restarts and multiple API instances and the value cannot be forged.
+    const payload = Buffer.from(
+      JSON.stringify({
+        provider,
+        nonce: crypto.randomBytes(24).toString('hex'),
+        // Bind the state to the browser that started the flow. The cookie is
+        // the primary proof; the UA hash is a fallback for browsers that drop
+        // the cross-site cookie.
+        ua: userAgent
+          ? crypto.createHash('sha256').update(userAgent).digest('hex').slice(0, 24)
+          : null,
+        expires_at: Date.now() + 10 * 60 * 1000,
+      }),
+    ).toString('base64url');
+    const signature = crypto
+      .createHmac('sha256', this.oauthStateSecret)
+      .update(payload)
+      .digest('base64url');
+    return `${payload}.${signature}`;
+  }
+
+  /**
+   * Reject a callback that was started in a different browser (login CSRF).
+   * The HttpOnly state cookie is authoritative; when a privacy browser drops
+   * it, the signed UA hash still has to match the original browser.
+   */
+  assertOAuthStateBinding(
+    state: string,
+    cookieState: string | undefined,
+    userAgent: string | undefined,
+  ): void {
+    if (cookieState) {
+      const a = Buffer.from(cookieState);
+      const b = Buffer.from(state);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) return;
+    }
+    const payload = state?.split('.')[0];
+    if (!payload) {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
+    let entry: { ua?: string | null };
+    try {
+      entry = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    } catch {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
+    const uaHash = userAgent
+      ? crypto.createHash('sha256').update(userAgent).digest('hex').slice(0, 24)
+      : null;
+    if (!entry?.ua || !uaHash || entry.ua !== uaHash) {
+      throw new UnauthorizedException(
+        'OAuth state was started in a different browser',
+      );
+    }
   }
 
   private consumeOAuthState(state: string, provider: string): void {
     if (!state) {
       throw new UnauthorizedException('Missing OAuth state');
     }
-    const entry = this.oauthStates.get(state);
-    this.oauthStates.delete(state);
+    const [payload, signature] = state.split('.');
+    if (!payload || !signature) {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
+    const expected = crypto
+      .createHmac('sha256', this.oauthStateSecret)
+      .update(payload)
+      .digest();
+    let received: Buffer;
+    try {
+      received = Buffer.from(signature, 'base64url');
+    } catch {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
     if (
-      !entry ||
+      received.length !== expected.length ||
+      !crypto.timingSafeEqual(received, expected)
+    ) {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
+    let entry: { provider?: string; expires_at?: number };
+    try {
+      entry = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    } catch {
+      throw new UnauthorizedException('Invalid or expired OAuth state');
+    }
+    if (
+      !entry?.expires_at ||
       entry.expires_at < Date.now() ||
       entry.provider !== provider
     ) {

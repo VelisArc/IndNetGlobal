@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Body } from '@nestjs/common';
+import { Controller, Get, Post, Body, Logger } from '@nestjs/common';
 import { AppService } from './app.service';
 import { Public } from './auth/decorators/public.decorator';
 import { EmailService } from './auth/services/email.service';
 import { IsEmail, IsString, IsOptional, MaxLength } from 'class-validator';
 import { appConfig } from './config/app.config';
+import { FeedbackService } from './feedback/feedback.service';
 
 export class ContactDto {
   @IsOptional()
@@ -44,9 +45,12 @@ function sanitizeEmailSubject(value?: string): string {
 
 @Controller()
 export class AppController {
+  private readonly logger = new Logger(AppController.name);
+
   constructor(
     private readonly appService: AppService,
     private readonly emailService: EmailService,
+    private readonly feedbackService: FeedbackService,
   ) {}
 
   @Public()
@@ -75,11 +79,38 @@ export class AppController {
       <p>${safeMessage}</p>
     `;
 
-    await this.emailService.send({
-      to: appConfig.supportEmail,
-      subject: `[Contact] ${emailSubject}`,
-      html,
-    });
+    // Persist every contact message in the support queue first, so a mail
+    // outage cannot lose the enquiry. The email below is best-effort.
+    try {
+      await this.feedbackService.create(
+        null,
+        {
+          title: `[Contact] ${emailSubject}`.slice(0, 200),
+          category: 'other',
+          reporter_email: email,
+          description: `From: ${first_name || ''} ${last_name || ''} <${email}>\nSubject: ${emailSubject}\n\n${message}`.slice(0, 20000),
+          page_url: '/contact',
+        },
+        [],
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Failed to persist contact submission: ${(err as Error).message}`,
+      );
+    }
+
+    try {
+      await this.emailService.send({
+        to: appConfig.supportEmail,
+        subject: `[Contact] ${emailSubject}`,
+        html,
+      });
+    } catch (err) {
+      // The message is already in the support queue; do not fail the visitor.
+      this.logger.warn(
+        `Failed to email contact submission: ${(err as Error).message}`,
+      );
+    }
 
     return {
       message: 'Thank you for your message. We will get back to you shortly.',

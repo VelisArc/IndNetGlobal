@@ -28,61 +28,7 @@ import {
   requireString,
   requireUuid,
 } from '../utils/validation.util';
-
-const PLAN_FEATURES: Record<string, string[]> = {
-  free: [
-    'browse_suppliers',
-    'view_profiles',
-    'send_3_inquiries_per_month',
-    'basic_search',
-  ],
-  premium: [
-    'browse_suppliers',
-    'view_profiles',
-    'unlimited_inquiries',
-    'advanced_search',
-    'priority_listing',
-    'verified_badge',
-    'analytics_dashboard',
-    'team_members_5',
-    'export_data',
-  ],
-  enterprise: [
-    'browse_suppliers',
-    'view_profiles',
-    'unlimited_inquiries',
-    'advanced_search',
-    'priority_listing',
-    'verified_badge',
-    'analytics_dashboard',
-    'team_members_unlimited',
-    'export_data',
-    'api_access',
-    'custom_branding',
-    'dedicated_support',
-  ],
-};
-
-const PLAN_LIMITS: Record<string, any> = {
-  free: {
-    max_products: 10,
-    max_inquiries: 3,
-    max_team_members: 1,
-    max_storage_mb: 100,
-  },
-  premium: {
-    max_products: 100,
-    max_inquiries: -1,
-    max_team_members: 5,
-    max_storage_mb: 5000,
-  },
-  enterprise: {
-    max_products: -1,
-    max_inquiries: -1,
-    max_team_members: -1,
-    max_storage_mb: 50000,
-  },
-};
+import { PLAN_FEATURES, PLAN_LIMITS } from './plan-catalog';
 
 @Injectable()
 export class SubscriptionService implements OnModuleInit {
@@ -761,6 +707,38 @@ export class SubscriptionService implements OnModuleInit {
     ) {
       throw new BadRequestException(
         `${targetPlan.name} plan is already active`,
+      );
+    }
+
+    // Razorpay orders stay payable for ~15 minutes. Creating a second order
+    // replaced the first, so paying the earlier one captured money without
+    // activating anything. Reuse the live checkout instead of superseding it.
+    const livePending = sub.billing?.pending_payment;
+    if (
+      livePending?.order_id &&
+      String(livePending.status) === 'created' &&
+      (!livePending.expires_at ||
+        new Date(livePending.expires_at).getTime() > Date.now())
+    ) {
+      if (
+        livePending.plan_id === targetPlan.id &&
+        livePending.interval === interval
+      ) {
+        return {
+          provider: 'razorpay',
+          key_id: this.paymentGatewayService.getRazorpayCheckoutKey(),
+          order_id: livePending.order_id,
+          amount: livePending.amount_subunits,
+          display_amount: livePending.amount,
+          currency: livePending.currency,
+          name: 'IndNetGlobal',
+          description: `${targetPlan.name} ${interval} subscription`,
+          reused: true,
+          plan: { id: targetPlan.id, name: targetPlan.name, interval },
+        };
+      }
+      throw new BadRequestException(
+        'Another plan checkout is still pending. Complete it or wait for it to expire before starting a different plan.',
       );
     }
 

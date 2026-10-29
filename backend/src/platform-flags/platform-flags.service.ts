@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlatformFeatureFlag } from './entities/platform-feature-flag.entity';
@@ -173,6 +178,9 @@ export class PlatformFlagsService {
     enabled: boolean,
     actorId?: string,
   ): Promise<PlatformFeatureFlag> {
+    if (typeof enabled !== 'boolean') {
+      throw new BadRequestException('enabled must be a boolean');
+    }
     await this.ensureSeeded();
     let row = await this.repo.findOne({ where: { key } });
     if (!row) {

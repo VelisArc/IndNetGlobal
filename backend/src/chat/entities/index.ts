@@ -151,6 +151,18 @@ export class ConversationParticipant {
   @Column({ default: false })
   is_muted: boolean;
 
+  // Per-member conversation preferences. These are deliberately stored on the
+  // participant row: archiving, pinning or muting a thread must not change it
+  // for everyone else in a group conversation.
+  @Column({ default: false })
+  is_archived: boolean;
+
+  @Column({ default: false })
+  is_pinned: boolean;
+
+  @Column({ nullable: true })
+  mute_until: Date;
+
   @Column({ nullable: true })
   last_read_at: Date;
 

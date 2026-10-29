@@ -56,3 +56,6 @@ export const canManageCustomerTeams = (role: string | undefined) =>
 
 export const canManageUserStatus = (role: string | undefined) =>
   ['owner', 'super_admin', 'platform_admin', 'platform_support'].includes(role || '');
+
+export const canOverrideSubscription = (role: string | undefined) =>
+  ['owner', 'super_admin', 'platform_admin'].includes(role || '');

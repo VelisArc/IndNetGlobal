@@ -70,7 +70,8 @@ if (!user) {
   }
   const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
-  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ ...user, permissions: ['*'], type: 'access', iat: now, exp: now + 3600 })}`;
+  const { id: subjectId, ...claims } = user;
+  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ ...claims, sub: subjectId, permissions: ['*'], type: 'access', iat: now, exp: now + 3600 })}`;
   token = `${body}.${crypto.createHmac('sha256', secret).update(body).digest('base64url')}`;
 }
 

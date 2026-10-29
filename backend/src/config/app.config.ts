@@ -11,6 +11,22 @@ function getSecret(key: string, devFallback: string): string {
   return devFallback;
 }
 
+/**
+ * Number of reverse proxies in front of Node that may be trusted to append to
+ * X-Forwarded-For. The production topology is
+ * client -> Cloudflare -> nginx (TLS) -> Node, i.e. two trusted hops, so the
+ * default is 2. Deployments behind a single proxy should set 1; direct
+ * connections must set 0. A negative or absurd value would either let clients
+ * spoof their address or make Express throw at boot, so it is rejected.
+ */
+function getTrustProxyHops(): number {
+  const hops = getEnvInt('TRUST_PROXY_HOPS', 2);
+  if (!Number.isInteger(hops) || hops < 0 || hops > 10) {
+    throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10');
+  }
+  return hops;
+}
+
 export interface AppConfig {
   port: number;
   nodeEnv: string;
@@ -139,6 +155,6 @@ export const appConfig: AppConfig = {
     'RATE_LIMIT_MAX_REQUESTS',
     getEnvInt('RATE_LIMIT_MAX', 120),
   ),
-  trustProxyHops: getEnvInt('TRUST_PROXY_HOPS', 2),
+  trustProxyHops: getTrustProxyHops(),
   maintenanceMode: getEnvBool('MAINTENANCE_MODE', false),
 };

@@ -31,6 +31,8 @@ import { EmailVerification } from '../entities/email-verification.entity';
 import { PasswordReset } from '../entities/password-reset.entity';
 import { validateEmail, validatePhone } from '../../utils/validation.util';
 import { EmailService } from './email.service';
+import { BackupCodeEntity, RecentLoginAttemptEntity } from '../entities/security.entity';
+import { AuditLog } from '../../audit/entities/audit-log.entity';
 import {
   isPlatformStaffRole,
   PLATFORM_ORGANIZATION_ID,
@@ -68,6 +70,12 @@ export class AuthService {
     private readonly emailVerificationRepository: Repository<EmailVerification>,
     @InjectRepository(PasswordReset)
     private readonly passwordResetRepository: Repository<PasswordReset>,
+    @InjectRepository(BackupCodeEntity)
+    private readonly backupCodeRepository: Repository<BackupCodeEntity>,
+    @InjectRepository(AuditLog)
+    private readonly auditLogRepository: Repository<AuditLog>,
+    @InjectRepository(RecentLoginAttemptEntity)
+    private readonly loginAttemptRepository: Repository<RecentLoginAttemptEntity>,
     private readonly jwtUtil: JwtUtil,
     private readonly emailService: EmailService,
     private readonly platformFlags: PlatformFlagsService,
@@ -203,6 +211,20 @@ export class AuthService {
 
     await this.persistSession(savedUser, sessionId, tokenPair.access_token);
 
+    // When email verification is enforced, kick off the verification mail so
+    // a fresh account is not locked out on its next sign-in. Best-effort:
+    // registration itself must not fail because the mail provider is down.
+    if (
+      !acceptedInvitation &&
+      (await this.platformFlags.isEnabled('require_email_verification'))
+    ) {
+      void this.sendEmailVerification(savedUser).catch((err) => {
+        this.logger.warn(
+          `Failed to send verification email: ${err?.message || err}`,
+        );
+      });
+    }
+
     return {
       user: {
         id: savedUser.id,
@@ -299,6 +321,7 @@ export class AuthService {
         );
       }
       await this.userRepository.save(user);
+      await this.logAuthEvent(user, 'auth.login_failed', options);
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -309,12 +332,16 @@ export class AuthService {
         return { requires2FA: true } as any;
       }
 
-      const verified = speakeasy.totp.verify({
+      const totpVerified = speakeasy.totp.verify({
         secret: user.totp_secret,
         encoding: 'base32',
         token: mfaToken,
         window: 2,
       });
+      // A lost authenticator must not lock the account out permanently:
+      // one-time backup codes are accepted as the second factor too.
+      const verified =
+        totpVerified || (await this.consumeBackupCode(user.id, mfaToken));
 
       if (!verified) {
         user.failed_login_attempts = (user.failed_login_attempts || 0) + 1;
@@ -335,6 +362,7 @@ export class AuthService {
     user.failed_login_attempts = 0;
     user.locked_until = null;
     user.last_login_at = new Date();
+    if (options.ipAddress) user.last_login_ip = options.ipAddress;
     const savedUser = await this.userRepository.save(user);
 
     // Create new session. "Remember me" extends the refresh/session lifetime
@@ -364,6 +392,8 @@ export class AuthService {
       },
       refreshExpiresIn,
     );
+
+    await this.logAuthEvent(savedUser, 'auth.login', options);
 
     return {
       user: {
@@ -401,9 +431,18 @@ export class AuthService {
 
     const user = await this.userRepository.findOne({
       where: { id: payload.sub },
+      relations: ['organization'],
     });
     if (!user || user.status !== 'active') {
       throw new UnauthorizedException('User not found or inactive');
+    }
+    if (
+      user.organization &&
+      ['suspended', 'deactivated', 'disabled'].includes(
+        user.organization.status,
+      )
+    ) {
+      throw new UnauthorizedException('Organization is not active');
     }
 
     // A refresh token is only valid while its session is active. This makes
@@ -458,10 +497,16 @@ export class AuthService {
       { session_id: newSessionId, refresh_expires_in: refreshExpiresIn },
     );
 
-    await this.sessionRepository.update(
-      { id: payload.session_id, user_id: user.id },
+    // Consume the old session atomically. Two tabs refreshing at the same time
+    // must not both mint a new session from one refresh token; the loser is a
+    // replay and is rejected.
+    const consumed = await this.sessionRepository.update(
+      { id: payload.session_id, user_id: user.id, is_active: true },
       { is_active: false },
     );
+    if (!consumed.affected) {
+      throw new UnauthorizedException('Refresh token has been revoked');
+    }
 
     await this.persistSession(
       user,
@@ -826,6 +871,12 @@ export class AuthService {
           'User is already a member of this organization',
         );
       }
+      // Register/accept-invite both refuse an existing email, so creating the
+      // invitation would email a link that can never be redeemed. Tell the
+      // admin up front instead of leaving a permanent dead end.
+      throw new ConflictException(
+        'This email already belongs to an existing account. Ask the person to sign in and request access to this organization.',
+      );
     }
 
     // Check existing pending invitation
@@ -1099,6 +1150,7 @@ export class AuthService {
     userId: string,
     currentPassword: string,
     newPassword: string,
+    currentSessionId?: string,
   ): Promise<{ message: string }> {
     const user = await this.userRepository
       .createQueryBuilder('user')
@@ -1122,11 +1174,22 @@ export class AuthService {
     user.password_hash = await hashPassword(newPassword);
     await this.userRepository.save(user);
 
-    // Invalidate all other sessions
-    await this.sessionRepository.update(
-      { user_id: userId },
-      { is_active: false },
-    );
+    // Invalidate every other session. The device that performed the change
+    // stays signed in, otherwise the UI would immediately bounce to /login.
+    if (currentSessionId) {
+      await this.sessionRepository
+        .createQueryBuilder()
+        .update()
+        .set({ is_active: false })
+        .where('user_id = :userId', { userId })
+        .andWhere('id != :currentSessionId', { currentSessionId })
+        .execute();
+    } else {
+      await this.sessionRepository.update(
+        { user_id: userId },
+        { is_active: false },
+      );
+    }
 
     return { message: 'Password changed successfully' };
   }
@@ -1134,6 +1197,69 @@ export class AuthService {
   // ------------------------------------------------------
   // Helpers
   // ------------------------------------------------------
+
+  /** Record an authentication event for the tenant login-history view. */
+  private async logAuthEvent(
+    user: Pick<User, 'id' | 'organization_id' | 'email'>,
+    action: 'auth.login' | 'auth.login_failed',
+    options: { ipAddress?: string; userAgent?: string } = {},
+  ): Promise<void> {
+    try {
+      await this.auditLogRepository.save(
+        this.auditLogRepository.create({
+          organization_id: user.organization_id,
+          actor_user_id: user.id,
+          action,
+          resource_type: 'user',
+          resource_id: user.id,
+          metadata: { email: user.email },
+          ip_address: options.ipAddress || null,
+          user_agent: options.userAgent || null,
+        } as any),
+      );
+      await this.loginAttemptRepository.save(
+        this.loginAttemptRepository.create({
+          user_id: user.id,
+          success: action === 'auth.login',
+          timestamp: new Date(),
+          ip: options.ipAddress || 'unknown',
+          user_agent: options.userAgent || null,
+        }),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Failed to record ${action} for ${user.email}: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * Consume a one-time backup code. Codes are stored as sha256(normalised
+   * "XXXX-XXXX" form); plaintext rows issued before hashing are migrated on
+   * first use by deleting them.
+   */
+  private async consumeBackupCode(
+    userId: string,
+    code: string,
+  ): Promise<boolean> {
+    const compact = String(code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+    if (!compact || compact.length > 40) return false;
+    const normalized = compact.match(/.{1,4}/g)?.join('-') || compact;
+    const hash = crypto.createHash('sha256').update(normalized).digest('hex');
+    const hashed = await this.backupCodeRepository.delete({
+      user_id: userId,
+      code: hash,
+    });
+    if ((hashed.affected || 0) > 0) return true;
+    const legacy = await this.backupCodeRepository.delete({
+      user_id: userId,
+      code: normalized,
+    });
+    return (legacy.affected || 0) > 0;
+  }
 
   private normalizeAssignableRole(role?: string): string {
     const allowed = new Set([

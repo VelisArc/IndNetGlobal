@@ -324,15 +324,15 @@ export class CatalogService {
       where: { id: categoryId, organization_id: organizationId },
     });
     if (!category) throw new NotFoundException('Category not found');
-    const [productCount, childCount] = await Promise.all([
+    const [activeProductCount, childCount] = await Promise.all([
       this.productRepo.count({
-        where: { category_id: categoryId, organization_id: organizationId },
+        where: { category_id: categoryId, organization_id: organizationId, is_active: true },
       }),
       this.categoryRepo.count({
         where: { parent_id: categoryId, organization_id: organizationId },
       }),
     ]);
-    if (productCount) {
+    if (activeProductCount) {
       throw new BadRequestException(
         'Move or remove products assigned to this category first',
       );
@@ -340,6 +340,18 @@ export class CatalogService {
     if (childCount) {
       throw new BadRequestException('Move or remove subcategories first');
     }
+    // Deleted products are archived, not removed, and still hold the foreign
+    // key. Detach them so an otherwise empty category can be deleted after
+    // its last product was deleted.
+    await this.productRepo
+      .createQueryBuilder()
+      .update(Product)
+      .set({ category_id: null } as any)
+      .where('category_id = :categoryId AND organization_id = :organizationId', {
+        categoryId,
+        organizationId,
+      })
+      .execute();
     await this.categoryRepo.remove(category);
     await this.audit(
       organizationId,

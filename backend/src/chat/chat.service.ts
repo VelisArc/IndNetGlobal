@@ -291,10 +291,26 @@ export class ChatService {
       order: { created_at: 'DESC' },
       take: 100,
     });
-    const conversationIds = memberships
+    // Archived threads are hidden for this member only; pinned threads sort
+    // first. Both flags live on the participant row.
+    const visibleMemberships = memberships
+      .filter((membership) => !membership.is_archived)
+      .sort((a, b) => {
+        const pinned =
+          Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned));
+        if (pinned !== 0) return pinned;
+        const aTime = new Date(
+          a.conversation?.updated_at || a.created_at,
+        ).getTime();
+        const bTime = new Date(
+          b.conversation?.updated_at || b.created_at,
+        ).getTime();
+        return bTime - aTime;
+      });
+    const conversationIds = visibleMemberships
       .map((membership) => membership.conversation_id)
       .filter(Boolean);
-    if (conversationIds.length === 0) return memberships;
+    if (conversationIds.length === 0) return visibleMemberships;
 
     // Return the chat sidebar in bounded queries: the old UI had to fetch each
     // conversation and each participant profile separately (2+N requests).
@@ -313,7 +329,7 @@ export class ChatService {
           id: In(
             Array.from(
               new Set(
-                memberships.flatMap((membership) =>
+                visibleMemberships.flatMap((membership) =>
                   (membership.conversation?.participants || [])
                     .filter((participant) => participant.is_active)
                     .map((participant) => participant.user_id),
@@ -345,7 +361,7 @@ export class ChatService {
     const userById = new Map(
       participantUsers.map((participant) => [participant.id, participant]),
     );
-    for (const membership of memberships) {
+    for (const membership of visibleMemberships) {
       if (!membership.conversation) continue;
       membership.conversation.participants = (
         membership.conversation.participants || []
@@ -358,7 +374,7 @@ export class ChatService {
       (membership.conversation as any).last_message =
         lastMessageByConversation.get(membership.conversation_id) || null;
     }
-    return memberships;
+    return visibleMemberships;
   }
 
   async addParticipants(
@@ -390,6 +406,8 @@ export class ChatService {
           conversation_id: conversationId,
           user_id: userId,
           role: 'member',
+          // A new member should not inherit the entire history as unread.
+          last_read_at: new Date(),
         }),
       );
 
@@ -421,7 +439,15 @@ export class ChatService {
 
   async sendMessage(dto: SendMessageDto): Promise<Message> {
     await this.assertParticipant(dto.conversationId, dto.senderId);
-    const attachments = Array.isArray(dto.attachments) ? dto.attachments : [];
+    const rawAttachments = Array.isArray(dto.attachments)
+      ? dto.attachments
+      : [];
+    if (rawAttachments.length > 10) {
+      throw new BadRequestException('A message can carry up to 10 attachments');
+    }
+    const attachments = rawAttachments.map((attachment: any) =>
+      this.normalizeAttachment(attachment),
+    );
     const content = requireString(dto.content, 'content', { max: 20000 });
     if (!content && attachments.length === 0) {
       throw new BadRequestException(
@@ -448,7 +474,10 @@ export class ChatService {
       });
 
       for (const p of participants) {
-        if (p.user_id !== dto.senderId && !p.is_muted) {
+        const muted =
+          p.is_muted &&
+          (!p.mute_until || new Date(p.mute_until).getTime() > Date.now());
+        if (p.user_id !== dto.senderId && !muted) {
           const notification = await this.notificationRepo.save(
             this.notificationRepo.create({
               user_id: p.user_id,
@@ -591,6 +620,7 @@ export class ChatService {
       .addSelect('COUNT(*)', 'unread_count')
       .where('m.conversation_id IN (:...convIds)', { convIds })
       .andWhere('m.sender_id != :userId', { userId })
+      .andWhere('m.is_deleted = :notDeleted', { notDeleted: false })
       .andWhere(`(${conditions.join(' OR ')})`, params)
       .groupBy('m.conversation_id')
       .getRawMany();
@@ -814,24 +844,41 @@ export class ChatService {
   // Reactions
   // ============================================================
 
+  private normalizeReactionEmoji(emoji: string): string {
+    const value = typeof emoji === 'string' ? emoji.trim() : '';
+    // Emoji sequences (including ZWJ families and skin tones) fit comfortably
+    // in 16 code units; anything longer is not a reaction.
+    if (!value || value.length > 16) {
+      throw new BadRequestException('Reaction emoji is invalid');
+    }
+    return value;
+  }
+
   async addReaction(
     messageId: string,
     userId: string,
     emoji: string,
   ): Promise<Message> {
+    const reaction = this.normalizeReactionEmoji(emoji);
     const msg = await this.getMessageForUser(messageId, userId);
-    const reactions = msg.reactions || [];
-    const existing = reactions.find((r) => r.emoji === emoji);
+    const reactions = Array.isArray(msg.reactions) ? msg.reactions : [];
+    const existing = reactions.find((r) => r.emoji === reaction);
     if (existing) {
       if (!existing.user_ids.includes(userId)) existing.user_ids.push(userId);
     } else {
-      reactions.push({ emoji, user_ids: [userId], count: 1 });
+      reactions.push({ emoji: reaction, user_ids: [userId], count: 1 });
     }
     reactions.forEach((r) => {
       r.count = r.user_ids.length;
     });
     msg.reactions = reactions;
-    return this.messageRepo.save(msg);
+    const saved = await this.messageRepo.save(msg);
+    try {
+      this.realtime.emitMessageUpdated(saved.conversation_id, saved);
+    } catch {
+      /* realtime is best-effort */
+    }
+    return saved;
   }
 
   async removeReaction(
@@ -839,9 +886,10 @@ export class ChatService {
     userId: string,
     emoji: string,
   ): Promise<Message> {
+    const reaction = this.normalizeReactionEmoji(emoji);
     const msg = await this.getMessageForUser(messageId, userId);
-    const reactions = msg.reactions || [];
-    const idx = reactions.findIndex((r) => r.emoji === emoji);
+    const reactions = Array.isArray(msg.reactions) ? msg.reactions : [];
+    const idx = reactions.findIndex((r) => r.emoji === reaction);
     if (idx >= 0) {
       reactions[idx].user_ids = reactions[idx].user_ids.filter(
         (id: string) => id !== userId,
@@ -850,7 +898,13 @@ export class ChatService {
       else reactions[idx].count = reactions[idx].user_ids.length;
     }
     msg.reactions = reactions;
-    return this.messageRepo.save(msg);
+    const saved = await this.messageRepo.save(msg);
+    try {
+      this.realtime.emitMessageUpdated(saved.conversation_id, saved);
+    } catch {
+      /* realtime is best-effort */
+    }
+    return saved;
   }
 
   // ============================================================
@@ -890,6 +944,37 @@ export class ChatService {
   // File Attachments
   // ============================================================
 
+  /**
+   * Only accept files produced by `POST /private/chat/upload`. Free-form URLs
+   * in a message body would let a client point the thread at external or
+   * executable resources.
+   */
+  private normalizeAttachment(attachment: any) {
+    const fileUrl = typeof attachment?.file_url === 'string'
+      ? attachment.file_url.trim()
+      : '';
+    if (!/^\/uploads\/chat\/[A-Za-z0-9._-]+$/.test(fileUrl)) {
+      throw new BadRequestException(
+        'Attachment must reference an uploaded chat file',
+      );
+    }
+    const fileName =
+      typeof attachment?.file_name === 'string'
+        ? attachment.file_name.replace(/[\\/\r\n]/g, ' ').trim().slice(0, 255)
+        : 'attachment';
+    const fileSize = Number(attachment?.file_size);
+    const mimeType =
+      typeof attachment?.mime_type === 'string'
+        ? attachment.mime_type.trim().slice(0, 150)
+        : '';
+    return {
+      file_name: fileName || 'attachment',
+      file_url: fileUrl,
+      file_size: Number.isFinite(fileSize) && fileSize >= 0 ? fileSize : 0,
+      mime_type: mimeType,
+    };
+  }
+
   async addAttachment(
     messageId: string,
     attachment: {
@@ -907,7 +992,10 @@ export class ChatService {
       : await this.messageRepo.findOne({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found');
     const attachments = msg.attachments || [];
-    attachments.push({ ...attachment, uploaded_at: new Date() });
+    attachments.push({
+      ...this.normalizeAttachment(attachment),
+      uploaded_at: new Date(),
+    });
     msg.attachments = attachments;
     return this.messageRepo.save(msg);
   }
@@ -1099,8 +1187,15 @@ export class ChatService {
     id: string,
     userId?: string,
   ): Promise<Conversation> {
-    if (userId) await this.assertParticipant(id, userId);
-    await this.conversationRepo.update(id, { is_archived: true });
+    if (userId) {
+      await this.assertParticipant(id, userId);
+      await this.participantRepo.update(
+        { conversation_id: id, user_id: userId },
+        { is_archived: true },
+      );
+    } else {
+      await this.conversationRepo.update(id, { is_archived: true });
+    }
     return this.getConversation(id, userId);
   }
 
@@ -1108,14 +1203,28 @@ export class ChatService {
     id: string,
     userId?: string,
   ): Promise<Conversation> {
-    if (userId) await this.assertParticipant(id, userId);
-    await this.conversationRepo.update(id, { is_archived: false });
+    if (userId) {
+      await this.assertParticipant(id, userId);
+      await this.participantRepo.update(
+        { conversation_id: id, user_id: userId },
+        { is_archived: false },
+      );
+    } else {
+      await this.conversationRepo.update(id, { is_archived: false });
+    }
     return this.getConversation(id, userId);
   }
 
   async pinConversation(id: string, userId?: string): Promise<Conversation> {
-    if (userId) await this.assertParticipant(id, userId);
-    await this.conversationRepo.update(id, { is_pinned: true });
+    if (userId) {
+      await this.assertParticipant(id, userId);
+      await this.participantRepo.update(
+        { conversation_id: id, user_id: userId },
+        { is_pinned: true },
+      );
+    } else {
+      await this.conversationRepo.update(id, { is_pinned: true });
+    }
     return this.getConversation(id, userId);
   }
 
@@ -1129,8 +1238,15 @@ export class ChatService {
       durationMinutes > 0
         ? new Date(Date.now() + durationMinutes * 60 * 1000)
         : null;
-    await this.conversationRepo.update(id, { mute_until: muteUntil });
-    return { muted: true, mute_until: muteUntil };
+    if (userId) {
+      await this.participantRepo.update(
+        { conversation_id: id, user_id: userId },
+        { is_muted: durationMinutes > 0, mute_until: muteUntil },
+      );
+    } else {
+      await this.conversationRepo.update(id, { mute_until: muteUntil });
+    }
+    return { muted: durationMinutes > 0, mute_until: muteUntil };
   }
 
   async leaveConversation(

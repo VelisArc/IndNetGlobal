@@ -107,6 +107,11 @@ export class ShipmentService {
   ): Promise<Shipment> {
     if (!data.po_id || !data.carrier)
       throw new BadRequestException('po_id and carrier are required');
+    if (!this.carrierRates[data.carrier]) {
+      throw new BadRequestException(
+        `Unknown carrier. Supported carriers: ${Object.keys(this.carrierRates).join(', ')}`,
+      );
+    }
 
     // A shipment may only reference a purchase order owned by the caller's
     // organisation; otherwise any PO id could be attached to a shipment.
@@ -537,6 +542,11 @@ export class ShipmentService {
       service_level: newServiceLevel,
     });
     const newRate = rates[0];
+    if (!newRate) {
+      throw new BadRequestException(
+        `No rates available for carrier '${s.carrier}'. Supported carriers: ${this.listCarriers().join(', ')}`,
+      );
+    }
     return {
       current_cost: s.shipping_cost,
       expedited_cost: newRate.estimated_cost,

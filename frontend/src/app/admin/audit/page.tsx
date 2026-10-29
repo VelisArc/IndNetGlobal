@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Clock, RefreshCw, Search } from 'lucide-react';
+import { Clock, Download, RefreshCw, Search } from 'lucide-react';
 import { apiGet } from '@/lib/api';
+import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -55,6 +56,7 @@ export default function AdminAuditPage() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -91,6 +93,41 @@ export default function AdminAuditPage() {
     setPage(1);
   }, [appliedSearch, action]);
 
+  const exportAudit = async () => {
+    setExporting(true);
+    try {
+      const count = await downloadAdminCsv<AuditEntry>({
+        filename: `indnet-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+        columns: [
+          { label: 'Entry ID', value: (row) => row.id },
+          { label: 'Timestamp', value: (row) => row.created_at },
+          { label: 'Action', value: (row) => row.action },
+          { label: 'Resource type', value: (row) => row.resource_type },
+          { label: 'Resource ID', value: (row) => row.resource_id },
+          { label: 'Organization', value: (row) => row.organization_name },
+          { label: 'Organization ID', value: (row) => row.organization_id },
+          { label: 'Actor user ID', value: (row) => row.actor_user_id },
+          {
+            label: 'Metadata',
+            value: (row) =>
+              row.metadata ? JSON.stringify(row.metadata) : '',
+          },
+        ],
+        fetchPage: (requestedPage, limit) => fetchAdminPage<AuditEntry>(
+          '/private/admin/audit-logs',
+          { q: appliedSearch || undefined, action: action || undefined },
+          requestedPage,
+          limit,
+        ),
+      });
+      toast.success(`Exported ${count.toLocaleString()} audit entries`);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not export the audit log'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Toaster position="top-right" />
@@ -98,15 +135,27 @@ export default function AdminAuditPage() {
         title="Platform audit log"
         description="Every tenant action recorded by the API, newest first."
         action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRefreshKey((key) => key + 1)}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            className="!rounded-none"
-          >
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void exportAudit()}
+              disabled={exporting}
+              leftIcon={<Download className="h-3.5 w-3.5" />}
+              className="!rounded-none"
+            >
+              {exporting ? 'Exporting…' : 'Export CSV'}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRefreshKey((key) => key + 1)}
+              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              className="!rounded-none"
+            >
+              Refresh
+            </Button>
+          </div>
         }
       />
 

@@ -16,7 +16,11 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
-import { optionalDate, parsePagination } from '../utils/validation.util';
+import {
+  optionalDate,
+  parseBoundedInt,
+  parsePagination,
+} from '../utils/validation.util';
 
 @Controller('api/v1/private/audit')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
@@ -60,8 +64,8 @@ export class AuditController {
   async getReport(@Query() query: any, @Req() req: any) {
     return this.auditService.generateReport({
       organizationId: req.user.organization_id,
-      startDate: query.start_date ? new Date(query.start_date) : undefined,
-      endDate: query.end_date ? new Date(query.end_date) : undefined,
+      startDate: optionalDate(query.start_date, 'start_date'),
+      endDate: optionalDate(query.end_date, 'end_date'),
     });
   }
 
@@ -88,8 +92,8 @@ export class AuditController {
       action: query.action,
       resourceType: query.resource_type,
       resourceId: query.resource_id,
-      startDate: query.start_date ? new Date(query.start_date) : undefined,
-      endDate: query.end_date ? new Date(query.end_date) : undefined,
+      startDate: optionalDate(query.start_date, 'start_date'),
+      endDate: optionalDate(query.end_date, 'end_date'),
     });
     res.setHeader('Content-Type', result.mime_type);
     res.setHeader(
@@ -104,7 +108,7 @@ export class AuditController {
   async detectAnomalies(@Req() req: any, @Query('hours') hours: string) {
     return this.auditService.detectAnomalies(
       req.user.organization_id,
-      hours ? parseInt(hours, 10) : 24,
+      parseBoundedInt(hours, 24, 1, 24 * 90),
     );
   }
 
@@ -113,8 +117,9 @@ export class AuditController {
   async verifyImmutability(@Req() req: any, @Query() query: any) {
     return this.auditService.verifyImmutability(
       req.user.organization_id,
-      query.start_date ? new Date(query.start_date) : undefined,
-      query.end_date ? new Date(query.end_date) : undefined,
+      optionalDate(query.start_date, 'start_date'),
+      optionalDate(query.end_date, 'end_date'),
+      req.user.id,
     );
   }
 

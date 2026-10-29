@@ -40,6 +40,9 @@ export function resolveAssetUrl(path?: string | null): string {
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 30000,
+  // Required so the HttpOnly OAuth state cookie set by /auth/oauth/:provider/url
+  // is stored and sent back on the provider callback.
+  withCredentials: true,
 });
 
 let refreshPromise: Promise<string> | null = null;

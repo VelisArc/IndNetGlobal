@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   Injectable,
@@ -37,6 +38,13 @@ import { MetricsService } from '../observability/metrics.service';
 import { PlatformFlagsService } from '../platform-flags/platform-flags.service';
 import { ChatReport } from '../chat/entities';
 import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
+import { PlatformBroadcast } from './entities/platform-broadcast.entity';
+import {
+  PLAN_FEATURES,
+  PLAN_LIMITS,
+  SUBSCRIPTION_PLANS,
+  SUBSCRIPTION_STATUSES,
+} from '../subscription/plan-catalog';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import { UserRole } from '../types';
 import {
@@ -118,6 +126,8 @@ export class AdminService {
     private readonly chatReportRepo: Repository<ChatReport>,
     @InjectRepository(NotificationDeliveryLog)
     private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
+    @InjectRepository(PlatformBroadcast)
+    private readonly broadcastRepo: Repository<PlatformBroadcast>,
     private readonly authService: AuthService,
     private readonly auditService: AuditService,
     private readonly metricsService: MetricsService,
@@ -2450,19 +2460,6 @@ export class AdminService {
   // Organization Notification Broadcasts
   // ============================================================
 
-  private broadcasts: Array<{
-    id: string;
-    title: string;
-    message: string;
-    priority: string;
-    audience: string;
-    channel: string;
-    sent_by: string;
-    author_name?: string;
-    recipient_count: number;
-    created_at: string;
-  }> = [];
-
   private broadcastRecipientQuery(audience: string) {
     const qb = this.userRepo
       .createQueryBuilder('u')
@@ -2483,20 +2480,21 @@ export class AdminService {
   }
 
   async listBroadcasts() {
-    return this.broadcasts;
+    return this.broadcastRepo.find({
+      order: { created_at: 'DESC' },
+      take: 200,
+    });
   }
 
   async getBroadcastAudienceCount(audience: string) {
-    const recipients = await this.broadcastRecipientQuery(audience)
-      .select(['u.id', 'u.organization_id'])
-      .getMany();
-    const orgIds = new Set(
-      recipients.map((user) => user.organization_id).filter(Boolean),
-    );
+    const row = await this.broadcastRecipientQuery(audience)
+      .select('COUNT(DISTINCT u.organization_id)', 'org_count')
+      .addSelect('COUNT(u.id)', 'recipients')
+      .getRawOne();
     return {
       audience,
-      org_count: orgIds.size,
-      estimated_recipients: recipients.length,
+      org_count: Number(row?.org_count ?? 0),
+      estimated_recipients: Number(row?.recipients ?? 0),
     };
   }
 
@@ -2516,6 +2514,15 @@ export class AdminService {
     const audience = data.audience || 'all';
     const priority = data.priority || 'normal';
     const channel = data.channel || 'in_app';
+    if (!['all', 'buyers', 'suppliers', 'verified'].includes(audience)) {
+      throw new BadRequestException('Unknown broadcast audience');
+    }
+    if (!['in_app', 'email', 'both'].includes(channel)) {
+      throw new BadRequestException('Unknown broadcast channel');
+    }
+    if (!['normal', 'high', 'urgent'].includes(priority)) {
+      throw new BadRequestException('Unknown broadcast priority');
+    }
     // Resolve the real audience; the old implementation counted a heuristic
     // and then dispatched to every active user regardless of the filter.
     const recipients = await this.broadcastRecipientQuery(audience)
@@ -2527,7 +2534,7 @@ export class AdminService {
       ? `${actor.first_name} ${actor.last_name}`.trim()
       : 'Platform Admin';
 
-    const record = {
+    const record = this.broadcastRepo.create({
       id: `bc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       title: data.title.trim(),
       message: data.message.trim(),
@@ -2537,9 +2544,13 @@ export class AdminService {
       sent_by: actorId,
       author_name: authorName,
       recipient_count: recipients.length,
-      created_at: new Date().toISOString(),
+    });
+    // Persist before dispatch so the history survives a mail/queue failure.
+    const savedRecord = await this.broadcastRepo.save(record);
+    const recordView = {
+      ...savedRecord,
+      created_at: savedRecord.created_at.toISOString(),
     };
-    this.broadcasts.unshift(record);
 
     if (recipients.length > 0 && ['in_app', 'both'].includes(channel)) {
       // Bulk-insert in chunks so a large audience cannot exceed the driver's
@@ -2553,13 +2564,17 @@ export class AdminService {
             .into('notifications')
             .values(
               chunk.map((u) => ({
+                id: randomUUID(),
                 user_id: u.id,
                 type: 'platform_broadcast',
                 title: record.title,
                 body: record.message,
                 priority: record.priority,
                 is_read: false,
-                action_data: JSON.stringify({ broadcast_id: record.id }),
+                // Pass the object: the simple-json column transformer encodes it
+                // once. Pre-stringifying produced a doubly encoded JSON value.
+                action_data: { broadcast_id: record.id },
+                created_at: new Date(),
               })),
             )
             .execute();
@@ -2576,11 +2591,19 @@ export class AdminService {
         .map((user) => user.email)
         .filter((email): email is string => Boolean(email));
       for (let index = 0; index < emails.length; index += 50) {
-        await this.notificationService.sendEmail({
-          to: emails.slice(index, index + 50),
-          subject: record.title,
-          text: record.message,
-        });
+        try {
+          await this.notificationService.sendEmail({
+            to: emails.slice(index, index + 50),
+            subject: record.title,
+            text: record.message,
+          });
+        } catch (err) {
+          // A transient mail failure must not abort the remaining recipients
+          // or fail the broadcast after in-app notifications were written.
+          this.logger.warn(
+            `Broadcast email chunk failed at ${index}: ${(err as Error).message}`,
+          );
+        }
       }
     }
 
@@ -2598,7 +2621,7 @@ export class AdminService {
       },
     });
 
-    return record;
+    return recordView;
   }
 
   // ============================================================
@@ -2618,28 +2641,58 @@ export class AdminService {
     const org = await this.orgRepo.findOne({ where: { id: orgId } });
     if (!org) throw new NotFoundException('Organisation not found');
 
+    const ALLOWED_PLANS = SUBSCRIPTION_PLANS;
+    const ALLOWED_STATUSES = SUBSCRIPTION_STATUSES;
+    const planName = (data.plan_id || 'enterprise').trim().toLowerCase();
+    if (!ALLOWED_PLANS.includes(planName)) {
+      throw new BadRequestException(
+        `Plan must be one of: ${ALLOWED_PLANS.join(', ')}`,
+      );
+    }
+    const status = (data.status || 'active').trim().toLowerCase();
+    if (!ALLOWED_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `Status must be one of: ${ALLOWED_STATUSES.join(', ')}`,
+      );
+    }
+    const durationDays = data.expires_in_days ?? 365;
+    if (
+      !Number.isInteger(durationDays) ||
+      durationDays < 1 ||
+      durationDays > 3650
+    ) {
+      throw new BadRequestException(
+        'expires_in_days must be a whole number between 1 and 3650',
+      );
+    }
+
     let sub = await this.subscriptionRepo.findOne({
       where: { organization_id: orgId },
     });
     const nowStr = new Date().toISOString().slice(0, 10);
-    const durationDays = data.expires_in_days || 365;
     const endDateStr = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
-    const planName = data.plan_id || 'enterprise';
 
     if (!sub) {
       sub = this.subscriptionRepo.create({
         organization_id: orgId,
         plan: planName,
-        status: data.status || 'active',
+        status,
         start_date: nowStr,
         end_date: endDateStr,
+        features: PLAN_FEATURES[planName],
+        limits: PLAN_LIMITS[planName],
       });
     } else {
       sub.plan = planName;
-      sub.status = data.status || 'active';
+      sub.status = status;
+      // A manual override restarts the billing window from today and keeps the
+      // plan limits in sync, otherwise the workspace keeps stale entitlements.
+      sub.start_date = nowStr;
       sub.end_date = endDateStr;
+      sub.features = PLAN_FEATURES[planName];
+      sub.limits = PLAN_LIMITS[planName];
     }
 
     const saved = await this.subscriptionRepo.save(sub);
@@ -2927,6 +2980,9 @@ export class AdminService {
       where: { id: transactionId },
     });
     if (!txn) throw new NotFoundException('Transaction not found');
+    if (String(txn.transaction_type || '').toLowerCase() === 'refund') {
+      throw new BadRequestException('A refund transaction cannot be refunded');
+    }
     if (!['completed', 'partial'].includes(String(txn.status))) {
       throw new BadRequestException(
         `Only completed payments can be refunded (current status: ${txn.status})`,

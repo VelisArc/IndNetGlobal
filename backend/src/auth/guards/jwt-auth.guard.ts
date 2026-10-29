@@ -175,7 +175,7 @@ export class JwtAuthGuard implements CanActivate {
         : 'write';
     if (keyScope === 'workspace') {
       const isWorkspaceRoute =
-        /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations)|public\/catalog\/admin(?:\/|$))/i.test(
+        /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso)|public\/catalog\/admin(?:\/|$))/i.test(
           path,
         );
       if (
@@ -196,10 +196,16 @@ export class JwtAuthGuard implements CanActivate {
         [/purchase-orders|orders|approv/i, 'orders'],
         [/inventory/i, 'inventory'],
         [/shipment/i, 'shipments'],
+        [/carriers|incoterms/i, 'shipments'],
         [/document/i, 'documents'],
         [/procurement\//i, 'orders'],
         [/payment/i, 'payments'],
         [/feedback/i, 'feedback'],
+        [/\/search(?:\/|$)/i, 'products'],
+        [
+          /auth\/(?:sessions|devices|login-history|security|gdpr|sso\/providers)/i,
+          'account',
+        ],
         [
           /private\/iam\/users\/me|auth\/(?:update-profile|update-address)/i,
           'account',

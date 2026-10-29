@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, MoreThan, DataSource } from 'typeorm';
+import { Repository, Between, MoreThan, DataSource, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import {
   Invoice,
@@ -291,7 +291,17 @@ export class PaymentService {
     }
     const invoice = await this.getInvoiceById(id, orgId);
     invoice.status = status;
-    if (status === 'paid') invoice.paid_at = new Date();
+    if (status === 'paid') {
+      // Keep the money fields consistent with the status. Marking an invoice
+      // paid without a recorded transaction used to leave the full balance
+      // outstanding, which allowed a second full payment to be recorded.
+      invoice.amount_paid = Number(invoice.total_amount || 0);
+      invoice.amount_remaining = 0;
+      invoice.paid_at = new Date();
+    }
+    if (status === 'refunded') {
+      invoice.amount_remaining = 0;
+    }
     const saved = await this.invoiceRepo.save(invoice);
     await this.auditService.log({
       organization_id: invoice.organization_id,
@@ -347,6 +357,13 @@ export class PaymentService {
         ...dto,
         amount,
         currency: dto.currency || invoice?.currency || 'INR',
+        // The workspace form calls the bank/UTR field `reference_number`;
+        // keep it as the reconcilable reference instead of discarding it.
+        reference:
+          (dto as any).reference ||
+          (dto as any).reference_number ||
+          (dto as any).transaction_reference ||
+          undefined,
         transaction_reference:
           dto.transaction_reference ||
           `PAY-${Date.now()}-${Math.random()
@@ -428,6 +445,17 @@ export class PaymentService {
       where: { id: data.original_invoice_id, organization_id: orgId },
     });
     if (!original) throw new NotFoundException('Original invoice not found');
+    const creditAmount = Number(data.amount);
+    if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
+      throw new BadRequestException('Credit amount must be greater than zero');
+    }
+    const outstanding =
+      Number(original.total_amount || 0) - Number(original.amount_paid || 0);
+    if (creditAmount > outstanding + 0.005) {
+      throw new BadRequestException(
+        `Credit amount exceeds the outstanding balance (${outstanding.toFixed(2)})`,
+      );
+    }
     const creditNote = this.invoiceRepo.create({
       organization_id: orgId,
       po_id: original.po_id,
@@ -435,11 +463,11 @@ export class PaymentService {
       type: 'credit_note',
       original_invoice_id: original.id,
       supplier_name: original.supplier_name,
-      subtotal: -Math.abs(data.amount),
+      subtotal: -Math.abs(creditAmount),
       tax_amount: 0,
-      total_amount: -Math.abs(data.amount),
+      total_amount: -Math.abs(creditAmount),
       amount_paid: 0,
-      amount_remaining: -Math.abs(data.amount),
+      amount_remaining: -Math.abs(creditAmount),
       status: 'issued',
       invoice_date: new Date().toISOString().split('T')[0],
       due_date: new Date().toISOString().split('T')[0],
@@ -450,11 +478,17 @@ export class PaymentService {
     const saved = (await this.invoiceRepo.save(
       creditNote,
     )) as unknown as Invoice;
-    original.amount_paid = (Number(original.amount_paid) || 0) + data.amount;
-    original.amount_remaining =
-      (Number(original.total_amount) || 0) - original.amount_paid;
-    if (original.amount_remaining <= 0) original.status = 'paid';
-    else original.status = 'partial';
+    original.amount_paid = (Number(original.amount_paid) || 0) + creditAmount;
+    original.amount_remaining = Math.max(
+      0,
+      (Number(original.total_amount) || 0) - original.amount_paid,
+    );
+    if (original.amount_remaining <= 0) {
+      original.status = 'paid';
+      original.paid_at = original.paid_at || new Date();
+    } else {
+      original.status = 'partial';
+    }
     await this.invoiceRepo.save(original);
     await this.auditService.log({
       organization_id: orgId,
@@ -485,6 +519,10 @@ export class PaymentService {
       where: { id: data.original_invoice_id, organization_id: orgId },
     });
     if (!original) throw new NotFoundException('Original invoice not found');
+    const debitAmount = Number(data.amount);
+    if (!Number.isFinite(debitAmount) || debitAmount <= 0) {
+      throw new BadRequestException('Debit amount must be greater than zero');
+    }
     const debitNote = this.invoiceRepo.create({
       organization_id: orgId,
       po_id: original.po_id,
@@ -492,11 +530,11 @@ export class PaymentService {
       type: 'debit_note',
       original_invoice_id: original.id,
       supplier_name: original.supplier_name,
-      subtotal: Math.abs(data.amount),
+      subtotal: Math.abs(debitAmount),
       tax_amount: 0,
-      total_amount: Math.abs(data.amount),
+      total_amount: Math.abs(debitAmount),
       amount_paid: 0,
-      amount_remaining: Math.abs(data.amount),
+      amount_remaining: Math.abs(debitAmount),
       status: 'issued',
       invoice_date: new Date().toISOString().split('T')[0],
       due_date: new Date().toISOString().split('T')[0],
@@ -506,8 +544,17 @@ export class PaymentService {
     const saved = (await this.invoiceRepo.save(
       debitNote,
     )) as unknown as Invoice;
-    original.amount_remaining =
-      (Number(original.total_amount) || 0) + Math.abs(data.amount);
+    // A debit note increases what the invoice owes. Raise the invoice total
+    // (not just the remaining balance) so `recordPayment`'s
+    // total_amount - amount_paid invariant does not erase it.
+    original.total_amount = (Number(original.total_amount) || 0) + debitAmount;
+    original.amount_remaining = Math.max(
+      0,
+      original.total_amount - (Number(original.amount_paid) || 0),
+    );
+    if (original.amount_remaining > 0 && original.status === 'paid') {
+      original.status = 'partial';
+    }
     await this.invoiceRepo.save(original);
     await this.auditService.log({
       organization_id: orgId,
@@ -584,10 +631,21 @@ export class PaymentService {
         where: { id: original.invoice_id, organization_id: orgId },
       });
       if (invoice) {
-        invoice.amount_paid = (Number(invoice.amount_paid) || 0) - refundAmount;
-        invoice.amount_remaining =
-          (Number(invoice.total_amount) || 0) - invoice.amount_paid;
-        if (invoice.amount_paid <= 0) invoice.status = 'issued';
+        invoice.amount_paid = Math.max(
+          0,
+          (Number(invoice.amount_paid) || 0) - refundAmount,
+        );
+        invoice.amount_remaining = Math.max(
+          0,
+          (Number(invoice.total_amount) || 0) - invoice.amount_paid,
+        );
+        if (invoice.amount_remaining <= 0) {
+          invoice.status = 'paid';
+        } else if (invoice.amount_paid > 0) {
+          invoice.status = 'partial';
+        } else {
+          invoice.status = 'issued';
+        }
         await this.invoiceRepo.save(invoice);
       }
     }
@@ -668,7 +726,10 @@ export class PaymentService {
   async getAgingReport(orgId: string, asOfDate?: string): Promise<any> {
     const asOf = asOfDate ? new Date(asOfDate) : new Date();
     const invoices = await this.invoiceRepo.find({
-      where: { organization_id: orgId, status: 'sent' },
+      where: {
+        organization_id: orgId,
+        status: In(['sent', 'issued', 'partial', 'overdue']),
+      },
     });
     const buckets = {
       current: 0,
@@ -685,6 +746,7 @@ export class PaymentService {
         (asOf.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24),
       );
       const amount = Number(inv.amount_remaining) || 0;
+      if (amount <= 0) continue;
       if (daysOverdue <= 0) buckets.current += amount;
       else if (daysOverdue <= 30) buckets.days_1_30 += amount;
       else if (daysOverdue <= 60) buckets.days_31_60 += amount;
@@ -721,12 +783,16 @@ export class PaymentService {
     actorId?: string,
   ): Promise<{ reminders_sent: number; notices: any[] }> {
     const invoices = await this.invoiceRepo.find({
-      where: { organization_id: orgId, status: 'sent' },
+      where: {
+        organization_id: orgId,
+        status: In(['sent', 'issued', 'partial', 'overdue']),
+      },
     });
     const notices: any[] = [];
     for (const inv of invoices) {
       const dueDate = inv.due_date ? new Date(inv.due_date) : null;
       if (!dueDate) continue;
+      if (Number(inv.amount_remaining) <= 0) continue;
       const daysOverdue = Math.floor(
         (Date.now() - dueDate.getTime()) / (1000 * 60 * 60 * 24),
       );

@@ -733,18 +733,26 @@ export class DocumentService {
     orgId: string,
     retentionDays: number,
   ): Promise<{ deleted: number; archived: number }> {
-    const cutoff = new Date(Date.now() - retentionDays * 86400000);
+    const days = Number(retentionDays);
+    if (!Number.isFinite(days) || days < 1 || days > 3650) {
+      throw new BadRequestException(
+        'retention_days must be a whole number between 1 and 3650',
+      );
+    }
     const docs = await this.docRepo.find({ where: { organization_id: orgId } });
     let deleted = 0,
       archived = 0;
     for (const doc of docs) {
       const ageInDays =
         (Date.now() - new Date(doc.created_at).getTime()) / 86400000;
-      if (ageInDays > retentionDays) {
+      if (ageInDays > days) {
         doc.status = 'deleted';
+        // Hide retained-out documents from listings and downloads; status
+        // alone left them fully accessible.
+        doc.is_active = false;
         await this.docRepo.save(doc);
         deleted++;
-      } else if (ageInDays > retentionDays * 0.8) {
+      } else if (ageInDays > days * 0.8) {
         doc.status = 'archived';
         await this.docRepo.save(doc);
         archived++;

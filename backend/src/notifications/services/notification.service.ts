@@ -891,6 +891,10 @@ export class NotificationService {
     const rendered = this.renderTemplate(type, context);
     if (!rendered) return { channels_dispatched: [], rendered: null };
     const prefs = await this.getUserPreferences(userId);
+    // Delivery destinations always come from the account, never from the
+    // request body: otherwise any signed-in user could use this endpoint as
+    // an email/SMS relay.
+    const user = await this.userRepo.findOne({ where: { id: userId } });
     const perType = prefs.per_type?.[type] || {
       email: true,
       sms: false,
@@ -908,8 +912,7 @@ export class NotificationService {
       channelsDispatched.push('in_app');
     }
     if (perType.email && prefs.email_enabled) {
-      const user = await this.userRepo.findOne({ where: { id: userId } });
-      const emailTo = context.email || user?.email;
+      const emailTo = user?.email;
       if (emailTo) {
         await this.sendEmail({
           to: emailTo,
@@ -920,8 +923,8 @@ export class NotificationService {
         channelsDispatched.push('email');
       }
     }
-    if (perType.sms && prefs.sms_enabled && context.phone) {
-      await this.sendSms(context.phone, rendered.body);
+    if (perType.sms && prefs.sms_enabled && user?.phone) {
+      await this.sendSms(user.phone, rendered.body);
       channelsDispatched.push('sms');
     }
     if (perType.push && prefs.push_enabled) {

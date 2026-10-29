@@ -25,14 +25,14 @@ import {
   Users2,
   Wallet,
 } from 'lucide-react';
-import { apiGet, apiPatch } from '@/lib/api';
+import { apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
-import { canManageCustomerTeams } from '@/lib/admin-access';
+import { canManageCustomerTeams, canOverrideSubscription } from '@/lib/admin-access';
 import {
   AdminSectionCard,
   Def,
@@ -95,6 +95,14 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>('overview');
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const currentUser = useAuthStore((state) => state.user);
+
+  // Manual plan override (platform admin only).
+  const [overridePlan, setOverridePlan] = useState('enterprise');
+  const [overrideStatus, setOverrideStatus] = useState('active');
+  const [overrideDays, setOverrideDays] = useState('365');
+  const [overrideNotes, setOverrideNotes] = useState('');
+  const [overrideBusy, setOverrideBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) {
@@ -128,6 +136,31 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
       toast.error(errorMessage(err, `${label} failed`));
     } finally {
       setBusyAction(null);
+    }
+  };
+
+  const submitOverride = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const days = Number.parseInt(overrideDays, 10);
+    if (!Number.isFinite(days) || days < 1 || days > 3650) {
+      toast.error('Duration must be between 1 and 3650 days');
+      return;
+    }
+    setOverrideBusy(true);
+    try {
+      await apiPost(`/private/admin/organizations/${id}/subscription-override`, {
+        plan_id: overridePlan,
+        status: overrideStatus,
+        expires_in_days: days,
+        notes: overrideNotes.trim() || undefined,
+      });
+      toast.success('Subscription override applied');
+      setOverrideNotes('');
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not override the subscription'));
+    } finally {
+      setOverrideBusy(false);
     }
   };
 
@@ -624,6 +657,65 @@ export function AdminOrganizationDossierPage({ dossierId }: { dossierId?: string
               <p className="py-2 text-[11px] italic text-slate-400">No subscription record.</p>
             )}
           </AdminSectionCard>
+          {canOverrideSubscription(currentUser?.role) && (
+            <AdminSectionCard title="Plan override" icon={<ShieldCheck className="h-4 w-4" />} tone="amber">
+              <form onSubmit={submitOverride} className="grid gap-3 md:grid-cols-[150px_150px_140px_1fr_auto] md:items-end">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Plan
+                  <select
+                    className="mt-1 w-full border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-400"
+                    value={overridePlan}
+                    onChange={(event) => setOverridePlan(event.target.value)}
+                  >
+                    <option value="free">Free</option>
+                    <option value="premium">Premium</option>
+                    <option value="enterprise">Enterprise</option>
+                  </select>
+                </label>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Status
+                  <select
+                    className="mt-1 w-full border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-400"
+                    value={overrideStatus}
+                    onChange={(event) => setOverrideStatus(event.target.value)}
+                  >
+                    <option value="active">Active</option>
+                    <option value="trial">Trial</option>
+                    <option value="past_due">Past due</option>
+                    <option value="pending">Pending</option>
+                    <option value="expired">Expired</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </label>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Duration (days)
+                  <input
+                    type="number"
+                    min={1}
+                    max={3650}
+                    className="mt-1 w-full border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-400"
+                    value={overrideDays}
+                    onChange={(event) => setOverrideDays(event.target.value)}
+                  />
+                </label>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Notes (audit trail)
+                  <input
+                    className="mt-1 w-full border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-400"
+                    placeholder="Reason for the override…"
+                    value={overrideNotes}
+                    onChange={(event) => setOverrideNotes(event.target.value)}
+                  />
+                </label>
+                <Button type="submit" size="sm" className="!rounded-none" isLoading={overrideBusy}>
+                  Apply override
+                </Button>
+              </form>
+              <p className="mt-2 text-[10px] text-slate-400">
+                The billing window restarts today and plan features/limits are replaced. Every override is written to the audit trail.
+              </p>
+            </AdminSectionCard>
+          )}
           <div className="grid gap-4 xl:grid-cols-2">
             <AdminSectionCard title="Transactions" icon={<Wallet className="h-4 w-4" />} tone="emerald" count={totals.transaction_count}>
               <SimpleTable

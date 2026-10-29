@@ -34,7 +34,12 @@ import {
   removeFileQuietly,
   validateUploadedFile,
 } from '../utils/upload-validation.util';
-import { requireFields, requireString } from '../utils/validation.util';
+import {
+  parseBoundedInt,
+  requireDate,
+  requireFields,
+  requireString,
+} from '../utils/validation.util';
 
 const UPLOAD_DIR = isAbsolute(appConfig.uploadDir)
   ? join(appConfig.uploadDir, 'documents')
@@ -133,7 +138,7 @@ export class DocumentController {
   async getExpiring(@Req() req: any, @Query('days') days: string) {
     return this.docService.getExpiringDocuments(
       req.user.organization_id,
-      days ? parseInt(days, 10) : 30,
+      parseBoundedInt(days, 30, 1, 3650),
     );
   }
 
@@ -395,7 +400,7 @@ export class DocumentController {
   ) {
     return this.docService.setExpiration(
       id,
-      new Date(body.expires_at),
+      requireDate(body?.expires_at, 'expires_at'),
       req.user.id,
       req.user.organization_id,
     );

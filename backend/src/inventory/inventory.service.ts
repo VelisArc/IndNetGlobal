@@ -1312,9 +1312,13 @@ export class InventoryService {
     transferId: string,
     actorId?: string,
   ): Promise<any> {
+    const reference = String(transferId || '').trim();
+    if (!reference || reference.length > 100) {
+      throw new BadRequestException('Invalid transfer id');
+    }
     const orgWarehouses = await this.orgWarehouseIds(orgId);
     const movements = await this.movementRepo.find({
-      where: { reference: transferId, reference_type: 'transfer_order' },
+      where: { reference, reference_type: 'transfer_order' },
     });
     if (movements.length === 0)
       throw new NotFoundException('Transfer not found');
@@ -1325,8 +1329,18 @@ export class InventoryService {
     ) {
       throw new NotFoundException('Transfer not found');
     }
+    if (movements.every((movement) => movement.status === 'completed')) {
+      // Idempotent replay: a double-click must not add stock twice.
+      return {
+        transfer_id: reference,
+        status: 'completed',
+        received: [],
+        already_received: true,
+      };
+    }
     const received: any[] = [];
     for (const m of movements) {
+      if (m.status === 'completed') continue;
       m.status = 'completed';
       await this.movementRepo.save(m);
       const sourceItem = await this.itemRepo.findOne({

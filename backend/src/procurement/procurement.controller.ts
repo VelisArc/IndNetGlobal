@@ -519,6 +519,7 @@ export class ProcurementController {
   // ============================================================
 
   @Post('budgets')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createBudget(@Body() body: any, @Req() req: any) {
     return this.procurementService.createBudget(
       this.getOrgId(req),
@@ -540,7 +541,7 @@ export class ProcurementController {
   }
 
   @Put('budgets/:id')
-  @Roles(Role.ORG_ADMIN, Role.FINANCE_VIEWER)
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async updateBudget(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -572,7 +573,7 @@ export class ProcurementController {
   // ============================================================
 
   @Post('cost-centers')
-  @Roles(Role.ORG_ADMIN, Role.FINANCE_VIEWER)
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createCostCenter(@Body() body: any, @Req() req: any) {
     return this.procurementService.createCostCenter(
       this.getOrgId(req),
@@ -651,7 +652,7 @@ export class ProcurementController {
   }
 
   @Post('purchase-orders/:id/close')
-  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async closePo(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.procurementService.closePo(
       this.getOrgId(req),

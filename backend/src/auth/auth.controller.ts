@@ -47,6 +47,24 @@ import { Throttle } from '@nestjs/throttler';
 import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
 import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import { getClientIp } from '../utils/request-client.util';
+import { appConfig } from '../config/app.config';
+
+const OAUTH_STATE_COOKIE = 'indnet_oauth_state';
+
+function readCookie(header: string | undefined, name: string): string | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim());
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
 
 @Controller('api/v1/auth')
 @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
@@ -211,7 +229,7 @@ export class AuthController {
     @Req() req: any,
     @Body() dto: Disable2FADto,
   ): Promise<{ message: string }> {
-    await this.totpService.disable(req.user.id, dto.code);
+    await this.totpService.disable(req.user.id, dto?.code);
     return { message: '2FA disabled' };
   }
 
@@ -288,6 +306,7 @@ export class AuthController {
       req.user.id,
       dto.current_password,
       dto.new_password,
+      req.headers['x-session-id'],
     );
   }
 
@@ -371,20 +390,31 @@ export class AuthController {
   @Get('oauth/:provider/url')
   async oauthUrl(
     @Param('provider') provider: 'google' | 'github' | 'microsoft',
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
   ) {
     if (!['google', 'github', 'microsoft'].includes(provider)) {
       throw new BadRequestException(`${provider} OAuth is not supported.`);
     }
-    const state = this.authSecurityService.generateOAuthState(provider);
     const clientId = process.env[`${provider.toUpperCase()}_CLIENT_ID`];
     if (!clientId) {
       throw new ServiceUnavailableException(
         `${provider} OAuth is not configured.`,
       );
     }
-    const redirectUri =
-      process.env[`${provider.toUpperCase()}_REDIRECT_URI`] ||
-      `${process.env.BACKEND_URL || 'http://localhost:3001'}/api/v1/auth/oauth/${provider}/callback`;
+    const userAgent = String(req.headers?.['user-agent'] || '');
+    const state = this.authSecurityService.generateOAuthState(
+      provider,
+      userAgent,
+    );
+    res.cookie(OAUTH_STATE_COOKIE, state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: appConfig.nodeEnv === 'production',
+      path: '/api/v1/auth/oauth',
+      maxAge: 10 * 60 * 1000,
+    });
+    const redirectUri = this.providerRedirectUri(provider);
     const url = this.authSecurityService.buildOAuthUrl(
       provider,
       clientId,
@@ -394,6 +424,14 @@ export class AuthController {
     return { provider, url, state };
   }
 
+  /** One source of truth for the callback URL used by both OAuth legs. */
+  private providerRedirectUri(provider: string): string {
+    return (
+      process.env[`${provider.toUpperCase()}_REDIRECT_URI`] ||
+      `${process.env.BACKEND_URL || 'http://localhost:3001'}/api/v1/auth/oauth/${provider}/callback`
+    );
+  }
+
   @Public()
   @Get('oauth/:provider/callback')
   async oauthCallbackRedirect(
@@ -401,6 +439,7 @@ export class AuthController {
     @Query('code') code: string | undefined,
     @Query('state') state: string | undefined,
     @Query('error') oauthError: string | undefined,
+    @Req() req: any,
     @Res() res: any,
   ) {
     const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000')
@@ -417,7 +456,15 @@ export class AuthController {
           'OAuth callback is missing code or state.',
         );
       }
-      const redirectUri = `${process.env.BACKEND_URL || 'http://localhost:3001'}/api/v1/auth/oauth/${provider}/callback`;
+      this.authSecurityService.assertOAuthStateBinding(
+        state,
+        readCookie(req.headers?.cookie, OAUTH_STATE_COOKIE),
+        String(req.headers?.['user-agent'] || ''),
+      );
+      res.clearCookie(OAUTH_STATE_COOKIE, {
+        path: '/api/v1/auth/oauth',
+      });
+      const redirectUri = this.providerRedirectUri(provider);
       const { accessToken, idToken } =
         await this.authSecurityService.exchangeOAuthCode(
           provider,
@@ -459,6 +506,7 @@ export class AuthController {
       picture?: string;
       access_token?: string;
     },
+    @Req() req: any,
   ) {
     if (!['google', 'github', 'microsoft'].includes(provider)) {
       throw new BadRequestException(`${provider} OAuth is not supported.`);
@@ -468,6 +516,13 @@ export class AuthController {
         'OAuth callback requires state and provider access token.',
       );
     }
+    // Same login-CSRF binding as the redirect flow. Browsers that drop the
+    // cross-site cookie still have to present the original user agent.
+    this.authSecurityService.assertOAuthStateBinding(
+      body.state,
+      readCookie(req.headers?.cookie, OAUTH_STATE_COOKIE),
+      String(req.headers?.['user-agent'] || ''),
+    );
     return await this.authSecurityService.handleOAuthLogin(
       // Never let the client choose which organisation a new OAuth account
       // joins. SSO domain mapping is enforced server-side; otherwise the
@@ -492,18 +547,35 @@ export class AuthController {
     @Req() req: any,
     @Body()
     body: {
-      device_name: string;
-      device_type: 'desktop' | 'mobile' | 'tablet' | 'unknown';
-      os: string;
-      browser: string;
-      ip_address: string;
+      device_name?: string;
+      device_type?: 'desktop' | 'mobile' | 'tablet' | 'unknown';
+      os?: string;
+      browser?: string;
+      ip_address?: string;
       is_trusted?: boolean;
     },
   ) {
+    // Clients send partial device metadata; every column is NOT NULL, so fill
+    // safe defaults instead of failing at the database layer.
+    const allowedTypes = ['desktop', 'mobile', 'tablet', 'unknown'];
+    const text = (value: unknown, fallback: string, max: number) => {
+      const trimmed = typeof value === 'string' ? value.trim() : '';
+      return (trimmed || fallback).slice(0, max);
+    };
     return await this.authSecurityService.registerDevice(req.user.id, {
-      ...body,
-      is_trusted: body.is_trusted ?? false,
-    });
+      device_name: text(body?.device_name, 'Unknown device', 150),
+      device_type: allowedTypes.includes(String(body?.device_type))
+        ? (body!.device_type as any)
+        : 'unknown',
+      os: text(body?.os, 'Unknown OS', 100),
+      browser: text(body?.browser, 'Unknown browser', 100),
+      ip_address: text(
+        body?.ip_address || getClientIp(req),
+        'unknown',
+        64,
+      ),
+      is_trusted: body?.is_trusted === true,
+    } as any);
   }
 
   @Get('devices')

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Mail, Pencil, RefreshCw, Search, UserPlus, Users2, X } from 'lucide-react';
+import { Download, ExternalLink, Mail, Pencil, RefreshCw, Search, UserPlus, Users2, X } from 'lucide-react';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
+import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import {
   AdminPageHeader,
   AdminTableHead,
@@ -61,6 +62,7 @@ export default function AdminTeamsPage() {
   const [inviteRole, setInviteRole] = useState('viewer');
   const [inviting, setInviting] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [chooseTeamOpen, setChooseTeamOpen] = useState(false);
   const [selectedInviteTeamId, setSelectedInviteTeamId] = useState('');
 
@@ -145,8 +147,7 @@ export default function AdminTeamsPage() {
     }
   };
 
-  const revokeInvitation = async (invitationId: string) => {
-    if (!inviteTeam) return;
+  const revokeInvitation = async (invitationId: string) => {    if (!inviteTeam) return;
     setRevokingId(invitationId);
     try {
       await apiDelete(`/private/admin/teams/${inviteTeam.id}/invitations/${invitationId}`);
@@ -156,6 +157,38 @@ export default function AdminTeamsPage() {
       toast.error(errorMessage(err, 'Failed to revoke invitation'));
     } finally {
       setRevokingId(null);
+    }
+  };
+
+  const exportTeams = async () => {
+    setExporting(true);
+    try {
+      const count = await downloadAdminCsv<AdminTeam>({
+        filename: `indnet-teams-${new Date().toISOString().slice(0, 10)}.csv`,
+        columns: [
+          { label: 'Team ID', value: (row) => row.id },
+          { label: 'Team', value: (row) => row.name },
+          { label: 'Description', value: (row) => row.description },
+          { label: 'Organization', value: (row) => row.organization_name },
+          { label: 'Organization ID', value: (row) => row.organization_id },
+          { label: 'Lead user ID', value: (row) => row.lead_user_id },
+          { label: 'Members', value: (row) => row.member_count },
+          { label: 'Status', value: (row) => (row.is_active ? 'active' : 'deactivated') },
+          { label: 'Created', value: (row) => row.created_at },
+        ],
+        fetchPage: (requestedPage, limit) => fetchAdminPage<AdminTeam>(
+          '/private/admin/teams',
+          { q: appliedSearch || undefined, organization_id: orgFilter.trim() || undefined },
+          requestedPage,
+          limit,
+          'teams',
+        ),
+      });
+      toast.success(`Exported ${count.toLocaleString()} teams`);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not export teams'));
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -170,6 +203,9 @@ export default function AdminTeamsPage() {
             {canManageTeams && <Button size="sm" className="!rounded-none" onClick={() => { setSelectedInviteTeamId(''); setChooseTeamOpen(true); }}>
               <UserPlus className="mr-1 h-3.5 w-3.5" /> Invite member
             </Button>}
+            <Button size="sm" variant="outline" className="!rounded-none" disabled={exporting} onClick={() => void exportTeams()}>
+              <Download className="mr-1 h-3.5 w-3.5" /> {exporting ? 'Exporting…' : 'Export CSV'}
+            </Button>
             <Button size="sm" variant="outline" className="!rounded-none" onClick={() => setRefreshKey((k) => k + 1)}>
               <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
             </Button>

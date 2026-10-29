@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Quote } from '../procurement/entities/quote.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
-import { BomItem } from '../procurement/entities/bom-item.entity';
+import { BlueprintItem } from '../procurement/entities/blueprint-item.entity';
 import { Blueprint } from '../procurement/entities/blueprint.entity';
 import { SupplierProductMatch } from '../procurement/entities/supplier-product-match.entity';
 import { InventoryItem, Warehouse } from '../inventory/entities';
@@ -95,7 +95,10 @@ export class AssistantService {
       this.ds
         .getRepository(Quote)
         .createQueryBuilder('q')
-        .where('q.organization_id = :org', { org: organizationId })
+        .leftJoin(Inquiry, 'inq', 'inq.id = q.inquiry_id')
+        .where('(q.organization_id = :org OR inq.buyer_org_id = :org)', {
+          org: organizationId,
+        })
         .andWhere('q.status NOT IN (:...done)', {
           done: ['accepted', 'rejected', 'expired', 'converted', 'cancelled'],
         })
@@ -104,7 +107,10 @@ export class AssistantService {
       this.ds
         .getRepository(Quote)
         .createQueryBuilder('q')
-        .where('q.organization_id = :org', { org: organizationId })
+        .leftJoin(Inquiry, 'inq', 'inq.id = q.inquiry_id')
+        .where('(q.organization_id = :org OR inq.buyer_org_id = :org)', {
+          org: organizationId,
+        })
         .andWhere('q.valid_until BETWEEN :now AND :in7', { now, in7 })
         .andWhere('q.status NOT IN (:...done)', {
           done: ['accepted', 'rejected', 'expired', 'converted', 'cancelled'],
@@ -159,13 +165,13 @@ export class AssistantService {
         .getCount(),
 
       this.ds
-        .createQueryBuilder(BomItem, 'b')
+        .createQueryBuilder(BlueprintItem, 'b')
         .innerJoin(Blueprint, 'bp', 'bp.id = b.blueprint_id')
         .where('bp.organization_id = :org', { org: organizationId })
         .getCount(),
 
       this.ds
-        .createQueryBuilder(BomItem, 'b')
+        .createQueryBuilder(BlueprintItem, 'b')
         .innerJoin(Blueprint, 'bp', 'bp.id = b.blueprint_id')
         .innerJoin(
           SupplierProductMatch,
@@ -267,7 +273,7 @@ export class AssistantService {
   private async supplierSignals(org: string): Promise<SupplierSignal[]> {
     const rows = await this.ds
       .createQueryBuilder(SupplierProductMatch, 'm')
-      .innerJoin(BomItem, 'b', 'b.id = m.bom_item_id')
+      .innerJoin(BlueprintItem, 'b', 'b.id = m.bom_item_id')
       .innerJoin(Blueprint, 'bp', 'bp.id = b.blueprint_id')
       .innerJoin(SupplierProfile, 'sp', 'sp.id = m.supplier_profile_id')
       .select('m.supplier_profile_id', 'supplier_profile_id')

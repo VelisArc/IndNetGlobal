@@ -116,8 +116,8 @@ export class HealthController {
     const sessionRows = await this.dataSource.query(
       `
         SELECT
-          count(*)::int AS total,
-          count(*) FILTER (WHERE is_active = true)::int AS active,
+          count(*) AS total,
+          COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0) AS active,
           max(created_at) AS last_session_created,
           max(expires_at) AS max_expires_at
         FROM auth_sessions

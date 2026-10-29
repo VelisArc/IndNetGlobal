@@ -124,7 +124,12 @@ export class IamService {
     ) {
       throw new BadRequestException('A valid email is required');
     }
-    if (!data.first_name?.trim() || !data.last_name?.trim()) {
+    if (
+      typeof data?.first_name !== 'string' ||
+      !data.first_name.trim() ||
+      typeof data?.last_name !== 'string' ||
+      !data.last_name.trim()
+    ) {
       throw new BadRequestException('first_name and last_name are required');
     }
     const existing = await this.userRepository.findOne({

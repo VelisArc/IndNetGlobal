@@ -16,6 +16,7 @@ import {
   InventoryLot,
 } from './entities';
 import {
+  optionalDate,
   requireFields,
   requireNumber,
   requireString,
@@ -831,10 +832,11 @@ export class InventoryService {
       batch_number: data.batch_number,
       lot_number: data.lot_number || `lot-${Date.now()}`,
       quantity,
-      manufacturing_date: data.manufacturing_date
-        ? new Date(data.manufacturing_date)
-        : null,
-      expiry_date: data.expiry_date ? new Date(data.expiry_date) : null,
+      manufacturing_date: optionalDate(
+        data.manufacturing_date,
+        'manufacturing_date',
+      ),
+      expiry_date: optionalDate(data.expiry_date, 'expiry_date'),
     });
     const savedLot = await this.lotRepo.save(lot);
 

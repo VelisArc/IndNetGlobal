@@ -245,9 +245,18 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _indnetRetry?: boolean };
+    const originalRequest = error.config as InternalAxiosRequestConfig & {
+      _indnetRetry?: boolean;
+      silentStatuses?: number[];
+    };
     const failureData = error.response?.data as any;
-    if (error.response) {
+    // Optional lookups (for example a company profile for an account that has
+    // none) legitimately miss. Callers can silence those expected statuses so
+    // the console is not filled with handled 404s.
+    const silencesStatus =
+      !!error.response &&
+      (originalRequest?.silentStatuses || []).includes(error.response.status);
+    if (error.response && !silencesStatus) {
       logger.error('API request failed', {
         method: originalRequest?.method?.toUpperCase(),
         url: originalRequest?.url,
@@ -325,8 +334,17 @@ api.interceptors.response.use(
 
 export default api;
 
-export async function apiGet<T>(url: string, params?: Record<string, any>): Promise<T> {
-  const response = await api.get<T>(url, { params });
+export async function apiGet<T>(
+  url: string,
+  params?: Record<string, any>,
+  options?: { silentStatuses?: number[] },
+): Promise<T> {
+  const response = await api.get<T>(url, {
+    params,
+    ...(options?.silentStatuses?.length
+      ? { silentStatuses: options.silentStatuses }
+      : {}),
+  } as any);
   return response.data;
 }
 

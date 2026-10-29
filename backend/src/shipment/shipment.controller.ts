@@ -16,6 +16,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { parseBoundedInt, optionalDate } from '../utils/validation.util';
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -154,7 +155,7 @@ export class ShipmentController {
   ) {
     return this.shipmentService.setCustomsInfo(req.user.organization_id, id, {
       ...body,
-      cleared_at: body.cleared_at ? new Date(body.cleared_at) : undefined,
+      cleared_at: optionalDate(body.cleared_at, 'cleared_at'),
     });
   }
 
@@ -227,7 +228,7 @@ export class ShipmentController {
   async carrierPerformance(@Req() req: any, @Query('days') days: string) {
     return this.shipmentService.getCarrierPerformance(
       req.user.organization_id,
-      days ? parseInt(days, 10) : 90,
+      parseBoundedInt(days, 90, 1, 3650),
     );
   }
 }

@@ -46,6 +46,20 @@ const UPLOAD_DIR = isAbsolute(appConfig.uploadDir)
   ? join(appConfig.uploadDir, 'documents')
   : join(process.cwd(), appConfig.uploadDir, 'documents');
 
+function attachmentDisposition(name: string): string {
+  // Header values must be latin1. Keep an ASCII fallback for old clients and
+  // send the real (possibly Hindi/Arabic) name with RFC 5987 encoding.
+  const fallback = (name || 'document')
+    .replace(/[^\x20-\x7e]/g, '_')
+    .replace(/["\\]/g, '_')
+    .slice(0, 200) || 'document';
+  const encoded = encodeURIComponent(name || 'document').replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
 @Controller('api/v1/private/documents')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class DocumentController {
@@ -194,7 +208,7 @@ export class DocumentController {
       throw new NotFoundException('Physical file not found');
     }
 
-    res.setHeader('Content-Disposition', `attachment; filename="${doc.name}"`);
+    res.setHeader('Content-Disposition', attachmentDisposition(doc.name));
     res.sendFile(physicalPath);
   }
 

@@ -47,6 +47,7 @@ import { Throttle } from '@nestjs/throttler';
 import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
 import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import { getClientIp } from '../utils/request-client.util';
+import { parseBoundedInt } from '../utils/validation.util';
 import { appConfig } from '../config/app.config';
 
 const OAUTH_STATE_COOKIE = 'indnet_oauth_state';
@@ -637,7 +638,7 @@ export class AuthController {
   async loginHistory(@Req() req: any, @Query('limit') limit: string) {
     return await this.authSecurityService.getLoginHistory(
       req.user.id,
-      limit ? parseInt(limit, 10) : 50,
+      parseBoundedInt(limit, 50, 1, 200),
     );
   }
 

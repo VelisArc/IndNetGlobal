@@ -724,7 +724,7 @@ export class PaymentService {
   // ============================================================
 
   async getAgingReport(orgId: string, asOfDate?: string): Promise<any> {
-    const asOf = asOfDate ? new Date(asOfDate) : new Date();
+    const asOf = asOfDate ? requireDate(asOfDate, 'asOfDate') : new Date();
     const invoices = await this.invoiceRepo.find({
       where: {
         organization_id: orgId,

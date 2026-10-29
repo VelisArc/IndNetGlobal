@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { optionalDate, parseBoundedInt } from '../utils/validation.util';
 
 @Controller('api/v1/private/inventory')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -193,8 +194,8 @@ export class InventoryController {
         item_id: query.itemId,
         movement_type: query.type,
         reference: query.reference,
-        start_date: query.startDate ? new Date(query.startDate) : undefined,
-        end_date: query.endDate ? new Date(query.endDate) : undefined,
+        start_date: optionalDate(query.startDate, 'startDate'),
+        end_date: optionalDate(query.endDate, 'endDate'),
       },
       this.getOrgId(req),
     );
@@ -232,7 +233,7 @@ export class InventoryController {
   async getExpiringLots(@Req() req: any, @Query('days') days?: string) {
     return this.inventoryService.getExpiringLots(
       this.getOrgId(req),
-      days ? parseInt(days, 10) : 30,
+      parseBoundedInt(days, 30, 1, 3650),
     );
   }
 
@@ -309,7 +310,7 @@ export class InventoryController {
   async abcAnalysis(@Req() req: any, @Query('days') days?: string) {
     return this.inventoryService.performAbcAnalysis(
       this.getOrgId(req),
-      days ? parseInt(days, 10) : 90,
+      parseBoundedInt(days, 90, 1, 3650),
     );
   }
 
@@ -322,7 +323,7 @@ export class InventoryController {
   async turnover(@Req() req: any, @Query('days') days?: string) {
     return this.inventoryService.getInventoryTurnover(
       this.getOrgId(req),
-      days ? parseInt(days, 10) : 365,
+      parseBoundedInt(days, 365, 1, 3650),
     );
   }
 

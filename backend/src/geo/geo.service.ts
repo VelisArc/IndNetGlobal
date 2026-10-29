@@ -1041,7 +1041,7 @@ export class GeoService {
   async getLeadsByStatus(orgId: string, status: string): Promise<GeoLead[]> {
     return this.leadRepo
       .createQueryBuilder('l')
-      .innerJoin(GeoListing, 'gl', 'gl.id::text = l.geo_listing_id')
+      .innerJoin(GeoListing, 'gl', 'CAST(gl.id AS TEXT) = l.geo_listing_id')
       .where('gl.organization_id = :orgId', { orgId })
       .andWhere('l.qualification_status = :status', { status })
       .getMany();

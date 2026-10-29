@@ -681,7 +681,7 @@ export class CatalogService {
     data: Record<string, any>,
     actorId?: string,
   ): Promise<Product> {
-    if (!data.name?.trim())
+    if (typeof data?.name !== 'string' || !data.name.trim())
       throw new BadRequestException('Product name is required');
     await this.assertCategoryOwnership(data.category_id, organizationId);
     const sanitized: Record<string, any> = {};

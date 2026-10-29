@@ -2508,7 +2508,12 @@ export class AdminService {
     },
     actorId: string,
   ) {
-    if (!data.title?.trim() || !data.message?.trim()) {
+    if (
+      typeof data?.title !== 'string' ||
+      !data.title.trim() ||
+      typeof data?.message !== 'string' ||
+      !data.message.trim()
+    ) {
       throw new BadRequestException('title and message are required');
     }
     const audience = data.audience || 'all';

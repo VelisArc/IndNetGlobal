@@ -133,7 +133,7 @@ export class AuditController {
     return this.auditService.getLoginHistory(
       req.user.organization_id,
       userId,
-      limit ? parseInt(limit, 10) : 100,
+      parseBoundedInt(limit, 100, 1, 500),
     );
   }
 }

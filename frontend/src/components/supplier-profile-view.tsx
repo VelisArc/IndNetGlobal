@@ -64,8 +64,11 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
 
   const fetchSupplier = async () => {
     try {
+      // A 404 here is an expected outcome: personal accounts and organisations
+      // without a published company profile legitimately have none. Silence it
+      // so handled misses do not surface as console errors.
       const [profileRes, orgRes] = await Promise.allSettled([
-        apiGet<any>(`/orgs/${organizationId}`),
+        apiGet<any>(`/orgs/${organizationId}`, undefined, { silentStatuses: [404] }),
         apiGet<any>(`/public/organizations/${organizationId}`)
       ]);
 
@@ -111,6 +114,12 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
           toast.error('Supplier profile not registered');
           router.push('/search');
         }
+      } else if (!profileData) {
+        // The organisation exists but has no public company profile. Never
+        // dereference a null profile (this used to throw and blank the page).
+        setIsPersonal(false);
+        toast.error('Supplier profile not published yet');
+        router.push('/search');
       } else {
         setIsPersonal(false);
         if (orgData) {

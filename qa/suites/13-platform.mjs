@@ -23,7 +23,9 @@ export default {
     });
 
     const me = await ctx.ws.get('/auth/me');
-    const userId = me.body?.id;
+    ctx.expectStatus(me, 200, 'workspace identity');
+    const userId = me.body?.id || me.body?.user?.id;
+    ctx.expect(!!userId, 'workspace user id missing', me);
     const orgId = ctx.config.orgId;
 
     await ctx.test('platform API key templates', async () => {
@@ -52,6 +54,10 @@ export default {
         const res = await ctx.platform.get(target);
         if (res.status === 0 || res.status >= 500 || res.status === 401) {
           failures.push(`${route.path} → ${res.status}`);
+        } else if (res.status === 403) {
+          // A full platform key must never be refused on an admin route; a 403
+          // here means the path has no scope mapping, not that access is denied.
+          failures.push(`${route.path} → 403 (unmapped scope)`);
         } else if (res.status < 300) {
           ok += 1;
         }
@@ -127,6 +133,20 @@ export default {
       if (!conversationId) {
         ctx.skip('chat report moderation', 'no conversation available');
         return;
+      }
+      // A previous failed run can leave a pending report behind; the API
+      // refuses a second one per conversation, so close those first.
+      const existing = await ctx.platform.get('/private/admin/chat-reports');
+      const existingRows = Array.isArray(existing.body)
+        ? existing.body
+        : existing.body?.items || [];
+      for (const row of existingRows) {
+        if (row.conversation_id === conversationId && row.status === 'pending') {
+          await ctx.platform.patch(`/private/admin/chat-reports/${row.id}`, {
+            status: 'resolved',
+            notes: 'QA cleanup of an earlier fixture',
+          });
+        }
       }
       const report = await ctx.ws.post(
         `/private/chat/conversations/${conversationId}/report`,

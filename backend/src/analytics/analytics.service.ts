@@ -781,7 +781,7 @@ export class AnalyticsService {
                 COUNT(DISTINCT CASE WHEN reliability_score > 0 THEN id END) as active_suppliers,
                 COALESCE(AVG(reliability_score), 0) as avg_reliability
          FROM public_supplier_profiles
-         WHERE org_id = $1 AND created_at BETWEEN $2 AND $3
+         WHERE org_id = $1::text AND created_at BETWEEN $2 AND $3
          GROUP BY period ORDER BY period`,
         [orgId, start.toISOString(), end.toISOString()],
       );
@@ -806,11 +806,11 @@ export class AnalyticsService {
       const end = endDate || new Date();
       const result = await this.runRawQuery(
         `SELECT 
-          (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id = $1 AND created_at BETWEEN $2 AND $3) as inquiries_created,
+          (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id::text = $1::text AND created_at BETWEEN $2 AND $3) as inquiries_created,
           (SELECT COUNT(*) FROM procurement_quotes q WHERE (q.organization_id = $1::text OR q.inquiry_id IN (SELECT id::text FROM inquiries WHERE buyer_org_id::text = $1::text)) AND q.created_at BETWEEN $2 AND $3) as quotes_received,
-          (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id = $1 AND status IN ('responded', 'closed') AND created_at BETWEEN $2 AND $3) as inquiries_responded,
-          (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3) as purchase_orders,
-          (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1 AND po.status = 'received' AND po.created_at BETWEEN $2 AND $3) as orders_received`,
+          (SELECT COUNT(*) FROM inquiries WHERE buyer_org_id::text = $1::text AND status IN ('responded', 'closed') AND created_at BETWEEN $2 AND $3) as inquiries_responded,
+          (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1::text AND po.created_at BETWEEN $2 AND $3) as purchase_orders,
+          (SELECT COUNT(DISTINCT po.id) FROM procurement_purchase_orders po WHERE po.organization_id = $1::text AND po.status = 'received' AND po.created_at BETWEEN $2 AND $3) as orders_received`,
         [orgId, start.toISOString(), end.toISOString()],
       );
       const data = result[0] || {};

@@ -95,7 +95,7 @@ export class AssistantService {
       this.ds
         .getRepository(Quote)
         .createQueryBuilder('q')
-        .leftJoin(Inquiry, 'inq', 'inq.id = q.inquiry_id')
+        .leftJoin(Inquiry, 'inq', 'inq.id::text = q.inquiry_id')
         .where('(q.organization_id = :org OR inq.buyer_org_id = :org)', {
           org: organizationId,
         })
@@ -107,7 +107,7 @@ export class AssistantService {
       this.ds
         .getRepository(Quote)
         .createQueryBuilder('q')
-        .leftJoin(Inquiry, 'inq', 'inq.id = q.inquiry_id')
+        .leftJoin(Inquiry, 'inq', 'inq.id::text = q.inquiry_id')
         .where('(q.organization_id = :org OR inq.buyer_org_id = :org)', {
           org: organizationId,
         })

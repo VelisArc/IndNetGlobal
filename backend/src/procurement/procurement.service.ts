@@ -1345,36 +1345,49 @@ export class ProcurementService {
           where: { id: approval.resource_id, organization_id: orgId },
         });
         if (po) {
-          // Approving an old approval must not revive a cancelled or already
-          // fulfilled purchase order.
-          if (
-            !(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(
-              'pending_acknowledgement',
-            )
-          ) {
-            throw new BadRequestException(
-              `Cannot approve a purchase order in status '${po.status}'`,
-            );
-          }
-          po.status = 'pending_acknowledgement';
-          await this.poRepo.save(po);
+          // An approval can be filed after the order already left the approval
+          // stage (for example a PO created without a matching policy). Keep
+          // the decision on record but never regress the order; only refuse
+          // terminal states.
+          const alreadyReleased = [
+            'pending_acknowledgement',
+            'acknowledged',
+            'in_transit',
+            'received',
+            'closed',
+          ].includes(po.status);
+          if (!alreadyReleased) {
+            // Approving an old approval must not revive a cancelled or already
+            // fulfilled purchase order.
+            if (
+              !(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(
+                'pending_acknowledgement',
+              )
+            ) {
+              throw new BadRequestException(
+                `Cannot approve a purchase order in status '${po.status}'`,
+              );
+            }
+            po.status = 'pending_acknowledgement';
+            await this.poRepo.save(po);
 
-          // Now send notification to the supplier
-          const supplier = await this.supplierProfileRepo.findOne({
-            where: { id: po.supplier_id },
-          });
-          if (supplier?.org_id) {
-            await this.notificationService.broadcast(supplier.org_id, {
-              type: 'po_received',
-              title: 'Purchase order received',
-              body: `${po.po_number} has been approved internally and is awaiting acknowledgement.`,
-              priority: 'high',
-              metadata: {
-                po_id: po.id,
-                buyer_org_id: orgId,
-                action: '/workspace/orders',
-              },
+            // Now send notification to the supplier
+            const supplier = await this.supplierProfileRepo.findOne({
+              where: { id: po.supplier_id },
             });
+            if (supplier?.org_id) {
+              await this.notificationService.broadcast(supplier.org_id, {
+                type: 'po_received',
+                title: 'Purchase order received',
+                body: `${po.po_number} has been approved internally and is awaiting acknowledgement.`,
+                priority: 'high',
+                metadata: {
+                  po_id: po.id,
+                  buyer_org_id: orgId,
+                  action: '/workspace/orders',
+                },
+              });
+            }
           }
         }
       } else if (approval.resource_type === 'quote') {

@@ -168,6 +168,25 @@ export default {
       ctx.expect(body.status === 'accepted', 'quote not accepted', accept);
     });
 
+    await ctx.test('approval policy create/list', async () => {
+      const res = await ctx.ws.post('/private/procurement/approval-policies', {
+        name: tag(ctx.marker, 'Policy'),
+        rules: {
+          min_amount: 0,
+          max_amount: 100000,
+          categories: [],
+          required_approvers: 1,
+          escalation_after_hours: 24,
+        },
+      });
+      const body = ctx.data(res, 'create policy');
+      policyId = body?.id;
+      ctx.expect(!!policyId, 'policy id missing', res);
+      ctx.dbRow('procurement_approval_policies', policyId);
+      const list = await ctx.ws.get('/private/procurement/approval-policies');
+      ctx.expectStatus(list, 200, 'policy list');
+    });
+
     await ctx.test('purchase order from accepted quote', async () => {
       const res = await ctx.ws.post('/private/procurement/purchase-orders/from-quote', {
         quote_id: quoteId,
@@ -175,7 +194,11 @@ export default {
       const body = ctx.data(res, 'PO from quote');
       poId = body?.id;
       ctx.expect(!!poId, 'PO id missing', res);
-      ctx.expect(body.status === 'pending_acknowledgement', `unexpected PO status ${body.status}`, res);
+      ctx.expect(
+        body.status === 'pending_approval',
+        `unexpected PO status ${body.status}`,
+        res,
+      );
       ctx.dbRow('procurement_purchase_orders', poId);
       ctx.state.poId = poId;
     });
@@ -216,25 +239,6 @@ export default {
       const res = await ctx.ws.post(`/private/procurement/purchase-orders/${poId}/close`);
       const body = ctx.data(res, 'close PO');
       ctx.expect(body.status === 'closed', 'PO not closed', res);
-    });
-
-    await ctx.test('approval policy create/list', async () => {
-      const res = await ctx.ws.post('/private/procurement/approval-policies', {
-        name: tag(ctx.marker, 'Policy'),
-        rules: {
-          min_amount: 0,
-          max_amount: 100000,
-          categories: [],
-          required_approvers: 1,
-          escalation_after_hours: 24,
-        },
-      });
-      const body = ctx.data(res, 'create policy');
-      policyId = body?.id;
-      ctx.expect(!!policyId, 'policy id missing', res);
-      ctx.dbRow('procurement_approval_policies', policyId);
-      const list = await ctx.ws.get('/private/procurement/approval-policies');
-      ctx.expectStatus(list, 200, 'policy list');
     });
 
     await ctx.test('cost center and budget', async () => {

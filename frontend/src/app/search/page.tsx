@@ -14,7 +14,9 @@ import { PublicFooter } from '@/components/public-footer';
 import { Toaster, toast } from 'sonner';
 import type { Product, Category, SupplierProfile } from '@/lib/types';
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS } from '@/lib/catalog-options';
-import { getFullImageUrl, formatProductPrice } from '@/lib/utils';
+import { formatProductPrice } from '@/lib/utils';
+import { EntityKindBadge } from '@/components/entity-kind-badge';
+import { companyProfileHref, displayEntityName } from '@/lib/entity';
 
 function flattenCategories(items: Category[]): Category[] {
   return items.flatMap((item) => [item, ...(item.children ? flattenCategories(item.children) : [])]);
@@ -487,7 +489,7 @@ export default function SearchPage() {
                       ? anySupplier.certifications.length
                       : 0;
                     return (
-                      <Link key={supplier.id} href={`/company-profile?id=${encodeURIComponent(supplier.org_id)}`} className="group">
+                      <Link key={supplier.id} href={companyProfileHref(supplier.org_id) || '#'} className="group">
                         <div className="bg-white border border-slate-200 p-4 h-full flex flex-col transition-all duration-150 hover:shadow-lg hover:border-slate-900">
                           <div className="flex items-start gap-3">
                             <div className="w-12 h-12 border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
@@ -499,8 +501,11 @@ export default function SearchPage() {
                             </div>
                             <div className="min-w-0 flex-1">
                               <h3 className="text-sm font-semibold text-slate-800 truncate group-hover:text-slate-950">
-                                {supplier.company_name}
+                                {displayEntityName(supplier.company_name, 'Company')}
                               </h3>
+                              <div className="mt-1">
+                                <EntityKindBadge kind="company" />
+                              </div>
                               <div className="flex items-center gap-1 mt-1 text-[11px] text-slate-500">
                                 {verification === 'verified' && <BadgeCheck className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
                                 {location && (

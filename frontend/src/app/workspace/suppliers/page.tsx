@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BarChart3, Building2, Globe2, Search, ShieldCheck, Star, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, Building2, Globe2, Search, Star, Users } from 'lucide-react';
 import { apiGet, apiPut } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
@@ -15,7 +15,13 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Modal } from '@/components/ui/modal';
 import { Toaster, toast } from 'sonner';
 import { COUNTRY_OPTIONS } from '@/lib/catalog-options';
-import { formatDecimal } from '@/lib/utils';
+import { formatDecimal, getFullImageUrl } from '@/lib/utils';
+import { EntityKindBadge } from '@/components/entity-kind-badge';
+import {
+  displayEntityName,
+  organizationKind,
+  organizationProfileHref,
+} from '@/lib/entity';
 import { useAuthStore } from '@/stores/auth-store';
 
 const MANAGED_NETWORK_ROLES = [
@@ -194,7 +200,7 @@ export default function SuppliersPage() {
 
   const supplierName = (supplier: Supplier) => supplier.company_name || supplier.description || 'Supplier Company';
   const supplierLocation = (supplier: Supplier) => supplier.location || supplier.region || [supplier.organization?.state, supplier.organization?.country].filter(Boolean).join(', ') || 'Location not published';
-  const supplierHref = (supplier: Supplier) => `/company-profile?id=${encodeURIComponent(supplier.org_id || supplier.id)}`;
+  const supplierHref = (supplier: Supplier) => organizationProfileHref(supplier.organization, supplier.org_id || supplier.id) || '/search';
 
   const renderStatusBadge = (status: string) => {
     const badge = getStatusBadge(status);
@@ -361,6 +367,7 @@ export default function SuppliersPage() {
                         <div className="min-w-0">
                           <h3 className="font-semibold text-text text-sm truncate">{supplierName(supplier)}</h3>
                           <p className="text-[9px] text-text-light font-medium tracking-wide uppercase">{supplier.company_type || supplier.organization?.type || 'Supplier'}</p>
+                          <div className="mt-1"><EntityKindBadge kind="company" /></div>
                         </div>
                       </div>
                       <div className="shrink-0 scale-90">
@@ -424,6 +431,7 @@ export default function SuppliersPage() {
                         <div className="min-w-0">
                           <h3 className="font-semibold text-text text-sm truncate">{supplierName(supplier)}</h3>
                           <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <EntityKindBadge kind="company" />
                             {renderStatusBadge(supplier.verification_status || 'unverified')}
                             <Badge variant="primary" className="!rounded-none text-[8px] px-1 py-0.5 font-bold uppercase">Workspace</Badge>
                           </div>
@@ -590,20 +598,25 @@ export default function SuppliersPage() {
                     .map((conn) => {
                       const partner = conn.sender_org_id === myOrgId ? conn.receiver_organization : conn.sender_organization;
                       if (!partner) return null;
+                      const partnerKind = organizationKind(partner);
+                      const partnerHref = organizationProfileHref(partner, partner.id);
                       return (
                         <Card key={conn.id} className="p-3 !rounded-none bg-white/70 border border-slate-200 hover:border-slate-300 hover:bg-white transition-all flex flex-col justify-between min-h-[110px] shadow-none">
                           <div>
                             <div className="flex items-center gap-2.5">
                               <div className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
                                 {partner.logo_url ? (
-                                  <img src={partner.logo_url} alt="Logo" className="w-full h-full object-cover" />
+                                  <img src={getFullImageUrl(partner.logo_url)} alt="Logo" className="w-full h-full object-cover" />
                                 ) : (
                                   <span>{partner.name?.[0] || 'C'}</span>
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <h3 className="truncate font-semibold text-text text-xs">{partner.name}</h3>
-                                <p className="text-[10px] text-text-light font-medium tracking-wide uppercase">{partner.type || 'Company'}</p>
+                                <h3 className="truncate font-semibold text-text text-xs">{displayEntityName(partner.name, 'Partner')}</h3>
+                                <div className="mt-0.5 flex items-center gap-1.5">
+                                  <p className="text-[10px] text-text-light font-medium tracking-wide uppercase">{partner.type || 'Company'}</p>
+                                  <EntityKindBadge kind={partnerKind} />
+                                </div>
                               </div>
                             </div>
                             <p className="mt-2 text-[11px] text-text-muted line-clamp-2 leading-relaxed">
@@ -612,7 +625,7 @@ export default function SuppliersPage() {
                           </div>
                           <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
                             <span className="text-[9px] bg-primary-50 text-primary-700 px-2 py-0.5 !rounded-none border border-primary-200 font-bold uppercase tracking-wider">Connected Partner</span>
-                            <Link href={`/company-profile?id=${encodeURIComponent(partner.id)}`} className="inline-flex items-center gap-0.5 font-bold text-primary-600 hover:text-primary-700">
+                            <Link href={partnerHref || '#'} className="inline-flex items-center gap-0.5 font-bold text-primary-600 hover:text-primary-700">
                               Open Profile <ArrowRight className="h-3 w-3" />
                             </Link>
                           </div>

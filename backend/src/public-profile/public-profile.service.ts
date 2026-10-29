@@ -43,6 +43,27 @@ export interface CompanyProfileWithRelations extends CompanyProfile {
   reviews: Review[];
 }
 
+export type PublicEntityKind = 'company' | 'personal';
+
+/**
+ * Normalised partner identity: companies keep their organisation profile,
+ * personal accounts resolve to the person that owns the account.
+ */
+export interface PublicOrgIdentity {
+  org_id: string;
+  kind: PublicEntityKind;
+  name: string;
+  avatar_url: string | null;
+  headline: string | null;
+  department: string | null;
+  city: string | null;
+  country: string | null;
+  verification_status: string;
+  member_since: Date | null;
+  is_verified: boolean;
+  user: Record<string, any> | null;
+}
+
 @Injectable()
 export class PublicProfileService {
   private readonly logger = new Logger(PublicProfileService.name);
@@ -503,6 +524,152 @@ export class PublicProfileService {
         profile.pan_number ||
         null,
     });
+  }
+
+  /**
+   * Public identity resolver used by every partner surface (inquiries, chat,
+   * connections, marketplace). One call answers the only question the UI needs:
+   * is this organisation a company with a public profile, or a personal account
+   * that has to be represented by its person. Personal accounts are otherwise
+   * hidden from the company directory, which used to make their links dead-end
+   * on product search.
+   */
+  async getOrgIdentity(orgId: string): Promise<PublicOrgIdentity | null> {
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    if (!org || org.is_active === false) return null;
+
+    const status = String(org.status || '').toLowerCase();
+    if (['suspended', 'blocked', 'deactivated', 'deleted'].includes(status)) {
+      return null;
+    }
+
+    const legacyPersonal =
+      String(org.type || '').toLowerCase() === 'personal' ||
+      status === 'personal';
+    // A published company profile always wins over a stale legacy org type.
+    const companyProfile = await this.profileRepo.findOne({
+      where: { org_id: org.id },
+      select: ['id', 'company_name', 'logo_url', 'verification_status'],
+    });
+
+    if (!legacyPersonal || companyProfile) {
+      const verification =
+        org.verification_status ||
+        companyProfile?.verification_status ||
+        'unverified';
+      return {
+        org_id: org.id,
+        kind: 'company',
+        name: companyProfile?.company_name || org.name || 'Company',
+        avatar_url: org.logo_url || companyProfile?.logo_url || null,
+        headline: org.type || null,
+        department: null,
+        city: org.city || null,
+        country: org.country || null,
+        verification_status: verification,
+        member_since: org.created_at || null,
+        is_verified: verification === 'verified',
+        user: null,
+      };
+    }
+
+    const user = await this.userRepo.findOne({
+      where: { organization_id: org.id },
+      order: { created_at: 'ASC' },
+    });
+    const fallbackName = this.stripPersonalSuffix(org.name) || 'Personal account';
+
+    if (!user) {
+      return {
+        org_id: org.id,
+        kind: 'personal',
+        name: fallbackName,
+        avatar_url: null,
+        headline: null,
+        department: null,
+        city: org.city || null,
+        country: org.country || null,
+        verification_status: 'unverified',
+        member_since: org.created_at || null,
+        is_verified: false,
+        user: null,
+      };
+    }
+
+    return {
+      org_id: org.id,
+      kind: 'personal',
+      name:
+        `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
+        fallbackName,
+      avatar_url: user.avatar_url || null,
+      headline: user.role || null,
+      department: user.department || null,
+      city: user.city || org.city || null,
+      country: user.country || org.country || null,
+      verification_status: 'unverified',
+      member_since: user.created_at || org.created_at || null,
+      is_verified: !!user.email_verified,
+      user: this.projectPublicUser(user),
+    };
+  }
+
+  /**
+   * Direct public person card (used by chat and connection contact lists).
+   * Contact details stay private; only identity and role are projected.
+   */
+  async getPublicUser(userId: string): Promise<any | null> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) return null;
+    if (String(user.status || 'active').toLowerCase() !== 'active') {
+      return null;
+    }
+    const org = await this.orgRepo.findOne({
+      where: { id: user.organization_id },
+    });
+    if (!org || org.is_active === false) return null;
+
+    const companyProfile = await this.profileRepo.findOne({
+      where: { org_id: org.id },
+      select: ['id'],
+    });
+    const kind: PublicEntityKind =
+      !companyProfile &&
+      (String(org.type || '').toLowerCase() === 'personal' ||
+        String(org.status || '').toLowerCase() === 'personal')
+        ? 'personal'
+        : 'company';
+
+    return {
+      ...this.projectPublicUser(user),
+      org: {
+        id: org.id,
+        name: org.name,
+        kind,
+        logo_url: org.logo_url || null,
+      },
+    };
+  }
+
+  private projectPublicUser(user: User) {
+    return {
+      id: user.id,
+      first_name: user.first_name || null,
+      last_name: user.last_name || null,
+      avatar_url: user.avatar_url || null,
+      role: user.role || null,
+      department: user.department || null,
+      city: user.city || null,
+      country: user.country || null,
+      email_verified: !!user.email_verified,
+      member_since: user.created_at || null,
+    };
+  }
+
+  private stripPersonalSuffix(name?: string | null): string {
+    return String(name || '')
+      .replace(/\s*\(personal\)\s*$/i, '')
+      .trim();
   }
 
   /**

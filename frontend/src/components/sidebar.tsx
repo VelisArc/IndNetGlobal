@@ -279,7 +279,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
                     onBeforeOpen={() => setProfileDropdownOpen(false)}
                     className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors border-b border-slate-100"
                   >
-                    <Building2 className="w-3.5 h-3.5 text-slate-400" /> View Company Profile
+                    <Building2 className="w-3.5 h-3.5 text-slate-400" /> View Public Profile
                   </CompanyProfileGate>
                   )}
                   {!isAdmin && (

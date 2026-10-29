@@ -32,6 +32,12 @@ import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { Modal } from '@/components/ui/modal';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
+import { EntityKindBadge } from '@/components/entity-kind-badge';
+import {
+  displayEntityName,
+  organizationKind,
+  organizationProfileHref,
+} from '@/lib/entity';
 import { getFullImageUrl } from '@/lib/utils';
 import { REALTIME_CONNECTION_EVENT } from '@/lib/realtime';
 import type { Product } from '@/lib/types';
@@ -841,6 +847,9 @@ export default function ConnectionsPage() {
                     if (!partner) return null;
                     const isExpanded = expandedContacts[partner.id];
                     const repsCount = conn.partner_users?.length || 0;
+                    const partnerKind = organizationKind(partner);
+                    const partnerHref = organizationProfileHref(partner, partner.id);
+                    const partnerName = displayEntityName(partner.name, 'Partner');
 
                     return (
                       <React.Fragment key={conn.id}>
@@ -855,8 +864,15 @@ export default function ConnectionsPage() {
                                 )}
                               </div>
                               <div className="flex flex-col">
-                                <span className="flex items-center gap-1">
-                                  {partner.name}
+                                <span className="flex items-center gap-1.5">
+                                  {partnerHref ? (
+                                    <Link href={partnerHref} className="hover:underline" title="View partner profile">
+                                      {partnerName}
+                                    </Link>
+                                  ) : (
+                                    partnerName
+                                  )}
+                                  <EntityKindBadge kind={partnerKind} />
                                 </span>
                                 {repsCount > 0 && (
                                   <button
@@ -985,6 +1001,8 @@ export default function ConnectionsPage() {
                 {pendingReceived.map((conn) => {
                   const org = conn.sender_organization;
                   if (!org) return null;
+                  const orgKind = organizationKind(org);
+                  const orgHref = organizationProfileHref(org, org.id);
                   return (
                     <Card key={conn.id} className="border-warning-200 bg-warning-50/20 !rounded-none shadow-none flex flex-col justify-between p-4 animate-fadeIn">
                       <div>
@@ -997,8 +1015,19 @@ export default function ConnectionsPage() {
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <h4 className="truncate text-xs font-extrabold text-slate-900">{org.name}</h4>
-                            <p className="text-[10px] text-slate-500 mt-0.5">{org.type || 'Company'}</p>
+                            <h4 className="truncate text-xs font-extrabold text-slate-900">
+                              {orgHref ? (
+                                <Link href={orgHref} className="hover:underline" title="View partner profile">
+                                  {displayEntityName(org.name, 'Partner')}
+                                </Link>
+                              ) : (
+                                displayEntityName(org.name, 'Partner')
+                              )}
+                            </h4>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <p className="text-[10px] text-slate-500">{org.type || 'Company'}</p>
+                              <EntityKindBadge kind={orgKind} />
+                            </div>
                             <div className="mt-1.5">
                               {React.cloneElement(getStatusBadge(org.verification_status || 'unverified'), {
                                 className: '!rounded-none uppercase tracking-wider text-[9px] px-2 py-0.5'
@@ -1060,6 +1089,8 @@ export default function ConnectionsPage() {
                 {pendingSent.map((conn) => {
                   const org = conn.receiver_organization;
                   if (!org) return null;
+                  const orgKind = organizationKind(org);
+                  const orgHref = organizationProfileHref(org, org.id);
                   return (
                     <Card key={conn.id} className="border-slate-200 bg-white/70 !rounded-none shadow-none flex flex-col justify-between p-4 animate-fadeIn">
                       <div>
@@ -1072,8 +1103,19 @@ export default function ConnectionsPage() {
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <h4 className="truncate text-xs font-extrabold text-slate-900">{org.name}</h4>
-                            <p className="text-[10px] text-slate-500 mt-0.5">{org.type || 'Company'}</p>
+                            <h4 className="truncate text-xs font-extrabold text-slate-900">
+                              {orgHref ? (
+                                <Link href={orgHref} className="hover:underline" title="View partner profile">
+                                  {displayEntityName(org.name, 'Partner')}
+                                </Link>
+                              ) : (
+                                displayEntityName(org.name, 'Partner')
+                              )}
+                            </h4>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <p className="text-[10px] text-slate-500">{org.type || 'Company'}</p>
+                              <EntityKindBadge kind={orgKind} />
+                            </div>
                             <div className="mt-1.5">
                               {React.cloneElement(getStatusBadge(org.verification_status || 'unverified'), {
                                 className: '!rounded-none uppercase tracking-wider text-[9px] px-2 py-0.5'
@@ -1130,10 +1172,15 @@ export default function ConnectionsPage() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1">
-                            <span className="truncate text-[11px] font-bold text-slate-900" title={org.name}>
-                              {org.name}
-                            </span>
+                          <div className="flex items-center gap-1.5">
+                            <Link
+                              href={organizationProfileHref(org, org.id) || '#'}
+                              className="truncate text-[11px] font-bold text-slate-900 hover:underline"
+                              title={org.name}
+                            >
+                              {displayEntityName(org.name, 'Partner')}
+                            </Link>
+                            <EntityKindBadge kind={organizationKind(org)} />
                             {org.verification_status === 'verified' && (
                               <ShieldCheck className="h-3 w-3 shrink-0 text-blue-500" />
                             )}

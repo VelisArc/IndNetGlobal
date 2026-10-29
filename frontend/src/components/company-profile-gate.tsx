@@ -28,6 +28,23 @@ export function CompanyProfileGate({
         return;
       }
 
+      // Personal accounts have no company profile: send them to the person
+      // card instead of the "create a company profile" gate.
+      try {
+        const identity = await apiGet<any>(
+          `/public/orgs/${encodeURIComponent(organizationId)}/identity`,
+          undefined,
+          { silentStatuses: [404] },
+        );
+        if (identity?.kind === 'personal') {
+          onBeforeOpen?.();
+          window.open(`/person/${encodeURIComponent(organizationId)}`, '_blank', 'noopener,noreferrer');
+          return;
+        }
+      } catch {
+        // Fall through to the company profile setup check.
+      }
+
       const setup = await apiGet<any>('/me/profile/setup-status');
       if (setup?.exists) {
         onBeforeOpen?.();

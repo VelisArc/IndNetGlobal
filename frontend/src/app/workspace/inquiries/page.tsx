@@ -15,6 +15,7 @@ import {
   Check,
   Info,
   Building,
+  UserRound,
   PlusCircle,
   FileSpreadsheet
 } from 'lucide-react';
@@ -29,6 +30,12 @@ import { Modal } from '@/components/ui/modal';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { getFullImageUrl, formatProductPrice } from '@/lib/utils';
+import {
+  displayEntityName,
+  organizationKind,
+  organizationProfileHref,
+} from '@/lib/entity';
+import { EntityKindBadge } from '@/components/entity-kind-badge';
 
 interface Inquiry {
   id: string;
@@ -497,9 +504,14 @@ export default function InquiriesPage() {
                 <div className="space-y-2">
                   {filteredInquiries.map((inq) => {
                     const isSelected = selectedInquiry?.id === inq.id;
-                    const targetCompanyName = view === 'buyer' 
-                      ? inq.supplier_organization?.name 
-                      : inq.buyer_organization?.name;
+                    const targetOrg = view === 'buyer'
+                      ? inq.supplier_organization
+                      : inq.buyer_organization;
+                    const targetKind = organizationKind(targetOrg);
+                    const targetCompanyName = displayEntityName(
+                      targetOrg?.name,
+                      targetKind === 'personal' ? 'Personal account' : 'SCM Partner',
+                    );
 
                     const { remainingHours, isNearBreach } = getSlaInfo(inq.created_at);
 
@@ -525,8 +537,12 @@ export default function InquiriesPage() {
                               {inq.subject}
                             </h4>
                             <p className={`text-[10px] font-semibold mt-0.5 flex items-center gap-1 ${isSelected ? 'text-slate-300' : 'text-slate-600'}`}>
-                              <Building className="w-3 h-3 text-slate-405" />
-                              {targetCompanyName || 'SCM Partner'}
+                              {targetKind === 'personal' ? (
+                                <UserRound className="w-3 h-3 text-slate-405" />
+                              ) : (
+                                <Building className="w-3 h-3 text-slate-405" />
+                              )}
+                              {targetCompanyName}
                             </p>
                           </div>
                           <span className="shrink-0 scale-80 origin-right">
@@ -589,6 +605,12 @@ export default function InquiriesPage() {
                           {React.cloneElement(getStatusBadge(selectedInquiry.status), {
                             className: 'uppercase tracking-wider text-[9px] px-2 py-0.5'
                           })}
+                          {(() => {
+                            const partnerOrg = view === 'buyer'
+                              ? selectedInquiry.supplier_organization
+                              : selectedInquiry.buyer_organization;
+                            return <EntityKindBadge kind={organizationKind(partnerOrg)} />;
+                          })()}
                         </div>
                         <h3 className="text-sm font-extrabold text-slate-900 mt-1 leading-tight">
                           {selectedInquiry.subject}
@@ -651,8 +673,17 @@ export default function InquiriesPage() {
                   {/* Original Inquiry Card */}
                   {(() => {
                     const isOriginalInquiryOurs = user && selectedInquiry.buyer_org_id === user.organization_id;
+                    const buyerKind = organizationKind(selectedInquiry.buyer_organization);
+                    const buyerHref = organizationProfileHref(
+                      selectedInquiry.buyer_organization,
+                      selectedInquiry.buyer_org_id,
+                    );
                     const buyerLogo = getFullImageUrl(selectedInquiry.buyer_organization?.logo_url);
-                    const buyerName = selectedInquiry.buyer_organization?.name || 'Buyer Company';
+                    const buyerName = displayEntityName(
+                      selectedInquiry.buyer_organization?.name,
+                      buyerKind === 'personal' ? 'Personal buyer' : 'Buyer Company',
+                    );
+                    const buyerKindLabel = buyerKind === 'personal' ? 'Personal buyer' : 'Buyer company';
 
                     return (
                       <div className={`flex items-start gap-2 max-w-[85%] ${isOriginalInquiryOurs ? 'ml-auto flex-row-reverse' : ''}`}>
@@ -664,8 +695,8 @@ export default function InquiriesPage() {
                               <span>{((user?.first_name?.[0] || '') + (user?.last_name?.[0] || '')).toUpperCase() || 'B'}</span>
                             )}
                           </div>
-                        ) : (
-                          <Link href={`/company-profile?id=${encodeURIComponent(selectedInquiry.buyer_org_id)}`} title={`View ${buyerName} Profile`}>
+                        ) : buyerHref ? (
+                          <Link href={buyerHref} title={`View ${buyerName} profile`}>
                             <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[10px] shrink-0 rounded-full overflow-hidden hover:opacity-80 transition-opacity cursor-pointer">
                               {buyerLogo ? (
                                 <img src={buyerLogo} alt="Logo" className="w-full h-full object-cover" />
@@ -674,6 +705,10 @@ export default function InquiriesPage() {
                               )}
                             </div>
                           </Link>
+                        ) : (
+                          <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[10px] shrink-0 rounded-full overflow-hidden">
+                            <span>{buyerName.slice(0, 1).toUpperCase()}</span>
+                          </div>
                         )}
                         <div className="min-w-0">
                           <div className={`p-1.5 px-2.5 shadow-none rounded-md ${
@@ -686,11 +721,13 @@ export default function InquiriesPage() {
                                 {isOriginalInquiryOurs ? 'You' : buyerName}
                               </span>
                               {isOriginalInquiryOurs ? (
-                                <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-800 text-slate-200">Buyer Company</span>
-                              ) : (
-                                <Link href={`/company-profile?id=${encodeURIComponent(selectedInquiry.buyer_org_id)}`}>
-                                  <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/50 transition-colors cursor-pointer" title="View Company Profile">Buyer Company</span>
+                                <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-800 text-slate-200">{buyerKindLabel}</span>
+                              ) : buyerHref ? (
+                                <Link href={buyerHref}>
+                                  <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/50 transition-colors cursor-pointer" title={`View ${buyerKindLabel} profile`}>{buyerKindLabel}</span>
                                 </Link>
+                              ) : (
+                                <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200">{buyerKindLabel}</span>
                               )}
                             </div>
                             <p className="text-xs leading-relaxed whitespace-pre-wrap">
@@ -729,6 +766,12 @@ export default function InquiriesPage() {
                       const senderCompany = reply.sender_org_id === selectedInquiry.buyer_org_id
                         ? selectedInquiry.buyer_organization
                         : selectedInquiry.supplier_organization;
+                      const senderKind = organizationKind(senderCompany);
+                      const senderHref = organizationProfileHref(senderCompany, reply.sender_org_id);
+                      const senderCompanyName = displayEntityName(
+                        senderCompany?.name,
+                        senderKind === 'personal' ? 'Personal account' : 'Partner',
+                      );
 
                       const userInitials = reply.sender_user 
                         ? ((reply.sender_user.first_name?.[0] || '') + (reply.sender_user.last_name?.[0] || '')).toUpperCase()
@@ -750,8 +793,8 @@ export default function InquiriesPage() {
                                 <span>{userInitials}</span>
                               )}
                             </div>
-                          ) : (
-                            <Link href={`/company-profile?id=${encodeURIComponent(reply.sender_org_id)}`} title="View Company Profile">
+                          ) : (() => {
+                            const avatar = (
                               <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[10px] shrink-0 rounded-full overflow-hidden hover:opacity-80 transition-opacity cursor-pointer">
                                 {reply.sender_user?.avatar_url ? (
                                   <img src={getFullImageUrl(reply.sender_user.avatar_url)} alt="Profile" className="w-full h-full object-cover" />
@@ -765,8 +808,11 @@ export default function InquiriesPage() {
                                   <span>{userInitials}</span>
                                 )}
                               </div>
-                            </Link>
-                          )}
+                            );
+                            return senderHref ? (
+                              <Link href={senderHref} title={`View ${senderKind === 'personal' ? 'personal' : 'company'} profile`}>{avatar}</Link>
+                            ) : avatar;
+                          })()}
                           <div className="min-w-0">
                             <div className={`p-1.5 px-2.5 shadow-none rounded-md ${
                               isOurReply 
@@ -778,24 +824,40 @@ export default function InquiriesPage() {
                                   <span className="text-xs font-bold leading-none text-white/95">
                                     {reply.sender_user ? `${reply.sender_user.first_name} ${reply.sender_user.last_name}` : 'You'}
                                   </span>
-                                ) : (
-                                  <Link href={`/company-profile?id=${encodeURIComponent(reply.sender_org_id)}`} className="hover:underline cursor-pointer" title="View Profile">
+                                ) : senderHref ? (
+                                  <Link href={senderHref} className="hover:underline cursor-pointer" title="View Profile">
                                     <span className="text-xs font-bold leading-none text-slate-900">
                                       {reply.sender_user ? `${reply.sender_user.first_name} ${reply.sender_user.last_name}` : 'Partner'}
                                     </span>
                                   </Link>
+                                ) : (
+                                  <span className="text-xs font-bold leading-none text-slate-900">
+                                    {reply.sender_user ? `${reply.sender_user.first_name} ${reply.sender_user.last_name}` : 'Partner'}
+                                  </span>
                                 )}
-                                {senderCompany?.name && (
+                                {senderKind === 'personal' ? (
                                   isOurReply ? (
                                     <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-950/30 text-white/90 border border-white/10">
-                                      {senderCompany.name}
+                                      Personal account
                                     </span>
                                   ) : (
-                                    <Link href={`/company-profile?id=${encodeURIComponent(reply.sender_org_id)}`}>
-                                      <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200/40 hover:bg-slate-200/50 transition-colors cursor-pointer" title="View Company Profile">
-                                        {senderCompany.name}
+                                    <EntityKindBadge kind="personal" />
+                                  )
+                                ) : senderCompany?.name && (
+                                  isOurReply ? (
+                                    <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-950/30 text-white/90 border border-white/10">
+                                      {senderCompanyName}
+                                    </span>
+                                  ) : senderHref ? (
+                                    <Link href={senderHref}>
+                                      <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200/40 hover:bg-slate-200/50 transition-colors cursor-pointer" title="View company profile">
+                                        {senderCompanyName}
                                       </span>
                                     </Link>
+                                  ) : (
+                                    <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200/40">
+                                      {senderCompanyName}
+                                    </span>
                                   )
                                 )}
                               </div>
@@ -931,42 +993,87 @@ export default function InquiriesPage() {
                       const partnerOrg = view === 'buyer' 
                         ? selectedInquiry.supplier_organization 
                         : selectedInquiry.buyer_organization;
+                      const partnerId = (view === 'buyer'
+                        ? selectedInquiry.supplier_org_id
+                        : selectedInquiry.buyer_org_id) || partnerOrg?.id;
+                      const partnerKind = organizationKind(partnerOrg);
+                      const partnerHref = organizationProfileHref(partnerOrg, partnerId);
+                      const partnerName = displayEntityName(
+                        partnerOrg?.name,
+                        partnerKind === 'personal' ? 'Personal account' : 'SCM Partner',
+                      );
+
+                      const identityCard = (
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
+                            {partnerOrg?.logo_url ? (
+                              <img src={getFullImageUrl(partnerOrg.logo_url)} alt="Logo" className="w-full h-full object-cover" />
+                            ) : partnerKind === 'personal' ? (
+                              <UserRound className="w-3.5 h-3.5 text-slate-500" />
+                            ) : (
+                              <span>{(partnerOrg?.name || 'CO').slice(0, 1).toUpperCase()}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[10px] text-slate-500 block font-semibold leading-none">
+                              {partnerKind === 'personal' ? 'Account Holder' : 'Company Name'}
+                            </span>
+                            <span className="font-extrabold text-slate-900 truncate block text-[11px] mt-0.5">{partnerName}</span>
+                          </div>
+                        </div>
+                      );
 
                       return (
                         <div className="space-y-2 text-xs">
-                          <Link href={`/company-profile?id=${encodeURIComponent(partnerOrg?.id || '')}`} className="block hover:opacity-85 transition-opacity cursor-pointer" title="View Company Profile">
-                            <div className="flex items-center gap-2">
-                              <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
-                                {partnerOrg?.logo_url ? (
-                                  <img src={getFullImageUrl(partnerOrg.logo_url)} alt="Logo" className="w-full h-full object-cover" />
-                                ) : (
-                                  <span>{(partnerOrg?.name || 'CO').slice(0, 1).toUpperCase()}</span>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <span className="text-[10px] text-slate-500 block font-semibold leading-none">Company Name</span>
-                                <span className="font-extrabold text-slate-900 hover:text-slate-800 truncate block text-[11px] mt-0.5 hover:underline">{partnerOrg?.name || 'SCM Partner'}</span>
-                              </div>
-                            </div>
-                          </Link>
-                          {partnerOrg?.type && (
-                            <div>
-                              <span className="text-[10px] text-slate-500 font-semibold block leading-none">Organization Type</span>
-                              <span className="font-bold text-slate-800 block mt-0.5">{partnerOrg.type}</span>
-                            </div>
-                          )}
-                          {(partnerOrg?.city || partnerOrg?.country) && (
-                            <div>
-                              <span className="text-[10px] text-slate-500 font-semibold block leading-none">Location</span>
-                              <span className="font-bold text-slate-800 block mt-0.5">{[partnerOrg.city, partnerOrg.country].filter(Boolean).join(', ')}</span>
-                            </div>
-                          )}
-                          <div>
-                            <span className="text-[10px] text-slate-500 font-semibold block leading-none">Gate Verification</span>
-                            <p className="font-bold text-emerald-700 mt-0.5 flex items-center gap-1">
-                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Verified IndNet Business
-                            </p>
+                          <div className="flex items-start justify-between gap-2">
+                            {partnerHref ? (
+                              <Link href={partnerHref} className="min-w-0 hover:opacity-85 transition-opacity cursor-pointer" title={`View ${partnerKind === 'personal' ? 'personal' : 'company'} profile`}>
+                                {identityCard}
+                              </Link>
+                            ) : (
+                              <div className="min-w-0">{identityCard}</div>
+                            )}
+                            <EntityKindBadge kind={partnerKind} className="shrink-0" />
                           </div>
+                          {partnerKind === 'personal' ? (
+                            <>
+                              <div>
+                                <span className="text-[10px] text-slate-500 font-semibold block leading-none">Account Type</span>
+                                <span className="font-bold text-slate-800 block mt-0.5">Personal account</span>
+                              </div>
+                              {(partnerOrg?.city || partnerOrg?.country) && (
+                                <div>
+                                  <span className="text-[10px] text-slate-500 font-semibold block leading-none">Location</span>
+                                  <span className="font-bold text-slate-800 block mt-0.5">{[partnerOrg.city, partnerOrg.country].filter(Boolean).join(', ')}</span>
+                                </div>
+                              )}
+                              <div>
+                                <span className="text-[10px] text-slate-500 font-semibold block leading-none">Company Profile</span>
+                                <span className="font-semibold text-slate-600 block mt-0.5">Not published</span>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              {partnerOrg?.type && (
+                                <div>
+                                  <span className="text-[10px] text-slate-500 font-semibold block leading-none">Organization Type</span>
+                                  <span className="font-bold text-slate-800 block mt-0.5">{partnerOrg.type}</span>
+                                </div>
+                              )}
+                              {(partnerOrg?.city || partnerOrg?.country) && (
+                                <div>
+                                  <span className="text-[10px] text-slate-500 font-semibold block leading-none">Location</span>
+                                  <span className="font-bold text-slate-800 block mt-0.5">{[partnerOrg.city, partnerOrg.country].filter(Boolean).join(', ')}</span>
+                                </div>
+                              )}
+                              <div>
+                                <span className="text-[10px] text-slate-500 font-semibold block leading-none">Gate Verification</span>
+                                <p className="font-bold text-emerald-700 mt-0.5 flex items-center gap-1">
+                                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Verified IndNet Business
+                                </p>
+                              </div>
+                            </>
+                          )}
                         </div>
                       );
                     })()}

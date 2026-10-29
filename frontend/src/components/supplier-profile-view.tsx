@@ -4,9 +4,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
-  ArrowLeft, Award, Clock, Globe, MessageSquare, Package, Send, Shield, Star, 
-  Mail, Phone, MapPin, Factory, ShieldCheck, FileCheck, CheckCircle2, AlertCircle, 
-  Download, User, Info, Building2, Landmark, HelpCircle, Briefcase 
+  Award, Clock, Globe, MessageSquare, Package, Send, Shield, Star,
+  Mail, Phone, MapPin, Factory, ShieldCheck, FileCheck, CheckCircle2, AlertCircle,
+  Download, User, Info, Building2, Landmark, HelpCircle, Briefcase
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
@@ -18,6 +18,7 @@ import { Badge, getStatusBadge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { Avatar } from '@/components/ui/avatar';
+import { EntityKindBadge } from '@/components/entity-kind-badge';
 import { PublicHeader } from '@/components/public-header';
 import { PublicFooter } from '@/components/public-footer';
 import { Toaster, toast } from 'sonner';
@@ -30,8 +31,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
   const [supplier, setSupplier] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
-  const [isPersonal, setIsPersonal] = useState(false);
-  const [organization, setOrganization] = useState<any>(null);
+  const [viewState, setViewState] = useState<'ready' | 'unavailable' | 'unpublished'>('ready');
   
   const dynamicTabs = useMemo(() => {
     const tabs = [
@@ -64,72 +64,46 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
 
   const fetchSupplier = async () => {
     try {
-      // A 404 here is an expected outcome: personal accounts and organisations
-      // without a published company profile legitimately have none. Silence it
-      // so handled misses do not surface as console errors.
-      const [profileRes, orgRes] = await Promise.allSettled([
-        apiGet<any>(`/orgs/${organizationId}`, undefined, { silentStatuses: [404] }),
-        apiGet<any>(`/public/organizations/${organizationId}`)
+      // A 404 here is an expected outcome: organisations without a published
+      // company profile legitimately have none. Silence it so handled misses do
+      // not surface as console errors.
+      const [profileRes, identityRes] = await Promise.allSettled([
+        apiGet<any>(`/orgs/${organizationId}`, undefined, {
+          silentStatuses: [404],
+        }),
+        apiGet<any>(`/public/orgs/${organizationId}/identity`, undefined, {
+          silentStatuses: [404],
+        }),
       ]);
 
-      let profileData = null;
-      let orgData = null;
+      const profileData =
+        profileRes.status === 'fulfilled' ? profileRes.value : null;
+      const identity =
+        identityRes.status === 'fulfilled' ? identityRes.value : null;
 
-      if (profileRes.status === 'fulfilled') {
-        profileData = profileRes.value;
+      // Personal accounts never publish a company profile: open the person
+      // card instead of dead-ending on product search.
+      if (identity?.kind === 'personal') {
+        router.replace(`/person/${encodeURIComponent(organizationId)}`);
+        return;
       }
-      if (orgRes.status === 'fulfilled') {
-        orgData = orgRes.value;
+
+      if (!identity) {
+        setViewState('unavailable');
+        return;
       }
 
-      setOrganization(orgData);
-
-      // A persisted company profile takes precedence over a stale legacy
-      // organization type. Some older accounts still have type="personal".
-      if (!profileData && orgData?.type === 'personal') {
-        setIsPersonal(true);
-        if (orgData && orgData.users && orgData.users.length > 0) {
-          const userObj = orgData.users[0];
-          setSupplier({
-            company_name: `${userObj.first_name} ${userObj.last_name}`,
-            email: userObj.email,
-            phone: userObj.phone,
-            logo_url: userObj.avatar_url,
-            city: userObj.city,
-            country: userObj.country,
-            verification_status: 'unverified',
-            description: `Personal User Profile for ${userObj.first_name} ${userObj.last_name}`,
-            contacts: orgData.users.map((u: any) => ({
-              id: u.id,
-              first_name: u.first_name,
-              last_name: u.last_name,
-              email: u.email,
-              phone: u.phone,
-              designation: u.role ? u.role.split('_').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'User Profile',
-              department: u.department || 'Operations',
-              is_registered_user: true
-            }))
-          });
-        } else {
-          toast.error('Supplier profile not registered');
-          router.push('/search');
-        }
-      } else if (!profileData) {
+      if (!profileData) {
         // The organisation exists but has no public company profile. Never
         // dereference a null profile (this used to throw and blank the page).
-        setIsPersonal(false);
-        toast.error('Supplier profile not published yet');
-        router.push('/search');
-      } else {
-        setIsPersonal(false);
-        if (orgData) {
-          profileData.org_users = orgData.users || [];
-        }
-        setSupplier(profileData);
+        setViewState('unpublished');
+        return;
       }
+
+      setSupplier(profileData);
+      setViewState('ready');
     } catch {
-      toast.error('Supplier details could not be loaded');
-      router.push('/search');
+      setViewState('unavailable');
     } finally {
       setLoading(false);
     }
@@ -228,105 +202,42 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
     );
   }
 
-  if (!supplier) return null;
-
-  if (isPersonal) {
-    const primaryUser = organization?.users?.[0] || supplier;
-    const name = primaryUser ? `${primaryUser.first_name} ${primaryUser.last_name}` : 'User Profile';
-    const userRole = primaryUser?.role ? primaryUser.role.split('_').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'Representative';
-
+  if (viewState !== 'ready' || !supplier) {
+    const unpublished = viewState === 'unpublished';
     return (
-      <div className="min-h-screen bg-surface-muted flex flex-col justify-between">
-        <div>
-          <Toaster position="top-right" />
-          <PublicHeader />
-
-          {/* Premium Cover Banner / Graphic Overlay */}
-          <div className="relative w-full h-48 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border-b border-slate-200 overflow-hidden">
-            <div className="absolute inset-0 opacity-10 bg-[linear-gradient(to_right,#808080_1px,transparent_1px),linear-gradient(to_bottom,#808080_1px,transparent_1px)] bg-[size:24px_24px]"></div>
+      <div className="flex min-h-screen flex-col bg-surface-muted">
+        <PublicHeader />
+        <main className="page-shell flex-1 py-10">
+          <div className="mx-auto max-w-xl border border-slate-200 bg-white p-10 text-center">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center border border-slate-200 bg-slate-50 text-slate-400">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <h1 className="mt-4 text-lg font-semibold text-slate-900">
+              {unpublished
+                ? 'Company profile not published yet'
+                : 'Company profile unavailable'}
+            </h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+              {unpublished
+                ? 'This is a registered company, but it has not published a public company profile. You can still reach the team through an inquiry or connection request.'
+                : 'This company account is inactive, suspended or unknown. The profile cannot be opened right now.'}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <Link
+                href="/search"
+                className="inline-flex items-center gap-1.5 border border-slate-900 bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+              >
+                Browse marketplace
+              </Link>
+              <Link
+                href="/supplier-network"
+                className="inline-flex items-center gap-1.5 border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                Company directory
+              </Link>
+            </div>
           </div>
-
-          <div className="page-shell max-w-4xl py-6 -mt-16 relative z-10">
-            {/* User Profile Main Card */}
-            <Card className="p-8 border border-slate-200 rounded-none bg-white shadow-md relative overflow-hidden">
-              <div className="absolute top-0 right-0 h-44 w-44 bg-indigo-50/30 rounded-full blur-2xl -mr-16 -mt-16 pointer-events-none" />
-              <div className="absolute bottom-0 left-0 h-44 w-44 bg-blue-50/20 rounded-full blur-3xl -ml-16 -mb-16 pointer-events-none" />
-
-              <div className="flex flex-col md:flex-row items-center md:items-start gap-8 relative z-10">
-                <Avatar
-                  src={primaryUser.avatar_url ? getFullImageUrl(primaryUser.avatar_url) : undefined}
-                  initials={((primaryUser.first_name?.[0] || '') + (primaryUser.last_name?.[0] || '')).toUpperCase() || 'U'}
-                  size="xl"
-                  className="ring-4 ring-white shadow-lg shrink-0 h-28 w-28 rounded-full overflow-hidden"
-                />
-
-                <div className="flex-grow text-center md:text-left min-w-0">
-                  <div className="flex flex-col md:flex-row md:items-center gap-3 justify-center md:justify-start">
-                    <h1 className="text-3xl font-black text-slate-900 tracking-tight leading-none">
-                      {name}
-                    </h1>
-                    <Badge variant="success" className="rounded-none self-center md:self-auto uppercase tracking-wider text-[9px] px-2 py-0.5 font-bold">
-                      Verified Profile
-                    </Badge>
-                  </div>
-
-                  <p className="text-primary-700 font-extrabold text-sm mt-2 flex items-center gap-1.5 justify-center md:justify-start">
-                    <Briefcase className="w-4 h-4 text-primary-600" /> {userRole}
-                    {primaryUser.department && (
-                      <span className="text-slate-500 font-medium">({primaryUser.department} Department)</span>
-                    )}
-                  </p>
-
-                  <div className="mt-4 max-w-2xl text-slate-500 text-sm leading-relaxed mx-auto md:mx-0">
-                    This is the certified IndNet SCM User Profile. As a verified organization representative, this user manages procurement requests, B2B connections, and collaboration networks on behalf of their organization.
-                  </div>
-
-                  <div className="grid sm:grid-cols-2 gap-4 mt-8 pt-6 border-t border-slate-100 max-w-2xl mx-auto md:mx-0">
-                    <div className="p-4 bg-slate-50 border border-slate-200 text-xs text-left hover:bg-slate-100/50 transition-colors">
-                      <span className="text-slate-500 block font-semibold uppercase tracking-wider text-[9px]">Email Address</span>
-                      <a href={`mailto:${primaryUser.email}`} className="text-indigo-650 hover:underline font-bold block mt-1.5 break-all text-sm">
-                        {primaryUser.email}
-                      </a>
-                    </div>
-                    
-                    <div className="p-4 bg-slate-50 border border-slate-200 text-xs text-left hover:bg-slate-100/50 transition-colors">
-                      <span className="text-slate-500 block font-semibold uppercase tracking-wider text-[9px]">Phone / Mobile</span>
-                      <span className="text-slate-800 font-extrabold block mt-1.5 font-mono text-sm">
-                        {primaryUser.phone || 'Not Disclosed'}
-                      </span>
-                    </div>
-
-                    <div className="p-4 bg-slate-50 border border-slate-200 text-xs text-left hover:bg-slate-100/50 transition-colors">
-                      <span className="text-slate-500 block font-semibold uppercase tracking-wider text-[9px]">Organization Context</span>
-                      <span className="text-slate-800 font-extrabold block mt-1.5 text-sm">
-                        {organization?.name || 'Personal Account'}
-                      </span>
-                    </div>
-
-                    <div className="p-4 bg-slate-50 border border-slate-200 text-xs text-left hover:bg-slate-100/50 transition-colors">
-                      <span className="text-slate-500 block font-semibold uppercase tracking-wider text-[9px]">Location</span>
-                      <span className="text-slate-800 font-extrabold block mt-1.5 flex items-center gap-1 text-sm">
-                        <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-                        {[primaryUser.city || organization?.city, primaryUser.country || organization?.country].filter(Boolean).join(', ') || 'Global Partner'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-8 flex justify-center md:justify-start gap-3">
-                    <Button
-                      onClick={() => router.push('/search')}
-                      variant="outline"
-                      leftIcon={<ArrowLeft className="w-4 h-4" />}
-                      className="rounded-none border-slate-300 font-bold hover:bg-slate-50 text-xs px-4"
-                    >
-                      Go Back
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </Card>
-          </div>
-        </div>
+        </main>
         <PublicFooter />
       </div>
     );
@@ -390,6 +301,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
               <div className="min-w-0">
                 <div className="flex items-center gap-3 flex-wrap">
                   <h1 className="text-2xl font-black text-slate-900 tracking-tight">{supplier.company_name}</h1>
+                  <EntityKindBadge kind="company" />
                   {getStatusBadge(supplier.verification_status || 'unverified')}
                   {supplier.is_premium && (
                     <Badge variant="warning" className="rounded-none"><Shield className="w-3 h-3 mr-1" /> Premium Partner</Badge>

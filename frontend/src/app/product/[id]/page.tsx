@@ -18,6 +18,8 @@ import { Tabs } from '@/components/ui/tabs';
 import { PublicHeader } from '@/components/public-header';
 import { PublicFooter } from '@/components/public-footer';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
+import { EntityKindBadge } from '@/components/entity-kind-badge';
+import { companyProfileHref, displayEntityName } from '@/lib/entity';
 import { Toaster, toast } from 'sonner';
 import type { Product } from '@/lib/types';
 import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils';
@@ -160,28 +162,22 @@ export default function ProductDetailPage() {
     }
   };
 
-  const handleViewCompanyProfile = async () => {
+  const handleViewCompanyProfile = () => {
     if (!product) return;
     if (!user) {
       toast.error('Please log in to view company profiles.');
       router.push('/login');
       return;
     }
-    if (!user.organization_id) {
-      setCompanyProfileGateOpen(true);
+    // Viewing another company's public profile does not depend on the viewer
+    // owning a company profile: personal accounts can browse companies too.
+    const companyId = product.organization?.id || product.organization_id;
+    const href = companyProfileHref(companyId ? String(companyId) : null);
+    if (!href) {
+      toast.error('Company profile is not available for this listing.');
       return;
     }
-    try {
-      const setup = await apiGet<any>('/me/profile/setup-status');
-      if (!setup?.exists) {
-        setCompanyProfileGateOpen(true);
-        return;
-      }
-      const companyId = product.organization?.id || product.organization_id;
-      router.push(`/company-profile?id=${encodeURIComponent(String(companyId))}`);
-    } catch {
-      setCompanyProfileGateOpen(true);
-    }
+    router.push(href);
   };
 
   const resolvedLocations = useMemo(() => {
@@ -573,8 +569,9 @@ export default function ProductDetailPage() {
                       size="lg"
                     />
                     <div className="min-w-0 flex-1">
-                      <h4 className="font-bold text-text truncate text-sm">{org.name}</h4>
+                      <h4 className="font-bold text-text truncate text-sm">{displayEntityName(org.name, 'Company')}</h4>
                       <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <EntityKindBadge kind="company" />
                         {getStatusBadge(org.verification_status || 'unverified')}
                         <span className="text-[10px] text-text-muted capitalize bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
                           {org.type || 'Supplier'}
@@ -874,10 +871,10 @@ export default function ProductDetailPage() {
         </div>
         </Modal>
 
-      <CompanyProfileRequiredModal
-        isOpen={companyProfileGateOpen}
-        onClose={() => setCompanyProfileGateOpen(false)}
-      />
+        <CompanyProfileRequiredModal
+          isOpen={companyProfileGateOpen}
+          onClose={() => setCompanyProfileGateOpen(false)}
+        />
 
         <PublicFooter />
       </div>

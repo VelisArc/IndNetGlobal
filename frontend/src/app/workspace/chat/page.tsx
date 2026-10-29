@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
+import Link from 'next/link';
 import {
   MessagesSquare,
   Users,
@@ -36,6 +37,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { formatTime, formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
+import { EntityKindBadge } from '@/components/entity-kind-badge';
+import {
+  displayEntityName,
+  organizationKind,
+  organizationProfileHref,
+} from '@/lib/entity';
 
 interface UserProfile {
   id: string;
@@ -1143,10 +1150,13 @@ export default function ChatPage() {
                           <Building2 className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-[12.5px] font-medium text-slate-700">{partner.name}</p>
-                          <p className="truncate text-[11px] font-normal text-slate-400">
-                            {partner.type || 'Partner'}
-                            {partner.verification_status === 'verified' ? ' · Verified' : ''}
+                          <p className="truncate text-[12.5px] font-medium text-slate-700">{displayEntityName(partner.name, 'Partner')}</p>
+                          <p className="flex items-center gap-1.5 truncate text-[11px] font-normal text-slate-400">
+                            <span className="truncate">
+                              {partner.type || 'Partner'}
+                              {partner.verification_status === 'verified' ? ' · Verified' : ''}
+                            </span>
+                            <EntityKindBadge kind={organizationKind(partner)} />
                           </p>
                         </div>
                       </div>
@@ -1192,6 +1202,12 @@ export default function ChatPage() {
                             No employees published
                           </p>
                         )}
+                        <Link
+                          href={organizationProfileHref(partner, partner.id) || '/search'}
+                          className="mt-1 inline-flex items-center px-2 py-1 text-[10.5px] font-medium text-slate-500 transition-colors hover:text-slate-900"
+                        >
+                          View {organizationKind(partner) === 'personal' ? 'personal' : 'company'} profile
+                        </Link>
                       </div>
                     )}
                   </div>

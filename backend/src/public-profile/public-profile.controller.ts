@@ -209,6 +209,26 @@ export class PublicProfileController {
     });
   }
 
+  /**
+   * Normalised identity for any partner organisation so the UI can open a
+   * company profile or a personal account profile without guessing from a 404.
+   */
+  @Public()
+  @Get('public/orgs/:id/identity')
+  async getOrgIdentity(@Param('id', ParseUUIDPipe) id: string) {
+    const identity = await this.publicProfileService.getOrgIdentity(id);
+    if (!identity) throw new NotFoundException('Profile not found');
+    return identity;
+  }
+
+  @Public()
+  @Get('public/users/:id')
+  async getPublicUser(@Param('id', ParseUUIDPipe) id: string) {
+    const user = await this.publicProfileService.getPublicUser(id);
+    if (!user) throw new NotFoundException('User profile not found');
+    return user;
+  }
+
   @Put('me/profile/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN)

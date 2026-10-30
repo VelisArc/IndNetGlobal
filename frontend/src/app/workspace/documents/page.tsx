@@ -351,12 +351,12 @@ export default function DocumentsPage() {
           <div className="space-y-4">
             <FileDropzone
               onFilesSelected={handleFileSelect}
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.jpg,.jpeg,.png"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.gif,.webp"
               multiple={false}
               maxFiles={1}
             />
             <p className="text-center text-xs text-text-muted">
-              Supported: PDF, Word, Excel, CSV, JPG, PNG.
+              Supported: PDF, Word, Excel, PowerPoint, text, CSV and images.
             </p>
           </div>
         ) : (

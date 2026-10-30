@@ -1169,7 +1169,7 @@ export default function AccountPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="cursor-pointer inline-flex items-center justify-center rounded-none bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 transition-colors">
                       {logoUploading ? 'Uploading...' : 'Upload Logo'}
-                      <input type="file" accept="image/*" className="hidden" onChange={handleCompanyLogoUpload} disabled={logoUploading} />
+                      <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={handleCompanyLogoUpload} disabled={logoUploading} />
                     </label>
                     {logoUrl && (
                       <button type="button" onClick={() => setLogoUrl('')} className="inline-flex items-center justify-center rounded-none border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors">

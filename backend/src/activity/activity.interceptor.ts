@@ -98,6 +98,8 @@ export class ActivityInterceptor implements NestInterceptor {
     if (/\/accept(?:\/|$)/.test(path)) return 'accept';
     if (/\/reject(?:\/|$)/.test(path)) return 'reject';
     if (/\/verify(?:\/|$)/.test(path)) return 'submit';
+    if (/\/pay(?:\/|$)/.test(path)) return 'pay';
+    if (/\/confirm(?:\/|$)/.test(path)) return 'approve';
     if (/\/rotate(?:\/|$)/.test(path)) return 'rotate';
     if (/\/enable(?:\/|$)/.test(path)) return 'toggle';
     if (/\/approve(?:\/|$)/.test(path)) return 'approve';
@@ -126,6 +128,8 @@ export class ActivityInterceptor implements NestInterceptor {
     if (parts.includes('users')) return { type: 'user', id };
     if (parts.includes('organizations')) return { type: 'organization', id };
     if (parts.includes('api-keys')) return { type: 'api_key', id };
+    if (clean.includes('marketplace/orders'))
+      return { type: 'marketplace_order', id };
     if (parts.includes('purchase-orders'))
       return { type: 'purchase_order', id };
     if (parts.includes('quote-requests')) return { type: 'quote_request', id };

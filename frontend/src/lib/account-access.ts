@@ -10,6 +10,7 @@ export const PERSONAL_NAV_HREFS = new Set<string>([
   '/search',
   '/workspace/geo',
   '/workspace/inquiries',
+  '/workspace/purchases',
   '/workspace/chat',
   '/workspace/notifications',
   '/workspace/account',

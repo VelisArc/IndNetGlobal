@@ -1,0 +1,151 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+} from 'typeorm';
+
+export type MarketplaceOrderStatus =
+  | 'pending_payment'
+  | 'confirmed'
+  | 'processing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled'
+  | 'refunded';
+
+export type MarketplacePaymentStatus =
+  | 'unpaid'
+  | 'created'
+  | 'paid'
+  | 'failed'
+  | 'refunded';
+
+/**
+ * A one-time marketplace purchase. This is deliberately separate from the
+ * procurement purchase-order flow: a personal account or a company can buy a
+ * listed product directly, without a quote, approval chain or connection.
+ *
+ * The product name, SKU, price and both organisation names are snapshotted so
+ * later catalogue or profile edits cannot rewrite an order's history.
+ */
+@Entity('marketplace_orders')
+@Index(['order_number'], { unique: true })
+@Index(['buyer_org_id', 'created_at'])
+@Index(['seller_org_id', 'created_at'])
+@Index(['buyer_user_id'])
+@Index(['status'])
+export class MarketplaceOrder {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 40 })
+  order_number: string;
+
+  @Column()
+  buyer_org_id: string;
+
+  @Column()
+  buyer_user_id: string;
+
+  @Column({ length: 200 })
+  buyer_name: string;
+
+  @Column({ length: 255 })
+  buyer_email: string;
+
+  @Column({ length: 30, nullable: true })
+  buyer_phone: string;
+
+  @Column()
+  seller_org_id: string;
+
+  @Column({ length: 200 })
+  seller_name: string;
+
+  @Column()
+  product_id: string;
+
+  @Column({ length: 300 })
+  product_name: string;
+
+  @Column({ length: 120, nullable: true })
+  product_sku: string;
+
+  @Column('int')
+  quantity: number;
+
+  @Column('decimal', { precision: 15, scale: 2 })
+  unit_price: number;
+
+  @Column('decimal', { precision: 15, scale: 2 })
+  subtotal: number;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  shipping_amount: number;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  tax_amount: number;
+
+  @Column('decimal', { precision: 15, scale: 2 })
+  total_amount: number;
+
+  @Column({ length: 10, default: 'INR' })
+  currency: string;
+
+  @Column({ length: 30, default: 'pending_payment' })
+  status: MarketplaceOrderStatus;
+
+  @Column({ length: 30, default: 'online' })
+  payment_method: 'online' | 'cod';
+
+  @Column({ length: 30, default: 'unpaid' })
+  payment_status: MarketplacePaymentStatus;
+
+  @Column({ length: 30, nullable: true })
+  payment_provider: string;
+
+  @Column({ length: 120, nullable: true })
+  payment_order_id: string;
+
+  @Column({ length: 120, nullable: true })
+  payment_id: string;
+
+  @Column({ type: 'simple-json', nullable: true })
+  shipping_address: {
+    name: string;
+    phone: string;
+    address_line_1: string;
+    address_line_2?: string;
+    city: string;
+    state?: string;
+    country: string;
+    pin_code?: string;
+  };
+
+  @Column({ type: 'text', nullable: true })
+  notes: string;
+
+  @Column({ type: 'text', nullable: true })
+  seller_note: string;
+
+  @Column({ nullable: true })
+  paid_at: Date;
+
+  @Column({ nullable: true })
+  delivered_at: Date;
+
+  @Column({ nullable: true })
+  cancelled_at: Date;
+
+  @Column({ nullable: true })
+  cancelled_by: string;
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}

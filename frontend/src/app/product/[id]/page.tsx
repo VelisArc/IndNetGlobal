@@ -3,8 +3,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, Loader2, AlertTriangle, UserCircle } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, Loader2, AlertTriangle, UserCircle, ShoppingBag } from 'lucide-react';
+import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
+import { openRazorpayCheckout } from '@/lib/razorpay';
+import { useAccountKind } from '@/components/account-kind-provider';
 import { useAuthStore } from '@/stores/auth-store';
 import { Avatar } from '@/components/ui/avatar';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -52,6 +54,20 @@ export default function ProductDetailPage() {
   const { user } = useAuthStore();
   const [profileGateOpen, setProfileGateOpen] = useState(false);
   const [companyProfileGateOpen, setCompanyProfileGateOpen] = useState(false);
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [buySending, setBuySending] = useState(false);
+  const [buyQuantity, setBuyQuantity] = useState<number | string>(1);
+  const [buyMethod, setBuyMethod] = useState<'online' | 'cod'>('online');
+  const [buyShipping, setBuyShipping] = useState({
+    name: '',
+    phone: '',
+    address_line_1: '',
+    city: '',
+    state: '',
+    country: '',
+    pin_code: '',
+  });
+  const { isPersonal } = useAccountKind();
   const org = product?.organization as any;
 
   // Check if user profile is complete for quoting (phone + locations)
@@ -74,6 +90,111 @@ export default function ProductDetailPage() {
     }
     setQuoteOpen(true);
   };
+
+  const openBuyModal = () => {
+    if (!product) return;
+    if (!user) {
+      toast.error('Please log in to buy this product.');
+      router.push('/login');
+      return;
+    }
+    const sellerOrgId = product.organization_id || product.organization?.id;
+    if (sellerOrgId && sellerOrgId === user.organization_id) {
+      toast.error('This is your own listing.');
+      return;
+    }
+    if (!(Number(product.base_price) > 0)) {
+      toast.error('This listing is quote-only. Request a quote instead.');
+      return;
+    }
+    const location = user.locations?.[0];
+    setBuyQuantity(Math.max(1, Number(product.moq || 1)));
+    setBuyMethod('online');
+    setBuyShipping({
+      name: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
+      phone: `${user.country_code || ''}${user.phone || ''}`.trim(),
+      address_line_1: location?.address || '',
+      city: location?.city || '',
+      state: location?.state || '',
+      country: location?.country || '',
+      pin_code: location?.pin_code || '',
+    });
+    setBuyOpen(true);
+  };
+
+  const submitBuy = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!product) return;
+    const quantity = Math.floor(Number(buyQuantity));
+    const minimum = Math.max(1, Number(product.moq || 1));
+    if (!Number.isInteger(quantity) || quantity < minimum) {
+      toast.error(`Enter at least ${minimum} ${product.moq_unit || 'units'}`);
+      return;
+    }
+    if (
+      !buyShipping.name.trim() ||
+      !buyShipping.phone.trim() ||
+      !buyShipping.address_line_1.trim() ||
+      !buyShipping.city.trim() ||
+      !buyShipping.country.trim()
+    ) {
+      toast.error('Add a delivery name, phone, address, city and country');
+      return;
+    }
+    setBuySending(true);
+    try {
+      const result = await apiPost<{
+        order: { id: string };
+        payment?: {
+          key_id: string;
+          order_id: string;
+          amount: number;
+          currency: string;
+          name: string;
+          description: string;
+          prefill?: Record<string, string>;
+        };
+      }>('/private/marketplace/orders', {
+        product_id: product.id,
+        quantity,
+        payment_method: buyMethod,
+        shipping_address: buyShipping,
+      });
+
+      if (result.payment) {
+        try {
+          await openRazorpayCheckout(result.payment, async (response) => {
+            await apiPost(
+              `/private/marketplace/orders/${result.order.id}/verify`,
+              response,
+            );
+          });
+          toast.success('Payment received. Order confirmed.');
+        } catch (error) {
+          toast.error(
+            apiErrorMessage(
+              error,
+              'Order saved. You can complete payment from My Purchases.',
+            ),
+          );
+        }
+      } else {
+        toast.success('Order placed. The seller will contact you.');
+      }
+      setBuyOpen(false);
+      router.push('/workspace/purchases');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not place the order'));
+    } finally {
+      setBuySending(false);
+    }
+  };
+
+  const buySellerId = product?.organization_id || product?.organization?.id;
+  const canBuyProduct =
+    Boolean(product) &&
+    Number(product?.base_price || 0) > 0 &&
+    (!user || !buySellerId || user.organization_id !== buySellerId);
 
   useEffect(() => {
     const saved = localStorage.getItem('favorites');
@@ -740,35 +861,50 @@ export default function ProductDetailPage() {
             )}
 
             <div className="space-y-3">
-              {connectionStatus === 'accepted' ? (
-                <Button 
-                  className="w-full bg-emerald-600 text-white hover:bg-emerald-700 cursor-default" 
-                  size="lg" 
-                  disabled
-                  leftIcon={<Shield className="w-4 h-4" />}
+              {canBuyProduct && (
+                <Button
+                  className="w-full bg-slate-900 text-white hover:bg-slate-800"
+                  size="lg"
+                  onClick={openBuyModal}
+                  leftIcon={<ShoppingBag className="w-4 h-4" />}
                 >
-                  Connected
+                  Buy Now
                 </Button>
-              ) : connectionStatus === 'pending' ? (
-                <Button 
-                  className="w-full" 
-                  variant="secondary" 
-                  size="lg" 
-                  disabled
-                  leftIcon={<Loader2 className="w-4 h-4 animate-spin text-slate-600" />}
-                >
-                  Connection Pending
-                </Button>
-              ) : (
-                <Button 
-                  className="w-full" 
-                  size="lg" 
-                  onClick={handleConnect}
-                  isLoading={connectionActionLoading}
-                  leftIcon={<Send className="w-4 h-4" />}
-                >
-                  Connect with Company
-                </Button>
+              )}
+
+              {!isPersonal && (
+                <>
+                  {connectionStatus === 'accepted' ? (
+                    <Button
+                      className="w-full bg-emerald-600 text-white hover:bg-emerald-700 cursor-default"
+                      size="lg"
+                      disabled
+                      leftIcon={<Shield className="w-4 h-4" />}
+                    >
+                      Connected
+                    </Button>
+                  ) : connectionStatus === 'pending' ? (
+                    <Button
+                      className="w-full"
+                      variant="secondary"
+                      size="lg"
+                      disabled
+                      leftIcon={<Loader2 className="w-4 h-4 animate-spin text-slate-600" />}
+                    >
+                      Connection Pending
+                    </Button>
+                  ) : (
+                    <Button
+                      className="w-full"
+                      size="lg"
+                      onClick={handleConnect}
+                      isLoading={connectionActionLoading}
+                      leftIcon={<Send className="w-4 h-4" />}
+                    >
+                      Connect with Company
+                    </Button>
+                  )}
+                </>
               )}
 
               <Button className="w-full" variant="outline" size="lg" onClick={handleRequestQuote}
@@ -793,6 +929,150 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={buyOpen}
+        onClose={() => setBuyOpen(false)}
+        title={`Buy ${product.name}`}
+      >
+        <form onSubmit={submitBuy} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label={`Quantity (min ${Math.max(1, Number(product.moq || 1))})`}
+              name="quantity"
+              type="number"
+              min={Math.max(1, Number(product.moq || 1))}
+              required
+              value={buyQuantity}
+              onChange={(event) => setBuyQuantity(event.target.value)}
+            />
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text">
+                Payment
+              </label>
+              <select
+                value={buyMethod}
+                onChange={(event) =>
+                  setBuyMethod(event.target.value === 'cod' ? 'cod' : 'online')
+                }
+                className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-text outline-none focus:border-primary-500"
+              >
+                <option value="online">Pay online (Razorpay)</option>
+                <option value="cod">Pay on delivery</option>
+              </select>
+            </div>
+          </div>
+
+          <Input
+            label="Delivery name"
+            required
+            value={buyShipping.name}
+            onChange={(event) =>
+              setBuyShipping((current) => ({
+                ...current,
+                name: event.target.value,
+              }))
+            }
+          />
+          <Input
+            label="Phone"
+            type="tel"
+            required
+            value={buyShipping.phone}
+            onChange={(event) =>
+              setBuyShipping((current) => ({
+                ...current,
+                phone: event.target.value,
+              }))
+            }
+          />
+          <Input
+            label="Address"
+            required
+            value={buyShipping.address_line_1}
+            onChange={(event) =>
+              setBuyShipping((current) => ({
+                ...current,
+                address_line_1: event.target.value,
+              }))
+            }
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="City"
+              required
+              value={buyShipping.city}
+              onChange={(event) =>
+                setBuyShipping((current) => ({
+                  ...current,
+                  city: event.target.value,
+                }))
+              }
+            />
+            <Input
+              label="State"
+              value={buyShipping.state}
+              onChange={(event) =>
+                setBuyShipping((current) => ({
+                  ...current,
+                  state: event.target.value,
+                }))
+              }
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Country"
+              required
+              value={buyShipping.country}
+              onChange={(event) =>
+                setBuyShipping((current) => ({
+                  ...current,
+                  country: event.target.value,
+                }))
+              }
+            />
+            <Input
+              label="PIN code"
+              value={buyShipping.pin_code}
+              onChange={(event) =>
+                setBuyShipping((current) => ({
+                  ...current,
+                  pin_code: event.target.value,
+                }))
+              }
+            />
+          </div>
+
+          <div className="flex items-center justify-between border-t border-border pt-3 text-sm">
+            <span className="text-text-muted">Order total</span>
+            <span className="font-bold text-text">
+              {formatProductPrice(
+                Number(product.base_price || 0) *
+                  Math.max(1, Number(buyQuantity) || 1),
+                product.currency || 'INR',
+              )}
+            </span>
+          </div>
+
+          <div className="flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setBuyOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              isLoading={buySending}
+              leftIcon={<ShoppingBag className="w-4 h-4" />}
+            >
+              {buyMethod === 'cod' ? 'Place order' : 'Pay & place order'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal isOpen={quoteOpen} onClose={() => setQuoteOpen(false)} title={`Request Quote - ${product.name}`}>
         <form onSubmit={async (e) => {

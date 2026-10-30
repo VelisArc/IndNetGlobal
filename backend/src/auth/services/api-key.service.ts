@@ -11,6 +11,8 @@ import { ApiKey } from '../entities/api-key.entity';
 import { AuditService } from '../../audit/audit.service';
 import { PLATFORM_ORGANIZATION_ID } from '../../admin/platform-team.constants';
 import { User } from '../../iam/entities/user.entity';
+import { Organization } from '../../iam/entities/organization.entity';
+import { CompanyProfile } from '../../public-profile/entities/company-profile.entity';
 
 const WORKSPACE_SCOPES = [
   'products:read',
@@ -458,6 +460,10 @@ export class ApiKeyService {
   constructor(
     @InjectRepository(ApiKey) private readonly keyRepo: Repository<ApiKey>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
+    @InjectRepository(Organization)
+    private readonly orgRepo: Repository<Organization>,
+    @InjectRepository(CompanyProfile)
+    private readonly companyProfileRepo: Repository<CompanyProfile>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -511,6 +517,9 @@ export class ApiKeyService {
 
   async create(scope: 'workspace' | 'platform', actor: any, body: any) {
     this.assertScopeRole(scope, actor.role);
+    if (scope === 'workspace') {
+      await this.assertCompanyAccount(actor.organization_id);
+    }
     const name = String(body.name || '').trim();
     if (!name) throw new BadRequestException('API key name is required');
     if (name.length > 120)
@@ -709,6 +718,9 @@ export class ApiKeyService {
   }
 
   async rotate(scope: 'workspace' | 'platform', id: string, actor: any) {
+    if (scope === 'workspace') {
+      await this.assertCompanyAccount(actor.organization_id);
+    }
     const key = await this.getManageableKey(scope, id, actor);
     if (key.revoked_at)
       throw new BadRequestException('A revoked API key cannot be rotated');
@@ -771,6 +783,37 @@ export class ApiKeyService {
   private assertScopeRole(scope: 'workspace' | 'platform', role: string) {
     if (!this.allowedScopes(scope, role).length)
       throw new ForbiddenException('Your role cannot manage these API keys');
+  }
+
+  /**
+   * API keys are a company integration surface. A legacy personal account
+   * cannot create or rotate one until it publishes a company profile.
+   */
+  private async assertCompanyAccount(orgId?: string): Promise<void> {
+    if (!orgId) {
+      throw new ForbiddenException(
+        'API keys are available only for registered companies',
+      );
+    }
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    if (!org) {
+      throw new ForbiddenException(
+        'API keys are available only for registered companies',
+      );
+    }
+    const legacyPersonal =
+      String(org.type || '').toLowerCase() === 'personal' ||
+      String(org.status || '').toLowerCase() === 'personal';
+    if (!legacyPersonal) return;
+    const profile = await this.companyProfileRepo.findOne({
+      where: { org_id: org.id },
+      select: ['id'],
+    });
+    if (!profile) {
+      throw new ForbiddenException(
+        'API keys are available only for registered companies. Publish a company profile first.',
+      );
+    }
   }
 
   private async getManageableKey(

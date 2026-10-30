@@ -43,6 +43,7 @@ import { PlatformFlagsModule } from './platform-flags/platform-flags.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { ActivityModule } from './activity/activity.module';
 import { ActivityInterceptor } from './activity/activity.interceptor';
+import { MarketplaceModule } from './marketplace/marketplace.module';
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { ActivityInterceptor } from './activity/activity.interceptor';
     CatalogModule,
     PublicProfileModule,
     ProcurementModule,
+    MarketplaceModule,
     ChatModule,
     GeoModule,
     InventoryModule,

@@ -19,6 +19,7 @@ import {
   Package,
   Search,
   Settings,
+  ShoppingBag,
   ShoppingCart,
   Users,
   User,
@@ -78,6 +79,7 @@ const navGroups = [
     label: 'Procure',
     items: [
       { href: '/workspace/quotes', label: 'Quotes', icon: MessageSquare },
+      { href: '/workspace/purchases', label: 'My Purchases', icon: ShoppingBag },
       { href: '/workspace/inquiries', label: 'Product Inquiries', icon: Inbox },
       { href: '/workspace/approvals', label: 'Approvals', icon: CheckCircle },
       { href: '/workspace/orders', label: 'Purchase Orders', icon: ShoppingCart },

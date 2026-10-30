@@ -610,6 +610,12 @@ export class MarketplaceService {
           }`,
         );
       }
+    } else if (order.payment_method === 'online') {
+      // An online payment without a gateway handle cannot be reversed here;
+      // do not mark it refunded and pretend the money moved.
+      throw new BadRequestException(
+        'This online payment has no gateway record. Ask platform support to process the refund.',
+      );
     } else {
       // Cash was collected at delivery, so the money moves outside the
       // platform; record the seller's confirmation as a manual refund.
@@ -650,26 +656,32 @@ export class MarketplaceService {
 
   /**
    * Withdraw courier requests that are still open for an order that just got
-   * cancelled or refunded. Accepted quotes are left as history.
+   * cancelled or refunded. Accepted quotes keep their history but the partner
+   * is told to stop, since a pickup may already be scheduled.
    */
   private async closeOpenShippingRequests(
     orderId: string,
     outcome: 'cancelled' | 'refunded',
   ): Promise<void> {
     try {
-      const open = await this.shippingRepo.find({
+      const rows = await this.shippingRepo.find({
         where: {
           order_id: orderId,
-          status: In(['requested', 'quoted']),
+          status: In(['requested', 'quoted', 'accepted']),
         },
       });
-      for (const request of open) {
-        request.status = 'cancelled';
-        await this.shippingRepo.save(request);
+      for (const request of rows) {
+        const wasAccepted = request.status === 'accepted';
+        if (!wasAccepted) {
+          request.status = 'cancelled';
+          await this.shippingRepo.save(request);
+        }
         await this.notifyOrgManagers(
           request.provider_org_id,
-          'Shipping request withdrawn',
-          `The order was ${outcome}, so the shipping request was withdrawn.`,
+          wasAccepted ? 'Order cancelled after quote acceptance' : 'Shipping request withdrawn',
+          wasAccepted
+            ? `The order was ${outcome} after you accepted the quote. Do not dispatch; the seller will confirm any pickup cost separately.`
+            : `The order was ${outcome}, so the shipping request was withdrawn.`,
           `/workspace/purchases?tab=shipping&request=${encodeURIComponent(request.id)}`,
         );
       }

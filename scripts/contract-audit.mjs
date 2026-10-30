@@ -27,10 +27,16 @@ const stripCommentLines = (src) =>
 const routes = [];
 for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts'))) {
   const src = stripCommentLines(fs.readFileSync(file, 'utf8'));
-  const baseMatch = src.match(/@Controller\(\s*['"`]([^'"`]*)['"`]\s*\)/);
-  const base = baseMatch ? baseMatch[1] : '';
   const lines = src.split(/\r?\n/);
+  // One file may declare several controllers (e.g. orders + shipping desk),
+  // so track the controller currently in scope instead of the first one only.
+  let base = '';
   for (let i = 0; i < lines.length; i++) {
+    const baseMatch = lines[i].match(/@Controller\(\s*['"`]([^'"`]*)['"`]\s*\)/);
+    if (baseMatch) {
+      base = baseMatch[1];
+      continue;
+    }
     const m = lines[i].match(/@(Get|Post|Put|Patch|Delete|All|Head|Options)\(\s*([^)]*)\)/);
     if (!m) continue;
     const verb = m[1].toUpperCase();

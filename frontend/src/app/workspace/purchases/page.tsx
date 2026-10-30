@@ -74,8 +74,10 @@ export default function PurchasesPage() {
   const [highlightId, setHighlightId] = useState('');
 
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('order');
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('order');
     if (id) setHighlightId(id);
+    if (params.get('tab') === 'seller') setTab('seller');
   }, []);
 
   useEffect(() => {

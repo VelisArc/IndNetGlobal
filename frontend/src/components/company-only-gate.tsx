@@ -45,8 +45,8 @@ export function CompanyOnlyGate({ children }: { children: React.ReactNode }) {
           module and the rest of the business workspace.
         </p>
         <p className="mt-2 text-sm leading-6 text-slate-500">
-          Meanwhile your personal account can still discover products, send
-          inquiries and message partners.
+          Meanwhile your personal account can still discover products, buy
+          listed items directly, send inquiries and message partners.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Link

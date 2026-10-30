@@ -165,6 +165,7 @@ export default {
       ctx.expectStatus(res, 201, 'company workspace key creation');
       const createdId = res.body?.id;
       if (createdId) {
+        ctx.dbRow('api_keys', createdId);
         await ctx.ws.del(`/private/api-keys/${createdId}`);
       }
       return 'company workspace allowed and key cleaned up';

@@ -11,7 +11,6 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthStore } from '@/stores/auth-store';
 import { useAccountKind } from '@/components/account-kind-provider';
-import { EmailVerificationBanner } from '@/components/email-verification-banner';
 
 interface ActivityItem {
   id: string;
@@ -179,7 +178,6 @@ export default function WorkspaceOverviewPage() {
 
   return (
     <div className="space-y-6 pb-6">
-      <EmailVerificationBanner />
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50 border border-slate-200 p-6 rounded-none shadow-none text-slate-900 relative overflow-hidden">
         <div className="relative z-10">
           <h2 className="text-2xl font-black tracking-tight text-slate-900">Welcome back, {user?.first_name || 'User'}</h2>

@@ -692,7 +692,6 @@ export class CatalogService {
     for (const key of this.allowedProductFields) {
       if (key in data) sanitized[key] = data[key];
     }
-    this.normalizeShippingFields(sanitized);
     const sku = this.normalizeSku(sanitized.sku);
     if (sku) {
       await this.assertSkuUnique(organizationId, sku);
@@ -760,42 +759,7 @@ export class CatalogService {
     'sample_info',
     'custom_options',
     'visibility',
-    'shipping_mode',
-    'shipping_fee',
-    'shipping_notes',
   ]);
-
-  /**
-   * Sellers either dispatch themselves (optionally with a flat fee) or ask a
-   * logistics partner to ship. A third-party listing must not pre-charge a
-   * shipping fee; the courier quote sets it later.
-   */
-  private normalizeShippingFields(data: Record<string, any>): void {
-    if ('shipping_mode' in data) {
-      data.shipping_mode =
-        String(data.shipping_mode).toLowerCase() === 'third_party'
-          ? 'third_party'
-          : 'self';
-    }
-    if ('shipping_fee' in data) {
-      const fee = Number(data.shipping_fee);
-      if (!Number.isFinite(fee) || fee < 0 || fee > 10000000) {
-        throw new BadRequestException(
-          'Shipping fee must be zero or a positive amount',
-        );
-      }
-      data.shipping_fee = Math.round(fee * 100) / 100;
-    }
-    if ('shipping_notes' in data) {
-      data.shipping_notes =
-        typeof data.shipping_notes === 'string'
-          ? data.shipping_notes.trim().slice(0, 2000) || null
-          : null;
-    }
-    if (data.shipping_mode === 'third_party') {
-      data.shipping_fee = 0;
-    }
-  }
 
   async updateProduct(
     id: string,
@@ -812,7 +776,6 @@ export class CatalogService {
     for (const key of this.allowedProductFields) {
       if (key in data) sanitized[key] = data[key];
     }
-    this.normalizeShippingFields(sanitized);
     if ('sku' in data) {
       const sku = this.normalizeSku(data.sku);
       if (sku) {

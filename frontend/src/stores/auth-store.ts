@@ -52,10 +52,6 @@ interface AuthState {
     organization_name?: string;
     organization_type?: string;
     phone?: string;
-    country_code?: string;
-    address_line_1?: string;
-    city?: string;
-    country?: string;
     invitation_token?: string;
   }) => Promise<{ requires2FA: boolean }>;
   logout: () => Promise<void>;

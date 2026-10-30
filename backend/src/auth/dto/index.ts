@@ -71,28 +71,7 @@ export class RegisterDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(30)
   phone?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(10)
-  country_code?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  address_line_1?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  city?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  country?: string;
 
   // NOTE: `role` is intentionally NOT accepted on public registration.
   // Privilege assignment happens only through invitations/admin flows.

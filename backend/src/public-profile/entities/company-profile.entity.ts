@@ -106,20 +106,6 @@ export class CompanyProfile {
   @Column({ nullable: true, length: 500 })
   website: string;
 
-  /** Business contact details shown to buyers and partners. */
-  @Column({ nullable: true, length: 255 })
-  email: string;
-
-  @Column({ nullable: true, length: 30 })
-  phone: string;
-
-  /**
-   * Opt-in for the third-party shipping marketplace: companies that provide
-   * courier / logistics services appear in sellers' shipping-partner picker.
-   */
-  @Column({ default: false })
-  offers_logistics: boolean;
-
   @Column({ type: 'simple-json', nullable: true })
   social_links: {
     linkedin?: string;

@@ -18,7 +18,6 @@ import { apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
@@ -84,14 +83,8 @@ export default function AdminFeatureFlagsPage() {
     }
   };
 
-  const [confirmReset, setConfirmReset] = useState(false);
-
-  const handleReset = () => {
-    setConfirmReset(true);
-  };
-
-  const performReset = async () => {
-    setConfirmReset(false);
+  const handleReset = async () => {
+    if (!window.confirm('Reset all feature flags to platform defaults?')) return;
     setResetting(true);
     try {
       const data = await apiPost<FeatureFlag[]>('/private/admin/feature-flags/reset');
@@ -122,15 +115,6 @@ export default function AdminFeatureFlagsPage() {
   return (
     <div className="space-y-4">
       <Toaster position="top-right" richColors />
-      <ConfirmationDialog
-        isOpen={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        onConfirm={() => void performReset()}
-        title="Reset all feature flags?"
-        message="Every flag returns to its platform default. Modules that are currently switched on or off will change immediately for all tenants."
-        confirmLabel="Reset flags"
-        variant="warning"
-      />
 
       <AdminPageHeader
         title="Feature Flag Management"

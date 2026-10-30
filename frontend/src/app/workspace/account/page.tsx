@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs } from '@/components/ui/tabs';
 import { Modal } from '@/components/ui/modal';
-import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
@@ -81,19 +80,6 @@ export default function AccountPage() {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [countryCode, setCountryCode] = useState('+91');
   const [userLocations, setUserLocations] = useState<UserLocation[]>([]);
-
-  useEffect(() => {
-    const savedCode = (user as any)?.country_code;
-    if (savedCode) setCountryCode(savedCode);
-  }, [user?.id, (user as any)?.country_code]);
-
-  const [pendingConfirm, setPendingConfirm] = useState<{
-    title: string;
-    message: string;
-    confirmLabel: string;
-    variant?: 'danger' | 'warning' | 'info';
-    onConfirm: () => void | Promise<void>;
-  } | null>(null);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<UserLocation | null>(null);
 
@@ -452,18 +438,9 @@ export default function AccountPage() {
   };
 
   const handleDeleteLocation = (id: string) => {
-    const location = userLocations.find((item) => item.id === id);
-    setPendingConfirm({
-      title: 'Remove this location?',
-      message: `${location?.label || 'This delivery address'} will be removed from your personal profile. Click "Update Personal Info" afterwards to save the change.`,
-      confirmLabel: 'Remove location',
-      variant: 'danger',
-      onConfirm: () => {
-        setUserLocations((prev) => prev.filter((item) => item.id !== id));
-        setPendingConfirm(null);
-        toast.success('Location removed. Click "Update Personal Info" to save.');
-      },
-    });
+    if (!confirm('Remove this location?')) return;
+    setUserLocations(prev => prev.filter(l => l.id !== id));
+    toast.success('Location removed. Click "Update Personal Info" to save.');
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -513,8 +490,6 @@ export default function AccountPage() {
         orgType = 'Manufacturer';
       } else if (initCompanyType === 'distributor') {
         orgType = 'Distributor';
-      } else if (initCompanyType === 'logistics_partner') {
-        orgType = 'LogisticsPartner';
       }
       
       if (orgId) {
@@ -582,10 +557,6 @@ export default function AccountPage() {
     if (longitude !== undefined) data.longitude = longitude ? parseFloat(longitude) : null;
     if (logoUrl !== undefined) data.logo_url = logoUrl;
     if (associatedCompanies !== undefined) data.associated_companies = associatedCompanies;
-    if ('offers_logistics' in data) {
-      data.offers_logistics =
-        data.offers_logistics === 'on' || data.offers_logistics === 'true';
-    }
 
     // Convert founded_year properly
     if (data.founded_year !== undefined) {
@@ -665,22 +636,10 @@ export default function AccountPage() {
   };
 
   const deleteAssociatedCompany = (index: number) => {
-    const company = associatedCompanies[index];
-    setPendingConfirm({
-      title: 'Remove associated company?',
-      message: `${company?.name || 'This branch'} will be removed from your business identity. Click "Save Business Identity" afterwards to persist the change.`,
-      confirmLabel: 'Remove company',
-      variant: 'danger',
-      onConfirm: () => {
-        setAssociatedCompanies((current) =>
-          current.filter((_, itemIndex) => itemIndex !== index),
-        );
-        setPendingConfirm(null);
-        toast.success(
-          'Associated company removed. Click Save Business Identity to save permanently.',
-        );
-      },
-    });
+    if (!confirm('Are you sure you want to delete this company?')) return;
+    const updated = associatedCompanies.filter((_, i) => i !== index);
+    setAssociatedCompanies(updated);
+    toast.success('Associated company removed. Click Save Business Identity to save permanently.');
   };
 
   // =============================================
@@ -695,34 +654,20 @@ export default function AccountPage() {
   };
 
   // Delete handlers
-  const handleDeleteResource = (type: typeof modalType, id: string) => {
-    const noun =
-      type === 'address' ? 'address' : type === 'certification' ? 'certification' : 'document';
-    setPendingConfirm({
-      title: `Delete this ${noun}?`,
-      message:
-        type === 'document'
-          ? 'This document will be permanently removed from your company profile and the verification evidence attached to it.'
-          : `This ${noun} will be permanently removed from your company profile. This cannot be undone.`,
-      confirmLabel: `Delete ${noun}`,
-      variant: 'danger',
-      onConfirm: async () => {
-        try {
-          const endpoint =
-            type === 'address'
-              ? `/me/profile/addresses/${id}`
-              : type === 'certification'
-                ? `/me/profile/certifications/${id}`
-                : `/me/profile/documents/${id}`;
-          await apiDelete(endpoint);
-          setPendingConfirm(null);
-          toast.success(`${noun.charAt(0).toUpperCase() + noun.slice(1)} deleted successfully`);
-          fetchCompanyProfile();
-        } catch (error) {
-          toast.error(apiErrorMessage(error, `Failed to delete ${noun}`));
-        }
-      },
-    });
+  const handleDeleteResource = async (type: typeof modalType, id: string) => {
+    if (!confirm('Are you sure you want to delete this resource?')) return;
+    try {
+      let endpoint = '';
+      if (type === 'address') endpoint = `/me/profile/addresses/${id}`;
+      else if (type === 'certification') endpoint = `/me/profile/certifications/${id}`;
+      else if (type === 'document') endpoint = `/me/profile/documents/${id}`;
+
+      await apiDelete(endpoint);
+      toast.success(`${type.charAt(0).toUpperCase() + type.slice(1)} deleted successfully`);
+      fetchCompanyProfile();
+    } catch {
+      toast.error(`Failed to delete ${type}`);
+    }
   };
 
   // Submit modal form (Add/Edit)
@@ -871,42 +816,6 @@ export default function AccountPage() {
                     className="flex-1 px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1">Required for sending quote requests to suppliers.</p>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
-                <div className="flex items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                  <span className="min-w-0 flex-1 truncate">{user?.email}</span>
-                  <span
-                    className={`shrink-0 border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                      (user as any)?.email_verified
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-amber-200 bg-amber-50 text-amber-700'
-                    }`}
-                  >
-                    {(user as any)?.email_verified ? 'Verified' : 'Unverified'}
-                  </span>
-                </div>
-                <p className="mt-1 text-[10px] text-slate-400">
-                  Your email is your sign-in identity and cannot be edited here. Use the verification banner on the overview page to resend the link.
-                </p>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Address</label>
-                <input type="text" name="address_line" defaultValue={(user as any)?.address_line || ''}
-                  placeholder="Street, building, area"
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
-                  <input type="text" name="city" defaultValue={(user as any)?.city || ''}
-                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Country</label>
-                  <input type="text" name="country" defaultValue={(user as any)?.country || ''}
-                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
-                </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Department</label>
@@ -1077,16 +986,6 @@ export default function AccountPage() {
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" 
                 />
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Business Phone</label>
-                <input
-                  type="tel"
-                  placeholder="+91 98765 43210"
-                  value={initPhone}
-                  onChange={(e) => setInitPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
-                />
-              </div>
             </div>
 
             <div className="grid sm:grid-cols-3 gap-4">
@@ -1102,7 +1001,6 @@ export default function AccountPage() {
                   <option value="distributor">Distributor / Trading</option>
                   <option value="raw_materials">Raw Materials Supplier</option>
                   <option value="services">Service Provider</option>
-                  <option value="logistics_partner">Logistics / Shipping Partner</option>
                 </select>
               </div>
               <div>
@@ -1234,27 +1132,6 @@ export default function AccountPage() {
 
             <div className="grid sm:grid-cols-3 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Business Email</label>
-                <input type="email" name="email" placeholder="sales@company.com" defaultValue={profile.email || ''}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Business Phone</label>
-                <input type="tel" name="phone" placeholder="+91 98765 43210" defaultValue={profile.phone || ''}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Logistics services</label>
-                <label className="flex h-[34px] cursor-pointer items-center gap-2 border border-slate-200 bg-white px-3 text-[11px] text-slate-700">
-                  <input type="hidden" name="offers_logistics" value="false" />
-                  <input type="checkbox" name="offers_logistics" value="on" defaultChecked={!!profile.offers_logistics} className="rounded-none border-slate-300 text-slate-900 focus:ring-slate-900" />
-                  We ship orders for other companies
-                </label>
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Type</label>
                 <select name="company_type" defaultValue={profile.company_type || 'manufacturer'}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900">
@@ -1263,7 +1140,6 @@ export default function AccountPage() {
                   <option value="distributor">Distributor / Trading</option>
                   <option value="raw_materials">Raw Materials Supplier</option>
                   <option value="services">Service Provider</option>
-                  <option value="logistics_partner">Logistics / Shipping Partner</option>
                 </select>
               </div>
               <div>
@@ -2241,16 +2117,6 @@ export default function AccountPage() {
           </div>
         </form>
       </Modal>
-
-      <ConfirmationDialog
-        isOpen={!!pendingConfirm}
-        onClose={() => setPendingConfirm(null)}
-        onConfirm={() => void pendingConfirm?.onConfirm()}
-        title={pendingConfirm?.title || 'Confirm action'}
-        message={pendingConfirm?.message || ''}
-        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
-        variant={pendingConfirm?.variant || 'danger'}
-      />
     </div>
   );
 }

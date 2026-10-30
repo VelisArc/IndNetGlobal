@@ -8,7 +8,6 @@ import {
 } from 'typeorm';
 
 export type MarketplaceOrderStatus =
-  | 'awaiting_shipping_quote'
   | 'pending_payment'
   | 'confirmed'
   | 'processing'
@@ -16,8 +15,6 @@ export type MarketplaceOrderStatus =
   | 'delivered'
   | 'cancelled'
   | 'refunded';
-
-export type MarketplaceShippingMode = 'self' | 'third_party';
 
 export type MarketplacePaymentStatus =
   | 'unpaid'
@@ -100,16 +97,6 @@ export class MarketplaceOrder {
 
   @Column({ length: 30, default: 'pending_payment' })
   status: MarketplaceOrderStatus;
-
-  /** Snapshot of the listing's fulfilment model at purchase time. */
-  @Column({ length: 20, default: 'self' })
-  shipping_mode: MarketplaceShippingMode;
-
-  @Column({ length: 200, nullable: true })
-  shipping_provider_name: string;
-
-  @Column({ length: 120, nullable: true })
-  shipping_tracking_number: string;
 
   @Column({ length: 30, default: 'online' })
   payment_method: 'online' | 'cod';

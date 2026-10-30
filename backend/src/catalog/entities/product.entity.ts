@@ -91,23 +91,6 @@ export class Product {
   @Column({ default: true })
   is_active: boolean;
 
-  /**
-   * Fulfilment model chosen by the seller when listing:
-   *  - `self`         the seller dispatches the product to the buyer itself and
-   *                   may charge a flat shipping fee (`shipping_fee`),
-   *  - `third_party`  the seller asks a logistics company to ship the order;
-   *                   the courier quotes a rate for the pickup→delivery
-   *                   distance before the buyer pays.
-   */
-  @Column({ length: 20, default: 'self' })
-  shipping_mode: 'self' | 'third_party';
-
-  @Column('decimal', { precision: 12, scale: 2, default: 0 })
-  shipping_fee: number;
-
-  @Column({ type: 'text', nullable: true })
-  shipping_notes: string;
-
   @Column({ type: 'simple-json', nullable: true })
   tags: string[];
 

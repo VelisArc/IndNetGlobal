@@ -51,9 +51,6 @@ interface CatalogProduct extends Product {
   visibility?: string;
   hs_code?: string;
   tags?: string[];
-  shipping_mode?: 'self' | 'third_party';
-  shipping_fee?: number;
-  shipping_notes?: string | null;
 }
 
 interface ProductListingForm {
@@ -72,9 +69,6 @@ interface ProductListingForm {
   status: string;
   tags: string;
   locations: string[];
-  shipping_mode: 'self' | 'third_party';
-  shipping_fee: string;
-  shipping_notes: string;
 }
 
 interface BlueprintForm {
@@ -92,7 +86,6 @@ const emptyListing: ProductListingForm = {
   name: '', sku: '', description: '', category_id: '', base_price: '', currency: 'INR',
   moq: '', moq_unit: 'pcs', lead_time_days: '', origin_country: 'India', hs_code: '',
   visibility: 'public', status: 'active', tags: '', locations: [],
-  shipping_mode: 'self', shipping_fee: '', shipping_notes: '',
 };
 
 const emptyBlueprint: BlueprintForm = {
@@ -133,15 +126,6 @@ export default function ProductsPage() {
       setCopiedId(null);
     }, 1500);
   };
-
-  // Deep links from the assistant and notifications use ?tab=blueprints so a
-  // BOM recommendation lands on the BOM assembly list, not the catalog.
-  useEffect(() => {
-    const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab && ['catalog', 'blueprints', 'categories'].includes(tab)) {
-      setActiveTab(tab);
-    }
-  }, []);
 
   const loadData = async () => {
     setLoading(true);
@@ -272,12 +256,6 @@ export default function ProductsPage() {
         status: listingForm.status,
         tags: listingForm.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
         locations: listingForm.locations || [],
-        shipping_mode: listingForm.shipping_mode,
-        shipping_fee:
-          listingForm.shipping_mode === 'self'
-            ? Number(listingForm.shipping_fee || 0)
-            : 0,
-        shipping_notes: listingForm.shipping_notes || undefined,
       };
       const product = editingProductId
         ? await apiPut<CatalogProduct>(`/public/catalog/admin/products/${editingProductId}`, payload)
@@ -330,12 +308,6 @@ export default function ProductsPage() {
       status: product.status || 'draft',
       tags: product.tags?.join(', ') || '',
       locations: (product as any).locations || [],
-      shipping_mode:
-        (product as any).shipping_mode === 'third_party'
-          ? 'third_party'
-          : 'self',
-      shipping_fee: String((product as any).shipping_fee ?? ''),
-      shipping_notes: (product as any).shipping_notes || '',
     });
     setListingImage(null);
     setListingImagePreview(product.images?.[0]?.url || '');
@@ -667,20 +639,6 @@ export default function ProductsPage() {
                       </p>
                       <p className="font-bold text-slate-700 truncate">{product.hs_code || 'Not added'}</p>
                     </div>
-
-                    {/* Shipping */}
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 leading-none">
-                        <Sparkles className="h-3.5 w-3.5 text-slate-400 shrink-0" /> Shipping
-                      </p>
-                      <p className="font-bold text-slate-700 truncate">
-                        {product.shipping_mode === 'third_party'
-                          ? 'Partner quote'
-                          : Number(product.shipping_fee || 0) > 0
-                            ? formatProductPrice(Number(product.shipping_fee), product.currency)
-                            : 'Free / self-ship'}
-                      </p>
-                    </div>
                   </div>
 
                   {/* Actions and Tags Section */}
@@ -818,76 +776,6 @@ export default function ProductsPage() {
             <Select label="Visibility" value={listingForm.visibility} onChange={(e) => updateListing('visibility', e.target.value)} options={[{ value: 'public', label: 'Public marketplace' }, { value: 'restricted', label: 'Restricted' }, { value: 'private', label: 'Private' }]} className="!rounded-none" />
             <Select label="Status" value={listingForm.status} onChange={(e) => updateListing('status', e.target.value)} options={[{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }]} className="!rounded-none" />
           </div>
-
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-700">Shipping &amp; Fulfilment</p>
-            <p className="text-xs text-text-muted">Decide who dispatches this product. Buyers see the charge and the dispatch route before paying.</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {[
-              {
-                value: 'self' as const,
-                title: 'We ship it ourselves',
-                body: 'Your team packs and dispatches the order directly to the buyer. You may add a flat shipping fee.',
-              },
-              {
-                value: 'third_party' as const,
-                title: 'Use a logistics partner',
-                body: 'After an order arrives, ask a registered shipping company to collect and deliver it. They quote the distance-based charge.',
-              },
-            ].map((option) => (
-              <label
-                key={option.value}
-                className={`flex cursor-pointer items-start gap-2.5 border p-3 transition-colors ${
-                  listingForm.shipping_mode === option.value
-                    ? 'border-slate-500 bg-slate-50'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="shipping_mode"
-                  value={option.value}
-                  checked={listingForm.shipping_mode === option.value}
-                  onChange={() => updateListing('shipping_mode', option.value)}
-                  className="mt-0.5 shrink-0"
-                />
-                <span className="min-w-0">
-                  <span className="block text-xs font-bold text-slate-800">{option.title}</span>
-                  <span className="mt-0.5 block text-[10px] leading-relaxed text-slate-500">{option.body}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {listingForm.shipping_mode === 'self' ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input
-                label="Flat shipping fee"
-                type="number"
-                min={0}
-                value={listingForm.shipping_fee}
-                onChange={(event) => updateListing('shipping_fee', event.target.value)}
-                placeholder="0 for free shipping"
-                className="!rounded-none"
-              />
-              <div className="flex items-end">
-                <p className="text-[10px] leading-relaxed text-slate-500">
-                  Added once per order, not per unit. Leave 0 to advertise free shipping.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="border border-slate-200 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
-              Add a <strong>Logistics / Shipping Partner</strong> from <Link href="/workspace/purchases?tab=shipping" className="font-bold underline">My Purchases → Shipping desk</Link> once an order arrives. The courier quotes freight by pickup-to-delivery distance; the buyer pays the final total.
-            </div>
-          )}
-          <Textarea
-            label="Shipping notes for buyers"
-            value={listingForm.shipping_notes}
-            onChange={(event) => updateListing('shipping_notes', event.target.value)}
-            placeholder="Dispatch days, packaging, pickup terms, freight inclusions…"
-            className="!rounded-none"
-          />
 
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-slate-700">Branch Locations Availability</p>

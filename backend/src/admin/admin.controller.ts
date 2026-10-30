@@ -583,6 +583,28 @@ export class AdminController {
     return this.adminService.getBroadcastAudienceCount(audience || 'all');
   }
 
+  @Get('broadcasts/recipients')
+  @Roles(...PLATFORM_READ_ROLES)
+  async broadcastRecipients(
+    @Query('search') search?: string,
+    @Query('role') role?: string,
+    @Query('organization_id') organizationId?: string,
+    @Query('verified') verified?: string,
+    @Query('plan') plan?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.adminService.listBroadcastRecipients({
+      search,
+      role,
+      organization_id: organizationId,
+      verified,
+      plan,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
   @Post('broadcasts')
   @Roles(...PLATFORM_OPERATIONS_ROLES)
   async createBroadcast(@Body() body: any, @Req() req: any) {

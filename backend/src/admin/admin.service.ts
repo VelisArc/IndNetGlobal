@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, Repository } from 'typeorm';
+import { Brackets, In, Not, Repository } from 'typeorm';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { Team } from '../iam/entities/team.entity';
@@ -2501,6 +2501,117 @@ export class AdminService {
     };
   }
 
+  /**
+   * Searchable recipient directory for hand-picked broadcasts. Only active
+   * members are listed; every filter narrows the same query used for sending.
+   */
+  async listBroadcastRecipients(params: {
+    search?: string;
+    role?: string;
+    organization_id?: string;
+    verified?: string;
+    plan?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = Math.max(1, Math.floor(Number(params.page) || 1));
+    const limit = Math.min(
+      200,
+      Math.max(1, Math.floor(Number(params.limit) || 50)),
+    );
+    const qb = this.userRepo
+      .createQueryBuilder('u')
+      .innerJoin(Organization, 'org', 'org.id = u.organization_id')
+      .leftJoin(Subscription, 'sub', 'sub.organization_id = u.organization_id')
+      .where('u.status = :status', { status: 'active' });
+
+    const search = (params.search || '').trim();
+    if (search) {
+      const term = `%${search.toLowerCase()}%`;
+      qb.andWhere(
+        new Brackets((where) => {
+          where
+            .where('LOWER(u.email) LIKE :term', { term })
+            .orWhere('LOWER(u.first_name) LIKE :term', { term })
+            .orWhere('LOWER(u.last_name) LIKE :term', { term })
+            .orWhere('LOWER(org.name) LIKE :term', { term });
+        }),
+      );
+    }
+    if (params.role === 'owner_admin') {
+      qb.andWhere('LOWER(u.role) IN (:...ownerRoles)', {
+        ownerRoles: ['owner', 'org_admin', 'workspace_owner'],
+      });
+    } else if (params.role) {
+      qb.andWhere('LOWER(u.role) = :role', {
+        role: String(params.role).toLowerCase(),
+      });
+    }
+    if (params.organization_id) {
+      qb.andWhere('u.organization_id = :orgId', {
+        orgId: params.organization_id,
+      });
+    }
+    if (params.verified === 'verified') {
+      qb.andWhere('LOWER(org.verification_status) = :verified', {
+        verified: 'verified',
+      });
+    } else if (params.verified === 'unverified') {
+      qb.andWhere("LOWER(COALESCE(org.verification_status, '')) <> :verified", {
+        verified: 'verified',
+      });
+    }
+    if (params.plan === 'free') {
+      qb.andWhere(
+        "(sub.plan IS NULL OR sub.plan = 'free' OR LOWER(COALESCE(sub.status, '')) NOT IN ('active', 'trial'))",
+      );
+    } else if (params.plan === 'paid') {
+      qb.andWhere(
+        "sub.plan IS NOT NULL AND sub.plan <> 'free' AND LOWER(COALESCE(sub.status, '')) IN ('active', 'trial')",
+      );
+    } else if (params.plan) {
+      qb.andWhere('sub.plan = :plan', { plan: params.plan });
+    }
+
+    const total = await qb.getCount();
+    const rows = await qb
+      .select('u.id', 'id')
+      .addSelect('u.first_name', 'first_name')
+      .addSelect('u.last_name', 'last_name')
+      .addSelect('u.email', 'email')
+      .addSelect('u.role', 'role')
+      .addSelect('u.organization_id', 'organization_id')
+      .addSelect('org.name', 'organization_name')
+      .addSelect('org.type', 'organization_type')
+      .addSelect('org.verification_status', 'verification_status')
+      .addSelect('sub.plan', 'plan')
+      .orderBy('org.name', 'ASC')
+      .addOrderBy('u.role', 'ASC')
+      .addOrderBy('u.first_name', 'ASC')
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .getRawMany();
+
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        first_name: row.first_name || null,
+        last_name: row.last_name || null,
+        email: row.email,
+        role: row.role,
+        organization_id: row.organization_id,
+        organization_name: row.organization_name || 'Unknown organisation',
+        organization_type: row.organization_type || null,
+        verified:
+          String(row.verification_status || '').toLowerCase() === 'verified',
+        plan: row.plan || 'free',
+      })),
+      total,
+      page,
+      limit,
+    };
+  }
+
   async createBroadcast(
     data: {
       title: string;
@@ -2508,6 +2619,8 @@ export class AdminService {
       priority?: string;
       audience?: string;
       channel?: string;
+      recipient_ids?: string[];
+      custom_emails?: string[] | string;
     },
     actorId: string,
   ) {
@@ -2519,23 +2632,90 @@ export class AdminService {
     ) {
       throw new BadRequestException('title and message are required');
     }
-    const audience = data.audience || 'all';
     const priority = data.priority || 'normal';
     const channel = data.channel || 'in_app';
-    if (!['all', 'buyers', 'suppliers', 'verified'].includes(audience)) {
-      throw new BadRequestException('Unknown broadcast audience');
-    }
     if (!['in_app', 'email', 'both'].includes(channel)) {
       throw new BadRequestException('Unknown broadcast channel');
     }
     if (!['low', 'normal', 'high', 'urgent'].includes(priority)) {
       throw new BadRequestException('Unknown broadcast priority');
     }
+
+    // Hand-picked recipients take precedence over the segment selector.
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const rawIds = Array.isArray(data.recipient_ids) ? data.recipient_ids : [];
+    const validIds = rawIds.filter(
+      (value): value is string =>
+        typeof value === 'string' && uuidPattern.test(value),
+    );
+    if (validIds.length !== rawIds.length) {
+      throw new BadRequestException('One or more recipient ids are invalid');
+    }
+    const ids = [...new Set(validIds)];
+    if (ids.length > 500) {
+      throw new BadRequestException(
+        'A broadcast can target at most 500 selected members',
+      );
+    }
+    const rawEmails = Array.isArray(data.custom_emails)
+      ? data.custom_emails.join(',')
+      : typeof data.custom_emails === 'string'
+        ? data.custom_emails
+        : '';
+    const emailTokens = rawEmails
+      .split(/[\s,;]+/)
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean);
+    const invalidEmail = emailTokens.find(
+      (value) => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value),
+    );
+    if (invalidEmail) {
+      throw new BadRequestException(`Invalid email address: ${invalidEmail}`);
+    }
+    const customEmails = [...new Set(emailTokens)];
+    if (customEmails.length > 50) {
+      throw new BadRequestException(
+        'At most 50 additional email addresses are allowed',
+      );
+    }
+    const isCustom = ids.length > 0 || customEmails.length > 0;
+    const audience = isCustom ? 'custom' : data.audience || 'all';
+    if (
+      !isCustom &&
+      !['all', 'buyers', 'suppliers', 'verified'].includes(audience)
+    ) {
+      throw new BadRequestException('Unknown broadcast audience');
+    }
+    if (channel === 'in_app' && customEmails.length > 0) {
+      throw new BadRequestException(
+        'Additional email addresses need the Email or In-App + Email channel',
+      );
+    }
+
     // Resolve the real audience; the old implementation counted a heuristic
     // and then dispatched to every active user regardless of the filter.
-    const recipients = await this.broadcastRecipientQuery(audience)
-      .select(['u.id', 'u.email', 'u.first_name', 'u.organization_id'])
-      .getMany();
+    const recipients = isCustom
+      ? ids.length
+        ? await this.userRepo.find({
+            where: { id: In(ids), status: 'active' },
+          })
+        : []
+      : await this.broadcastRecipientQuery(audience)
+          .select(['u.id', 'u.email', 'u.first_name', 'u.organization_id'])
+          .getMany();
+
+    const userEmails = recipients
+      .map((user) => String(user.email || '').toLowerCase())
+      .filter(Boolean);
+    const userEmailSet = new Set(userEmails);
+    const extraCustomEmails = customEmails.filter(
+      (email) => !userEmailSet.has(email),
+    );
+    const emailTargets = [...userEmailSet, ...extraCustomEmails];
+    const recipientCount = isCustom
+      ? recipients.length + extraCustomEmails.length
+      : recipients.length;
 
     const actor = await this.userRepo.findOne({ where: { id: actorId } });
     const authorName = actor
@@ -2551,7 +2731,7 @@ export class AdminService {
       channel,
       sent_by: actorId,
       author_name: authorName,
-      recipient_count: recipients.length,
+      recipient_count: recipientCount,
     });
     // Persist before dispatch so the history survives a mail/queue failure.
     const savedRecord = await this.broadcastRepo.save(record);
@@ -2604,10 +2784,8 @@ export class AdminService {
       }
     }
 
-    if (recipients.length > 0 && ['email', 'both'].includes(channel)) {
-      const emails = recipients
-        .map((user) => user.email)
-        .filter((email): email is string => Boolean(email));
+    if (emailTargets.length > 0 && ['email', 'both'].includes(channel)) {
+      const emails = emailTargets;
       for (let index = 0; index < emails.length; index += 50) {
         try {
           await this.notificationService.sendEmail({
@@ -2635,7 +2813,9 @@ export class AdminService {
         title: record.title,
         audience,
         channel,
-        recipient_count: recipients.length,
+        recipient_count: recipientCount,
+        selected_members: recipients.length,
+        custom_emails: extraCustomEmails.length,
       },
     });
 

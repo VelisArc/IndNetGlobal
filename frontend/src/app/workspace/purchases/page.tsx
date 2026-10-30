@@ -7,6 +7,7 @@ import {
   MapPin,
   Package,
   RefreshCw,
+  RotateCcw,
   Send,
   ShoppingBag,
   Truck,
@@ -19,6 +20,7 @@ import { Modal } from '@/components/ui/modal';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Toaster, toast } from 'sonner';
 import { useAccountKind } from '@/components/account-kind-provider';
 import { formatProductPrice } from '@/lib/utils';
@@ -179,12 +181,19 @@ export default function PurchasesPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [highlightId, setHighlightId] = useState('');
+  const [highlightRequest, setHighlightRequest] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [refundTarget, setRefundTarget] = useState<MarketplaceOrder | null>(
+    null,
+  );
+  const [refunding, setRefunding] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const id = params.get('order');
     if (id) setHighlightId(id);
+    const requestId = params.get('request');
+    if (requestId) setHighlightRequest(requestId);
     const requestedTab = params.get('tab');
     if (requestedTab === 'seller') setTab('seller');
     else if (requestedTab === 'shipping') setTab('shipping');
@@ -306,6 +315,20 @@ export default function PurchasesPage() {
     }
   };
 
+  const refundOrder = async (order: MarketplaceOrder) => {
+    setRefunding(true);
+    try {
+      await apiPost(`/private/marketplace/orders/${order.id}/refund`, {});
+      toast.success('Order refunded');
+      setRefundTarget(null);
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not refund the order'));
+    } finally {
+      setRefunding(false);
+    }
+  };
+
   const openShippingRequest = async (order: MarketplaceOrder) => {
     setRequestOrder(order);
     setPartnerId('');
@@ -399,7 +422,7 @@ export default function PurchasesPage() {
 
   const shippingAction = async (
     request: ShippingRequest,
-    action: 'accept' | 'reject' | 'cancel',
+    action: 'accept' | 'reject' | 'cancel' | 'decline',
   ) => {
     setBusyId(request.id);
     try {
@@ -411,7 +434,9 @@ export default function PurchasesPage() {
           ? 'Shipping charge added to the order'
           : action === 'reject'
             ? 'Shipping quote declined'
-            : 'Shipping request cancelled',
+            : action === 'decline'
+              ? 'Pickup declined; the seller has been notified'
+              : 'Shipping request cancelled',
       );
       await loadShipping();
     } catch (error) {
@@ -430,7 +455,14 @@ export default function PurchasesPage() {
     const isBusy = busyId === request.id;
     const order = request.order;
     return (
-      <div key={request.id} className="border border-slate-200 bg-white p-3">
+      <div
+        key={request.id}
+        className={`border bg-white p-3 ${
+          highlightRequest === request.id
+            ? 'border-slate-900'
+            : 'border-slate-200'
+        }`}
+      >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -497,6 +529,19 @@ export default function PurchasesPage() {
                 leftIcon={<Send className="h-3 w-3" />}
               >
                 {request.status === 'quoted' ? 'Update quote' : 'Send quote'}
+              </Button>
+            )}
+          {role === 'provider' &&
+            (request.status === 'requested' || request.status === 'quoted') && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="!rounded-none text-[10px]"
+                onClick={() => void shippingAction(request, 'decline')}
+                disabled={isBusy}
+                leftIcon={<X className="h-3 w-3" />}
+              >
+                Decline pickup
               </Button>
             )}
           {role === 'requester' && request.status === 'quoted' && (
@@ -684,9 +729,16 @@ export default function PurchasesPage() {
             const needsShippingPartner =
               tab === 'seller' &&
               order.shipping_mode === 'third_party' &&
+              order.payment_status !== 'paid' &&
               ['awaiting_shipping_quote', 'confirmed', 'processing'].includes(
                 order.status,
               );
+            // A paid, live order can only be closed by a refund; cancelling
+            // would take the buyer's money without returning it.
+            const canRefund =
+              tab === 'seller' &&
+              order.payment_status === 'paid' &&
+              !['refunded', 'cancelled'].includes(order.status);
             return (
               <div
                 key={order.id}
@@ -936,16 +988,30 @@ export default function PurchasesPage() {
                       >
                         Start processing
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="!rounded-none text-[10px]"
-                        onClick={() => void updateStatus(order, 'cancelled')}
-                        disabled={isBusy}
-                      >
-                        Cancel
-                      </Button>
+                      {order.payment_status !== 'paid' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="!rounded-none text-[10px]"
+                          onClick={() => void updateStatus(order, 'cancelled')}
+                          disabled={isBusy}
+                        >
+                          Cancel
+                        </Button>
+                      )}
                     </>
+                  )}
+                  {canRefund && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="!rounded-none text-[10px]"
+                      onClick={() => setRefundTarget(order)}
+                      disabled={isBusy}
+                      leftIcon={<RotateCcw className="h-3 w-3" />}
+                    >
+                      Refund buyer
+                    </Button>
                   )}
                   {tab === 'seller' && order.status === 'processing' && (
                     <Button
@@ -1150,6 +1216,27 @@ export default function PurchasesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmationDialog
+        isOpen={!!refundTarget}
+        onClose={() => {
+          if (!refunding) setRefundTarget(null);
+        }}
+        onConfirm={() => {
+          if (refundTarget) void refundOrder(refundTarget);
+        }}
+        title="Refund this order?"
+        message={`${
+          refundTarget
+            ? formatProductPrice(refundTarget.total_amount, refundTarget.currency)
+            : ''
+        } will be returned to the buyer for ${
+          refundTarget?.product_name || 'this order'
+        }. The order is closed and any open shipping request is withdrawn.`}
+        confirmLabel="Refund buyer"
+        variant="danger"
+        isLoading={refunding}
+      />
     </div>
   );
 }

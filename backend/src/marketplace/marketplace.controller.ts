@@ -56,6 +56,23 @@ export class MarketplaceController {
     return this.marketplace.cancelOrder(req.user, id);
   }
 
+  /** Seller refunds a paid order (gateway reversal for online payments). */
+  @Post(':id/refund')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  refundOrder(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { reason?: string },
+    @Req() req: any,
+  ) {
+    return this.marketplace.refundOrder(req.user, id, body || {});
+  }
+
   @Patch(':id/status')
   @UseGuards(RolesGuard)
   @Roles(
@@ -147,6 +164,23 @@ export class MarketplaceShippingController {
   )
   reject(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.marketplace.rejectShippingQuote(req.user, id);
+  }
+
+  /** The logistics partner turns down a pickup it cannot serve. */
+  @Post('shipping-requests/:id/decline')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  decline(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { note?: string },
+    @Req() req: any,
+  ) {
+    return this.marketplace.declineShippingRequest(req.user, id, body || {});
   }
 
   @Post('shipping-requests/:id/cancel')

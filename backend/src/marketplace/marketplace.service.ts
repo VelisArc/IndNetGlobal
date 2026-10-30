@@ -332,11 +332,16 @@ export class MarketplaceService {
       throw new BadRequestException('Razorpay payment currency mismatch');
     }
     if (payment.status === 'authorized') {
-      payment = await this.paymentGateway.captureRazorpayPayment(
+      // Capture through the gateway ledger (not the raw Razorpay call) so the
+      // order is marked captured with its payment id. Without that bookkeeping
+      // the payment can never be refunded or reconciled later.
+      await this.paymentGateway.captureOrder(
+        order.buyer_org_id,
+        razorpayOrderId,
         paymentId,
-        expectedSubunits,
-        order.currency,
+        user.id,
       );
+      payment = { ...payment, status: 'captured' };
     }
     if (payment.status !== 'captured') {
       throw new BadRequestException('Razorpay payment has not been captured');
@@ -477,6 +482,9 @@ export class MarketplaceService {
       }
     }
     const saved = await this.orderRepo.save(order);
+    // A cancelled order cannot be shipped: withdraw any live request so the
+    // logistics partner is not left quoting freight that can never be used.
+    await this.closeOpenShippingRequests(saved.id, 'cancelled');
     await this.auditService.log({
       organization_id: saved.buyer_org_id,
       actor_user_id: user.id,
@@ -527,6 +535,9 @@ export class MarketplaceService {
       order.cancelled_by = user.id;
     }
     const saved = await this.orderRepo.save(order);
+    if (target === 'cancelled') {
+      await this.closeOpenShippingRequests(saved.id, 'cancelled');
+    }
 
     await this.auditService.log({
       organization_id: saved.seller_org_id,
@@ -543,6 +554,128 @@ export class MarketplaceService {
       `${saved.seller_name} updated your order for ${saved.product_name}.`,
     );
     return this.toDto(saved);
+  }
+
+  /**
+   * Seller-initiated refund. Online payments are reversed through the gateway
+   * ledger; a pay-on-delivery order records the refund the seller settled in
+   * cash. Either way the order is closed, live courier requests are withdrawn
+   * and both sides are notified.
+   */
+  async refundOrder(
+    user: any,
+    id: string,
+    dto: { reason?: string },
+  ): Promise<any> {
+    const order = await this.orderRepo.findOne({ where: { id } });
+    if (!order || order.seller_org_id !== user?.organization_id) {
+      throw new NotFoundException('Order not found');
+    }
+    if (order.status === 'refunded' || order.payment_status === 'refunded') {
+      throw new BadRequestException('This order has already been refunded.');
+    }
+    if (order.payment_status !== 'paid') {
+      throw new BadRequestException(
+        'Only a paid order can be refunded. Cancel an unpaid order instead.',
+      );
+    }
+    const reason =
+      typeof dto?.reason === 'string'
+        ? dto.reason.trim().slice(0, 500)
+        : 'Seller initiated refund';
+    const amount = this.roundMoney(Number(order.total_amount) || 0);
+
+    let refundId: string | null = null;
+    let manual = false;
+    if (
+      order.payment_method === 'online' &&
+      order.payment_provider === 'razorpay' &&
+      order.payment_order_id
+    ) {
+      try {
+        const refund = await this.paymentGateway.refundViaGateway(
+          order.buyer_org_id,
+          {
+            original_transaction_id: order.payment_order_id,
+            amount,
+            reason: reason || 'Marketplace refund',
+          },
+          user.id,
+        );
+        refundId = refund?.refund_id || null;
+      } catch (error: any) {
+        throw new BadRequestException(
+          `The refund could not be processed by the payment gateway: ${
+            error?.message || 'unknown error'
+          }`,
+        );
+      }
+    } else {
+      // Cash was collected at delivery, so the money moves outside the
+      // platform; record the seller's confirmation as a manual refund.
+      manual = true;
+    }
+
+    order.status = 'refunded';
+    order.payment_status = 'refunded';
+    const saved = await this.orderRepo.save(order);
+    await this.closeOpenShippingRequests(saved.id, 'refunded');
+
+    await this.auditService.log({
+      organization_id: saved.seller_org_id,
+      actor_user_id: user.id,
+      action: 'marketplace.order_refunded',
+      resource_type: 'marketplace_order',
+      resource_id: saved.id,
+      metadata: {
+        buyer_org_id: saved.buyer_org_id,
+        amount,
+        currency: saved.currency,
+        payment_method: saved.payment_method,
+        refund_id: refundId,
+        manual,
+        reason,
+      },
+    });
+    await this.notifyOrderEvent(
+      saved,
+      'buyer',
+      'Order refunded',
+      manual
+        ? `${saved.seller_name} recorded a refund of ${saved.currency} ${amount.toFixed(2)} for ${saved.product_name}. Cash collected on delivery is returned directly by the seller.`
+        : `${saved.seller_name} refunded ${saved.currency} ${amount.toFixed(2)} for ${saved.product_name}. The amount will return to your original payment method.`,
+    );
+    return this.toDto(saved);
+  }
+
+  /**
+   * Withdraw courier requests that are still open for an order that just got
+   * cancelled or refunded. Accepted quotes are left as history.
+   */
+  private async closeOpenShippingRequests(
+    orderId: string,
+    outcome: 'cancelled' | 'refunded',
+  ): Promise<void> {
+    try {
+      const open = await this.shippingRepo.find({
+        where: {
+          order_id: orderId,
+          status: In(['requested', 'quoted']),
+        },
+      });
+      for (const request of open) {
+        request.status = 'cancelled';
+        await this.shippingRepo.save(request);
+        await this.notifyOrgManagers(
+          request.provider_org_id,
+          'Shipping request withdrawn',
+          `The order was ${outcome}, so the shipping request was withdrawn.`,
+          `/workspace/purchases?tab=shipping&request=${encodeURIComponent(request.id)}`,
+        );
+      }
+    } catch {
+      // Cleanup must never block the order state change that already saved.
+    }
   }
 
   // ------------------------------------------------------------
@@ -622,6 +755,13 @@ export class MarketplaceService {
     ) {
       throw new BadRequestException(
         `A shipping request cannot be added to an order that is ${order.status}.`,
+      );
+    }
+    if (order.payment_status === 'paid') {
+      // A paid order can no longer grow by a freight charge; asking a courier
+      // for a quote would only produce a quote that cannot be accepted.
+      throw new BadRequestException(
+        'This order is already paid. A shipping charge can no longer be added.',
       );
     }
 
@@ -776,6 +916,11 @@ export class MarketplaceService {
       where: { id: request.order_id },
     });
     if (!order) throw new NotFoundException('Order not found');
+    if (['cancelled', 'refunded', 'delivered'].includes(order.status)) {
+      throw new BadRequestException(
+        `This order is ${order.status}; it no longer needs a shipping quote.`,
+      );
+    }
 
     const eta = Number(dto?.eta_days);
     request.quote_amount = amount;
@@ -901,6 +1046,50 @@ export class MarketplaceService {
       request: this.shippingToDto(savedRequest, savedOrder),
       order: this.toDto(savedOrder),
     };
+  }
+
+  /**
+   * A logistics partner turning down a pickup it cannot serve. The seller
+   * sees the refusal and can ask another partner; the request stops blocking
+   * the order.
+   */
+  async declineShippingRequest(
+    user: any,
+    requestId: string,
+    dto: { note?: string },
+  ): Promise<any> {
+    const request = await this.shippingRepo.findOne({
+      where: { id: requestId },
+    });
+    if (!request || request.provider_org_id !== user?.organization_id) {
+      throw new NotFoundException('Shipping request not found');
+    }
+    if (!['requested', 'quoted'].includes(request.status)) {
+      throw new BadRequestException(
+        `This shipping request is already ${request.status}.`,
+      );
+    }
+    request.status = 'rejected';
+    request.rejected_at = new Date();
+    if (typeof dto?.note === 'string') {
+      request.quote_note = dto.note.trim().slice(0, 2000) || null;
+    }
+    const saved = await this.shippingRepo.save(request);
+    await this.auditService.log({
+      organization_id: request.seller_org_id,
+      actor_user_id: user.id,
+      action: 'marketplace.shipping_declined',
+      resource_type: 'marketplace_order',
+      resource_id: request.order_id,
+      metadata: { request_id: request.id, provider_org_id: request.provider_org_id },
+    });
+    await this.notifyOrgManagers(
+      request.seller_org_id,
+      'Logistics partner declined',
+      `${request.provider_name || 'The logistics partner'} cannot ship this order${dto?.note ? `: ${dto.note.trim().slice(0, 200)}` : '.'} Ask another partner from the shipping desk.`,
+      `/workspace/purchases?tab=shipping&request=${encodeURIComponent(request.id)}`,
+    );
+    return this.shippingToDto(saved);
   }
 
   async rejectShippingQuote(user: any, requestId: string): Promise<any> {

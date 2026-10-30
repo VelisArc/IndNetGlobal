@@ -18,6 +18,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service';
 import { NotificationService } from '../notifications/services/notification.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ROLE_PERMISSIONS } from '../constants/permissions.constants';
+import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 import { hashPassword, verifyPassword } from '../utils/hash.util';
 
 export interface CreateUserDto {
@@ -1154,31 +1155,33 @@ export class IamService {
         'This account has not completed a company profile yet',
       );
     }
-    // Guard: user must have a real company (not personal account) to connect
+    // Guard: the company profile is the source of truth for business
+    // identity. Accounts (including legacy rows typed Buyer/Supplier) that
+    // never created one cannot invite other companies.
     const senderOrg = await this.orgRepository.findOne({
       where: { id: senderOrgId },
     });
     if (!senderOrg) {
       throw new NotFoundException('Sender organization not found');
     }
-    if (senderOrg.type?.toLowerCase() === 'personal') {
-      // Check if user has created a company profile that hasn't synced the legacy org type yet
-      const companyProfile = await this.orgRepository.manager
-        .createQueryBuilder()
-        .select('p.id', 'id')
-        .addSelect('p.company_type', 'company_type')
-        .from('company_profiles', 'p')
-        .where('p.org_id = :orgId', { orgId: senderOrgId })
-        .getRawOne();
+    const companyProfile = await this.orgRepository.manager
+      .createQueryBuilder()
+      .select('p.id', 'id')
+      .addSelect('p.company_type', 'company_type')
+      .from('company_profiles', 'p')
+      .where('p.org_id = :orgId', { orgId: senderOrgId })
+      .getRawOne();
 
-      if (companyProfile) {
+    if (companyProfile) {
+      // Keep the legacy org type in sync with the profile.
+      if (senderOrg.type?.toLowerCase() === 'personal') {
         senderOrg.type = companyProfile.company_type || 'Company';
         await this.orgRepository.save(senderOrg);
-      } else {
-        throw new BadRequestException(
-          'Please create your company profile first before connecting with other companies. Go to Ecosystem Profile > Business Identity > Create Company.',
-        );
       }
+    } else if (senderOrgId !== PLATFORM_ORGANIZATION_ID) {
+      throw new BadRequestException(
+        'Please create your company profile first before connecting with other companies. Go to Ecosystem Profile > Business Identity > Create Company.',
+      );
     }
 
     if (senderOrgId === receiverOrgId) {

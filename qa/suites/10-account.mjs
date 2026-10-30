@@ -98,14 +98,36 @@ export default {
       }
     });
 
-    await ctx.test('connection invite is blocked until a company profile exists', async () => {
+    await ctx.test('connection invite honours the company-profile guard', async () => {
+      // Clear any earlier request to the platform org so the guard is what
+      // decides the outcome, not a leftover "already pending" conflict.
+      const existing = await ctx.ws.get('/private/iam/connections');
+      const listBody = ctx.data(existing, 'connections');
+      const rows = Array.isArray(listBody) ? listBody : listBody?.connections || [];
+      for (const row of rows) {
+        if (`${row.sender_org_id}${row.receiver_org_id}`.includes(PLATFORM_ORG)) {
+          await ctx.ws.del(`/private/iam/connections/${row.id}`);
+        }
+      }
+      const setup = await ctx.ws.get('/me/profile/setup-status');
+      const hasCompanyProfile = Boolean(
+        ctx.data(setup, 'profile setup')?.exists,
+      );
       const invite = await ctx.ws.post('/private/iam/connections', {
         receiver_org_id: PLATFORM_ORG,
       });
-      // This QA workspace is a personal account; the API correctly refuses
-      // connections until a company profile is created.
-      ctx.expectStatus(invite, 400, 'connection invite');
-      ctx.warn('connection invite', 'Blocked because the QA workspace has no company profile');
+      if (hasCompanyProfile) {
+        // A company workspace may legitimately send a request; clean it up.
+        ctx.expectStatus(invite, [200, 201], 'connection invite');
+        connectionId = ctx.data(invite, 'connection invite')?.id ?? null;
+      } else {
+        // Personal accounts are refused until a company profile exists.
+        ctx.expectStatus(invite, 400, 'connection invite');
+        ctx.warn(
+          'connection invite',
+          'Blocked because the QA workspace has no company profile',
+        );
+      }
     });
 
     await ctx.test('connection status for a non-connected org', async () => {

@@ -22,7 +22,12 @@ export function loadConfig() {
   const apiBase = (env.QA_API_BASE || 'https://api.indnet.in/api/v1').replace(/\/+$/, '');
   const workspaceKey = env.QA_API_KEY || '';
   const platformKey = env.QA_PLATFORM_API_KEY || '';
-  const marker = env.QA_MARKER || `QA-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  // A stable marker prefix makes fixtures easy to spot, but reusing the same
+  // full marker every run collides with rows left behind by an interrupted
+  // run (the catalog category slug rejects duplicates). Always scope the run.
+  const markerPrefix = env.QA_MARKER || `QA-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+  const runToken = `${new Date().toISOString().slice(11, 19).replace(/:/g, '')}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+  const marker = `${markerPrefix}-${runToken}`;
 
   return {
     apiBase,

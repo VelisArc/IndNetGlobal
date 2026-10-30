@@ -119,6 +119,7 @@ export default {
       for (const path of [
         '/private/notifications',
         '/private/notifications/count',
+        '/private/notifications/page',
         '/private/notifications/templates',
         '/private/notifications/preferences',
         '/private/notifications/digest',
@@ -126,6 +127,32 @@ export default {
         const res = await ctx.ws.get(path);
         ctx.expectStatus(res, 200, path);
       }
+    });
+
+    await ctx.test('notification page feed shape', async () => {
+      const first = await ctx.ws.get('/private/notifications/page', {
+        query: { page: 1, limit: 5 },
+      });
+      const body = ctx.data(first, 'notification page');
+      ctx.expect(Array.isArray(body?.items), 'items is not an array', first);
+      ctx.expect(Number(body?.page) === 1, 'page did not echo back', first);
+      ctx.expect(Number(body?.limit) === 5, 'limit did not echo back', first);
+      ctx.expect(
+        Number(body?.total_pages) >= 1,
+        'total_pages must be at least 1',
+        first,
+      );
+
+      const unreadOnly = await ctx.ws.get('/private/notifications/page', {
+        query: { page: 1, limit: 5, unread: 'true' },
+      });
+      const unreadBody = ctx.data(unreadOnly, 'notification unread page');
+      ctx.expect(
+        Array.isArray(unreadBody?.items) &&
+          unreadBody.items.every((item) => item.is_read === false),
+        'unread filter returned read rows',
+        unreadOnly,
+      );
     });
 
     await ctx.test('notification preferences round-trip', async () => {

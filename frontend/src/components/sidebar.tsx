@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
+  Bell,
   CheckCircle,
   Clock,
   Crown,
@@ -98,6 +99,7 @@ const navGroups = [
   {
     label: 'Account',
     items: [
+      { href: '/workspace/notifications', label: 'Notifications', icon: Bell },
       { href: '/workspace/account', label: 'Account Profile', icon: User },
       { href: '/workspace/subscriptions', label: 'Subscription', icon: Crown },
       { href: '/workspace/settings', label: 'Settings', icon: Settings },

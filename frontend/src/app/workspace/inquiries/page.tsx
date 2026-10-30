@@ -48,8 +48,8 @@ interface Inquiry {
   created_at: string;
   buyer_org_id: string;
   supplier_org_id: string;
-  buyer_organization?: { id: string; name: string; type?: string; logo_url?: string; city?: string; country?: string };
-  supplier_organization?: { id: string; name: string; type?: string; logo_url?: string; city?: string; country?: string };
+  buyer_organization?: { id: string; name: string; type?: string; status?: string; verification_status?: string; logo_url?: string; city?: string; country?: string };
+  supplier_organization?: { id: string; name: string; type?: string; status?: string; verification_status?: string; logo_url?: string; city?: string; country?: string };
   metadata?: {
     product_price?: number;
     product_currency?: string;
@@ -1068,9 +1068,14 @@ export default function InquiriesPage() {
                               )}
                               <div>
                                 <span className="text-[10px] text-slate-500 font-semibold block leading-none">Gate Verification</span>
-                                <p className="font-bold text-emerald-700 mt-0.5 flex items-center gap-1">
-                                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Verified IndNet Business
-                                </p>
+                                <div className="mt-1">
+                                  {React.cloneElement(
+                                    getStatusBadge(partnerOrg?.verification_status || 'unverified'),
+                                    {
+                                      className: '!rounded-none uppercase tracking-wider text-[9px] px-2 py-0.5',
+                                    },
+                                  )}
+                                </div>
                               </div>
                             </>
                           )}

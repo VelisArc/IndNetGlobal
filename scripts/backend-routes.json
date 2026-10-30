@@ -646,6 +646,13 @@
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "GET",
+  "path": "/api/v1/auth/me",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "GET",
   "path": "/api/v1/auth/health/smtp",
   "pub": true,
   "roles": ""
@@ -836,6 +843,13 @@
   "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "GET",
   "path": "/api/v1/auth/oauth/:provider/url",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/auth/oauth/:provider/callback",
   "pub": true,
   "roles": ""
  },
@@ -1178,6 +1192,13 @@
  {
   "file": "backend\\src\\chat\\chat.controller.ts",
   "method": "POST",
+  "path": "/api/v1/private/chat/upload",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\chat\\chat.controller.ts",
+  "method": "POST",
   "path": "/api/v1/private/chat/messages/:id/attachments",
   "pub": false,
   "roles": ""
@@ -1186,6 +1207,13 @@
   "file": "backend\\src\\chat\\chat.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/chat/messages/:id/attachments",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\chat\\chat.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/chat/messages/:id/attachments/:index/download",
   "pub": false,
   "roles": ""
  },
@@ -2213,6 +2241,13 @@
  },
  {
   "file": "backend\\src\\notifications\\notification.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/notifications/page",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\notifications\\notification.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/notifications",
   "pub": false,
@@ -3039,9 +3074,23 @@
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/public/orgs/:id/identity",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\public-profile\\public-profile.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/public/users/:id",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\public-profile\\public-profile.controller.ts",
   "method": "PUT",
   "path": "/api/v1/me/profile/status",
-  "pub": false,
+  "pub": true,
   "roles": ""
  },
  {

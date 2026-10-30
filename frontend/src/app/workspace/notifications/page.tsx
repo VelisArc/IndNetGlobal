@@ -142,23 +142,25 @@ export default function NotificationsPage() {
       } catch {
         // The action below is still useful even if the read receipt fails.
       }
+
+      // Reflect the read state before navigating so returning to this page does
+      // not show a stale unread row.
+      setItems((current) =>
+        filter === 'unread'
+          ? current.filter((item) => item.id !== notification.id)
+          : current.map((item) =>
+              item.id === notification.id ? { ...item, is_read: true } : item,
+            ),
+      );
+      setUnreadCount((count) => Math.max(0, count - 1));
+      if (filter === 'unread') {
+        setTotal((count) => Math.max(0, count - 1));
+      }
     }
+
     const action = notification.action_data?.action;
     if (action) {
       router.push(action);
-      return;
-    }
-    // No target: stay on the page but reflect the read state immediately.
-    setItems((current) =>
-      filter === 'unread'
-        ? current.filter((item) => item.id !== notification.id)
-        : current.map((item) =>
-            item.id === notification.id ? { ...item, is_read: true } : item,
-          ),
-    );
-    setUnreadCount((count) => Math.max(0, count - 1));
-    if (filter === 'unread') {
-      setTotal((count) => Math.max(0, count - 1));
     }
   };
 
@@ -170,9 +172,11 @@ export default function NotificationsPage() {
         <div>
           <h1 className="text-base font-bold tracking-tight text-text">Notifications</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {unreadCount > 0
-              ? `${unreadCount} unread · ${total} ${filter === 'unread' ? 'unread' : 'total'}`
-              : `All caught up · ${total} ${filter === 'unread' ? 'unread' : 'total'}`}
+            {filter === 'unread'
+              ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`
+              : unreadCount > 0
+                ? `${unreadCount} unread · ${total} total`
+                : `All caught up · ${total} total`}
           </p>
         </div>
         <div className="flex items-center gap-2">

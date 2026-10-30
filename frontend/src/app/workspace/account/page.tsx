@@ -19,7 +19,7 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
-import { notifyAccountKindChanged } from '@/components/account-kind-provider';
+import { notifyAccountKindChanged, useAccountKind } from '@/components/account-kind-provider';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
 
@@ -45,6 +45,7 @@ interface BusinessIdentityDraft {
 
 export default function AccountPage() {
   const { user, updateUser } = useAuthStore();
+  const { isPersonal } = useAccountKind();
   const searchParams = useSearchParams();
   const router = useRouter();
   
@@ -56,6 +57,24 @@ export default function AccountPage() {
   const businessIdentityFormRef = useRef<HTMLFormElement>(null);
   const [businessIdentityDraft, setBusinessIdentityDraft] =
     useState<Record<string, string> | null>(null);
+
+  // Personal accounts only need their own profile and the registration tab.
+  // Tax, locations, certifications, documents and team unlock with a company.
+  const visibleAccountTabs = React.useMemo(
+    () =>
+      isPersonal
+        ? accountTabs.filter(
+            (tab) => tab.id === 'profile' || tab.id === 'business',
+          )
+        : accountTabs,
+    [isPersonal],
+  );
+
+  useEffect(() => {
+    if (!isPersonal) return;
+    if (activeTab === 'profile' || activeTab === 'business') return;
+    setActiveTab('business');
+  }, [isPersonal, activeTab]);
   
   // Personal profile states
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -729,7 +748,7 @@ export default function AccountPage() {
         )}
       </div>
 
-      <Tabs tabs={accountTabs} activeTab={activeTab} onChange={setActiveTab} />
+      <Tabs tabs={visibleAccountTabs} activeTab={activeTab} onChange={setActiveTab} />
 
       {/* 1. User Profile Tab */}
       {activeTab === 'profile' && (

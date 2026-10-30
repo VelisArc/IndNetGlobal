@@ -40,11 +40,27 @@ function makeService(options: {
       }),
     }),
   };
+  const productImageRepo = {
+    createQueryBuilder: () => ({
+      innerJoin: () => ({
+        select: () => ({
+          where: () => ({
+            andWhere: () => ({
+              andWhere: () => ({
+                getRawOne: async () => ({ bytes: '0' }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    }),
+  };
   return new EntitlementsService(
     subRepo as any,
     productRepo as any,
     userRepo as any,
     documentRepo as any,
+    productImageRepo as any,
     invitationRepo as any,
   );
 }

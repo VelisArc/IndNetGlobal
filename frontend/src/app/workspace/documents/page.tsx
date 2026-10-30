@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye } from 'lucide-react';
-import api, { apiDelete, apiGet } from '@/lib/api';
+import api, { apiDelete, apiErrorMessage, apiGet } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -158,8 +158,8 @@ export default function DocumentsPage() {
       setDocName('');
       setDocDescription('');
       fetchDocs();
-    } catch {
-      toast.error('Upload failed');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Upload failed'));
     } finally {
       setUploading(false);
     }

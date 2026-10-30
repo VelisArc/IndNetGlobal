@@ -25,7 +25,7 @@ import {
   Info,
   Star
 } from 'lucide-react';
-import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from '@/lib/api';
+import { apiDelete, apiErrorMessage, apiGet, apiPost, apiPut, apiUpload } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -272,8 +272,13 @@ export default function ProductsPage() {
       setListingImagePreview('');
       setShowListing(false);
       loadData();
-    } catch {
-      toast.error('Failed to list product. Check SKU and required fields.');
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(
+          error,
+          'Failed to list product. Check SKU and required fields.',
+        ),
+      );
     }
   };
 

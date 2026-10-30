@@ -18,6 +18,7 @@ import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Product } from '../catalog/entities/product.entity';
 import { ProductImage } from '../catalog/entities/product-image.entity';
+import { Document } from '../document/entities';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { v4 as uuidv4 } from 'uuid';
@@ -47,6 +48,8 @@ export class SubscriptionService implements OnModuleInit {
     private readonly productRepo: Repository<Product>,
     @InjectRepository(ProductImage)
     private readonly productImageRepo: Repository<ProductImage>,
+    @InjectRepository(Document)
+    private readonly documentRepo: Repository<Document>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
     @InjectRepository(Organization)
@@ -1267,33 +1270,43 @@ export class SubscriptionService implements OnModuleInit {
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
-    const [products, teamMembers, inquiries, storage] = await Promise.all([
-      this.productRepo.count({
-        where: { organization_id: orgId, is_active: true },
-      }),
-      this.userRepo.count({
-        where: { organization_id: orgId, status: 'active' },
-      }),
-      this.inquiryRepo
-        .createQueryBuilder('inquiry')
-        .where('inquiry.buyer_org_id = :orgId', { orgId })
-        .andWhere('inquiry.created_at >= :monthStart', { monthStart })
-        .getCount(),
-      this.productImageRepo
-        .createQueryBuilder('image')
-        .innerJoin('image.product', 'product')
-        .select('COALESCE(SUM(image.size_bytes), 0)', 'bytes')
-        .where('product.organization_id = :orgId', { orgId })
-        .andWhere('product.is_active = :active', { active: true })
-        .andWhere('image.is_active = :imageActive', { imageActive: true })
-        .getRawOne(),
-    ]);
+    const [products, teamMembers, inquiries, documents, images] =
+      await Promise.all([
+        this.productRepo.count({
+          where: { organization_id: orgId, is_active: true },
+        }),
+        // Seats mirror EntitlementsService: every member of the org occupies
+        // a seat regardless of profile status.
+        this.userRepo.count({ where: { organization_id: orgId } }),
+        this.inquiryRepo
+          .createQueryBuilder('inquiry')
+          .where('inquiry.buyer_org_id = :orgId', { orgId })
+          .andWhere('inquiry.created_at >= :monthStart', { monthStart })
+          .getCount(),
+        this.documentRepo
+          .createQueryBuilder('doc')
+          .select('COALESCE(SUM(doc.file_size_mb), 0)', 'used')
+          .where('doc.organization_id = :orgId', { orgId })
+          .andWhere('doc.is_active = true')
+          .getRawOne<{ used: string }>(),
+        this.productImageRepo
+          .createQueryBuilder('image')
+          .innerJoin('image.product', 'product')
+          .select('COALESCE(SUM(image.size_bytes), 0)', 'bytes')
+          .where('product.organization_id = :orgId', { orgId })
+          .andWhere('product.is_active = :active', { active: true })
+          .andWhere('image.is_active = :imageActive', { imageActive: true })
+          .getRawOne<{ bytes: string }>(),
+      ]);
+    // Storage matches entitlement enforcement: documents plus listing images.
+    const storageMb =
+      Number(documents?.used || 0) + Number(images?.bytes || 0) / 1_048_576;
     const usage = {
       ...(sub.usage || {}),
       products,
       inquiries,
       team_members: teamMembers,
-      storage_mb: Math.ceil(Number(storage?.bytes || 0) / 1024 / 1024),
+      storage_mb: Math.ceil(storageMb),
       last_reset: new Date(),
     };
     const limits = sub.limits || PLAN_LIMITS.free;

@@ -6,6 +6,7 @@ import { PLAN_LIMITS } from '../subscription/plan-catalog';
 import { Product } from '../catalog/entities/product.entity';
 import { User } from '../iam/entities/user.entity';
 import { Document } from '../document/entities';
+import { ProductImage } from '../catalog/entities/product-image.entity';
 import { Invitation } from '../auth/entities/invitation.entity';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 
@@ -37,6 +38,8 @@ export class EntitlementsService {
     private readonly userRepo: Repository<User>,
     @InjectRepository(Document)
     private readonly documentRepo: Repository<Document>,
+    @InjectRepository(ProductImage)
+    private readonly productImageRepo: Repository<ProductImage>,
     @InjectRepository(Invitation)
     private readonly invitationRepo: Repository<Invitation>,
   ) {}
@@ -116,13 +119,26 @@ export class EntitlementsService {
     const plan = await this.getPlan(orgId);
     const limitMb = (PLAN_LIMITS[plan] || FREE_LIMITS).max_storage_mb;
     if (limitMb === -1 || !additionalMb || additionalMb <= 0) return;
-    const raw = await this.documentRepo
-      .createQueryBuilder('doc')
-      .select('COALESCE(SUM(doc.file_size_mb), 0)', 'used')
-      .where('doc.organization_id = :orgId', { orgId })
-      .andWhere('doc.is_active = true')
-      .getRawOne<{ used: string }>();
-    const usedMb = Number(raw?.used || 0);
+    const [documents, images] = await Promise.all([
+      this.documentRepo
+        .createQueryBuilder('doc')
+        .select('COALESCE(SUM(doc.file_size_mb), 0)', 'used')
+        .where('doc.organization_id = :orgId', { orgId })
+        .andWhere('doc.is_active = true')
+        .getRawOne<{ used: string }>(),
+      this.productImageRepo
+        .createQueryBuilder('image')
+        .innerJoin('image.product', 'product')
+        .select('COALESCE(SUM(image.size_bytes), 0)', 'bytes')
+        .where('product.organization_id = :orgId', { orgId })
+        .andWhere('product.is_active = true')
+        .andWhere('image.is_active = true')
+        .getRawOne<{ bytes: string }>(),
+    ]);
+    // Storage is documents plus listing images, matching subscription usage.
+    const usedMb =
+      Number(documents?.used || 0) +
+      Number(images?.bytes || 0) / 1_048_576;
     if (usedMb + additionalMb > limitMb) {
       throw new ForbiddenException(
         `The ${plan} plan includes ${limitMb} MB of document storage (${usedMb.toFixed(1)} MB used). Delete files or upgrade your plan.`,

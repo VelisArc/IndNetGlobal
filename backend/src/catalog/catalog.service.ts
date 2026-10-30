@@ -812,6 +812,8 @@ export class CatalogService {
     actorId?: string,
   ): Promise<Product> {
     const source = await this.getAdminProduct(id, organizationId);
+    // A copy is a new live listing, so it consumes a product allowance slot.
+    await this.entitlements.assertCanAddProduct(organizationId);
     const copy = this.productRepo.create({
       ...source,
       id: undefined,

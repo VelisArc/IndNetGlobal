@@ -14,6 +14,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { PublicProfileModule } from '../public-profile/public-profile.module';
 import { Product } from '../catalog/entities/product.entity';
 import { ProductImage } from '../catalog/entities/product-image.entity';
+import { Document } from '../document/entities';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
 
@@ -30,6 +31,7 @@ import { Organization } from '../iam/entities/organization.entity';
       SubscriptionPlan,
       Product,
       ProductImage,
+      Document,
       User,
       Organization,
     ]),

@@ -1625,8 +1625,8 @@ export default function AccountPage() {
                     toast.success('Invitation sent successfully'); 
                     e.currentTarget.reset(); 
                     loadTeamEcosystem(); 
-                  } catch { 
-                    toast.error('Failed to send invitation'); 
+                  } catch (error) { 
+                    toast.error(apiErrorMessage(error, 'Failed to send invitation')); 
                   }
                 }} className="mt-4 space-y-3 text-xs">
                   <input type="email" name="email" required placeholder="colleague@company.com" className="w-full rounded-none border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
@@ -1656,8 +1656,8 @@ export default function AccountPage() {
                     toast.success('Team created successfully'); 
                     e.currentTarget.reset(); 
                     loadTeamEcosystem(); 
-                  } catch { 
-                    toast.error('Failed to create team'); 
+                  } catch (error) { 
+                    toast.error(apiErrorMessage(error, 'Failed to create team')); 
                   }
                 }} className="mt-4 space-y-3 text-xs">
                   <input type="text" name="name" required placeholder="Strategic Sourcing" className="w-full rounded-none border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />

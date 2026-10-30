@@ -8,8 +8,7 @@ import { Observable, tap } from 'rxjs';
 import { ActivityService } from './activity.service';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const UUID_RE =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
  * Records every authenticated write as an attributable activity event.
@@ -28,7 +27,10 @@ export class ActivityInterceptor implements NestInterceptor {
       return next.handle();
     }
     const path = String(request.path || request.url || '').split('?')[0];
-    if (!path.startsWith('/api/v1') || /\/api\/v1\/(webhooks|internal)\//.test(path)) {
+    if (
+      !path.startsWith('/api/v1') ||
+      /\/api\/v1\/(webhooks|internal)\//.test(path)
+    ) {
       return next.handle();
     }
 
@@ -51,8 +53,7 @@ export class ActivityInterceptor implements NestInterceptor {
 
     const persist = (payload: any, statusCode: number) => {
       const classified = this.classify(path);
-      const resourceId =
-        classified.id || this.responseId(payload) || null;
+      const resourceId = classified.id || this.responseId(payload) || null;
       void this.activity.record({
         ...base,
         action: this.actionFor(path, base.method),
@@ -65,7 +66,8 @@ export class ActivityInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       tap({
-        next: (payload) => persist(payload, http.getResponse()?.statusCode || 200),
+        next: (payload) =>
+          persist(payload, http.getResponse()?.statusCode || 200),
         error: (error) =>
           persist(null, error?.status || error?.statusCode || 500),
       }),
@@ -92,11 +94,19 @@ export class ActivityInterceptor implements NestInterceptor {
   private actionFor(path: string, method: string): string {
     if (/\/upload(?:\/|$)/.test(path)) return 'upload';
     if (/\/review(?:\/|$)/.test(path)) return 'review';
+    if (/\/decision(?:\/|$)/.test(path)) return 'review';
     if (/\/accept(?:\/|$)/.test(path)) return 'accept';
     if (/\/reject(?:\/|$)/.test(path)) return 'reject';
     if (/\/verify(?:\/|$)/.test(path)) return 'submit';
     if (/\/rotate(?:\/|$)/.test(path)) return 'rotate';
     if (/\/enable(?:\/|$)/.test(path)) return 'toggle';
+    if (/\/approve(?:\/|$)/.test(path)) return 'approve';
+    if (/\/refund(?:\/|$)/.test(path)) return 'refund';
+    if (/\/cancel(?:\/|$)/.test(path)) return 'cancel';
+    if (/\/assign(?:\/|$)/.test(path)) return 'assign';
+    if (/\/delegate(?:\/|$)/.test(path)) return 'delegate';
+    if (/\/escalate(?:\/|$)/.test(path)) return 'escalate';
+    if (/\/qualify(?:\/|$)/.test(path)) return 'review';
     if (method === 'DELETE') return 'delete';
     if (method === 'POST') return 'create';
     return 'update';
@@ -116,12 +126,14 @@ export class ActivityInterceptor implements NestInterceptor {
     if (parts.includes('users')) return { type: 'user', id };
     if (parts.includes('organizations')) return { type: 'organization', id };
     if (parts.includes('api-keys')) return { type: 'api_key', id };
-    if (parts.includes('purchase-orders')) return { type: 'purchase_order', id };
+    if (parts.includes('purchase-orders'))
+      return { type: 'purchase_order', id };
     if (parts.includes('quote-requests')) return { type: 'quote_request', id };
     if (parts.includes('quotes')) return { type: 'quote', id };
     if (parts.includes('inquiries')) return { type: 'inquiry', id };
     if (parts.includes('approvals')) return { type: 'approval', id };
-    if (parts.includes('approval-policies')) return { type: 'approval_policy', id };
+    if (parts.includes('approval-policies'))
+      return { type: 'approval_policy', id };
     if (parts.includes('suppliers')) return { type: 'supplier', id };
     if (parts.includes('products')) return { type: 'product', id };
     if (parts.includes('categories')) return { type: 'category', id };
@@ -142,7 +154,8 @@ export class ActivityInterceptor implements NestInterceptor {
     if (parts.includes('settings')) return { type: 'settings', id };
     if (parts.includes('plans')) return { type: 'plan', id };
     if (parts.includes('synonyms')) return { type: 'synonym', id };
-    if (parts.includes('verifications')) return { type: 'verification_case', id };
+    if (parts.includes('verifications'))
+      return { type: 'verification_case', id };
     if (parts.includes('feature-flags')) return { type: 'feature_flag', id };
     if (parts.includes('broadcasts')) return { type: 'broadcast', id };
     if (parts.includes('profiles') || parts.includes('profile')) {

@@ -113,7 +113,11 @@ export class PublicProfileController {
   @Public()
   @Get('suppliers/:id')
   async getSupplier(@Param('id', ParseUUIDPipe) id: string) {
-    return this.publicProfileService.getSupplierDiscovery(id);
+    const supplier = await this.publicProfileService.getSupplierDiscovery(id);
+    if (!supplier) {
+      throw new NotFoundException('Supplier profile not found');
+    }
+    return supplier;
   }
 
   @Post('orgs/:id/review')
@@ -594,7 +598,9 @@ export class PublicProfileController {
 
   @Get('verifications')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(...PLATFORM_AUDIT_ROLES)
+  // Reviewers (support) must be able to see the queue they are allowed to
+  // decide; auditors keep read access without decision rights.
+  @Roles(...new Set([...PLATFORM_AUDIT_ROLES, ...PLATFORM_SUPPORT_ROLES]))
   async listVerifications(
     @Query('status')
     status?: 'pending' | 'in_review' | 'approved' | 'rejected',
@@ -604,7 +610,7 @@ export class PublicProfileController {
 
   @Get('verifications/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(...PLATFORM_AUDIT_ROLES)
+  @Roles(...new Set([...PLATFORM_AUDIT_ROLES, ...PLATFORM_SUPPORT_ROLES]))
   async getVerification(@Param('id', ParseUUIDPipe) id: string) {
     return this.publicProfileService.getVerificationCase(id);
   }

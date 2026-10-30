@@ -220,6 +220,7 @@ export class IamService {
       where: { organization_id: orgId },
       relations: ['team'],
       order: { created_at: 'DESC' },
+      take: 500,
     });
   }
 
@@ -649,11 +650,12 @@ export class IamService {
       Math.max(Math.floor(Number(limit) || 24), 1),
       60,
     );
-    const [organizations, total] =
-      await this.buildPublicOrganizationQuery(filter)
-        .skip((safePage - 1) * safeLimit)
-        .take(safeLimit)
-        .getManyAndCount();
+    const [organizations, total] = await this.buildPublicOrganizationQuery(
+      filter,
+    )
+      .skip((safePage - 1) * safeLimit)
+      .take(safeLimit)
+      .getManyAndCount();
     return {
       organizations: await this.projectPublicOrganizations(organizations),
       total,
@@ -662,7 +664,6 @@ export class IamService {
       totalPages: Math.max(Math.ceil(total / safeLimit), 1),
     };
   }
-
 
   async updateOrganization(
     id: string,
@@ -714,7 +715,19 @@ export class IamService {
   }
 
   async deleteOrganization(id: string, actorId?: string): Promise<void> {
-    await this.orgRepository.delete(id);
+    const org = await this.orgRepository.findOne({ where: { id } });
+    if (!org) throw new NotFoundException('Organization not found');
+    try {
+      await this.orgRepository.delete(id);
+    } catch (error) {
+      const code = error?.code || error?.driverError?.code;
+      if (code === '23503' || String(code).startsWith('SQLITE_CONSTRAINT')) {
+        throw new ConflictException(
+          'This organization still owns members or records. Deactivate it instead of deleting.',
+        );
+      }
+      throw error;
+    }
     await this.auditService.log({
       organization_id: id,
       actor_user_id: actorId,
@@ -774,6 +787,7 @@ export class IamService {
     return this.teamRepository.find({
       where: { organization_id: orgId },
       order: { created_at: 'DESC' },
+      take: 200,
     });
   }
 
@@ -1075,18 +1089,27 @@ export class IamService {
         score += 3;
         reasons.push('Verified company');
       }
-      if (caller.country && org.country &&
-          caller.country.toLowerCase() === org.country.toLowerCase()) {
+      if (
+        caller.country &&
+        org.country &&
+        caller.country.toLowerCase() === org.country.toLowerCase()
+      ) {
         score += 2;
         reasons.push(`Same country: ${org.country}`);
       }
-      if (caller.state && org.state &&
-          caller.state.toLowerCase() === org.state.toLowerCase()) {
+      if (
+        caller.state &&
+        org.state &&
+        caller.state.toLowerCase() === org.state.toLowerCase()
+      ) {
         score += 1;
         reasons.push(`Same state: ${org.state}`);
       }
-      if (caller.city && org.city &&
-          caller.city.toLowerCase() === org.city.toLowerCase()) {
+      if (
+        caller.city &&
+        org.city &&
+        caller.city.toLowerCase() === org.city.toLowerCase()
+      ) {
         score += 2;
         reasons.push(`Same city: ${org.city}`);
       }
@@ -1188,6 +1211,7 @@ export class IamService {
       throw new ConflictException('Cannot connect with your own organization');
     }
 
+    const requestedByName = await this.actorDisplayName(actorId);
     const existing = await this.connectionRepository.findOne({
       where: [
         { sender_org_id: senderOrgId, receiver_org_id: receiverOrgId },
@@ -1202,7 +1226,9 @@ export class IamService {
         existing.sender_org_id = senderOrgId;
         existing.receiver_org_id = receiverOrgId;
         existing.requested_by = actorId || null;
+        existing.requested_by_name = requestedByName;
         existing.responded_by = null;
+        existing.responded_by_name = null;
         existing.responded_at = null;
         const saved = await this.connectionRepository.save(existing);
         await this.auditService.log({
@@ -1236,8 +1262,21 @@ export class IamService {
       receiver_org_id: receiverOrgId,
       status: 'pending',
       requested_by: actorId || null,
+      requested_by_name: requestedByName,
     });
-    const saved = await this.connectionRepository.save(conn);
+    let saved: OrganizationConnection;
+    try {
+      saved = await this.connectionRepository.save(conn);
+    } catch (error) {
+      // Two simultaneous requests (or an A→B / B→A race) hit the unordered
+      // pair index; surface a clean conflict rather than a 500.
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException(
+          'A connection request already exists with this company',
+        );
+      }
+      throw error;
+    }
     await this.auditService.log({
       organization_id: senderOrgId,
       actor_user_id: actorId,
@@ -1260,34 +1299,7 @@ export class IamService {
     connectionId: string,
     actorId?: string,
   ): Promise<OrganizationConnection> {
-    const conn = await this.connectionRepository.findOne({
-      where: { id: connectionId },
-    });
-    if (!conn) throw new NotFoundException('Connection request not found');
-    if (conn.receiver_org_id !== orgId) {
-      throw new ConflictException(
-        'Only the receiver organization can accept this connection request',
-      );
-    }
-    if (conn.status !== 'pending') {
-      throw new ConflictException(
-        `Only pending requests can be accepted (current status: ${conn.status})`,
-      );
-    }
-    conn.status = 'accepted';
-    conn.responded_by = actorId || null;
-    conn.responded_at = new Date();
-    const saved = await this.connectionRepository.save(conn);
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: actorId,
-      action: 'connection.request_accepted',
-      resource_type: 'organization_connection',
-      resource_id: saved.id,
-      metadata: { partner_org_id: conn.sender_org_id },
-    });
-    await this.notifyConnectionDecision(orgId, conn.sender_org_id, 'accepted');
-    return saved;
+    return this.respondToConnection(orgId, connectionId, actorId, 'accepted');
   }
 
   async rejectConnectionRequest(
@@ -1295,34 +1307,63 @@ export class IamService {
     connectionId: string,
     actorId?: string,
   ): Promise<OrganizationConnection> {
-    const conn = await this.connectionRepository.findOne({
+    return this.respondToConnection(orgId, connectionId, actorId, 'rejected');
+  }
+
+  /**
+   * Accept and reject share one atomic transition: only a pending request
+   * addressed to this organisation can move, so two members (or an accept and
+   * a reject racing together) cannot both write a decision.
+   */
+  private async respondToConnection(
+    orgId: string,
+    connectionId: string,
+    actorId: string | undefined,
+    status: 'accepted' | 'rejected',
+  ): Promise<OrganizationConnection> {
+    const actorName = await this.actorDisplayName(actorId);
+    const result = await this.connectionRepository
+      .createQueryBuilder()
+      .update(OrganizationConnection)
+      .set({
+        status,
+        responded_by: actorId || null,
+        responded_by_name: actorName,
+        responded_at: new Date(),
+      })
+      .where('id = :connectionId', { connectionId })
+      .andWhere('receiver_org_id = :orgId', { orgId })
+      .andWhere('status = :pending', { pending: 'pending' })
+      .execute();
+
+    const current = await this.connectionRepository.findOne({
       where: { id: connectionId },
     });
-    if (!conn) throw new NotFoundException('Connection request not found');
-    if (conn.receiver_org_id !== orgId) {
+    if (!current) throw new NotFoundException('Connection request not found');
+    if (!result.affected) {
+      if (current.receiver_org_id !== orgId) {
+        throw new ConflictException(
+          `Only the receiver organization can ${status === 'accepted' ? 'accept' : 'reject'} this connection request`,
+        );
+      }
       throw new ConflictException(
-        'Only the receiver organization can reject this connection request',
+        `Only pending requests can be ${status === 'accepted' ? 'accepted' : 'rejected'} (current status: ${current.status})`,
       );
     }
-    if (conn.status !== 'pending') {
-      throw new ConflictException(
-        `Only pending requests can be rejected (current status: ${conn.status})`,
-      );
-    }
-    conn.status = 'rejected';
-    conn.responded_by = actorId || null;
-    conn.responded_at = new Date();
-    const saved = await this.connectionRepository.save(conn);
+
     await this.auditService.log({
       organization_id: orgId,
       actor_user_id: actorId,
-      action: 'connection.request_rejected',
+      action:
+        status === 'accepted'
+          ? 'connection.request_accepted'
+          : 'connection.request_rejected',
       resource_type: 'organization_connection',
-      resource_id: saved.id,
-      metadata: { partner_org_id: conn.sender_org_id },
+      resource_id: current.id,
+      metadata: { partner_org_id: current.sender_org_id },
     });
-    await this.notifyConnectionDecision(orgId, conn.sender_org_id, 'rejected');
-    return saved;
+    await this.notifyConnectionDecision(orgId, current.sender_org_id, status);
+    return current;
   }
 
   private async notifyConnectionDecision(
@@ -1368,6 +1409,7 @@ export class IamService {
       where: [{ sender_org_id: orgId }, { receiver_org_id: orgId }],
       relations: ['sender_organization', 'receiver_organization'],
       order: { created_at: 'DESC' },
+      take: 500,
     });
     const trustScores = await this.trustScoreMap([
       ...rows.map((row) => row.sender_org_id),
@@ -1389,8 +1431,7 @@ export class IamService {
     const actorNames = new Map(
       actors.map((user) => [
         user.id,
-        `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
-          user.email,
+        `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email,
       ]),
     );
     // Never expose the raw counterparty entity: it carries tax ids,
@@ -1404,13 +1445,13 @@ export class IamService {
         receiver_org_id: row.receiver_org_id,
         status: row.status,
         requested_by: row.requested_by || null,
-        requested_by_name: row.requested_by
-          ? actorNames.get(row.requested_by) || null
-          : null,
+        requested_by_name:
+          row.requested_by_name ||
+          (row.requested_by ? actorNames.get(row.requested_by) || null : null),
         responded_by: row.responded_by || null,
-        responded_by_name: row.responded_by
-          ? actorNames.get(row.responded_by) || null
-          : null,
+        responded_by_name:
+          row.responded_by_name ||
+          (row.responded_by ? actorNames.get(row.responded_by) || null : null),
         responded_at: row.responded_at || null,
         sender_organization: this.toPublicOrganization(
           row.sender_organization,
@@ -1805,5 +1846,28 @@ export class IamService {
         Math.sin(dLng / 2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return Math.round(R * c * 100) / 100;
+  }
+
+  private async actorDisplayName(userId?: string): Promise<string | null> {
+    if (!userId) return null;
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+      select: ['id', 'first_name', 'last_name', 'email'],
+    });
+    if (!user) return null;
+    return (
+      `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
+      user.email ||
+      null
+    );
+  }
+
+  private isUniqueViolation(error: any): boolean {
+    const code = error?.code || error?.driverError?.code;
+    return (
+      code === '23505' ||
+      code === 'SQLITE_CONSTRAINT' ||
+      String(error?.message || '').includes('UNIQUE constraint failed')
+    );
   }
 }

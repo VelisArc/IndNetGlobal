@@ -32,9 +32,19 @@ export class OrganizationConnection {
   @Column({ nullable: true })
   requested_by: string;
 
+  /**
+   * Display-name snapshot taken when the request was made. Attribution must
+   * survive the member being removed from the workspace.
+   */
+  @Column({ nullable: true })
+  requested_by_name: string;
+
   /** Member of the receiving company who accepted or rejected it. */
   @Column({ nullable: true })
   responded_by: string;
+
+  @Column({ nullable: true })
+  responded_by_name: string;
 
   @Column({ nullable: true })
   responded_at: Date;

@@ -284,7 +284,9 @@ export class NotificationService {
         title: 'New Quote Received',
         body: `A new quote has been submitted for RFQ ${rfqId}`,
         type: 'new_quote',
-        action: `/workspace/quotes/${rfqId}`,
+        // There is no per-RFQ route; sending users to the quote workspace is
+        // the only target that resolves.
+        action: '/workspace/quotes',
       });
     }
   }

@@ -30,7 +30,11 @@ interface NotificationItem {
   body: string;
   priority: string;
   is_read: boolean;
-  action_data?: { action?: string };
+  action_data?: {
+    action?: string;
+    conversation_id?: string;
+    message_id?: string;
+  };
   created_at: string;
 }
 
@@ -177,8 +181,23 @@ export default function NotificationsPage() {
     }
 
     const action = notification.action_data?.action;
+    const conversationId = notification.action_data?.conversation_id;
     if (action) {
       router.push(action);
+      return;
+    }
+    // Chat notifications carry only the conversation id; without this the
+    // click would mark the row read and go nowhere.
+    if (conversationId) {
+      router.push(
+        `/workspace/chat?conversation_id=${encodeURIComponent(String(conversationId))}`,
+      );
+      return;
+    }
+    // Staying on the unread filter after removing the last row needs a server
+    // refresh so counts and pagination match the remaining queue.
+    if (!notification.is_read && filter === 'unread') {
+      await load();
     }
   };
 

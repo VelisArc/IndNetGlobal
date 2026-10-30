@@ -25,6 +25,7 @@ import {
   formatDateTime,
 } from '@/components/admin/admin-ui';
 import { Toaster, toast } from 'sonner';
+import { useAuthStore } from '@/stores/auth-store';
 
 interface VerificationOrganization {
   id: string;
@@ -42,6 +43,7 @@ interface VerificationCase {
   verification_type: string;
   evidence_docs?: Array<{ name?: string; url?: string }> | null;
   notes?: string | null;
+  review_notes?: string | null;
   rejection_reason?: string | null;
   attempts?: number;
   submitted_at?: string | null;
@@ -65,9 +67,17 @@ const typeLabel = (value?: string | null) =>
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function AdminVerificationsPage() {
+  const role = useAuthStore((state) => state.user?.role || '');
+  const canReview = [
+    'owner',
+    'super_admin',
+    'platform_admin',
+    'platform_support',
+  ].includes(role);
   const [status, setStatus] = useState<(typeof STATUS_TABS)[number]['id']>('pending');
   const [cases, setCases] = useState<VerificationCase[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [selected, setSelected] = useState<VerificationCase | null>(null);
   const [decisionNotes, setDecisionNotes] = useState('');
@@ -75,11 +85,17 @@ export default function AdminVerificationsPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await apiGet<VerificationCase[]>('/verifications', { status });
       setCases(Array.isArray(data) ? data : []);
     } catch (error) {
-      toast.error(errorMessage(error, 'Could not load the verification queue'));
+      const message = errorMessage(
+        error,
+        'Could not load the verification queue',
+      );
+      toast.error(message);
+      setLoadError(message);
       setCases([]);
     } finally {
       setLoading(false);
@@ -97,7 +113,7 @@ export default function AdminVerificationsPage() {
 
   const openCase = (item: VerificationCase) => {
     setSelected(item);
-    setDecisionNotes(item.notes || '');
+    setDecisionNotes(item.review_notes || '');
   };
 
   const decide = async (decision: 'approved' | 'rejected' | 'in_review') => {
@@ -189,6 +205,25 @@ export default function AdminVerificationsPage() {
           {[1, 2, 3, 4].map((key) => (
             <Skeleton key={key} variant="card" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div className="border border-slate-200 bg-white p-8 text-center">
+          <ShieldCheck className="mx-auto h-5 w-5 text-slate-400" />
+          <p className="mt-2 text-xs font-semibold text-slate-800">
+            Verification queue unavailable
+          </p>
+          <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-slate-500">
+            {loadError}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3 !rounded-none text-[11px]"
+            onClick={() => setRefreshKey((key) => key + 1)}
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          >
+            Retry
+          </Button>
         </div>
       ) : cases.length === 0 ? (
         <EmptyState
@@ -343,18 +378,31 @@ export default function AdminVerificationsPage() {
               </div>
             )}
 
-            <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Reviewer notes
-              </p>
-              <textarea
-                value={decisionNotes}
-                onChange={(event) => setDecisionNotes(event.target.value)}
-                rows={3}
-                placeholder="Record what you checked, any mismatch, and what the company must correct."
-                className="w-full border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-800 outline-none focus:border-slate-400"
-              />
-            </div>
+            {selected.review_notes && selected.status !== 'pending' && (
+              <div>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Last reviewer feedback
+                </p>
+                <p className="border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+                  {selected.review_notes}
+                </p>
+              </div>
+            )}
+
+            {canReview && (
+              <div>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Reviewer notes
+                </p>
+                <textarea
+                  value={decisionNotes}
+                  onChange={(event) => setDecisionNotes(event.target.value)}
+                  rows={3}
+                  placeholder="Record what you checked, any mismatch, and what the company must correct."
+                  className="w-full border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-800 outline-none focus:border-slate-400"
+                />
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
               <Link
@@ -363,39 +411,46 @@ export default function AdminVerificationsPage() {
               >
                 Open organisation dossier <ExternalLink className="h-3 w-3" />
               </Link>
-              <div className="flex flex-wrap gap-2">
-                {selected.status === 'pending' && (
+              {canReview ? (
+                <div className="flex flex-wrap gap-2">
+                  {selected.status === 'pending' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="!rounded-none text-[10px]"
+                      onClick={() => decide('in_review')}
+                      disabled={!!busy}
+                      leftIcon={<Clock className="h-3 w-3" />}
+                    >
+                      Mark in review
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"
-                    className="!rounded-none text-[10px]"
-                    onClick={() => decide('in_review')}
+                    className="!rounded-none text-[10px] border-rose-200 text-rose-700 hover:bg-rose-50"
+                    onClick={() => decide('rejected')}
                     disabled={!!busy}
-                    leftIcon={<Clock className="h-3 w-3" />}
+                    leftIcon={<XCircle className="h-3 w-3" />}
                   >
-                    Mark in review
+                    Reject
                   </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="!rounded-none text-[10px] border-rose-200 text-rose-700 hover:bg-rose-50"
-                  onClick={() => decide('rejected')}
-                  disabled={!!busy}
-                  leftIcon={<XCircle className="h-3 w-3" />}
-                >
-                  Reject
-                </Button>
-                <Button
-                  size="sm"
-                  className="!rounded-none bg-emerald-600 text-[10px] hover:bg-emerald-700"
-                  onClick={() => decide('approved')}
-                  disabled={!!busy}
-                  leftIcon={<CheckCircle2 className="h-3 w-3" />}
-                >
-                  Approve &amp; verify
-                </Button>
-              </div>
+                  <Button
+                    size="sm"
+                    className="!rounded-none bg-emerald-600 text-[10px] hover:bg-emerald-700"
+                    onClick={() => decide('approved')}
+                    disabled={!!busy}
+                    leftIcon={<CheckCircle2 className="h-3 w-3" />}
+                  >
+                    Approve &amp; verify
+                  </Button>
+                </div>
+              ) : (
+                <span className="text-[10px] text-slate-500">
+                  Read-only access: your role can view cases but cannot record
+                  decisions.
+                </span>
+              )}
             </div>
           </div>
         )}

@@ -159,8 +159,16 @@ export class PublicProfileService {
         'Company profile already exists for this organization',
       );
 
+    // The create endpoint accepts an upsert payload (`@Body() body: any`), so
+    // strip every server-owned field before persisting. Without this a caller
+    // could self-assign a verified badge, rating, review count or premium plan.
+    const safeData = this.sanitizeCompanyProfileUpdate(
+      data as unknown as UpdateCompanyProfileDto,
+    );
     let companyName =
-      typeof data.company_name === 'string' ? data.company_name.trim() : '';
+      typeof safeData.company_name === 'string'
+        ? safeData.company_name.trim()
+        : '';
     if (!companyName) {
       const org = await this.orgRepo.findOne({ where: { id: orgId } });
       companyName = org?.name?.trim() || '';
@@ -170,19 +178,25 @@ export class PublicProfileService {
     }
 
     // Enforce free tier associated companies limit (max 1 branch)
-    if (data.associated_companies && data.associated_companies.length > 1) {
+    if (
+      safeData.associated_companies &&
+      safeData.associated_companies.length > 1
+    ) {
       throw new BadRequestException(
         'Free tier is limited to 1 associated branch location. Upgrade to Premium for unlimited locations.',
       );
     }
 
     const profile = this.profileRepo.create({
-      ...data,
+      ...safeData,
       company_name: companyName,
       org_id: orgId,
-      status: (data.status || 'draft') as any,
+      status: (((safeData as any).status as string) || 'draft') as any,
       verification_status: 'unverified',
+      is_verified: false,
       trust_score: 0,
+      rating: 0,
+      total_reviews: 0,
       is_premium: false,
       is_active: true,
     } as any);
@@ -577,7 +591,8 @@ export class PublicProfileService {
       where: { organization_id: org.id },
       order: { created_at: 'ASC' },
     });
-    const fallbackName = this.stripPersonalSuffix(org.name) || 'Personal account';
+    const fallbackName =
+      this.stripPersonalSuffix(org.name) || 'Personal account';
 
     if (!user) {
       return {
@@ -1292,26 +1307,64 @@ export class PublicProfileService {
     data: SubmitVerificationDto,
     actorId?: string,
   ): Promise<VerificationCase> {
-    const existing = await this.verificationRepo.findOne({
-      where: { org_id: orgId, status: In(['pending', 'in_review']) },
-    });
-    if (existing)
-      throw new ConflictException('A verification case is already pending');
+    // The check-then-insert runs inside a transaction so two concurrent
+    // submissions cannot both observe "no pending case". A partial unique
+    // index (added in the hardening migration) is the final guard.
+    const saved = await this.verificationRepo.manager.transaction(
+      async (manager) => {
+        const caseRepo = manager.getRepository(VerificationCase);
+        const existing = await caseRepo.findOne({
+          where: { org_id: orgId, status: In(['pending', 'in_review']) },
+        });
+        if (existing)
+          throw new ConflictException('A verification case is already pending');
 
-    const previousAttempts = await this.verificationRepo.count({
-      where: { org_id: orgId },
-    });
-    const case_ = this.verificationRepo.create({
-      org_id: orgId,
-      status: 'pending',
-      verification_type: data.verification_type,
-      evidence_docs: data.evidence_docs,
-      notes: data.notes,
-      submitted_by: actorId,
-      submitted_at: new Date(),
-      attempts: previousAttempts + 1,
-    });
-    const saved = await this.verificationRepo.save(case_);
+        const previousAttempts = await caseRepo.count({
+          where: { org_id: orgId },
+        });
+
+        let created: VerificationCase;
+        try {
+          created = await caseRepo.save(
+            caseRepo.create({
+              org_id: orgId,
+              status: 'pending',
+              verification_type: data.verification_type,
+              evidence_docs: data.evidence_docs,
+              notes: data.notes,
+              submitted_by: actorId,
+              submitted_at: new Date(),
+              attempts: previousAttempts + 1,
+            }),
+          );
+        } catch (error) {
+          if (this.isUniqueViolation(error)) {
+            throw new ConflictException(
+              'A verification case is already pending',
+            );
+          }
+          throw error;
+        }
+
+        // A submission puts the company into the review queue immediately so
+        // the public badge and the admin queue agree on its state. Existing
+        // verified companies are not downgraded by an additional submission.
+        const orgRepo = manager.getRepository(Organization);
+        const org = await orgRepo.findOne({ where: { id: orgId } });
+        if (org && org.verification_status !== 'verified') {
+          org.verification_status = 'pending';
+          await orgRepo.save(org);
+        }
+        const profileRepo = manager.getRepository(CompanyProfile);
+        const profile = await profileRepo.findOne({ where: { org_id: orgId } });
+        if (profile && !profile.is_verified) {
+          profile.verification_status = 'pending';
+          await profileRepo.save(profile);
+        }
+
+        return created;
+      },
+    );
 
     if (actorId) {
       await this.auditService.log({
@@ -1337,6 +1390,7 @@ export class PublicProfileService {
     const cases = await this.verificationRepo.find({
       where: { org_id: orgId },
       order: { created_at: 'DESC' },
+      take: 100,
     });
     return this.attachVerificationPeople(cases);
   }
@@ -1357,6 +1411,7 @@ export class PublicProfileService {
     const cases = await this.verificationRepo.find({
       where,
       order: { created_at: 'ASC' },
+      take: 200,
     });
     const enriched = await this.attachVerificationPeople(cases);
     const orgIds = [...new Set(cases.map((item) => item.org_id))];
@@ -1449,56 +1504,100 @@ export class PublicProfileService {
     notes: string,
     reviewerId: string,
   ): Promise<VerificationCase> {
-    const case_ = await this.verificationRepo.findOne({
-      where: { id: caseId },
-    });
-    if (!case_) throw new NotFoundException('Verification case not found');
+    const saved = await this.verificationRepo.manager.transaction(
+      async (manager) => {
+        const caseRepo = manager.getRepository(VerificationCase);
+        const before = await caseRepo.findOne({ where: { id: caseId } });
+        if (!before) throw new NotFoundException('Verification case not found');
+        if (['approved', 'rejected'].includes(before.status)) {
+          throw new ConflictException(
+            `This verification case was already ${before.status} and can no longer be changed`,
+          );
+        }
 
-    case_.status = status;
-    case_.reviewed_by = reviewerId;
-    case_.reviewed_at = new Date();
-    case_.notes = notes;
+        const update: Partial<VerificationCase> = {
+          status,
+          reviewed_by: reviewerId,
+          reviewed_at: new Date(),
+        };
+        if (notes) {
+          // Applicant notes stay immutable; reviewer feedback is stored
+          // separately and mirrored into rejection_reason for rejections.
+          update.review_notes = notes;
+          if (status === 'rejected') update.rejection_reason = notes;
+        }
 
-    if (status === 'approved') {
-      const org = await this.orgRepo.findOne({ where: { id: case_.org_id } });
-      if (org) {
-        org.verification_status = 'verified';
-        await this.orgRepo.save(org);
-      }
+        // Conditional update: exactly one reviewer can move a case from
+        // pending/in_review into a terminal decision. A racing reviewer gets a
+        // conflict instead of silently overwriting the first decision.
+        const result = await manager
+          .createQueryBuilder()
+          .update(VerificationCase)
+          .set(update)
+          .where('id = :caseId', { caseId })
+          .andWhere('status IN (:...reviewable)', {
+            reviewable: ['pending', 'in_review'],
+          })
+          .execute();
+        if (!result.affected) {
+          throw new ConflictException(
+            'This verification case has already been decided',
+          );
+        }
 
-      const profile = await this.profileRepo.findOne({
-        where: { org_id: case_.org_id },
-      });
-      if (profile) {
-        profile.verification_status = 'verified';
-        profile.is_verified = true;
-        await this.profileRepo.save(profile);
-      }
-    } else if (status === 'rejected') {
-      // A rejected case must not leave the company stuck on "pending"
-      // indefinitely; surface the decision instead.
-      const org = await this.orgRepo.findOne({ where: { id: case_.org_id } });
-      if (org) {
-        org.verification_status = 'rejected';
-        await this.orgRepo.save(org);
-      }
-      const profile = await this.profileRepo.findOne({
-        where: { org_id: case_.org_id },
-      });
-      if (profile) {
-        profile.verification_status = 'rejected';
-        profile.is_verified = false;
-        await this.profileRepo.save(profile);
-      }
-    }
+        const org = await manager
+          .getRepository(Organization)
+          .findOne({ where: { id: before.org_id } });
+        const profile = await manager
+          .getRepository(CompanyProfile)
+          .findOne({ where: { org_id: before.org_id } });
 
-    const saved = await this.verificationRepo.save(case_);
+        if (status === 'approved') {
+          if (org) {
+            org.verification_status = 'verified';
+            await manager.getRepository(Organization).save(org);
+          }
+          if (profile) {
+            profile.verification_status = 'verified';
+            profile.is_verified = true;
+            await manager.getRepository(CompanyProfile).save(profile);
+          }
+        } else if (status === 'rejected') {
+          if (org) {
+            org.verification_status = 'rejected';
+            await manager.getRepository(Organization).save(org);
+          }
+          if (profile) {
+            profile.verification_status = 'rejected';
+            profile.is_verified = false;
+            await manager.getRepository(CompanyProfile).save(profile);
+          }
+        } else if (org?.verification_status !== 'verified') {
+          // Moving to in-review keeps the company visibly in the queue.
+          if (org) {
+            org.verification_status = 'pending';
+            await manager.getRepository(Organization).save(org);
+          }
+          if (profile && !profile.is_verified) {
+            profile.verification_status = 'pending';
+            await manager.getRepository(CompanyProfile).save(profile);
+          }
+        }
+
+        const savedCase = await caseRepo.findOne({ where: { id: caseId } });
+        if (!savedCase) {
+          throw new NotFoundException('Verification case not found');
+        }
+        return savedCase;
+      },
+    );
+
     await this.auditService.log({
-      organization_id: case_.org_id,
+      organization_id: saved.org_id,
       actor_user_id: reviewerId,
       action: `verification.${status}`,
       resource_type: 'verification_case',
-      resource_id: case_.id,
+      resource_id: saved.id,
       metadata: { notes },
     });
     return saved;
@@ -2032,5 +2131,15 @@ export class PublicProfileService {
 
     profile.trust_score = Math.round(score * 100) / 100;
     await this.profileRepo.save(profile);
+  }
+
+  /** Postgres and SQLite report unique-constraint failures differently. */
+  private isUniqueViolation(error: any): boolean {
+    const code = error?.code || error?.driverError?.code;
+    return (
+      code === '23505' ||
+      code === 'SQLITE_CONSTRAINT' ||
+      String(error?.message || '').includes('UNIQUE constraint failed')
+    );
   }
 }

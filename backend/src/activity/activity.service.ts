@@ -161,21 +161,24 @@ export class ActivityService {
       .addSelect('MAX(a.actor_name)', 'actor_name')
       .addSelect('MAX(a.actor_email)', 'actor_email')
       .addSelect('MAX(a.actor_role)', 'actor_role')
-      .addSelect('COUNT(*)::int', 'total')
+      // CAST(... AS INTEGER) works on both PostgreSQL and the SQLite
+      // development database; the PostgreSQL-only `::int` shorthand broke
+      // local member summaries.
+      .addSelect('CAST(COUNT(*) AS INTEGER)', 'total')
       .addSelect(
-        "SUM(CASE WHEN a.action = 'create' THEN 1 ELSE 0 END)::int",
+        "CAST(SUM(CASE WHEN a.action = 'create' THEN 1 ELSE 0 END) AS INTEGER)",
         'creates',
       )
       .addSelect(
-        "SUM(CASE WHEN a.action = 'update' THEN 1 ELSE 0 END)::int",
+        "CAST(SUM(CASE WHEN a.action = 'update' THEN 1 ELSE 0 END) AS INTEGER)",
         'updates',
       )
       .addSelect(
-        "SUM(CASE WHEN a.action = 'delete' THEN 1 ELSE 0 END)::int",
+        "CAST(SUM(CASE WHEN a.action = 'delete' THEN 1 ELSE 0 END) AS INTEGER)",
         'deletes',
       )
       .addSelect(
-        "SUM(CASE WHEN a.action NOT IN ('create','update','delete') THEN 1 ELSE 0 END)::int",
+        "CAST(SUM(CASE WHEN a.action NOT IN ('create','update','delete') THEN 1 ELSE 0 END) AS INTEGER)",
         'other',
       )
       .addSelect('MAX(a.created_at)', 'last_active_at')
@@ -195,8 +198,9 @@ export class ActivityService {
       Number.isFinite(options.days) &&
       (options.days as number) > 0
     ) {
-      qb.andWhere("a.created_at >= NOW() - (:days || ' days')::interval", {
-        days: Math.min(Math.floor(options.days as number), 365),
+      const days = Math.min(Math.floor(options.days as number), 365);
+      qb.andWhere('a.created_at >= :since', {
+        since: new Date(Date.now() - days * 24 * 60 * 60 * 1000),
       });
     }
 

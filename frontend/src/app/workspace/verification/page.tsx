@@ -7,6 +7,7 @@ import {
   Clock,
   FileCheck2,
   Loader2,
+  RefreshCw,
   ShieldCheck,
   Upload,
   X,
@@ -22,6 +23,7 @@ interface VerificationCase {
   verification_type: string;
   evidence_docs?: Array<{ name?: string; url?: string }> | null;
   notes?: string | null;
+  review_notes?: string | null;
   rejection_reason?: string | null;
   attempts?: number;
   submitted_at?: string | null;
@@ -117,6 +119,7 @@ export default function VerificationPage() {
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [cases, setCases] = useState<VerificationCase[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [type, setType] = useState<string>('full_profile');
   const [notes, setNotes] = useState('');
   const [files, setFiles] = useState<Array<{ name: string; url: string }>>([]);
@@ -126,6 +129,7 @@ export default function VerificationPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [profileResult, casesResult] = await Promise.allSettled([
         apiGet<CompanyProfile>('/me/profile'),
@@ -136,6 +140,14 @@ export default function VerificationPage() {
       }
       if (casesResult.status === 'fulfilled') {
         setCases(Array.isArray(casesResult.value) ? casesResult.value : []);
+      }
+      if (
+        profileResult.status === 'rejected' ||
+        casesResult.status === 'rejected'
+      ) {
+        // Never present a failed load as "not verified": that invites a
+        // duplicate submission while the real case is still in the queue.
+        setLoadError(true);
       }
     } finally {
       setLoading(false);
@@ -218,6 +230,33 @@ export default function VerificationPage() {
         <Skeleton variant="card" />
         <Skeleton variant="card" />
         <Skeleton variant="card" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="w-full space-y-3">
+        <Toaster position="top-right" />
+        <div className="border border-slate-200 bg-white p-6 text-center">
+          <AlertTriangle className="mx-auto h-5 w-5 text-slate-400" />
+          <p className="mt-2 text-xs font-semibold text-slate-800">
+            Could not load your verification status
+          </p>
+          <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-slate-500">
+            The submission form stays hidden until the current case is known, so
+            you cannot accidentally file a duplicate.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3 !rounded-none text-[11px]"
+            onClick={() => void load()}
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          >
+            Retry
+          </Button>
+        </div>
       </div>
     );
   }
@@ -425,9 +464,9 @@ export default function VerificationPage() {
                         {itemMeta.label}
                       </span>
                     </div>
-                    {(item.rejection_reason || item.notes) && (
+                    {(item.rejection_reason || item.review_notes || item.notes) && (
                       <p className={`mt-1.5 border px-2 py-1.5 text-[10px] leading-relaxed ${item.status === 'rejected' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
-                        {item.rejection_reason || item.notes}
+                        {item.rejection_reason || item.review_notes || item.notes}
                       </p>
                     )}
                     {item.reviewed_at && (

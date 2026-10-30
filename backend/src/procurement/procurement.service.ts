@@ -2172,7 +2172,7 @@ export class ProcurementService {
     // company profile at all.
     return this.supplierProfileRepo
       .createQueryBuilder('supplier')
-      .innerJoin(Organization, 'org', 'org.id::text = supplier.org_id')
+      .innerJoin(Organization, 'org', 'CAST(org.id AS TEXT) = supplier.org_id')
       .where('supplier.org_id != :orgId', { orgId })
       .andWhere('org.is_active = true')
       .andWhere("(org.type IS NULL OR LOWER(org.type) != 'personal')")
@@ -2195,6 +2195,7 @@ export class ProcurementService {
       )
       .orderBy('supplier.trust_score', 'DESC')
       .addOrderBy('supplier.created_at', 'DESC')
+      .take(500)
       .getMany();
   }
 

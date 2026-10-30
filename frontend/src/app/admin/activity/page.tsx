@@ -65,6 +65,7 @@ export default function AdminActivityPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [organizations, setOrganizations] = useState<OrgOption[]>([]);
   const [organizationId, setOrganizationId] = useState('');
   const [action, setAction] = useState('');
@@ -86,6 +87,7 @@ export default function AdminActivityPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await apiGet<{
         items: ActivityRow[];
@@ -105,7 +107,12 @@ export default function AdminActivityPage() {
       setTotal(data.total || 0);
       setTotalPages(Math.max(1, data.totalPages || 1));
     } catch (error) {
-      toast.error(errorMessage(error, 'Could not load the activity ledger'));
+      const message = errorMessage(
+        error,
+        'Could not load the activity ledger',
+      );
+      toast.error(message);
+      setLoadError(message);
       setRows([]);
     } finally {
       setLoading(false);
@@ -273,6 +280,25 @@ export default function AdminActivityPage() {
           {[1, 2, 3, 4, 5].map((key) => (
             <Skeleton key={key} variant="card" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div className="border border-slate-200 bg-white p-8 text-center">
+          <Activity className="mx-auto h-5 w-5 text-slate-400" />
+          <p className="mt-2 text-xs font-semibold text-slate-800">
+            Ledger unavailable
+          </p>
+          <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-slate-500">
+            {loadError}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3 !rounded-none text-[11px]"
+            onClick={() => setRefreshKey((key) => key + 1)}
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          >
+            Retry
+          </Button>
         </div>
       ) : rows.length === 0 ? (
         <EmptyState

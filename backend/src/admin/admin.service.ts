@@ -501,6 +501,9 @@ export class AdminService {
     });
     if (changes.verification_status !== undefined && companyProfile) {
       companyProfile.verification_status = changes.verification_status;
+      // Keep the legacy boolean in lockstep; otherwise the public badge and
+      // the admin-set status disagree.
+      companyProfile.is_verified = changes.verification_status === 'verified';
       await this.companyProfileRepo.save(companyProfile);
     }
 

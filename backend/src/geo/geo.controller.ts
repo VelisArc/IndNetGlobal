@@ -113,7 +113,13 @@ export class GeoController {
   // ============================================================
 
   @Post('listings')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async createListing(@Body() body: any, @Req() req: any) {
     return this.geoService.createListing(
       { ...body, organization_id: req.user.organization_id },
@@ -123,7 +129,13 @@ export class GeoController {
   }
 
   @Put('listings/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async updateListing(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -139,7 +151,13 @@ export class GeoController {
   }
 
   @Delete('listings/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async deleteListing(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     await this.geoService.deleteListing(
       id,
@@ -218,7 +236,13 @@ export class GeoController {
   // ============================================================
 
   @Post('leads/:id/qualify')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async qualifyLead(
     @Param('id', ParseUUIDPipe) id: string,
     @Body()
@@ -239,7 +263,13 @@ export class GeoController {
   }
 
   @Post('leads/:id/assign')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN,
+    Role.SUPER_ADMIN,
+  )
   async assignLead(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { assignee_user_id: string },

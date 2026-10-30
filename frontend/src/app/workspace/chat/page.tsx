@@ -315,6 +315,30 @@ export default function ChatPage() {
     setMobileChatOpen(true);
   };
 
+  // Deep link from a chat notification: open the referenced conversation
+  // instead of dropping the user on the first thread.
+  useEffect(() => {
+    if (!conversations.length) return;
+    const params = new URLSearchParams(window.location.search);
+    const targetId =
+      params.get('conversation_id') || params.get('conversation');
+    if (!targetId) return;
+    const match = conversations.find(
+      (conversation) => String(conversation.id) === targetId,
+    );
+    if (!match) return;
+    setSelected(match);
+    setMobileChatOpen(true);
+    params.delete('conversation_id');
+    params.delete('conversation');
+    const query = params.toString();
+    window.history.replaceState(
+      {},
+      '',
+      `/workspace/chat${query ? `?${query}` : ''}`,
+    );
+  }, [conversations]);
+
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
   };

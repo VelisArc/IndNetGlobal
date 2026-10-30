@@ -43,6 +43,10 @@ export class VerificationCase {
   @Column({ type: 'text', nullable: true })
   rejection_reason: string;
 
+  /** Reviewer feedback, kept separate from the applicant's submission notes. */
+  @Column({ type: 'text', nullable: true })
+  review_notes: string;
+
   @Column({ default: 0 })
   attempts: number;
 

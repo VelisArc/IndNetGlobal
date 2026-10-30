@@ -185,6 +185,10 @@ export default function TeamActivityPage() {
       if (activityResult.status === 'fulfilled') {
         const body: any = activityResult.value;
         setSummaries(Array.isArray(body) ? body : body?.items || []);
+      } else {
+        // A failed summary must not read as "0 actions / 0 deletions".
+        toast.error('Could not load the accountability summary');
+        setSummaries([]);
       }
       setLoadingMembers(false);
     });
@@ -219,7 +223,7 @@ export default function TeamActivityPage() {
     } finally {
       setLoadingActivity(false);
     }
-  }, [page, selectedMember, action, resourceType, appliedSearch, startDate, endDate]);
+  }, [page, selectedMember, action, resourceType, appliedSearch, startDate, endDate, refreshKey]);
 
   useEffect(() => {
     loadActivity();

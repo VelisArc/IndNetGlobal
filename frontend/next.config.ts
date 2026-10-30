@@ -109,12 +109,24 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${backendUrl}/api/:path*`,
-      },
-    ];
+    return {
+      // Cloudflare Workers static assets do not process public/_redirects, so
+      // the product deep link has to be rewritten inside Next itself. The
+      // static shell keeps `/product/:id` working while preserving the URL.
+      beforeFiles: [
+        {
+          source: '/product/:id',
+          destination: '/product-route?id=:id',
+        },
+      ],
+      afterFiles: [
+        {
+          source: '/api/:path*',
+          destination: `${backendUrl}/api/:path*`,
+        },
+      ],
+      fallback: [],
+    };
   },
 };
 

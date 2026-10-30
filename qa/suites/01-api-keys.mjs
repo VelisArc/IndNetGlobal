@@ -6,7 +6,7 @@ export default {
   async run(ctx) {
     // API key management is a company capability. Use the company key when it
     // is configured; the personal QA workspace is expected to be refused.
-    const keyAdmin = ctx.supplier || keyAdmin;
+    const keyAdmin = ctx.supplier || ctx.ws;
     let readKey = null;
     let readKeyId = null;
 
@@ -144,15 +144,30 @@ export default {
       ctx.expectStatus(res, 400, 'nameless key');
     });
 
-    await ctx.test('personal workspace cannot create API keys', async () => {
+    await ctx.test('workspace key creation follows the account kind', async () => {
       if (!ctx.supplier) {
         return 'skipped: QA_SUPPLIER_API_KEY is not configured';
       }
+      // The configured QA workspace may itself be a company account (its
+      // organisation type/status is not guaranteed to stay "personal"). Mirror
+      // the API rule: only a workspace without a published company profile is
+      // refused, and a company may create a key.
+      const setup = await ctx.ws.get('/me/profile/setup-status');
+      const isCompany = setup.status === 200 && Boolean(setup.body?.exists);
       const res = await ctx.ws.post('/private/api-keys', {
-        name: `${ctx.marker}-personal-denied`,
+        name: `${ctx.marker}-account-kind`,
         scopes: ['products:read'],
       });
-      ctx.expectStatus(res, 403, 'personal workspace key creation');
+      if (!isCompany) {
+        ctx.expectStatus(res, 403, 'personal workspace key creation');
+        return 'personal workspace refused as expected';
+      }
+      ctx.expectStatus(res, 201, 'company workspace key creation');
+      const createdId = res.body?.id;
+      if (createdId) {
+        await ctx.ws.del(`/private/api-keys/${createdId}`);
+      }
+      return 'company workspace allowed and key cleaned up';
     });
   },
 };

@@ -395,7 +395,7 @@ export default function SuppliersPage() {
                   </div>
  
                   <div className="mt-3 flex items-center justify-between pt-1">
-                    <Link href={supplierHref(supplier)} className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 hover:text-primary-700 transition-colors">
+                    <Link href={supplierHref(supplier)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 hover:text-primary-700 transition-colors">
                       Inspect Profile & Inquire <ArrowRight className="h-3 w-3" />
                     </Link>
                   </div>
@@ -458,7 +458,7 @@ export default function SuppliersPage() {
                           <BarChart3 className="h-3 w-3" /> Scorecard
                         </button>
                       )}
-                      <Link href={supplierHref(supplier)} className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 hover:text-primary-700">
+                      <Link href={supplierHref(supplier)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 hover:text-primary-700">
                         Open Profile <ArrowRight className="h-3 w-3" />
                       </Link>
                     </div>
@@ -493,6 +493,8 @@ export default function SuppliersPage() {
                           <div className="flex items-center gap-2.5">
                             <Link
                               href={orgHref || '#'}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               title={`View ${org.name || 'company'} profile`}
                               className="w-8 h-8 flex items-center justify-center bg-warning-100 border border-warning-200 text-warning-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-warning-400"
                             >
@@ -504,7 +506,7 @@ export default function SuppliersPage() {
                             </Link>
                             <div className="min-w-0 flex-1">
                               <h3 className="truncate font-semibold text-text text-xs">
-                                <Link href={orgHref || '#'} className="hover:underline" title={`View ${org.name || 'company'} profile`}>
+                                <Link href={orgHref || '#'} target="_blank" rel="noopener noreferrer" className="hover:underline" title={`View ${org.name || 'company'} profile`}>
                                   {org.name || 'Company'}
                                 </Link>
                               </h3>
@@ -547,6 +549,8 @@ export default function SuppliersPage() {
                           {orgHref && (
                             <Link
                               href={orgHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-text-muted hover:text-text transition-colors"
                               title={`View ${org.name || 'company'} profile`}
                             >
@@ -582,6 +586,8 @@ export default function SuppliersPage() {
                           <div className="flex items-center gap-2.5">
                             <Link
                               href={orgHref || '#'}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               title={`View ${org.name || 'company'} profile`}
                               className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-slate-400"
                             >
@@ -593,7 +599,7 @@ export default function SuppliersPage() {
                             </Link>
                             <div className="min-w-0 flex-1">
                               <h3 className="truncate font-semibold text-text text-xs">
-                                <Link href={orgHref || '#'} className="hover:underline" title={`View ${org.name || 'company'} profile`}>
+                                <Link href={orgHref || '#'} target="_blank" rel="noopener noreferrer" className="hover:underline" title={`View ${org.name || 'company'} profile`}>
                                   {org.name || 'Company'}
                                 </Link>
                               </h3>
@@ -614,6 +620,8 @@ export default function SuppliersPage() {
                           {orgHref && (
                             <Link
                               href={orgHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-text-muted hover:text-text transition-colors"
                               title={`View ${org.name || 'company'} profile`}
                             >
@@ -652,6 +660,8 @@ export default function SuppliersPage() {
                             <div className="flex items-center gap-2.5">
                               <Link
                                 href={partnerHref || '#'}
+                                target="_blank"
+                                rel="noopener noreferrer"
                                 title={`View ${displayEntityName(partner.name, 'partner')} profile`}
                                 className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-slate-400"
                               >
@@ -663,7 +673,7 @@ export default function SuppliersPage() {
                               </Link>
                               <div className="min-w-0 flex-1">
                                 <h3 className="truncate font-semibold text-text text-xs">
-                                  <Link href={partnerHref || '#'} className="hover:underline" title={`View ${displayEntityName(partner.name, 'partner')} profile`}>
+                                  <Link href={partnerHref || '#'} target="_blank" rel="noopener noreferrer" className="hover:underline" title={`View ${displayEntityName(partner.name, 'partner')} profile`}>
                                     {displayEntityName(partner.name, 'Partner')}
                                   </Link>
                                 </h3>
@@ -679,7 +689,7 @@ export default function SuppliersPage() {
                           </div>
                           <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
                             <span className="text-[9px] bg-primary-50 text-primary-700 px-2 py-0.5 !rounded-none border border-primary-200 font-bold uppercase tracking-wider">Connected Partner</span>
-                            <Link href={partnerHref || '#'} className="inline-flex items-center gap-0.5 font-bold text-primary-600 hover:text-primary-700">
+                            <Link href={partnerHref || '#'} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-bold text-primary-600 hover:text-primary-700">
                               Open Profile <ArrowRight className="h-3 w-3" />
                             </Link>
                           </div>
@@ -805,7 +815,7 @@ export default function SuppliersPage() {
             )}
 
             <div className="flex justify-end border-t border-slate-200 pt-3">
-              <Link href={supplierHref(scorecardSupplier!)} className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 hover:text-primary-700">
+              <Link href={supplierHref(scorecardSupplier!)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 hover:text-primary-700">
                 Open full profile <ArrowRight className="h-3 w-3" />
               </Link>
             </div>

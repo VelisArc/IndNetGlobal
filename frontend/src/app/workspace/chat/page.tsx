@@ -1204,6 +1204,8 @@ export default function ChatPage() {
                         )}
                         <Link
                           href={organizationProfileHref(partner, partner.id) || '/search'}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="mt-1 inline-flex items-center px-2 py-1 text-[10.5px] font-medium text-slate-500 transition-colors hover:text-slate-900"
                         >
                           View {organizationKind(partner) === 'personal' ? 'personal' : 'company'} profile

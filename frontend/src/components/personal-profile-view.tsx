@@ -152,6 +152,8 @@ export function PersonalProfileView({ orgId }: { orgId: string }) {
             </p>
             <Link
               href={companyProfileHref(orgId) || '/search'}
+              target="_blank"
+              rel="noopener noreferrer"
               className="mt-3 inline-flex border border-slate-300 px-4 py-2 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-50"
             >
               Open company profile

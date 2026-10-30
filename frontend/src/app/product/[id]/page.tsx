@@ -177,7 +177,9 @@ export default function ProductDetailPage() {
       toast.error('Company profile is not available for this listing.');
       return;
     }
-    router.push(href);
+    // Profiles always open in a separate tab so the product page (and any
+    // in-progress work on it) is left untouched.
+    window.open(href, '_blank', 'noopener,noreferrer');
   };
 
   const resolvedLocations = useMemo(() => {

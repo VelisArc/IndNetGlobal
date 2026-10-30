@@ -716,7 +716,7 @@ export default function InquiriesPage() {
                             )}
                           </div>
                         ) : buyerHref ? (
-                          <Link href={buyerHref} title={`View ${buyerName} profile`}>
+                          <Link href={buyerHref} target="_blank" rel="noopener noreferrer" title={`View ${buyerName} profile`}>
                             <div className="w-7 h-7 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[10px] shrink-0 rounded-full overflow-hidden hover:opacity-80 transition-opacity cursor-pointer">
                               {buyerLogo ? (
                                 <img src={buyerLogo} alt="Logo" className="w-full h-full object-cover" />
@@ -743,7 +743,7 @@ export default function InquiriesPage() {
                               {isOriginalInquiryOurs ? (
                                 <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-800 text-slate-200">{buyerKindLabel}</span>
                               ) : buyerHref ? (
-                                <Link href={buyerHref}>
+                                <Link href={buyerHref} target="_blank" rel="noopener noreferrer">
                                   <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/50 transition-colors cursor-pointer" title={`View ${buyerKindLabel} profile`}>{buyerKindLabel}</span>
                                 </Link>
                               ) : (
@@ -830,7 +830,7 @@ export default function InquiriesPage() {
                               </div>
                             );
                             return senderHref ? (
-                              <Link href={senderHref} title={`View ${senderKind === 'personal' ? 'personal' : 'company'} profile`}>{avatar}</Link>
+                              <Link href={senderHref} target="_blank" rel="noopener noreferrer" title={`View ${senderKind === 'personal' ? 'personal' : 'company'} profile`}>{avatar}</Link>
                             ) : avatar;
                           })()}
                           <div className="min-w-0">
@@ -845,7 +845,7 @@ export default function InquiriesPage() {
                                     {reply.sender_user ? `${reply.sender_user.first_name} ${reply.sender_user.last_name}` : 'You'}
                                   </span>
                                 ) : senderHref ? (
-                                  <Link href={senderHref} className="hover:underline cursor-pointer" title="View Profile">
+                                  <Link href={senderHref} target="_blank" rel="noopener noreferrer" className="hover:underline cursor-pointer" title="View Profile">
                                     <span className="text-xs font-bold leading-none text-slate-900">
                                       {reply.sender_user ? `${reply.sender_user.first_name} ${reply.sender_user.last_name}` : 'Partner'}
                                     </span>
@@ -869,7 +869,7 @@ export default function InquiriesPage() {
                                       {senderCompanyName}
                                     </span>
                                   ) : senderHref ? (
-                                    <Link href={senderHref}>
+                                    <Link href={senderHref} target="_blank" rel="noopener noreferrer">
                                       <span className="text-[8.5px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200/40 hover:bg-slate-200/50 transition-colors cursor-pointer" title="View company profile">
                                         {senderCompanyName}
                                       </span>
@@ -1047,7 +1047,7 @@ export default function InquiriesPage() {
                         <div className="space-y-2 text-xs">
                           <div className="flex items-start justify-between gap-2">
                             {partnerHref ? (
-                              <Link href={partnerHref} className="min-w-0 hover:opacity-85 transition-opacity cursor-pointer" title={`View ${partnerKind === 'personal' ? 'personal' : 'company'} profile`}>
+                              <Link href={partnerHref} target="_blank" rel="noopener noreferrer" className="min-w-0 hover:opacity-85 transition-opacity cursor-pointer" title={`View ${partnerKind === 'personal' ? 'personal' : 'company'} profile`}>
                                 {identityCard}
                               </Link>
                             ) : (

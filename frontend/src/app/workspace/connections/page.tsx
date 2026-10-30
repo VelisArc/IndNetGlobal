@@ -871,7 +871,7 @@ export default function ConnectionsPage() {
                               <div className="flex flex-col">
                                 <span className="flex items-center gap-1.5">
                                   {partnerHref ? (
-                                    <Link href={partnerHref} className="hover:underline" title="View partner profile">
+                                    <Link href={partnerHref} target="_blank" rel="noopener noreferrer" className="hover:underline" title="View partner profile">
                                       {partnerName}
                                     </Link>
                                   ) : (
@@ -1022,7 +1022,7 @@ export default function ConnectionsPage() {
                           <div className="min-w-0 flex-1">
                             <h4 className="truncate text-xs font-extrabold text-slate-900">
                               {orgHref ? (
-                                <Link href={orgHref} className="hover:underline" title="View partner profile">
+                                <Link href={orgHref} target="_blank" rel="noopener noreferrer" className="hover:underline" title="View partner profile">
                                   {displayEntityName(org.name, 'Partner')}
                                 </Link>
                               ) : (
@@ -1080,6 +1080,8 @@ export default function ConnectionsPage() {
                       {orgHref && (
                         <Link
                           href={orgHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-900 transition-colors"
                           title={`View ${org.name || 'company'} profile`}
                         >
@@ -1124,7 +1126,7 @@ export default function ConnectionsPage() {
                           <div className="min-w-0 flex-1">
                             <h4 className="truncate text-xs font-extrabold text-slate-900">
                               {orgHref ? (
-                                <Link href={orgHref} className="hover:underline" title="View partner profile">
+                                <Link href={orgHref} target="_blank" rel="noopener noreferrer" className="hover:underline" title="View partner profile">
                                   {displayEntityName(org.name, 'Partner')}
                                 </Link>
                               ) : (
@@ -1158,6 +1160,8 @@ export default function ConnectionsPage() {
                       {orgHref && (
                         <Link
                           href={orgHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-900 transition-colors"
                           title={`View ${org.name || 'company'} profile`}
                         >
@@ -1208,6 +1212,8 @@ export default function ConnectionsPage() {
                           <div className="flex items-center gap-1.5">
                             <Link
                               href={organizationProfileHref(org, org.id) || '#'}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               className="truncate text-[11px] font-bold text-slate-900 hover:underline"
                               title={org.name}
                             >
@@ -1379,6 +1385,8 @@ export default function ConnectionsPage() {
                         <div className="flex items-start gap-3">
                           <Link
                             href={profileHref || '#'}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             title={`View ${org.name} profile`}
                             className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-slate-400"
                           >
@@ -1391,7 +1399,7 @@ export default function ConnectionsPage() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <h4 className="truncate text-xs font-bold text-slate-900" title={org.name}>
-                                <Link href={profileHref || '#'} className="hover:underline" title={`View ${org.name} profile`}>
+                                <Link href={profileHref || '#'} target="_blank" rel="noopener noreferrer" className="hover:underline" title={`View ${org.name} profile`}>
                                   {org.name}
                                 </Link>
                               </h4>
@@ -1502,6 +1510,8 @@ export default function ConnectionsPage() {
                         {profileHref && (
                           <Link
                             href={profileHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="w-full text-center text-[10px] font-bold text-slate-500 hover:text-slate-900 transition-colors py-0.5"
                             title={`View ${org.name} profile`}
                           >

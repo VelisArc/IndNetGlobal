@@ -928,7 +928,7 @@ export class MarketplaceService {
       where: { id: request.order_id },
     });
     if (!order) throw new NotFoundException('Order not found');
-    if (['cancelled', 'refunded', 'delivered'].includes(order.status)) {
+    if (['cancelled', 'refunded', 'delivered', 'shipped'].includes(order.status)) {
       throw new BadRequestException(
         `This order is ${order.status}; it no longer needs a shipping quote.`,
       );
@@ -995,9 +995,13 @@ export class MarketplaceService {
         'Only a quoted shipping request can be accepted.',
       );
     }
-    if (['cancelled', 'refunded', 'delivered'].includes(order.status)) {
+    if (
+      !['awaiting_shipping_quote', 'pending_payment', 'confirmed', 'processing'].includes(
+        order.status,
+      )
+    ) {
       throw new BadRequestException(
-        `This order can no longer take a shipping charge (status: ${order.status}).`,
+        `A shipping charge can no longer be added to an order that is ${order.status}.`,
       );
     }
     if (order.payment_status === 'paid') {

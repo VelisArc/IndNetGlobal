@@ -15,8 +15,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       };
     }
 
-    const title = `${supplier.company_name} | Verified B2B Supplier`;
-    const description = supplier.description || `Connect with ${supplier.company_name}, a verified B2B supplier on IndNetGlobal. Explore products, request quotes, and build your supply chain.`;
+    const isVerified = supplier.verification_status === 'verified';
+    const title = `${supplier.company_name} | ${isVerified ? 'Verified ' : ''}B2B Supplier`;
+    const description =
+      supplier.description ||
+      `Connect with ${supplier.company_name}, a B2B supplier on IndNetGlobal. Explore products, request quotes, and build your supply chain.`;
 
     const ogImage = supplier.logo_url
       ? getFullImageUrl(supplier.logo_url)

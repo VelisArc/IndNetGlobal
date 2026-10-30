@@ -31,6 +31,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { Modal } from '@/components/ui/modal';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
 import { EntityKindBadge } from '@/components/entity-kind-badge';
 import {
@@ -116,6 +117,10 @@ export default function ConnectionsPage() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestedOrganization[]>([]);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [pendingDisconnect, setPendingDisconnect] = useState<{
+    id: string;
+    partnerName: string;
+  } | null>(null);
   const [allOrganizations, setAllOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [registryLoading, setRegistryLoading] = useState(false);
@@ -380,15 +385,19 @@ export default function ConnectionsPage() {
     }
   };
 
-  const handleDisconnectConnection = async (id: string, partnerName: string) => {
+  const handleDisconnectConnection = (id: string, partnerName: string) => {
     if (!requireConnectionAdmin()) return;
-    if (!window.confirm(`Disconnect from ${partnerName}? You will lose access to their directory contacts and direct chat.`)) {
-      return;
-    }
-    setDisconnectingId(id);
+    setPendingDisconnect({ id, partnerName });
+  };
+
+  const confirmDisconnectConnection = async () => {
+    const target = pendingDisconnect;
+    if (!target) return;
+    setPendingDisconnect(null);
+    setDisconnectingId(target.id);
     try {
-      await apiDelete(`/private/iam/connections/${id}`);
-      toast.success(`Disconnected from ${partnerName}`);
+      await apiDelete(`/private/iam/connections/${target.id}`);
+      toast.success(`Disconnected from ${target.partnerName}`);
       fetchConnectionsAndRegistry();
     } catch {
       toast.error('Failed to disconnect from partner');
@@ -742,6 +751,14 @@ export default function ConnectionsPage() {
   return (
     <div className="space-y-3">
       <Toaster position="top-right" />
+      <ConfirmationDialog
+        isOpen={!!pendingDisconnect}
+        onClose={() => setPendingDisconnect(null)}
+        onConfirm={() => void confirmDisconnectConnection()}
+        title={`Disconnect from ${pendingDisconnect?.partnerName || 'this partner'}?`}
+        message="You will lose access to their directory contacts, shared documents and direct chat. The partner keeps their own copy of past messages."
+        confirmLabel="Disconnect"
+      />
       
       {/* Highly compact title and tabs row */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200/80 pb-0.5">

@@ -641,6 +641,12 @@ export default function AdminBroadcastsPage() {
                   </option>
                 ))}
               </select>
+              {channel !== 'in_app' && (
+                <p className="text-[9px] leading-snug text-slate-400">
+                  Routine mail skips members who turned email off; high and
+                  urgent alerts always send.
+                </p>
+              )}
             </div>
           </div>
 

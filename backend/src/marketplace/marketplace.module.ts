@@ -1,17 +1,29 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Product } from '../catalog/entities/product.entity';
+import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
-import { MarketplaceController } from './marketplace.controller';
+import {
+  MarketplaceController,
+  MarketplaceShippingController,
+} from './marketplace.controller';
 import { MarketplaceService } from './marketplace.service';
 import { MarketplaceOrder } from './entities/marketplace-order.entity';
+import { MarketplaceShippingRequest } from './entities/marketplace-shipping-request.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([MarketplaceOrder, Product, Organization, User]),
+    TypeOrmModule.forFeature([
+      MarketplaceOrder,
+      MarketplaceShippingRequest,
+      Product,
+      CompanyProfile,
+      Organization,
+      User,
+    ]),
   ],
-  controllers: [MarketplaceController],
+  controllers: [MarketplaceController, MarketplaceShippingController],
   providers: [MarketplaceService],
   exports: [MarketplaceService],
 })

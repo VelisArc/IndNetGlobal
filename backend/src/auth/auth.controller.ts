@@ -92,6 +92,11 @@ export class AuthController {
       first_name: user.first_name || undefined,
       last_name: user.last_name || undefined,
       phone: user.phone || undefined,
+      country_code: user.country_code || undefined,
+      address_line: user.address_line || undefined,
+      city: user.city || undefined,
+      country: user.country || undefined,
+      email_verified: !!user.email_verified,
       requires2FA: !!user.totp_secret,
     };
   }
@@ -110,7 +115,9 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  // Registration sends a verification email, so the per-IP rate doubles as an
+  // outbound-mail guard against inbox flooding.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @UseGuards(FeatureFlagGuard)
   @RequiresFeatureFlag('public_registration')
   @Post('register')
@@ -160,7 +167,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   @Post('forgot-password')
   async forgotPassword(
     @Body() dto: ForgotPasswordDto,
@@ -194,6 +201,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('verify-email')
   async verifyEmail(@Body() dto: VerifyEmailDto): Promise<{ message: string }> {
     await this.authService.verifyEmail(dto.token);

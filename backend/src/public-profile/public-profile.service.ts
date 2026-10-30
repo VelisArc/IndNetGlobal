@@ -482,6 +482,8 @@ export class PublicProfileService {
       | 'company_name'
       | 'company_type'
       | 'website'
+      | 'email'
+      | 'phone'
       | 'description'
       | 'logo_url'
       | 'cover_image_url'
@@ -525,6 +527,10 @@ export class PublicProfileService {
       ...(normalizedType ? { type: normalizedType } : {}),
       ...(promoteFromPersonal ? { status: 'active' } : {}),
       website: profile.website || null,
+      // Business contact details are owned by the company profile but read by
+      // buyers from the organisation row; publish them together.
+      ...(profile.email ? { email: profile.email } : {}),
+      ...(profile.phone ? { phone: profile.phone } : {}),
       description: profile.description || null,
       logo_url: profile.logo_url || null,
       cover_image_url: profile.cover_image_url || null,

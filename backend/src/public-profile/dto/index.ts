@@ -60,6 +60,14 @@ export class CreateCompanyProfileDto {
   phone?: string;
 
   @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  offers_logistics?: boolean;
+
+  @IsOptional()
   @IsString()
   logo_url?: string;
 
@@ -143,6 +151,14 @@ export class UpdateCompanyProfileDto {
   @IsOptional()
   @IsString()
   phone?: string;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  offers_logistics?: boolean;
 
   @IsOptional()
   @IsString()

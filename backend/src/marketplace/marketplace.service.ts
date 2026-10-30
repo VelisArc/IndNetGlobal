@@ -1,14 +1,16 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Product } from '../catalog/entities/product.entity';
+import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -17,6 +19,10 @@ import {
   MarketplaceOrder,
   MarketplaceOrderStatus,
 } from './entities/marketplace-order.entity';
+import {
+  MarketplaceShippingRequest,
+  ShippingPlace,
+} from './entities/marketplace-shipping-request.entity';
 
 const MANAGER_ROLES = new Set([
   'owner',
@@ -27,6 +33,7 @@ const MANAGER_ROLES = new Set([
 ]);
 
 const SELLER_TRANSITIONS: Record<string, MarketplaceOrderStatus[]> = {
+  awaiting_shipping_quote: ['cancelled'],
   pending_payment: ['cancelled'],
   confirmed: ['processing', 'cancelled'],
   processing: ['shipped', 'cancelled'],
@@ -58,6 +65,10 @@ export class MarketplaceService {
     private readonly orgRepo: Repository<Organization>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(CompanyProfile)
+    private readonly profileRepo: Repository<CompanyProfile>,
+    @InjectRepository(MarketplaceShippingRequest)
+    private readonly shippingRepo: Repository<MarketplaceShippingRequest>,
     private readonly paymentGateway: PaymentGatewayService,
     private readonly notifications: NotificationService,
     private readonly auditService: AuditService,
@@ -72,7 +83,7 @@ export class MarketplaceService {
       shipping_address?: Partial<ShippingAddress>;
       notes?: string;
     },
-  ): Promise<{ order: any; payment?: any }> {
+  ): Promise<{ order: any; payment?: any; shipping_quote_required?: boolean }> {
     const buyerOrgId = user?.organization_id;
     if (!buyerOrgId) throw new ForbiddenException('Workspace required');
 
@@ -135,6 +146,20 @@ export class MarketplaceService {
     if (!buyer) throw new ForbiddenException('Buyer account not found');
 
     const subtotal = this.roundMoney(unitPrice * quantity);
+    // Fulfilment model is snapshotted from the listing. A self-shipping seller
+    // can charge a flat fee; a third-party listing is priced only after the
+    // logistics company quotes the pickup→delivery distance.
+    const shippingMode =
+      product.shipping_mode === 'third_party' ? 'third_party' : 'self';
+    const shippingAmount =
+      shippingMode === 'self' ? this.roundMoney(Number(product.shipping_fee || 0)) : 0;
+    const totalAmount = this.roundMoney(subtotal + shippingAmount);
+    const awaitingShippingQuote = shippingMode === 'third_party';
+    const initialStatus: MarketplaceOrderStatus = awaitingShippingQuote
+      ? 'awaiting_shipping_quote'
+      : paymentMethod === 'cod'
+        ? 'confirmed'
+        : 'pending_payment';
     const order = this.orderRepo.create({
       order_number: this.buildOrderNumber(),
       buyer_org_id: buyerOrgId,
@@ -152,11 +177,12 @@ export class MarketplaceService {
       quantity,
       unit_price: unitPrice,
       subtotal,
-      shipping_amount: 0,
+      shipping_amount: shippingAmount,
       tax_amount: 0,
-      total_amount: subtotal,
+      total_amount: totalAmount,
       currency: (product.currency || 'INR').toUpperCase(),
-      status: paymentMethod === 'cod' ? 'confirmed' : 'pending_payment',
+      status: initialStatus,
+      shipping_mode: shippingMode,
       payment_method: paymentMethod,
       payment_status: 'unpaid',
       payment_provider: paymentMethod === 'cod' ? 'cod' : null,
@@ -175,11 +201,29 @@ export class MarketplaceService {
         seller_org_id: seller.id,
         product_id: product.id,
         quantity,
-        total_amount: subtotal,
+        total_amount: totalAmount,
         currency: saved.currency,
         payment_method: paymentMethod,
+        shipping_mode: shippingMode,
+        shipping_amount: shippingAmount,
       },
     });
+
+    if (awaitingShippingQuote) {
+      await this.notifyOrderEvent(
+        saved,
+        'seller',
+        'Order received — shipping quote needed',
+        `${saved.buyer_name} ordered ${saved.product_name}. Request a logistics partner for pickup and delivery before dispatch.`,
+      );
+      await this.notifyOrderEvent(
+        saved,
+        'buyer',
+        'Order placed — shipping quote pending',
+        `Your order for ${saved.product_name} is reserved. ${saved.seller_name} will arrange a logistics partner and share the distance-based shipping quote before payment.`,
+      );
+      return { order: this.toDto(saved), shipping_quote_required: true };
+    }
 
     if (paymentMethod === 'online') {
       const payment = await this.createCheckout(saved);
@@ -215,6 +259,11 @@ export class MarketplaceService {
     const order = await this.findBuyerOrder(user, id);
     if (order.payment_status === 'paid') {
       throw new BadRequestException('This order is already paid');
+    }
+    if (order.status === 'awaiting_shipping_quote') {
+      throw new BadRequestException(
+        'Wait for the seller to confirm a shipping quote. The courier charge is added to the order total before payment.',
+      );
     }
     if (order.status !== 'pending_payment') {
       throw new BadRequestException(
@@ -361,6 +410,7 @@ export class MarketplaceService {
     if (
       query?.status &&
       [
+        'awaiting_shipping_quote',
         'pending_payment',
         'confirmed',
         'processing',
@@ -493,6 +543,518 @@ export class MarketplaceService {
       `${saved.seller_name} updated your order for ${saved.product_name}.`,
     );
     return this.toDto(saved);
+  }
+
+  // ------------------------------------------------------------
+  // Third-party shipping marketplace
+  // ------------------------------------------------------------
+
+  /** Logistics companies a seller can ask to ship an order. */
+  async listShippingPartners(user: any, query: any): Promise<any[]> {
+    const orgId = user?.organization_id;
+    if (!orgId) throw new ForbiddenException('Workspace required');
+    const term = String(query?.q || '').trim().toLowerCase();
+
+    const qb = this.profileRepo
+      .createQueryBuilder('profile')
+      .innerJoin(Organization, 'org', 'org.id = profile.org_id')
+      .where('profile.offers_logistics = :flag', { flag: true })
+      .andWhere('profile.is_active = :active', { active: true })
+      .andWhere('org.is_active = :active', { active: true })
+      .andWhere(
+        `LOWER(COALESCE(org.status, 'active')) NOT IN ('personal', 'suspended', 'blocked', 'deactivated', 'deleted')`,
+      )
+      .andWhere('org.id != :orgId', { orgId });
+    if (term) {
+      qb.andWhere(
+        `(LOWER(profile.company_name) LIKE :term
+          OR LOWER(COALESCE(org.city, '')) LIKE :term
+          OR LOWER(COALESCE(org.country, '')) LIKE :term)`,
+        { term: `%${term}%` },
+      );
+    }
+    const profiles = await qb
+      .orderBy('profile.company_name', 'ASC')
+      .take(50)
+      .getMany();
+    if (!profiles.length) return [];
+
+    const orgs = await this.orgRepo.find({
+      where: { id: In(profiles.map((profile) => profile.org_id)) },
+    });
+    const orgMap = new Map(orgs.map((org) => [org.id, org]));
+    return profiles.map((profile) => {
+      const org = orgMap.get(profile.org_id);
+      return {
+        org_id: profile.org_id,
+        name: profile.company_name || org?.name || 'Logistics partner',
+        logo_url: profile.logo_url || org?.logo_url || null,
+        city: org?.city || null,
+        country: org?.country || null,
+        email: profile.email || org?.email || null,
+        phone: profile.phone || org?.phone || null,
+        website: profile.website || org?.website || null,
+      };
+    });
+  }
+
+  async requestShipping(
+    user: any,
+    orderId: string,
+    dto: any,
+  ): Promise<any> {
+    const order = await this.orderRepo.findOne({ where: { id: orderId } });
+    if (!order || order.seller_org_id !== user?.organization_id) {
+      throw new NotFoundException('Order not found');
+    }
+    if (order.shipping_mode !== 'third_party') {
+      throw new BadRequestException(
+        'This order is shipped by the seller directly.',
+      );
+    }
+    if (
+      ![
+        'awaiting_shipping_quote',
+        'pending_payment',
+        'confirmed',
+        'processing',
+      ].includes(order.status)
+    ) {
+      throw new BadRequestException(
+        `A shipping request cannot be added to an order that is ${order.status}.`,
+      );
+    }
+
+    const providerOrgId = String(dto?.provider_org_id || '').trim();
+    if (!this.isUuid(providerOrgId)) {
+      throw new BadRequestException('Choose a logistics partner');
+    }
+    if (providerOrgId === order.seller_org_id) {
+      throw new BadRequestException(
+        'A seller cannot ship its own order through itself.',
+      );
+    }
+    const providerProfile = await this.profileRepo.findOne({
+      where: { org_id: providerOrgId, offers_logistics: true },
+    });
+    if (!providerProfile) {
+      throw new NotFoundException(
+        'This company does not offer logistics services.',
+      );
+    }
+    const provider = await this.orgRepo.findOne({
+      where: { id: providerOrgId },
+    });
+    if (
+      !provider ||
+      provider.is_active === false ||
+      this.isPersonalOrganization(provider)
+    ) {
+      throw new NotFoundException(
+        'This company does not offer logistics services.',
+      );
+    }
+
+    const active = await this.shippingRepo.findOne({
+      where: {
+        order_id: order.id,
+        status: In(['requested', 'quoted', 'accepted']),
+      },
+    });
+    if (active) {
+      throw new ConflictException(
+        'A shipping request is already active for this order.',
+      );
+    }
+
+    const pickup =
+      this.normalizePlace(dto?.pickup_address) ||
+      (await this.resolvePickupAddress(order.seller_org_id));
+    const request = this.shippingRepo.create({
+      order_id: order.id,
+      seller_org_id: order.seller_org_id,
+      requested_by_user_id: user.id,
+      provider_org_id: provider.id,
+      provider_name:
+        providerProfile.company_name || provider.name || 'Logistics partner',
+      pickup_address: pickup,
+      delivery_address: order.shipping_address,
+      distance_km: this.parseDistance(dto?.distance_km),
+      status: 'requested',
+      currency: order.currency,
+      seller_note:
+        typeof dto?.note === 'string' ? dto.note.trim().slice(0, 2000) : null,
+    });
+    const saved = await this.shippingRepo.save(request);
+
+    await this.auditService.log({
+      organization_id: order.seller_org_id,
+      actor_user_id: user.id,
+      action: 'marketplace.shipping_requested',
+      resource_type: 'marketplace_order',
+      resource_id: order.id,
+      metadata: {
+        request_id: saved.id,
+        provider_org_id: provider.id,
+        distance_km: saved.distance_km,
+      },
+    });
+    await this.notifyOrgManagers(
+      provider.id,
+      'New shipping request',
+      `${order.seller_name} asked you to ship ${order.product_name}. Quote the distance-based freight charge.`,
+      `/workspace/purchases?tab=shipping&request=${encodeURIComponent(saved.id)}`,
+    );
+    return this.shippingToDto(saved, order);
+  }
+
+  async listShippingRequests(user: any, query: any): Promise<any> {
+    const orgId = user?.organization_id;
+    if (!orgId) throw new ForbiddenException('Workspace required');
+    const role = query?.role === 'provider' ? 'provider' : 'requester';
+    const qb = this.shippingRepo
+      .createQueryBuilder('request')
+      .where(
+        role === 'provider'
+          ? 'request.provider_org_id = :orgId'
+          : 'request.seller_org_id = :orgId',
+        { orgId },
+      );
+    if (
+      query?.status &&
+      ['requested', 'quoted', 'accepted', 'rejected', 'cancelled'].includes(
+        String(query.status),
+      )
+    ) {
+      qb.andWhere('request.status = :status', { status: query.status });
+    }
+    const rows = await qb
+      .orderBy('request.created_at', 'DESC')
+      .take(100)
+      .getMany();
+    if (!rows.length) return { items: [], role };
+
+    const orders = await this.orderRepo.find({
+      where: { id: In(rows.map((row) => row.order_id)) },
+    });
+    const orderMap = new Map(orders.map((order) => [order.id, order]));
+    return {
+      role,
+      items: rows.map((row) =>
+        this.shippingToDto(row, orderMap.get(row.order_id)),
+      ),
+    };
+  }
+
+  /** Provider sets a distance-aware quote for a shipping request. */
+  async quoteShipping(
+    user: any,
+    requestId: string,
+    dto: any,
+  ): Promise<any> {
+    const request = await this.shippingRepo.findOne({
+      where: { id: requestId },
+    });
+    if (
+      !request ||
+      request.provider_org_id !== user?.organization_id
+    ) {
+      throw new NotFoundException('Shipping request not found');
+    }
+    if (!['requested', 'quoted'].includes(request.status)) {
+      throw new BadRequestException(
+        `This shipping request is already ${request.status}.`,
+      );
+    }
+    const amount = this.roundMoney(Number(dto?.quote_amount));
+    if (!(amount > 0) || amount > 10000000) {
+      throw new BadRequestException(
+        'Quote amount must be greater than zero.',
+      );
+    }
+    const order = await this.orderRepo.findOne({
+      where: { id: request.order_id },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    const eta = Number(dto?.eta_days);
+    request.quote_amount = amount;
+    request.currency = order.currency || request.currency || 'INR';
+    request.eta_days =
+      Number.isFinite(eta) && eta >= 0 && eta <= 365
+        ? Math.floor(eta)
+        : request.eta_days;
+    request.distance_km =
+      this.parseDistance(dto?.distance_km) ?? request.distance_km;
+    request.tracking_number =
+      typeof dto?.tracking_number === 'string'
+        ? dto.tracking_number.trim().slice(0, 120) || null
+        : request.tracking_number;
+    request.quote_note =
+      typeof dto?.note === 'string'
+        ? dto.note.trim().slice(0, 2000) || null
+        : request.quote_note;
+    request.provider_user_id = user.id;
+    request.quoted_at = new Date();
+    request.status = 'quoted';
+    const saved = await this.shippingRepo.save(request);
+
+    await this.auditService.log({
+      organization_id: order.seller_org_id,
+      actor_user_id: user.id,
+      action: 'marketplace.shipping_quoted',
+      resource_type: 'marketplace_order',
+      resource_id: order.id,
+      metadata: {
+        request_id: saved.id,
+        provider_org_id: request.provider_org_id,
+        quote_amount: amount,
+        distance_km: saved.distance_km,
+      },
+    });
+    await this.notifyOrgManagers(
+      order.seller_org_id,
+      'Shipping quote received',
+      `${request.provider_name} quoted ${saved.currency} ${amount.toFixed(2)} to ship ${order.product_name}. Review and accept it to add the charge to the order.`,
+      `/workspace/purchases?tab=shipping&request=${encodeURIComponent(saved.id)}`,
+    );
+    return this.shippingToDto(saved, order);
+  }
+
+  /** Seller accepts the courier quote; the order total now includes freight. */
+  async acceptShippingQuote(user: any, requestId: string): Promise<any> {
+    const request = await this.shippingRepo.findOne({
+      where: { id: requestId },
+    });
+    if (!request) throw new NotFoundException('Shipping request not found');
+    const order = await this.orderRepo.findOne({
+      where: { id: request.order_id },
+    });
+    if (!order || order.seller_org_id !== user?.organization_id) {
+      throw new NotFoundException('Shipping request not found');
+    }
+    if (request.status !== 'quoted') {
+      throw new BadRequestException(
+        'Only a quoted shipping request can be accepted.',
+      );
+    }
+    if (['cancelled', 'refunded', 'delivered'].includes(order.status)) {
+      throw new BadRequestException(
+        `This order can no longer take a shipping charge (status: ${order.status}).`,
+      );
+    }
+    if (order.payment_status === 'paid') {
+      throw new BadRequestException(
+        'This order is already paid. Cancel it and place a new order to include shipping.',
+      );
+    }
+    const amount = this.roundMoney(Number(request.quote_amount));
+    if (!(amount > 0)) {
+      throw new BadRequestException('The shipping quote has no amount.');
+    }
+
+    order.shipping_amount = amount;
+    order.total_amount = this.roundMoney(
+      Number(order.subtotal) + Number(order.tax_amount || 0) + amount,
+    );
+    order.shipping_provider_name =
+      request.provider_name || order.shipping_provider_name;
+    order.shipping_tracking_number =
+      request.tracking_number || order.shipping_tracking_number;
+    if (order.status === 'awaiting_shipping_quote') {
+      // Online buyers pay after the quote; COD buyers can proceed to
+      // fulfilment immediately with the freight included in the COD total.
+      order.status =
+        order.payment_method === 'online' ? 'pending_payment' : 'confirmed';
+    }
+    const savedOrder = await this.orderRepo.save(order);
+
+    request.status = 'accepted';
+    request.accepted_at = new Date();
+    const savedRequest = await this.shippingRepo.save(request);
+
+    await this.auditService.log({
+      organization_id: order.seller_org_id,
+      actor_user_id: user.id,
+      action: 'marketplace.shipping_accepted',
+      resource_type: 'marketplace_order',
+      resource_id: order.id,
+      metadata: {
+        request_id: request.id,
+        quote_amount: amount,
+        total_amount: Number(savedOrder.total_amount),
+      },
+    });
+    await this.notifyOrderEvent(
+      savedOrder,
+      'buyer',
+      'Shipping charge added',
+      `${savedOrder.seller_name} confirmed ${savedOrder.shipping_provider_name || 'a logistics partner'} for ${savedOrder.product_name}. Shipping is ${savedOrder.currency} ${amount.toFixed(2)}; the order total is now ${savedOrder.currency} ${Number(savedOrder.total_amount).toFixed(2)}.`,
+    );
+    await this.notifyOrgManagers(
+      savedRequest.provider_org_id,
+      'Shipping quote accepted',
+      `${savedOrder.seller_name} accepted your quote for ${savedOrder.product_name}. Pick up from ${request.pickup_address?.city || 'the seller'} and deliver to ${savedOrder.shipping_address?.city || 'the buyer'}.`,
+      `/workspace/purchases?tab=shipping&request=${encodeURIComponent(savedRequest.id)}`,
+    );
+    return {
+      request: this.shippingToDto(savedRequest, savedOrder),
+      order: this.toDto(savedOrder),
+    };
+  }
+
+  async rejectShippingQuote(user: any, requestId: string): Promise<any> {
+    const request = await this.shippingRepo.findOne({
+      where: { id: requestId },
+    });
+    if (!request || request.seller_org_id !== user?.organization_id) {
+      throw new NotFoundException('Shipping request not found');
+    }
+    if (!['requested', 'quoted'].includes(request.status)) {
+      throw new BadRequestException(
+        `This shipping request is already ${request.status}.`,
+      );
+    }
+    request.status = 'rejected';
+    request.rejected_at = new Date();
+    const saved = await this.shippingRepo.save(request);
+    await this.notifyOrgManagers(
+      request.provider_org_id,
+      'Shipping quote declined',
+      `Your quote for shipping request ${request.id.slice(0, 8)} was declined. You can receive a new request for this order.`,
+      `/workspace/purchases?tab=shipping&request=${encodeURIComponent(request.id)}`,
+    );
+    return this.shippingToDto(saved);
+  }
+
+  async cancelShippingRequest(user: any, requestId: string): Promise<any> {
+    const request = await this.shippingRepo.findOne({
+      where: { id: requestId },
+    });
+    if (!request || request.seller_org_id !== user?.organization_id) {
+      throw new NotFoundException('Shipping request not found');
+    }
+    if (!['requested', 'quoted'].includes(request.status)) {
+      throw new BadRequestException(
+        `This shipping request is already ${request.status}.`,
+      );
+    }
+    request.status = 'cancelled';
+    const saved = await this.shippingRepo.save(request);
+    await this.notifyOrgManagers(
+      request.provider_org_id,
+      'Shipping request withdrawn',
+      'The seller withdrew a shipping request.',
+      `/workspace/purchases?tab=shipping&request=${encodeURIComponent(request.id)}`,
+    );
+    return this.shippingToDto(saved);
+  }
+
+  private async resolvePickupAddress(orgId: string): Promise<ShippingPlace> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+      relations: ['addresses'],
+    });
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    const address =
+      profile?.addresses?.find((item: any) => item.is_primary) ||
+      profile?.addresses?.[0];
+    return {
+      name: profile?.company_name || org?.name || undefined,
+      phone: profile?.phone || org?.phone || undefined,
+      address_line_1: address?.address_line_1 || org?.address || undefined,
+      address_line_2: address?.address_line_2 || undefined,
+      city: address?.city || org?.city || undefined,
+      state: address?.state || org?.state || undefined,
+      country: address?.country || org?.country || undefined,
+      pin_code: address?.pin_code || undefined,
+    };
+  }
+
+  private normalizePlace(input?: Partial<ShippingPlace>): ShippingPlace | null {
+    if (!input || typeof input !== 'object') return null;
+    const text = (value: unknown, max: number) =>
+      typeof value === 'string' ? value.trim().slice(0, max) : undefined;
+    const place: ShippingPlace = {
+      name: text(input.name, 200),
+      phone: text(input.phone, 30),
+      address_line_1: text(input.address_line_1, 300),
+      address_line_2: text(input.address_line_2, 300),
+      city: text(input.city, 120),
+      state: text(input.state, 120),
+      country: text(input.country, 120),
+      pin_code: text(input.pin_code, 20),
+    };
+    return place.address_line_1 || place.city ? place : null;
+  }
+
+  private parseDistance(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const distance = Number(value);
+    if (!Number.isFinite(distance) || distance < 0 || distance > 50000) {
+      throw new BadRequestException(
+        'Distance must be a number between 0 and 50000 km',
+      );
+    }
+    return Math.round(distance * 100) / 100;
+  }
+
+  private shippingToDto(
+    request: MarketplaceShippingRequest,
+    order?: MarketplaceOrder | null,
+  ): any {
+    return {
+      ...request,
+      distance_km: request.distance_km != null ? Number(request.distance_km) : null,
+      quote_amount:
+        request.quote_amount != null ? Number(request.quote_amount) : null,
+      order: order
+        ? {
+            id: order.id,
+            order_number: order.order_number,
+            product_name: order.product_name,
+            quantity: Number(order.quantity),
+            currency: order.currency,
+            subtotal: Number(order.subtotal),
+            shipping_amount: Number(order.shipping_amount),
+            total_amount: Number(order.total_amount),
+            status: order.status,
+            payment_method: order.payment_method,
+            payment_status: order.payment_status,
+            buyer_name: order.buyer_name,
+            seller_name: order.seller_name,
+            shipping_address: order.shipping_address,
+          }
+        : null,
+    };
+  }
+
+  private async notifyOrgManagers(
+    orgId: string,
+    title: string,
+    body: string,
+    action: string,
+  ): Promise<void> {
+    try {
+      if (!orgId) return;
+      const members = await this.userRepo.find({
+        where: { organization_id: orgId, status: 'active' },
+        select: ['id', 'role'],
+      });
+      for (const member of members) {
+        if (!MANAGER_ROLES.has(String(member.role || ''))) continue;
+        await this.notifications.createNotification({
+          user_id: member.id,
+          type: 'marketplace_shipping',
+          title,
+          body,
+          priority: 'normal',
+          action_data: { action },
+        });
+      }
+    } catch {
+      // Notification delivery must never fail the commercial transaction.
+    }
   }
 
   private async findBuyerOrder(user: any, id: string) {
@@ -633,7 +1195,12 @@ export class MarketplaceService {
     body: string,
   ): Promise<void> {
     try {
-      const action = `/workspace/purchases?order=${encodeURIComponent(order.id)}`;
+      // The seller sees the same order under "Orders received"; without the tab
+      // parameter the notification opened an empty "My purchases" list.
+      const action =
+        audience === 'seller'
+          ? `/workspace/purchases?tab=seller&order=${encodeURIComponent(order.id)}`
+          : `/workspace/purchases?order=${encodeURIComponent(order.id)}`;
       if (audience === 'buyer') {
         await this.notifications.createNotification({
           user_id: order.buyer_user_id,

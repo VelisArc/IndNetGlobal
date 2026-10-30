@@ -2765,10 +2765,39 @@ export class AdminService {
     const extraCustomEmails = customEmails.filter(
       (email) => !userEmailSet.has(email),
     );
-    const emailTargets = [...userEmailSet, ...extraCustomEmails];
+    let emailTargets = [...userEmailSet, ...extraCustomEmails];
     const recipientCount = isCustom
       ? recipients.length + extraCustomEmails.length
       : recipients.length;
+
+    // Routine announcements honour a member's explicit email opt-out; urgent
+    // operational alerts always reach the mailbox. Custom addresses are
+    // supplied deliberately by the operator and are never filtered.
+    let preferenceOptOuts = 0;
+    if (
+      ['email', 'both'].includes(channel) &&
+      !['high', 'urgent'].includes(priority) &&
+      userEmailSet.size > 0
+    ) {
+      const memberRows = await this.userRepo.find({
+        where: { id: In(recipients.map((user) => user.id)) },
+        select: ['id', 'email', 'preferences'],
+      });
+      const optedOut = new Set(
+        memberRows
+          .filter(
+            (user) =>
+              user.preferences?.notifications?.email_enabled === false,
+          )
+          .map((user) => String(user.email || '').toLowerCase()),
+      );
+      if (optedOut.size > 0) {
+        preferenceOptOuts = optedOut.size;
+        emailTargets = emailTargets.filter(
+          (email) => !optedOut.has(email),
+        );
+      }
+    }
 
     const actor = await this.userRepo.findOne({ where: { id: actorId } });
     const authorName = actor
@@ -2868,6 +2897,7 @@ export class AdminService {
         selected_members: recipients.length,
         select_all_matching: data.select_all === true,
         custom_emails: extraCustomEmails.length,
+        email_preference_opt_outs: preferenceOptOuts,
         email_targets: ['email', 'both'].includes(channel)
           ? emailTargets.length
           : 0,

@@ -3,12 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, Phone, MapPin } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthLayout } from '@/components/auth-layout';
+import { COUNTRY_CODES } from '@/lib/country-codes';
 import { Toaster, toast } from 'sonner';
 
 export default function RegisterPage() {
@@ -17,6 +18,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [invitationToken, setInvitationToken] = useState('');
+  const [countryCode, setCountryCode] = useState('+91');
   // Reading window.location avoids a Suspense boundary that Next.js requires
   // for useSearchParams on statically rendered pages.
   useEffect(() => {
@@ -27,6 +29,10 @@ export default function RegisterPage() {
     first_name: string;
     last_name: string;
     email: string;
+    phone: string;
+    address_line_1: string;
+    city: string;
+    country: string;
     password: string;
     password_confirmation: string;
   }>();
@@ -41,10 +47,19 @@ export default function RegisterPage() {
         first_name: data.first_name,
         last_name: data.last_name,
         email: data.email,
+        phone: data.phone,
+        country_code: countryCode,
+        address_line_1: data.address_line_1 || undefined,
+        city: data.city || undefined,
+        country: data.country || undefined,
         password: data.password,
         ...(invitationToken ? { invitation_token: invitationToken } : {}),
       });
-      toast.success(invitationToken ? 'Invitation accepted. Welcome to the team!' : 'Account created');
+      toast.success(
+        invitationToken
+          ? 'Invitation accepted. Welcome to the team!'
+          : 'Account created. Check your email to verify the address.',
+      );
       router.push('/workspace');
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Registration failed. Please try again.';
@@ -87,6 +102,51 @@ export default function RegisterPage() {
           leftIcon={<Mail className="w-4 h-4" />}
           error={errors.email?.message}
           {...register('email', { required: 'Email is required' })}
+        />
+        <div>
+          <label className="mb-1 block text-sm font-medium text-text">
+            Contact number
+          </label>
+          <div className="flex">
+            <select
+              value={countryCode}
+              onChange={(event) => setCountryCode(event.target.value)}
+              className="w-[132px] shrink-0 border border-r-0 border-border bg-surface-muted px-2 py-2 text-sm text-text outline-none focus:border-primary-500"
+              aria-label="Country dialling code"
+            >
+              {COUNTRY_CODES.map((item, index) => (
+                <option key={`${item.iso}-${index}`} value={item.code}>
+                  {item.flag} {item.code}
+                </option>
+              ))}
+            </select>
+            <div className="min-w-0 flex-1">
+              <Input
+                type="tel"
+                placeholder="9876543210"
+                leftIcon={<Phone className="w-4 h-4" />}
+                error={errors.phone?.message}
+                {...register('phone', { required: 'Phone is required' })}
+              />
+            </div>
+          </div>
+          <p className="mt-1 text-[11px] text-text-light">
+            Buyers and sellers use this to reach you about orders.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input
+            label="Address"
+            placeholder="Street, building, area"
+            leftIcon={<MapPin className="w-4 h-4" />}
+            {...register('address_line_1')}
+          />
+          <Input label="City" placeholder="City" {...register('city')} />
+        </div>
+        <Input
+          label="Country"
+          placeholder="Country"
+          {...register('country')}
         />
         <div className="relative">
           <Input

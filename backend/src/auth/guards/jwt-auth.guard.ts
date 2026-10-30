@@ -200,7 +200,7 @@ export class JwtAuthGuard implements CanActivate {
         : 'write';
     if (keyScope === 'workspace') {
       const isWorkspaceRoute =
-        /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso)|public\/catalog\/admin(?:\/|$))/i.test(
+        /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso|2fa\/status)|public\/catalog\/admin(?:\/|$))/i.test(
           path,
         );
       if (
@@ -228,7 +228,7 @@ export class JwtAuthGuard implements CanActivate {
         [/feedback/i, 'feedback'],
         [/\/search(?:\/|$)/i, 'products'],
         [
-          /auth\/(?:sessions|devices|login-history|security|gdpr|sso\/providers)/i,
+          /auth\/(?:sessions|devices|login-history|security|gdpr|sso\/providers|2fa\/status)/i,
           'account',
         ],
         [

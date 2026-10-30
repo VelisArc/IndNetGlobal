@@ -163,7 +163,7 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-3">
+    <div className="w-full space-y-3">
       <Toaster position="top-right" />
 
       <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-3 md:flex-row md:items-center md:justify-between">

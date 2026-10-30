@@ -207,7 +207,9 @@ export class IamService {
       where: { id },
       relations: ['organization', 'team'],
     });
-    if (!user) return undefined;
+    // A missing user must be a 404, not an empty 200: clients use this route to
+    // resolve members and cannot tell "deleted" from "no data" otherwise.
+    if (!user) throw new NotFoundException('User not found');
     this.assertSameTenant(user, organizationId, actorRole);
     return user;
   }
@@ -760,7 +762,7 @@ export class IamService {
       where: { id },
       relations: ['organization', 'users'],
     });
-    if (!team) return undefined;
+    if (!team) throw new NotFoundException('Team not found');
     if (orgId && team.organization_id && team.organization_id !== orgId) {
       throw new NotFoundException('Team not found');
     }

@@ -116,7 +116,7 @@ export function PersonalProfileView({ orgId }: { orgId: string }) {
     <div className="flex min-h-screen flex-col bg-surface-muted">
       <PublicHeader />
 
-      <main className="page-shell w-full max-w-4xl flex-1 py-8">
+      <main className="page-shell w-full flex-1 py-8">
         <Link
           href="/search"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"

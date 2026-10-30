@@ -2166,9 +2166,19 @@ export class ProcurementService {
   }
 
   async listSuppliers(orgId: string): Promise<SupplierProfile[]> {
+    // Private procurement must offer the same supplier population as public
+    // discovery: no personal, suspended or deactivated organisations. Without
+    // the join, the inquiry composer could target accounts that have no public
+    // company profile at all.
     return this.supplierProfileRepo
       .createQueryBuilder('supplier')
+      .innerJoin(Organization, 'org', 'org.id::text = supplier.org_id')
       .where('supplier.org_id != :orgId', { orgId })
+      .andWhere('org.is_active = true')
+      .andWhere("(org.type IS NULL OR LOWER(org.type) != 'personal')")
+      .andWhere(
+        `(org.status IS NULL OR LOWER(org.status) NOT IN ('personal', 'suspended', 'blocked', 'deactivated', 'deleted'))`,
+      )
       .andWhere(
         '(supplier.is_blacklisted = :blocked OR supplier.is_blacklisted IS NULL)',
         {

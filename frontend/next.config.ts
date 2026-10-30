@@ -110,15 +110,10 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return {
-      // Cloudflare Workers static assets do not process public/_redirects, so
-      // the product deep link has to be rewritten inside Next itself. The
-      // static shell keeps `/product/:id` working while preserving the URL.
-      beforeFiles: [
-        {
-          source: '/product/:id',
-          destination: '/product-route?id=:id',
-        },
-      ],
+      // `/product/:id` is a real Next route on the Worker deployment, so it is
+      // intentionally not rewritten: the dynamic route carries the product
+      // title, description and canonical URL from app/product/[id]/layout.tsx.
+      beforeFiles: [],
       afterFiles: [
         {
           source: '/api/:path*',

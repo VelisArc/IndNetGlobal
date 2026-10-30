@@ -183,27 +183,57 @@ export class NotificationService {
   ): Promise<string | null> {
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey) return null;
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM || 'noreply@indnet.in',
-        to,
-        subject: options.subject,
-        ...(options.html ? { html: options.html } : {}),
-        ...(options.text ? { text: options.text } : {}),
-      }),
-    });
-    const payload: any = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(
-        payload?.message || payload?.error || `Resend responded ${response.status}`,
-      );
+    let lastError: Error | null = null;
+    // Resend allows ~2 requests/second; a burst is answered with 429. Retry
+    // transient failures with backoff so a bulk broadcast does not silently
+    // mark recipients as failed.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
+      }
+      let response: Response;
+      try {
+        response = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: process.env.EMAIL_FROM || 'noreply@indnet.in',
+            to,
+            subject: options.subject,
+            ...(options.html ? { html: options.html } : {}),
+            ...(options.text ? { text: options.text } : {}),
+          }),
+        });
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        continue;
+      }
+      const payload: any = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message =
+          payload?.message ||
+          payload?.error ||
+          `Resend responded ${response.status}`;
+        // A malformed request or rejected domain will never succeed; only
+        // throttling and server errors are worth another attempt.
+        if (response.status !== 429 && response.status < 500) {
+          throw new Error(message);
+        }
+        lastError = new Error(message);
+        const retryAfter = Number(response.headers.get('retry-after') || 0);
+        if (retryAfter > 0) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.min(retryAfter * 1000, 5000)),
+          );
+        }
+        continue;
+      }
+      return payload?.id || 'resend';
     }
-    return payload?.id || 'resend';
+    throw lastError ?? new Error('Resend send failed');
   }
 
   async sendEmail(options: SendOptions): Promise<boolean> {
@@ -311,16 +341,23 @@ export class NotificationService {
     ];
     let sent = 0;
     let failed = 0;
-    for (let index = 0; index < unique.length; index += 5) {
-      const batch = unique.slice(index, index + 5);
-      const results = await Promise.allSettled(
-        batch.map((email) =>
-          this.sendEmail({ to: email, subject, text: body.text, html: body.html }),
-        ),
-      );
-      for (const result of results) {
-        if (result.status === 'fulfilled' && result.value) sent += 1;
+    // Sequential with a gap keeps the fan-out under Resend's default
+    // 2 requests/second limit instead of firing five in parallel.
+    for (let index = 0; index < unique.length; index += 1) {
+      if (index > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 550));
+      }
+      try {
+        const delivered = await this.sendEmail({
+          to: unique[index],
+          subject,
+          text: body.text,
+          html: body.html,
+        });
+        if (delivered) sent += 1;
         else failed += 1;
+      } catch {
+        failed += 1;
       }
     }
     return { sent, failed };

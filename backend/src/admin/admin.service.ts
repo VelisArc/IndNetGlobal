@@ -2840,23 +2840,18 @@ export class AdminService {
       }
     }
 
-    let emailResult = { sent: 0, failed: 0 };
     if (emailTargets.length > 0 && ['email', 'both'].includes(channel)) {
-      // One private email per recipient: a shared To/Cc list would leak every
-      // address to the whole audience.
-      try {
-        emailResult = await this.notificationService.sendEmailToEach(
-          emailTargets,
-          record.title,
-          { text: record.message },
-        );
-      } catch (err) {
-        // A transient mail failure must not abort in-app delivery or fail the
-        // broadcast after notifications were written.
-        this.logger.warn(
-          `Broadcast email dispatch failed: ${(err as Error).message}`,
-        );
-      }
+      // One private email per recipient, paced against the provider limit and
+      // dispatched after the response: a large audience would otherwise hold
+      // the admin request open long enough for proxies to time out.
+      void this.dispatchBroadcastEmails(
+        record.id,
+        emailTargets,
+        record.title,
+        record.message,
+        actorId,
+        { audience, channel, recipientCount },
+      );
     }
 
     await this.auditService.log({
@@ -2873,12 +2868,68 @@ export class AdminService {
         selected_members: recipients.length,
         select_all_matching: data.select_all === true,
         custom_emails: extraCustomEmails.length,
-        email_sent: emailResult.sent,
-        email_failed: emailResult.failed,
+        email_targets: ['email', 'both'].includes(channel)
+          ? emailTargets.length
+          : 0,
       },
     });
 
     return recordView;
+  }
+
+  /**
+   * Background email fan-out for a saved broadcast. Delivery rows are written
+   * per recipient by NotificationService; the aggregate lands in the audit
+   * trail so operators can see how many messages actually left the platform.
+   */
+  private async dispatchBroadcastEmails(
+    broadcastId: string,
+    recipients: string[],
+    subject: string,
+    message: string,
+    actorId: string,
+    context: { audience: string; channel: string; recipientCount: number },
+  ) {
+    try {
+      const result = await this.notificationService.sendEmailToEach(
+        recipients,
+        subject,
+        { text: message },
+      );
+      await this.auditService.log({
+        organization_id: PLATFORM_ORGANIZATION_ID,
+        actor_user_id: actorId,
+        action: 'broadcast.email_result',
+        resource_type: 'broadcast',
+        resource_id: broadcastId,
+        metadata: {
+          ...context,
+          email_sent: result.sent,
+          email_failed: result.failed,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Broadcast ${broadcastId} email dispatch failed: ${(err as Error).message}`,
+      );
+      try {
+        await this.auditService.log({
+          organization_id: PLATFORM_ORGANIZATION_ID,
+          actor_user_id: actorId,
+          action: 'broadcast.email_result',
+          resource_type: 'broadcast',
+          resource_id: broadcastId,
+          metadata: {
+            ...context,
+            email_sent: 0,
+            email_failed: recipients.length,
+            error: (err as Error).message,
+          },
+        });
+      } catch {
+        // Audit failures must not crash the background task.
+      }
+    }
   }
 
   // ============================================================

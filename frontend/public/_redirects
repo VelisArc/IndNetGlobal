@@ -1,5 +1,7 @@
 # The admin console moved out of the business workspace.
 /workspace/admin /admin 308
 /workspace/admin/* /admin/:splat 308
-/product/* /product-route/?id=:splat 200
+# `/product/:id` is a real Next route on the Worker deployment, so it must not
+# be rewritten to a static HTML shell (that shell only exists in the Pages
+# output and made product deep links 404).
 /supplier/* /company-profile?id=:splat 302

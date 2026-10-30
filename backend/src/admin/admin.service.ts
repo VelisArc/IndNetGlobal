@@ -2525,7 +2525,7 @@ export class AdminService {
     if (!['in_app', 'email', 'both'].includes(channel)) {
       throw new BadRequestException('Unknown broadcast channel');
     }
-    if (!['normal', 'high', 'urgent'].includes(priority)) {
+    if (!['low', 'normal', 'high', 'urgent'].includes(priority)) {
       throw new BadRequestException('Unknown broadcast priority');
     }
     // Resolve the real audience; the old implementation counted a heuristic

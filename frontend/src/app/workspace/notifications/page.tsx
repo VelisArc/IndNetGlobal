@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  Megaphone,
   MessageSquare,
   Package,
   Settings2,
@@ -45,6 +46,7 @@ interface NotificationPage {
   limit: number;
   total_pages: number;
   unread_count: number;
+  announcement_unread: number;
 }
 
 const PAGE_SIZE = 20;
@@ -56,6 +58,8 @@ const humanize = (value?: string | null) =>
 
 const typeMeta = (type: string) => {
   const key = String(type || '').toLowerCase();
+  if (key.includes('platform') || key.includes('broadcast'))
+    return { icon: Megaphone, label: 'Platform announcement' };
   if (key.includes('inquiry')) return { icon: MessageSquare, label: 'Inquiry' };
   if (key.includes('quote')) return { icon: FileText, label: 'Quote' };
   if (key.includes('shipment') || key.includes('delivery'))
@@ -84,8 +88,9 @@ export default function NotificationsPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [announcementUnread, setAnnouncementUnread] = useState(0);
   const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'announcements'>('all');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -96,11 +101,13 @@ export default function NotificationsPage() {
         page,
         limit: PAGE_SIZE,
         unread: filter === 'unread' ? 'true' : 'false',
+        type: filter === 'announcements' ? 'platform_broadcast' : undefined,
       });
       setItems(data.items || []);
       setTotal(data.total || 0);
       setTotalPages(data.total_pages || 1);
       setUnreadCount(data.unread_count || 0);
+      setAnnouncementUnread(data.announcement_unread || 0);
     } catch {
       setItems([]);
       setTotal(0);
@@ -114,6 +121,13 @@ export default function NotificationsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Deep link from a platform announcement notification: /notifications?tab=announcements
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab === 'announcements') setFilter('announcements');
+  }, []);
 
   // Refresh when a realtime notification lands. Read receipts dispatched from
   // this page are plain Events without detail, so they do not trigger a reload.
@@ -183,6 +197,12 @@ export default function NotificationsPage() {
     const action = notification.action_data?.action;
     const conversationId = notification.action_data?.conversation_id;
     if (action) {
+      // Platform announcements link back to this page's Announcements tab.
+      if (action.startsWith('/workspace/notifications')) {
+        setFilter('announcements');
+        setPage(1);
+        return;
+      }
       router.push(action);
       return;
     }
@@ -209,11 +229,15 @@ export default function NotificationsPage() {
         <div>
           <h1 className="text-base font-bold tracking-tight text-text">Notifications</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {filter === 'unread'
-              ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`
-              : unreadCount > 0
-                ? `${unreadCount} unread · ${total} total`
-                : `All caught up · ${total} total`}
+            {filter === 'announcements'
+              ? `${total} platform announcement${total === 1 ? '' : 's'}${
+                  announcementUnread > 0 ? ` · ${announcementUnread} unread` : ''
+                }`
+              : filter === 'unread'
+                ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`
+                : unreadCount > 0
+                  ? `${unreadCount} unread · ${total} total`
+                  : `All caught up · ${total} total`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -244,6 +268,12 @@ export default function NotificationsPage() {
         {[
           { id: 'all' as const, label: 'All' },
           { id: 'unread' as const, label: `Unread${unreadCount > 0 ? ` (${unreadCount})` : ''}` },
+          {
+            id: 'announcements' as const,
+            label: `Announcements${
+              announcementUnread > 0 ? ` (${announcementUnread})` : ''
+            }`,
+          },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -298,6 +328,9 @@ export default function NotificationsPage() {
             const meta = typeMeta(notification.type);
             const Icon = meta.icon;
             const action = notification.action_data?.action;
+            const isAnnouncement =
+              String(notification.type || '').toLowerCase() ===
+              'platform_broadcast';
             const isUrgent = ['high', 'urgent'].includes(
               String(notification.priority || '').toLowerCase(),
             );
@@ -305,9 +338,13 @@ export default function NotificationsPage() {
             return (
               <li
                 key={notification.id}
-                className={`border border-slate-200 bg-white transition-colors hover:border-slate-300 ${
-                  notification.is_read ? '' : 'border-l-2 border-l-slate-900'
-                }`}
+                className={
+                  isAnnouncement
+                    ? 'border border-slate-300 border-l-4 border-l-slate-900 bg-white transition-colors hover:border-slate-400 hover:border-l-slate-900'
+                    : `border border-slate-200 bg-white transition-colors hover:border-slate-300 ${
+                        notification.is_read ? '' : 'border-l-2 border-l-slate-900'
+                      }`
+                }
               >
                 <button
                   type="button"
@@ -316,9 +353,11 @@ export default function NotificationsPage() {
                 >
                   <span
                     className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center border ${
-                      notification.is_read
-                        ? 'border-slate-200 bg-slate-50 text-slate-400'
-                        : 'border-slate-300 bg-white text-slate-700'
+                      isAnnouncement
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : notification.is_read
+                          ? 'border-slate-200 bg-slate-50 text-slate-400'
+                          : 'border-slate-300 bg-white text-slate-700'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -328,16 +367,28 @@ export default function NotificationsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`text-xs ${
-                          notification.is_read
+                          notification.is_read && !isAnnouncement
                             ? 'font-semibold text-slate-700'
                             : 'font-bold text-slate-900'
                         }`}
                       >
                         {notification.title}
                       </span>
-                      {isUrgent && (
-                        <span className="inline-flex items-center gap-1 border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-700">
-                          <AlertTriangle className="h-2.5 w-2.5" />
+                      {isAnnouncement && (
+                        <span className="inline-flex items-center gap-1 border border-slate-900 bg-slate-900 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
+                          <Megaphone className="h-2.5 w-2.5" />
+                          Platform
+                        </span>
+                      )}
+                      {(isUrgent || isAnnouncement) && (
+                        <span
+                          className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+                            isUrgent
+                              ? 'border-amber-200 bg-amber-50 text-amber-700'
+                              : 'border-slate-200 bg-slate-50 text-slate-500'
+                          }`}
+                        >
+                          {isUrgent && <AlertTriangle className="h-2.5 w-2.5" />}
                           {humanize(notification.priority)}
                         </span>
                       )}
@@ -346,12 +397,24 @@ export default function NotificationsPage() {
                       </span>
                     </div>
 
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                    <p
+                      className={`mt-0.5 text-[11px] leading-relaxed ${
+                        isAnnouncement
+                          ? 'text-slate-700'
+                          : 'text-slate-600'
+                      }`}
+                    >
                       {notification.body}
                     </p>
 
                     <div className="mt-1.5 flex items-center gap-2">
-                      <span className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                      <span
+                        className={`px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+                          isAnnouncement
+                            ? 'border border-slate-300 bg-slate-100 text-slate-700'
+                            : 'border border-slate-200 bg-slate-50 text-slate-500'
+                        }`}
+                      >
                         {meta.label}
                       </span>
                       {!notification.is_read && (

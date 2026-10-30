@@ -2755,7 +2755,10 @@ export class AdminService {
           is_read: false,
           // Pass the object: the simple-json column transformer encodes it
           // once. Pre-stringifying produced a doubly encoded JSON value.
-          action_data: { broadcast_id: record.id },
+          action_data: {
+            broadcast_id: record.id,
+            action: '/workspace/notifications?tab=announcements',
+          },
           created_at: new Date(),
         }));
         try {

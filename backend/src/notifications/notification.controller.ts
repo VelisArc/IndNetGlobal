@@ -46,12 +46,14 @@ export class NotificationController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('unread') unreadOnly?: string,
+    @Query('type') type?: string,
   ) {
     return this.notificationService.getNotificationPage(
       req.user.id,
       parseBoundedInt(page, 1, 1, 100000),
       parseBoundedInt(limit, 20, 1, 100),
       unreadOnly === 'true',
+      type?.trim() || undefined,
     );
   }
 

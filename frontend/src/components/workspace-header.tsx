@@ -180,28 +180,44 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                   </div>
                 ) : (
                   <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                    {notifications.slice(0, 8).map((notification) => (
-                      <button
-                        key={notification.id}
-                        onClick={() => openNotification(notification)}
-                        className="block w-full px-4 py-3 text-left hover:bg-slate-50"
-                      >
-                        <div className="flex items-start gap-2">
-                          <span className={`mt-1 h-2 w-2 shrink-0 ${notification.is_read ? 'bg-slate-200' : 'bg-slate-900'}`} />
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-slate-900">
-                              {notification.title}
-                            </p>
-                            <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
-                              {notification.body}
-                            </p>
-                            <p className="mt-1 text-[10px] font-semibold text-slate-400">
-                              {new Date(notification.created_at).toLocaleString()}
-                            </p>
+                    {notifications.slice(0, 8).map((notification) => {
+                      const isAnnouncement =
+                        String(notification.type || '').toLowerCase() ===
+                        'platform_broadcast';
+                      return (
+                        <button
+                          key={notification.id}
+                          onClick={() => openNotification(notification)}
+                          className={`block w-full px-4 py-3 text-left hover:bg-slate-50 ${
+                            isAnnouncement
+                              ? 'border-l-2 border-l-slate-900 bg-slate-50/70'
+                              : ''
+                          }`}
+                        >
+                          <div className="flex items-start gap-2">
+                            <span className={`mt-1 h-2 w-2 shrink-0 ${notification.is_read ? 'bg-slate-200' : 'bg-slate-900'}`} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <p className="truncate text-xs font-bold text-slate-900">
+                                  {notification.title}
+                                </p>
+                                {isAnnouncement && (
+                                  <span className="shrink-0 border border-slate-900 bg-slate-900 px-1 py-0 text-[8px] font-bold uppercase tracking-wider text-white">
+                                    Platform
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
+                                {notification.body}
+                              </p>
+                              <p className="mt-1 text-[10px] font-semibold text-slate-400">
+                                {new Date(notification.created_at).toLocaleString()}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 <Link

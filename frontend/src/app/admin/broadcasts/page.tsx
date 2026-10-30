@@ -225,6 +225,20 @@ export default function AdminBroadcastsPage() {
   };
 
   const clearSelection = () => setSelected({});
+  const allFilteredSelected =
+    recipients.length > 0 &&
+    recipients.every((recipient) => Boolean(selected[recipient.id]));
+  const toggleAllFiltered = () => {
+    if (allFilteredSelected) {
+      setSelected((current) => {
+        const next = { ...current };
+        for (const recipient of recipients) delete next[recipient.id];
+        return next;
+      });
+      return;
+    }
+    selectAllFiltered();
+  };
 
   const handleSend = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -446,17 +460,22 @@ export default function AdminBroadcastsPage() {
           </div>
 
           <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-3 py-1.5 text-[10px] text-slate-500">
-            <span>
-              {recipientsTotal} matching · showing {recipients.length}
-            </span>
+            <label className="flex cursor-pointer items-center gap-2 font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={allFilteredSelected}
+                onChange={toggleAllFiltered}
+                className="h-3.5 w-3.5 border-slate-300"
+              />
+              Select all {recipients.length} filtered
+            </label>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="font-semibold text-slate-700 hover:text-slate-900"
-                onClick={selectAllFiltered}
-              >
-                Select all filtered
-              </button>
+              <span>
+                {recipientsTotal} matching
+                {recipientsTotal > recipients.length
+                  ? ` · showing ${recipients.length}`
+                  : ''}
+              </span>
               <span className="text-slate-300">|</span>
               <button
                 type="button"

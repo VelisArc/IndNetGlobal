@@ -171,23 +171,93 @@ export class NotificationService {
     return this.transporter;
   }
 
+  /**
+   * Resend HTTP API. Preferred over SMTP because only the API key is required
+   * and it reports a provider message id; falls back to SMTP when absent.
+   */
+  private async sendViaResend(
+    to: string[],
+    options: SendOptions,
+  ): Promise<string | null> {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) return null;
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM || 'noreply@indnet.in',
+        to,
+        subject: options.subject,
+        ...(options.html ? { html: options.html } : {}),
+        ...(options.text ? { text: options.text } : {}),
+      }),
+    });
+    const payload: any = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        payload?.message || payload?.error || `Resend responded ${response.status}`,
+      );
+    }
+    return payload?.id || 'resend';
+  }
+
   async sendEmail(options: SendOptions): Promise<boolean> {
-    const recipient = Array.isArray(options.to)
-      ? options.to.join(',')
-      : options.to;
+    const to = Array.isArray(options.to) ? options.to : [options.to];
+    const recipient = to.join(',');
+    if (!options.text && !options.html) {
+      this.logger.warn(
+        `Email to ${recipient} skipped because it has no body`,
+      );
+      return false;
+    }
+
+    if (process.env.RESEND_API_KEY) {
+      try {
+        const messageId = await this.sendViaResend(to, options);
+        await this.recordDelivery({
+          channel: 'email',
+          status: 'sent',
+          recipient,
+          subject: options.subject,
+          provider: 'resend',
+          provider_message_id: messageId,
+        });
+        this.logger.log(`Resend: email sent to ${recipient} (id=${messageId})`);
+        return true;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : String(error);
+        this.logger.error(`Resend send failed for ${recipient}: ${message}`);
+        await this.recordDelivery({
+          channel: 'email',
+          status: 'failed',
+          recipient,
+          subject: options.subject,
+          provider: 'resend',
+          error: message,
+        });
+        // Fall through to SMTP when it is independently configured.
+      }
+    }
+
     const transporter = this.getTransporter();
     if (!transporter) {
-      this.logger.warn(
-        'Email notification skipped because SMTP is not configured',
-      );
-      await this.recordDelivery({
-        channel: 'email',
-        status: 'skipped',
-        recipient,
-        subject: options.subject,
-        provider: 'smtp',
-        error: 'SMTP is not configured',
-      });
+      if (!process.env.RESEND_API_KEY) {
+        this.logger.warn(
+          'Email notification skipped because no email provider is configured',
+        );
+        await this.recordDelivery({
+          channel: 'email',
+          status: 'skipped',
+          recipient,
+          subject: options.subject,
+          provider: 'smtp',
+          error: 'No email provider configured',
+        });
+      }
       return false;
     }
     try {
@@ -332,6 +402,7 @@ export class NotificationService {
     page: number = 1,
     limit: number = 20,
     unreadOnly: boolean = false,
+    type?: string,
   ): Promise<{
     items: Notification[];
     total: number;
@@ -339,9 +410,11 @@ export class NotificationService {
     limit: number;
     total_pages: number;
     unread_count: number;
+    announcement_unread: number;
   }> {
     const where: any = { user_id: userId };
     if (unreadOnly) where.is_read = false;
+    if (type) where.type = type;
 
     const [items, total] = await this.notificationRepo.findAndCount({
       where,
@@ -350,6 +423,13 @@ export class NotificationService {
       take: limit,
     });
     const unread_count = await this.getUnreadCount(userId);
+    const announcement_unread = await this.notificationRepo.count({
+      where: {
+        user_id: userId,
+        type: 'platform_broadcast',
+        is_read: false,
+      },
+    });
 
     return {
       items,
@@ -358,6 +438,7 @@ export class NotificationService {
       limit,
       total_pages: Math.max(1, Math.ceil(total / limit)),
       unread_count,
+      announcement_unread,
     };
   }
 

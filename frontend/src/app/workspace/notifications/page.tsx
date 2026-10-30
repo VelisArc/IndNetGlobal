@@ -23,6 +23,7 @@ import { REALTIME_NOTIFICATION_EVENT } from '@/lib/realtime';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
+import { PlatformAnnouncementModal } from '@/components/platform-announcement-modal';
 
 interface NotificationItem {
   id: string;
@@ -93,6 +94,7 @@ export default function NotificationsPage() {
   const [filter, setFilter] = useState<'all' | 'unread' | 'announcements'>('all');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [announcement, setAnnouncement] = useState<NotificationItem | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -194,15 +196,17 @@ export default function NotificationsPage() {
       }
     }
 
+    // Platform announcements open in a focused reader instead of navigating.
+    if (
+      String(notification.type || '').toLowerCase() === 'platform_broadcast'
+    ) {
+      setAnnouncement(notification);
+      return;
+    }
+
     const action = notification.action_data?.action;
     const conversationId = notification.action_data?.conversation_id;
     if (action) {
-      // Platform announcements link back to this page's Announcements tab.
-      if (action.startsWith('/workspace/notifications')) {
-        setFilter('announcements');
-        setPage(1);
-        return;
-      }
       router.push(action);
       return;
     }
@@ -469,6 +473,15 @@ export default function NotificationsPage() {
           </div>
         </div>
       )}
+
+      <PlatformAnnouncementModal
+        open={Boolean(announcement)}
+        title={announcement?.title || ''}
+        body={announcement?.body || ''}
+        priority={announcement?.priority}
+        createdAt={announcement?.created_at}
+        onClose={() => setAnnouncement(null)}
+      />
     </div>
   );
 }

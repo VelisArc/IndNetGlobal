@@ -17,6 +17,7 @@ import {
 import { CompanyProfileGate } from './company-profile-gate';
 import { PLATFORM_PANEL_NAMES } from '@/lib/admin-access';
 import { FeedbackReportModal } from './feedback-report-modal';
+import { PlatformAnnouncementModal } from './platform-announcement-modal';
 
 interface HeaderNotification {
   id: string;
@@ -42,6 +43,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
   const [feedbackOpen, setFeedbackOpen] = React.useState(false);
   const [notifications, setNotifications] = React.useState<HeaderNotification[]>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
+  const [announcement, setAnnouncement] = React.useState<HeaderNotification | null>(null);
 
   const loadNotifications = React.useCallback(async () => {
     try {
@@ -95,6 +97,13 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
       window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
     }
     const action = notification.action_data?.action;
+    if (
+      String(notification.type || '').toLowerCase() === 'platform_broadcast'
+    ) {
+      // Announcements open in a focused reader; the dropdown closes first.
+      setAnnouncement(notification);
+      return;
+    }
     if (action) router.push(action);
   };
 
@@ -328,6 +337,14 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
         onConfirm={logout} 
       />
       <FeedbackReportModal isOpen={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <PlatformAnnouncementModal
+        open={Boolean(announcement)}
+        title={announcement?.title || ''}
+        body={announcement?.body || ''}
+        priority={announcement?.priority}
+        createdAt={announcement?.created_at}
+        onClose={() => setAnnouncement(null)}
+      />
     </header>
   );
 }

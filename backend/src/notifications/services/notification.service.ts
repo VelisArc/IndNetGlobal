@@ -22,6 +22,8 @@ export interface SendOptions {
   text?: string;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 @Injectable()
 export class NotificationService {
   private readonly logger = new Logger(NotificationService.name);
@@ -288,6 +290,40 @@ export class NotificationService {
       });
       throw error;
     }
+  }
+
+  /**
+   * Private one-to-one delivery. A recipient must never see another address,
+   * so each email goes out in its own request with a single `to` entry.
+   * Logs are written per recipient by sendEmail().
+   */
+  async sendEmailToEach(
+    recipients: string[],
+    subject: string,
+    body: { text?: string; html?: string },
+  ): Promise<{ sent: number; failed: number }> {
+    const unique = [
+      ...new Set(
+        recipients
+          .map((email) => String(email || '').trim().toLowerCase())
+          .filter((email) => EMAIL_PATTERN.test(email)),
+      ),
+    ];
+    let sent = 0;
+    let failed = 0;
+    for (let index = 0; index < unique.length; index += 5) {
+      const batch = unique.slice(index, index + 5);
+      const results = await Promise.allSettled(
+        batch.map((email) =>
+          this.sendEmail({ to: email, subject, text: body.text, html: body.html }),
+        ),
+      );
+      for (const result of results) {
+        if (result.status === 'fulfilled' && result.value) sent += 1;
+        else failed += 1;
+      }
+    }
+    return { sent, failed };
   }
 
   async sendSms(phone: string, message: string): Promise<boolean> {

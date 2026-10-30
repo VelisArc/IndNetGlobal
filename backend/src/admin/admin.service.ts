@@ -2787,22 +2787,22 @@ export class AdminService {
       }
     }
 
+    let emailResult = { sent: 0, failed: 0 };
     if (emailTargets.length > 0 && ['email', 'both'].includes(channel)) {
-      const emails = emailTargets;
-      for (let index = 0; index < emails.length; index += 50) {
-        try {
-          await this.notificationService.sendEmail({
-            to: emails.slice(index, index + 50),
-            subject: record.title,
-            text: record.message,
-          });
-        } catch (err) {
-          // A transient mail failure must not abort the remaining recipients
-          // or fail the broadcast after in-app notifications were written.
-          this.logger.warn(
-            `Broadcast email chunk failed at ${index}: ${(err as Error).message}`,
-          );
-        }
+      // One private email per recipient: a shared To/Cc list would leak every
+      // address to the whole audience.
+      try {
+        emailResult = await this.notificationService.sendEmailToEach(
+          emailTargets,
+          record.title,
+          { text: record.message },
+        );
+      } catch (err) {
+        // A transient mail failure must not abort in-app delivery or fail the
+        // broadcast after notifications were written.
+        this.logger.warn(
+          `Broadcast email dispatch failed: ${(err as Error).message}`,
+        );
       }
     }
 
@@ -2819,6 +2819,8 @@ export class AdminService {
         recipient_count: recipientCount,
         selected_members: recipients.length,
         custom_emails: extraCustomEmails.length,
+        email_sent: emailResult.sent,
+        email_failed: emailResult.failed,
       },
     });
 

@@ -122,6 +122,15 @@ const formatWhen = (value?: string | null) => {
   });
 };
 
+/** IPv6 addresses are 39 characters; compress them so a row never overlaps. */
+const formatIp = (value?: string | null) => {
+  if (!value) return '—';
+  if (!value.includes(':')) return value;
+  const parts = value.split(':').filter(Boolean);
+  if (parts.length <= 3) return value;
+  return `${parts[0]}:${parts[1]}:…:${parts[parts.length - 1]}`;
+};
+
 const memberName = (member: Member) =>
   `${member.first_name || ''} ${member.last_name || ''}`.trim() || member.email;
 
@@ -370,7 +379,7 @@ export default function TeamActivityPage() {
         )
       ) : (
         <div className="space-y-2">
-          <div className="grid gap-2 border border-slate-200 bg-white p-2.5 md:grid-cols-2 lg:grid-cols-6">
+          <div className="grid gap-2 border border-slate-200 bg-white p-2.5 md:grid-cols-2 xl:grid-cols-[minmax(140px,1fr)_130px_140px_minmax(190px,1.4fr)_auto_auto]">
             <select
               value={selectedMember}
               onChange={(event) => {
@@ -507,7 +516,7 @@ export default function TeamActivityPage() {
           ) : (
             <>
               <div className="overflow-hidden border border-slate-200 bg-white">
-                <div className="hidden grid-cols-[170px_110px_minmax(0,1fr)_140px_90px_120px] gap-3 border-b border-slate-200 bg-slate-50/70 px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 lg:grid">
+                <div className="hidden grid-cols-[150px_84px_minmax(0,1fr)_104px_128px_108px] gap-3 border-b border-slate-200 bg-slate-50/70 px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 lg:grid">
                   <span>Member</span>
                   <span>Action</span>
                   <span>Record</span>
@@ -519,9 +528,9 @@ export default function TeamActivityPage() {
                   {rows.map((row) => (
                     <li
                       key={row.id}
-                      className="grid gap-2 px-3 py-2.5 lg:grid-cols-[170px_110px_minmax(0,1fr)_140px_90px_120px] lg:items-center lg:gap-3"
+                      className="grid gap-2 px-3 py-2.5 lg:grid-cols-[150px_84px_minmax(0,1fr)_104px_128px_108px] lg:items-center lg:gap-3"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 overflow-hidden">
                         <p className="truncate text-[11px] font-semibold text-slate-900">
                           {row.actor_name || row.actor_email || 'System'}
                         </p>
@@ -529,7 +538,7 @@ export default function TeamActivityPage() {
                           {row.actor_email || '—'} · {roleLabel(row.actor_role)}
                         </p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span
                           className={`inline-flex border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${actionTone(
                             row.action,
@@ -538,8 +547,8 @@ export default function TeamActivityPage() {
                           {roleLabel(row.action)}
                         </span>
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="min-w-0 overflow-hidden">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                           <span className="text-[11px] font-semibold text-slate-800">
                             {roleLabel(row.resource_type || 'record')}
                           </span>
@@ -560,8 +569,26 @@ export default function TeamActivityPage() {
                         <p className="truncate text-[9px] text-slate-400" title={row.path}>
                           {row.method} {row.path}
                         </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-slate-500 lg:hidden">
+                          <span
+                            className={`font-semibold ${
+                              (row.status_code || 0) >= 400
+                                ? 'text-rose-600'
+                                : 'text-emerald-700'
+                            }`}
+                          >
+                            {row.status_code || '—'}
+                          </span>
+                          {typeof row.duration_ms === 'number' && (
+                            <span className="text-slate-400">{row.duration_ms} ms</span>
+                          )}
+                          <span className="font-mono text-slate-400">
+                            {formatIp(row.ip_address)}
+                          </span>
+                          <span>{formatWhen(row.created_at)}</span>
+                        </div>
                       </div>
-                      <div className="text-[10px] text-slate-600">
+                      <div className="hidden whitespace-nowrap text-[10px] tabular-nums text-slate-600 lg:block">
                         <span
                           className={`font-semibold ${
                             (row.status_code || 0) >= 400 ? 'text-rose-600' : 'text-emerald-700'
@@ -573,10 +600,15 @@ export default function TeamActivityPage() {
                           <span className="ml-1 text-slate-400">{row.duration_ms} ms</span>
                         )}
                       </div>
-                      <div className="font-mono text-[9px] text-slate-500">
-                        {row.ip_address || '—'}
+                      <div
+                        className="hidden truncate font-mono text-[9px] text-slate-500 lg:block"
+                        title={row.ip_address || undefined}
+                      >
+                        {formatIp(row.ip_address)}
                       </div>
-                      <div className="text-[10px] text-slate-500">{formatWhen(row.created_at)}</div>
+                      <div className="hidden whitespace-nowrap text-[10px] tabular-nums text-slate-500 lg:block">
+                        {formatWhen(row.created_at)}
+                      </div>
                     </li>
                   ))}
                 </ul>

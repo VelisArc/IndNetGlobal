@@ -413,6 +413,19 @@ export class MarketplaceService {
     order.status = 'cancelled';
     order.cancelled_at = new Date();
     order.cancelled_by = user.id;
+    if (order.payment_order_id && order.payment_provider === 'razorpay') {
+      try {
+        await this.paymentGateway.cancelOrder(
+          order.buyer_org_id,
+          order.payment_order_id,
+          'Buyer cancelled the marketplace order',
+          user.id,
+        );
+      } catch {
+        // The gateway record may already be captured/expired; the marketplace
+        // order remains the source of truth for the buyer.
+      }
+    }
     const saved = await this.orderRepo.save(order);
     await this.auditService.log({
       organization_id: saved.buyer_org_id,

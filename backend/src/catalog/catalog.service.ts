@@ -10,6 +10,7 @@ import { readFile, unlink } from 'fs/promises';
 import { join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
+import { EntitlementsService } from '../entitlements/entitlements.service';
 import { parsePagination, requireUuid } from '../utils/validation.util';
 import { decodeUploadFilename } from '../utils/upload-validation.util';
 import { Category } from './entities/category.entity';
@@ -54,6 +55,7 @@ export class CatalogService {
     @InjectRepository(CompanyLogoAsset)
     private readonly companyLogoRepo: Repository<CompanyLogoAsset>,
     private readonly auditService: AuditService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   async ensureDefaultCategories(organizationId: string): Promise<void> {
@@ -684,6 +686,7 @@ export class CatalogService {
   ): Promise<Product> {
     if (typeof data?.name !== 'string' || !data.name.trim())
       throw new BadRequestException('Product name is required');
+    await this.entitlements.assertCanAddProduct(organizationId);
     await this.assertCategoryOwnership(data.category_id, organizationId);
     const sanitized: Record<string, any> = {};
     for (const key of this.allowedProductFields) {

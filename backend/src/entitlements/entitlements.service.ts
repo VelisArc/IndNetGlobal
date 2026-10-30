@@ -1,0 +1,132 @@
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Subscription } from '../subscription/entities/subscription.entity';
+import { PLAN_LIMITS } from '../subscription/plan-catalog';
+import { Product } from '../catalog/entities/product.entity';
+import { User } from '../iam/entities/user.entity';
+import { Document } from '../document/entities';
+import { Invitation } from '../auth/entities/invitation.entity';
+import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
+
+interface PlanLimits {
+  max_products: number;
+  max_inquiries: number;
+  max_team_members: number;
+  max_storage_mb: number;
+}
+
+const FREE_LIMITS = PLAN_LIMITS.free as PlanLimits;
+
+/**
+ * Enforces the plan limits that were previously only defined in the plan
+ * catalogue. Counts are computed from live rows, so stale `subscriptions.usage`
+ * values cannot be used to exceed a plan. `-1` means unlimited.
+ *
+ * A paid plan only counts while it is active and unexpired; an expired or
+ * cancelled subscription falls back to the free limits.
+ */
+@Injectable()
+export class EntitlementsService {
+  constructor(
+    @InjectRepository(Subscription)
+    private readonly subRepo: Repository<Subscription>,
+    @InjectRepository(Product)
+    private readonly productRepo: Repository<Product>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
+    @InjectRepository(Document)
+    private readonly documentRepo: Repository<Document>,
+    @InjectRepository(Invitation)
+    private readonly invitationRepo: Repository<Invitation>,
+  ) {}
+
+  async getPlan(orgId: string): Promise<string> {
+    // The internal platform tenant is managed through Platform Team and must
+    // never be limited by a customer plan.
+    if (orgId === PLATFORM_ORGANIZATION_ID) return 'enterprise';
+    const sub = await this.subRepo.findOne({
+      where: { organization_id: orgId },
+    });
+    if (!sub || !PLAN_LIMITS[sub.plan]) return 'free';
+    if (sub.plan === 'free') return 'free';
+    const status = String(sub.status || '').toLowerCase();
+    if (!['active', 'trial'].includes(status)) return 'free';
+    if (sub.end_date) {
+      const end = new Date(`${sub.end_date}T23:59:59.999Z`).getTime();
+      if (Number.isFinite(end) && end < Date.now()) return 'free';
+    }
+    return sub.plan;
+  }
+
+  async getLimits(orgId: string): Promise<PlanLimits> {
+    const plan = await this.getPlan(orgId);
+    return (PLAN_LIMITS[plan] || FREE_LIMITS) as PlanLimits;
+  }
+
+  async assertCanAddProduct(orgId: string, additional = 1): Promise<void> {
+    const plan = await this.getPlan(orgId);
+    const limit = (PLAN_LIMITS[plan] || FREE_LIMITS).max_products;
+    if (limit === -1) return;
+    // Archived products do not consume the listing allowance; only live
+    // listings count.
+    const count = await this.productRepo.count({
+      where: { organization_id: orgId, is_active: true },
+    });
+    if (count + additional > limit) {
+      throw new ForbiddenException(
+        `The ${plan} plan allows ${limit} products. Archive a product or upgrade your plan to add more.`,
+      );
+    }
+  }
+
+  async assertCanAddTeamMember(orgId: string, additional = 1): Promise<void> {
+    const plan = await this.getPlan(orgId);
+    const limit = (PLAN_LIMITS[plan] || FREE_LIMITS).max_team_members;
+    if (limit === -1) return;
+    const count = await this.userRepo.count({
+      where: { organization_id: orgId },
+    });
+    if (count + additional > limit) {
+      throw new ForbiddenException(
+        `The ${plan} plan allows ${limit} team member${limit === 1 ? '' : 's'}. Upgrade your plan to invite more people.`,
+      );
+    }
+  }
+
+  /** Seats include people who already accepted plus invites still pending. */
+  async assertCanInvite(orgId: string, additional = 1): Promise<void> {
+    const plan = await this.getPlan(orgId);
+    const limit = (PLAN_LIMITS[plan] || FREE_LIMITS).max_team_members;
+    if (limit === -1) return;
+    const [members, pending] = await Promise.all([
+      this.userRepo.count({ where: { organization_id: orgId } }),
+      this.invitationRepo.count({
+        where: { organization_id: orgId, status: 'pending' },
+      }),
+    ]);
+    if (members + pending + additional > limit) {
+      throw new ForbiddenException(
+        `The ${plan} plan allows ${limit} team member${limit === 1 ? '' : 's'} including pending invites. Upgrade your plan to invite more people.`,
+      );
+    }
+  }
+
+  async assertStorageAvailable(orgId: string, additionalMb: number): Promise<void> {
+    const plan = await this.getPlan(orgId);
+    const limitMb = (PLAN_LIMITS[plan] || FREE_LIMITS).max_storage_mb;
+    if (limitMb === -1 || !additionalMb || additionalMb <= 0) return;
+    const raw = await this.documentRepo
+      .createQueryBuilder('doc')
+      .select('COALESCE(SUM(doc.file_size_mb), 0)', 'used')
+      .where('doc.organization_id = :orgId', { orgId })
+      .andWhere('doc.is_active = true')
+      .getRawOne<{ used: string }>();
+    const usedMb = Number(raw?.used || 0);
+    if (usedMb + additionalMb > limitMb) {
+      throw new ForbiddenException(
+        `The ${plan} plan includes ${limitMb} MB of document storage (${usedMb.toFixed(1)} MB used). Delete files or upgrade your plan.`,
+      );
+    }
+  }
+}

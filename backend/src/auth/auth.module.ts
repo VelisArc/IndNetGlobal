@@ -30,6 +30,7 @@ import { CryptoService } from './services/crypto.service';
 import { EmailService } from './services/email.service';
 import { JwtUtil } from '../utils/jwt.util';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { appConfig } from '../config/app.config';
 
 @Global()
@@ -55,6 +56,7 @@ import { appConfig } from '../config/app.config';
       signOptions: { expiresIn: appConfig.jwtExpiresIn } as any,
     }),
     NotificationsModule,
+    EntitlementsModule,
   ],
   providers: [
     AuthService,

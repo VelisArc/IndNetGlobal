@@ -37,6 +37,7 @@ import {
   isPlatformStaffRole,
   PLATFORM_ORGANIZATION_ID,
 } from '../../admin/platform-team.constants';
+import { EntitlementsService } from '../../entitlements/entitlements.service';
 
 export interface AuthResult {
   user: {
@@ -79,6 +80,7 @@ export class AuthService {
     private readonly jwtUtil: JwtUtil,
     private readonly emailService: EmailService,
     private readonly platformFlags: PlatformFlagsService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   // ------------------------------------------------------
@@ -892,6 +894,10 @@ export class AuthService {
         'An invitation already exists for this email',
       );
     }
+
+    // Pending invitations consume a seat so a free plan cannot queue more
+    // people than it can ever accept.
+    await this.entitlements.assertCanInvite(organizationId);
 
     const token = uuidv4();
     const expiresAt = new Date();

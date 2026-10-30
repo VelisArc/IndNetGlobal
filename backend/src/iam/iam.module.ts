@@ -11,11 +11,13 @@ import { UserRepository } from './repositories/user.repository';
 import { OrganizationRepository } from './repositories/organization.repository';
 import { TeamRepository } from './repositories/team.repository';
 import { AuditModule } from '../audit/audit.module';
+import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
     AuditModule,
+    EntitlementsModule,
     NotificationsModule,
     TypeOrmModule.forFeature([
       User,

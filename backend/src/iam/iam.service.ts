@@ -14,6 +14,7 @@ import { Team } from './entities/team.entity';
 import { OrganizationConnection } from './entities/organization-connection.entity';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { AuditService } from '../audit/audit.service';
+import { EntitlementsService } from '../entitlements/entitlements.service';
 import { NotificationService } from '../notifications/services/notification.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ROLE_PERMISSIONS } from '../constants/permissions.constants';
@@ -61,6 +62,7 @@ export class IamService {
     private readonly auditService: AuditService,
     private readonly notificationService: NotificationService,
     private readonly realtime: RealtimeGateway,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   // ============================================================
@@ -146,6 +148,8 @@ export class IamService {
     if (!data.organization_id) {
       throw new BadRequestException('organization_id is required');
     }
+
+    await this.entitlements.assertCanAddTeamMember(data.organization_id);
 
     if (data.team_id) {
       const team = await this.teamRepository.findOne({

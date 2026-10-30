@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { EntitlementsService } from '../entitlements/entitlements.service';
 import { User } from '../iam/entities/user.entity';
 import {
   Document,
@@ -73,12 +74,17 @@ export class DocumentService {
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
     private readonly auditService: AuditService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   async uploadDocument(
     dto: UploadDocumentDto,
     actorId?: string,
   ): Promise<Document> {
+    await this.entitlements.assertStorageAvailable(
+      dto.organization_id,
+      Number(dto.file_size_mb || 0),
+    );
     const doc = this.docRepo.create({
       ...dto,
       version: dto.version || 1,
@@ -171,6 +177,12 @@ export class DocumentService {
     orgId?: string,
   ): Promise<DocumentVersion> {
     const doc = await this.requireDocument(docId, orgId);
+    // A new version replaces the stored file; count only the growth.
+    const growthMb = Math.max(
+      0,
+      Number(data.file_size_mb || 0) - Number(doc.file_size_mb || 0),
+    );
+    await this.entitlements.assertStorageAvailable(doc.organization_id, growthMb);
 
     const newVersionNum = (doc.version || 1) + 1;
     const version = this.versionRepo.create({

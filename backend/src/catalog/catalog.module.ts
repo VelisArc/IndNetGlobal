@@ -15,12 +15,14 @@ import { PriceTier } from './entities/price-tier.entity';
 import { ProductImage } from './entities/product-image.entity';
 import { ProductGroup } from './entities/product-group.entity';
 import { AuditModule } from '../audit/audit.module';
+import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { IamModule } from '../iam/iam.module';
 import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.entity';
 
 @Module({
   imports: [
     AuditModule,
+    EntitlementsModule,
     IamModule,
     TypeOrmModule.forFeature([
       Category,

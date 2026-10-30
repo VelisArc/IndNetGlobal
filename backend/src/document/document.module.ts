@@ -14,11 +14,13 @@ import {
   DocumentSignatureRequest,
 } from './entities';
 import { AuditModule } from '../audit/audit.module';
+import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { User } from '../iam/entities/user.entity';
 
 @Module({
   imports: [
     AuditModule,
+    EntitlementsModule,
     TypeOrmModule.forFeature([
       Document,
       DocumentVersion,

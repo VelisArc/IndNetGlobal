@@ -10,6 +10,7 @@ function makeService(options: {
   users?: number;
   invites?: number;
   storageMb?: number;
+  limits?: Record<string, number>;
 }) {
   const sub =
     options.plan && options.plan !== 'free'
@@ -17,6 +18,7 @@ function makeService(options: {
           plan: options.plan,
           status: options.status || 'active',
           end_date: options.end_date ?? null,
+          limits: options.limits ?? null,
         }
       : null;
   const subRepo = { findOne: jest.fn().mockResolvedValue(sub) };
@@ -123,5 +125,35 @@ describe('EntitlementsService', () => {
     await expect(
       service.assertStorageAvailable('org', 0),
     ).resolves.toBeUndefined();
+  });
+
+  it('honours the limits stored on a platform-defined custom plan', async () => {
+    const limits = {
+      max_products: 25,
+      max_inquiries: 50,
+      max_team_members: 3,
+      max_storage_mb: 2000,
+    };
+    const within = makeService({ plan: 'gold', limits, products: 20 });
+    await expect(within.assertCanAddProduct('org')).resolves.toBeUndefined();
+    await expect(within.getPlan('org')).resolves.toBe('gold');
+
+    const full = makeService({ plan: 'gold', limits, products: 25 });
+    await expect(full.assertCanAddProduct('org')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('falls back to free when a custom plan has lapsed', async () => {
+    const service = makeService({
+      plan: 'gold',
+      end_date: '2020-01-01',
+      limits: { max_products: 25 },
+      products: 10,
+    });
+    await expect(service.getPlan('org')).resolves.toBe('free');
+    await expect(service.assertCanAddProduct('org')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });

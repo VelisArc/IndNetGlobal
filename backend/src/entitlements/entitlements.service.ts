@@ -25,7 +25,8 @@ const FREE_LIMITS = PLAN_LIMITS.free as PlanLimits;
  * values cannot be used to exceed a plan. `-1` means unlimited.
  *
  * A paid plan only counts while it is active and unexpired; an expired or
- * cancelled subscription falls back to the free limits.
+ * cancelled subscription falls back to the free limits. Custom plans created
+ * by the platform use their persisted `limits` instead of the base catalogue.
  */
 @Injectable()
 export class EntitlementsService {
@@ -44,32 +45,60 @@ export class EntitlementsService {
     private readonly invitationRepo: Repository<Invitation>,
   ) {}
 
-  async getPlan(orgId: string): Promise<string> {
+  private isActive(sub: Subscription): boolean {
+    const status = String(sub.status || '').toLowerCase();
+    if (!['active', 'trial'].includes(status)) return false;
+    if (sub.end_date) {
+      const end = new Date(`${sub.end_date}T23:59:59.999Z`).getTime();
+      if (Number.isFinite(end) && end < Date.now()) return false;
+    }
+    return true;
+  }
+
+  private customLimits(sub: Subscription): PlanLimits {
+    const raw = (sub.limits || {}) as Partial<PlanLimits>;
+    const limits = { ...FREE_LIMITS };
+    for (const key of Object.keys(FREE_LIMITS) as (keyof PlanLimits)[]) {
+      const value = Number(raw[key]);
+      if (Number.isFinite(value) && value >= -1) {
+        limits[key] = value;
+      }
+    }
+    return limits;
+  }
+
+  private async resolve(
+    orgId: string,
+  ): Promise<{ plan: string; limits: PlanLimits }> {
     // The internal platform tenant is managed through Platform Team and must
     // never be limited by a customer plan.
-    if (orgId === PLATFORM_ORGANIZATION_ID) return 'enterprise';
+    if (orgId === PLATFORM_ORGANIZATION_ID) {
+      return { plan: 'enterprise', limits: PLAN_LIMITS.enterprise };
+    }
     const sub = await this.subRepo.findOne({
       where: { organization_id: orgId },
     });
-    if (!sub || !PLAN_LIMITS[sub.plan]) return 'free';
-    if (sub.plan === 'free') return 'free';
-    const status = String(sub.status || '').toLowerCase();
-    if (!['active', 'trial'].includes(status)) return 'free';
-    if (sub.end_date) {
-      const end = new Date(`${sub.end_date}T23:59:59.999Z`).getTime();
-      if (Number.isFinite(end) && end < Date.now()) return 'free';
+    if (!sub || sub.plan === 'free' || !this.isActive(sub)) {
+      return { plan: 'free', limits: FREE_LIMITS };
     }
-    return sub.plan;
+    if (PLAN_LIMITS[sub.plan]) {
+      return { plan: sub.plan, limits: PLAN_LIMITS[sub.plan] };
+    }
+    // A platform-defined custom plan keeps the limits stored with it.
+    return { plan: sub.plan, limits: this.customLimits(sub) };
+  }
+
+  async getPlan(orgId: string): Promise<string> {
+    return (await this.resolve(orgId)).plan;
   }
 
   async getLimits(orgId: string): Promise<PlanLimits> {
-    const plan = await this.getPlan(orgId);
-    return (PLAN_LIMITS[plan] || FREE_LIMITS) as PlanLimits;
+    return (await this.resolve(orgId)).limits;
   }
 
   async assertCanAddProduct(orgId: string, additional = 1): Promise<void> {
-    const plan = await this.getPlan(orgId);
-    const limit = (PLAN_LIMITS[plan] || FREE_LIMITS).max_products;
+    const { plan, limits } = await this.resolve(orgId);
+    const limit = limits.max_products;
     if (limit === -1) return;
     // Archived products do not consume the listing allowance; only live
     // listings count.
@@ -84,8 +113,8 @@ export class EntitlementsService {
   }
 
   async assertCanAddTeamMember(orgId: string, additional = 1): Promise<void> {
-    const plan = await this.getPlan(orgId);
-    const limit = (PLAN_LIMITS[plan] || FREE_LIMITS).max_team_members;
+    const { plan, limits } = await this.resolve(orgId);
+    const limit = limits.max_team_members;
     if (limit === -1) return;
     const count = await this.userRepo.count({
       where: { organization_id: orgId },
@@ -99,8 +128,8 @@ export class EntitlementsService {
 
   /** Seats include people who already accepted plus invites still pending. */
   async assertCanInvite(orgId: string, additional = 1): Promise<void> {
-    const plan = await this.getPlan(orgId);
-    const limit = (PLAN_LIMITS[plan] || FREE_LIMITS).max_team_members;
+    const { plan, limits } = await this.resolve(orgId);
+    const limit = limits.max_team_members;
     if (limit === -1) return;
     const [members, pending] = await Promise.all([
       this.userRepo.count({ where: { organization_id: orgId } }),
@@ -115,9 +144,12 @@ export class EntitlementsService {
     }
   }
 
-  async assertStorageAvailable(orgId: string, additionalMb: number): Promise<void> {
-    const plan = await this.getPlan(orgId);
-    const limitMb = (PLAN_LIMITS[plan] || FREE_LIMITS).max_storage_mb;
+  async assertStorageAvailable(
+    orgId: string,
+    additionalMb: number,
+  ): Promise<void> {
+    const { plan, limits } = await this.resolve(orgId);
+    const limitMb = limits.max_storage_mb;
     if (limitMb === -1 || !additionalMb || additionalMb <= 0) return;
     const [documents, images] = await Promise.all([
       this.documentRepo

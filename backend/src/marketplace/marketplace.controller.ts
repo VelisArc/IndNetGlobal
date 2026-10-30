@@ -72,3 +72,92 @@ export class MarketplaceController {
     return this.marketplace.updateSellerStatus(req.user, id, body);
   }
 }
+
+/**
+ * Third-party shipping desk. Sellers request a logistics partner for an order;
+ * the partner quotes a distance-based rate; the seller accepts it and the
+ * amount joins the order total before the buyer pays.
+ */
+@Controller('api/v1/private/marketplace')
+@UseGuards(JwtAuthGuard)
+export class MarketplaceShippingController {
+  constructor(private readonly marketplace: MarketplaceService) {}
+
+  @Get('shipping-partners')
+  listPartners(@Query() query: any, @Req() req: any) {
+    return this.marketplace.listShippingPartners(req.user, query);
+  }
+
+  @Get('shipping-requests')
+  listRequests(@Query() query: any, @Req() req: any) {
+    return this.marketplace.listShippingRequests(req.user, query);
+  }
+
+  @Post('orders/:id/shipping-requests')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  requestShipping(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.marketplace.requestShipping(req.user, id, body);
+  }
+
+  @Patch('shipping-requests/:id/quote')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  quote(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.marketplace.quoteShipping(req.user, id, body);
+  }
+
+  @Post('shipping-requests/:id/accept')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  accept(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.marketplace.acceptShippingQuote(req.user, id);
+  }
+
+  @Post('shipping-requests/:id/reject')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  reject(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.marketplace.rejectShippingQuote(req.user, id);
+  }
+
+  @Post('shipping-requests/:id/cancel')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  cancel(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.marketplace.cancelShippingRequest(req.user, id);
+  }
+}

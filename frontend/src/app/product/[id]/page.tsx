@@ -58,6 +58,7 @@ export default function ProductDetailPage() {
   const [buySending, setBuySending] = useState(false);
   const [buyQuantity, setBuyQuantity] = useState<number | string>(1);
   const [buyMethod, setBuyMethod] = useState<'online' | 'cod'>('online');
+  const [buyNotes, setBuyNotes] = useState('');
   const [buyShipping, setBuyShipping] = useState({
     name: '',
     phone: '',
@@ -74,7 +75,10 @@ export default function ProductDetailPage() {
   const isProfileComplete = (): boolean => {
     if (!user) return false;
     const hasPhone = user.phone && user.phone.trim().length > 0 && user.country_code && user.country_code.trim().length > 0;
-    const hasLocations = user.locations && user.locations.length > 0;
+    const profileAddress = user as any;
+    const hasLocations =
+      (user.locations && user.locations.length > 0) ||
+      Boolean(profileAddress.address_line && profileAddress.city);
     return !!(hasPhone && hasLocations);
   };
 
@@ -89,6 +93,27 @@ export default function ProductDetailPage() {
       return;
     }
     setQuoteOpen(true);
+  };
+
+  // Mirrors the server's quantity-tier resolution so the checkout total shown
+  // here always matches what Razorpay will charge.
+  const resolveBuyUnitPrice = (): number => {
+    if (!product) return 0;
+    const tiers = (product.price_tiers || [])
+      .filter((tier) => tier.is_active !== false && Number(tier.unit_price) > 0)
+      .sort((a, b) => Number(a.min_quantity) - Number(b.min_quantity));
+    const quantity = Math.max(1, Number(buyQuantity) || 1);
+    const matching = tiers.find(
+      (tier) =>
+        quantity >= Number(tier.min_quantity) &&
+        (!tier.max_quantity || quantity <= Number(tier.max_quantity)),
+    );
+    if (matching) return Number(matching.unit_price);
+    const highestBelow = [...tiers]
+      .reverse()
+      .find((tier) => quantity >= Number(tier.min_quantity));
+    if (highestBelow) return Number(highestBelow.unit_price);
+    return Number(product.base_price || 0);
   };
 
   const openBuyModal = () => {
@@ -108,15 +133,17 @@ export default function ProductDetailPage() {
       return;
     }
     const location = user.locations?.[0];
+    const profile = user as any;
     setBuyQuantity(Math.max(1, Number(product.moq || 1)));
     setBuyMethod('online');
+    setBuyNotes('');
     setBuyShipping({
       name: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
       phone: `${user.country_code || ''}${user.phone || ''}`.trim(),
-      address_line_1: location?.address || '',
-      city: location?.city || '',
+      address_line_1: location?.address || profile.address_line || '',
+      city: location?.city || profile.city || '',
       state: location?.state || '',
-      country: location?.country || '',
+      country: location?.country || profile.country || '',
       pin_code: location?.pin_code || '',
     });
     setBuyOpen(true);
@@ -145,6 +172,7 @@ export default function ProductDetailPage() {
     try {
       const result = await apiPost<{
         order: { id: string };
+        shipping_quote_required?: boolean;
         payment?: {
           key_id: string;
           order_id: string;
@@ -159,6 +187,7 @@ export default function ProductDetailPage() {
         quantity,
         payment_method: buyMethod,
         shipping_address: buyShipping,
+        notes: buyNotes.trim() || undefined,
       });
 
       if (result.payment) {
@@ -178,6 +207,10 @@ export default function ProductDetailPage() {
             ),
           );
         }
+      } else if (result.shipping_quote_required) {
+        toast.success(
+          'Order placed. The seller will request a logistics partner and share the shipping quote before payment.',
+        );
       } else {
         toast.success('Order placed. The seller will contact you.');
       }
@@ -480,6 +513,14 @@ export default function ProductDetailPage() {
     );
   }
 
+  const shippingMode =
+    (product as any).shipping_mode === 'third_party' ? 'third_party' : 'self';
+  const shippingFee =
+    shippingMode === 'self' ? Number((product as any).shipping_fee || 0) : 0;
+  const shippingNotes = String((product as any).shipping_notes || '');
+  const buySubtotal =
+    resolveBuyUnitPrice() * Math.max(1, Number(buyQuantity) || 1);
+
   return (
     <div className="min-h-screen bg-surface-muted">
       <Toaster position="top-right" />
@@ -561,6 +602,22 @@ export default function ProductDetailPage() {
                       { label: 'HS Code', value: (product as any).hs_code || 'N/A' },
                       { label: 'Weight', value: (product as any).weight ? `${(product as any).weight} ${(product as any).weight_unit || 'kg'}` : 'N/A' },
                       { label: 'Category', value: product.category?.name || 'N/A' },
+                      {
+                        label: 'Shipping',
+                        value:
+                          shippingMode === 'third_party'
+                            ? 'Logistics partner quote'
+                            : shippingFee > 0
+                              ? formatProductPrice(shippingFee, product.currency || 'INR')
+                              : 'Free / self-ship',
+                      },
+                      {
+                        label: 'Fulfilment',
+                        value:
+                          shippingMode === 'third_party'
+                            ? 'Third-party courier'
+                            : 'Seller dispatches',
+                      },
                     ].map((spec) => (
                       <div key={spec.label} className="flex justify-between p-3 bg-surface-muted rounded-md">
                         <span className="text-sm text-text-muted">{spec.label}</span>
@@ -661,7 +718,7 @@ export default function ProductDetailPage() {
                       toast.success('Quote request sent!');
                       formElement.reset();
                     }
-                    catch { toast.error('Failed to send'); } finally { setQuoteSending(false); }
+                    catch (error) { toast.error(apiErrorMessage(error, 'Failed to send the quote request')); } finally { setQuoteSending(false); }
                   }} className="space-y-4 py-4 max-w-lg mx-auto">
                     <Input label="Quantity Required" name="quantity" type="number" min={product.moq || product.min_order_quantity || 1} required placeholder="e.g., 1000" />
                     <Textarea label="Your Requirements" name="message" placeholder="Describe what you need..." showCount maxLength={1000} />
@@ -1044,15 +1101,61 @@ export default function ProductDetailPage() {
             />
           </div>
 
-          <div className="flex items-center justify-between border-t border-border pt-3 text-sm">
-            <span className="text-text-muted">Order total</span>
-            <span className="font-bold text-text">
-              {formatProductPrice(
-                Number(product.base_price || 0) *
-                  Math.max(1, Number(buyQuantity) || 1),
-                product.currency || 'INR',
-              )}
-            </span>
+          <Textarea
+            label="Delivery notes (optional)"
+            value={buyNotes}
+            onChange={(event) => setBuyNotes(event.target.value)}
+            placeholder="Landmark, preferred delivery window, GST details..."
+            maxLength={500}
+          />
+
+          <div className="space-y-1 border-t border-border pt-3 text-sm">
+            <div className="flex items-center justify-between text-text-muted">
+              <span>Unit price</span>
+              <span>
+                {formatProductPrice(
+                  resolveBuyUnitPrice(),
+                  product.currency || 'INR',
+                )}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs text-text-muted">
+              <span>Shipping</span>
+              <span>
+                {shippingMode === 'third_party'
+                  ? 'Quoted by logistics partner'
+                  : shippingFee > 0
+                    ? formatProductPrice(shippingFee, product.currency || 'INR')
+                    : 'Free'}
+              </span>
+            </div>
+            {shippingMode === 'third_party' && (
+              <p className="mt-1.5 border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] leading-relaxed text-amber-800">
+                After you order, the seller asks a shipping company to collect
+                it. The courier quotes freight by distance; you pay the final
+                total once the quote is accepted.
+              </p>
+            )}
+            {shippingNotes && (
+              <p className="mt-1.5 text-[11px] leading-relaxed text-text-muted">
+                {shippingNotes}
+              </p>
+            )}
+            <div className="flex items-center justify-between font-bold text-text">
+              <span>
+                {shippingMode === 'third_party'
+                  ? 'Payable after shipping quote'
+                  : 'Order total'}
+              </span>
+              <span>
+                {formatProductPrice(
+                  shippingMode === 'third_party'
+                    ? buySubtotal
+                    : buySubtotal + shippingFee,
+                  product.currency || 'INR',
+                )}
+              </span>
+            </div>
           </div>
 
           <div className="flex justify-end gap-3">
@@ -1068,7 +1171,9 @@ export default function ProductDetailPage() {
               isLoading={buySending}
               leftIcon={<ShoppingBag className="w-4 h-4" />}
             >
-              {buyMethod === 'cod' ? 'Place order' : 'Pay & place order'}
+              {shippingMode === 'third_party' || buyMethod === 'cod'
+                ? 'Place order'
+                : 'Pay & place order'}
             </Button>
           </div>
         </form>
@@ -1103,7 +1208,7 @@ export default function ProductDetailPage() {
             setQuoteOpen(false);
             formElement.reset();
           }
-          catch { toast.error('Failed to send'); } finally { setQuoteSending(false); }
+          catch (error) { toast.error(apiErrorMessage(error, 'Failed to send the quote request')); } finally { setQuoteSending(false); }
         }} className="space-y-4">
           <Input label="Quantity Needed" name="quantity" type="number" required min={1} placeholder="e.g., 500" />
           <Input label="Delivery Location" name="delivery_location" placeholder="City, Country" />

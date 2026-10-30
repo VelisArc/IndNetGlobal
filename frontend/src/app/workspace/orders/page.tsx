@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Stepper } from '@/components/ui/stepper';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -43,6 +44,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [selectedPO, setSelectedPO] = useState<PurchaseOrder | null>(null);
   const [threeWayMatch, setThreeWayMatch] = useState<any>(null);
+  const [confirmCancelPONumber, setConfirmCancelPONumber] = useState<string | null>(null);
 
   const fetchOrders = async () => {
     try {
@@ -59,8 +61,14 @@ export default function OrdersPage() {
     fetchOrders();
   }, []);
 
-  const cancelPO = async (poId: string) => {
-    if (!window.confirm('Are you sure you want to cancel this purchase order? This action cannot be undone.')) return;
+  const cancelPO = (poId: string) => {
+    setConfirmCancelPONumber(poId);
+  };
+
+  const confirmCancelPO = async () => {
+    const poId = confirmCancelPONumber;
+    if (!poId) return;
+    setConfirmCancelPONumber(null);
     try {
       await apiPost(`/private/procurement/purchase-orders/${poId}/cancel`, {
         reason: 'Cancelled from purchase order workspace',
@@ -116,6 +124,14 @@ export default function OrdersPage() {
   return (
     <div className="space-y-6">
       <Toaster position="top-right" />
+      <ConfirmationDialog
+        isOpen={!!confirmCancelPONumber}
+        onClose={() => setConfirmCancelPONumber(null)}
+        onConfirm={() => void confirmCancelPO()}
+        title="Cancel this purchase order?"
+        message="The supplier will be notified and this order cannot be reopened. Approved steps and recorded receipts stay in the audit trail."
+        confirmLabel="Cancel order"
+      />
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-text">Purchase Orders</h2>

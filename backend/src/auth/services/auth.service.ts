@@ -8,7 +8,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, MoreThan } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { v4 as uuidv4 } from 'uuid';
 import * as crypto from 'crypto';
@@ -39,6 +39,14 @@ import {
 } from '../../admin/platform-team.constants';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
 
+/**
+ * Email-sending guard rails. Every outbound transactional mail is tied to an
+ * address; without a cooldown an attacker can use registration, resend and
+ * forgot-password as an email bomb aimed at a victim's inbox.
+ */
+const EMAIL_SEND_COOLDOWN_MS = 60 * 1000;
+const EMAIL_SEND_HOURLY_LIMIT = 5;
+
 export interface AuthResult {
   user: {
     id: string;
@@ -48,6 +56,11 @@ export interface AuthResult {
     first_name?: string;
     last_name?: string;
     phone?: string;
+    country_code?: string;
+    address_line?: string;
+    city?: string;
+    country?: string;
+    email_verified?: boolean;
     requires2FA: boolean;
   };
   tokens: JwtTokenPair;
@@ -96,6 +109,10 @@ export class AuthService {
     organization_type?: string;
     organization_email?: string;
     phone?: string;
+    country_code?: string;
+    address_line_1?: string;
+    city?: string;
+    country?: string;
     invitation_token?: string;
   }): Promise<AuthResult> {
     // Check existing user
@@ -171,6 +188,10 @@ export class AuthService {
           name: `${dto.first_name} ${dto.last_name} (Personal)`,
           type: 'personal',
           email: dto.email,
+          phone: dto.phone || null,
+          address: this.cleanContactField(dto.address_line_1, 255),
+          city: this.cleanContactField(dto.city, 100),
+          country: this.cleanContactField(dto.country, 100),
           status: 'personal',
           verification_status: 'unverified',
         });
@@ -186,7 +207,11 @@ export class AuthService {
       organization_id: organization.id,
       first_name: dto.first_name,
       last_name: dto.last_name,
-      phone: dto.phone || null,
+      phone: this.cleanContactField(dto.phone, 30),
+      country_code: this.cleanContactField(dto.country_code, 10),
+      address_line: this.cleanContactField(dto.address_line_1, 255),
+      city: this.cleanContactField(dto.city, 100),
+      country: this.cleanContactField(dto.country, 100),
       role,
       email_verified: false,
       phone_verified: false,
@@ -213,13 +238,12 @@ export class AuthService {
 
     await this.persistSession(savedUser, sessionId, tokenPair.access_token);
 
-    // When email verification is enforced, kick off the verification mail so
-    // a fresh account is not locked out on its next sign-in. Best-effort:
-    // registration itself must not fail because the mail provider is down.
-    if (
-      !acceptedInvitation &&
-      (await this.platformFlags.isEnabled('require_email_verification'))
-    ) {
+    // Always send the verification mail so the account starts with a verified
+    // contact path. The sign-in gate stays behind the platform flag, but the
+    // email itself is no longer conditional: a fresh account should be able to
+    // prove ownership immediately. Best-effort: registration must not fail
+    // because the mail provider is down.
+    if (!acceptedInvitation) {
       void this.sendEmailVerification(savedUser).catch((err) => {
         this.logger.warn(
           `Failed to send verification email: ${err?.message || err}`,
@@ -236,6 +260,11 @@ export class AuthService {
         first_name: savedUser.first_name || undefined,
         last_name: savedUser.last_name || undefined,
         phone: savedUser.phone || undefined,
+        country_code: savedUser.country_code || undefined,
+        address_line: savedUser.address_line || undefined,
+        city: savedUser.city || undefined,
+        country: savedUser.country || undefined,
+        email_verified: !!savedUser.email_verified,
         requires2FA: !!savedUser.totp_secret,
       },
       tokens: tokenPair,
@@ -406,6 +435,11 @@ export class AuthService {
         first_name: savedUser.first_name || undefined,
         last_name: savedUser.last_name || undefined,
         phone: savedUser.phone || undefined,
+        country_code: savedUser.country_code || undefined,
+        address_line: savedUser.address_line || undefined,
+        city: savedUser.city || undefined,
+        country: savedUser.country || undefined,
+        email_verified: !!savedUser.email_verified,
         requires2FA: !!savedUser.totp_secret,
       },
       tokens: tokenPair,
@@ -573,6 +607,42 @@ export class AuthService {
     if (!user) {
       // Don't reveal user existence
       this.logger.warn(`forgotPassword: no user found for ${email}`);
+      return {
+        message:
+          'If an account with this email exists, a reset code has been sent.',
+      };
+    }
+
+    // Anti-abuse: a reset request inside the cooldown, or too many in an hour,
+    // must not trigger another email. The response stays generic so this guard
+    // cannot be used to enumerate accounts.
+    const lastReset = await this.passwordResetRepository.findOne({
+      where: { user_id: user.id },
+      order: { created_at: 'DESC' },
+    });
+    if (
+      lastReset &&
+      Date.now() - new Date(lastReset.created_at).getTime() <
+        EMAIL_SEND_COOLDOWN_MS
+    ) {
+      this.logger.warn(
+        `forgotPassword: cooldown active for ${user.email}; email suppressed`,
+      );
+      return {
+        message:
+          'If an account with this email exists, a reset code has been sent.',
+      };
+    }
+    const recentResetCount = await this.passwordResetRepository.count({
+      where: {
+        user_id: user.id,
+        created_at: MoreThan(new Date(Date.now() - 60 * 60 * 1000)),
+      },
+    });
+    if (recentResetCount >= EMAIL_SEND_HOURLY_LIMIT) {
+      this.logger.warn(
+        `forgotPassword: hourly email limit reached for ${user.email}; email suppressed`,
+      );
       return {
         message:
           'If an account with this email exists, a reset code has been sent.',
@@ -782,6 +852,36 @@ export class AuthService {
   // ------------------------------------------------------
 
   async sendEmailVerification(user: User): Promise<void> {
+    // Per-address cooldown and hourly cap: resend must not become an email
+    // bomb. Silently skip (the caller returns a generic message) instead of
+    // signalling that the address is rate-limited.
+    const lastVerification = await this.emailVerificationRepository.findOne({
+      where: { user_id: user.id },
+      order: { created_at: 'DESC' },
+    });
+    if (
+      lastVerification &&
+      Date.now() - new Date(lastVerification.created_at).getTime() <
+        EMAIL_SEND_COOLDOWN_MS
+    ) {
+      this.logger.warn(
+        `Verification email cooldown active for ${user.email}; skipped`,
+      );
+      return;
+    }
+    const hourlyCount = await this.emailVerificationRepository.count({
+      where: {
+        user_id: user.id,
+        created_at: MoreThan(new Date(Date.now() - 60 * 60 * 1000)),
+      },
+    });
+    if (hourlyCount >= EMAIL_SEND_HOURLY_LIMIT) {
+      this.logger.warn(
+        `Verification email hourly limit reached for ${user.email}; skipped`,
+      );
+      return;
+    }
+
     // Delete existing verification records
     await this.emailVerificationRepository.delete({ user_id: user.id });
 
@@ -1084,6 +1184,9 @@ export class AuthService {
       last_name?: string;
       phone?: string;
       country_code?: string;
+      address_line?: string;
+      city?: string;
+      country?: string;
       department?: string;
       avatar_url?: string;
       locations?: any[];
@@ -1095,6 +1198,15 @@ export class AuthService {
     if (dto.last_name !== undefined) user.last_name = dto.last_name;
     if (dto.phone !== undefined) user.phone = dto.phone;
     if (dto.country_code !== undefined) user.country_code = dto.country_code;
+    if (dto.address_line !== undefined) {
+      user.address_line = this.cleanContactField(dto.address_line, 255);
+    }
+    if (dto.city !== undefined) {
+      user.city = this.cleanContactField(dto.city, 100);
+    }
+    if (dto.country !== undefined) {
+      user.country = this.cleanContactField(dto.country, 100);
+    }
     if (dto.department !== undefined) user.department = dto.department;
     if (dto.avatar_url !== undefined) user.avatar_url = dto.avatar_url;
     if (dto.locations !== undefined) user.locations = dto.locations;
@@ -1108,12 +1220,13 @@ export class AuthService {
         email: user.email,
         phone: user.phone,
         country_code: user.country_code,
-        department: user.department,
-        role: user.role,
-        organization_id: user.organization_id,
         address_line: user.address_line,
         city: user.city,
         country: user.country,
+        email_verified: user.email_verified,
+        department: user.department,
+        role: user.role,
+        organization_id: user.organization_id,
         avatar_url: user.avatar_url,
         locations: user.locations,
       },
@@ -1203,6 +1316,13 @@ export class AuthService {
   // ------------------------------------------------------
   // Helpers
   // ------------------------------------------------------
+
+  /** Trim and bound a contact field collected at registration. */
+  private cleanContactField(value: unknown, max: number): string | null {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim().slice(0, max);
+    return trimmed || null;
+  }
 
   /** Record an authentication event for the tenant login-history view. */
   private async logAuthEvent(

@@ -16,6 +16,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -206,8 +207,16 @@ export default function InventoryPage() {
     }
   };
 
-  const removeItem = async (item: any) => {
-    if (!window.confirm(`Delete ${item.name} (${item.sku})? This cannot be undone.`)) return;
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<any | null>(null);
+
+  const removeItem = (item: any) => {
+    setConfirmDeleteItem(item);
+  };
+
+  const confirmRemoveItem = async () => {
+    const item = confirmDeleteItem;
+    if (!item) return;
+    setConfirmDeleteItem(null);
     try {
       await apiDelete(`/private/inventory/items/${item.id}`);
       toast.success('Item deleted');
@@ -226,6 +235,18 @@ export default function InventoryPage() {
   return (
     <div className="space-y-6">
       <Toaster position="top-right" />
+      <ConfirmationDialog
+        isOpen={!!confirmDeleteItem}
+        onClose={() => setConfirmDeleteItem(null)}
+        onConfirm={() => void confirmRemoveItem()}
+        title="Delete this stock item?"
+        message={
+          confirmDeleteItem
+            ? `${confirmDeleteItem.name} (${confirmDeleteItem.sku}) and its stock history will be removed. This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete item"
+      />
 
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>

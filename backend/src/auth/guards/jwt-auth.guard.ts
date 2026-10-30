@@ -222,7 +222,7 @@ export class JwtAuthGuard implements CanActivate {
         [/connection/i, 'connections'],
         [/inquir/i, 'inquiries'],
         [/quote/i, 'quotes'],
-        [/purchase-orders|orders|approv/i, 'orders'],
+        [/purchase-orders|orders|approv|marketplace|shipping/i, 'orders'],
         [/inventory/i, 'inventory'],
         [/shipment/i, 'shipments'],
         [/carriers|incoterms/i, 'shipments'],

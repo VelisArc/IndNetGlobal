@@ -3,14 +3,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
+  MapPin,
   Package,
   RefreshCw,
+  Send,
   ShoppingBag,
   Truck,
+  X,
 } from 'lucide-react';
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { openRazorpayCheckout } from '@/lib/razorpay';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/modal';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAccountKind } from '@/components/account-kind-provider';
@@ -21,23 +28,92 @@ interface MarketplaceOrder {
   order_number: string;
   buyer_org_id: string;
   buyer_name: string;
+  buyer_email?: string | null;
+  buyer_phone?: string | null;
   seller_org_id: string;
   seller_name: string;
   product_name: string;
   product_sku?: string | null;
   quantity: number;
   unit_price: number;
+  subtotal?: number;
+  shipping_amount?: number;
   total_amount: number;
   currency: string;
   status: string;
+  shipping_mode?: 'self' | 'third_party';
   payment_method: 'online' | 'cod';
   payment_status: string;
-  shipping_address?: { city?: string; country?: string } | null;
+  shipping_address?: {
+    name?: string;
+    phone?: string;
+    address_line_1?: string;
+    address_line_2?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    pin_code?: string;
+  } | null;
+  shipping_provider_name?: string | null;
+  shipping_tracking_number?: string | null;
+  notes?: string | null;
   created_at: string;
   seller_note?: string | null;
 }
 
+interface ShippingPlace {
+  name?: string;
+  phone?: string;
+  address_line_1?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  pin_code?: string;
+}
+
+interface ShippingRequest {
+  id: string;
+  order_id: string;
+  seller_org_id: string;
+  provider_org_id?: string | null;
+  provider_name?: string | null;
+  pickup_address?: ShippingPlace | null;
+  delivery_address?: ShippingPlace | null;
+  distance_km?: number | null;
+  status: 'requested' | 'quoted' | 'accepted' | 'rejected' | 'cancelled';
+  quote_amount?: number | null;
+  currency?: string | null;
+  eta_days?: number | null;
+  tracking_number?: string | null;
+  quote_note?: string | null;
+  seller_note?: string | null;
+  order?: {
+    id: string;
+    order_number: string;
+    product_name: string;
+    quantity: number;
+    currency: string;
+    subtotal: number;
+    shipping_amount: number;
+    total_amount: number;
+    status: string;
+    payment_method: string;
+    payment_status: string;
+    buyer_name: string;
+    seller_name: string;
+    shipping_address?: ShippingPlace | null;
+  } | null;
+}
+
+interface ShippingPartner {
+  org_id: string;
+  name: string;
+  city?: string | null;
+  country?: string | null;
+}
+
 const STATUS_LABELS: Record<string, string> = {
+  awaiting_shipping_quote: 'Shipping quote pending',
   pending_payment: 'Awaiting payment',
   confirmed: 'Confirmed',
   processing: 'Processing',
@@ -48,68 +124,126 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const statusTone = (status: string) => {
-  if (status === 'delivered') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (status === 'cancelled' || status === 'refunded') {
+  if (status === 'delivered' || status === 'accepted') {
+    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  }
+  if (status === 'cancelled' || status === 'refunded' || status === 'rejected') {
     return 'border-rose-200 bg-rose-50 text-rose-700';
   }
   if (status === 'shipped') return 'border-blue-200 bg-blue-50 text-blue-700';
   if (status === 'processing') return 'border-amber-200 bg-amber-50 text-amber-700';
-  if (status === 'pending_payment') {
+  if (status === 'pending_payment' || status === 'awaiting_shipping_quote') {
     return 'border-slate-300 bg-slate-50 text-slate-700';
   }
   return 'border-slate-200 bg-white text-slate-700';
 };
 
+const SHIPPING_STATUS_LABELS: Record<string, string> = {
+  requested: 'Quote requested',
+  quoted: 'Quote received',
+  accepted: 'Accepted',
+  rejected: 'Declined',
+  cancelled: 'Cancelled',
+};
+
+const placeLine = (place?: {
+  city?: string;
+  state?: string;
+  country?: string;
+} | null) =>
+  place ? [place.city, place.state, place.country].filter(Boolean).join(', ') : '';
+
 const PAGE_SIZE = 20;
 
 export default function PurchasesPage() {
   const { isPersonal } = useAccountKind();
-  const [tab, setTab] = useState<'buyer' | 'seller'>('buyer');
+  const [tab, setTab] = useState<'buyer' | 'seller' | 'shipping'>('buyer');
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
+  const [sentRequests, setSentRequests] = useState<ShippingRequest[]>([]);
+  const [incomingRequests, setIncomingRequests] = useState<ShippingRequest[]>([]);
+  const [partners, setPartners] = useState<ShippingPartner[]>([]);
+  const [requestOrder, setRequestOrder] = useState<MarketplaceOrder | null>(null);
+  const [partnerId, setPartnerId] = useState('');
+  const [distanceKm, setDistanceKm] = useState('');
+  const [requestNote, setRequestNote] = useState('');
+  const [partnersLoading, setPartnersLoading] = useState(false);
+  const [quoteRequest, setQuoteRequest] = useState<ShippingRequest | null>(null);
+  const [quoteAmount, setQuoteAmount] = useState('');
+  const [quoteEta, setQuoteEta] = useState('');
+  const [quoteDistance, setQuoteDistance] = useState('');
+  const [quoteNote, setQuoteNote] = useState('');
+  const [quoteTracking, setQuoteTracking] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [highlightId, setHighlightId] = useState('');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const id = params.get('order');
     if (id) setHighlightId(id);
-    if (params.get('tab') === 'seller') setTab('seller');
+    const requestedTab = params.get('tab');
+    if (requestedTab === 'seller') setTab('seller');
+    else if (requestedTab === 'shipping') setTab('shipping');
   }, []);
 
   useEffect(() => {
-    if (isPersonal && tab === 'seller') setTab('buyer');
+    if (isPersonal && tab !== 'buyer') setTab('buyer');
   }, [isPersonal, tab]);
+
+  const loadShipping = useCallback(async () => {
+    const [sent, incoming] = await Promise.all([
+      apiGet<{ items: ShippingRequest[] }>(
+        '/private/marketplace/shipping-requests',
+        { role: 'requester' },
+      ),
+      apiGet<{ items: ShippingRequest[] }>(
+        '/private/marketplace/shipping-requests',
+        { role: 'provider' },
+      ),
+    ]);
+    setSentRequests(sent.items || []);
+    setIncomingRequests(incoming.items || []);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await apiGet<{
-        items: MarketplaceOrder[];
-        totalPages: number;
-      }>('/private/marketplace/orders', {
-        role: tab,
-        page,
-        limit: PAGE_SIZE,
-      });
-      setOrders(data.items || []);
-      setTotalPages(Math.max(1, data.totalPages || 1));
+      if (tab === 'shipping') {
+        await loadShipping();
+        setOrders([]);
+      } else {
+        const data = await apiGet<{
+          items: MarketplaceOrder[];
+          totalPages: number;
+        }>('/private/marketplace/orders', {
+          role: tab,
+          page,
+          limit: PAGE_SIZE,
+        });
+        setOrders(data.items || []);
+        setTotalPages(Math.max(1, data.totalPages || 1));
+      }
     } catch (error) {
       const message = apiErrorMessage(
         error,
-        'Could not load your purchases',
+        tab === 'shipping'
+          ? 'Could not load the shipping desk'
+          : 'Could not load your purchases',
       );
       setLoadError(message);
       setOrders([]);
+      setSentRequests([]);
+      setIncomingRequests([]);
       toast.error(message);
     } finally {
       setLoading(false);
     }
-  }, [tab, page]);
+  }, [tab, page, loadShipping]);
 
   useEffect(() => {
     void load();
@@ -172,16 +306,249 @@ export default function PurchasesPage() {
     }
   };
 
-  const tabs = useMemo(
-    () =>
-      isPersonal
-        ? [{ id: 'buyer' as const, label: 'My purchases' }]
-        : [
-            { id: 'buyer' as const, label: 'My purchases' },
-            { id: 'seller' as const, label: 'Orders received' },
-          ],
-    [isPersonal],
-  );
+  const openShippingRequest = async (order: MarketplaceOrder) => {
+    setRequestOrder(order);
+    setPartnerId('');
+    setDistanceKm('');
+    setRequestNote('');
+    setPartnersLoading(true);
+    try {
+      const data = await apiGet<ShippingPartner[]>(
+        '/private/marketplace/shipping-partners',
+      );
+      setPartners(Array.isArray(data) ? data : []);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not load logistics partners'));
+      setPartners([]);
+    } finally {
+      setPartnersLoading(false);
+    }
+  };
+
+  const submitShippingRequest = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!requestOrder) return;
+    if (!partnerId) {
+      toast.error('Choose a logistics partner');
+      return;
+    }
+    setBusyId(requestOrder.id);
+    try {
+      await apiPost(
+        `/private/marketplace/orders/${requestOrder.id}/shipping-requests`,
+        {
+          provider_org_id: partnerId,
+          distance_km: distanceKm ? Number(distanceKm) : undefined,
+          note: requestNote || undefined,
+        },
+      );
+      toast.success('Shipping request sent to the logistics partner');
+      setRequestOrder(null);
+      setTab('shipping');
+      setPage(1);
+      await loadShipping();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not send the shipping request'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openQuote = (request: ShippingRequest) => {
+    setQuoteRequest(request);
+    setQuoteAmount(
+      request.quote_amount != null ? String(request.quote_amount) : '',
+    );
+    setQuoteEta(request.eta_days != null ? String(request.eta_days) : '');
+    setQuoteDistance(
+      request.distance_km != null ? String(request.distance_km) : '',
+    );
+    setQuoteNote(request.quote_note || '');
+    setQuoteTracking(request.tracking_number || '');
+  };
+
+  const submitQuote = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!quoteRequest) return;
+    const amount = Number(quoteAmount);
+    if (!(amount > 0)) {
+      toast.error('Enter a shipping charge greater than zero');
+      return;
+    }
+    setBusyId(quoteRequest.id);
+    try {
+      await apiPatch(
+        `/private/marketplace/shipping-requests/${quoteRequest.id}/quote`,
+        {
+          quote_amount: amount,
+          eta_days: quoteEta ? Number(quoteEta) : undefined,
+          distance_km: quoteDistance ? Number(quoteDistance) : undefined,
+          note: quoteNote || undefined,
+          tracking_number: quoteTracking || undefined,
+        },
+      );
+      toast.success('Shipping quote sent to the seller');
+      setQuoteRequest(null);
+      await loadShipping();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Could not send the quote'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const shippingAction = async (
+    request: ShippingRequest,
+    action: 'accept' | 'reject' | 'cancel',
+  ) => {
+    setBusyId(request.id);
+    try {
+      await apiPost(
+        `/private/marketplace/shipping-requests/${request.id}/${action}`,
+      );
+      toast.success(
+        action === 'accept'
+          ? 'Shipping charge added to the order'
+          : action === 'reject'
+            ? 'Shipping quote declined'
+            : 'Shipping request cancelled',
+      );
+      await loadShipping();
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(error, `Could not ${action} the shipping request`),
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const renderShippingCard = (
+    request: ShippingRequest,
+    role: 'requester' | 'provider',
+  ) => {
+    const isBusy = busyId === request.id;
+    const order = request.order;
+    return (
+      <div key={request.id} className="border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {order?.order_number || request.order_id.slice(0, 8)}
+              </span>
+              <span
+                className={`border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${statusTone(request.status)}`}
+              >
+                {SHIPPING_STATUS_LABELS[request.status] || request.status}
+              </span>
+              <span className="border border-slate-200 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                {role === 'provider'
+                  ? `Seller: ${order?.seller_name || 'Seller'}`
+                  : `Partner: ${request.provider_name || 'Not selected'}`}
+              </span>
+            </div>
+            <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">
+              {order?.product_name || 'Marketplace order'}
+            </h2>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3 w-3 text-slate-400" />
+                {placeLine(request.pickup_address) || 'Pickup address pending'}
+              </span>
+              <span>→</span>
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3 w-3 text-slate-400" />
+                {placeLine(request.delivery_address) ||
+                  placeLine(order?.shipping_address) ||
+                  'Delivery address pending'}
+              </span>
+            </p>
+            <p className="mt-0.5 text-[10px] text-slate-400">
+              {request.distance_km != null
+                ? `${Number(request.distance_km).toFixed(1)} km`
+                : 'Distance not set'}
+              {request.eta_days != null ? ` · ${request.eta_days} day ETA` : ''}
+              {request.quote_note ? ` · ${request.quote_note}` : ''}
+              {request.seller_note ? ` · Note: ${request.seller_note}` : ''}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm font-bold text-slate-900">
+              {request.quote_amount != null
+                ? formatProductPrice(
+                    request.quote_amount,
+                    request.currency || order?.currency || 'INR',
+                  )
+                : 'Quote pending'}
+            </p>
+            <p className="text-[10px] text-slate-400">Courier charge</p>
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2">
+          {role === 'provider' &&
+            (request.status === 'requested' || request.status === 'quoted') && (
+              <Button
+                size="sm"
+                className="!rounded-none text-[10px]"
+                onClick={() => openQuote(request)}
+                disabled={isBusy}
+                leftIcon={<Send className="h-3 w-3" />}
+              >
+                {request.status === 'quoted' ? 'Update quote' : 'Send quote'}
+              </Button>
+            )}
+          {role === 'requester' && request.status === 'quoted' && (
+            <>
+              <Button
+                size="sm"
+                className="!rounded-none text-[10px]"
+                onClick={() => void shippingAction(request, 'accept')}
+                isLoading={isBusy}
+                leftIcon={<Check className="h-3 w-3" />}
+              >
+                Accept quote
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="!rounded-none text-[10px]"
+                onClick={() => void shippingAction(request, 'reject')}
+                disabled={isBusy}
+                leftIcon={<X className="h-3 w-3" />}
+              >
+                Decline
+              </Button>
+            </>
+          )}
+          {role === 'requester' &&
+            (request.status === 'requested' || request.status === 'quoted') && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="!rounded-none text-[10px]"
+                onClick={() => void shippingAction(request, 'cancel')}
+                disabled={isBusy}
+              >
+                Withdraw
+              </Button>
+            )}
+        </div>
+      </div>
+    );
+  };
+
+  const tabs = useMemo(() => {
+    if (isPersonal) {
+      return [{ id: 'buyer' as const, label: 'My purchases' }];
+    }
+    return [
+      { id: 'buyer' as const, label: 'My purchases' },
+      { id: 'seller' as const, label: 'Orders received' },
+      { id: 'shipping' as const, label: 'Shipping desk' },
+    ];
+  }, [isPersonal]);
 
   return (
     <div className="w-full space-y-3">
@@ -253,6 +620,49 @@ export default function PurchasesPage() {
             Retry
           </Button>
         </div>
+      ) : tab === 'shipping' ? (
+        <div className="space-y-4">
+          <div className="border border-slate-200 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
+            <strong className="text-slate-900">How the shipping desk works.</strong>{' '}
+            The seller requests a logistics partner for a third-party order. The
+            partner quotes freight for the pickup→delivery distance. Accepting
+            the quote adds the charge to the order total; the buyer then pays, or
+            the COD total adjusts before delivery.
+          </div>
+
+          <section className="space-y-2">
+            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Requests you sent
+            </h2>
+            {sentRequests.length === 0 ? (
+              <p className="border border-dashed border-slate-200 bg-white px-3 py-6 text-center text-[11px] text-slate-500">
+                No shipping requests yet. Open a third-party order and choose
+                “Request shipping partner”.
+              </p>
+            ) : (
+              sentRequests.map((request) =>
+                renderShippingCard(request, 'requester'),
+              )
+            )}
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Incoming requests for your company
+            </h2>
+            {incomingRequests.length === 0 ? (
+              <p className="border border-dashed border-slate-200 bg-white px-3 py-6 text-center text-[11px] text-slate-500">
+                No companies have asked you to ship an order. Enable “We ship
+                orders for other companies” in Business Identity to appear in the
+                partner directory.
+              </p>
+            ) : (
+              incomingRequests.map((request) =>
+                renderShippingCard(request, 'provider'),
+              )
+            )}
+          </section>
+        </div>
       ) : orders.length === 0 ? (
         <div className="border border-dashed border-slate-200 bg-white/75 p-10 text-center">
           <ShoppingBag className="mx-auto h-5 w-5 text-slate-300" />
@@ -271,6 +681,12 @@ export default function PurchasesPage() {
             const isBusy = busyId === order.id;
             const counterparty =
               tab === 'buyer' ? order.seller_name : order.buyer_name;
+            const needsShippingPartner =
+              tab === 'seller' &&
+              order.shipping_mode === 'third_party' &&
+              ['awaiting_shipping_quote', 'confirmed', 'processing'].includes(
+                order.status,
+              );
             return (
               <div
                 key={order.id}
@@ -298,6 +714,11 @@ export default function PurchasesPage() {
                             ? 'Paid online'
                             : 'Online'}
                       </span>
+                      <span className="border border-slate-200 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                        {order.shipping_mode === 'third_party'
+                          ? 'Partner shipping'
+                          : 'Seller shipping'}
+                      </span>
                     </div>
                     <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">
                       {order.product_name}
@@ -307,6 +728,23 @@ export default function PurchasesPage() {
                       {order.product_sku ? ` · ${order.product_sku}` : ''}
                       {order.shipping_address?.city
                         ? ` · ${order.shipping_address.city}`
+                        : ''}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      Shipping{' '}
+                      {Number(order.shipping_amount || 0) > 0
+                        ? formatProductPrice(
+                            Number(order.shipping_amount),
+                            order.currency,
+                          )
+                        : order.shipping_mode === 'third_party'
+                          ? 'quoted by partner'
+                          : 'free'}
+                      {order.shipping_provider_name
+                        ? ` · ${order.shipping_provider_name}`
+                        : ''}
+                      {order.shipping_tracking_number
+                        ? ` · ${order.shipping_tracking_number}`
                         : ''}
                     </p>
                   </div>
@@ -327,7 +765,129 @@ export default function PurchasesPage() {
                   </div>
                 </div>
 
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedId(expandedId === order.id ? null : order.id)
+                    }
+                    className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 transition-colors hover:text-slate-900"
+                  >
+                    <Truck className="h-3 w-3" />
+                    {expandedId === order.id
+                      ? 'Hide delivery details'
+                      : 'Delivery details'}
+                  </button>
+                  {expandedId === order.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const address = order.shipping_address;
+                        const lines = [
+                          address?.name,
+                          address?.phone,
+                          address?.address_line_1,
+                          address?.address_line_2,
+                          [address?.city, address?.state, address?.pin_code]
+                            .filter(Boolean)
+                            .join(', '),
+                          address?.country,
+                        ].filter(Boolean);
+                        void navigator.clipboard
+                          .writeText(lines.join('\n'))
+                          .then(() => toast.success('Delivery address copied'))
+                          .catch(() => toast.error('Could not copy the address'));
+                      }}
+                      className="text-[10px] font-bold uppercase tracking-wider text-slate-500 transition-colors hover:text-slate-900"
+                    >
+                      Copy address
+                    </button>
+                  )}
+                </div>
+
+                {expandedId === order.id && (
+                  <div className="mt-2 grid gap-3 border border-slate-200 bg-slate-50/60 p-3 text-[11px] leading-relaxed text-slate-600 md:grid-cols-2">
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        Deliver to
+                      </p>
+                      <p className="font-semibold text-slate-900">
+                        {order.shipping_address?.name || order.buyer_name}
+                      </p>
+                      {order.shipping_address?.phone && (
+                        <p>{order.shipping_address.phone}</p>
+                      )}
+                      {order.shipping_address?.address_line_1 && (
+                        <p>{order.shipping_address.address_line_1}</p>
+                      )}
+                      {order.shipping_address?.address_line_2 && (
+                        <p>{order.shipping_address.address_line_2}</p>
+                      )}
+                      <p>
+                        {[
+                          order.shipping_address?.city,
+                          order.shipping_address?.state,
+                          order.shipping_address?.pin_code,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </p>
+                      {order.shipping_address?.country && (
+                        <p>{order.shipping_address.country}</p>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      {(order.shipping_provider_name ||
+                        order.shipping_tracking_number) && (
+                        <div>
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                            Shipping
+                          </p>
+                          <p>
+                            {[order.shipping_provider_name, order.shipping_tracking_number]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                      )}
+                      {order.notes && (
+                        <div>
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                            Buyer notes
+                          </p>
+                          <p>{order.notes}</p>
+                        </div>
+                      )}
+                      {order.seller_note && (
+                        <div>
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                            Seller note
+                          </p>
+                          <p>{order.seller_note}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div className="mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2">
+                  {tab === 'buyer' &&
+                    order.status === 'awaiting_shipping_quote' && (
+                      <span className="text-[10px] text-slate-500">
+                        Waiting for the seller to confirm the courier quote.
+                      </span>
+                    )}
+                  {needsShippingPartner && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="!rounded-none text-[10px]"
+                      onClick={() => void openShippingRequest(order)}
+                      leftIcon={<Truck className="h-3 w-3" />}
+                    >
+                      Request shipping partner
+                    </Button>
+                  )}
                   {tab === 'buyer' &&
                     order.status === 'pending_payment' && (
                       <>
@@ -351,7 +911,9 @@ export default function PurchasesPage() {
                       </>
                     )}
                   {tab === 'buyer' &&
-                    order.status === 'confirmed' &&
+                    ['awaiting_shipping_quote', 'confirmed'].includes(
+                      order.status,
+                    ) &&
                     order.payment_status !== 'paid' && (
                       <Button
                         size="sm"
@@ -413,7 +975,7 @@ export default function PurchasesPage() {
         </div>
       )}
 
-      {totalPages > 1 && (
+      {tab !== 'shipping' && totalPages > 1 && (
         <div className="flex items-center justify-end gap-2 text-[11px] text-slate-500">
           <Button
             size="sm"
@@ -438,6 +1000,156 @@ export default function PurchasesPage() {
           </Button>
         </div>
       )}
+
+      <Modal
+        isOpen={!!requestOrder}
+        onClose={() => setRequestOrder(null)}
+        title="Request a shipping partner"
+      >
+        <form onSubmit={submitShippingRequest} className="space-y-3">
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            {requestOrder?.product_name} · deliver to{' '}
+            {placeLine(requestOrder?.shipping_address) || 'the buyer address'}.
+            Pickup defaults to your primary company address.
+          </p>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-text">
+              Logistics partner
+            </label>
+            <select
+              value={partnerId}
+              onChange={(event) => setPartnerId(event.target.value)}
+              className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-text outline-none focus:border-primary-500"
+              disabled={partnersLoading}
+            >
+              <option value="">
+                {partnersLoading
+                  ? 'Loading partners…'
+                  : partners.length
+                    ? 'Select a shipping company'
+                    : 'No logistics partners available'}
+              </option>
+              {partners.map((partner) => (
+                <option key={partner.org_id} value={partner.org_id}>
+                  {partner.name}
+                  {partner.city ? ` · ${partner.city}` : ''}
+                </option>
+              ))}
+            </select>
+            {!partnersLoading && partners.length === 0 && (
+              <p className="mt-1 text-[10px] text-slate-500">
+                Ask the shipping company to enable “We ship orders for other
+                companies” in their Business Identity, then refresh.
+              </p>
+            )}
+          </div>
+          <Input
+            label="Approximate distance (km)"
+            type="number"
+            min={0}
+            value={distanceKm}
+            onChange={(event) => setDistanceKm(event.target.value)}
+            placeholder="e.g. 740"
+          />
+          <Textarea
+            label="Pickup instructions"
+            value={requestNote}
+            onChange={(event) => setRequestNote(event.target.value)}
+            placeholder="Ready for pickup, packaging, contact person…"
+            maxLength={1000}
+          />
+          <div className="flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRequestOrder(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              isLoading={!!busyId}
+              disabled={!partnerId}
+              leftIcon={<Send className="h-4 w-4" />}
+            >
+              Send request
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!quoteRequest}
+        onClose={() => setQuoteRequest(null)}
+        title="Quote this shipment"
+      >
+        <form onSubmit={submitQuote} className="space-y-3">
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            {quoteRequest?.order?.product_name} ·{' '}
+            {placeLine(quoteRequest?.pickup_address) || 'Pickup'} →{' '}
+            {placeLine(quoteRequest?.delivery_address) || 'Delivery'}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Freight charge"
+              type="number"
+              min={0}
+              step="0.01"
+              required
+              value={quoteAmount}
+              onChange={(event) => setQuoteAmount(event.target.value)}
+              placeholder="18500"
+            />
+            <Input
+              label="Distance (km)"
+              type="number"
+              min={0}
+              value={quoteDistance}
+              onChange={(event) => setQuoteDistance(event.target.value)}
+              placeholder="740"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="ETA (days)"
+              type="number"
+              min={0}
+              value={quoteEta}
+              onChange={(event) => setQuoteEta(event.target.value)}
+              placeholder="4"
+            />
+            <Input
+              label="Tracking number (optional)"
+              value={quoteTracking}
+              onChange={(event) => setQuoteTracking(event.target.value)}
+              placeholder="LR / docket number"
+            />
+          </div>
+          <Textarea
+            label="Quote terms"
+            value={quoteNote}
+            onChange={(event) => setQuoteNote(event.target.value)}
+            placeholder="Includes loading, insurance, GST…"
+            maxLength={1000}
+          />
+          <div className="flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setQuoteRequest(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              isLoading={!!busyId}
+              leftIcon={<Send className="h-4 w-4" />}
+            >
+              Send quote
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

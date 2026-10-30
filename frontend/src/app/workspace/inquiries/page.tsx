@@ -97,6 +97,7 @@ export default function InquiriesPage() {
   // Selected inquiry & replies
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [replies, setReplies] = useState<InquiryReply[]>([]);
+  const [recordTrail, setRecordTrail] = useState<any[]>([]);
   const [loadingReplies, setLoadingReplies] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [nowMs, setNowMs] = useState(0);
@@ -184,6 +185,25 @@ export default function InquiriesPage() {
       // Silent error
     }
   };
+
+  // Who created, replied to or changed this inquiry — the deal's audit trail.
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedInquiry?.id) {
+      setRecordTrail([]);
+      return;
+    }
+    apiGet<any[]>(`/private/activity/resource/inquiry/${selectedInquiry.id}`)
+      .then((rows) => {
+        if (!cancelled) setRecordTrail(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (!cancelled) setRecordTrail([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedInquiry?.id]);
 
   const handleCreateInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1083,6 +1103,49 @@ export default function InquiriesPage() {
                       );
                     })()}
                   </div>
+
+                  {recordTrail.length > 0 && (
+                    <>
+                      <hr className="border-slate-100" />
+                      <div>
+                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                          Audit trail
+                        </h4>
+                        <ul className="space-y-1.5">
+                          {recordTrail
+                            .slice(-6)
+                            .reverse()
+                            .map((event) => (
+                              <li
+                                key={event.id}
+                                className="flex items-start justify-between gap-2 text-[10px] leading-relaxed"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-semibold text-slate-700">
+                                    {event.actor_name || event.actor_email || 'System'}
+                                  </span>
+                                  <span className="text-slate-500"> · {event.action}</span>
+                                  {event.actor_role && (
+                                    <span className="text-slate-400">
+                                      {' '}
+                                      ({String(event.actor_role).replace(/_/g, ' ')})
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="shrink-0 text-slate-400">
+                                  {new Date(event.created_at).toLocaleString(undefined, {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              </li>
+                            ))}
+                        </ul>
+                      </div>
+                    </>
+                  )}
 
                   <hr className="border-slate-100" />
 

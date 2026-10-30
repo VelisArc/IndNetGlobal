@@ -29,20 +29,35 @@ export default {
       ctx.expect(!!partnerId, 'no partner user available for a DM');
 
       // Direct messaging is only allowed between organisations that are
-      // connected or have exchanged an inquiry. Create a scoped inquiry so the
-      // suite is self-sufficient instead of relying on rows left by a previous
-      // run (cleanup removes those, which used to make this suite fail).
+      // connected or have exchanged an inquiry. Reuse an inquiry created by an
+      // earlier suite in this run; only create one when none exists. A free
+      // plan caps inquiries, so blindly creating one here made the whole chat
+      // suite fail once procurement had consumed the quota.
       if (ctx.config.supplierOrgId) {
-        const eligibility = await ctx.ws.post('/inquiries', {
-          supplier_org_id: ctx.config.supplierOrgId,
-          subject: tag(ctx.marker, 'chat eligibility'),
-          message: 'QA chat eligibility fixture — enables DM for this run.',
-          quantity: 1,
-          metadata: { qa_marker: ctx.marker },
-        });
-        const eligibilityBody = ctx.data(eligibility, 'chat eligibility inquiry');
-        if (eligibilityBody?.id) {
-          ctx.dbRow('inquiries', eligibilityBody.id);
+        let eligible = null;
+        const existing = await ctx.ws.get('/inquiries?as=buyer');
+        const inquiries = Array.isArray(existing.body)
+          ? existing.body
+          : existing.body?.items || [];
+        eligible =
+          inquiries.find(
+            (inquiry) => inquiry.supplier_org_id === ctx.config.supplierOrgId,
+          ) || null;
+        if (!eligible) {
+          const eligibility = await ctx.ws.post('/inquiries', {
+            supplier_org_id: ctx.config.supplierOrgId,
+            subject: tag(ctx.marker, 'chat eligibility'),
+            message: 'QA chat eligibility fixture — enables DM for this run.',
+            quantity: 1,
+            metadata: { qa_marker: ctx.marker },
+          });
+          const eligibilityBody = ctx.data(
+            eligibility,
+            'chat eligibility inquiry',
+          );
+          if (eligibilityBody?.id) {
+            ctx.dbRow('inquiries', eligibilityBody.id);
+          }
         }
       }
 
@@ -182,6 +197,15 @@ export default {
       );
       const body = ctx.data(res, 'report conversation');
       reportId = body?.id;
+      if (
+        res.status === 400 &&
+        String(res.body?.message || '').includes('already have a pending report')
+      ) {
+        // A prior interrupted run left an unresolved report for the same
+        // conversation. The API is correctly idempotent; treat it as satisfied
+        // instead of failing the suite.
+        return 'existing pending report reused';
+      }
       ctx.expect(!!reportId, 'report id missing', res);
       ctx.dbRow('chat_reports', reportId);
     });

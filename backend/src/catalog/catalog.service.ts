@@ -878,6 +878,11 @@ export class CatalogService {
       );
     }
     const product = await this.getOwnedProduct(productId, organizationId);
+    // Listing images count toward the plan storage allowance.
+    await this.entitlements.assertStorageAvailable(
+      organizationId,
+      file.size / 1_048_576,
+    );
     const imageId = randomUUID();
     const apiBase = (
       process.env.API_PUBLIC_URL || 'http://localhost:3001'

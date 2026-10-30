@@ -1229,7 +1229,7 @@ export default function InquiriesPage() {
               >
                 <option value="">-- Choose a supplier --</option>
                 {suppliers.map(s => (
-                  <option key={s.id} value={s.org_id}>{s.company_name || s.id}</option>
+                  <option key={s.id} value={s.org_id}>{displayEntityName(s.company_name, 'Supplier')}</option>
                 ))}
               </select>
             </div>

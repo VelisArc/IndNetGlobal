@@ -79,15 +79,21 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
   }, [user, loadNotifications]);
 
   const openNotification = async (notification: HeaderNotification) => {
+    let markedRead = false;
     try {
       if (!notification.is_read) {
         await apiPost(`/private/notifications/${notification.id}/read`, {});
+        markedRead = true;
       }
     } catch {
       // notification read failed silently
     }
     setNotifOpen(false);
     await loadNotifications();
+    if (markedRead) {
+      // Sync the sidebar unread pill immediately.
+      window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
+    }
     const action = notification.action_data?.action;
     if (action) router.push(action);
   };
@@ -154,6 +160,8 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                         onClick={async () => {
                           await apiPost('/private/notifications/read-all', {});
                           await loadNotifications();
+                          // Sync the sidebar unread pill immediately.
+                          window.dispatchEvent(new Event(REALTIME_NOTIFICATION_EVENT));
                         }}
                         className="text-[10px] font-bold text-slate-500 hover:text-slate-900"
                       >

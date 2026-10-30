@@ -111,6 +111,24 @@ export default function NotificationsPage() {
     load();
   }, [load]);
 
+  // Refresh when a realtime notification lands. Read receipts dispatched from
+  // this page are plain Events without detail, so they do not trigger a reload.
+  useEffect(() => {
+    let timer: number | undefined;
+    const onNotification = (event: Event) => {
+      if (!(event as CustomEvent).detail) return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void load();
+      }, 400);
+    };
+    window.addEventListener(REALTIME_NOTIFICATION_EVENT, onNotification);
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      window.removeEventListener(REALTIME_NOTIFICATION_EVENT, onNotification);
+    };
+  }, [load]);
+
   // Reading the last item of a filter can leave the viewer on a page that no
   // longer exists; snap back to the last real page.
   useEffect(() => {

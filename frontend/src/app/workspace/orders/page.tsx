@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Stepper } from '@/components/ui/stepper';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -45,6 +46,8 @@ export default function OrdersPage() {
   const [selectedPO, setSelectedPO] = useState<PurchaseOrder | null>(null);
   const [threeWayMatch, setThreeWayMatch] = useState<any>(null);
   const [confirmCancelPONumber, setConfirmCancelPONumber] = useState<string | null>(null);
+  const [rejectPOId, setRejectPOId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const fetchOrders = async () => {
     try {
@@ -80,12 +83,19 @@ export default function OrdersPage() {
     }
   };
 
-  const acknowledgeOrder = async (poId: string, acknowledged: boolean) => {
+  const acknowledgeOrder = async (
+    poId: string,
+    acknowledged: boolean,
+    reasonOverride?: string,
+  ) => {
     let reason: string | undefined;
     if (!acknowledged) {
-      const entered = window.prompt('Why are you rejecting this purchase order?');
-      if (entered === null) return;
-      reason = entered.trim() || 'Rejected by supplier';
+      if (reasonOverride === undefined) {
+        setRejectPOId(poId);
+        setRejectReason('');
+        return;
+      }
+      reason = reasonOverride.trim() || 'Rejected by supplier';
     }
     try {
       await apiPost(`/private/procurement/purchase-orders/${poId}/acknowledge`, {
@@ -95,6 +105,8 @@ export default function OrdersPage() {
       toast.success(
         acknowledged ? 'Purchase order acknowledged' : 'Purchase order rejected',
       );
+      setRejectPOId(null);
+      setRejectReason('');
       setSelectedPO(null);
       fetchOrders();
     } catch (err: any) {
@@ -351,6 +363,53 @@ export default function OrdersPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal
+        isOpen={!!rejectPOId}
+        onClose={() => {
+          setRejectPOId(null);
+          setRejectReason('');
+        }}
+        title="Reject purchase order"
+        size="sm"
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-text-muted">
+            Tell the buyer why this order cannot be fulfilled. The reason is
+            recorded in the order history and shown to their team.
+          </p>
+          <Textarea
+            label="Rejection reason"
+            value={rejectReason}
+            onChange={(event) => setRejectReason(event.target.value)}
+            placeholder="Out of stock, price mismatch, delivery window unavailable…"
+            maxLength={500}
+            rows={3}
+          />
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRejectPOId(null);
+                setRejectReason('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!rejectReason.trim()}
+              onClick={() =>
+                rejectPOId
+                  ? void acknowledgeOrder(rejectPOId, false, rejectReason)
+                  : undefined
+              }
+            >
+              Reject order
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -195,10 +195,10 @@ export class ActivityService {
     if (
       !options.startDate &&
       !options.endDate &&
-      Number.isFinite(options.days) &&
-      (options.days as number) > 0
+      Number.isFinite(Number(options.days)) &&
+      Number(options.days) > 0
     ) {
-      const days = Math.min(Math.floor(options.days as number), 365);
+      const days = Math.min(Math.floor(Number(options.days)), 365);
       qb.andWhere('a.created_at >= :since', {
         since: new Date(Date.now() - days * 24 * 60 * 60 * 1000),
       });

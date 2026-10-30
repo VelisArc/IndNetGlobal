@@ -162,9 +162,7 @@ export class PublicProfileService {
     // The create endpoint accepts an upsert payload (`@Body() body: any`), so
     // strip every server-owned field before persisting. Without this a caller
     // could self-assign a verified badge, rating, review count or premium plan.
-    const safeData = this.sanitizeCompanyProfileUpdate(
-      data as unknown as UpdateCompanyProfileDto,
-    );
+    const safeData = this.sanitizeCompanyProfileUpdate(data);
     let companyName =
       typeof safeData.company_name === 'string'
         ? safeData.company_name.trim()

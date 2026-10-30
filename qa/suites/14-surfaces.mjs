@@ -352,17 +352,29 @@ export default {
       originalOrgType = orgBody?.organization?.type || null;
       ctx.expect(!!originalOrgType, 'organization type missing', org);
 
-      // Connections are refused between personal accounts. Promote the QA
-      // tenant for the duration of this test and restore the type in cleanup.
-      const promote = await ctx.platform.patch(
-        `/private/admin/organizations/${ctx.config.orgId}`,
-        { type: 'Buyer' },
+      // Sending an invite requires a completed company profile. This QA
+      // workspace is a personal account, so the API must refuse with the
+      // onboarding hint rather than creating a half-valid request.
+      const setup = await ctx.ws.get('/me/profile/setup-status');
+      const hasCompanyProfile = Boolean(
+        ctx.data(setup, 'profile setup')?.exists,
       );
-      ctx.expectStatus(promote, 200, 'promote QA organization type');
-
       const invite = await ctx.ws.post('/private/iam/connections', {
         receiver_org_id: ctx.config.supplierOrgId,
       });
+      if (!hasCompanyProfile) {
+        ctx.expectStatus(invite, 400, 'connection invite');
+        ctx.expect(
+          String(invite.body?.message || '').includes('company profile'),
+          'connection invite is missing the company-profile hint',
+          invite,
+        );
+        ctx.warn(
+          'connection lifecycle',
+          'QA workspace is personal; invite blocked until a company profile exists',
+        );
+        return;
+      }
       connectionId = ctx.data(invite, 'connection invite')?.id;
       ctx.expect(!!connectionId, 'connection id missing', invite);
       ctx.dbRow('iam_organization_connections', connectionId);

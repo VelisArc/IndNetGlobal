@@ -1067,6 +1067,15 @@ export default function ConnectionsPage() {
                           </p>
                         )}
                       </div>
+                      {orgHref && (
+                        <Link
+                          href={orgHref}
+                          className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-900 transition-colors"
+                          title={`View ${org.name || 'company'} profile`}
+                        >
+                          View company profile
+                        </Link>
+                      )}
                     </Card>
                   );
                 })}
@@ -1131,6 +1140,15 @@ export default function ConnectionsPage() {
                           Awaiting Partner Action
                         </span>
                       </div>
+                      {orgHref && (
+                        <Link
+                          href={orgHref}
+                          className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-900 transition-colors"
+                          title={`View ${org.name || 'company'} profile`}
+                        >
+                          View company profile
+                        </Link>
+                      )}
                     </Card>
                   );
                 })}
@@ -1338,22 +1356,29 @@ export default function ConnectionsPage() {
                 {filteredRegistry.map(org => {
                   const { status, connectionId, senderOrgId } = getConnectionStatus(org.id);
                   const isIncoming = senderOrgId === org.id;
+                  const profileHref = organizationProfileHref(org, org.id);
 
                   return (
                     <Card key={org.id} className="!rounded-none border-slate-200 bg-white/75 backdrop-blur-xs hover:border-slate-300 hover:bg-white transition-all duration-150 p-4 flex flex-col justify-between gap-4 shadow-none">
                       <div className="space-y-3">
                         <div className="flex items-start gap-3">
-                          <div className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
+                          <Link
+                            href={profileHref || '#'}
+                            title={`View ${org.name} profile`}
+                            className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-slate-400"
+                          >
                             {org.logo_url ? (
                               <img src={getFullImageUrl(org.logo_url)} alt="Logo" className="w-full h-full object-cover" />
                             ) : (
                               <span>{org.name[0]}</span>
                             )}
-                          </div>
+                          </Link>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <h4 className="truncate text-xs font-bold text-slate-900" title={org.name}>
-                                {org.name}
+                                <Link href={profileHref || '#'} className="hover:underline" title={`View ${org.name} profile`}>
+                                  {org.name}
+                                </Link>
                               </h4>
                               {org.verification_status === 'verified' && (
                                 <ShieldCheck className="w-3.5 h-3.5 text-blue-500 fill-blue-50" />
@@ -1459,6 +1484,15 @@ export default function ConnectionsPage() {
                         >
                           Send Product Request
                         </Button>
+                        {profileHref && (
+                          <Link
+                            href={profileHref}
+                            className="w-full text-center text-[10px] font-bold text-slate-500 hover:text-slate-900 transition-colors py-0.5"
+                            title={`View ${org.name} profile`}
+                          >
+                            View company profile
+                          </Link>
+                        )}
                       </div>
                     </Card>
                   );

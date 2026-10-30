@@ -487,18 +487,27 @@ export default function SuppliersPage() {
                     .filter((c) => c.receiver_org_id === myOrgId && c.status === 'pending')
                     .map((conn) => {
                       const org = conn.sender_organization || {};
+                      const orgHref = organizationProfileHref(org, org.id);
                       return (
                         <Card key={conn.id} className="p-3 border-warning-200 bg-warning-50/20 !rounded-none shadow-none">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 flex items-center justify-center bg-warning-100 border border-warning-200 text-warning-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
+                            <Link
+                              href={orgHref || '#'}
+                              title={`View ${org.name || 'company'} profile`}
+                              className="w-8 h-8 flex items-center justify-center bg-warning-100 border border-warning-200 text-warning-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-warning-400"
+                            >
                               {org.logo_url ? (
                                 <img src={org.logo_url} alt="Logo" className="w-full h-full object-cover" />
                               ) : (
                                 <span>{org.name?.[0] || 'C'}</span>
                               )}
-                            </div>
+                            </Link>
                             <div className="min-w-0 flex-1">
-                              <h3 className="truncate font-semibold text-text text-xs">{org.name}</h3>
+                              <h3 className="truncate font-semibold text-text text-xs">
+                                <Link href={orgHref || '#'} className="hover:underline" title={`View ${org.name || 'company'} profile`}>
+                                  {org.name || 'Company'}
+                                </Link>
+                              </h3>
                               <p className="text-[10px] text-text-muted">{org.type || 'Company'}</p>
                             </div>
                             <div className="scale-75 shrink-0">
@@ -530,6 +539,15 @@ export default function SuppliersPage() {
                               </span>
                             )}
                           </div>
+                          {orgHref && (
+                            <Link
+                              href={orgHref}
+                              className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-text-muted hover:text-text transition-colors"
+                              title={`View ${org.name || 'company'} profile`}
+                            >
+                              View company profile <ArrowRight className="h-3 w-3" />
+                            </Link>
+                          )}
                         </Card>
                       );
                     })}
@@ -553,18 +571,27 @@ export default function SuppliersPage() {
                     .filter((c) => c.sender_org_id === myOrgId && c.status === 'pending')
                     .map((conn) => {
                       const org = conn.receiver_organization || {};
+                      const orgHref = organizationProfileHref(org, org.id);
                       return (
                         <Card key={conn.id} className="p-3 !rounded-none border border-slate-200 bg-white/70 shadow-none">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
+                            <Link
+                              href={orgHref || '#'}
+                              title={`View ${org.name || 'company'} profile`}
+                              className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-slate-400"
+                            >
                               {org.logo_url ? (
                                 <img src={org.logo_url} alt="Logo" className="w-full h-full object-cover" />
                               ) : (
                                 <span>{org.name?.[0] || 'C'}</span>
                               )}
-                            </div>
+                            </Link>
                             <div className="min-w-0 flex-1">
-                              <h3 className="truncate font-semibold text-text text-xs">{org.name}</h3>
+                              <h3 className="truncate font-semibold text-text text-xs">
+                                <Link href={orgHref || '#'} className="hover:underline" title={`View ${org.name || 'company'} profile`}>
+                                  {org.name || 'Company'}
+                                </Link>
+                              </h3>
                               <p className="text-[10px] text-text-muted">{org.type || 'Company'}</p>
                             </div>
                           </div>
@@ -574,6 +601,15 @@ export default function SuppliersPage() {
                               Pending Approval
                             </span>
                           </div>
+                          {orgHref && (
+                            <Link
+                              href={orgHref}
+                              className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-text-muted hover:text-text transition-colors"
+                              title={`View ${org.name || 'company'} profile`}
+                            >
+                              View company profile <ArrowRight className="h-3 w-3" />
+                            </Link>
+                          )}
                         </Card>
                       );
                     })}
@@ -604,15 +640,23 @@ export default function SuppliersPage() {
                         <Card key={conn.id} className="p-3 !rounded-none bg-white/70 border border-slate-200 hover:border-slate-300 hover:bg-white transition-all flex flex-col justify-between min-h-[110px] shadow-none">
                           <div>
                             <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden">
+                              <Link
+                                href={partnerHref || '#'}
+                                title={`View ${displayEntityName(partner.name, 'partner')} profile`}
+                                className="w-8 h-8 flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs shrink-0 rounded-full overflow-hidden transition-colors hover:border-slate-400"
+                              >
                                 {partner.logo_url ? (
                                   <img src={getFullImageUrl(partner.logo_url)} alt="Logo" className="w-full h-full object-cover" />
                                 ) : (
                                   <span>{partner.name?.[0] || 'C'}</span>
                                 )}
-                              </div>
+                              </Link>
                               <div className="min-w-0 flex-1">
-                                <h3 className="truncate font-semibold text-text text-xs">{displayEntityName(partner.name, 'Partner')}</h3>
+                                <h3 className="truncate font-semibold text-text text-xs">
+                                  <Link href={partnerHref || '#'} className="hover:underline" title={`View ${displayEntityName(partner.name, 'partner')} profile`}>
+                                    {displayEntityName(partner.name, 'Partner')}
+                                  </Link>
+                                </h3>
                                 <div className="mt-0.5 flex items-center gap-1.5">
                                   <p className="text-[10px] text-text-light font-medium tracking-wide uppercase">{partner.type || 'Company'}</p>
                                   <EntityKindBadge kind={partnerKind} />

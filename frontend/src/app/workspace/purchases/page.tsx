@@ -940,6 +940,20 @@ export default function PurchasesPage() {
                       Request shipping partner
                     </Button>
                   )}
+                  {tab === 'seller' &&
+                    ['awaiting_shipping_quote', 'pending_payment'].includes(
+                      order.status,
+                    ) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="!rounded-none text-[10px]"
+                        onClick={() => void updateStatus(order, 'cancelled')}
+                        disabled={isBusy}
+                      >
+                        Cancel
+                      </Button>
+                    )}
                   {tab === 'buyer' &&
                     order.status === 'pending_payment' && (
                       <>
@@ -963,7 +977,7 @@ export default function PurchasesPage() {
                       </>
                     )}
                   {tab === 'buyer' &&
-                    ['awaiting_shipping_quote', 'confirmed'].includes(
+                    ['awaiting_shipping_quote', 'confirmed', 'processing'].includes(
                       order.status,
                     ) &&
                     order.payment_status !== 'paid' && (

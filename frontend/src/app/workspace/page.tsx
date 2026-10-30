@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users } from 'lucide-react';
+import { ArrowRight, Bell, Building2, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users, User } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthStore } from '@/stores/auth-store';
+import { useAccountKind } from '@/components/account-kind-provider';
 
 interface ActivityItem {
   id: string;
@@ -37,6 +38,7 @@ const hasPaidSubscription = (subscription: any) =>
 
 export default function WorkspaceOverviewPage() {
   const { user } = useAuthStore();
+  const { isPersonal, isLoading: accountKindLoading } = useAccountKind();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [plan, setPlan] = useState('free');
   const [loading, setLoading] = useState(true);
@@ -70,6 +72,23 @@ export default function WorkspaceOverviewPage() {
 
   const fetchAll = async () => {
     try {
+      // Personal accounts have no procurement data yet; only ask for what they
+      // can actually see instead of polling company endpoints every cycle.
+      if (isPersonal) {
+        const [inquiries, sub] = await Promise.allSettled([
+          apiGet<any>('/inquiries?as=buyer'),
+          apiGet<any>('/subscription'),
+        ]);
+        setCounts({
+          inquiries: inquiries.status === 'fulfilled' && Array.isArray(inquiries.value) ? inquiries.value.length : 0,
+        });
+        if (sub.status === 'fulfilled') {
+          setPlan(hasPaidSubscription(sub.value) ? sub.value.plan : 'free');
+        }
+        setActivity([]);
+        return;
+      }
+
       const [blueprints, approvals, orders, inquiries, quotes, sub, audit, connections] = await Promise.allSettled([
         apiGet<any[]>('/private/procurement/blueprints'),
         apiGet<any[]>('/private/procurement/approvals'),
@@ -115,12 +134,13 @@ export default function WorkspaceOverviewPage() {
   };
 
   useEffect(() => {
+    if (accountKindLoading) return;
     fetchAll();
     const interval = setInterval(fetchAll, Math.max(3000, config.refresh * 1000));
     return () => clearInterval(interval);
-  }, [config.refresh]);
+  }, [config.refresh, accountKindLoading, isPersonal]);
 
-  const quickActions = [
+  const companyQuickActions = [
     { href: '/workspace/products', label: 'Products & BOM', icon: Package },
     { href: '/workspace/suppliers', label: 'Suppliers', icon: Users },
     { href: '/workspace/inquiries', label: 'Inquiries', icon: Inbox },
@@ -128,6 +148,17 @@ export default function WorkspaceOverviewPage() {
     { href: '/workspace/orders', label: 'Purchase Orders', icon: ShoppingCart },
     { href: '/workspace/geo', label: 'Geo Commerce', icon: MapPin },
   ];
+
+  const personalQuickActions = [
+    { href: '/search', label: 'Find Products', icon: Package },
+    { href: '/workspace/inquiries', label: 'Product Inquiries', icon: Inbox },
+    { href: '/workspace/chat', label: 'Messages', icon: MessageSquare },
+    { href: '/workspace/geo', label: 'Find Locations', icon: MapPin },
+    { href: '/workspace/notifications', label: 'Notifications', icon: Bell },
+    { href: '/workspace/account', label: 'Account Profile', icon: User },
+  ];
+
+  const quickActions = isPersonal ? personalQuickActions : companyQuickActions;
 
   const statCards = [
     { label: 'Inquiries', value: counts.inquiries || 0, icon: Inbox },
@@ -150,10 +181,20 @@ export default function WorkspaceOverviewPage() {
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50 border border-slate-200 p-6 rounded-none shadow-none text-slate-900 relative overflow-hidden">
         <div className="relative z-10">
           <h2 className="text-2xl font-black tracking-tight text-slate-900">Welcome back, {user?.first_name || 'User'}</h2>
-          <p className="mt-1 text-sm text-slate-500 font-medium">Your private procurement workspace overview is updated and ready.</p>
+          <p className="mt-1 text-sm text-slate-500 font-medium">
+            {isPersonal
+              ? 'Discover products, follow your inquiries and talk to partners. Register your company when you are ready for procurement.'
+              : 'Your private procurement workspace overview is updated and ready.'}
+          </p>
         </div>
         <div className="relative z-10 shrink-0">
-          {plan === 'free' ? (
+          {isPersonal ? (
+            <Link href="/workspace/account" prefetch={false}>
+              <Button size="sm" className="font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-none shadow-none" leftIcon={<Building2 className="w-4 h-4" />}>
+                Register your company
+              </Button>
+            </Link>
+          ) : plan === 'free' ? (
             <Link href="/workspace/subscriptions" prefetch={false}>
               <Button size="sm" className="font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-none shadow-none" leftIcon={<Crown className="w-4 h-4 text-amber-500 fill-amber-500" />}>
                 Upgrade to Premium
@@ -167,7 +208,7 @@ export default function WorkspaceOverviewPage() {
         </div>
       </section>
 
-      {loading ? (
+      {!isPersonal && (loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
             <Card key={i} className="h-[84px] flex items-center justify-between border border-slate-200 bg-white rounded-none shadow-none">
@@ -197,7 +238,7 @@ export default function WorkspaceOverviewPage() {
             </Card>
           ))}
         </section>
-      )}
+      ))}
 
       <section className="grid lg:grid-cols-[1.1fr_0.9fr] gap-6">
         <div className="bg-white rounded-none p-5 border border-slate-200 shadow-none">
@@ -217,6 +258,30 @@ export default function WorkspaceOverviewPage() {
           </div>
         </div>
 
+        {isPersonal ? (
+          <div className="bg-white rounded-none p-5 border border-slate-200 shadow-none">
+            <h3 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-4">Company workspace</h3>
+            <p className="text-sm text-slate-600">
+              Register your company to unlock the modules that run day-to-day trade.
+            </p>
+            <ul className="mt-4 space-y-2.5">
+              {['Products & BOM', 'Supplier Network', 'Quotes, orders & payments', 'Inventory & shipments', 'Analytics & audit'].map((item) => (
+                <li key={item} className="flex items-center gap-2.5 text-sm text-slate-700">
+                  <CheckCircle className="h-4 w-4 shrink-0 text-slate-400" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+            <Link
+              href="/workspace/account"
+              prefetch={false}
+              className="mt-5 inline-flex items-center gap-2 border border-slate-900 bg-slate-900 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-800"
+            >
+              Complete company registration
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : (
         <div className="bg-white rounded-none p-5 border border-slate-200 shadow-none">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-xs font-bold uppercase tracking-widest text-slate-500">Recent Activity</h3>
@@ -252,6 +317,7 @@ export default function WorkspaceOverviewPage() {
             </div>
           )}
         </div>
+        )}
       </section>
     </div>
   );

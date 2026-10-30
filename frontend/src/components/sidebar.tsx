@@ -51,6 +51,8 @@ import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { CompanyProfileGate } from './company-profile-gate';
 import { appConfig } from '@/lib/config';
 import { canAccessAdminPath, PLATFORM_PANEL_NAMES } from '@/lib/admin-access';
+import { useAccountKind } from './account-kind-provider';
+import { PERSONAL_NAV_HREFS } from '@/lib/account-access';
 
 const navGroups = [
   {
@@ -181,6 +183,9 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
   const isAdmin = variant === 'admin';
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
+  // A personal account only gets the modules it can actually use; the company
+  // modules appear once a company profile exists.
+  const { isPersonal } = useAccountKind();
   const panelName = PLATFORM_PANEL_NAMES[user?.role || ''] || 'Platform Panel';
   const roleBadge = panelName.replace(/\sPanel$/, '');
   const hasPlatformPanel = Boolean(PLATFORM_PANEL_NAMES[user?.role || '']);
@@ -232,7 +237,11 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
               if (item.href === '/workspace') return hasPlatformPanel;
               return canAccessAdminPath(role, item.href);
             })
-          : group.items.filter((item) => featureFlagMap[item.href] !== false);
+          : group.items.filter(
+              (item) =>
+                featureFlagMap[item.href] !== false &&
+                (!isPersonal || PERSONAL_NAV_HREFS.has(item.href)),
+            );
         if (visibleItems.length === 0) return null;
         return (
         <div key={group.label}>

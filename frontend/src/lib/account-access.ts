@@ -1,0 +1,74 @@
+/**
+ * Which workspace modules a personal account may use, and which modules need a
+ * registered company. Kept in one place so the sidebar and the route gate can
+ * never disagree.
+ */
+
+/** Modules a personal account genuinely needs. */
+export const PERSONAL_NAV_HREFS = new Set<string>([
+  '/workspace',
+  '/search',
+  '/workspace/geo',
+  '/workspace/inquiries',
+  '/workspace/chat',
+  '/workspace/notifications',
+  '/workspace/account',
+  '/workspace/favorites',
+  '/workspace/settings',
+]);
+
+/** Modules that only make sense once a company profile exists. */
+export const COMPANY_ONLY_PREFIXES: readonly string[] = [
+  '/workspace/products',
+  '/workspace/suppliers',
+  '/workspace/connections',
+  '/workspace/quotes',
+  '/workspace/approvals',
+  '/workspace/orders',
+  '/workspace/payments',
+  '/workspace/inventory',
+  '/workspace/shipments',
+  '/workspace/documents',
+  '/workspace/assistant',
+  '/workspace/analytics',
+  '/workspace/audit',
+  '/workspace/api-keys',
+  '/workspace/team',
+  '/workspace/verification',
+  '/workspace/subscriptions',
+  '/workspace/rfqs',
+];
+
+const MODULE_LABELS: Record<string, string> = {
+  '/workspace/products': 'Products & BOM',
+  '/workspace/suppliers': 'Supplier Network',
+  '/workspace/connections': 'Ecosystem Connections',
+  '/workspace/quotes': 'Quotes',
+  '/workspace/approvals': 'Approvals',
+  '/workspace/orders': 'Purchase Orders',
+  '/workspace/payments': 'Payments',
+  '/workspace/inventory': 'Inventory',
+  '/workspace/shipments': 'Shipments',
+  '/workspace/documents': 'Documents',
+  '/workspace/assistant': 'AI Assistant',
+  '/workspace/analytics': 'Analytics',
+  '/workspace/audit': 'Audit Log',
+  '/workspace/api-keys': 'API Keys',
+  '/workspace/team': 'Team & Activity',
+  '/workspace/verification': 'Company Verification',
+  '/workspace/subscriptions': 'Subscription',
+  '/workspace/rfqs': 'RFQs',
+};
+
+export function matchedCompanyOnlyPrefix(pathname: string): string | null {
+  for (const prefix of COMPANY_ONLY_PREFIXES) {
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+      return prefix;
+    }
+  }
+  return null;
+}
+
+export function companyModuleLabel(prefix: string): string {
+  return MODULE_LABELS[prefix] || 'Company workspace';
+}

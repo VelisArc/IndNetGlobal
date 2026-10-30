@@ -19,6 +19,7 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
+import { notifyAccountKindChanged } from '@/components/account-kind-provider';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
 
@@ -512,6 +513,9 @@ export default function AccountPage() {
         updateUser(newUserObj as any);
       }
       
+      // The account just became a company: unlock the company modules without
+      // forcing a reload.
+      notifyAccountKindChanged('company');
       toast.success('Company profile created successfully! You can now connect with other companies.');
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to initialize business profile'));
@@ -550,6 +554,8 @@ export default function AccountPage() {
       setProfile(res);
       setProfileSetup(await apiGet<any>('/me/profile/setup-status'));
       setHasPickedFromUrl(false);
+      // Re-resolve the account kind in case this save created the profile.
+      notifyAccountKindChanged();
       toast.success('Business credentials updated successfully');
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to update business details'));

@@ -7,6 +7,8 @@ import { Sidebar } from '@/components/sidebar';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { LoadingIndicator } from '@/components/ui/loading-indicator';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
+import { AccountKindProvider } from '@/components/account-kind-provider';
+import { CompanyOnlyGate } from '@/components/company-only-gate';
 
 
 export default function WorkspaceLayout({
@@ -158,26 +160,28 @@ export default function WorkspaceLayout({
 
 
   return (
-    <div 
-      className={`workspace-type flex h-screen bg-gradient-to-br from-slate-50 via-slate-100/50 to-blue-50/25 ${settings.layoutDensity === 'compact' ? 'layout-compact' : ''}`}
-    >
-      <Sidebar />
-      <main className="flex-1 flex flex-col overflow-hidden">
-        <WorkspaceHeader />
-        <div className={
-          isChat
-            ? 'flex-1 min-h-0 overflow-hidden pt-12 lg:pt-0'
-            : `flex-1 pt-16 overflow-y-auto lg:pt-6 ${
-                settings.layoutDensity === 'compact' ? 'p-2 lg:p-3' : 'p-3 lg:p-4'
-              } animate-slide-up`
-        }>
-          <ErrorBoundary>
-            {children}
-          </ErrorBoundary>
-        </div>
-      </main>
+    <AccountKindProvider>
+      <div 
+        className={`workspace-type flex h-screen bg-gradient-to-br from-slate-50 via-slate-100/50 to-blue-50/25 ${settings.layoutDensity === 'compact' ? 'layout-compact' : ''}`}
+      >
+        <Sidebar />
+        <main className="flex-1 flex flex-col overflow-hidden">
+          <WorkspaceHeader />
+          <div className={
+            isChat
+              ? 'flex-1 min-h-0 overflow-hidden pt-12 lg:pt-0'
+              : `flex-1 pt-16 overflow-y-auto lg:pt-6 ${
+                  settings.layoutDensity === 'compact' ? 'p-2 lg:p-3' : 'p-3 lg:p-4'
+                } animate-slide-up`
+          }>
+            <ErrorBoundary>
+              <CompanyOnlyGate>{children}</CompanyOnlyGate>
+            </ErrorBoundary>
+          </div>
+        </main>
 
 
-    </div>
+      </div>
+    </AccountKindProvider>
   );
 }

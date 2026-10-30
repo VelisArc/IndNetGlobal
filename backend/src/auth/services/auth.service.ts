@@ -8,7 +8,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, MoreThan } from 'typeorm';
+import { Repository, In, MoreThan, LessThan } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { v4 as uuidv4 } from 'uuid';
 import * as crypto from 'crypto';
@@ -882,8 +882,13 @@ export class AuthService {
       return;
     }
 
-    // Delete existing verification records
-    await this.emailVerificationRepository.delete({ user_id: user.id });
+    // Keep previously issued links alive until they expire. Deleting them on
+    // every resend turned the mail already sitting in the inbox into an
+    // "invalid or expired" dead end.
+    await this.emailVerificationRepository.delete({
+      user_id: user.id,
+      expires_at: LessThan(new Date()),
+    });
 
     const token = uuidv4();
     const verification = this.emailVerificationRepository.create({
@@ -905,12 +910,22 @@ export class AuthService {
   }
 
   async verifyEmail(token: string): Promise<void> {
+    // Find by token alone: a link that has already been consumed should read
+    // as success for an verified account, not as an invalid link.
     const verification = await this.emailVerificationRepository.findOne({
-      where: { token, is_verified: false },
+      where: { token },
     });
 
     if (!verification) {
       throw new BadRequestException('Invalid or expired verification token');
+    }
+
+    const user = await this.userRepository.findOne({
+      where: { id: verification.user_id },
+    });
+
+    if (verification.is_verified && user?.email_verified) {
+      return;
     }
 
     if (new Date() > new Date(verification.expires_at)) {
@@ -921,10 +936,7 @@ export class AuthService {
     verification.verified_at = new Date();
     await this.emailVerificationRepository.save(verification);
 
-    const user = await this.userRepository.findOne({
-      where: { id: verification.user_id },
-    });
-    if (user) {
+    if (user && !user.email_verified) {
       user.email_verified = true;
       await this.userRepository.save(user);
     }

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
-  Bell,
   CheckCircle,
   Clock,
   Crown,
@@ -44,8 +43,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
-import { apiGet } from '@/lib/api';
-import { REALTIME_NOTIFICATION_EVENT } from '@/lib/realtime';
 import { Button } from './ui/button';
 import { LogoutConfirmModal } from './logout-confirm-modal';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
@@ -106,7 +103,6 @@ const navGroups = [
   {
     label: 'Account',
     items: [
-      { href: '/workspace/notifications', label: 'Notifications', icon: Bell },
       { href: '/workspace/account', label: 'Account Profile', icon: User },
       { href: '/workspace/team', label: 'Team & Activity', icon: Users2 },
       { href: '/workspace/verification', label: 'Company Verification', icon: ShieldCheck },
@@ -194,33 +190,6 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = React.useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = React.useState(false);
-  const [unreadNotifications, setUnreadNotifications] = React.useState(0);
-
-  // Keep the Notifications nav entry in sync with the header bell without a
-  // second polling source: count on mount, then react to realtime/read events.
-  React.useEffect(() => {
-    if (isAdmin || !user) return;
-    let cancelled = false;
-    const loadUnread = async () => {
-      try {
-        const data = await apiGet<{ unread_count: number }>(
-          '/private/notifications/count',
-        );
-        if (!cancelled) setUnreadNotifications(data?.unread_count || 0);
-      } catch {
-        // A failed count must never break navigation.
-      }
-    };
-    loadUnread();
-    const interval = window.setInterval(loadUnread, 60000);
-    const onEvent = () => void loadUnread();
-    window.addEventListener(REALTIME_NOTIFICATION_EVENT, onEvent);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      window.removeEventListener(REALTIME_NOTIFICATION_EVENT, onEvent);
-    };
-  }, [isAdmin, user]);
 
   const navigation = (mobile = false) => {
     const baseGroups = isAdmin ? adminNavGroups : navGroups;
@@ -266,11 +235,6 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
                 >
                   <item.icon className={`h-4 w-4 shrink-0 transition-transform duration-150 group-hover/item:scale-105 ${active ? 'text-slate-900' : 'text-slate-400 group-hover/item:text-slate-800'}`} />
                   <span>{item.label}</span>
-                  {item.href === '/workspace/notifications' && unreadNotifications > 0 && (
-                    <span className="ml-auto min-w-5 border border-slate-200 bg-slate-900 px-1 text-center text-[9px] font-bold leading-4 text-white">
-                      {unreadNotifications > 9 ? '9+' : unreadNotifications}
-                    </span>
-                  )}
                 </a>
               );
             })}

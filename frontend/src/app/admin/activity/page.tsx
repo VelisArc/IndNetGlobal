@@ -11,7 +11,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Pagination } from '@/components/ui/pagination';
 import {
   AdminPageHeader,
-  AdminTableHead,
   AdminTableShell,
   actionTone,
   errorMessage,
@@ -45,6 +44,18 @@ interface OrgOption {
 
 const fieldClass =
   'h-9 w-full border border-slate-200 bg-white px-2.5 text-[11px] text-slate-800 outline-none focus:border-slate-400';
+
+/** IPv6 addresses are 39 characters; compress them so a row never overlaps. */
+const formatIp = (value?: string | null) => {
+  if (!value) return '—';
+  if (!value.includes(':')) return value;
+  const parts = value.split(':').filter(Boolean);
+  if (parts.length <= 3) return value;
+  return `${parts[0]}:${parts[1]}:…:${parts[parts.length - 1]}`;
+};
+
+const LEDGER_COLUMNS =
+  'md:grid-cols-[140px_140px_76px_minmax(0,1fr)_96px_120px_104px]';
 
 const PAGE_SIZE = 40;
 
@@ -272,21 +283,24 @@ export default function AdminActivityPage() {
       ) : (
         <>
           <AdminTableShell>
-            <AdminTableHead>
+            <div
+              className={`hidden gap-3 border-b border-slate-200 bg-slate-100/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-600 md:grid ${LEDGER_COLUMNS}`}
+            >
               <span>Member</span>
               <span>Company</span>
               <span>Action</span>
               <span>Record</span>
               <span>Outcome</span>
+              <span>IP</span>
               <span>When</span>
-            </AdminTableHead>
+            </div>
             <ul className="divide-y divide-slate-100">
               {rows.map((row) => (
                 <li
                   key={row.id}
-                  className="grid gap-2 px-3 py-2.5 text-[11px] md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_80px_minmax(0,1.4fr)_100px_120px] md:items-center md:gap-3"
+                  className={`grid gap-1.5 px-3 py-2.5 text-[11px] md:items-center md:gap-3 ${LEDGER_COLUMNS}`}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 overflow-hidden">
                     <p className="truncate font-semibold text-slate-900">
                       {row.actor_name || row.actor_email || 'System'}
                     </p>
@@ -294,11 +308,12 @@ export default function AdminActivityPage() {
                       {row.actor_email || '—'} · {row.actor_role || 'member'}
                     </p>
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 overflow-hidden">
                     {row.organization_id ? (
                       <Link
                         href={`/admin/organizations/${row.organization_id}`}
-                        className="truncate text-[10px] text-slate-700 hover:underline"
+                        className="block truncate text-[10px] text-slate-700 hover:underline"
+                        title={row.organization_name || row.organization_id}
                       >
                         {row.organization_name || row.organization_id.slice(0, 8)}
                       </Link>
@@ -306,7 +321,7 @@ export default function AdminActivityPage() {
                       <span className="text-[10px] text-slate-400">—</span>
                     )}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span
                       className={`inline-flex border px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider ${actionTone(
                         row.action,
@@ -315,7 +330,7 @@ export default function AdminActivityPage() {
                       {row.action}
                     </span>
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 overflow-hidden">
                     <p className="truncate text-[10px] font-semibold text-slate-800">
                       {row.resource_type || 'record'}
                       {row.resource_id ? ` · ${row.resource_id.slice(0, 8)}` : ''}
@@ -323,11 +338,31 @@ export default function AdminActivityPage() {
                     <p className="truncate text-[9px] text-slate-400" title={row.path}>
                       {row.method} {row.path}
                     </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-slate-500 md:hidden">
+                      <span
+                        className={`font-semibold ${
+                          (row.status_code || 0) >= 400
+                            ? 'text-rose-600'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {row.status_code || '—'}
+                      </span>
+                      {typeof row.duration_ms === 'number' && (
+                        <span className="text-slate-400">{row.duration_ms} ms</span>
+                      )}
+                      <span className="font-mono text-slate-400">
+                        {formatIp(row.ip_address)}
+                      </span>
+                      <span>{formatDateTime(row.created_at)}</span>
+                    </div>
                   </div>
-                  <div className="text-[10px]">
+                  <div className="hidden whitespace-nowrap text-[10px] tabular-nums md:block">
                     <span
                       className={`font-semibold ${
-                        (row.status_code || 0) >= 400 ? 'text-rose-600' : 'text-emerald-700'
+                        (row.status_code || 0) >= 400
+                          ? 'text-rose-600'
+                          : 'text-emerald-700'
                       }`}
                     >
                       {row.status_code || '—'}
@@ -336,9 +371,14 @@ export default function AdminActivityPage() {
                       <span className="ml-1 text-slate-400">{row.duration_ms} ms</span>
                     )}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div
+                    className="hidden truncate font-mono text-[9px] text-slate-400 md:block"
+                    title={row.ip_address || undefined}
+                  >
+                    {formatIp(row.ip_address)}
+                  </div>
+                  <div className="hidden whitespace-nowrap text-[10px] tabular-nums text-slate-500 md:block">
                     {formatDateTime(row.created_at)}
-                    <p className="font-mono text-[8px] text-slate-400">{row.ip_address || '—'}</p>
                   </div>
                 </li>
               ))}

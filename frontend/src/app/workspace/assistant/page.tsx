@@ -25,6 +25,20 @@ import { toast } from 'sonner';
 
 type Severity = 'high' | 'medium' | 'low';
 
+/**
+ * Older recommendations still refer to a `/workspace/procurement` page that
+ * never existed (BOM work lives under Products & BOM). Normalise every deep
+ * link so an assistant action always lands on a real page.
+ */
+const safeWorkspaceRoute = (route?: string | null): string => {
+  const value = String(route || '').trim();
+  if (!value) return '/workspace';
+  if (value === '/workspace/procurement') {
+    return '/workspace/products?tab=blueprints';
+  }
+  return value.startsWith('/') ? value : '/workspace';
+};
+
 interface AttentionItem {
   type: string;
   severity: Severity;
@@ -245,7 +259,7 @@ export default function AssistantPage() {
                 {data.recommendations.map((r, i) => (
                   <Link
                     key={i}
-                    href={r.route}
+                    href={safeWorkspaceRoute(r.route)}
                     className="flex items-start gap-3 rounded-none border border-slate-200 bg-white p-3 transition-colors hover:border-slate-300 hover:bg-slate-50"
                   >
                     <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${SEV_DOT[r.priority]}`} />
@@ -281,7 +295,7 @@ export default function AssistantPage() {
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-slate-500">{a.detail}</p>
-                      <Link href={a.route} className={`mt-1.5 inline-flex items-center gap-1 text-xs font-bold ${SEV_TEXT[a.severity]} hover:underline`}>
+                      <Link href={safeWorkspaceRoute(a.route)} className={`mt-1.5 inline-flex items-center gap-1 text-xs font-bold ${SEV_TEXT[a.severity]} hover:underline`}>
                         {a.action} <ArrowRight className="h-3 w-3" />
                       </Link>
                     </div>

@@ -84,6 +84,15 @@ export interface Product {
   updated_at: string;
   locations?: string[];
   variants?: ProductVariant[];
+  price_tiers?: ProductPriceTier[];
+}
+
+export interface ProductPriceTier {
+  id?: string;
+  min_quantity: number;
+  max_quantity?: number | null;
+  unit_price: number;
+  is_active?: boolean;
 }
 
 export interface ProductVariant {

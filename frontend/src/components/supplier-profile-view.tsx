@@ -8,7 +8,7 @@ import {
   Mail, Phone, MapPin, Factory, ShieldCheck, FileCheck, CheckCircle2, AlertCircle,
   Download, User, Info, Building2, Landmark, HelpCircle, Briefcase
 } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -143,8 +143,8 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
       toast.success('Inquiry sent successfully');
       setInquirySubject('');
       setInquiryMessage('');
-    } catch {
-      toast.error('Failed to send inquiry');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to send inquiry'));
     } finally {
       setInquirySending(false);
     }

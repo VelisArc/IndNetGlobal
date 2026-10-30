@@ -26,7 +26,7 @@ interface HeaderNotification {
   body: string;
   priority: string;
   is_read: boolean;
-  action_data?: { action?: string };
+  action_data?: { action?: string; conversation_id?: string };
   created_at: string;
 }
 
@@ -104,7 +104,18 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
       setAnnouncement(notification);
       return;
     }
-    if (action) router.push(action);
+    if (action) {
+      router.push(action);
+      return;
+    }
+    // Chat notifications carry only the conversation id. Without this fallback
+    // clicking a "New Message" row in the bell did nothing at all.
+    const conversationId = notification.action_data?.conversation_id;
+    if (conversationId) {
+      router.push(
+        `/workspace/chat?conversation_id=${encodeURIComponent(String(conversationId))}`,
+      );
+    }
   };
 
   React.useEffect(() => {

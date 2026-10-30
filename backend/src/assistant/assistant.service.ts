@@ -356,7 +356,7 @@ export class AssistantService {
         detail:
           'Unmatched components block costing and procurement. Run supplier matching / raise an inquiry.',
         action: 'Source unmatched components',
-        route: '/workspace/procurement',
+        route: '/workspace/products?tab=blueprints',
       });
     if (c.watchlistCount > 0)
       items.push({
@@ -493,7 +493,7 @@ export class AssistantService {
         confidence: 0.65,
         title: 'Start supplier matching across your BOM',
         why: 'None of your BOM lines are matched to a supplier yet — matching unlocks automated sourcing and spend analytics.',
-        route: '/workspace/procurement',
+        route: '/workspace/products?tab=blueprints',
       });
     }
 

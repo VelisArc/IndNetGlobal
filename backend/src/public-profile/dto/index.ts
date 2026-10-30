@@ -437,8 +437,8 @@ export class SubmitVerificationDto {
 }
 
 export class ReviewVerificationDto {
-  @IsIn(['approved', 'rejected'])
-  status: 'approved' | 'rejected';
+  @IsIn(['approved', 'rejected', 'in_review'])
+  status: 'approved' | 'rejected' | 'in_review';
 
   @IsOptional()
   @IsString()

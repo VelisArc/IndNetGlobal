@@ -1298,6 +1298,9 @@ export class PublicProfileService {
     if (existing)
       throw new ConflictException('A verification case is already pending');
 
+    const previousAttempts = await this.verificationRepo.count({
+      where: { org_id: orgId },
+    });
     const case_ = this.verificationRepo.create({
       org_id: orgId,
       status: 'pending',
@@ -1306,6 +1309,7 @@ export class PublicProfileService {
       notes: data.notes,
       submitted_by: actorId,
       submitted_at: new Date(),
+      attempts: previousAttempts + 1,
     });
     const saved = await this.verificationRepo.save(case_);
 
@@ -1316,17 +1320,25 @@ export class PublicProfileService {
         action: 'verification.submit',
         resource_type: 'verification_case',
         resource_id: saved.id,
+        metadata: {
+          verification_type: data.verification_type,
+          evidence_count: Array.isArray(data.evidence_docs)
+            ? data.evidence_docs.length
+            : 0,
+          attempt: saved.attempts,
+        },
       });
     }
 
     return saved;
   }
 
-  async getVerificationStatus(orgId: string): Promise<VerificationCase[]> {
-    return this.verificationRepo.find({
+  async getVerificationStatus(orgId: string): Promise<any[]> {
+    const cases = await this.verificationRepo.find({
       where: { org_id: orgId },
       order: { created_at: 'DESC' },
     });
+    return this.attachVerificationPeople(cases);
   }
 
   /**
@@ -1338,16 +1350,102 @@ export class PublicProfileService {
    */
   async listPendingVerifications(
     status?: 'pending' | 'in_review' | 'approved' | 'rejected',
-  ): Promise<VerificationCase[]> {
+  ): Promise<any[]> {
     const where = status
       ? { status }
       : { status: In(['pending', 'in_review']) };
-    return this.verificationRepo.find({ where, order: { created_at: 'ASC' } });
+    const cases = await this.verificationRepo.find({
+      where,
+      order: { created_at: 'ASC' },
+    });
+    const enriched = await this.attachVerificationPeople(cases);
+    const orgIds = [...new Set(cases.map((item) => item.org_id))];
+    const orgs = orgIds.length
+      ? await this.orgRepo.find({
+          where: { id: In(orgIds) },
+          select: [
+            'id',
+            'name',
+            'type',
+            'verification_status',
+            'logo_url',
+            'city',
+            'country',
+            'created_at',
+          ],
+        })
+      : [];
+    const byId = new Map(orgs.map((org) => [org.id, org]));
+    return enriched.map((item) => ({
+      ...item,
+      organization: byId.get(item.org_id) || null,
+    }));
+  }
+
+  async getVerificationCase(caseId: string): Promise<any> {
+    const case_ = await this.verificationRepo.findOne({
+      where: { id: caseId },
+    });
+    if (!case_) throw new NotFoundException('Verification case not found');
+    const [row] = await this.attachVerificationPeople([case_]);
+    const organization = await this.orgRepo.findOne({
+      where: { id: case_.org_id },
+      select: [
+        'id',
+        'name',
+        'type',
+        'verification_status',
+        'logo_url',
+        'city',
+        'country',
+        'created_at',
+      ],
+    });
+    return { ...row, organization: organization || null };
+  }
+
+  /** Adds submitter/reviewer display names without exposing credentials. */
+  private async attachVerificationPeople(cases: VerificationCase[]) {
+    const userIds = [
+      ...new Set(
+        cases
+          .flatMap((item) => [item.submitted_by, item.reviewed_by])
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const users = userIds.length
+      ? await this.userRepo.find({
+          where: { id: In(userIds) },
+          select: ['id', 'first_name', 'last_name', 'email', 'role'],
+        })
+      : [];
+    const byId = new Map(
+      users.map((user) => [
+        user.id,
+        {
+          id: user.id,
+          name:
+            `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
+            user.email,
+          email: user.email,
+          role: user.role,
+        },
+      ]),
+    );
+    return cases.map((item) => ({
+      ...item,
+      submitted_by_user: item.submitted_by
+        ? byId.get(item.submitted_by) || null
+        : null,
+      reviewed_by_user: item.reviewed_by
+        ? byId.get(item.reviewed_by) || null
+        : null,
+    }));
   }
 
   async reviewVerification(
     caseId: string,
-    status: 'approved' | 'rejected',
+    status: 'approved' | 'rejected' | 'in_review',
     notes: string,
     reviewerId: string,
   ): Promise<VerificationCase> {
@@ -1376,7 +1474,7 @@ export class PublicProfileService {
         profile.is_verified = true;
         await this.profileRepo.save(profile);
       }
-    } else {
+    } else if (status === 'rejected') {
       // A rejected case must not leave the company stuck on "pending"
       // indefinitely; surface the decision instead.
       const org = await this.orgRepo.findOne({ where: { id: case_.org_id } });

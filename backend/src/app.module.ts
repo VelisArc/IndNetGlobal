@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -41,6 +41,8 @@ import { FeedbackModule } from './feedback/feedback.module';
 import { ApiKeysModule } from './auth/api-keys.module';
 import { PlatformFlagsModule } from './platform-flags/platform-flags.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
+import { ActivityModule } from './activity/activity.module';
+import { ActivityInterceptor } from './activity/activity.interceptor';
 
 @Module({
   imports: [
@@ -82,6 +84,7 @@ import { MaintenanceModule } from './maintenance/maintenance.module';
     FeedbackModule,
     ApiKeysModule,
     MaintenanceModule,
+    ActivityModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
@@ -94,6 +97,9 @@ import { MaintenanceModule } from './maintenance/maintenance.module';
     // authentication work is done. Auth/admin/health/webhooks stay exempt.
     { provide: APP_GUARD, useClass: MaintenanceGuard },
     { provide: APP_GUARD, useClass: ClientThrottlerGuard },
+    // Every authenticated write is attributed to a named member, so owners and
+    // admins can reconstruct who changed what without gaps in coverage.
+    { provide: APP_INTERCEPTOR, useClass: ActivityInterceptor },
   ],
 })
 export class AppModule {}

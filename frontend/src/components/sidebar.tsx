@@ -40,6 +40,7 @@ import {
   Flag,
   Megaphone,
   ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { apiGet } from '@/lib/api';
@@ -103,6 +104,8 @@ const navGroups = [
     items: [
       { href: '/workspace/notifications', label: 'Notifications', icon: Bell },
       { href: '/workspace/account', label: 'Account Profile', icon: User },
+      { href: '/workspace/team', label: 'Team & Activity', icon: Users2 },
+      { href: '/workspace/verification', label: 'Company Verification', icon: ShieldCheck },
       { href: '/workspace/subscriptions', label: 'Subscription', icon: Crown },
       { href: '/workspace/settings', label: 'Settings', icon: Settings },
       { href: '/workspace/api-keys', label: 'API Keys', icon: KeyRound },
@@ -135,8 +138,10 @@ const adminNavGroups = [
       { href: '/admin/catalog', label: 'Product Catalog', icon: Package },
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/teams', label: 'Team Management', icon: Users2 },
+      { href: '/admin/verifications', label: 'Verifications', icon: ShieldCheck },
       { href: '/admin/platform-team', label: 'Platform Team', icon: Crown },
       { href: '/admin/ecosystem', label: 'Ecosystem', icon: Network },
+      { href: '/admin/activity', label: 'Activity Ledger', icon: Activity },
       { href: '/admin/payments', label: 'Payments', icon: Wallet },
       { href: '/admin/plans', label: 'Plans', icon: CreditCard },
       { href: '/admin/coverage', label: 'Feature Coverage', icon: ListChecks },

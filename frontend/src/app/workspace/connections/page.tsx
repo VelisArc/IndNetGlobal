@@ -60,6 +60,11 @@ interface Connection {
   sender_org_id: string;
   receiver_org_id: string;
   status: string;
+  requested_by?: string | null;
+  requested_by_name?: string | null;
+  responded_by?: string | null;
+  responded_by_name?: string | null;
+  responded_at?: string | null;
   sender_organization?: Organization;
   receiver_organization?: Organization;
   created_at: string;
@@ -1026,6 +1031,11 @@ export default function ConnectionsPage() {
                             </h4>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                               <p className="text-[10px] text-slate-500">{org.type || 'Company'}</p>
+                              {conn.requested_by_name && (
+                                <p className="text-[9px] text-slate-400">
+                                  Requested by {conn.requested_by_name}
+                                </p>
+                              )}
                               <EntityKindBadge kind={orgKind} />
                             </div>
                             <div className="mt-1.5">
@@ -1123,6 +1133,11 @@ export default function ConnectionsPage() {
                             </h4>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                               <p className="text-[10px] text-slate-500">{org.type || 'Company'}</p>
+                              {conn.requested_by_name && (
+                                <p className="text-[9px] text-slate-400">
+                                  Requested by {conn.requested_by_name}
+                                </p>
+                              )}
                               <EntityKindBadge kind={orgKind} />
                             </div>
                             <div className="mt-1.5">

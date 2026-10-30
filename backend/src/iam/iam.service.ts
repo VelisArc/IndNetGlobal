@@ -1201,6 +1201,9 @@ export class IamService {
         existing.status = 'pending';
         existing.sender_org_id = senderOrgId;
         existing.receiver_org_id = receiverOrgId;
+        existing.requested_by = actorId || null;
+        existing.responded_by = null;
+        existing.responded_at = null;
         const saved = await this.connectionRepository.save(existing);
         await this.auditService.log({
           organization_id: senderOrgId,
@@ -1232,6 +1235,7 @@ export class IamService {
       sender_org_id: senderOrgId,
       receiver_org_id: receiverOrgId,
       status: 'pending',
+      requested_by: actorId || null,
     });
     const saved = await this.connectionRepository.save(conn);
     await this.auditService.log({
@@ -1271,6 +1275,8 @@ export class IamService {
       );
     }
     conn.status = 'accepted';
+    conn.responded_by = actorId || null;
+    conn.responded_at = new Date();
     const saved = await this.connectionRepository.save(conn);
     await this.auditService.log({
       organization_id: orgId,
@@ -1304,6 +1310,8 @@ export class IamService {
       );
     }
     conn.status = 'rejected';
+    conn.responded_by = actorId || null;
+    conn.responded_at = new Date();
     const saved = await this.connectionRepository.save(conn);
     await this.auditService.log({
       organization_id: orgId,
@@ -1365,6 +1373,26 @@ export class IamService {
       ...rows.map((row) => row.sender_org_id),
       ...rows.map((row) => row.receiver_org_id),
     ]);
+    const actorIds = [
+      ...new Set(
+        rows
+          .flatMap((row) => [row.requested_by, row.responded_by])
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const actors = actorIds.length
+      ? await this.userRepository.find({
+          where: { id: In(actorIds) },
+          select: ['id', 'first_name', 'last_name', 'email'],
+        })
+      : [];
+    const actorNames = new Map(
+      actors.map((user) => [
+        user.id,
+        `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
+          user.email,
+      ]),
+    );
     // Never expose the raw counterparty entity: it carries tax ids,
     // registration numbers, contact data and internal settings even when the
     // request is still pending or was rejected.
@@ -1375,6 +1403,15 @@ export class IamService {
         sender_org_id: row.sender_org_id,
         receiver_org_id: row.receiver_org_id,
         status: row.status,
+        requested_by: row.requested_by || null,
+        requested_by_name: row.requested_by
+          ? actorNames.get(row.requested_by) || null
+          : null,
+        responded_by: row.responded_by || null,
+        responded_by_name: row.responded_by
+          ? actorNames.get(row.responded_by) || null
+          : null,
+        responded_at: row.responded_at || null,
         sender_organization: this.toPublicOrganization(
           row.sender_organization,
           trustScores,

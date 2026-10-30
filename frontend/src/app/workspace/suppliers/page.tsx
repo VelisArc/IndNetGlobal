@@ -509,6 +509,11 @@ export default function SuppliersPage() {
                                 </Link>
                               </h3>
                               <p className="text-[10px] text-text-muted">{org.type || 'Company'}</p>
+                              {conn.requested_by_name && (
+                                <p className="text-[9px] text-text-light">
+                                  Requested by {conn.requested_by_name}
+                                </p>
+                              )}
                             </div>
                             <div className="scale-75 shrink-0">
                               {renderStatusBadge(org.verification_status || 'unverified')}
@@ -593,6 +598,11 @@ export default function SuppliersPage() {
                                 </Link>
                               </h3>
                               <p className="text-[10px] text-text-muted">{org.type || 'Company'}</p>
+                              {conn.requested_by_name && (
+                                <p className="text-[9px] text-text-light">
+                                  Requested by {conn.requested_by_name}
+                                </p>
+                              )}
                             </div>
                           </div>
                           <div className="mt-3 flex items-center justify-between text-[10px] text-text-muted border-t border-slate-100 pt-2">

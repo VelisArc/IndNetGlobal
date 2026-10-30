@@ -22,6 +22,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import {
+  PLATFORM_AUDIT_ROLES,
+  PLATFORM_SUPPORT_ROLES,
+} from '../admin/platform-team.constants';
 import { Public } from '../auth/decorators/public.decorator';
 import { parsePagination } from '../utils/validation.util';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -590,7 +594,7 @@ export class PublicProfileController {
 
   @Get('verifications')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_AUDIT_ROLES)
   async listVerifications(
     @Query('status')
     status?: 'pending' | 'in_review' | 'approved' | 'rejected',
@@ -598,11 +602,18 @@ export class PublicProfileController {
     return this.publicProfileService.listPendingVerifications(status);
   }
 
+  @Get('verifications/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(...PLATFORM_AUDIT_ROLES)
+  async getVerification(@Param('id', ParseUUIDPipe) id: string) {
+    return this.publicProfileService.getVerificationCase(id);
+  }
+
   @Post('verifications/:id/review')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(...PLATFORM_SUPPORT_ROLES)
   async reviewVerification(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: ReviewVerificationDto,
     @Req() req: any,
   ) {

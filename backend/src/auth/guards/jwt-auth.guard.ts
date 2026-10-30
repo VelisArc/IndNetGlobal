@@ -103,6 +103,8 @@ export class JwtAuthGuard implements CanActivate {
       request.user = {
         id: user.id,
         email: user.email,
+        first_name: user.first_name,
+        last_name: user.last_name,
         organization_id: user.organization_id,
         role: user.role,
         permissions: [],
@@ -167,6 +169,8 @@ export class JwtAuthGuard implements CanActivate {
       request.user = {
         id: user.id,
         email: user.email,
+        first_name: user.first_name,
+        last_name: user.last_name,
         organization_id: organizationId,
         role: user.role,
         permissions: payload.permissions || [],
@@ -249,6 +253,7 @@ export class JwtAuthGuard implements CanActivate {
         [/\/notifications(?:\/|$)/i, 'notifications'],
         [/\/assistant\//i, 'assistant'],
         [/\/audit\//i, 'audit'],
+        [/\/activity(?:\/|$)/i, 'audit'],
         [/subscription(?:\/|$)/i, 'subscription'],
         [/analytics|dashboard|overview/i, 'analytics'],
       ];
@@ -276,7 +281,7 @@ export class JwtAuthGuard implements CanActivate {
       [/feedback/i, 'feedback'],
       [/chat/i, 'chat'],
       [/broadcast|notifications/i, 'notifications'],
-      [/audit/i, 'audit'],
+      [/audit|activity/i, 'audit'],
       [/ecosystem/i, 'ecosystem'],
       [/geo|synonyms|coverage|feature|configuration/i, 'configuration'],
       [/verification/i, 'organizations'],

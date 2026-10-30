@@ -28,6 +28,17 @@ export class OrganizationConnection {
   @Column({ length: 50, default: 'pending' })
   status: string; // 'pending', 'accepted', 'rejected'
 
+  /** Member who sent the original request. */
+  @Column({ nullable: true })
+  requested_by: string;
+
+  /** Member of the receiving company who accepted or rejected it. */
+  @Column({ nullable: true })
+  responded_by: string;
+
+  @Column({ nullable: true })
+  responded_at: Date;
+
   @ManyToOne(() => Organization, { createForeignKeyConstraints: false })
   @JoinColumn({ name: 'sender_org_id' })
   sender_organization: Organization;

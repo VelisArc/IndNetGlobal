@@ -842,6 +842,15 @@ export class PublicProfileService {
     void created_at;
     void updated_at;
 
+    // An empty contact field means "not provided": drop it instead of writing
+    // an empty string over the organisation's published email/phone.
+    for (const key of ['email', 'phone'] as const) {
+      const value = (safeData as Record<string, unknown>)[key];
+      if (typeof value === 'string' && !value.trim()) {
+        delete (safeData as Record<string, unknown>)[key];
+      }
+    }
+
     return safeData;
   }
 

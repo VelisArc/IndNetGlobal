@@ -173,6 +173,31 @@ export default {
       }
     });
 
+    await ctx.test('plan seat limit is enforced for invites', async () => {
+      const usage = ctx.data(
+        await ctx.ws.get('/subscription/usage'),
+        'subscription usage',
+      );
+      const used = usage?.usage?.team_members ?? 0;
+      const max = usage?.limits?.max_team_members;
+      if (max === -1 || used < max) {
+        ctx.skip('plan seat limit', 'plan still has spare seats');
+        return;
+      }
+      // The workspace is already at its seat cap, so this invite must be
+      // refused before any invitation row or email is created.
+      const res = await ctx.ws.post('/auth/invite', {
+        email: `qa-seat-${Date.now()}@example.com`,
+        role: 'procurement_manager',
+      });
+      ctx.expectStatus(res, 403, 'invite beyond seat limit');
+      ctx.expect(
+        String(res.body?.message || '').includes('plan'),
+        'seat-limit rejection should mention the plan',
+        res,
+      );
+    });
+
     await ctx.test('mark notifications read', async () => {
       const list = await ctx.ws.get('/private/notifications');
       const body = ctx.data(list, 'notifications');

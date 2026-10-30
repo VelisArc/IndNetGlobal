@@ -30,6 +30,7 @@ import {
   requireUuid,
 } from '../utils/validation.util';
 import { PLAN_FEATURES, PLAN_LIMITS } from './plan-catalog';
+import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 
 @Injectable()
 export class SubscriptionService implements OnModuleInit {
@@ -1309,7 +1310,10 @@ export class SubscriptionService implements OnModuleInit {
       storage_mb: Math.ceil(storageMb),
       last_reset: new Date(),
     };
-    const limits = sub.limits || PLAN_LIMITS.free;
+    const limits =
+      orgId === PLATFORM_ORGANIZATION_ID
+        ? PLAN_LIMITS.enterprise
+        : sub.limits || PLAN_LIMITS.free;
     const utilization: Record<string, number> = {};
     for (const key of ['products', 'inquiries', 'team_members', 'storage_mb']) {
       const u = (usage as any)[key] || 0;

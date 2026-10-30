@@ -7,7 +7,7 @@ const apiUrl =
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   (isDevelopment
     ? 'http://localhost:3001/api/v1'
-    : 'https://indnetglobal-backend.onrender.com/api/v1');
+    : 'https://api.indnet.in/api/v1');
 const backendUrl =
   process.env.NEXT_PUBLIC_API_ORIGIN ||
   apiUrl.replace(/\/api\/v1\/?$/, '');

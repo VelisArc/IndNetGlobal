@@ -2502,23 +2502,17 @@ export class AdminService {
   }
 
   /**
-   * Searchable recipient directory for hand-picked broadcasts. Only active
-   * members are listed; every filter narrows the same query used for sending.
+   * Shared query behind the recipient directory and "select every match"
+   * broadcasts, so the list an operator sees is exactly the set that receives
+   * the alert. Only active members are considered.
    */
-  async listBroadcastRecipients(params: {
+  private recipientDirectoryQuery(params: {
     search?: string;
     role?: string;
     organization_id?: string;
     verified?: string;
     plan?: string;
-    page?: number;
-    limit?: number;
   }) {
-    const page = Math.max(1, Math.floor(Number(params.page) || 1));
-    const limit = Math.min(
-      200,
-      Math.max(1, Math.floor(Number(params.limit) || 50)),
-    );
     const qb = this.userRepo
       .createQueryBuilder('u')
       .innerJoin(Organization, 'org', 'org.id = u.organization_id')
@@ -2527,7 +2521,9 @@ export class AdminService {
 
     const search = (params.search || '').trim();
     if (search) {
-      const term = `%${search.toLowerCase()}%`;
+      // `%` and `_` are escape characters in LIKE; strip them so an operator
+      // cannot accidentally widen the match.
+      const term = `%${search.toLowerCase().replace(/[%_\\]/g, '')}%`;
       qb.andWhere(
         new Brackets((where) => {
           where
@@ -2572,6 +2568,28 @@ export class AdminService {
     } else if (params.plan) {
       qb.andWhere('sub.plan = :plan', { plan: params.plan });
     }
+    return qb;
+  }
+
+  /**
+   * Searchable recipient directory for hand-picked broadcasts. Only active
+   * members are listed; every filter narrows the same query used for sending.
+   */
+  async listBroadcastRecipients(params: {
+    search?: string;
+    role?: string;
+    organization_id?: string;
+    verified?: string;
+    plan?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = Math.max(1, Math.floor(Number(params.page) || 1));
+    const limit = Math.min(
+      200,
+      Math.max(1, Math.floor(Number(params.limit) || 50)),
+    );
+    const qb = this.recipientDirectoryQuery(params);
 
     const total = await qb.getCount();
     const rows = await qb
@@ -2621,6 +2639,14 @@ export class AdminService {
       channel?: string;
       recipient_ids?: string[];
       custom_emails?: string[] | string;
+      select_all?: boolean;
+      recipient_filters?: {
+        search?: string;
+        role?: string;
+        organization_id?: string;
+        verified?: string;
+        plan?: string;
+      };
     },
     actorId: string,
   ) {
@@ -2679,7 +2705,8 @@ export class AdminService {
         'At most 50 additional email addresses are allowed',
       );
     }
-    const isCustom = ids.length > 0 || customEmails.length > 0;
+    const isCustom =
+      ids.length > 0 || customEmails.length > 0 || data.select_all === true;
     const audience = isCustom ? 'custom' : data.audience || 'all';
     if (
       !isCustom &&
@@ -2695,15 +2722,41 @@ export class AdminService {
 
     // Resolve the real audience; the old implementation counted a heuristic
     // and then dispatched to every active user regardless of the filter.
-    const recipients = isCustom
-      ? ids.length
+    let recipients: Array<{
+      id: string;
+      email: string;
+      first_name?: string;
+      organization_id?: string;
+    }>;
+    if (data.select_all === true) {
+      // "Select every match": resolve ids server-side with the exact filters
+      // the operator saw, so a directory larger than one page can still be
+      // reached without shipping thousands of ids from the browser.
+      const filters =
+        data.recipient_filters && typeof data.recipient_filters === 'object'
+          ? data.recipient_filters
+          : {};
+      recipients = await this.recipientDirectoryQuery(filters)
+        .select(['u.id', 'u.email', 'u.first_name', 'u.organization_id'])
+        .orderBy('u.id', 'ASC')
+        .limit(5000)
+        .getMany();
+      if (recipients.length === 0 && customEmails.length === 0) {
+        throw new BadRequestException(
+          'No active members match the selected filters',
+        );
+      }
+    } else if (isCustom) {
+      recipients = ids.length
         ? await this.userRepo.find({
             where: { id: In(ids), status: 'active' },
           })
-        : []
-      : await this.broadcastRecipientQuery(audience)
-          .select(['u.id', 'u.email', 'u.first_name', 'u.organization_id'])
-          .getMany();
+        : [];
+    } else {
+      recipients = await this.broadcastRecipientQuery(audience)
+        .select(['u.id', 'u.email', 'u.first_name', 'u.organization_id'])
+        .getMany();
+    }
 
     const userEmails = recipients
       .map((user) => String(user.email || '').toLowerCase())
@@ -2818,6 +2871,7 @@ export class AdminService {
         channel,
         recipient_count: recipientCount,
         selected_members: recipients.length,
+        select_all_matching: data.select_all === true,
         custom_emails: extraCustomEmails.length,
         email_sent: emailResult.sent,
         email_failed: emailResult.failed,

@@ -4,7 +4,7 @@ import { logger } from './logger';
 function normalizeApiBaseUrl(raw: string | undefined): string {
   const fallback =
     process.env.NODE_ENV === 'production'
-      ? 'https://indnetglobal-backend.onrender.com/api/v1'
+      ? 'https://api.indnet.in/api/v1'
       : 'http://localhost:3001/api/v1';
   const value = (raw || fallback).trim().replace(/\/+$/, '');
   // Accept both `https://host` and `https://host/api/v1` in env config.

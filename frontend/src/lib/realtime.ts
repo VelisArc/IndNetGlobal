@@ -23,7 +23,7 @@ function apiOrigin(): string {
     (process.env.NEXT_PUBLIC_API_URL ||
       process.env.NEXT_PUBLIC_API_BASE_URL ||
       (process.env.NODE_ENV === 'production'
-        ? 'https://indnetglobal-backend.onrender.com/api/v1'
+        ? 'https://api.indnet.in/api/v1'
         : 'http://localhost:3001/api/v1'))
       .trim()
       .replace(/\/+$/, '');

@@ -117,6 +117,7 @@ export default function AdminBroadcastsPage() {
   const [recipientsTotal, setRecipientsTotal] = useState(0);
   const [loadingRecipients, setLoadingRecipients] = useState(true);
   const [selected, setSelected] = useState<Record<string, Recipient>>({});
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -204,7 +205,11 @@ export default function AdminBroadcastsPage() {
   const extraCustomEmails = customEmailList.filter(
     (email) => !selectedEmailSet.has(email),
   );
-  const totalDeliveries = selectedCount + extraCustomEmails.length;
+  // When "select every match" is on, the server resolves the audience from the
+  // same filters, so the visible page size no longer caps the reach.
+  const matchedRecipientCount = selectAllMatching ? recipientsTotal : selectedCount;
+  const totalDeliveries =
+    matchedRecipientCount + extraCustomEmails.length;
   const inAppConflict = channel === 'in_app' && extraCustomEmails.length > 0;
 
   const toggleRecipient = (recipient: Recipient) => {
@@ -224,17 +229,23 @@ export default function AdminBroadcastsPage() {
     });
   };
 
-  const clearSelection = () => setSelected({});
+  const clearSelection = () => {
+    setSelectAllMatching(false);
+    setSelected({});
+  };
   const allFilteredSelected =
-    recipients.length > 0 &&
-    recipients.every((recipient) => Boolean(selected[recipient.id]));
+    selectAllMatching ||
+    (recipients.length > 0 &&
+      recipients.every((recipient) => Boolean(selected[recipient.id])));
   const toggleAllFiltered = () => {
     if (allFilteredSelected) {
-      setSelected((current) => {
-        const next = { ...current };
-        for (const recipient of recipients) delete next[recipient.id];
-        return next;
-      });
+      clearSelection();
+      return;
+    }
+    if (recipientsTotal > recipients.length) {
+      // Reaching beyond the loaded page must happen server-side.
+      setSelectAllMatching(true);
+      setSelected({});
       return;
     }
     selectAllFiltered();
@@ -266,7 +277,18 @@ export default function AdminBroadcastsPage() {
         message,
         priority,
         channel,
-        recipient_ids: selectedList.map((item) => item.id),
+        ...(selectAllMatching
+          ? {
+              select_all: true,
+              recipient_filters: {
+                search: appliedSearch || undefined,
+                role: roleFilter || undefined,
+                organization_id: orgFilter || undefined,
+                verified: verifiedFilter || undefined,
+                plan: planFilter || undefined,
+              },
+            }
+          : { recipient_ids: selectedList.map((item) => item.id) }),
         custom_emails: customEmailList,
       });
       toast.success(
@@ -278,6 +300,7 @@ export default function AdminBroadcastsPage() {
       setMessage('');
       setCustomEmails('');
       setSelected({});
+      setSelectAllMatching(false);
       setRefreshKey((key) => key + 1);
     } catch (err) {
       toast.error(errorMessage(err, 'Failed to dispatch broadcast'));
@@ -315,7 +338,7 @@ export default function AdminBroadcastsPage() {
         />
         <StatCard
           label="Selected Recipients"
-          value={selectedCount}
+          value={matchedRecipientCount}
           hint={`${recipientsTotal} members match the filters`}
           tone="emerald"
           icon={<Users className="h-5 w-5" />}
@@ -330,7 +353,7 @@ export default function AdminBroadcastsPage() {
         <StatCard
           label="Delivery Channels"
           value="In-App + Email"
-          hint="Email requires SMTP configuration"
+          hint="One private email per recipient"
           tone="amber"
           icon={<Radio className="h-5 w-5" />}
         />
@@ -343,8 +366,8 @@ export default function AdminBroadcastsPage() {
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
               <Users className="h-3.5 w-3.5 text-slate-500" /> Select recipients
             </div>
-            <ToneChip tone={selectedCount > 0 ? 'blue' : 'slate'}>
-              {selectedCount} selected · {totalDeliveries} deliveries
+            <ToneChip tone={totalDeliveries > 0 ? 'blue' : 'slate'}>
+              {matchedRecipientCount} selected · {totalDeliveries} deliveries
             </ToneChip>
           </div>
 
@@ -467,7 +490,7 @@ export default function AdminBroadcastsPage() {
                 onChange={toggleAllFiltered}
                 className="h-3.5 w-3.5 border-slate-300"
               />
-              Select all {recipients.length} filtered
+              Select all {recipientsTotal} filtered
             </label>
             <div className="flex items-center gap-2">
               <span>
@@ -487,6 +510,22 @@ export default function AdminBroadcastsPage() {
             </div>
           </div>
 
+          {selectAllMatching && (
+            <div className="flex items-center justify-between border-b border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] text-blue-900">
+              <span>
+                Every one of the {recipientsTotal} members matching the current
+                filters will receive this broadcast.
+              </span>
+              <button
+                type="button"
+                className="font-semibold text-blue-700 hover:text-blue-900"
+                onClick={clearSelection}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
           <div className="max-h-[360px] flex-1 overflow-y-auto">
             {loadingRecipients ? (
               <div className="space-y-2 p-3">
@@ -501,7 +540,8 @@ export default function AdminBroadcastsPage() {
             ) : (
               <ul className="divide-y divide-slate-100">
                 {recipients.map((recipient) => {
-                  const checked = Boolean(selected[recipient.id]);
+                  const checked =
+                    selectAllMatching || Boolean(selected[recipient.id]);
                   return (
                     <li key={recipient.id}>
                       <label
@@ -512,8 +552,9 @@ export default function AdminBroadcastsPage() {
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={selectAllMatching}
                           onChange={() => toggleRecipient(recipient)}
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 border-slate-300"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 border-slate-300 disabled:opacity-70"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-1.5">

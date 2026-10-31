@@ -37,18 +37,21 @@ export class MarketplaceController {
     return this.marketplace.getOrder(req.user, id);
   }
 
-  @Post(':id/pay')
-  payOrder(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.marketplace.payOrder(req.user, id);
-  }
-
-  @Post(':id/verify')
-  verifyPayment(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: any,
-    @Req() req: any,
-  ) {
-    return this.marketplace.verifyPayment(req.user, id, body);
+  /**
+   * The seller confirms a direct online payment (UPI id / payment link) was
+   * received. Product payments are settled between buyer and seller, not by
+   * the platform gateway; Razorpay is used for subscriptions only.
+   */
+  @Post(':id/mark-paid')
+  @UseGuards(RolesGuard)
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.WORKSPACE_OWNER,
+    Role.SUPER_ADMIN,
+  )
+  markPaid(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.marketplace.markOrderPaid(req.user, id);
   }
 
   @Post(':id/cancel')

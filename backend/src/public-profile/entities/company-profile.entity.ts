@@ -114,6 +114,21 @@ export class CompanyProfile {
   phone: string;
 
   /**
+   * The seller's own collection details for direct online settlement. The
+   * platform never touches product payments; buyers pay the business directly
+   * and the seller confirms receipt on the order. Razorpay remains in use for
+   * subscription billing only.
+   */
+  @Column({ nullable: true, length: 120 })
+  payment_upi_id: string;
+
+  @Column({ nullable: true, length: 500 })
+  payment_link: string;
+
+  @Column({ type: 'text', nullable: true })
+  payment_notes: string;
+
+  /**
    * Opt-in for the third-party shipping marketplace: companies that provide
    * courier / logistics services appear in sellers' shipping-partner picker.
    */

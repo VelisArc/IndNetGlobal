@@ -5,7 +5,6 @@ import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, Loader2, AlertTriangle, UserCircle, ShoppingBag } from 'lucide-react';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
-import { openRazorpayCheckout } from '@/lib/razorpay';
 import { useAccountKind } from '@/components/account-kind-provider';
 import { useAuthStore } from '@/stores/auth-store';
 import { Avatar } from '@/components/ui/avatar';
@@ -57,7 +56,7 @@ export default function ProductDetailPage() {
   const [buyOpen, setBuyOpen] = useState(false);
   const [buySending, setBuySending] = useState(false);
   const [buyQuantity, setBuyQuantity] = useState<number | string>(1);
-  const [buyMethod, setBuyMethod] = useState<'online' | 'cod'>('online');
+  const [buyMethod, setBuyMethod] = useState<'online' | 'cod'>('cod');
   const [buyNotes, setBuyNotes] = useState('');
   const [buyShipping, setBuyShipping] = useState({
     name: '',
@@ -96,7 +95,7 @@ export default function ProductDetailPage() {
   };
 
   // Mirrors the server's quantity-tier resolution so the checkout total shown
-  // here always matches what Razorpay will charge.
+  // here always matches what the seller will invoice.
   const resolveBuyUnitPrice = (): number => {
     if (!product) return 0;
     const tiers = (product.price_tiers || [])
@@ -135,7 +134,7 @@ export default function ProductDetailPage() {
     const location = user.locations?.[0];
     const profile = user as any;
     setBuyQuantity(Math.max(1, Number(product.moq || 1)));
-    setBuyMethod('online');
+    setBuyMethod('cod');
     setBuyNotes('');
     setBuyShipping({
       name: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
@@ -173,15 +172,11 @@ export default function ProductDetailPage() {
       const result = await apiPost<{
         order: { id: string };
         shipping_quote_required?: boolean;
-        payment?: {
-          key_id: string;
-          order_id: string;
-          amount: number;
-          currency: string;
-          name: string;
-          description: string;
-          prefill?: Record<string, string>;
-        };
+        seller_payment?: {
+          upi_id?: string | null;
+          link?: string | null;
+          notes?: string | null;
+        } | null;
       }>('/private/marketplace/orders', {
         product_id: product.id,
         quantity,
@@ -190,29 +185,16 @@ export default function ProductDetailPage() {
         notes: buyNotes.trim() || undefined,
       });
 
-      if (result.payment) {
-        try {
-          await openRazorpayCheckout(result.payment, async (response) => {
-            await apiPost(
-              `/private/marketplace/orders/${result.order.id}/verify`,
-              response,
-            );
-          });
-          toast.success('Payment received. Order confirmed.');
-        } catch (error) {
-          toast.error(
-            apiErrorMessage(
-              error,
-              'Order saved. You can complete payment from My Purchases.',
-            ),
-          );
-        }
-      } else if (result.shipping_quote_required) {
+      if (result.shipping_quote_required) {
         toast.success(
-          'Order placed. The seller will request a logistics partner and share the shipping quote before payment.',
+          'Order placed. The seller will request a logistics partner and share the shipping quote. You can pay after the quote is accepted.',
+        );
+      } else if (buyMethod === 'online') {
+        toast.success(
+          'Order placed. Pay the seller directly using the payment details on the order; they will confirm receipt.',
         );
       } else {
-        toast.success('Order placed. The seller will contact you.');
+        toast.success('Order placed. Pay in cash when it is delivered.');
       }
       setBuyOpen(false);
       router.push('/workspace/purchases');
@@ -518,6 +500,15 @@ export default function ProductDetailPage() {
   const shippingFee =
     shippingMode === 'self' ? Number((product as any).shipping_fee || 0) : 0;
   const shippingNotes = String((product as any).shipping_notes || '');
+  // Product payments are settled directly with the seller, never by the
+  // platform gateway. Only show the online option when the seller publishes
+  // their own UPI id or payment link.
+  const sellerPayment = {
+    upi_id: String((supplierProfile as any)?.payment_upi_id || '').trim(),
+    link: String((supplierProfile as any)?.payment_link || '').trim(),
+    notes: String((supplierProfile as any)?.payment_notes || '').trim(),
+  };
+  const hasSellerPayment = Boolean(sellerPayment.upi_id || sellerPayment.link);
   const buySubtotal =
     resolveBuyUnitPrice() * Math.max(1, Number(buyQuantity) || 1);
 
@@ -1010,15 +1001,51 @@ export default function ProductDetailPage() {
               <select
                 value={buyMethod}
                 onChange={(event) =>
-                  setBuyMethod(event.target.value === 'cod' ? 'cod' : 'online')
+                  setBuyMethod(event.target.value === 'online' ? 'online' : 'cod')
                 }
                 className="w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-text outline-none focus:border-primary-500"
               >
-                <option value="online">Pay online (Razorpay)</option>
-                <option value="cod">Pay on delivery</option>
+                <option value="cod">Cash on delivery</option>
+                {hasSellerPayment && (
+                  <option value="online">Pay the seller directly</option>
+                )}
               </select>
             </div>
           </div>
+
+          {buyMethod === 'online' && (
+            <div className="space-y-1 border border-border bg-surface-muted px-3 py-2 text-xs leading-relaxed text-text-muted">
+              <p className="font-medium text-text">
+                Pay {String((product.organization as any)?.name || 'the seller')} directly
+              </p>
+              {sellerPayment.upi_id && (
+                <p>
+                  UPI ID:{' '}
+                  <span className="font-mono font-medium text-text">
+                    {sellerPayment.upi_id}
+                  </span>
+                </p>
+              )}
+              {sellerPayment.link && (
+                <p>
+                  Payment link:{' '}
+                  <a
+                    href={sellerPayment.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-primary-600 underline"
+                  >
+                    Open payment link
+                  </a>
+                </p>
+              )}
+              {sellerPayment.notes && <p>{sellerPayment.notes}</p>}
+              <p>
+                Place the order first, then pay with these details. The seller
+                marks the order paid after receiving the amount.
+              </p>
+            </div>
+          )}
 
           <Input
             label="Delivery name"
@@ -1171,9 +1198,9 @@ export default function ProductDetailPage() {
               isLoading={buySending}
               leftIcon={<ShoppingBag className="w-4 h-4" />}
             >
-              {shippingMode === 'third_party' || buyMethod === 'cod'
+              {shippingMode === 'third_party' || buyMethod === 'online'
                 ? 'Place order'
-                : 'Pay & place order'}
+                : 'Place order (pay on delivery)'}
             </Button>
           </div>
         </form>

@@ -111,7 +111,7 @@ export class MarketplaceOrder {
   @Column({ length: 120, nullable: true })
   shipping_tracking_number: string;
 
-  @Column({ length: 30, default: 'online' })
+  @Column({ length: 30, default: 'cod' })
   payment_method: 'online' | 'cod';
 
   @Column({ length: 30, default: 'unpaid' })
@@ -125,6 +125,18 @@ export class MarketplaceOrder {
 
   @Column({ length: 120, nullable: true })
   payment_id: string;
+
+  /**
+   * Snapshot of the seller's own collection details (UPI id / payment link /
+   * instructions) at purchase time. Online product payments settle directly
+   * between buyer and seller; the platform does not process them.
+   */
+  @Column({ type: 'simple-json', nullable: true })
+  seller_payment_details: {
+    upi_id?: string | null;
+    link?: string | null;
+    notes?: string | null;
+  } | null;
 
   @Column({ type: 'simple-json', nullable: true })
   shipping_address: {

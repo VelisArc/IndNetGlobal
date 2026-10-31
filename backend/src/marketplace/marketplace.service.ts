@@ -98,7 +98,7 @@ export class MarketplaceService {
       );
     }
     const paymentMethod: 'online' | 'cod' =
-      dto?.payment_method === 'cod' ? 'cod' : 'online';
+      dto?.payment_method === 'online' ? 'online' : 'cod';
     const address = this.normalizeAddress(dto?.shipping_address);
 
     const product = await this.productRepo.findOne({
@@ -145,6 +145,19 @@ export class MarketplaceService {
     const buyer = await this.userRepo.findOne({ where: { id: user.id } });
     if (!buyer) throw new ForbiddenException('Buyer account not found');
 
+    // Online product payments are collected by the seller, not the platform.
+    // Snapshot the seller's own UPI id / payment link on the order so later
+    // profile edits cannot rewrite what the buyer was asked to pay.
+    const sellerPayment =
+      paymentMethod === 'online'
+        ? await this.resolveSellerPaymentDetails(seller.id)
+        : null;
+    if (paymentMethod === 'online' && !sellerPayment) {
+      throw new BadRequestException(
+        'This seller has not provided online payment details. Choose cash on delivery.',
+      );
+    }
+
     const subtotal = this.roundMoney(unitPrice * quantity);
     // Fulfilment model is snapshotted from the listing. A self-shipping seller
     // can charge a flat fee; a third-party listing is priced only after the
@@ -185,7 +198,8 @@ export class MarketplaceService {
       shipping_mode: shippingMode,
       payment_method: paymentMethod,
       payment_status: 'unpaid',
-      payment_provider: paymentMethod === 'cod' ? 'cod' : null,
+      payment_provider: paymentMethod === 'cod' ? 'cod' : 'seller',
+      seller_payment_details: sellerPayment,
       shipping_address: address,
       notes: typeof dto?.notes === 'string' ? dto.notes.slice(0, 2000) : null,
     });
@@ -226,18 +240,19 @@ export class MarketplaceService {
     }
 
     if (paymentMethod === 'online') {
-      const payment = await this.createCheckout(saved);
-      saved.payment_order_id = payment.order_id;
-      saved.payment_provider = 'razorpay';
-      saved.payment_status = 'created';
-      saved = await this.orderRepo.save(saved);
       await this.notifyOrderEvent(
         saved,
         'seller',
-        'New order awaiting payment',
-        `${saved.buyer_name} placed an order for ${saved.product_name}.`,
+        'New order — direct payment pending',
+        `${saved.buyer_name} placed an order for ${saved.product_name}. The buyer will pay you directly using your published payment details; mark the order paid once the amount arrives.`,
       );
-      return { order: this.toDto(saved), payment };
+      await this.notifyOrderEvent(
+        saved,
+        'buyer',
+        'Order placed — pay the seller',
+        `Pay ${saved.seller_name} directly using the UPI id or payment link shown on this order. The seller will confirm receipt before dispatch.`,
+      );
+      return { order: this.toDto(saved) };
     }
 
     await this.notifyOrderEvent(
@@ -253,132 +268,6 @@ export class MarketplaceService {
       `Your order for ${saved.product_name} is confirmed. The seller will process it.`,
     );
     return { order: this.toDto(saved) };
-  }
-
-  async payOrder(user: any, id: string): Promise<any> {
-    const order = await this.findBuyerOrder(user, id);
-    if (order.payment_status === 'paid') {
-      throw new BadRequestException('This order is already paid');
-    }
-    if (order.status === 'awaiting_shipping_quote') {
-      throw new BadRequestException(
-        'Wait for the seller to confirm a shipping quote. The courier charge is added to the order total before payment.',
-      );
-    }
-    if (order.status !== 'pending_payment') {
-      throw new BadRequestException(
-        `This order can no longer be paid online (status: ${order.status})`,
-      );
-    }
-    const payment = await this.createCheckout(order);
-    order.payment_order_id = payment.order_id;
-    order.payment_provider = 'razorpay';
-    order.payment_status = 'created';
-    await this.orderRepo.save(order);
-    return payment;
-  }
-
-  async verifyPayment(
-    user: any,
-    id: string,
-    data: {
-      razorpay_order_id?: string;
-      razorpay_payment_id?: string;
-      razorpay_signature?: string;
-    },
-  ): Promise<any> {
-    const order = await this.findBuyerOrder(user, id);
-    if (order.payment_status === 'paid') return this.toDto(order);
-
-    const razorpayOrderId = String(data?.razorpay_order_id || '');
-    const paymentId = String(data?.razorpay_payment_id || '');
-    const signature = String(data?.razorpay_signature || '');
-    if (!razorpayOrderId || !paymentId || !signature) {
-      throw new BadRequestException('Razorpay payment response is incomplete');
-    }
-    if (
-      order.status !== 'pending_payment' ||
-      !order.payment_order_id ||
-      order.payment_order_id !== razorpayOrderId
-    ) {
-      throw new BadRequestException('No matching pending payment for this order');
-    }
-
-    const valid = this.paymentGateway.verifyRazorpayPaymentSignature(
-      razorpayOrderId,
-      paymentId,
-      signature,
-    );
-    if (!valid) {
-      order.payment_status = 'failed';
-      await this.orderRepo.save(order);
-      throw new BadRequestException('Razorpay payment verification failed');
-    }
-
-    let payment = await this.paymentGateway.fetchRazorpayPayment(paymentId);
-    if (payment.order_id && payment.order_id !== razorpayOrderId) {
-      throw new BadRequestException(
-        'Razorpay payment does not match the order',
-      );
-    }
-    const expectedSubunits = Math.round(Number(order.total_amount) * 100);
-    if (Number(payment.amount) !== expectedSubunits) {
-      throw new BadRequestException('Razorpay payment amount mismatch');
-    }
-    if (
-      String(payment.currency || '').toUpperCase() !==
-      String(order.currency || '').toUpperCase()
-    ) {
-      throw new BadRequestException('Razorpay payment currency mismatch');
-    }
-    if (payment.status === 'authorized') {
-      // Capture through the gateway ledger (not the raw Razorpay call) so the
-      // order is marked captured with its payment id. Without that bookkeeping
-      // the payment can never be refunded or reconciled later.
-      await this.paymentGateway.captureOrder(
-        order.buyer_org_id,
-        razorpayOrderId,
-        paymentId,
-        user.id,
-      );
-      payment = { ...payment, status: 'captured' };
-    }
-    if (payment.status !== 'captured') {
-      throw new BadRequestException('Razorpay payment has not been captured');
-    }
-
-    order.payment_status = 'paid';
-    order.payment_id = paymentId;
-    order.paid_at = new Date();
-    order.status = 'confirmed';
-    const saved = await this.orderRepo.save(order);
-
-    await this.auditService.log({
-      organization_id: saved.buyer_org_id,
-      actor_user_id: user.id,
-      action: 'marketplace.order_paid',
-      resource_type: 'marketplace_order',
-      resource_id: saved.id,
-      metadata: {
-        seller_org_id: saved.seller_org_id,
-        payment_id: paymentId,
-        amount: Number(saved.total_amount),
-        currency: saved.currency,
-      },
-    });
-    await this.notifyOrderEvent(
-      saved,
-      'seller',
-      'Order paid',
-      `${saved.buyer_name} paid ${saved.currency} ${Number(saved.total_amount).toFixed(2)} for ${saved.product_name}.`,
-    );
-    await this.notifyOrderEvent(
-      saved,
-      'buyer',
-      'Payment received',
-      `Payment for ${saved.product_name} was received. The seller will process your order.`,
-    );
-    return this.toDto(saved);
   }
 
   async listOrders(
@@ -557,10 +446,61 @@ export class MarketplaceService {
   }
 
   /**
-   * Seller-initiated refund. Online payments are reversed through the gateway
-   * ledger; a pay-on-delivery order records the refund the seller settled in
-   * cash. Either way the order is closed, live courier requests are withdrawn
-   * and both sides are notified.
+   * The seller confirms that a direct online payment (UPI / payment link)
+   * arrived. The platform does not verify these payments; the seller is the
+   * merchant of record and this action unlocks fulfilment.
+   */
+  async markOrderPaid(user: any, id: string): Promise<any> {
+    const order = await this.orderRepo.findOne({ where: { id } });
+    if (!order || order.seller_org_id !== user?.organization_id) {
+      throw new NotFoundException('Order not found');
+    }
+    if (order.payment_method !== 'online') {
+      throw new BadRequestException(
+        'Cash-on-delivery orders are marked paid when they are delivered.',
+      );
+    }
+    if (order.payment_status === 'paid') {
+      return this.toDto(order);
+    }
+    if (order.status !== 'pending_payment') {
+      throw new BadRequestException(
+        `Payment cannot be confirmed for an order that is ${order.status}.`,
+      );
+    }
+    order.payment_status = 'paid';
+    order.paid_at = new Date();
+    order.payment_provider = order.payment_provider || 'seller';
+    order.status = 'confirmed';
+    const saved = await this.orderRepo.save(order);
+
+    await this.auditService.log({
+      organization_id: saved.seller_org_id,
+      actor_user_id: user.id,
+      action: 'marketplace.order_payment_received',
+      resource_type: 'marketplace_order',
+      resource_id: saved.id,
+      metadata: {
+        buyer_org_id: saved.buyer_org_id,
+        amount: Number(saved.total_amount),
+        currency: saved.currency,
+        provider: saved.payment_provider,
+      },
+    });
+    await this.notifyOrderEvent(
+      saved,
+      'buyer',
+      'Payment confirmed',
+      `${saved.seller_name} confirmed your payment for ${saved.product_name}. The order will be processed now.`,
+    );
+    return this.toDto(saved);
+  }
+
+  /**
+   * Seller-initiated refund. Legacy gateway payments are reversed through the
+   * gateway ledger; cash-on-delivery and seller-collected online payments are
+   * settled directly by the seller and recorded here. Either way the order is
+   * closed, live courier requests are withdrawn and both sides are notified.
    */
   async refundOrder(
     user: any,
@@ -611,11 +551,9 @@ export class MarketplaceService {
         );
       }
     } else if (order.payment_method === 'online') {
-      // An online payment without a gateway handle cannot be reversed here;
-      // do not mark it refunded and pretend the money moved.
-      throw new BadRequestException(
-        'This online payment has no gateway record. Ask platform support to process the refund.',
-      );
+      // New online orders settle directly with the seller, so the seller
+      // returns the money outside the platform and records it here.
+      manual = true;
     } else {
       // Cash was collected at delivery, so the money moves outside the
       // platform; record the seller's confirmation as a manual refund.
@@ -648,7 +586,11 @@ export class MarketplaceService {
       'buyer',
       'Order refunded',
       manual
-        ? `${saved.seller_name} recorded a refund of ${saved.currency} ${amount.toFixed(2)} for ${saved.product_name}. Cash collected on delivery is returned directly by the seller.`
+        ? `${saved.seller_name} recorded a refund of ${saved.currency} ${amount.toFixed(2)} for ${saved.product_name}. ${
+            saved.payment_method === 'online'
+              ? 'The amount is returned directly by the seller.'
+              : 'Cash collected on delivery is returned directly by the seller.'
+          }`
         : `${saved.seller_name} refunded ${saved.currency} ${amount.toFixed(2)} for ${saved.product_name}. The amount will return to your original payment method.`,
     );
     return this.toDto(saved);
@@ -1023,8 +965,8 @@ export class MarketplaceService {
     order.shipping_tracking_number =
       request.tracking_number || order.shipping_tracking_number;
     if (order.status === 'awaiting_shipping_quote') {
-      // Online buyers pay after the quote; COD buyers can proceed to
-      // fulfilment immediately with the freight included in the COD total.
+      // Direct online buyers pay the seller after the quote; COD buyers can
+      // proceed to fulfilment immediately with the freight included.
       order.status =
         order.payment_method === 'online' ? 'pending_payment' : 'confirmed';
     }
@@ -1270,42 +1212,19 @@ export class MarketplaceService {
     return order;
   }
 
-  private async createCheckout(order: MarketplaceOrder): Promise<any> {
-    const total = Number(order.total_amount);
-    const gatewayOrder = await this.paymentGateway.createOrder(
-      order.buyer_org_id,
-      {
-        provider: 'razorpay',
-        amount: total,
-        currency: order.currency,
-        customer_email: order.buyer_email,
-        customer_phone: order.buyer_phone || undefined,
-        metadata: {
-          purpose: 'marketplace_order',
-          marketplace_order_id: order.id,
-          product_id: order.product_id,
-          seller_org_id: order.seller_org_id,
-        },
-      },
-      order.buyer_user_id,
-    );
-    return {
-      provider: 'razorpay',
-      key_id: this.paymentGateway.getRazorpayCheckoutKey(),
-      order_id: gatewayOrder.order_id,
-      amount: Number(
-        gatewayOrder.metadata?.amount_subunits || Math.round(total * 100),
-      ),
-      display_amount: total,
-      currency: order.currency,
-      name: 'IndNetGlobal',
-      description: order.product_name,
-      prefill: {
-        name: order.buyer_name,
-        email: order.buyer_email,
-        contact: order.buyer_phone || undefined,
-      },
-    };
+  private async resolveSellerPaymentDetails(orgId: string): Promise<{
+    upi_id: string | null;
+    link: string | null;
+    notes: string | null;
+  } | null> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+      select: ['payment_upi_id', 'payment_link', 'payment_notes'],
+    });
+    const upi_id = profile?.payment_upi_id?.trim() || null;
+    const link = profile?.payment_link?.trim() || null;
+    if (!upi_id && !link) return null;
+    return { upi_id, link, notes: profile?.payment_notes?.trim() || null };
   }
 
   private resolveUnitPrice(product: Product, quantity: number): number {

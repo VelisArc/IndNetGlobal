@@ -1742,6 +1742,35 @@ export default function AccountPage() {
                 className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 resize-y" />
             </div>
 
+            <div className="space-y-3 border-t border-slate-100 pt-4">
+              <div>
+                <p className="font-bold text-slate-700">Direct payments (online)</p>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                  Product payments are collected by you, not by IndNetGlobal.
+                  Buyers see these details when they choose to pay online.
+                  Leave them blank for cash-on-delivery only. The platform
+                  gateway is used for subscription plans only.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">UPI / Payment ID</label>
+                  <input type="text" name="payment_upi_id" placeholder="business@upi" defaultValue={profile.payment_upi_id || ''}
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Payment link</label>
+                  <input type="url" name="payment_link" placeholder="https://your-payment-page.com" defaultValue={profile.payment_link || ''}
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Payment instructions</label>
+                <textarea name="payment_notes" rows={2} placeholder="e.g. Pay via UPI, then share the reference number on chat." defaultValue={profile.payment_notes || ''}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 resize-y" />
+              </div>
+            </div>
+
             <Button type="submit" className="rounded-none font-bold">Save Business Identity</Button>
           </form>
         </Card>

@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from '@/lib/api';
-import { openRazorpayCheckout } from '@/lib/razorpay';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Input } from '@/components/ui/input';
@@ -46,6 +45,12 @@ interface MarketplaceOrder {
   shipping_mode?: 'self' | 'third_party';
   payment_method: 'online' | 'cod';
   payment_status: string;
+  payment_provider?: string | null;
+  seller_payment?: {
+    upi_id?: string | null;
+    link?: string | null;
+    notes?: string | null;
+  } | null;
   shipping_address?: {
     name?: string;
     phone?: string;
@@ -258,29 +263,15 @@ export default function PurchasesPage() {
     void load();
   }, [load]);
 
-  const payNow = async (order: MarketplaceOrder) => {
+  const markPaymentReceived = async (order: MarketplaceOrder) => {
     setBusyId(order.id);
     try {
-      const payment = await apiPost<{
-        key_id: string;
-        order_id: string;
-        amount: number;
-        currency: string;
-        name: string;
-        description: string;
-        prefill?: Record<string, string>;
-      }>(`/private/marketplace/orders/${order.id}/pay`);
-      await openRazorpayCheckout(payment, async (response) => {
-        await apiPost(
-          `/private/marketplace/orders/${order.id}/verify`,
-          response,
-        );
-      });
-      toast.success('Payment received');
+      await apiPost(`/private/marketplace/orders/${order.id}/mark-paid`);
+      toast.success('Payment confirmed');
       await load();
     } catch (error) {
       toast.error(
-        apiErrorMessage(error, 'Payment could not be completed'),
+        apiErrorMessage(error, 'Could not confirm the payment'),
       );
     } finally {
       setBusyId(null);
@@ -763,8 +754,10 @@ export default function PurchasesPage() {
                         {order.payment_method === 'cod'
                           ? 'Pay on delivery'
                           : order.payment_status === 'paid'
-                            ? 'Paid online'
-                            : 'Online'}
+                            ? order.payment_provider === 'razorpay'
+                              ? 'Paid online'
+                              : 'Paid to seller'
+                            : 'Payment pending'}
                       </span>
                       <span className="border border-slate-200 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
                         {order.shipping_mode === 'third_party'
@@ -816,6 +809,67 @@ export default function PurchasesPage() {
                     </p>
                   </div>
                 </div>
+
+                {tab === 'buyer' &&
+                  order.payment_method === 'online' &&
+                  order.payment_status !== 'paid' && (
+                    <div className="mt-2 border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+                      {order.seller_payment?.upi_id ||
+                      order.seller_payment?.link ? (
+                        <>
+                          <p className="font-semibold text-slate-900">
+                            Pay {order.seller_name} directly
+                          </p>
+                          {order.seller_payment.upi_id && (
+                            <p className="mt-0.5">
+                              UPI ID:{' '}
+                              <span className="font-mono font-medium text-slate-900">
+                                {order.seller_payment.upi_id}
+                              </span>{' '}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void navigator.clipboard
+                                    .writeText(order.seller_payment?.upi_id || '')
+                                    .then(() => toast.success('UPI ID copied'))
+                                    .catch(() =>
+                                      toast.error('Could not copy the UPI ID'),
+                                    )
+                                }
+                                className="font-semibold text-slate-700 underline"
+                              >
+                                Copy
+                              </button>
+                            </p>
+                          )}
+                          {order.seller_payment.link && (
+                            <p className="mt-0.5">
+                              <a
+                                href={order.seller_payment.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-slate-900 underline"
+                              >
+                                Open payment link
+                              </a>
+                            </p>
+                          )}
+                          {order.seller_payment.notes && (
+                            <p className="mt-0.5">{order.seller_payment.notes}</p>
+                          )}
+                          <p className="mt-1 text-[10px] text-slate-500">
+                            The seller confirms receipt and the order moves to
+                            processing.
+                          </p>
+                        </>
+                      ) : (
+                        <p>
+                          No direct payment details were saved for this order.
+                          Cancel it and place a new order.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
                   <button
@@ -954,17 +1008,25 @@ export default function PurchasesPage() {
                         Cancel
                       </Button>
                     )}
+                  {tab === 'seller' &&
+                    order.status === 'pending_payment' &&
+                    order.payment_method === 'online' && (
+                      <Button
+                        size="sm"
+                        className="!rounded-none text-[10px]"
+                        onClick={() => void markPaymentReceived(order)}
+                        isLoading={isBusy}
+                        leftIcon={<Check className="h-3 w-3" />}
+                      >
+                        Mark payment received
+                      </Button>
+                    )}
                   {tab === 'buyer' &&
                     order.status === 'pending_payment' && (
                       <>
-                        <Button
-                          size="sm"
-                          className="!rounded-none text-[10px]"
-                          onClick={() => void payNow(order)}
-                          isLoading={isBusy}
-                        >
-                          Pay now
-                        </Button>
+                        <span className="text-[10px] text-slate-500">
+                          Pay the seller directly with the details above.
+                        </span>
                         <Button
                           size="sm"
                           variant="outline"
@@ -1244,9 +1306,14 @@ export default function PurchasesPage() {
           refundTarget
             ? formatProductPrice(refundTarget.total_amount, refundTarget.currency)
             : ''
-        } will be returned to the buyer for ${
+        } will be recorded as refunded to the buyer for ${
           refundTarget?.product_name || 'this order'
-        }. The order is closed and any open shipping request is withdrawn.`}
+        }. ${
+          refundTarget?.payment_method === 'online' &&
+          refundTarget?.payment_provider !== 'razorpay'
+            ? 'Return the amount directly to the buyer; the platform does not hold this payment.'
+            : 'The amount is returned to the buyer’s payment method.'
+        } The order is closed and any open shipping request is withdrawn.`}
         confirmLabel="Refund buyer"
         variant="danger"
         isLoading={refunding}

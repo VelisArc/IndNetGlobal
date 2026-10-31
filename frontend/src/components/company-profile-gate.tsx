@@ -48,7 +48,7 @@ export function CompanyProfileGate({
       const setup = await apiGet<any>('/me/profile/setup-status');
       if (setup?.exists) {
         onBeforeOpen?.();
-        window.open(`/company-profile?id=${encodeURIComponent(organizationId)}`, '_blank', 'noopener,noreferrer');
+        window.open(`/supplier/${encodeURIComponent(organizationId)}`, '_blank', 'noopener,noreferrer');
         return;
       }
 

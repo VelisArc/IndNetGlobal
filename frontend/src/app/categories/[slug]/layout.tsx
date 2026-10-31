@@ -15,7 +15,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const description = `Discover verified B2B suppliers and source ${categoryName.toLowerCase()} on IndNetGlobal. Explore products, request quotes, and connect with trusted manufacturers.`;
 
   return {
-    title,
+    // Absolute so the site name appears exactly once, independent of the
+    // template the surrounding layouts currently resolve.
+    title: { absolute: socialTitle },
     description,
     alternates: {
       canonical: `/categories/${slug}`,

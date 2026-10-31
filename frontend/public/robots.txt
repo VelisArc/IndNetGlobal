@@ -4,7 +4,10 @@ Allow: /
 Allow: /api/docs
 Allow: /api/docs-json
 Disallow: /workspace/
+Disallow: /admin/
 Disallow: /api/
+Disallow: /sign/
+Disallow: /track
 Disallow: /login
 Disallow: /register
 Disallow: /forgot-password

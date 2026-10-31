@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Feature from 'ol/Feature';
+import GeoJSON from 'ol/format/GeoJSON';
 import LineString from 'ol/geom/LineString';
 import Point from 'ol/geom/Point';
 import { circular as circularPolygon } from 'ol/geom/Polygon';
@@ -86,6 +87,58 @@ const PREFERRED_ZOOM: Record<string, number> = {
   balanced: 5.2,
   wide: 3.4,
 };
+
+// ============================================================
+// Sovereign boundary
+// ============================================================
+
+// Raster basemaps (OSM, Esri, OpenTopoMap) render the de-facto line, which
+// leaves Pakistan-occupied Kashmir and Aksai Chin outside India. Indian
+// products are expected to show the official claim, so the national boundary
+// is drawn over whichever theme is active. The geometry comes from Natural
+// Earth's public-domain 1:10m "India" country variant, which follows India's
+// official claim and includes both regions. It is hidden once the view is
+// closer than city level, where the simplified coastline would visibly double
+// the basemap shoreline.
+const INDIA_BOUNDARY_URL = '/geo/india-claim.geojson';
+const INDIA_BOUNDARY_MIN_RESOLUTION = 600;
+
+let indiaBoundaryData: Promise<unknown> | null = null;
+
+function loadIndiaBoundary() {
+  if (!indiaBoundaryData) {
+    indiaBoundaryData = fetch(INDIA_BOUNDARY_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error(`India boundary request failed: ${response.status}`);
+        return response.json();
+      })
+      .catch((error) => {
+        // Allow a later mount to retry after a transient failure.
+        indiaBoundaryData = null;
+        throw error;
+      });
+  }
+  return indiaBoundaryData;
+}
+
+function buildIndiaBoundaryStyles(haloWidth: number, lineWidth: number): Style[] {
+  return [
+    new Style({
+      fill: new Fill({ color: 'rgba(13, 148, 136, 0.08)' }),
+      stroke: new Stroke({ color: 'rgba(255, 255, 255, 0.85)', width: haloWidth }),
+    }),
+    new Style({
+      stroke: new Stroke({ color: '#0f766e', width: lineWidth }),
+    }),
+  ];
+}
+
+const INDIA_BOUNDARY_STYLES_WIDE = buildIndiaBoundaryStyles(7, 2.4);
+const INDIA_BOUNDARY_STYLES_CLOSE = buildIndiaBoundaryStyles(5, 1.6);
+
+function indiaBoundaryStyle(_feature: FeatureLike, resolution: number): Style[] {
+  return resolution > 2500 ? INDIA_BOUNDARY_STYLES_WIDE : INDIA_BOUNDARY_STYLES_CLOSE;
+}
 
 // ============================================================
 // Styles
@@ -371,6 +424,14 @@ export function OpenLayersMap({
     const gpsSource = new VectorSource();
     const gpsLayer = new VectorLayer({ source: gpsSource });
 
+    const boundarySource = new VectorSource({
+      attributions: 'India boundary: Natural Earth',
+    });
+    const boundaryLayer = new VectorLayer({
+      source: boundarySource,
+      style: indiaBoundaryStyle,
+    });
+
     let tileSource;
     if (mapTileSetting === 'satellite') {
       tileSource = new XYZ({
@@ -404,14 +465,38 @@ export function OpenLayersMap({
 
     const mapInstance = new OlMap({
       target: mapElementRef.current,
-      layers: [new TileLayer({ source: tileSource }), layer, gpsLayer],
+      layers: [new TileLayer({ source: tileSource }), boundaryLayer, layer, gpsLayer],
       view: new View({ center: fromLonLat(startCenter), zoom: startZoom, minZoom: 2, maxZoom: 18 }),
       controls: defaultControls({ rotate: false }),
     });
 
+    // The detail boundary is only meaningful at country/regional zoom.
+    const syncBoundaryVisibility = () => {
+      const resolution = mapInstance.getView().getResolution() ?? Infinity;
+      boundaryLayer.setVisible(resolution >= INDIA_BOUNDARY_MIN_RESOLUTION);
+    };
+    mapInstance.getView().on('change:resolution', syncBoundaryVisibility);
+    syncBoundaryVisibility();
+
+    let boundaryDisposed = false;
+    loadIndiaBoundary()
+      .then((data) => {
+        if (boundaryDisposed) return;
+        boundarySource.addFeatures(
+          new GeoJSON().readFeatures(data, { featureProjection: 'EPSG:3857' }),
+        );
+      })
+      .catch(() => {
+        // The basemap stays fully usable if the boundary asset is unavailable.
+      });
+
     // Click handler
     mapInstance.on('click', (event) => {
-      const feature = mapInstance.forEachFeatureAtPixel(event.pixel, (c) => c);
+      const feature = mapInstance.forEachFeatureAtPixel(
+        event.pixel,
+        (c) => c,
+        { layerFilter: (candidate) => candidate === layer },
+      );
       const loc = feature?.get('location') as OpenLayersLocation | undefined;
 
       if (setLocationModeRef.current) {
@@ -435,6 +520,8 @@ export function OpenLayersMap({
     setMap(mapInstance);
 
     return () => { 
+      boundaryDisposed = true;
+      mapInstance.getView().un('change:resolution', syncBoundaryVisibility);
       mapInstance.setTarget(undefined); 
       mapRef.current = null; 
       sourceRef.current = null; 

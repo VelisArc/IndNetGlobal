@@ -43,6 +43,36 @@ export default {
       ctx.expectStatus(check, 200, 'has-permission');
     });
 
+    await ctx.test('company registration requires every identity field', async () => {
+      const setup = await ctx.ws.get('/me/profile/setup-status');
+      ctx.expectStatus(setup, 200, 'profile setup status');
+      const body = ctx.data(setup, 'profile setup');
+      if (body?.is_complete) {
+        ctx.skip(
+          'company registration guard',
+          'workspace company profile is already complete',
+        );
+        return;
+      }
+      const res = await ctx.ws.put('/me/profile', {
+        company_name: tag(ctx.marker, 'Incomplete Co'),
+      });
+      ctx.expectStatus(res, 400, 'incomplete company registration');
+      const message = String(res.body?.message || '');
+      ctx.expect(
+        message.toLowerCase().includes('complete all required'),
+        'incomplete registration did not explain the missing fields',
+        res,
+      );
+      const after = await ctx.ws.get('/me/profile/setup-status');
+      const afterBody = ctx.data(after, 'profile setup after refusal');
+      ctx.expect(
+        afterBody?.is_complete === false,
+        'incomplete save registered the company anyway',
+        after,
+      );
+    });
+
     await ctx.test('team lifecycle', async () => {
       const create = await ctx.ws.post('/private/iam/teams', {
         name: tag(ctx.marker, 'QA Team'),

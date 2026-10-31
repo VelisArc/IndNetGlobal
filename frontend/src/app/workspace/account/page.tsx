@@ -484,64 +484,155 @@ export default function AccountPage() {
 
   // Initialize corporate company profile (also upgrades personal org to real company)
   const [initCompanyName, setInitCompanyName] = useState('');
-  const [initCompanyType, setInitCompanyType] = useState('manufacturer');
+  const [initCompanyType, setInitCompanyType] = useState('');
   const [initWebsite, setInitWebsite] = useState('');
   const [initPhone, setInitPhone] = useState('');
   const [initEmail, setInitEmail] = useState('');
   const [initFoundedYear, setInitFoundedYear] = useState('');
-  const [initEmployeeCountRange, setInitEmployeeCountRange] = useState('<50');
-  const [initRevenueRange, setInitRevenueRange] = useState('1-10_cr');
+  const [initEmployeeCountRange, setInitEmployeeCountRange] = useState('');
+  const [initRevenueRange, setInitRevenueRange] = useState('');
+  const [initEstablishmentNature, setInitEstablishmentNature] = useState('');
+  const [initOffersLogistics, setInitOffersLogistics] = useState('');
   const [initDescription, setInitDescription] = useState('');
+  const [initLogoUrl, setInitLogoUrl] = useState('');
+  const [initLogoUploading, setInitLogoUploading] = useState(false);
+  const [initLatitude, setInitLatitude] = useState('');
+  const [initLongitude, setInitLongitude] = useState('');
   const [initLoading, setInitLoading] = useState(false);
+
+  const companyRegistrationProblems = (values: {
+    company_name?: string;
+    email?: string;
+    phone?: string;
+    company_type?: string;
+    establishment_nature?: string;
+    founded_year?: string | number | null;
+    employee_count_range?: string;
+    revenue_range?: string;
+    description?: string;
+    logo_url?: string;
+    latitude?: string | number | null;
+    longitude?: string | number | null;
+    offers_logistics?: boolean;
+  }): string[] => {
+    const problems: string[] = [];
+    const text = (value: unknown) =>
+      typeof value === 'string' ? value.trim() : '';
+    if (!text(values.company_name)) problems.push('Company name');
+    if (!text(values.email)) problems.push('Business email');
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text(values.email))) {
+      problems.push('a valid business email');
+    }
+    if (!text(values.phone)) problems.push('Business phone');
+    else {
+      const digits = text(values.phone).replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) {
+        problems.push('a valid business phone number');
+      }
+    }
+    if (!text(values.company_type)) problems.push('Company type');
+    if (!text(values.establishment_nature)) {
+      problems.push('Nature of establishment');
+    }
+    const currentYear = new Date().getFullYear();
+    const foundedYear = Number(values.founded_year);
+    if (
+      values.founded_year === '' ||
+      values.founded_year === null ||
+      values.founded_year === undefined ||
+      !Number.isFinite(foundedYear) ||
+      foundedYear < 1800 ||
+      foundedYear > currentYear
+    ) {
+      problems.push(`Founded year (1800–${currentYear})`);
+    }
+    if (!text(values.employee_count_range)) problems.push('Employee count range');
+    if (!text(values.revenue_range)) problems.push('Annual revenue range');
+    if (!text(values.logo_url)) problems.push('Company logo');
+    const latitude = Number(values.latitude);
+    if (
+      values.latitude === '' ||
+      values.latitude === null ||
+      values.latitude === undefined ||
+      !Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90
+    ) {
+      problems.push('Company latitude');
+    }
+    const longitude = Number(values.longitude);
+    if (
+      values.longitude === '' ||
+      values.longitude === null ||
+      values.longitude === undefined ||
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      problems.push('Company longitude');
+    }
+    if (!text(values.description)) problems.push('Company description');
+    else if (text(values.description).length < 10) {
+      problems.push('Company description (at least 10 characters)');
+    }
+    if (typeof values.offers_logistics !== 'boolean') {
+      problems.push('Logistics services (Yes or No)');
+    }
+    return problems;
+  };
 
   const handleInitializeProfile = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const companyName = initCompanyName.trim();
-    if (!companyName || companyName.length < 2) {
+    if (companyName.length < 2) {
       toast.error('Please enter a valid company name (at least 2 characters)');
+      return;
+    }
+    const offersLogistics =
+      initOffersLogistics === 'true'
+        ? true
+        : initOffersLogistics === 'false'
+          ? false
+          : undefined;
+    const problems = companyRegistrationProblems({
+      company_name: companyName,
+      email: initEmail,
+      phone: initPhone,
+      company_type: initCompanyType,
+      establishment_nature: initEstablishmentNature,
+      founded_year: initFoundedYear,
+      employee_count_range: initEmployeeCountRange,
+      revenue_range: initRevenueRange,
+      description: initDescription,
+      logo_url: initLogoUrl,
+      latitude: initLatitude,
+      longitude: initLongitude,
+      offers_logistics: offersLogistics,
+    });
+    if (problems.length) {
+      toast.error(`Complete all required fields: ${problems.join(', ')}.`);
       return;
     }
     setInitLoading(true);
     try {
-      // Step 1: Update organization from 'personal' to real company
-      const orgId = user?.organization_id || localStorage.getItem('organization_id');
-      
-      let orgType = 'Both';
-      if (initCompanyType === 'services') {
-        orgType = 'ServiceProvider';
-      } else if (initCompanyType === 'manufacturer') {
-        orgType = 'Manufacturer';
-      } else if (initCompanyType === 'distributor') {
-        orgType = 'Distributor';
-      } else if (initCompanyType === 'logistics_partner') {
-        orgType = 'LogisticsPartner';
-      }
-      
-      if (orgId) {
-        await apiPut(`/private/iam/organizations/${orgId}`, {
-          name: companyName,
-          type: orgType,
-          status: 'active',
-          email: initEmail || undefined,
-          phone: initPhone || undefined,
-          website: initWebsite || undefined,
-          description: initDescription || undefined,
-        }).catch(() => {
-          // If user doesn't have admin permissions, skip org update
-        });
-      }
-
-      // Step 2: Create/update company profile
+      // Create/update company profile with the full mandatory identity. The
+      // backend promotes the organisation only after validating everything,
+      // so a failed registration cannot leave a half-registered company.
       const data = await apiPut<any>('/me/profile', {
         company_name: companyName,
         company_type: initCompanyType,
         website: initWebsite || undefined,
-        phone: initPhone || undefined,
-        email: initEmail || undefined,
-        founded_year: initFoundedYear ? parseInt(initFoundedYear, 10) : undefined,
+        phone: initPhone,
+        email: initEmail,
+        founded_year: parseInt(initFoundedYear, 10),
         employee_count_range: initEmployeeCountRange,
         revenue_range: initRevenueRange,
-        description: initDescription || undefined,
+        establishment_nature: initEstablishmentNature,
+        offers_logistics: offersLogistics,
+        logo_url: initLogoUrl,
+        latitude: parseFloat(initLatitude),
+        longitude: parseFloat(initLongitude),
+        description: initDescription,
       });
       setProfile(data);
       setProfileSetup(await apiGet<any>('/me/profile/setup-status'));
@@ -597,6 +688,28 @@ export default function AccountPage() {
       }
     }
 
+    const problems = companyRegistrationProblems({
+      company_name: rawData.company_name as string,
+      email: rawData.email as string,
+      phone: rawData.phone as string,
+      company_type: rawData.company_type as string,
+      establishment_nature: rawData.establishment_nature as string,
+      founded_year: rawData.founded_year as string,
+      employee_count_range: rawData.employee_count_range as string,
+      revenue_range: rawData.revenue_range as string,
+      description: rawData.description as string,
+      logo_url: logoUrl,
+      latitude,
+      longitude,
+      offers_logistics: data.offers_logistics,
+    });
+    if (problems.length) {
+      toast.error(
+        `Complete all required company details: ${problems.join(', ')}.`,
+      );
+      return;
+    }
+
     try {
       const res = await apiPut<any>('/me/profile', data);
       setProfile(res);
@@ -628,6 +741,27 @@ export default function AccountPage() {
       toast.error(apiErrorMessage(error, 'Failed to upload company logo'));
     } finally {
       setLogoUploading(false);
+    }
+  };
+
+  const handleInitLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('File size exceeds 2MB limit');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    setInitLogoUploading(true);
+    try {
+      const res = await apiUpload<{ logo_url: string }>('/me/profile/logo', formData);
+      setInitLogoUrl(res.logo_url);
+      toast.success('Company logo uploaded successfully');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to upload company logo'));
+    } finally {
+      setInitLogoUploading(false);
     }
   };
 
@@ -1031,7 +1165,7 @@ export default function AccountPage() {
       )}
 
       {/* Corporate Profile Initializer CTA for other tabs */}
-      {!profileLoading && !profile && activeTab !== 'profile' && activeTab !== 'business' && (
+      {!profileLoading && !profileSetup?.exists && activeTab !== 'profile' && activeTab !== 'business' && (
         <Card className="p-8 text-center max-w-2xl mx-auto rounded-none border-slate-200">
           <Building2 className="w-12 h-12 text-slate-300 mx-auto mb-4" />
           <h3 className="text-lg font-black text-slate-900">Business Profile Not Configured</h3>
@@ -1045,7 +1179,7 @@ export default function AccountPage() {
       )}
 
       {/* 2. Business Identity Tab - Profile Not Configured (Create Form) */}
-      {!profileLoading && !profile && activeTab === 'business' && (
+      {!profileLoading && !profileSetup?.exists && activeTab === 'business' && (
         <Card className="rounded-none border-slate-200 max-w-4xl p-6 bg-white shadow-sm border">
           <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100">
             <Building2 className="w-6 h-6 text-slate-800" />
@@ -1055,48 +1189,42 @@ export default function AccountPage() {
             </div>
           </div>
           <form onSubmit={handleInitializeProfile} className="space-y-4 text-xs">
-            <div className="grid sm:grid-cols-2 gap-4">
+            <p className="border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-5 text-slate-600">
+              All fields marked * are mandatory. Your company is registered and
+              company modules unlock only after every detail is provided.
+            </p>
+
+            <div className="grid sm:grid-cols-3 gap-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Name <span className="text-red-500">*</span></label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   required
-                  placeholder="e.g. Acme Industrial Solutions" 
-                  value={initCompanyName} 
+                  placeholder="e.g. Acme Industrial Solutions"
+                  value={initCompanyName}
                   onChange={(e) => setInitCompanyName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" 
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 />
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Website</label>
-                <input 
-                  type="url" 
-                  placeholder="https://company.com" 
-                  value={initWebsite} 
-                  onChange={(e) => setInitWebsite(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" 
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Business Phone</label>
                 <input
-                  type="tel"
-                  placeholder="+91 98765 43210"
-                  value={initPhone}
-                  onChange={(e) => setInitPhone(e.target.value)}
+                  type="url"
+                  placeholder="https://company.com"
+                  value={initWebsite}
+                  onChange={(e) => setInitWebsite(e.target.value)}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 />
               </div>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Type <span className="text-red-500">*</span></label>
-                <select 
-                  value={initCompanyType} 
+                <select
+                  required
+                  value={initCompanyType}
                   onChange={(e) => setInitCompanyType(e.target.value)}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 >
+                  <option value="" disabled>Select company type</option>
                   <option value="manufacturer">Manufacturer</option>
                   <option value="oem">OEM Provider</option>
                   <option value="distributor">Distributor / Trading</option>
@@ -1105,36 +1233,80 @@ export default function AccountPage() {
                   <option value="logistics_partner">Logistics / Shipping Partner</option>
                 </select>
               </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Official Email Address</label>
-                <input 
-                  type="email" 
-                  placeholder="info@company.com" 
-                  value={initEmail} 
+                <label className="block font-bold text-slate-700 mb-1">Business Email <span className="text-red-500">*</span></label>
+                <input
+                  type="email"
+                  required
+                  placeholder="info@company.com"
+                  value={initEmail}
                   onChange={(e) => setInitEmail(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" 
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Founded Year</label>
-                <input 
-                  type="number" 
-                  placeholder="e.g. 2015" 
-                  value={initFoundedYear} 
-                  onChange={(e) => setInitFoundedYear(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" 
+                <label className="block font-bold text-slate-700 mb-1">Business Phone <span className="text-red-500">*</span></label>
+                <input
+                  type="tel"
+                  required
+                  placeholder="+91 98765 43210"
+                  value={initPhone}
+                  onChange={(e) => setInitPhone(e.target.value)}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Logistics services <span className="text-red-500">*</span></label>
+                <select
+                  required
+                  value={initOffersLogistics}
+                  onChange={(e) => setInitOffersLogistics(e.target.value)}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                >
+                  <option value="" disabled>Do you ship for other companies?</option>
+                  <option value="false">No — we only ship our own orders</option>
+                  <option value="true">Yes — we ship orders for other companies</option>
+                </select>
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-3 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Employee Count Range</label>
-                <select 
-                  value={initEmployeeCountRange} 
+                <label className="block font-bold text-slate-700 mb-1">Nature of Establishment <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Private Limited, Partnership"
+                  value={initEstablishmentNature}
+                  onChange={(e) => setInitEstablishmentNature(e.target.value)}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Founded Year <span className="text-red-500">*</span></label>
+                <input
+                  type="number"
+                  required
+                  min={1800}
+                  max={new Date().getFullYear()}
+                  placeholder="e.g. 2015"
+                  value={initFoundedYear}
+                  onChange={(e) => setInitFoundedYear(e.target.value)}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Employee Count Range <span className="text-red-500">*</span></label>
+                <select
+                  required
+                  value={initEmployeeCountRange}
                   onChange={(e) => setInitEmployeeCountRange(e.target.value)}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 >
+                  <option value="" disabled>Select employee count</option>
                   <option value="<50">Under 50 Employees</option>
                   <option value="50-200">50 - 200 Employees</option>
                   <option value="200-500">200 - 500 Employees</option>
@@ -1142,13 +1314,18 @@ export default function AccountPage() {
                   <option value="1000_plus">1000+ Employees</option>
                 </select>
               </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Annual Revenue Range</label>
-                <select 
-                  value={initRevenueRange} 
+                <label className="block font-bold text-slate-700 mb-1">Annual Revenue Range <span className="text-red-500">*</span></label>
+                <select
+                  required
+                  value={initRevenueRange}
                   onChange={(e) => setInitRevenueRange(e.target.value)}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 >
+                  <option value="" disabled>Select revenue range</option>
                   <option value="<1_cr">Under 1 Crore (INR)</option>
                   <option value="1-10_cr">1 - 10 Crores (INR)</option>
                   <option value="10-50_cr">10 - 50 Crores (INR)</option>
@@ -1156,16 +1333,76 @@ export default function AccountPage() {
                   <option value="100_cr_plus">Over 100 Crores (INR)</option>
                 </select>
               </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Company Latitude <span className="text-red-500">*</span></label>
+                <input
+                  type="number"
+                  required
+                  step="any"
+                  min={-90}
+                  max={90}
+                  placeholder="e.g. 19.0760"
+                  value={initLatitude}
+                  onChange={(e) => setInitLatitude(e.target.value)}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white font-mono text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Company Longitude <span className="text-red-500">*</span></label>
+                <input
+                  type="number"
+                  required
+                  step="any"
+                  min={-180}
+                  max={180}
+                  placeholder="e.g. 72.8777"
+                  value={initLongitude}
+                  onChange={(e) => setInitLongitude(e.target.value)}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white font-mono text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-400">
+              Latitude and longitude of your headquarters. You can refine the
+              location from the map after the company is created.
+            </p>
+
+            <div className="space-y-2 border-t border-slate-100 pt-4">
+              <label className="block font-bold text-slate-700">Company Logo <span className="text-red-500">*</span></label>
+              <div className="flex items-center gap-4 py-1">
+                <div className="flex h-16 w-16 items-center justify-center overflow-hidden bg-slate-50 border border-slate-200 shrink-0">
+                  {initLogoUrl ? (
+                    <img src={getFullImageUrl(initLogoUrl)} alt="Company logo" className="w-full h-full object-contain p-1" />
+                  ) : (
+                    <Building2 className="w-8 h-8 text-slate-300" />
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <label className="cursor-pointer inline-flex items-center justify-center rounded-none bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 transition-colors">
+                    {initLogoUploading ? 'Uploading...' : 'Upload Logo'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      className="hidden"
+                      onChange={handleInitLogoUpload}
+                      disabled={initLogoUploading}
+                    />
+                  </label>
+                  <p className="text-[10px] text-slate-400 font-medium">PNG, JPEG, WEBP or GIF. Max size 2MB.</p>
+                </div>
+              </div>
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Company Description</label>
-              <textarea 
-                rows={4} 
-                placeholder="Describe your company's focus, industrial capabilities, products, and specializations..." 
-                value={initDescription} 
+              <label className="block font-bold text-slate-700 mb-1">Company Description <span className="text-red-500">*</span></label>
+              <textarea
+                rows={4}
+                required
+                minLength={10}
+                placeholder="Describe your company's focus, industrial capabilities, products, and specializations..."
+                value={initDescription}
                 onChange={(e) => setInitDescription(e.target.value)}
-                className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 resize-y" 
+                className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 resize-y"
               />
             </div>
 
@@ -1186,31 +1423,35 @@ export default function AccountPage() {
       )}
 
       {/* 2. Business Identity Tab */}
-      {!profileLoading && profile && activeTab === 'business' && (
+      {!profileLoading && profileSetup?.exists && profile && activeTab === 'business' && (
         <div className="max-w-4xl space-y-4">
         <Card className="rounded-none border-slate-200 bg-slate-50">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle>Company profile setup</CardTitle>
               <p className="mt-1 text-xs text-slate-600">
-                {profileSetup?.exists
-                  ? `Profile saved · ${profileSetup.completion_percent ?? 0}% details complete · Verification: ${profileSetup.verification_status || 'unverified'}`
-                  : 'Your business identity has not been saved yet.'}
+                {profileSetup?.is_complete
+                  ? `Company registered · ${profileSetup.completion_percent ?? 0}% details complete · Verification: ${profileSetup.verification_status || 'unverified'}`
+                  : `Registration incomplete · ${profileSetup?.completion_percent ?? 0}% details complete · Company modules stay locked until every required detail is saved.`}
               </p>
             </div>
-            {profileSetup?.exists && <Badge variant="success">Saved</Badge>}
+            {profileSetup?.is_complete ? (
+              <Badge variant="success">Registered</Badge>
+            ) : (
+              <Badge variant="warning">Incomplete</Badge>
+            )}
           </div>
           {profileSetup?.missing_required?.length > 0 && (
             <p className="mt-3 text-xs text-amber-800">
-              Required to finish setup: {profileSetup.missing_required.join(', ')}.
+              Required to register the company: {profileSetup.missing_required.join(', ')}.
             </p>
           )}
           {profileSetup?.recommended?.length > 0 && (
             <p className="mt-2 text-xs text-slate-600">
-              Suggested next: {profileSetup.recommended.join(', ')}. You can still open your saved company profile while adding these.
+              Suggested next: {profileSetup.recommended.join(', ')}.
             </p>
           )}
-          {profileSetup?.exists && profileSetup.verification_status !== 'verified' && (
+          {profileSetup?.exists && profileSetup.is_complete && profileSetup.verification_status !== 'verified' && (
             <p className="mt-2 text-xs text-slate-600">
               Company profile access is available; verification is a separate review step.
             </p>
@@ -1221,7 +1462,7 @@ export default function AccountPage() {
           <form ref={businessIdentityFormRef} onSubmit={handleSaveProfileDetails} className="space-y-4 mt-4 text-xs">
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Company Name</label>
+                <label className="block font-bold text-slate-700 mb-1">Company Name <span className="text-red-500">*</span></label>
                 <input type="text" name="company_name" defaultValue={profile.company_name || ''} required
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
               </div>
@@ -1234,17 +1475,17 @@ export default function AccountPage() {
 
             <div className="grid sm:grid-cols-3 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Business Email</label>
-                <input type="email" name="email" placeholder="sales@company.com" defaultValue={profile.email || ''}
+                <label className="block font-bold text-slate-700 mb-1">Business Email <span className="text-red-500">*</span></label>
+                <input type="email" name="email" required placeholder="sales@company.com" defaultValue={profile.email || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Business Phone</label>
-                <input type="tel" name="phone" placeholder="+91 98765 43210" defaultValue={profile.phone || ''}
+                <label className="block font-bold text-slate-700 mb-1">Business Phone <span className="text-red-500">*</span></label>
+                <input type="tel" name="phone" required placeholder="+91 98765 43210" defaultValue={profile.phone || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Logistics services</label>
+                <label className="block font-bold text-slate-700 mb-1">Logistics services <span className="text-red-500">*</span></label>
                 <label className="flex h-[34px] cursor-pointer items-center gap-2 border border-slate-200 bg-white px-3 text-[11px] text-slate-700">
                   <input type="hidden" name="offers_logistics" value="false" />
                   <input type="checkbox" name="offers_logistics" value="on" defaultChecked={!!profile.offers_logistics} className="rounded-none border-slate-300 text-slate-900 focus:ring-slate-900" />
@@ -1255,9 +1496,10 @@ export default function AccountPage() {
 
             <div className="grid sm:grid-cols-3 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Company Type</label>
-                <select name="company_type" defaultValue={profile.company_type || 'manufacturer'}
+                <label className="block font-bold text-slate-700 mb-1">Company Type <span className="text-red-500">*</span></label>
+                <select name="company_type" required defaultValue={profile.company_type || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900">
+                  <option value="" disabled>Select company type</option>
                   <option value="manufacturer">Manufacturer</option>
                   <option value="oem">OEM Provider</option>
                   <option value="distributor">Distributor / Trading</option>
@@ -1267,22 +1509,23 @@ export default function AccountPage() {
                 </select>
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Nature of Establishment</label>
-                <input type="text" name="establishment_nature" placeholder="e.g. Private Limited, Partnership" defaultValue={profile.establishment_nature || ''}
+                <label className="block font-bold text-slate-700 mb-1">Nature of Establishment <span className="text-red-500">*</span></label>
+                <input type="text" name="establishment_nature" required placeholder="e.g. Private Limited, Partnership" defaultValue={profile.establishment_nature || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Founded Year</label>
-                <input type="number" name="founded_year" placeholder="e.g. 2012" defaultValue={profile.founded_year || ''}
+                <label className="block font-bold text-slate-700 mb-1">Founded Year <span className="text-red-500">*</span></label>
+                <input type="number" name="founded_year" required min={1800} max={new Date().getFullYear()} placeholder="e.g. 2012" defaultValue={profile.founded_year || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
               </div>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Employee Count Range</label>
-                <select name="employee_count_range" defaultValue={profile.employee_count_range || '<50'}
+                <label className="block font-bold text-slate-700 mb-1">Employee Count Range <span className="text-red-500">*</span></label>
+                <select name="employee_count_range" required defaultValue={profile.employee_count_range || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900">
+                  <option value="" disabled>Select employee count</option>
                   <option value="<50">Under 50 Employees</option>
                   <option value="50-200">50 - 200 Employees</option>
                   <option value="200-500">200 - 500 Employees</option>
@@ -1291,9 +1534,10 @@ export default function AccountPage() {
                 </select>
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Annual Revenue Range</label>
-                <select name="revenue_range" defaultValue={profile.revenue_range || '1-10_cr'}
+                <label className="block font-bold text-slate-700 mb-1">Annual Revenue Range <span className="text-red-500">*</span></label>
+                <select name="revenue_range" required defaultValue={profile.revenue_range || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900">
+                  <option value="" disabled>Select revenue range</option>
                   <option value="<1_cr">Under 1 Crore (INR)</option>
                   <option value="1-10_cr">1 - 10 Crores (INR)</option>
                   <option value="10-50_cr">10 - 50 Crores (INR)</option>
@@ -1305,7 +1549,7 @@ export default function AccountPage() {
 
             {/* Logo Section */}
             <div className="space-y-2 border-b border-slate-100 pb-4 mb-2">
-              <label className="block font-bold text-slate-700">Company Logo</label>
+              <label className="block font-bold text-slate-700">Company Logo <span className="text-red-500">*</span></label>
               <div className="flex items-center gap-4 py-2">
                 <div className="flex h-16 w-16 items-center justify-center rounded-none overflow-hidden shrink-0 bg-slate-50 border border-slate-200 shadow-sm">
                   {logoUrl ? (
@@ -1334,13 +1578,13 @@ export default function AccountPage() {
             {/* Coordinates Section */}
             <div className="grid sm:grid-cols-3 gap-4 border-b border-slate-100 pb-2 mb-2">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Company Latitude</label>
-                <input type="number" step="any" placeholder="e.g. 19.0760" value={latitude} onChange={(e) => setLatitude(e.target.value)}
+                <label className="block font-bold text-slate-700 mb-1">Company Latitude <span className="text-red-500">*</span></label>
+                <input type="number" step="any" required min={-90} max={90} placeholder="e.g. 19.0760" value={latitude} onChange={(e) => setLatitude(e.target.value)}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono" />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Company Longitude</label>
-                <input type="number" step="any" placeholder="e.g. 72.8777" value={longitude} onChange={(e) => setLongitude(e.target.value)}
+                <label className="block font-bold text-slate-700 mb-1">Company Longitude <span className="text-red-500">*</span></label>
+                <input type="number" step="any" required min={-180} max={180} placeholder="e.g. 72.8777" value={longitude} onChange={(e) => setLongitude(e.target.value)}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono" />
               </div>
               <div className="flex items-end">
@@ -1493,8 +1737,8 @@ export default function AccountPage() {
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Company Description</label>
-              <textarea name="description" rows={4} placeholder="Describe your industrial specializations, focus areas, and history..." defaultValue={profile.description || ''}
+              <label className="block font-bold text-slate-700 mb-1">Company Description <span className="text-red-500">*</span></label>
+              <textarea name="description" required minLength={10} rows={4} placeholder="Describe your industrial specializations, focus areas, and history..." defaultValue={profile.description || ''}
                 className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 resize-y" />
             </div>
 

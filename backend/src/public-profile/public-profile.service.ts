@@ -22,6 +22,11 @@ import { Capability } from './entities/capability.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
+import {
+  getMissingCompanyProfileFields,
+  isCompanyProfileComplete,
+  REQUIRED_COMPANY_PROFILE_FIELDS,
+} from './company-profile-completeness';
 
 import {
   CreateCompanyProfileDto,
@@ -97,6 +102,83 @@ export class PublicProfileService {
     private readonly auditService: AuditService,
   ) {}
 
+  /**
+   * A company is only registered once every mandatory identity detail exists.
+   * The profile used to be created from a single save (often an empty form),
+   * which unlocked company modules with no usable business information.
+   */
+  private assertCompanyProfileComplete(
+    profile: Partial<CompanyProfile>,
+    options: { requireLogisticsAnswer?: boolean } = {},
+  ): void {
+    const problems = getMissingCompanyProfileFields(profile);
+
+    if (
+      options.requireLogisticsAnswer &&
+      typeof (profile as Record<string, unknown>).offers_logistics !==
+        'boolean'
+    ) {
+      problems.push('Logistics services (select Yes or No)');
+    }
+
+    const email = typeof profile.email === 'string' ? profile.email.trim() : '';
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      problems.push('A valid business email');
+    }
+
+    const phoneDigits =
+      typeof profile.phone === 'string'
+        ? profile.phone.replace(/\D/g, '')
+        : '';
+    if (
+      phoneDigits &&
+      (phoneDigits.length < 7 || phoneDigits.length > 15)
+    ) {
+      problems.push('A valid business phone number');
+    }
+
+    const foundedYear = profile.founded_year as unknown;
+    if (
+      foundedYear !== null &&
+      foundedYear !== undefined &&
+      foundedYear !== ''
+    ) {
+      const year = Number(foundedYear);
+      const currentYear = new Date().getFullYear();
+      if (!Number.isFinite(year) || year < 1800 || year > currentYear) {
+        problems.push(`Founded year between 1800 and ${currentYear}`);
+      }
+    }
+
+    const latitude = profile.latitude as unknown;
+    if (latitude !== null && latitude !== undefined && latitude !== '') {
+      const value = Number(latitude);
+      if (!Number.isFinite(value) || value < -90 || value > 90) {
+        problems.push('Latitude between -90 and 90');
+      }
+    }
+
+    const longitude = profile.longitude as unknown;
+    if (longitude !== null && longitude !== undefined && longitude !== '') {
+      const value = Number(longitude);
+      if (!Number.isFinite(value) || value < -180 || value > 180) {
+        problems.push('Longitude between -180 and 180');
+      }
+    }
+
+    const description =
+      typeof profile.description === 'string' ? profile.description.trim() : '';
+    if (description && description.length < 10) {
+      problems.push('Company description (at least 10 characters)');
+    }
+
+    if (problems.length) {
+      throw new BadRequestException(
+        `Complete all required company details before registering: ${problems.join(', ')}.`,
+      );
+    }
+  }
+
   async saveCompanyLogo(
     orgId: string,
     file: { buffer: Buffer; mimetype: string },
@@ -163,17 +245,20 @@ export class PublicProfileService {
     // strip every server-owned field before persisting. Without this a caller
     // could self-assign a verified badge, rating, review count or premium plan.
     const safeData = this.sanitizeCompanyProfileUpdate(data);
-    let companyName =
+    const companyName =
       typeof safeData.company_name === 'string'
         ? safeData.company_name.trim()
         : '';
     if (!companyName) {
-      const org = await this.orgRepo.findOne({ where: { id: orgId } });
-      companyName = org?.name?.trim() || '';
+      throw new BadRequestException('Company name is required');
     }
-    if (!companyName) {
-      throw new BadRequestException('company_name is required');
-    }
+
+    // The company is registered only when the complete business identity is
+    // present. A bare save must never unlock company access again.
+    this.assertCompanyProfileComplete(
+      { ...safeData, company_name: companyName } as Partial<CompanyProfile>,
+      { requireLogisticsAnswer: true },
+    );
 
     // Enforce free tier associated companies limit (max 1 branch)
     if (
@@ -413,12 +498,18 @@ export class PublicProfileService {
       select: [
         'id',
         'company_name',
+        'email',
+        'phone',
         'company_type',
-        'website',
-        'description',
-        'business_description',
+        'establishment_nature',
+        'founded_year',
+        'employee_count_range',
+        'revenue_range',
+        'logo_url',
         'latitude',
         'longitude',
+        'description',
+        'website',
         'registration_number',
         'gst_number',
         'pan_number',
@@ -426,22 +517,12 @@ export class PublicProfileService {
         'status',
       ],
     });
-    const missingRequired: string[] = [];
+    const missingRequired = profile
+      ? getMissingCompanyProfileFields(profile)
+      : getMissingCompanyProfileFields(null);
     const recommended: string[] = [];
-    if (!profile) {
-      missingRequired.push('Business Identity profile');
-    } else {
-      if (!profile.company_name?.trim()) missingRequired.push('Company name');
-      if (!profile.company_type?.trim()) missingRequired.push('Company type');
+    if (profile) {
       if (!profile.website?.trim()) recommended.push('Company website');
-      if (
-        !(profile.description?.trim() || profile.business_description?.trim())
-      ) {
-        recommended.push('Company description');
-      }
-      if (profile.latitude == null || profile.longitude == null) {
-        recommended.push('Headquarters location');
-      }
       if (
         !(
           profile.registration_number ||
@@ -452,24 +533,19 @@ export class PublicProfileService {
         recommended.push('Registration or tax ID');
       }
     }
-    const completedCount = profile
-      ? 2 -
-        missingRequired.length +
-        (profile.website ? 1 : 0) +
-        (profile.description || profile.business_description ? 1 : 0) +
-        (profile.latitude != null && profile.longitude != null ? 1 : 0) +
-        (profile.registration_number || profile.gst_number || profile.pan_number
-          ? 1
-          : 0)
-      : 0;
+    const requiredCount = REQUIRED_COMPANY_PROFILE_FIELDS.length;
+    const completedCount = Math.max(0, requiredCount - missingRequired.length);
     return {
       exists: Boolean(profile),
       can_view: Boolean(profile),
+      is_complete: Boolean(profile) && missingRequired.length === 0,
       profile_id: profile?.id || null,
       company_name: profile?.company_name || null,
       verification_status: profile?.verification_status || null,
       status: profile?.status || null,
-      completion_percent: profile ? Math.round((completedCount / 6) * 100) : 0,
+      completion_percent: profile
+        ? Math.round((completedCount / requiredCount) * 100)
+        : 0,
       missing_required: missingRequired,
       recommended,
     };
@@ -521,7 +597,8 @@ export class PublicProfileService {
     // company. If the legacy status stays "personal", public product and
     // supplier listings keep hiding the organisation after onboarding.
     const promoteFromPersonal =
-      String(current?.status || '').toLowerCase() === 'personal';
+      String(current?.status || '').toLowerCase() === 'personal' &&
+      isCompanyProfileComplete(profile);
     await this.orgRepo.update(orgId, {
       name: profile.company_name,
       ...(normalizedType ? { type: normalizedType } : {}),
@@ -564,13 +641,33 @@ export class PublicProfileService {
     const legacyPersonal =
       String(org.type || '').toLowerCase() === 'personal' ||
       status === 'personal';
-    // A published company profile always wins over a stale legacy org type.
+    // A published company profile always wins over a stale legacy org type —
+    // but only once its mandatory identity details are complete. A half-saved
+    // profile keeps the account on its personal workspace.
     const companyProfile = await this.profileRepo.findOne({
       where: { org_id: org.id },
-      select: ['id', 'company_name', 'logo_url', 'verification_status'],
+      select: [
+        'id',
+        'company_name',
+        'logo_url',
+        'verification_status',
+        'email',
+        'phone',
+        'company_type',
+        'establishment_nature',
+        'founded_year',
+        'employee_count_range',
+        'revenue_range',
+        'latitude',
+        'longitude',
+        'description',
+      ],
     });
+    const hasRegisteredCompany = Boolean(
+      companyProfile && isCompanyProfileComplete(companyProfile),
+    );
 
-    if (!legacyPersonal || companyProfile) {
+    if (hasRegisteredCompany || (!legacyPersonal && !companyProfile)) {
       const verification =
         org.verification_status ||
         companyProfile?.verification_status ||
@@ -783,6 +880,13 @@ export class PublicProfileService {
     if (!profile) throw new NotFoundException('Company profile not found');
 
     const safeData = this.sanitizeCompanyProfileUpdate(data);
+
+    // Completing the registration is all-or-nothing: an incomplete profile
+    // cannot be saved into a state that still looks like a company.
+    this.assertCompanyProfileComplete({
+      ...profile,
+      ...safeData,
+    } as Partial<CompanyProfile>);
 
     // Enforce free tier associated companies limit (max 1 branch)
     if (

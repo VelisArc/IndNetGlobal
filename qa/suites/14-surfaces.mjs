@@ -449,5 +449,76 @@ export default {
       ctx.expectStatus(removed, [200, 204], 'admin delete connection');
       connectionId = null;
     });
+
+    await ctx.test('product-level connection lifecycle', async () => {
+      // Product pages send listing-level connections; personal workspaces may
+      // use them even though company-to-company invites stay gated.
+      const catalog = await ctx.ws.get('/public/catalog/products', {
+        query: { limit: 1 },
+      });
+      ctx.expectStatus(catalog, 200, 'public catalog');
+      const product = catalog.body?.products?.[0];
+      if (!product?.id) {
+        ctx.skip('product connection', 'no public product to connect to');
+        return;
+      }
+
+      let createdId = null;
+      ctx.cleanup('delete QA product connection', async () => {
+        if (!createdId) return;
+        await ctx.ws
+          .del(`/private/iam/product-connections/${createdId}`)
+          .catch(() => undefined);
+      });
+
+      const created = await ctx.ws.post('/private/iam/product-connections', {
+        product_id: product.id,
+      });
+      if (created.status === 409) {
+        ctx.warn(
+          'product connection',
+          'QA workspace already has a connection to this product',
+        );
+        return;
+      }
+      ctx.expectStatus(created, [200, 201], 'product connection create');
+      createdId = ctx.data(created, 'product connection')?.id;
+      ctx.expect(!!createdId, 'product connection id missing', created);
+
+      const list = await ctx.ws.get('/private/iam/product-connections');
+      ctx.expectStatus(list, 200, 'product connection list');
+      ctx.expect(
+        Array.isArray(list.body) &&
+          list.body.some((row) => row.id === createdId),
+        'created product connection missing from the list',
+        list,
+      );
+
+      const status = await ctx.ws.get(
+        `/private/iam/product-connections/status/${product.id}`,
+      );
+      ctx.expectStatus(status, 200, 'product connection status');
+      ctx.expect(
+        ['pending', 'accepted'].includes(status.body?.status),
+        'unexpected product connection status',
+        status,
+      );
+
+      const deleted = await ctx.ws.del(
+        `/private/iam/product-connections/${createdId}`,
+      );
+      ctx.expectStatus(deleted, [200, 204], 'product connection delete');
+      createdId = null;
+
+      const cleared = await ctx.ws.get(
+        `/private/iam/product-connections/status/${product.id}`,
+      );
+      ctx.expectStatus(cleared, 200, 'product connection status after delete');
+      ctx.expect(
+        cleared.body?.status === 'not_connected',
+        'product connection was not cleared',
+        cleared,
+      );
+    });
   },
 };

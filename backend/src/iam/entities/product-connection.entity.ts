@@ -27,27 +27,27 @@ export class ProductConnection {
 
   /** Organisation that connected to the listing. */
   @Index()
-  @Column()
+  @Column({ type: 'uuid' })
   buyer_org_id: string;
 
   /** Organisation that owns the listing. */
-  @Column()
+  @Column({ type: 'uuid' })
   supplier_org_id: string;
 
-  @Column()
+  @Column({ type: 'uuid' })
   product_id: string;
 
   @Column({ length: 50, default: 'pending' })
   status: string; // 'pending', 'accepted', 'rejected'
 
   /** Member who sent the original request. */
-  @Column({ nullable: true })
+  @Column({ type: 'uuid', nullable: true })
   requested_by: string;
 
   @Column({ nullable: true })
   requested_by_name: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'uuid', nullable: true })
   responded_by: string;
 
   @Column({ nullable: true })

@@ -19,13 +19,13 @@ export class ProductEcosystem20261031140000 implements MigrationInterface {
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS iam_product_connections (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        buyer_org_id varchar(100) NOT NULL,
-        supplier_org_id varchar(100) NOT NULL,
-        product_id varchar(100) NOT NULL,
+        buyer_org_id uuid NOT NULL,
+        supplier_org_id uuid NOT NULL,
+        product_id uuid NOT NULL,
         status varchar(50) NOT NULL DEFAULT 'pending',
-        requested_by varchar(100),
+        requested_by uuid,
         requested_by_name varchar(200),
-        responded_by varchar(100),
+        responded_by uuid,
         responded_by_name varchar(200),
         responded_at timestamptz,
         created_at timestamptz NOT NULL DEFAULT now(),

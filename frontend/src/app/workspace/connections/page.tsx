@@ -1011,7 +1011,7 @@ export default function ConnectionsPage() {
           {/* Received Connection Requests */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-text flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 !rounded-none bg-warning-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 !rounded-none bg-warning-500" />
               Incoming Connection Requests ({pendingReceived.length})
             </h3>
             {pendingReceived.length === 0 ? (
@@ -1496,7 +1496,7 @@ export default function ConnectionsPage() {
                                 </Button>
                               </div>
                             ) : (
-                              <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 !rounded-none px-2.5 py-1 w-full text-center font-bold animate-pulse">
+                              <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 !rounded-none px-2.5 py-1 w-full text-center font-bold">
                                 Invite Sent - Pending
                               </span>
                             )

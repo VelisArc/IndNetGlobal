@@ -473,7 +473,7 @@ export default function SuppliersPage() {
             {/* Received Requests */}
             <div className="space-y-3">
               <h2 className="text-xs font-bold text-text uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 pb-1.5">
-                <span className="w-1.5 h-1.5 !rounded-none bg-warning-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 !rounded-none bg-warning-500" />
                 Received Connection Requests ({connections.filter((c) => c.receiver_org_id === myOrgId && c.status === 'pending').length})
               </h2>
               

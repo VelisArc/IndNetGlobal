@@ -375,6 +375,15 @@ export default {
         );
         return;
       }
+      // The two QA workspaces may already be connected from a real session or
+      // an earlier run. Never consume or mutate that row as a test fixture.
+      if (invite.status === 409) {
+        ctx.warn(
+          'connection lifecycle',
+          'QA workspaces already share a connection; lifecycle checks skipped',
+        );
+        return;
+      }
       connectionId = ctx.data(invite, 'connection invite')?.id;
       ctx.expect(!!connectionId, 'connection id missing', invite);
       ctx.dbRow('iam_organization_connections', connectionId);

@@ -304,7 +304,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
                     onClick={() => setProfileDropdownOpen(false)}
                     className="flex items-center gap-2 px-3.5 py-2 text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors border-b border-slate-100"
                   >
-                    <Heart className="w-3.5 h-3.5 text-slate-400 animate-pulse" /> Favorite Products
+                    <Heart className="w-3.5 h-3.5 text-slate-400" /> Favorite Products
                   </Link>
                   )}
                   {!isAdmin && (

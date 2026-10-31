@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, AlertTriangle, UserCircle, ShoppingBag, Hourglass } from 'lucide-react';
-import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
+import { apiErrorMessage, apiDelete, apiGet, apiPost } from '@/lib/api';
 import { useAccountKind } from '@/components/account-kind-provider';
 import { useAuthStore } from '@/stores/auth-store';
 import { Avatar } from '@/components/ui/avatar';
@@ -47,6 +47,7 @@ export default function ProductDetailPage() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [quoteSending, setQuoteSending] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<string>('not_connected');
+  const [connectionId, setConnectionId] = useState<string>('');
   const [connectionLoading, setConnectionLoading] = useState(true);
   const [connectionActionLoading, setConnectionActionLoading] = useState(false);
   const [supplierProfile, setSupplierProfile] = useState<any>(null);
@@ -237,6 +238,7 @@ export default function ProductDetailPage() {
           ]);
           if (profileData) setSupplierProfile(profileData);
           setConnectionStatus(connRes?.status || 'not_connected');
+          setConnectionId(String((connRes as any)?.connection?.id || ''));
         }
       } catch {
         toast.error('Product not found');
@@ -296,6 +298,7 @@ export default function ProductDetailPage() {
       // The API returns the persisted connection; a missing status still means
       // the request now exists, so never bounce back to "Connect".
       setConnectionStatus(res?.status === 'accepted' ? 'accepted' : 'pending');
+      setConnectionId(String((res as any)?.id || ''));
       toast.success('Connection request sent. Awaiting their approval.');
     } catch (error: any) {
       const httpStatus = error?.response?.status;
@@ -319,8 +322,22 @@ export default function ProductDetailPage() {
     }
   };
 
-  const handleViewCompanyProfile = () => {
-    if (!product) return;
+  const handleWithdrawConnect = async () => {
+    if (!connectionId) return;
+    setConnectionActionLoading(true);
+    try {
+      await apiDelete(`/private/iam/connections/${connectionId}`);
+      setConnectionStatus('not_connected');
+      setConnectionId('');
+      toast.success('Connection request withdrawn.');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to withdraw the request'));
+    } finally {
+      setConnectionActionLoading(false);
+    }
+  };
+
+  const handleViewCompanyProfile = () => {    if (!product) return;
     if (!user) {
       toast.error('Please log in to view company profiles.');
       router.push('/login');
@@ -985,9 +1002,21 @@ export default function ProductDetailPage() {
                     </Button>
                   )}
                   {!connectionLoading && connectionStatus === 'pending' && (
-                    <p className="text-center text-xs text-slate-500">
-                      Waiting for the other company to respond.
-                    </p>
+                    <div className="space-y-1.5">
+                      <p className="text-center text-xs text-slate-500">
+                        Waiting for the other company to respond.
+                      </p>
+                      {connectionId && (
+                        <button
+                          type="button"
+                          onClick={() => void handleWithdrawConnect()}
+                          disabled={connectionActionLoading}
+                          className="mx-auto block text-xs font-semibold text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {connectionActionLoading ? 'Withdrawing…' : 'Withdraw request'}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </>
               )}

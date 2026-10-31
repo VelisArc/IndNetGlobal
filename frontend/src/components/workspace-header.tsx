@@ -300,7 +300,7 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                   href="/workspace/favorites"
                   className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors rounded-none border-b border-slate-100"
                 >
-                  <Heart className="w-4 h-4 text-slate-400 animate-pulse" /> Favorite Products
+                  <Heart className="w-4 h-4 text-slate-400" /> Favorite Products
                 </a>
                 )}
                 {!isAdmin && (

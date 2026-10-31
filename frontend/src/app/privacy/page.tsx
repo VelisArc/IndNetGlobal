@@ -23,12 +23,17 @@ const sections = [
   {
     title: 'Data We Collect',
     content:
-      'We collect account details (name, email, phone, role), organization profile information (company name, address, GSTIN, PAN, business registration), supplier and buyer records, product catalogs, inquiries, quote metadata, messages, uploaded documents, audit events, device/session data, IP addresses, browser fingerprint signals for fraud prevention, and limited usage telemetry needed to operate and secure the platform.',
+      'We collect account details (name, email, phone, role, postal address), organization profile information (company name, address, coordinates, GSTIN, PAN, business registration, business email and phone), seller-published payment details (UPI id, payment link, payment instructions), supplier and buyer records, product catalogs, marketplace orders, cash-on-delivery records, shipping quotes and pickup/delivery locations, inquiries, quote metadata, messages, uploaded documents, audit events, device/session data, IP addresses, browser fingerprint signals for fraud prevention, and limited usage telemetry needed to operate and secure the platform.',
   },
   {
     title: 'How Data Is Used',
     content:
       'Data is used to authenticate users, maintain company workspaces, support supplier discovery, route product inquiries and quote proposals, generate audit logs, enforce permissions, detect and prevent abuse, comply with legal obligations, improve reliability, and communicate platform updates. We do not use personal data for automated decision-making or profiling that produces legal effects.',
+  },
+  {
+    title: 'Marketplace Payments',
+    content:
+      'For product purchases, cash on delivery is settled directly on delivery. If a buyer chooses online payment, the buyer pays the seller directly using the UPI id or payment link the seller publishes; IndNetGlobal records the order, the seller-published payment details and the seller’s confirmation, but does not process or hold those funds. Subscription plan payments are processed by Razorpay. Sellers are responsible for the accuracy of their payment details and for refunds of product payments they receive.',
   },
   {
     title: 'Public vs Private Data',
@@ -38,17 +43,17 @@ const sections = [
   {
     title: 'GDPR Compliance (EU/EEA Users)',
     content:
-      'If you are located in the European Economic Area, you have additional rights under the General Data Protection Regulation (GDPR). We process your data based on: (a) consent for optional cookies and marketing, (b) contract necessity for platform services, (c) legal obligation for regulatory compliance, (d) legitimate interests for security and fraud prevention. You may request data portability, restriction of processing, and object to processing based on legitimate interests. Our Data Protection Officer can be reached at dpo@indnetglobal.com.',
+      'If you are located in the European Economic Area, you have additional rights under the General Data Protection Regulation (GDPR). We process your data based on: (a) consent for optional cookies and marketing, (b) contract necessity for platform services, (c) legal obligation for regulatory compliance, (d) legitimate interests for security and fraud prevention. You may request data portability, restriction of processing, and object to processing based on legitimate interests. Our Data Protection Officer can be reached at dpo@indnet.in.',
   },
   {
     title: 'CCPA Compliance (California Users)',
     content:
-      'California residents have the right to know what personal information we collect, request deletion, opt out of the sale of personal information (we do not sell data), and non-discrimination for exercising these rights. To exercise your CCPA rights, contact privacy@indnetglobal.com with your account email and specify "CCPA Request" in the subject line. We will verify your identity before processing.',
+      'California residents have the right to know what personal information we collect, request deletion, opt out of the sale of personal information (we do not sell data), and non-discrimination for exercising these rights. To exercise your CCPA rights, contact privacy@indnet.in with your account email and specify "CCPA Request" in the subject line. We will verify your identity before processing.',
   },
   {
     title: 'DPDP Act Compliance (India)',
     content:
-      'As an India-based platform, we comply with the Digital Personal Data Protection Act, 2023. Data fiduciaries and principals may exercise their rights regarding personal data processing. Grievances may be addressed to our Grievance Officer at grievance@indnetglobal.com. We respond to all verified requests within the timelines prescribed under applicable law.',
+      'As an India-based platform, we comply with the Digital Personal Data Protection Act, 2023. Data fiduciaries and principals may exercise their rights regarding personal data processing. Grievances may be addressed to our Grievance Officer at grievance@indnet.in. We respond to all verified requests within the timelines prescribed under applicable law.',
   },
   {
     title: 'International Data Transfers',
@@ -58,12 +63,12 @@ const sections = [
   {
     title: 'Third-Party Processors',
     content:
-      'We engage trusted third-party service providers who process data on our behalf. These include: cloud infrastructure (hosting), email delivery services, payment processing (Razorpay), analytics providers, map tile services (OpenStreetMap), and error monitoring tools. Each processor is contractually bound to process data only for agreed purposes, maintain security, and comply with applicable data protection laws.',
+      'We engage trusted third-party service providers who process data on our behalf. These include cloud infrastructure and content delivery (Oracle Cloud and Cloudflare), email delivery (Resend), subscription billing (Razorpay), map tiles (OpenStreetMap), and error monitoring tools. Product purchases are not processed by the platform gateway: cash-on-delivery is settled on delivery, and online product payments are made directly by the buyer to the seller using the UPI id or payment link the seller publishes. Razorpay is used for subscription plan billing only. Each processor is contractually bound to process data only for agreed purposes, maintain security, and comply with applicable data protection laws.',
   },
   {
     title: 'Data Retention',
     content:
-      'Records are retained while accounts or workspaces remain active, or longer where contracts, tax, audit, dispute, security, or legal requirements apply. Account data is retained for 90 days after account closure for recovery purposes, then anonymized or deleted within 180 days. Transaction and audit records may be retained for 7 years to comply with Indian tax and statutory requirements.',
+      'Records are retained while accounts or workspaces remain active, or longer where contracts, tax, audit, dispute, security, or legal requirements apply. Marketplace orders, direct-payment confirmations, refunds, and shipping quotes are retained with transaction records. Account data is retained for 90 days after account closure for recovery purposes, then anonymized or deleted within 180 days. Transaction and audit records may be retained for 7 years to comply with Indian tax and statutory requirements.',
   },
   {
     title: 'Data Breach Notification',
@@ -73,7 +78,7 @@ const sections = [
   {
     title: 'Your Rights',
     content:
-      'Depending on applicable law (GDPR, CCPA, DPDP Act, or others), you may request: access to your data, correction of inaccuracies, deletion (right to be forgotten), restriction of processing, data portability, objection to processing, and withdrawal of consent. Organization administrators may manage many records directly from the workspace. Submit requests to privacy@indnetglobal.com.',
+      'Depending on applicable law (GDPR, CCPA, DPDP Act, or others), you may request: access to your data, correction of inaccuracies, deletion (right to be forgotten), restriction of processing, data portability, objection to processing, and withdrawal of consent. Organization administrators may manage many records directly from the workspace. Submit requests to privacy@indnet.in.',
   },
   {
     title: 'Children Privacy',
@@ -83,12 +88,12 @@ const sections = [
   {
     title: 'Cookies and Tracking',
     content:
-      'We use essential cookies for authentication and security, preference cookies for platform customization, and analytics cookies to understand usage. You can manage preferences through your browser settings. See our full Cookie Policy for detailed information on cookie types, purpose, duration, and how to control them.',
+      'We use essential cookies and browser storage for authentication, session security and workspace preferences. We do not use advertising cookies or sell personal information. The Razorpay checkout script loads only when you start a subscription purchase. Map tiles are requested from OpenStreetMap when you open a map. You can clear browser storage at any time, but essential authentication storage must remain for the workspace to function. See our Cookie Policy for details.',
   },
   {
     title: 'Contact and Grievance',
     content:
-      'For privacy requests, security concerns, data processing questions, or complaints: (a) Email privacy@indnetglobal.com, (b) Grievance Officer: grievance@indnetglobal.com, (c) DPO: dpo@indnetglobal.com. We may verify requester identity and authority before acting. We respond to all verified requests within 30 days (or shorter where required).',
+      'For privacy requests, security concerns, data processing questions, or complaints: (a) Email privacy@indnet.in, (b) Grievance Officer: grievance@indnet.in, (c) DPO: dpo@indnet.in. We may verify requester identity and authority before acting. We respond to all verified requests within 30 days (or shorter where required).',
   },
 ];
 
@@ -112,7 +117,7 @@ export default function PrivacyPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Privacy Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: June 19, 2026. This policy explains how IndNetGlobal handles personal data across public marketplace discovery and private company workspaces, in compliance with GDPR, CCPA, and India DPDP Act, 2023.
+            Last updated: October 31, 2026. This policy explains how IndNetGlobal handles personal data across public marketplace discovery and private company workspaces, in compliance with GDPR, CCPA, and India DPDP Act, 2023.
           </p>
         </div>
       </section>

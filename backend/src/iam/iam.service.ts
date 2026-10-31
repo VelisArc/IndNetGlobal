@@ -13,6 +13,7 @@ import { Organization } from './entities/organization.entity';
 import { Team } from './entities/team.entity';
 import { OrganizationConnection } from './entities/organization-connection.entity';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
+import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
 import { AuditService } from '../audit/audit.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -1007,6 +1008,27 @@ export class IamService {
     ) {
       return [];
     }
+    const callerProfile = await this.companyProfileRepository.findOne({
+      where: { org_id: orgId },
+      select: [
+        'id',
+        'company_name',
+        'email',
+        'phone',
+        'company_type',
+        'establishment_nature',
+        'founded_year',
+        'employee_count_range',
+        'revenue_range',
+        'logo_url',
+        'latitude',
+        'longitude',
+        'description',
+      ],
+    });
+    if (callerProfile && !isCompanyProfileComplete(callerProfile)) {
+      return [];
+    }
 
     const connections = await this.connectionRepository.find({
       where: [
@@ -1178,32 +1200,73 @@ export class IamService {
         'This account has not completed a company profile yet',
       );
     }
+    // Match the public identity rule: a half-saved profile is still a personal
+    // account, so it cannot receive company connection requests.
+    if (receiverOrgId !== PLATFORM_ORGANIZATION_ID) {
+      const receiverProfile = await this.companyProfileRepository.findOne({
+        where: { org_id: receiverOrgId },
+        select: [
+          'id',
+          'company_name',
+          'email',
+          'phone',
+          'company_type',
+          'establishment_nature',
+          'founded_year',
+          'employee_count_range',
+          'revenue_range',
+          'logo_url',
+          'latitude',
+          'longitude',
+          'description',
+        ],
+      });
+      if (receiverProfile && !isCompanyProfileComplete(receiverProfile)) {
+        throw new BadRequestException(
+          'This account has not completed a company profile yet',
+        );
+      }
+    }
     // Guard: the company profile is the source of truth for business
     // identity. Accounts (including legacy rows typed Buyer/Supplier) that
-    // never created one cannot invite other companies.
+    // never completed one cannot invite other companies.
     const senderOrg = await this.orgRepository.findOne({
       where: { id: senderOrgId },
     });
     if (!senderOrg) {
       throw new NotFoundException('Sender organization not found');
     }
-    const companyProfile = await this.orgRepository.manager
-      .createQueryBuilder()
-      .select('p.id', 'id')
-      .addSelect('p.company_type', 'company_type')
-      .from('company_profiles', 'p')
-      .where('p.org_id = :orgId', { orgId: senderOrgId })
-      .getRawOne();
+    const senderProfile = await this.companyProfileRepository.findOne({
+      where: { org_id: senderOrgId },
+      select: [
+        'id',
+        'company_name',
+        'email',
+        'phone',
+        'company_type',
+        'establishment_nature',
+        'founded_year',
+        'employee_count_range',
+        'revenue_range',
+        'logo_url',
+        'latitude',
+        'longitude',
+        'description',
+      ],
+    });
+    const senderIsRegistered = Boolean(
+      senderProfile && isCompanyProfileComplete(senderProfile),
+    );
 
-    if (companyProfile) {
+    if (senderIsRegistered) {
       // Keep the legacy org type in sync with the profile.
       if (senderOrg.type?.toLowerCase() === 'personal') {
-        senderOrg.type = companyProfile.company_type || 'Company';
+        senderOrg.type = senderProfile.company_type || 'Company';
         await this.orgRepository.save(senderOrg);
       }
     } else if (senderOrgId !== PLATFORM_ORGANIZATION_ID) {
       throw new BadRequestException(
-        'Please create your company profile first before connecting with other companies. Go to Ecosystem Profile > Business Identity > Create Company.',
+        'Please complete your company profile first before connecting with other companies. Go to Ecosystem Profile > Business Identity.',
       );
     }
 

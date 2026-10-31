@@ -23,7 +23,7 @@ const sections = [
   {
     title: 'What Are Cookies',
     content:
-      'Cookies are small text files stored on your device by your web browser. They help websites function properly, remember preferences, enable secure logins, and provide usage analytics. We also use similar technologies like local storage, session storage, and pixels.',
+      'Cookies are small text files stored on your device by your web browser. They help websites function properly, remember preferences and enable secure logins. We also use browser storage (localStorage and sessionStorage) for workspace preferences and temporary form drafts.',
   },
   {
     title: 'Essential Cookies',
@@ -41,24 +41,24 @@ const sections = [
       'These store your platform preferences such as language, theme selection, pagination settings, default workspace, notification preferences, and recently viewed suppliers. They improve your experience by remembering your choices between visits.',
   },
   {
-    title: 'Analytics Cookies',
+    title: 'Analytics and Advertising',
     content:
-      'We use privacy-respecting analytics to understand platform usage patterns, page performance, feature adoption, and error rates. This data helps us improve reliability and prioritise product development. Analytics are anonymized where practical and do not include personal data.',
+      'We do not currently set advertising cookies, cross-site tracking pixels or third-party analytics cookies. Platform usage is measured through aggregate server-side logs and internal workspace analytics. If optional analytics are introduced, this policy and the consent choices will be updated before they are enabled.',
   },
   {
     title: 'Third-Party Services',
     content:
-      'Certain features may set cookies from trusted third-party service providers. These include payment gateways (Razorpay), map tile providers (OpenStreetMap), and infrastructure monitoring. Each provider operates under its own privacy and cookie policy. We limit third-party cookie scope to what is necessary for the specific feature.',
+      'The Razorpay checkout script and its cookies load only when you start a subscription purchase. Map views request tiles from OpenStreetMap without setting IndNetGlobal tracking cookies. Infrastructure providers may process network metadata under their own policies. Product purchases do not load a payment-gateway checkout: cash-on-delivery and seller-direct online payments happen outside the platform.',
   },
   {
     title: 'Cookie Duration',
     content:
-      'Session cookies expire when you close your browser. Persistent cookies remain for a set period (up to 12 months) unless cleared manually. Authentication tokens have configurable expiry (default 24 hours for access tokens, 7 days for refresh tokens). Analytics cookies typically persist 30 days to 24 months depending on the metric.',
+      'Session cookies expire when you close your browser. Persistent authentication and preference storage remains until it expires (up to 12 months) or you clear it. Access-token and refresh-token lifetimes are configured by the platform and are cleared on logout.',
   },
   {
     title: 'Your Choices',
     content:
-      'Essential cookies cannot be disabled without affecting platform functionality. You can control non-essential cookies through your browser settings and our preference centre. Most browsers allow you to view, block, or delete cookies. Blocking all cookies will limit platform features, particularly authentication and workspace access.',
+      'Essential cookies and browser storage cannot be disabled without affecting platform functionality. You can clear non-essential browser storage and cookies through your browser settings. Blocking all storage will limit platform features, particularly authentication, drafts and workspace access.',
   },
   {
     title: 'Policy Updates',
@@ -68,15 +68,14 @@ const sections = [
   {
     title: 'Contact',
     content:
-      'For questions about our use of cookies and similar technologies, contact our privacy team at privacy@indnetglobal.com or review our Privacy Policy for more information about data handling practices.',
+      'For questions about our use of cookies and similar technologies, contact our privacy team at privacy@indnet.in or review our Privacy Policy for more information about data handling practices.',
   },
 ];
 
 const cookieTypes = [
   { name: 'Essential / Strictly Necessary', purpose: 'Authentication, session management, CSRF protection, security checks', duration: 'Session to 24 hours', example: 'session_id, csrf_token, auth_token' },
-  { name: 'Preference / Functionality', purpose: 'Theme, language, pagination, recent activity, notification settings', duration: 'Up to 12 months', example: 'theme, locale, recent_suppliers' },
-  { name: 'Analytics / Performance', purpose: 'Usage metrics, error tracking, feature adoption, page load performance', duration: '30 days to 24 months', example: '_ga, _gid, page_view' },
-  { name: 'Third-Party / Payment', purpose: 'Payment gateway session, fraud detection, order verification', duration: 'Session to 30 days', example: 'razorpay_session, checkout_id' },
+  { name: 'Preference / Functionality', purpose: 'Theme, language, pagination, recent activity, notification settings, form drafts', duration: 'Up to 12 months', example: 'theme, locale, indnet_account_kind, draft' },
+  { name: 'Third-Party / Payment', purpose: 'Razorpay subscription checkout session only (not used for product purchases)', duration: 'Session to 30 days', example: 'razorpay_session, checkout_id' },
 ];
 
 export default function CookiePolicyPage() {
@@ -90,7 +89,7 @@ export default function CookiePolicyPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Cookie Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: June 19, 2026. This policy explains how IndNetGlobal uses cookies and similar tracking technologies.
+            Last updated: October 31, 2026. This policy explains how IndNetGlobal uses cookies and browser storage for authentication, preferences and subscription checkout.
           </p>
         </div>
       </section>
@@ -103,7 +102,7 @@ export default function CookiePolicyPage() {
                 <Settings className="h-6 w-6 text-blue-600" />
                 <h2 className="mt-4 text-lg font-bold text-slate-900">Cookie Management</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  You can manage cookie preferences through your browser settings or our preference centre.
+                  You can clear cookies and browser storage through your browser settings.
                 </p>
               </div>
               <div className="content-card p-6 bg-white rounded-2xl shadow-sm">

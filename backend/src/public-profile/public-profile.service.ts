@@ -747,20 +747,43 @@ export class PublicProfileService {
 
     const companyProfile = await this.profileRepo.findOne({
       where: { org_id: org.id },
-      select: ['id'],
+      select: [
+        'id',
+        'company_name',
+        'email',
+        'phone',
+        'company_type',
+        'establishment_nature',
+        'founded_year',
+        'employee_count_range',
+        'revenue_range',
+        'logo_url',
+        'latitude',
+        'longitude',
+        'description',
+      ],
     });
+    const legacyPersonal =
+      String(org.type || '').toLowerCase() === 'personal' ||
+      String(org.status || '').toLowerCase() === 'personal';
+    const hasRegisteredCompany = Boolean(
+      companyProfile && isCompanyProfileComplete(companyProfile),
+    );
+    // Keep the public person card on the same rule as /public/orgs/:id/identity:
+    // an incomplete profile must not masquerade as a registered company.
     const kind: PublicEntityKind =
-      !companyProfile &&
-      (String(org.type || '').toLowerCase() === 'personal' ||
-        String(org.status || '').toLowerCase() === 'personal')
-        ? 'personal'
-        : 'company';
+      hasRegisteredCompany || (!legacyPersonal && !companyProfile)
+        ? 'company'
+        : 'personal';
 
     return {
       ...this.projectPublicUser(user),
       org: {
         id: org.id,
-        name: org.name,
+        name:
+          kind === 'personal'
+            ? this.stripPersonalSuffix(org.name) || org.name
+            : org.name,
         kind,
         logo_url: org.logo_url || null,
       },

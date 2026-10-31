@@ -357,11 +357,20 @@ export default {
       // onboarding hint rather than creating a half-valid request.
       const setup = await ctx.ws.get('/me/profile/setup-status');
       const hasCompanyProfile = Boolean(
-        ctx.data(setup, 'profile setup')?.exists,
+        ctx.data(setup, 'profile setup')?.is_complete,
       );
       const invite = await ctx.ws.post('/private/iam/connections', {
         receiver_org_id: ctx.config.supplierOrgId,
       });
+      // The two QA workspaces may already be connected from a real session or
+      // an earlier run. 409 is a valid settled state, not a test failure.
+      if (invite.status === 409) {
+        ctx.warn(
+          'connection lifecycle',
+          'QA workspaces already share a connection; lifecycle checks skipped',
+        );
+        return;
+      }
       if (!hasCompanyProfile) {
         ctx.expectStatus(invite, 400, 'connection invite');
         ctx.expect(
@@ -372,15 +381,6 @@ export default {
         ctx.warn(
           'connection lifecycle',
           'QA workspace is personal; invite blocked until a company profile exists',
-        );
-        return;
-      }
-      // The two QA workspaces may already be connected from a real session or
-      // an earlier run. Never consume or mutate that row as a test fixture.
-      if (invite.status === 409) {
-        ctx.warn(
-          'connection lifecycle',
-          'QA workspaces already share a connection; lifecycle checks skipped',
         );
         return;
       }

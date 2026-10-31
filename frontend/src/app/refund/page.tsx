@@ -30,19 +30,19 @@ const sections = [
       'Fees paid for platform services such as product inquiries, quote processing, or document verification are non-refundable once the service has been delivered. If a service fails due to a platform error, we will either re-deliver the service or issue a credit to your account.',
   },
   {
-    title: 'B2B Transactions',
+    title: 'B2B Marketplace Orders',
     content:
-      'IndNetGlobal acts as a platform connecting buyers and suppliers. We are not a party to B2B transactions between organizations. Refunds for product purchases, supplier quotes, or purchase orders are governed by the agreements between the transacting parties, not by IndNetGlobal.',
+      'Product purchases are settled directly between buyer and seller. Cash-on-delivery payments are returned directly by the seller. For online product payments made to the seller’s UPI id or payment link, the seller returns the money directly and records the refund on the order; IndNetGlobal does not hold or process those funds. The platform closes the order and withdraws any open shipping request once the seller records the refund.',
   },
   {
     title: 'How to Request a Refund',
     content:
-      'To request a refund, contact our support team at support@indnetglobal.com with your account email, invoice number, and reason for the refund request. We will review your request within 5 business days and respond with a decision.',
+      'For subscription refunds, contact our support team at support@indnet.in with your account email, invoice number, and reason for the refund request. We will review your request within 5 business days and respond with a decision. For product orders, raise the request with the seller from My Purchases or through the order chat; the seller is responsible for the product refund.',
   },
   {
     title: 'Refund Timeline',
     content:
-      'Approved refunds are processed within 10-14 business days. The refund will be credited to the original payment method. Bank processing times may vary depending on your financial institution.',
+      'Approved subscription refunds are processed within 10-14 business days through Razorpay to the original payment method. Bank processing times may vary depending on your financial institution. Product refunds settled directly by a seller follow the seller’s own timeline.',
   },
   {
     title: 'Exceptions',
@@ -62,7 +62,7 @@ export default function RefundPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Refund Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: June 8, 2026. This policy explains when and how refunds are issued for IndNetGlobal platform subscriptions and services.
+            Last updated: October 31, 2026. This policy explains subscription refunds processed through Razorpay and product refunds settled directly between buyer and seller.
           </p>
         </div>
       </section>
@@ -82,7 +82,7 @@ export default function RefundPage() {
                 <Shield className="h-6 w-6 text-blue-600" />
                 <h2 className="mt-4 text-lg font-bold text-slate-900">B2B Transaction Responsibility</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  IndNetGlobal facilitates connections but is not a party to transactions between buyers and suppliers.
+                  IndNetGlobal connects buyers and sellers but does not process or hold product payments. Product refunds are settled directly by the seller.
                 </p>
               </div>
             </div>

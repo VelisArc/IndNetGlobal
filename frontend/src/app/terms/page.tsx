@@ -57,8 +57,20 @@ const sections = [
     content: 'Beta, preview, or early access features are provided as-is for evaluation. They may contain bugs, limited support, reduced SLAs, and may change or be discontinued without notice. Feedback submitted about beta features may be used without obligation to the submitter.',
   },
   {
+    title: 'Company and Personal Accounts',
+    content: 'A personal account can discover products, buy listed items, send inquiries and connect with companies. Company-only modules (procurement, inventory, products, API keys and company insight) unlock only after a complete Business Identity is saved: company name, business email and phone, company type, nature of establishment, founded year, employee and revenue ranges, logo, headquarters coordinates and description. A company registration creates organization-wide records, so the person registering it must be authorized to do so. Personal contact details remain separate from public company contact details and are shown only as described in the Privacy Policy.',
+  },
+  {
+    title: 'Marketplace Purchases and Direct Payments',
+    content: 'Marketplace product purchases are settled outside the platform payment gateway. Cash on delivery is the default method. If a seller publishes a UPI id or payment link, a buyer may pay the seller directly; the seller confirms receipt before fulfilment. IndNetGlobal does not hold, process, verify or guarantee product payments, is not the merchant of record for marketplace products, and does not guarantee that a seller’s published payment details are correct. Sellers must keep payment details accurate and are responsible for refunds of payments they receive. Subscription plan billing is processed by Razorpay and is separate from marketplace purchases.',
+  },
+  {
+    title: 'Shipping and Logistics',
+    content: 'For each listing the seller chooses to ship orders itself or to use a third-party logistics partner. A self-shipping seller may charge a flat shipping fee shown at checkout. For partner shipping, the seller requests a logistics partner, the partner quotes based on pickup and delivery locations, and the accepted quote is added to the order total before payment. The seller and the logistics partner are responsible for pickup, carriage, tracking, delivery and any transit damage or delay. IndNetGlobal records the quote, provider and tracking information but does not act as carrier, freight forwarder or insurer.',
+  },
+  {
     title: 'Subscriptions and Payments',
-    content: 'Paid plans, billing cycles, applicable taxes (GST, VAT), auto-renewals, payment methods, and plan limits are described at purchase or in the applicable order form. Payment is due in advance. Late payments may result in service suspension. All fees are non-refundable except as expressly stated in the Refund Policy. Payment processors (Razorpay) handle transaction data under their own terms. IndNetGlobal does not store full payment instrument details.',
+    content: 'Paid plans, billing cycles, applicable taxes (GST, VAT), auto-renewals, payment methods, and plan limits are described at purchase or in the applicable order form. Subscription payment is due in advance. Late payments may result in service suspension. Subscription fees are non-refundable except as expressly stated in the Refund Policy. Subscription payments are processed by Razorpay under its own terms; IndNetGlobal does not store full payment instrument details. Marketplace product payments follow the direct-settlement section above.',
   },
   {
     title: 'Suspension and Termination',
@@ -66,7 +78,7 @@ const sections = [
   },
   {
     title: 'DMCA / Copyright Infringement',
-    content: 'We respect intellectual property rights and respond to valid DMCA takedown notices. If you believe content on our platform infringes your copyright, submit a notice to copyright@indnetglobal.com including: (a) identification of the copyrighted work, (b) the allegedly infringing URL, (c) your contact information, (d) a statement of good faith belief, and (e) your electronic or physical signature. We will process valid notices and may terminate repeat infringers.',
+    content: 'We respect intellectual property rights and respond to valid DMCA takedown notices. If you believe content on our platform infringes your copyright, submit a notice to copyright@indnet.in including: (a) identification of the copyrighted work, (b) the allegedly infringing URL, (c) your contact information, (d) a statement of good faith belief, and (e) your electronic or physical signature. We will process valid notices and may terminate repeat infringers.',
   },
   {
     title: 'Export Compliance',
@@ -125,7 +137,7 @@ export default function TermsPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Terms of Service</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: June 19, 2026. Review IndNetGlobal terms for account access, public supplier listings, private procurement data, payments, API use, security responsibilities, and platform use.
+            Last updated: October 31, 2026. Review IndNetGlobal terms for account access, public supplier listings, private procurement data, marketplace payments, shipping, subscriptions, API use, security responsibilities, and platform use.
           </p>
         </div>
       </section>

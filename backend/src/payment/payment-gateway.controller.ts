@@ -12,7 +12,10 @@ import { PaymentGatewayService } from './payment-gateway.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { Role } from '../auth/dto/login.dto';
+import {
+  PLATFORM_PAYMENT_ROLES,
+  PLATFORM_REFUND_ROLES,
+} from '../admin/platform-team.constants';
 
 @Controller('api/v1/private/payment/gateway')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -30,7 +33,7 @@ export class PaymentGatewayController {
   }
 
   @Post('orders')
-  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  @Roles(...PLATFORM_PAYMENT_ROLES)
   async createOrder(
     @Body()
     body: {
@@ -56,7 +59,7 @@ export class PaymentGatewayController {
   }
 
   @Post('orders/:orderId/capture')
-  @Roles(Role.ORG_ADMIN)
+  @Roles(...PLATFORM_REFUND_ROLES)
   async captureOrder(
     @Param('orderId') orderId: string,
     @Body() body: { payment_id: string },
@@ -71,7 +74,7 @@ export class PaymentGatewayController {
   }
 
   @Post('orders/:orderId/cancel')
-  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  @Roles(...PLATFORM_PAYMENT_ROLES)
   async cancelOrder(
     @Param('orderId') orderId: string,
     @Body() body: { reason: string },
@@ -86,7 +89,7 @@ export class PaymentGatewayController {
   }
 
   @Post('refunds')
-  @Roles(Role.ORG_ADMIN)
+  @Roles(...PLATFORM_REFUND_ROLES)
   async refund(
     @Body()
     body: { original_transaction_id: string; amount: number; reason: string },

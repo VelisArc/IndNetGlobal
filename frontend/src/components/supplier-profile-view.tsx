@@ -1059,6 +1059,51 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
                   </div>
                 )}
 
+                {supplier.offers_logistics && (
+                  <div className="flex items-start gap-2 border-b border-slate-100 pb-3">
+                    <Package className="w-4 h-4 text-slate-400 mt-0.5" />
+                    <div>
+                      <p className="font-semibold text-slate-500">Logistics services</p>
+                      <p className="mt-0.5 text-slate-700">
+                        Ships orders for other companies through the platform
+                        shipping desk.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {(supplier.payment_upi_id || supplier.payment_link) && (
+                  <div className="flex items-start gap-2 border-b border-slate-100 pb-3">
+                    <Landmark className="w-4 h-4 text-slate-400 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-500">
+                        Direct online payment
+                      </p>
+                      {supplier.payment_upi_id && (
+                        <p className="mt-0.5 break-all font-mono text-slate-800">
+                          {supplier.payment_upi_id}
+                        </p>
+                      )}
+                      {supplier.payment_link &&
+                        /^https?:\/\//i.test(supplier.payment_link) && (
+                          <a
+                            href={supplier.payment_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-0.5 block break-all font-medium text-primary-600 hover:underline"
+                          >
+                            Open payment link
+                          </a>
+                        )}
+                      {supplier.payment_notes && (
+                        <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                          {supplier.payment_notes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Social links */}
                 {supplier.social_links && Object.values(supplier.social_links).some(Boolean) && (
                   <div>

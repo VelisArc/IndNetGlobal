@@ -22,32 +22,42 @@ const sections = [
   {
     title: 'Platform Role',
     content:
-      'IndNetGlobal is a B2B platform that connects buyers with verified suppliers. We facilitate product discovery, inquiries, quotes, and purchase order workflows. Physical shipping and logistics are handled directly between the buyer and supplier according to their agreed terms.',
+      'IndNetGlobal is a B2B platform that connects buyers with suppliers and records marketplace orders. Physical shipping is fulfilled by the seller, either with the seller’s own logistics or through a third-party logistics partner chosen on the platform. IndNetGlobal is not the carrier, freight forwarder or insurer and does not take possession of goods.',
+  },
+  {
+    title: 'Seller Shipping',
+    content:
+      'A seller may ship orders itself. In that case the seller sets a flat shipping fee on the listing, which is shown at checkout and included in the order total. The seller is responsible for packing, handover, tracking and delivery updates.',
+  },
+  {
+    title: 'Third-Party Logistics Quotes',
+    content:
+      'A seller may instead request a logistics partner from the platform’s shipping desk. The logistics company quotes a charge based on pickup and delivery locations and distance. Once the seller accepts the quote, the shipping charge joins the order total and the buyer pays the final amount. The quote, provider, ETA and tracking number are recorded on the order.',
   },
   {
     title: 'Shipping Terms',
     content:
-      'All shipping terms (Incoterms, freight mode, insurance, customs clearance) are negotiated between the buyer and supplier during the quote and purchase order process. IndNetGlobal does not set or enforce shipping terms for transactions.',
+      'Incoterms, freight mode, insurance and customs clearance for business shipments are agreed between the buyer, the seller and any logistics partner. IndNetGlobal records the shipping charge but does not set or enforce carrier terms for transactions.',
   },
   {
     title: 'Delivery Coordination',
     content:
-      'Once a purchase order is confirmed, the supplier is responsible for fulfilling the order according to the agreed delivery schedule. Tracking and delivery updates are communicated through the platform messaging system or directly by the supplier.',
+      'Once an order is confirmed, the seller is responsible for fulfilling it according to the agreed delivery schedule. Tracking and delivery updates are communicated through the platform or directly by the seller or logistics partner.',
   },
   {
     title: 'International Shipments',
     content:
-      'For international B2B transactions, buyers and suppliers are responsible for compliance with export/import regulations, customs documentation, duties, and taxes. IndNetGlobal provides tools for geo-commerce discovery but does not handle customs or trade compliance.',
+      'For international B2B transactions, buyers and sellers are responsible for compliance with export/import regulations, customs documentation, duties, and taxes. IndNetGlobal provides tools for geo-commerce discovery but does not handle customs or trade compliance.',
   },
   {
     title: 'Dispute Resolution',
     content:
-      'Shipping disputes (damaged goods, delayed delivery, missing items) should be resolved directly between the buyer and supplier. IndNetGlobal may provide mediation support through the platform dispute resolution tools if both parties agree.',
+      'Shipping disputes (damaged goods, delayed delivery, missing items) should be resolved directly between the buyer, seller and logistics partner. IndNetGlobal may provide mediation support through platform tools if both parties agree.',
   },
   {
     title: 'Logistics Partners',
     content:
-      'IndNetGlobal does not directly partner with or endorse specific logistics providers. Buyers and suppliers are free to choose their preferred freight forwarders, carriers, and logistics partners based on their requirements and agreements.',
+      'Companies that opt in to “We ship orders for other companies” appear in the logistics partner directory. Listing is not an endorsement or a guarantee of service. Sellers and buyers remain responsible for choosing a partner and agreeing terms.',
   },
 ];
 
@@ -62,7 +72,7 @@ export default function ShippingPage() {
           </div>
           <h1 className="mb-3 text-4xl font-bold text-white tracking-tight lg:text-5xl">Shipping Policy</h1>
           <p className="text-base text-white/80 max-w-2xl mx-auto leading-relaxed">
-            Last updated: June 8, 2026. This policy explains how shipping and delivery works for transactions facilitated through IndNetGlobal.
+            Last updated: October 31, 2026. This policy explains self-shipping and third-party logistics quotes for marketplace orders.
           </p>
         </div>
       </section>
@@ -75,7 +85,7 @@ export default function ShippingPage() {
                 <Package className="h-6 w-6 text-blue-600" />
                 <h2 className="mt-4 text-lg font-bold text-slate-900">Buyer-Supplier Direct</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Shipping is handled directly between transacting parties with agreed Incoterms and logistics.
+                  Sellers ship themselves with a flat fee, or request a logistics partner that quotes by distance.
                 </p>
               </div>
               <div className="content-card p-6 bg-white rounded-2xl shadow-sm">

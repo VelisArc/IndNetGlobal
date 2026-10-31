@@ -30,7 +30,8 @@ const controls = [
 const checklist = [
   'Production JWT secrets must be configured through environment variables.',
   'OAuth sign-in is enabled for Google, GitHub and Microsoft with verified provider credentials.',
-  'Payment providers are shown only when live configuration exists.',
+  'Payment providers are shown only when live configuration exists; Razorpay checkout is limited to subscription billing.',
+  'Marketplace product payments are cash-on-delivery or paid directly to the seller; the platform never holds product funds.',
   'Public pages expose marketing-safe company fields only; KYC documents, drafts and bank details stay private.',
   'Workspace pages are excluded from public search indexing.',
   'Private API access requires authenticated and authorized users.',

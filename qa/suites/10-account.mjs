@@ -141,7 +141,7 @@ export default {
       }
       const setup = await ctx.ws.get('/me/profile/setup-status');
       const hasCompanyProfile = Boolean(
-        ctx.data(setup, 'profile setup')?.exists,
+        ctx.data(setup, 'profile setup')?.is_complete,
       );
       const invite = await ctx.ws.post('/private/iam/connections', {
         receiver_org_id: PLATFORM_ORG,

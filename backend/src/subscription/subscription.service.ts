@@ -1920,7 +1920,8 @@ export class SubscriptionService implements OnModuleInit {
   // ============================================================
 
   comparePlans(): any {
-    // Public comparison only advertises plans that can actually be purchased.
+    // Advertise the full catalogue but keep the contact-only flag so clients
+    // never render a self-serve checkout action for negotiated plans.
     return this.listAllPlans()
       .filter((p) => p.is_active)
       .map((p) => ({
@@ -1932,6 +1933,7 @@ export class SubscriptionService implements OnModuleInit {
         features: p.features,
         limits: p.limits,
         is_active: p.is_active,
+        contact_only: p.contact_only === true,
       }));
   }
 }

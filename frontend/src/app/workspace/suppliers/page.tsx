@@ -57,7 +57,7 @@ interface Supplier {
   main_products?: string[];
   certifications_count?: number;
   product_count?: number;
-  organization?: { state?: string; country?: string; type?: string; logo_url?: string };
+  organization?: { id?: string; state?: string; country?: string; type?: string; logo_url?: string };
   logo_url?: string;
 }
 
@@ -121,8 +121,24 @@ export default function SuppliersPage() {
           ? apiGet<Supplier[]>('/private/procurement/suppliers').catch(() => [])
           : Promise.resolve([]),
       ]);
-      setDiscovered(publicResult.suppliers || []);
-      setManaged(Array.isArray(privateResult) ? privateResult : []);
+      // Your own company is never a sourcing target: keep it out of both the
+      // public discovery results and the private supplier book.
+      const ownOrgId = user?.organization_id || null;
+      const isOwnCompany = (supplier: Supplier) =>
+        Boolean(
+          ownOrgId &&
+            (supplier.org_id === ownOrgId ||
+              supplier.id === ownOrgId ||
+              supplier.organization?.id === ownOrgId),
+        );
+      setDiscovered(
+        (publicResult.suppliers || []).filter((supplier) => !isOwnCompany(supplier)),
+      );
+      setManaged(
+        (Array.isArray(privateResult) ? privateResult : []).filter(
+          (supplier) => !isOwnCompany(supplier),
+        ),
+      );
     } catch {
       toast.error('Failed to load supplier ecosystem');
     } finally {

@@ -812,7 +812,8 @@ export default function PurchasesPage() {
 
                 {tab === 'buyer' &&
                   order.payment_method === 'online' &&
-                  order.payment_status !== 'paid' && (
+                  order.payment_status !== 'paid' &&
+                  order.status === 'pending_payment' && (
                     <div className="mt-2 border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
                       {order.seller_payment?.upi_id ||
                       order.seller_payment?.link ? (

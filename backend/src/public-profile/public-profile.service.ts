@@ -439,6 +439,12 @@ export class PublicProfileService {
       }
     }
 
+    // A half-saved Business Identity is a personal account, exactly as the
+    // identity endpoint reports. Never publish its company details.
+    if (publicView && !isCompanyProfileComplete(profile)) {
+      return null;
+    }
+
     if (!profile.trust_score || profile.trust_score === 0) {
       await this.calculateTrustScore(profile);
     }

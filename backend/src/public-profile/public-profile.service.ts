@@ -815,6 +815,11 @@ export class PublicProfileService {
       company_type: org.type || 'Business',
       description: org.description || null,
       website: org.website || null,
+      // Contact details live on the organisation row for accounts that never
+      // created a company profile; without them the public page hid the only
+      // reachable business email and phone.
+      email: org.email || null,
+      phone: org.phone || null,
       logo_url: org.logo_url || null,
       cover_image_url: org.cover_image_url || null,
       business_description: null,

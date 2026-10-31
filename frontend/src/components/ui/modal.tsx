@@ -10,9 +10,11 @@ interface ModalProps {
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
+  /** Padding for the title/close row (used by full-bleed dialogs). */
+  headerClassName?: string;
 }
 
-export function Modal({ isOpen, onClose, title, children, size = 'md', className = '' }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, size = 'md', className = '', headerClassName = '' }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -74,7 +76,7 @@ export function Modal({ isOpen, onClose, title, children, size = 'md', className
           tabIndex={-1}
           className={`inline-block w-full ${sizes[size]} p-6 my-8 text-left align-middle transition-all transform bg-white shadow-modal rounded-lg animate-fade-in relative ${className}`}
         >
-          <div className="flex items-center justify-between mb-3">
+          <div className={`flex items-center justify-between mb-3 ${headerClassName}`}>
             {title && <h3 id={titleId} className="text-lg font-semibold text-text">{title}</h3>}
             <button
               onClick={onClose}

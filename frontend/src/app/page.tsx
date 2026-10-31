@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import Script from 'next/script';
 import {
+  ArrowLeftRight,
   ArrowRight,
   BarChart3,
   Building2,
@@ -13,6 +14,7 @@ import {
   Globe2,
   MapPin,
   PackageSearch,
+  Search,
   ShieldCheck,
   Sparkles,
   Truck,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
+import { getPublicPlans, planFeatureLabel } from '@/lib/public-plans';
 
 export const metadata: Metadata = {
   title: 'Verified B2B Supplier Network and Procurement OS',
@@ -134,6 +137,70 @@ const categories = [
   { icon: Users, name: 'Supplier Services' },
 ];
 
+const featureGroups = [
+  {
+    title: 'Discover and qualify',
+    icon: Search,
+    summary: 'Find the right supplier before you engage.',
+    items: [
+      { label: 'Marketplace search', desc: 'Products, suppliers, categories and locations', href: '/search' },
+      { label: 'Supplier profiles', desc: 'Capabilities, certifications and contact details', href: '/suppliers' },
+      { label: 'Category coverage', desc: 'Industrial categories and sub-categories', href: '/categories' },
+      { label: 'Geo commerce map', desc: 'Clusters, warehouses and transport corridors', href: '/geo-commerce' },
+      { label: 'Company verification', desc: 'Verified identities and trust signals', href: '/workspace/verification' },
+    ],
+  },
+  {
+    title: 'Source and connect',
+    icon: ArrowLeftRight,
+    summary: 'Turn interest into a tracked conversation.',
+    items: [
+      { label: 'Product connections', desc: 'Connect to listings and track seller approval', href: '/workspace/connections' },
+      { label: 'Company connections', desc: 'Direct buyer-supplier relationships', href: '/workspace/suppliers' },
+      { label: 'Sourcing requests', desc: 'Route requirements to your network or open pool', href: '/workspace/rfqs' },
+      { label: 'Product inquiries', desc: 'Ask sellers directly from any listing', href: '/workspace/inquiries' },
+      { label: 'Quotes and comparison', desc: 'Review, compare and accept quotations', href: '/workspace/quotes' },
+      { label: 'Messages', desc: 'Keep every deal conversation in one thread', href: '/workspace/chat' },
+    ],
+  },
+  {
+    title: 'Procure and deliver',
+    icon: ClipboardList,
+    summary: 'Run the order from approval to delivery.',
+    items: [
+      { label: 'Products and BOM', desc: 'Publish catalog items and bill of materials', href: '/workspace/products' },
+      { label: 'Approvals', desc: 'Route purchases through internal sign-off', href: '/workspace/approvals' },
+      { label: 'Purchase orders', desc: 'Issue and track POs end to end', href: '/workspace/orders' },
+      { label: 'Payments', desc: 'Record and reconcile supplier payments', href: '/workspace/payments' },
+      { label: 'Purchases', desc: 'Order history, status and delivery', href: '/workspace/purchases' },
+      { label: 'Inventory', desc: 'Track stock levels and reorder points', href: '/workspace/inventory' },
+      { label: 'Shipments', desc: 'Dispatch, transit and delivery milestones', href: '/workspace/shipments' },
+      { label: 'Documents', desc: 'Invoices, drawings, certificates and contracts', href: '/workspace/documents' },
+    ],
+  },
+  {
+    title: 'Run and govern',
+    icon: ShieldCheck,
+    summary: 'Keep people, data and spend accountable.',
+    items: [
+      { label: 'Team and roles', desc: 'Invite members and scope permissions', href: '/workspace/team' },
+      { label: 'Audit log', desc: 'Every action attributed to a person', href: '/workspace/audit' },
+      { label: 'Analytics', desc: 'Sourcing performance and spend signals', href: '/workspace/analytics' },
+      { label: 'AI assistant', desc: 'Guided answers across your workspace', href: '/workspace/assistant' },
+      { label: 'API keys and integrations', desc: 'Automate discovery and procurement', href: '/workspace/api-keys' },
+      { label: 'Subscription and usage', desc: 'Plan limits reflected live', href: '/workspace/subscriptions' },
+      { label: 'Location workspace', desc: 'Locate suppliers and plan corridors', href: '/workspace/geo' },
+      { label: 'Settings and preferences', desc: 'Notifications, security and defaults', href: '/workspace/settings' },
+    ],
+  },
+];
+
+const planDescriptions: Record<string, string> = {
+  free: 'For buyers and suppliers starting with supplier discovery.',
+  premium: 'For teams running private sourcing, quotes and approvals.',
+  enterprise: 'For multi-location operations with governance and API needs.',
+};
+
 const proofRows = [
   { label: 'Supplier identity', value: 'Company, location, capability' },
   { label: 'Procurement records', value: 'Inquiry, quote, approval, order' },
@@ -169,10 +236,10 @@ const structuredData = [
     offers: {
       '@type': 'AggregateOffer',
       lowPrice: '0',
-      highPrice: '4999',
+      highPrice: '2999',
       priceCurrency: 'INR',
-      offerCount: '3',
-      category: 'Free registration with paid upgrades',
+      offerCount: '2',
+      category: 'Free and Premium plans; Enterprise by arrangement',
     },
     publisher: {
       '@type': 'Organization',
@@ -183,7 +250,10 @@ const structuredData = [
   },
 ];
 
-export default function HomePage() {
+export const revalidate = 300;
+
+export default async function HomePage() {
+  const plans = await getPublicPlans();
   return (
     <div className="min-h-screen bg-white text-slate-900">
       <Script
@@ -313,6 +383,65 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="border-b border-slate-200 bg-white py-16 lg:py-20">
+          <div className="page-shell">
+            <div className="max-w-3xl">
+              <div className="inline-flex items-center gap-2 border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase text-slate-600">
+                <ClipboardList className="h-4 w-4 text-slate-700" />
+                Platform capabilities
+              </div>
+              <h2 className="mt-5 text-3xl font-semibold leading-tight text-slate-900 lg:text-4xl">
+                Every module your sourcing team needs.
+              </h2>
+              <p className="mt-4 max-w-2xl text-sm font-medium leading-7 text-slate-600">
+                Discovery, connections, inquiries, quotes, approvals, orders,
+                logistics, documents, governance and integrations run in one
+                workspace with a single audit trail.
+              </p>
+            </div>
+
+            <div className="mt-10 grid gap-px border border-slate-200 bg-slate-200 md:grid-cols-2 xl:grid-cols-4">
+              {featureGroups.map((group) => (
+                <div key={group.title} className="bg-white p-6">
+                  <div className="flex items-start gap-3 border-b border-slate-200 pb-4">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center border border-slate-200 bg-slate-50 text-slate-800">
+                      <group.icon className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-900">
+                        {group.title}
+                      </h3>
+                      <p className="mt-1 text-xs font-medium leading-5 text-slate-500">
+                        {group.summary}
+                      </p>
+                    </div>
+                  </div>
+                  <ul className="mt-3 divide-y divide-slate-100">
+                    {group.items.map((item) => (
+                      <li key={item.label}>
+                        <Link
+                          href={item.href}
+                          className="group flex items-start gap-2.5 py-3"
+                        >
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          <span>
+                            <span className="block text-sm font-medium text-slate-900 group-hover:text-slate-700">
+                              {item.label}
+                            </span>
+                            <span className="mt-0.5 block text-xs leading-5 text-slate-500">
+                              {item.desc}
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         <section className="border-y border-slate-200 bg-white py-16 lg:py-20">
           <div className="page-shell grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-start">
             <div className="lg:sticky lg:top-24">
@@ -412,6 +541,103 @@ export default function HomePage() {
                   <ArrowRight className="h-4 w-4 text-slate-500 transition-transform group-hover:translate-x-1" />
                 </Link>
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-y border-slate-200 bg-white py-16 lg:py-20" aria-labelledby="home-plans">
+          <div className="page-shell">
+            <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <div className="inline-flex items-center gap-2 border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase text-slate-600">
+                  <ShieldCheck className="h-4 w-4 text-blue-700" />
+                  Plans
+                </div>
+                <h2 id="home-plans" className="mt-5 text-3xl font-semibold leading-tight text-slate-900 lg:text-4xl">
+                  Plans that grow with your procurement.
+                </h2>
+                <p className="mt-4 max-w-2xl text-sm font-medium leading-7 text-slate-600">
+                  Start free, upgrade when your team needs unlimited inquiries,
+                  analytics, API access or dedicated onboarding. Enterprise is
+                  arranged directly with our team.
+                </p>
+              </div>
+              <Link
+                href="/pricing"
+                className="inline-flex shrink-0 items-center gap-2 border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-900"
+              >
+                Compare all plans
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid gap-px border border-slate-200 bg-slate-200 lg:grid-cols-3">
+              {plans.map((plan) => {
+                const contactOnly = plan.contact_only === true;
+                const popular = plan.id === 'premium';
+                const href = contactOnly
+                  ? '/contact'
+                  : popular
+                    ? '/register?plan=premium'
+                    : '/register';
+                const cta = contactOnly
+                  ? 'Contact sales'
+                  : popular
+                    ? 'Start Premium'
+                    : 'Create free workspace';
+                return (
+                  <div
+                    key={plan.id}
+                    className={`flex flex-col bg-white p-6 ${popular ? 'border-t-2 border-slate-900' : ''}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-lg font-semibold text-slate-900">
+                        {plan.name}
+                      </h3>
+                      {popular && (
+                        <span className="border border-slate-300 bg-slate-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                          Most popular
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 min-h-10 text-sm font-medium leading-5 text-slate-500">
+                      {planDescriptions[plan.id] || 'B2B workspace plan'}
+                    </p>
+                    <p className="mt-4 text-3xl font-semibold text-slate-900">
+                      {contactOnly
+                        ? 'Custom'
+                        : plan.price > 0
+                          ? `INR ${plan.price.toLocaleString('en-IN')}`
+                          : 'Free'}
+                      <span className="ml-1 text-xs font-medium text-slate-500">
+                        {contactOnly ? 'pricing' : plan.price > 0 ? '/ month' : 'forever'}
+                      </span>
+                    </p>
+                    <Link
+                      href={href}
+                      className={`mt-5 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold transition-colors ${
+                        contactOnly
+                          ? 'border border-slate-300 bg-white text-slate-900 hover:border-slate-900'
+                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      {cta}
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    <ul className="mt-5 space-y-2.5 border-t border-slate-200 pt-5">
+                      {plan.features.slice(0, 6).map((feature) => (
+                        <li
+                          key={feature}
+                          className="flex gap-2 text-sm font-medium text-slate-600"
+                        >
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                          {planFeatureLabel(feature)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>

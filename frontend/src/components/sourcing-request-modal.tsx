@@ -450,33 +450,34 @@ export function SourcingRequestModal({
       onClose={onClose}
       title="New sourcing request"
       size="xl"
-      className="!my-2 !max-w-[1080px] !rounded-none !p-0 sm:!my-6"
+      className="!my-2 !max-w-[1120px] !rounded-none !p-0 sm:!my-6"
+      headerClassName="px-5 pb-4 pt-5 sm:px-6"
     >
       <form onSubmit={submit} className="flex max-h-[calc(100dvh-11rem)] min-h-0 flex-col bg-white sm:max-h-[88vh]">
         {/* Summary strip */}
         <div className="grid shrink-0 gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-3">
-          <div className="bg-slate-50 px-4 py-3">
+          <div className="bg-slate-50 px-5 py-4">
             <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">01 · Requirement</p>
             <p className="mt-1 truncate text-xs font-bold text-slate-900">{productName || 'Product or material'}</p>
           </div>
-          <div className="bg-slate-50 px-4 py-3">
+          <div className="bg-slate-50 px-5 py-4">
             <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">02 · Supplier</p>
             <p className="mt-1 truncate text-xs font-bold text-slate-900">
               {resolvedSupplier ? resolvedSupplier.name : 'Open to verified suppliers'}
             </p>
           </div>
-          <div className="bg-slate-50 px-4 py-3">
+          <div className="bg-slate-50 px-5 py-4">
             <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">03 · Delivery</p>
             <p className="mt-1 truncate text-xs font-bold text-slate-900">{deliverySummary || 'Location pending'}</p>
           </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="grid gap-4 p-4 lg:grid-cols-[1fr_320px]">
+          <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[1fr_340px]">
             <div className="space-y-4">
               {/* Product */}
               <section className="border border-slate-200 bg-white">
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+                <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
                   <h4 className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
                     <Package className="h-3.5 w-3.5 text-slate-500" /> Product or material
                   </h4>
@@ -488,7 +489,7 @@ export function SourcingRequestModal({
                     {product ? 'Change listing' : showProductPicker ? 'Hide catalog' : 'Attach listing'}
                   </button>
                 </div>
-                <div className="space-y-3 p-4">
+                <div className="space-y-4 p-5">
                   {product ? (
                     <div className="flex gap-3 border border-slate-200 bg-slate-50 p-3">
                       <div className="h-14 w-14 shrink-0 border border-slate-200 bg-white">
@@ -581,7 +582,7 @@ export function SourcingRequestModal({
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="sm:col-span-2">
-                      <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                      <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                         Requirement name *
                       </label>
                       <input
@@ -593,7 +594,7 @@ export function SourcingRequestModal({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Quantity *</label>
+                      <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Quantity *</label>
                       <input
                         type="number"
                         min={1}
@@ -604,7 +605,7 @@ export function SourcingRequestModal({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Unit</label>
+                      <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Unit</label>
                       <select
                         value={unit}
                         onChange={(event) => setUnit(event.target.value)}
@@ -621,13 +622,13 @@ export function SourcingRequestModal({
 
               {/* Supplier routing */}
               <section className="border border-slate-200 bg-white">
-                <div className="border-b border-slate-100 px-4 py-2.5">
+                <div className="border-b border-slate-100 px-5 py-3">
                   <h4 className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
                     <Building2 className="h-3.5 w-3.5 text-slate-500" /> Who should quote this?
                   </h4>
                 </div>
-                <div className="space-y-3 p-4">
-                  <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-4 p-5">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     {routeOptions.map((option) => {
                       const Icon = option.icon;
                       const active = mode === option.id;
@@ -637,7 +638,7 @@ export function SourcingRequestModal({
                           type="button"
                           disabled={option.disabled}
                           onClick={() => setMode(option.id)}
-                          className={`flex items-start gap-2.5 border p-3 text-left transition-colors ${
+                          className={`flex items-start gap-3 border p-4 text-left transition-colors ${
                             active
                               ? 'border-slate-900 bg-slate-950 text-white'
                               : option.disabled
@@ -742,7 +743,7 @@ export function SourcingRequestModal({
                   )}
 
                   <div className="border-t border-slate-100 pt-3">
-                    <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Buyer reference / BOM note</label>
+                    <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Buyer reference / BOM note</label>
                     <input
                       value={referenceNote}
                       onChange={(event) => setReferenceNote(event.target.value)}
@@ -755,12 +756,12 @@ export function SourcingRequestModal({
 
               {/* Requirement details */}
               <section className="border border-slate-200 bg-white">
-                <div className="border-b border-slate-100 px-4 py-2.5">
+                <div className="border-b border-slate-100 px-5 py-3">
                   <h4 className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
                     <ClipboardListIcon /> Requirement details *
                   </h4>
                 </div>
-                <div className="space-y-3 p-4">
+                <div className="space-y-4 p-5">
                   <textarea
                     required
                     rows={4}
@@ -780,41 +781,41 @@ export function SourcingRequestModal({
                   {advancedOpen && (
                     <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Incoterm</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Incoterm</label>
                         <select value={incoterm} onChange={(event) => setIncoterm(event.target.value)} className="h-9 w-full border border-slate-300 bg-white px-2 text-xs font-bold text-slate-900 outline-none focus:border-slate-900">
                           {incotermOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Freight mode</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Freight mode</label>
                         <select value={freightMode} onChange={(event) => setFreightMode(event.target.value)} className="h-9 w-full border border-slate-300 bg-white px-2 text-xs font-bold text-slate-900 outline-none focus:border-slate-900">
                           {freightModeOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Payment terms</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Payment terms</label>
                         <select value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} className="h-9 w-full border border-slate-300 bg-white px-2 text-xs font-bold text-slate-900 outline-none focus:border-slate-900">
                           {paymentTermOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Need by date</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Need by date</label>
                         <input type="date" value={needByDate} onChange={(event) => setNeedByDate(event.target.value)} className="h-9 w-full border border-slate-300 bg-white px-2 text-xs font-bold text-slate-900 outline-none focus:border-slate-900" />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Compliance documents</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Compliance documents</label>
                         <textarea rows={2} value={compliance} onChange={(event) => setCompliance(event.target.value)} className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Packaging requirements</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Packaging requirements</label>
                         <textarea rows={2} value={packaging} onChange={(event) => setPackaging(event.target.value)} className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Inspection / quality requirements</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Inspection / quality requirements</label>
                         <textarea rows={2} value={inspection} onChange={(event) => setInspection(event.target.value)} className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Drawing / document link</label>
+                        <label className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Drawing / document link</label>
                         <input type="url" value={attachmentsLink} onChange={(event) => setAttachmentsLink(event.target.value)} placeholder="https://..." className="h-9 w-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
                       </div>
                     </div>
@@ -826,12 +827,12 @@ export function SourcingRequestModal({
             {/* Delivery rail */}
             <aside className="space-y-4">
               <section className="border border-slate-200 bg-white">
-                <div className="border-b border-slate-100 px-4 py-2.5">
+                <div className="border-b border-slate-100 px-5 py-3">
                   <h4 className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
                     <Landmark className="h-3.5 w-3.5 text-slate-500" /> Delivery location *
                   </h4>
                 </div>
-                <div className="space-y-2 p-4">
+                <div className="space-y-3 p-5">
                   {deliveryOptions.length > 0 ? (
                     <>
                       <select
@@ -871,7 +872,7 @@ export function SourcingRequestModal({
                 </div>
               </section>
 
-              <section className="border border-slate-200 bg-slate-50 p-4">
+              <section className="border border-slate-200 bg-slate-50 p-5">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Routing preview</p>
                 <p className="mt-2 text-xs font-extrabold text-slate-900">
                   {resolvedSupplier ? resolvedSupplier.name : 'Verified supplier pool'}
@@ -888,7 +889,7 @@ export function SourcingRequestModal({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-6">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
             <span className={`h-1.5 w-1.5 ${resolvedSupplier ? 'bg-emerald-500' : 'bg-amber-500'}`} />
             {resolvedSupplier ? `Direct request to ${resolvedSupplier.name}` : 'Request will be published to the open pool'}

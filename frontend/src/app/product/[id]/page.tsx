@@ -88,6 +88,11 @@ export default function ProductDetailPage() {
       router.push('/login');
       return;
     }
+    const sellerOrgId = product?.organization_id || (product?.organization as any)?.id;
+    if (sellerOrgId && user.organization_id === String(sellerOrgId)) {
+      toast.error('You cannot request a quote on your own listing.');
+      return;
+    }
     if (!isProfileComplete()) {
       setProfileGateOpen(true);
       return;
@@ -298,6 +303,11 @@ export default function ProductDetailPage() {
     }
     const orgId = product.organization_id || product.organization?.id;
     if (!orgId) return;
+    // Never let a seller connect to (or request approval from) their own listing.
+    if (user.organization_id && user.organization_id === String(orgId)) {
+      toast.error('This is your own listing — no connection request is needed.');
+      return;
+    }
     if (!user.organization_id) {
       setCompanyProfileGateOpen(true);
       return;
@@ -973,7 +983,8 @@ export default function ProductDetailPage() {
                 </Button>
               )}
 
-              <>
+              {!isOwnListing && (
+                <>
                 {connectionLoading ? (
                     <Button
                       className="w-full"
@@ -1031,7 +1042,6 @@ export default function ProductDetailPage() {
                       )}
                     </div>
                   )}
-              </>
 
               {connectionStatus === 'accepted' && (
                 <Link href="/workspace/connections?tab=products" className="block">
@@ -1043,6 +1053,14 @@ export default function ProductDetailPage() {
 
               <Button className="w-full" variant="outline" size="lg" onClick={handleRequestQuote}
                 leftIcon={<Package className="w-4 h-4" />}>Request Quote</Button>
+                </>
+              )}
+
+              {isOwnListing && (
+                <p className="border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-center text-xs font-semibold text-slate-600">
+                  This is your own listing. Manage it from your catalog.
+                </p>
+              )}
               {!isOwnListing && (
                 <Button
                   className="w-full border-slate-300 text-slate-800 hover:bg-slate-50"

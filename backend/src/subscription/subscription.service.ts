@@ -994,6 +994,9 @@ export class SubscriptionService implements OnModuleInit {
         features: PLAN_FEATURES.enterprise,
         limits: PLAN_LIMITS.enterprise,
         is_active: true,
+        // Enterprise is a negotiated engagement: it must never be bought
+        // through self-serve checkout. Admins can still grant it manually.
+        contact_only: true,
       },
     ];
     return [...base, ...Array.from(this.customPlans.values())];
@@ -1127,6 +1130,11 @@ export class SubscriptionService implements OnModuleInit {
   ): Promise<any> {
     const interval = data.interval === 'yearly' ? 'yearly' : 'monthly';
     const targetPlan = this.getActivePlan(data.plan_id || 'premium');
+    if (targetPlan.contact_only) {
+      throw new BadRequestException(
+        'Enterprise plans are arranged with our sales team. Please use the Contact page.',
+      );
+    }
     if (Number(targetPlan.price) <= 0) {
       throw new BadRequestException('Free plan does not require checkout');
     }
@@ -1545,6 +1553,11 @@ export class SubscriptionService implements OnModuleInit {
     // Deactivated plans must not be selectable, even when the caller knows the
     // plan id. `getActivePlan` throws a 404 for missing/inactive plans.
     const targetPlan = this.getActivePlan(newPlanId);
+    if (targetPlan.contact_only) {
+      throw new BadRequestException(
+        'Enterprise plans are arranged with our sales team. Please use the Contact page.',
+      );
+    }
     if (Number(targetPlan.price) > 0) {
       throw new BadRequestException(
         'Paid plans require Razorpay checkout. Use POST /api/v1/subscription/checkout/razorpay.',

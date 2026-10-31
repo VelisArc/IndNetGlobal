@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   BarChart3,
   Check,
@@ -26,6 +27,8 @@ interface Plan {
   features: string[];
   limits: Record<string, number>;
   is_active?: boolean;
+  /** Negotiated plans are contact-only and never self-serve purchasable. */
+  contact_only?: boolean;
 }
 
 interface Subscription {
@@ -435,9 +438,10 @@ export default function SubscriptionsPage() {
         <div className="grid gap-5 md:grid-cols-3">
           {plans.map((plan) => {
             const active = currentPlanId === plan.id;
+            const contactOnly = plan.contact_only === true;
             const price =
               interval === "yearly" ? Math.round(plan.price * 10) : plan.price;
-            const paid = price > 0;
+            const paid = price > 0 && !contactOnly;
             return (
               <Card
                 key={plan.id}
@@ -449,10 +453,11 @@ export default function SubscriptionsPage() {
                   <div>
                     <h4 className="text-lg font-bold text-text">{plan.name}</h4>
                     <p className="mt-1 text-2xl font-bold text-text">
-                      {plan.currency} {price.toLocaleString()}
+                      {contactOnly
+                        ? "Custom"
+                        : `${plan.currency} ${price.toLocaleString()}`}
                       <span className="text-xs font-medium text-text-muted">
-                        {" "}
-                        / {interval}
+                        {contactOnly ? " pricing" : ` / ${interval}`}
                       </span>
                     </p>
                   </div>
@@ -479,33 +484,42 @@ export default function SubscriptionsPage() {
                     </p>
                   ))}
                 </div>
-                <Button
-                  className="mt-5 w-full"
-                  variant={active ? "outline" : "primary"}
-                  disabled={active || acting === plan.id}
-                  isLoading={acting === plan.id}
-                  leftIcon={
-                    !active && paid ? (
-                      <CreditCard className="h-4 w-4" />
-                    ) : undefined
-                  }
-                  onClick={() =>
-                    paid
-                      ? startRazorpayCheckout(plan)
-                      : runAction(
-                          plan.id,
-                          "/subscription/switch-plan",
-                          { plan_id: plan.id, interval },
-                          `Switched to ${plan.name}`,
-                        )
-                  }
-                >
-                  {active
-                    ? "Current Plan"
-                    : paid
-                      ? `Pay & Choose ${plan.name}`
-                      : `Choose ${plan.name}`}
-                </Button>
+                {contactOnly && !active ? (
+                  <Link
+                    href="/contact"
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-900"
+                  >
+                    Contact Sales
+                  </Link>
+                ) : (
+                  <Button
+                    className="mt-5 w-full"
+                    variant={active ? "outline" : "primary"}
+                    disabled={active || acting === plan.id}
+                    isLoading={acting === plan.id}
+                    leftIcon={
+                      !active && paid ? (
+                        <CreditCard className="h-4 w-4" />
+                      ) : undefined
+                    }
+                    onClick={() =>
+                      paid
+                        ? startRazorpayCheckout(plan)
+                        : runAction(
+                            plan.id,
+                            "/subscription/switch-plan",
+                            { plan_id: plan.id, interval },
+                            `Switched to ${plan.name}`,
+                          )
+                    }
+                  >
+                    {active
+                      ? "Current Plan"
+                      : paid
+                        ? `Pay & Choose ${plan.name}`
+                        : `Choose ${plan.name}`}
+                  </Button>
+                )}
               </Card>
             );
           })}

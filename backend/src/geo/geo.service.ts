@@ -872,7 +872,7 @@ export class GeoService {
           headers: {
             Accept: 'application/json',
             'Accept-Language': 'en',
-            'User-Agent': 'IndNetGlobal/1.0 (https://indnetglobal.com)',
+            'User-Agent': 'IndNetGlobal/1.0 (https://indnet.in)',
           },
           signal: controller.signal,
         },
@@ -947,7 +947,7 @@ export class GeoService {
           headers: {
             Accept: 'application/json',
             'Accept-Language': 'en',
-            'User-Agent': 'IndNetGlobal/1.0 (https://indnetglobal.com)',
+            'User-Agent': 'IndNetGlobal/1.0 (https://indnet.in)',
           },
           signal: controller.signal,
         },

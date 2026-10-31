@@ -1062,7 +1062,7 @@ export class AuthSecurityService {
       },
       security: { suspicious_activities: suspicious },
       backup_codes_remaining: backupCodesCount,
-      note: 'This export contains all personal data we hold about you. Contact privacy@indnetglobal.com to request deletion.',
+      note: 'This export contains all personal data we hold about you. Contact privacy@indnet.in to request deletion.',
     };
   }
 

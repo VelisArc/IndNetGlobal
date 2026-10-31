@@ -457,8 +457,9 @@ export class IamController {
       req.user.organization_id,
     );
     return {
-      latitude: org?.latitude ? Number(org.latitude) : null,
-      longitude: org?.longitude ? Number(org.longitude) : null,
+      // 0 is a real coordinate (equator / prime meridian); only null means unset.
+      latitude: org?.latitude != null ? Number(org.latitude) : null,
+      longitude: org?.longitude != null ? Number(org.longitude) : null,
       name: org?.name || null,
     };
   }
@@ -508,8 +509,8 @@ export class IamController {
         id: myOrg?.id,
         name: myOrg?.name,
         type: myOrg?.type,
-        latitude: myOrg?.latitude ? Number(myOrg.latitude) : null,
-        longitude: myOrg?.longitude ? Number(myOrg.longitude) : null,
+        latitude: myOrg?.latitude != null ? Number(myOrg.latitude) : null,
+        longitude: myOrg?.longitude != null ? Number(myOrg.longitude) : null,
         city: myOrg?.city,
         state: myOrg?.state,
         country: myOrg?.country,

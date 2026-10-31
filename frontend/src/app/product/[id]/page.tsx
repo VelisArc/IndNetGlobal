@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, Loader2, AlertTriangle, UserCircle, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, AlertTriangle, UserCircle, ShoppingBag, Hourglass } from 'lucide-react';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { useAccountKind } from '@/components/account-kind-provider';
 import { useAuthStore } from '@/stores/auth-store';
@@ -283,16 +283,37 @@ export default function ProductDetailPage() {
     }
     setConnectionActionLoading(true);
     try {
-      const setup = await apiGet<any>('/me/profile/setup-status');
-      if (!setup?.exists) {
+      // A failing setup probe must not block the request itself: the API
+      // validates the company profile and returns the real reason.
+      const setup = await apiGet<any>('/me/profile/setup-status').catch(
+        () => null,
+      );
+      if (setup && setup.exists === false) {
         setCompanyProfileGateOpen(true);
         return;
       }
       const res = await apiPost<{ status: string }>('/private/iam/connections', { receiver_org_id: orgId });
-      setConnectionStatus(res.status || 'pending');
-      toast.success('Connection request sent successfully! Awaiting approval.');
-    } catch {
-      toast.error('Failed to send connection request');
+      // The API returns the persisted connection; a missing status still means
+      // the request now exists, so never bounce back to "Connect".
+      setConnectionStatus(res?.status === 'accepted' ? 'accepted' : 'pending');
+      toast.success('Connection request sent. Awaiting their approval.');
+    } catch (error: any) {
+      const httpStatus = error?.response?.status;
+      const message = String(error?.response?.data?.message || '');
+      // Duplicate requests are the common case after a double click or a
+      // stale page: reconcile the button with the real server state instead of
+      // reporting a failure and leaving "Connect" clickable.
+      if (httpStatus === 409) {
+        if (/already connected/i.test(message)) {
+          setConnectionStatus('accepted');
+          toast.info('You are already connected with this company.');
+        } else {
+          setConnectionStatus('pending');
+          toast.info('A connection request is already pending with this company.');
+        }
+        return;
+      }
+      toast.error(apiErrorMessage(error, 'Failed to send connection request'));
     } finally {
       setConnectionActionLoading(false);
     }
@@ -922,7 +943,17 @@ export default function ProductDetailPage() {
 
               {!isPersonal && (
                 <>
-                  {connectionStatus === 'accepted' ? (
+                  {connectionLoading ? (
+                    <Button
+                      className="w-full"
+                      variant="secondary"
+                      size="lg"
+                      disabled
+                      leftIcon={<Hourglass className="w-4 h-4 text-slate-500" />}
+                    >
+                      Checking connection…
+                    </Button>
+                  ) : connectionStatus === 'accepted' ? (
                     <Button
                       className="w-full bg-emerald-600 text-white hover:bg-emerald-700 cursor-default"
                       size="lg"
@@ -937,9 +968,9 @@ export default function ProductDetailPage() {
                       variant="secondary"
                       size="lg"
                       disabled
-                      leftIcon={<Loader2 className="w-4 h-4 animate-spin text-slate-600" />}
+                      leftIcon={<Hourglass className="w-4 h-4 text-slate-500" />}
                     >
-                      Connection Pending
+                      Request Pending
                     </Button>
                   ) : (
                     <Button
@@ -951,6 +982,11 @@ export default function ProductDetailPage() {
                     >
                       Connect with Company
                     </Button>
+                  )}
+                  {!connectionLoading && connectionStatus === 'pending' && (
+                    <p className="text-center text-xs text-slate-500">
+                      Waiting for the other company to respond.
+                    </p>
                   )}
                 </>
               )}

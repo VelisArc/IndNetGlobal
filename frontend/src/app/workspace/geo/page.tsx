@@ -72,7 +72,7 @@ export default function WorkspaceGeoPage() {
   const [gpsError, setGpsError] = useState<string | null>(null);
 
   // My saved coordinates
-  const [myCoords, setMyCoords] = useState<{ latitude: number | null; longitude: number | null } | null>(null);
+  const [myCoords, setMyCoords] = useState<{ latitude: number | null; longitude: number | null; name?: string | null } | null>(null);
   const [savingCoords, setSavingCoords] = useState(false);
 
   // Modes
@@ -440,6 +440,25 @@ export default function WorkspaceGeoPage() {
       });
     }
 
+    // Fallback: the map payload can fail or omit coordinates while the saved
+    // company coordinates are still available. Keep the HQ pin visible so the
+    // map always opens on the organisation instead of an empty region.
+    if (
+      !locs.some((l) => l.markerKind === 'my-org') &&
+      myCoords?.latitude != null &&
+      myCoords?.longitude != null
+    ) {
+      locs.push({
+        id: 'my-hq',
+        title: (myCoords.name || 'My Organization') + ' (You)',
+        type: 'Organization',
+        region: 'HQ',
+        coordinates: [Number(myCoords.longitude), Number(myCoords.latitude)],
+        markerKind: 'my-org',
+        status: 'Active',
+      });
+    }
+
     // Connected partners
     if (mapData?.partners) {
       mapData.partners.forEach((p) => {
@@ -493,7 +512,7 @@ export default function WorkspaceGeoPage() {
     }
 
     return locs;
-  }, [mapData, searchedLocations, nearbyOrgs, showNearby, queryLat, queryLng, queryName]);
+  }, [mapData, myCoords, searchedLocations, nearbyOrgs, showNearby, queryLat, queryLng, queryName]);
 
   // Directory list (sidebar)
   const directoryList = useMemo(() => {
@@ -837,7 +856,6 @@ export default function WorkspaceGeoPage() {
             onSelect={(loc) => setSelectedId(loc.id)}
             onMapClick={handleMapClick}
             heightClassName="h-[34rem]"
-            zoom={2.5}
             gpsPosition={gpsPosition}
             gpsAccuracy={gpsAccuracy}
             setLocationMode={locationMode}

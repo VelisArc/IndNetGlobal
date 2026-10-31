@@ -19,7 +19,7 @@ import VectorSource from 'ol/source/Vector';
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
 import type { FeatureLike } from 'ol/Feature';
 
-import { Crosshair, Maximize2, Minimize2, Navigation } from 'lucide-react';
+import { Crosshair, LocateFixed, Maximize2, Minimize2, Navigation } from 'lucide-react';
 
 // ============================================================
 // Types
@@ -75,7 +75,17 @@ const statusColors: Record<string, string> = {
   Mapped: '#0e7490',
 };
 
-const DEFAULT_CENTER: [number, number] = [20, 30];
+// Fallback view when nothing is mapped yet. The product is India-first, so an
+// empty map must open over India — not over an arbitrary world coordinate.
+const DEFAULT_CENTER: [number, number] = [79.0, 22.0];
+const DEFAULT_ZOOM = 4.4;
+
+// Zoom levels for the "Default view zoom scale" preference in Settings.
+const PREFERRED_ZOOM: Record<string, number> = {
+  focused: 8,
+  balanced: 5.2,
+  wide: 3.4,
+};
 
 // ============================================================
 // Styles
@@ -192,7 +202,7 @@ export function OpenLayersMap({
   onSelect,
   onMapClick,
   center = DEFAULT_CENTER,
-  zoom = 4.7,
+  zoom = DEFAULT_ZOOM,
   showCorridor = true,
   heightClassName = 'h-[24rem]',
   className = '',
@@ -229,18 +239,21 @@ export function OpenLayersMap({
 
   // Map customization
   const [mapTileSetting, setMapTileSetting] = useState('osm');
-  const [boundaryThickness, setBoundaryThickness] = useState(2);
   const [zoomSetting, setZoomSetting] = useState(zoom);
+
+  // Locations present on the very first render. Used only to choose the starting
+  // view, so later data changes never re-create the map.
+  const initialLocationsRef = useRef(locations);
 
   const loadMapConfig = () => {
     if (typeof window !== 'undefined') {
       try {
         const theme = localStorage.getItem('indnet_map_theme') || localStorage.getItem('indnet_geo_tile') || 'standard';
         setMapTileSetting(theme);
-        setBoundaryThickness(Number(localStorage.getItem('indnet_geo_thickness') || 2));
+        // Honour every stored preference; "balanced" used to be ignored, which
+        // left the view at whatever zoom the host page passed in.
         const storedZoom = localStorage.getItem('indnet_default_zoom');
-        if (storedZoom === 'focused') setZoomSetting(7.0);
-        else if (storedZoom === 'wide') setZoomSetting(2.0);
+        setZoomSetting(PREFERRED_ZOOM[storedZoom || ''] ?? zoom);
       } catch {
         // localStorage not available
       }
@@ -358,11 +371,6 @@ export function OpenLayersMap({
     const gpsSource = new VectorSource();
     const gpsLayer = new VectorLayer({ source: gpsSource });
 
-    // No hard-coded country boundary — map works globally
-    const boundaryLayer = new VectorLayer({
-      source: new VectorSource(),
-    });
-
     let tileSource;
     if (mapTileSetting === 'satellite') {
       tileSource = new XYZ({
@@ -386,10 +394,18 @@ export function OpenLayersMap({
       tileSource = new OSM({ crossOrigin: 'anonymous' });
     }
 
+    // Start on the organisation's own pin when it is already known, so the map
+    // never flashes a far-away region before the markers arrive.
+    const initialLocations = initialLocationsRef.current;
+    const startLocation =
+      initialLocations.find((loc) => loc.markerKind === 'my-org') ?? initialLocations[0];
+    const startCenter = startLocation?.coordinates ?? center;
+    const startZoom = startLocation ? Math.max(zoomSetting, 9) : zoomSetting;
+
     const mapInstance = new OlMap({
       target: mapElementRef.current,
-      layers: [new TileLayer({ source: tileSource }), boundaryLayer, layer, gpsLayer],
-      view: new View({ center: fromLonLat(center), zoom: zoomSetting, minZoom: 2, maxZoom: 18 }),
+      layers: [new TileLayer({ source: tileSource }), layer, gpsLayer],
+      view: new View({ center: fromLonLat(startCenter), zoom: startZoom, minZoom: 2, maxZoom: 18 }),
       controls: defaultControls({ rotate: false }),
     });
 
@@ -426,7 +442,7 @@ export function OpenLayersMap({
       gpsSourceRef.current = null; 
       setMap(null); 
     };
-  }, [center, zoomSetting, mapTileSetting, boundaryThickness]);
+  }, [center, zoomSetting, mapTileSetting]);
 
   // Update features
   useEffect(() => {
@@ -468,16 +484,22 @@ export function OpenLayersMap({
       setActiveId(next);
       const ext = source.getExtent();
       if (ext && !isEmpty(ext)) {
-        map.getView().fit(ext, { padding: [52, 42, 58, 42], duration: 350, maxZoom: locations.length === 1 ? 9 : 7 });
+        map.getView().fit(ext, {
+          padding: [52, 42, 58, 42],
+          duration: 350,
+          // A single pin is the org's own HQ: land at city level so the pin and
+          // its surroundings are actually recognisable.
+          maxZoom: locations.length === 1 ? 12 : 8,
+        });
       }
     } else {
       activeIdRef.current = null;
       setActiveId(null);
-      map.getView().animate({ center: fromLonLat(center), zoom, duration: 300 });
+      map.getView().animate({ center: fromLonLat(center), zoom: zoomSetting, duration: 300 });
     }
 
     layerRef.current?.changed();
-  }, [map, center, locations, showCorridor, zoom]);
+  }, [map, center, locations, showCorridor, zoomSetting]);
 
   // Fly-to GPS
   const flyToGps = useCallback(() => {
@@ -485,6 +507,23 @@ export function OpenLayersMap({
       mapRef.current.getView().animate({ center: fromLonLat(gpsPosition), zoom: 14, duration: 600 });
     }
   }, [gpsPosition]);
+
+  // Bring every mapped pin back into view after the user has panned or zoomed
+  // away. Falls back to the product's default view when nothing is mapped.
+  const recenter = useCallback(() => {
+    const mapInstance = mapRef.current;
+    if (!mapInstance) return;
+    const ext = sourceRef.current?.getExtent();
+    if (locations.length > 0 && ext && !isEmpty(ext)) {
+      mapInstance.getView().fit(ext, {
+        padding: [52, 42, 58, 42],
+        duration: 400,
+        maxZoom: locations.length === 1 ? 12 : 8,
+      });
+      return;
+    }
+    mapInstance.getView().animate({ center: fromLonLat(center), zoom: zoomSetting, duration: 400 });
+  }, [locations, center, zoomSetting]);
 
   // ============================================================
   // Render
@@ -515,6 +554,15 @@ export function OpenLayersMap({
 
       {/* Controls */}
       <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2">
+        {locations.length > 0 && (
+          <button
+            onClick={recenter}
+            className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-2 text-xs font-bold text-text shadow-dropdown transition-colors hover:border-primary-300 hover:text-primary-700"
+            title="Recenter on mapped locations"
+          >
+            <LocateFixed className="w-4 h-4" />
+          </button>
+        )}
         {gpsPosition && (
           <button
             onClick={flyToGps}

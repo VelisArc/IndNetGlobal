@@ -19,6 +19,11 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://indnet.in/categories</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://indnet.in/supplier-network</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>

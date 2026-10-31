@@ -18,6 +18,20 @@ const settingsTabs = [
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('notifications');
 
+  // Per-type notification preferences. They are loaded from the server so a
+  // member who turned an alert off does not see it silently switched back on
+  // (and re-enabled by the next save).
+  const notificationTypeKeys = [
+    'rfq_received',
+    'quote_received',
+    'approval_required',
+    'po_created',
+    'inquiry_received',
+  ] as const;
+  const [notificationEmail, setNotificationEmail] = useState<Record<string, boolean>>({});
+  const [notificationInApp, setNotificationInApp] = useState<Record<string, boolean>>({});
+  const [notificationInAppAll, setNotificationInAppAll] = useState(true);
+  const [notificationLoaded, setNotificationLoaded] = useState(false);
 
   const [sessions, setSessions] = useState<any[]>([]);
 
@@ -236,6 +250,33 @@ export default function SettingsPage() {
     }
   }, [activeTab]);
 
+  useEffect(() => {
+    if (activeTab !== 'notifications' || notificationLoaded) return;
+    let cancelled = false;
+    apiGet<any>('/private/notifications/preferences')
+      .then((prefs) => {
+        if (cancelled) return;
+        const perType = prefs?.per_type || {};
+        const email: Record<string, boolean> = {};
+        const inApp: Record<string, boolean> = {};
+        for (const key of notificationTypeKeys) {
+          email[key] = perType[key]?.email !== false;
+          inApp[key] = perType[key]?.in_app !== false;
+        }
+        setNotificationEmail(email);
+        setNotificationInApp(inApp);
+        setNotificationInAppAll(prefs?.in_app_enabled !== false);
+        setNotificationLoaded(true);
+      })
+      .catch(() => {
+        // Keep the checked defaults when the lookup fails.
+        if (!cancelled) setNotificationLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, notificationLoaded]);
+
 
   return (
     <div className="space-y-6">
@@ -253,38 +294,48 @@ export default function SettingsPage() {
         <Card>
           <CardTitle>Notification Preferences</CardTitle>
           <form onSubmit={async (e) => {
-            e.preventDefault(); const fd = new FormData(e.currentTarget);
+            e.preventDefault();
                     try { await apiPut('/private/notifications/preferences', {
-                      email_enabled: fd.get('email_rfq') === 'on' || fd.get('email_quote') === 'on' || fd.get('email_approval') === 'on' || fd.get('email_order') === 'on' || fd.get('email_inquiry') === 'on',
-                      in_app_enabled: fd.get('in_app_all') === 'on',
-                      per_type: {
-                        rfq_received: { email: fd.get('email_rfq') === 'on', sms: false, push: true, in_app: fd.get('in_app_all') === 'on' },
-                        quote_received: { email: fd.get('email_quote') === 'on', sms: false, push: true, in_app: fd.get('in_app_all') === 'on' },
-                        approval_required: { email: fd.get('email_approval') === 'on', sms: false, push: true, in_app: fd.get('in_app_all') === 'on' },
-                        po_created: { email: fd.get('email_order') === 'on', sms: false, push: true, in_app: fd.get('in_app_all') === 'on' },
-                        inquiry_received: { email: fd.get('email_inquiry') === 'on', sms: false, push: true, in_app: fd.get('in_app_all') === 'on' },
-                      },
+                      email_enabled: notificationTypeKeys.some((key) => notificationEmail[key] !== false),
+                      in_app_enabled: notificationInAppAll,
+                      per_type: Object.fromEntries(notificationTypeKeys.map((key) => [key, {
+                        email: notificationEmail[key] !== false,
+                        sms: false,
+                        push: true,
+                        in_app: notificationInApp[key] !== false,
+                      }])),
                     });
                       toast.success('Preferences saved'); }
                     catch { toast.error('Failed to save preferences'); }
           }} className="space-y-4 mt-4">
             {[
-              { key: 'email_rfq', label: 'Sourcing Responses', desc: 'When suppliers respond to product requests' },
-              { key: 'email_quote', label: 'New Quotes', desc: 'When you receive new quotes' },
-              { key: 'email_approval', label: 'Approval Requests', desc: 'When something needs your approval' },
-              { key: 'email_order', label: 'Order Updates', desc: 'When purchase order status changes' },
-              { key: 'email_inquiry', label: 'Inquiry Replies', desc: 'When suppliers reply to your inquiries' },
-              { key: 'in_app_all', label: 'In-App Notifications', desc: 'Show notifications in the app' },
+              { key: 'rfq_received', label: 'Sourcing Responses', desc: 'When suppliers respond to product requests' },
+              { key: 'quote_received', label: 'New Quotes', desc: 'When you receive new quotes' },
+              { key: 'approval_required', label: 'Approval Requests', desc: 'When something needs your approval' },
+              { key: 'po_created', label: 'Order Updates', desc: 'When purchase order status changes' },
+              { key: 'inquiry_received', label: 'Inquiry Replies', desc: 'When suppliers reply to your inquiries' },
             ].map((n) => (
               <label key={n.key} className="flex items-center justify-between py-3 border-b border-border last:border-0">
                 <div>
                   <p className="text-sm font-medium text-text">{n.label}</p>
                   <p className="text-xs text-text-muted">{n.desc}</p>
                 </div>
-                <input type="checkbox" name={n.key} defaultChecked
+                <input type="checkbox" name={n.key}
+                  checked={notificationEmail[n.key] !== false}
+                  onChange={(e) => setNotificationEmail((prev) => ({ ...prev, [n.key]: e.target.checked }))}
                   className="rounded border-border text-primary-600 focus:ring-primary-500 w-5 h-5" />
               </label>
             ))}
+            <label className="flex items-center justify-between py-3 border-b border-border last:border-0">
+              <div>
+                <p className="text-sm font-medium text-text">In-App Notifications</p>
+                <p className="text-xs text-text-muted">Show notifications in the app</p>
+              </div>
+              <input type="checkbox" name="in_app_all"
+                checked={notificationInAppAll}
+                onChange={(e) => setNotificationInAppAll(e.target.checked)}
+                className="rounded border-border text-primary-600 focus:ring-primary-500 w-5 h-5" />
+            </label>
             <Button type="submit">Save Preferences</Button>
           </form>
         </Card>

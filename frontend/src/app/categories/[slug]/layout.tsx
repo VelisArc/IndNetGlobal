@@ -8,7 +8,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const categoryName = formatSlug(slug);
 
-  const title = `${categoryName} Suppliers & Products | IndNetGlobal`;
+  // The root layout appends "| IndNetGlobal"; keep the page title bare so it
+  // is not rendered twice (e.g. "… | IndNetGlobal | IndNetGlobal").
+  const title = `${categoryName} Suppliers & Products`;
+  const socialTitle = `${title} | IndNetGlobal`;
   const description = `Discover verified B2B suppliers and source ${categoryName.toLowerCase()} on IndNetGlobal. Explore products, request quotes, and connect with trusted manufacturers.`;
 
   return {
@@ -18,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       canonical: `/categories/${slug}`,
     },
     openGraph: {
-      title,
+      title: socialTitle,
       description,
       url: `/categories/${slug}`,
       images: [
@@ -29,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       ],
     },
     twitter: {
-      title,
+      title: socialTitle,
       description,
       images: ['/og-image.png'],
     },

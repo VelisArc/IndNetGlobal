@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { 
   MessageSquare, 
   Send, 
@@ -94,6 +95,9 @@ export default function InquiriesPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   
+  // Deep link from the Product Ecosystem tab: ?as=supplier&id=<inquiry>
+  const [deepLinkId, setDeepLinkId] = useState<string | null>(null);
+
   // Selected inquiry & replies
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [replies, setReplies] = useState<InquiryReply[]>([]);
@@ -164,6 +168,34 @@ export default function InquiriesPage() {
       setLoading(false);
     }
   };
+
+  // Opening a thread from Product Ecosystem lands directly on that inquiry.
+  // Read the query on every navigation so a notification opened while this
+  // page is already mounted still selects the right thread.
+  const searchParams = useSearchParams();
+  const deepLinkRole = searchParams?.get('as');
+  const deepLinkParam = searchParams?.get('id');
+  useEffect(() => {
+    if (deepLinkRole === 'supplier') setView('supplier');
+    if (deepLinkParam) setDeepLinkId(deepLinkParam);
+  }, [deepLinkRole, deepLinkParam]);
+
+  useEffect(() => {
+    if (!deepLinkId || loading) return;
+    const sentMatch = sentInquiries.find((inquiry) => inquiry.id === deepLinkId);
+    if (sentMatch) {
+      setView('buyer');
+      setSelectedInquiry(sentMatch);
+      setDeepLinkId(null);
+      return;
+    }
+    const receivedMatch = receivedInquiries.find((inquiry) => inquiry.id === deepLinkId);
+    if (receivedMatch) {
+      setView('supplier');
+      setSelectedInquiry(receivedMatch);
+      setDeepLinkId(null);
+    }
+  }, [deepLinkId, loading, sentInquiries, receivedInquiries]);
 
   const fetchReplies = async (inquiryId: string) => {
     setLoadingReplies(true);

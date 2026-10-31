@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { 
   Building2, 
   ShieldCheck, 
@@ -137,6 +138,8 @@ export default function ConnectionsPage() {
   const myOrgId = user?.organization_id || (typeof window !== 'undefined' ? localStorage.getItem('organization_id') : null);
   
   // Set default tab to directory (My Network) and registry (Discover) to the last section
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams?.get('tab');
   const [activeTab, setActiveTab] = useState<'directory' | 'inbox' | 'products' | 'registry'>(
     () => {
       if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'products') {
@@ -145,6 +148,14 @@ export default function ConnectionsPage() {
       return 'directory';
     },
   );
+
+  // Notifications deep-link into the Product Ecosystem while the page may
+  // already be mounted; react to query changes instead of only the first load.
+  useEffect(() => {
+    if (requestedTab === 'products') {
+      setActiveTab('products');
+    }
+  }, [requestedTab]);
 
   // ============================================================
   // Product Ecosystem (product connections + sourcing requests)
@@ -159,6 +170,7 @@ export default function ConnectionsPage() {
   }>({ buyer: [], supplier: [], open: [], open_pool_enabled: false });
   const [ecosystemLoading, setEcosystemLoading] = useState(false);
   const [ecosystemFilter, setEcosystemFilter] = useState<'all' | 'buyer' | 'supplier' | 'open'>('all');
+  const [ecosystemSearch, setEcosystemSearch] = useState('');
   const [productActionId, setProductActionId] = useState<string | null>(null);
   const [sourcingState, setSourcingState] = useState<{
     open: boolean;
@@ -173,6 +185,8 @@ export default function ConnectionsPage() {
   const [decisionFeedback, setDecisionFeedback] = useState('');
   const [decisionSending, setDecisionSending] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<EcosystemInquiry | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [assignState, setAssignState] = useState<EcosystemInquiry | null>(null);
   const [assignQuery, setAssignQuery] = useState('');
   const [assignResults, setAssignResults] = useState<Organization[]>([]);
@@ -568,7 +582,11 @@ export default function ConnectionsPage() {
         });
         if (seq !== assignSearchSeq.current) return;
         setAssignResults(
-          (data.organizations || []).filter((org) => org.id !== myOrgId),
+          (data.organizations || []).filter(
+            (org) =>
+              org.id !== myOrgId &&
+              String(org.type || '').toLowerCase() !== 'personal',
+          ),
         );
       } catch {
         if (seq === assignSearchSeq.current) setAssignResults([]);
@@ -578,6 +596,21 @@ export default function ConnectionsPage() {
     }, 280);
     return () => clearTimeout(timer);
   }, [assignQuery, assignState, myOrgId]);
+
+  const cancelSourcingRequest = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      await apiPost(`/inquiries/${cancelTarget.id}/cancel`, {});
+      toast.success('Sourcing request cancelled');
+      setCancelTarget(null);
+      await loadProductEcosystem();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Could not cancel the request');
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const assignSupplierToRequest = async (inquiry: EcosystemInquiry, supplier: Organization) => {
     setAssigningId(supplier.id);
@@ -651,7 +684,8 @@ export default function ConnectionsPage() {
   const productEcosystemCount =
     productConnections.length +
     ecosystemRequests.buyer.length +
-    ecosystemRequests.supplier.length;
+    ecosystemRequests.supplier.length +
+    ecosystemRequests.open.length;
 
   const productEcosystemRows = useMemo(() => {
     const rows: EcosystemInquiry[] = [
@@ -665,9 +699,22 @@ export default function ConnectionsPage() {
   }, [ecosystemRequests]);
 
   const filteredEcosystemRows = useMemo(() => {
-    if (ecosystemFilter === 'all') return productEcosystemRows;
-    return productEcosystemRows.filter((inquiry) => inquiry.role === ecosystemFilter);
-  }, [productEcosystemRows, ecosystemFilter]);
+    const query = ecosystemSearch.trim().toLowerCase();
+    return productEcosystemRows.filter((inquiry) => {
+      if (ecosystemFilter !== 'all' && inquiry.role !== ecosystemFilter) return false;
+      if (!query) return true;
+      return [
+        inquiry.product_name,
+        inquiry.subject,
+        inquiry.buyer_organization?.name,
+        inquiry.supplier_organization?.name,
+        inquiry.metadata?.route_mode,
+        inquiry.metadata?.feedback,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+    });
+  }, [productEcosystemRows, ecosystemFilter, ecosystemSearch]);
 
   const sortedProductConnections = useMemo(
     () =>
@@ -678,18 +725,36 @@ export default function ConnectionsPage() {
     [productConnections],
   );
 
+  const filteredProductConnections = useMemo(() => {
+    const query = ecosystemSearch.trim().toLowerCase();
+    if (!query) return sortedProductConnections;
+    return sortedProductConnections.filter((row) =>
+      [
+        row.product?.name,
+        row.buyer_organization?.name,
+        row.supplier_organization?.name,
+        row.requested_by_name,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query)),
+    );
+  }, [sortedProductConnections, ecosystemSearch]);
+
   const ecosystemStatus = (inquiry: EcosystemInquiry) => {
+    const metadata = inquiry.metadata || {};
+    if (metadata.decision === 'approved') {
+      return { label: 'Approved', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' };
+    }
+    if (metadata.decision === 'rejected') {
+      return { label: 'Changes requested', className: 'border-orange-200 bg-orange-50 text-orange-700' };
+    }
+    if (metadata.cancelled) {
+      return { label: 'Cancelled', className: 'border-slate-200 bg-slate-100 text-slate-500' };
+    }
     if (inquiry.role === 'open') {
       return { label: 'Open pool', className: 'border-amber-200 bg-amber-50 text-amber-700' };
     }
     if (inquiry.status === 'closed') {
-      const decision = inquiry.metadata?.decision;
-      if (decision === 'approved') {
-        return { label: 'Approved', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' };
-      }
-      if (decision === 'rejected') {
-        return { label: 'Changes requested', className: 'border-orange-200 bg-orange-50 text-orange-700' };
-      }
       return { label: 'Closed', className: 'border-slate-200 bg-slate-100 text-slate-600' };
     }
     if (inquiry.status === 'responded') {
@@ -1224,13 +1289,24 @@ export default function ConnectionsPage() {
                 Listing-level connections and sourcing requests, open to company and personal accounts.
               </p>
             </div>
-            <Button
-              className="bg-slate-900 hover:bg-slate-800 text-white font-bold h-8 text-[11px] !rounded-none"
-              onClick={() => setSourcingState({ open: true })}
-              leftIcon={<Package className="w-3.5 h-3.5" />}
-            >
-              New sourcing request
-            </Button>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={ecosystemSearch}
+                  onChange={(event) => setEcosystemSearch(event.target.value)}
+                  placeholder="Search product, buyer or supplier..."
+                  className="h-8 w-full border border-slate-300 bg-slate-50 pl-8 pr-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900 focus:bg-white !rounded-none"
+                />
+              </div>
+              <Button
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold h-8 text-[11px] !rounded-none"
+                onClick={() => setSourcingState({ open: true })}
+                leftIcon={<Package className="w-3.5 h-3.5" />}
+              >
+                New sourcing request
+              </Button>
+            </div>
           </div>
 
           {/* Product connections */}
@@ -1248,10 +1324,12 @@ export default function ConnectionsPage() {
                   <Skeleton key={item} variant="text" className="h-10 w-full !rounded-none" />
                 ))}
               </div>
-            ) : sortedProductConnections.length === 0 ? (
+            ) : filteredProductConnections.length === 0 ? (
               <div className="p-8 text-center">
                 <Package className="mx-auto h-7 w-7 text-slate-300" />
-                <p className="mt-2 text-xs font-bold text-slate-700">No product connections yet</p>
+                <p className="mt-2 text-xs font-bold text-slate-700">
+                  {ecosystemSearch.trim() ? 'No product connections match this search' : 'No product connections yet'}
+                </p>
                 <p className="mx-auto mt-1 max-w-md text-[11px] font-medium text-slate-500">
                   Open any marketplace listing and choose “Connect to Product”. It will appear here — not in My Network.
                 </p>
@@ -1269,7 +1347,7 @@ export default function ConnectionsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {sortedProductConnections.map((row) => {
+                    {filteredProductConnections.map((row) => {
                       const status = productConnectionStatus(row);
                       const partner = row.role === 'buyer' ? row.supplier_organization : row.buyer_organization;
                       const productName = row.product?.name || 'Product listing';
@@ -1324,7 +1402,8 @@ export default function ConnectionsPage() {
                                 <>
                                   <Button
                                     size="sm"
-                                    disabled={productActionId === row.id}
+                                    disabled={productActionId === row.id || !canManageConnections}
+                                    title={canManageConnections ? undefined : 'Only an organisation admin can accept product connections'}
                                     className="bg-slate-900 hover:bg-slate-800 text-white font-bold h-7 text-[10px] !rounded-none"
                                     onClick={() => void respondProductConnection(row, true)}
                                   >
@@ -1333,7 +1412,8 @@ export default function ConnectionsPage() {
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    disabled={productActionId === row.id}
+                                    disabled={productActionId === row.id || !canManageConnections}
+                                    title={canManageConnections ? undefined : 'Only an organisation admin can decline product connections'}
                                     className="border-red-200 text-red-600 hover:bg-red-50 font-bold h-7 text-[10px] !rounded-none"
                                     onClick={() => void respondProductConnection(row, false)}
                                   >
@@ -1341,7 +1421,7 @@ export default function ConnectionsPage() {
                                   </Button>
                                 </>
                               )}
-                              {row.role === 'buyer' && row.status !== 'rejected' && (
+                              {row.role === 'buyer' && row.status === 'accepted' && (
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -1553,15 +1633,27 @@ export default function ConnectionsPage() {
                                   Approve / feedback
                                 </Button>
                               )}
+                              {inquiry.role === 'buyer' && inquiry.status !== 'closed' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={cancelling && cancelTarget?.id === inquiry.id}
+                                  className="border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 font-bold h-7 text-[10px] !rounded-none"
+                                  onClick={() => setCancelTarget(inquiry)}
+                                  leftIcon={<X className="w-3 h-3" />}
+                                >
+                                  Cancel
+                                </Button>
+                              )}
                               {inquiry.role !== 'open' && (
-                                <Link href={`/workspace/inquiries?as=${inquiry.role === 'supplier' ? 'supplier' : 'buyer'}`}>
+                                <Link href={`/workspace/inquiries?as=${inquiry.role === 'supplier' ? 'supplier' : 'buyer'}&id=${inquiry.id}`}>
                                   <Button
                                     size="sm"
                                     variant="outline"
                                     className="border-slate-300 text-slate-600 hover:bg-slate-50 font-bold h-7 text-[10px] !rounded-none"
                                     leftIcon={<MessageSquare className="w-3 h-3" />}
                                   >
-                                    Thread
+                                    {inquiry.role === 'supplier' ? 'Reply / quote' : 'Thread'}
                                   </Button>
                                 </Link>
                               )}
@@ -1576,7 +1668,7 @@ export default function ConnectionsPage() {
             )}
             {ecosystemRequests.open_pool_enabled === false && ecosystemRequests.open.length === 0 && (
               <p className="border-t border-slate-100 px-3 py-2 text-[10px] font-semibold text-slate-400">
-                Open-pool visibility is limited to verified supplier accounts.
+                Open-pool visibility is limited to verified company suppliers and active sellers with a public catalogue.
               </p>
             )}
           </section>
@@ -2127,6 +2219,16 @@ export default function ConnectionsPage() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmationDialog
+        isOpen={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={() => void cancelSourcingRequest()}
+        title="Cancel this sourcing request?"
+        message="The request will close and, if a supplier is assigned, they will be notified. You can raise a new request any time."
+        confirmLabel="Cancel request"
+        isLoading={cancelling}
+      />
 
       <CompanyProfileRequiredModal
         isOpen={companyProfileGateOpen}

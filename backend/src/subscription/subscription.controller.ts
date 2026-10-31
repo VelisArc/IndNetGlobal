@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -311,6 +312,7 @@ export class SubscriptionController {
   }
 
   @Get('inquiries/ecosystem')
+  @UseGuards(OrgScopeGuard)
   async getProductEcosystem(@Req() req: any) {
     return this.subscriptionService.getProductEcosystem(
       req.user.organization_id,
@@ -318,6 +320,7 @@ export class SubscriptionController {
   }
 
   @Get('inquiries/open')
+  @UseGuards(OrgScopeGuard)
   async getOpenSourcingRequests(@Req() req: any) {
     return this.subscriptionService.getOpenSourcingRequests(
       req.user.organization_id,
@@ -325,6 +328,7 @@ export class SubscriptionController {
   }
 
   @Post('inquiries/:id/claim')
+  @UseGuards(OrgScopeGuard)
   async claimSourcingRequest(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
@@ -337,6 +341,7 @@ export class SubscriptionController {
   }
 
   @Put('inquiries/:id/assign')
+  @UseGuards(OrgScopeGuard)
   async assignSourcingRequest(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
@@ -350,7 +355,23 @@ export class SubscriptionController {
     );
   }
 
+  @Post('inquiries/:id/cancel')
+  @UseGuards(OrgScopeGuard)
+  async cancelSourcingRequest(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.subscriptionService.cancelSourcingRequest(
+      req.user.organization_id,
+      req.user.id,
+      id,
+      body?.reason,
+    );
+  }
+
   @Post('inquiries/:id/decision')
+  @UseGuards(OrgScopeGuard)
   async decideSourcingRequest(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,

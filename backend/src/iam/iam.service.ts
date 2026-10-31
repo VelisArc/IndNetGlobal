@@ -966,6 +966,9 @@ export class IamService {
       action?: string;
     },
   ): Promise<void> {
+    // Never fan out a notification without a tenant: an undefined id would
+    // match every active user and leak connection events across organisations.
+    if (!organizationId) return;
     try {
       const admins = await this.userRepository.find({
         where: { organization_id: organizationId, status: 'active' },
@@ -2074,6 +2077,7 @@ export class IamService {
   }
 
   async listMyProductConnections(orgId: string): Promise<any[]> {
+    if (!orgId) return [];
     // The product-connection table stores organisation and product ids as
     // varchar for migration safety, while their entities use uuid keys.
     // Joining them at SQL level raises `uuid = character varying`, so resolve
@@ -2131,6 +2135,7 @@ export class IamService {
     orgId: string,
     productId: string,
   ): Promise<ProductConnection | null> {
+    if (!orgId || !productId) return null;
     return this.productConnectionRepository.findOne({
       where: { buyer_org_id: orgId, product_id: productId },
     });
@@ -2168,6 +2173,9 @@ export class IamService {
     actorId: string | undefined,
     status: 'accepted' | 'rejected',
   ): Promise<ProductConnection> {
+    if (!orgId) {
+      throw new ForbiddenException('Missing organization context');
+    }
     const actorName = await this.actorDisplayName(actorId);
     const result = await this.productConnectionRepository
       .createQueryBuilder()
@@ -2230,6 +2238,9 @@ export class IamService {
     connectionId: string,
     actorId?: string,
   ): Promise<{ success: boolean }> {
+    if (!orgId) {
+      throw new ForbiddenException('Missing organization context');
+    }
     const connection = await this.productConnectionRepository.findOne({
       where: { id: connectionId },
     });
@@ -2252,6 +2263,20 @@ export class IamService {
         buyer_org_id: connection.buyer_org_id,
         supplier_org_id: connection.supplier_org_id,
       },
+    });
+    const counterpartyOrgId =
+      connection.buyer_org_id === orgId
+        ? connection.supplier_org_id
+        : connection.buyer_org_id;
+    const actorOrg = await this.orgRepository.findOne({
+      where: { id: orgId },
+      select: ['id', 'name'],
+    });
+    await this.notifyOrgAdmins(counterpartyOrgId, {
+      title: 'Product connection removed',
+      body: `${actorOrg?.name || 'The other party'} removed a product connection.`,
+      type: 'product_connection_removed',
+      action: '/workspace/connections?tab=products',
     });
     return { success: true };
   }

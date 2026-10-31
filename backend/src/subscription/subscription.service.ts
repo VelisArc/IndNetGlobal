@@ -3,10 +3,11 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThanOrEqual, IsNull } from 'typeorm';
+import { Repository, MoreThanOrEqual, IsNull, Brackets } from 'typeorm';
 import {
   Subscription,
   Inquiry,
@@ -329,7 +330,7 @@ export class SubscriptionService implements OnModuleInit {
         metadata: {
           inquiry_id: saved.id,
           buyer_org_id: dto.buyer_org_id,
-          action: '/workspace/inquiries?as=supplier',
+          action: `/workspace/inquiries?as=supplier&id=${saved.id}`,
         },
       });
     }
@@ -341,6 +342,7 @@ export class SubscriptionService implements OnModuleInit {
     orgId: string,
     as: 'buyer' | 'supplier' = 'buyer',
   ): Promise<Inquiry[]> {
+    if (!orgId) return [];
     const where =
       as === 'buyer' ? { buyer_org_id: orgId } : { supplier_org_id: orgId };
     const inquiries = await this.inquiryRepo.find({
@@ -520,6 +522,9 @@ export class SubscriptionService implements OnModuleInit {
     open: Inquiry[];
     open_pool_enabled: boolean;
   }> {
+    if (!orgId) {
+      return { buyer: [], supplier: [], open: [], open_pool_enabled: false };
+    }
     const [buyer, supplier] = await Promise.all([
       this.getMyInquiries(orgId, 'buyer'),
       this.getMyInquiries(orgId, 'supplier'),
@@ -558,21 +563,49 @@ export class SubscriptionService implements OnModuleInit {
     ) {
       return false;
     }
-    return String(org.verification_status || '').toLowerCase() === 'verified';
+    if (String(org.verification_status || '').toLowerCase() === 'verified') {
+      return true;
+    }
+    // Active sellers without a verification badge still need access to the
+    // sourcing pool; their public catalogue is the practical proof that they
+    // can quote.
+    const publicProducts = await this.productRepo.count({
+      where: {
+        organization_id: orgId,
+        is_active: true,
+        status: 'active',
+        visibility: 'public',
+      },
+    });
+    return publicProducts > 0;
   }
 
   async getOpenSourcingRequests(orgId: string): Promise<Inquiry[]> {
     if (!(await this.canClaimOpenPool(orgId))) return [];
-    const rows = await this.inquiryRepo.find({
-      where: { supplier_org_id: IsNull(), status: 'pending' },
-      relations: ['buyer_organization'],
-      order: { created_at: 'DESC' },
-      take: 100,
-    });
-    return rows.filter(
-      (inquiry) =>
-        this.isProductSourcingRequest(inquiry) &&
-        inquiry.buyer_org_id !== orgId,
+    const rows = await this.inquiryRepo
+      .createQueryBuilder('inquiry')
+      .leftJoinAndSelect('inquiry.buyer_organization', 'buyer_organization')
+      .where('inquiry.supplier_org_id IS NULL')
+      .andWhere('inquiry.status = :status', { status: 'pending' })
+      .andWhere('inquiry.buyer_org_id != :orgId', { orgId })
+      // Only product sourcing requests belong to the pool. Filtering in SQL
+      // keeps the 100-row window from being filled by legacy direct inquiries.
+      .andWhere(
+        new Brackets((sub) => {
+          sub
+            .where('inquiry.metadata LIKE :requestType', {
+              requestType: '%"request_type":"b2b_sourcing_request"%',
+            })
+            .orWhere('inquiry.metadata LIKE :supplierProduct', {
+              supplierProduct: '%"supplier_product_id"%',
+            });
+        }),
+      )
+      .orderBy('inquiry.created_at', 'DESC')
+      .take(100)
+      .getMany();
+    return rows.filter((inquiry) =>
+      this.isProductSourcingRequest(inquiry),
     );
   }
 
@@ -583,7 +616,7 @@ export class SubscriptionService implements OnModuleInit {
   ): Promise<Inquiry> {
     if (!(await this.canClaimOpenPool(orgId))) {
       throw new BadRequestException(
-        'Only verified supplier accounts can claim open sourcing requests',
+        'Only active supplier accounts can claim open sourcing requests',
       );
     }
     const inquiry = await this.inquiryRepo.findOne({
@@ -591,12 +624,25 @@ export class SubscriptionService implements OnModuleInit {
       relations: ['buyer_organization'],
     });
     if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    if (!this.isProductSourcingRequest(inquiry)) {
+      throw new BadRequestException(
+        'Only product sourcing requests can be claimed',
+      );
+    }
     if (inquiry.buyer_org_id === orgId) {
       throw new BadRequestException('You cannot claim your own request');
     }
     if (inquiry.supplier_org_id) {
       throw new BadRequestException(
         'This sourcing request has already been assigned to a supplier',
+      );
+    }
+    if (
+      inquiry.status !== 'pending' ||
+      (inquiry.metadata && inquiry.metadata.cancelled)
+    ) {
+      throw new BadRequestException(
+        'This sourcing request is no longer open for claims',
       );
     }
 
@@ -646,6 +692,9 @@ export class SubscriptionService implements OnModuleInit {
     inquiryId: string,
     supplierOrgId: string,
   ): Promise<Inquiry> {
+    if (!orgId) {
+      throw new ForbiddenException('Missing organization context');
+    }
     requireUuid(supplierOrgId, 'supplier_org_id');
     if (supplierOrgId === orgId) {
       throw new BadRequestException('You cannot assign your own organisation');
@@ -666,6 +715,14 @@ export class SubscriptionService implements OnModuleInit {
     if (inquiry.buyer_org_id !== orgId) {
       throw new BadRequestException(
         'Only the buyer can assign a supplier to this request',
+      );
+    }
+    if (
+      inquiry.status === 'closed' ||
+      (inquiry.metadata && inquiry.metadata.cancelled)
+    ) {
+      throw new BadRequestException(
+        'This sourcing request is no longer open for assignment',
       );
     }
     if (inquiry.supplier_org_id) {
@@ -730,6 +787,21 @@ export class SubscriptionService implements OnModuleInit {
         'Only the buyer can approve or reject a sourcing request',
       );
     }
+    if (inquiry.metadata?.cancelled) {
+      throw new BadRequestException(
+        'This sourcing request was cancelled and can no longer be decided',
+      );
+    }
+    if (inquiry.metadata?.decision === 'approved') {
+      throw new BadRequestException(
+        'This sourcing request has already been approved',
+      );
+    }
+    if (!inquiry.supplier_org_id) {
+      throw new BadRequestException(
+        'Assign a supplier before approving or requesting changes',
+      );
+    }
     const feedbackText = (feedback || '').trim().slice(0, 2000);
     inquiry.metadata = {
       ...(inquiry.metadata || {}),
@@ -738,7 +810,9 @@ export class SubscriptionService implements OnModuleInit {
       decided_by: userId,
       decided_at: new Date().toISOString(),
     };
-    inquiry.status = 'closed';
+    // Approval closes the request. "Request changes" keeps it actionable so
+    // the supplier can revise the quote and the buyer can decide again.
+    inquiry.status = decision === 'approved' ? 'closed' : 'responded';
     const saved = await this.inquiryRepo.save(inquiry);
 
     await this.auditService.log({
@@ -762,6 +836,67 @@ export class SubscriptionService implements OnModuleInit {
         body: feedbackText
           ? feedbackText.slice(0, 160)
           : `${inquiry.subject} was ${decision} by the buyer.`,
+        priority: 'normal',
+        metadata: {
+          inquiry_id: inquiryId,
+          buyer_org_id: orgId,
+          action: '/workspace/connections?tab=products',
+        },
+      });
+    }
+    return saved;
+  }
+
+  async cancelSourcingRequest(
+    orgId: string,
+    userId: string,
+    inquiryId: string,
+    reason?: string,
+  ): Promise<Inquiry> {
+    const inquiry = await this.inquiryRepo.findOne({
+      where: { id: inquiryId },
+    });
+    if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    if (inquiry.buyer_org_id !== orgId) {
+      throw new BadRequestException(
+        'Only the buyer can cancel this sourcing request',
+      );
+    }
+    if (inquiry.metadata?.cancelled) {
+      return inquiry;
+    }
+    if (inquiry.status === 'closed' && inquiry.metadata?.decision === 'approved') {
+      throw new BadRequestException('An approved request cannot be cancelled');
+    }
+    const note = (reason || '').trim().slice(0, 500);
+    inquiry.metadata = {
+      ...(inquiry.metadata || {}),
+      cancelled: true,
+      cancel_reason: note || null,
+      cancelled_by: userId,
+      cancelled_at: new Date().toISOString(),
+    };
+    inquiry.status = 'closed';
+    const saved = await this.inquiryRepo.save(inquiry);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: userId,
+      action: 'inquiry.cancelled',
+      resource_type: 'inquiry',
+      resource_id: inquiryId,
+      metadata: {
+        supplier_org_id: inquiry.supplier_org_id || null,
+        reason: note || null,
+      },
+    });
+    if (inquiry.supplier_org_id) {
+      await this.notificationService.broadcast(inquiry.supplier_org_id, {
+        type: 'inquiry_cancelled',
+        title: 'Sourcing request cancelled',
+        body: note
+          ? note.slice(0, 160)
+          : `${inquiry.subject} was cancelled by the buyer.`,
         priority: 'normal',
         metadata: {
           inquiry_id: inquiryId,

@@ -18,6 +18,7 @@ import { Tabs } from '@/components/ui/tabs';
 import { PublicHeader } from '@/components/public-header';
 import { PublicFooter } from '@/components/public-footer';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
+import { SourcingRequestModal } from '@/components/sourcing-request-modal';
 import { EntityKindBadge } from '@/components/entity-kind-badge';
 import { companyProfileHref, displayEntityName } from '@/lib/entity';
 import { Toaster, toast } from 'sonner';
@@ -53,6 +54,7 @@ export default function ProductDetailPage() {
   const { user } = useAuthStore();
   const [profileGateOpen, setProfileGateOpen] = useState(false);
   const [companyProfileGateOpen, setCompanyProfileGateOpen] = useState(false);
+  const [sourcingOpen, setSourcingOpen] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
   const [buySending, setBuySending] = useState(false);
   const [buyQuantity, setBuyQuantity] = useState<number | string>(1);
@@ -91,6 +93,27 @@ export default function ProductDetailPage() {
       return;
     }
     setQuoteOpen(true);
+  };
+
+  // Product-side entry into the sourcing workflow: the listing and its seller
+  // arrive pre-filled, while the buyer can still reroute the request to their
+  // network, another registry supplier, or the open verified-supplier pool.
+  const handleSourcingRequest = () => {
+    if (!product) return;
+    if (!user) {
+      toast.error('Please log in to raise a sourcing request.');
+      router.push('/login');
+      return;
+    }
+    if (buySellerId && user.organization_id === String(buySellerId)) {
+      toast.error('You cannot raise a sourcing request for your own listing.');
+      return;
+    }
+    if (!user.organization_id) {
+      setCompanyProfileGateOpen(true);
+      return;
+    }
+    setSourcingOpen(true);
   };
 
   // Mirrors the server's quantity-tier resolution so the checkout total shown
@@ -205,6 +228,11 @@ export default function ProductDetailPage() {
   };
 
   const buySellerId = product?.organization_id || product?.organization?.id;
+  const isOwnListing = Boolean(
+    user?.organization_id &&
+      buySellerId &&
+      user.organization_id === String(buySellerId),
+  );
   const canBuyProduct =
     Boolean(product) &&
     Number(product?.base_price || 0) > 0 &&
@@ -1005,8 +1033,27 @@ export default function ProductDetailPage() {
                   )}
               </>
 
+              {connectionStatus === 'accepted' && (
+                <Link href="/workspace/connections?tab=products" className="block">
+                  <Button className="w-full" variant="outline" size="lg" leftIcon={<Package className="w-4 h-4" />}>
+                    Open in Product Ecosystem
+                  </Button>
+                </Link>
+              )}
+
               <Button className="w-full" variant="outline" size="lg" onClick={handleRequestQuote}
                 leftIcon={<Package className="w-4 h-4" />}>Request Quote</Button>
+              {!isOwnListing && (
+                <Button
+                  className="w-full border-slate-300 text-slate-800 hover:bg-slate-50"
+                  variant="outline"
+                  size="lg"
+                  onClick={handleSourcingRequest}
+                  leftIcon={<Send className="w-4 h-4" />}
+                >
+                  Request sourcing
+                </Button>
+              )}
               <Button className="w-full" variant="ghost" size="sm" onClick={toggleFav}
                 leftIcon={<Heart className={`w-4 h-4 ${isFav ? 'fill-red-500 text-red-500' : ''}`} />}>
                 {isFav ? 'Saved' : 'Save to Favorites'}
@@ -1338,6 +1385,56 @@ export default function ProductDetailPage() {
         <CompanyProfileRequiredModal
           isOpen={companyProfileGateOpen}
           onClose={() => setCompanyProfileGateOpen(false)}
+        />
+
+        <SourcingRequestModal
+          isOpen={sourcingOpen}
+          onClose={() => setSourcingOpen(false)}
+          onCreated={() => {
+            // The request now lives in the Product Ecosystem on both sides.
+            setSourcingOpen(false);
+          }}
+          myOrgId={user?.organization_id || null}
+          connectedOrgs={[]}
+          initialProduct={
+            product
+              ? ({
+                  id: product.id,
+                  name: product.name,
+                  sku: (product as any).sku || null,
+                  currency: product.currency || null,
+                  base_price: product.base_price || null,
+                  moq: (product as any).moq || null,
+                  moq_unit: (product as any).moq_unit || null,
+                  organization_id: (product.organization_id ||
+                    (product.organization as any)?.id ||
+                    null) as string | null,
+                  organization: product.organization
+                    ? {
+                        id: String((product.organization as any).id),
+                        name: String((product.organization as any).name || ''),
+                        logo_url:
+                          ((product.organization as any).logo_url as string) || null,
+                      }
+                    : null,
+                  images: (product.images || []).map((image: any) => ({ url: image?.url || null })),
+                } as any)
+              : null
+          }
+          initialSupplier={
+            product?.organization
+              ? ({
+                  id: String((product.organization as any).id),
+                  name: String((product.organization as any).name || 'Product seller'),
+                  type: String((product.organization as any).type || 'Company'),
+                  verification_status:
+                    ((product.organization as any).verification_status as string) || undefined,
+                  logo_url:
+                    ((product.organization as any).logo_url as string) || undefined,
+                } as any)
+              : null
+          }
+          initialMode="seller"
         />
 
         <PublicFooter />

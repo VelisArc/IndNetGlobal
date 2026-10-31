@@ -16,10 +16,6 @@ import {
   Check,
   FileText,
   Package,
-  DollarSign,
-  Truck,
-  CalendarDays,
-  Landmark,
   ClipboardCheck,
   Unplug
 } from 'lucide-react';
@@ -32,6 +28,11 @@ import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { Modal } from '@/components/ui/modal';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import {
+  SourcingRequestModal,
+  type SourcingOrgOption,
+  type SourcingProductOption,
+} from '@/components/sourcing-request-modal';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
 import { EntityKindBadge } from '@/components/entity-kind-badge';
 import {
@@ -77,35 +78,36 @@ interface SuggestedOrganization extends Organization {
   match_reasons: string[];
 }
 
-interface DeliveryLocationOption {
+interface ProductConnectionRow {
   id: string;
-  label: string;
-  details: string;
-  source: 'profile' | 'associated' | 'virtual_hq';
-  raw?: any;
+  buyer_org_id: string;
+  supplier_org_id: string;
+  product_id: string;
+  status: string;
+  role: 'buyer' | 'supplier';
+  requested_by_name?: string | null;
+  created_at: string;
+  buyer_organization?: Organization | null;
+  supplier_organization?: Organization | null;
+  product?: (Product & { organization?: Organization }) | null;
 }
 
-const unitOptions = ['units', 'pcs', 'kg', 'tons', 'liters', 'meters', 'boxes', 'sets', 'rolls'];
-const incotermOptions = ['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'DAP', 'DDP'];
-const paymentTermOptions = ['Advance', '50% Advance / 50% Before Dispatch', 'Net 7', 'Net 15', 'Net 30', 'LC at Sight', 'Against Proforma Invoice'];
-const freightModeOptions = ['Road', 'Rail', 'Air', 'Sea', 'Courier', 'Buyer Pickup', 'Supplier Managed'];
-
-const formatLocationDetails = (addr: any) =>
-  [
-    addr.address_line_1,
-    addr.address_line_2,
-    addr.city,
-    addr.state,
-    addr.pin_code,
-    addr.country,
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-const formatMoney = (currency: string, value: number) => {
-  if (!Number.isFinite(value) || value <= 0) return `${currency} 0`;
-  return `${currency} ${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-};
+interface EcosystemInquiry {
+  id: string;
+  buyer_org_id: string;
+  supplier_org_id: string | null;
+  subject: string;
+  product_name?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  status: string;
+  metadata?: Record<string, any> | null;
+  created_at: string;
+  buyer_organization?: Organization | null;
+  supplier_organization?: Organization | null;
+  role: 'buyer' | 'supplier' | 'open';
+  my_decision?: string | null;
+}
 
 const getProductImageUrl = (product?: Product | null) => {
   const imageUrl = product?.images?.find((image) => image.url)?.url || product?.images?.[0]?.url;
@@ -120,6 +122,7 @@ export default function ConnectionsPage() {
   const [pendingDisconnect, setPendingDisconnect] = useState<{
     id: string;
     partnerName: string;
+    mode: 'disconnect' | 'withdraw';
   } | null>(null);
   const [allOrganizations, setAllOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,7 +137,48 @@ export default function ConnectionsPage() {
   const myOrgId = user?.organization_id || (typeof window !== 'undefined' ? localStorage.getItem('organization_id') : null);
   
   // Set default tab to directory (My Network) and registry (Discover) to the last section
-  const [activeTab, setActiveTab] = useState<'directory' | 'inbox' | 'registry'>('directory');
+  const [activeTab, setActiveTab] = useState<'directory' | 'inbox' | 'products' | 'registry'>(
+    () => {
+      if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'products') {
+        return 'products';
+      }
+      return 'directory';
+    },
+  );
+
+  // ============================================================
+  // Product Ecosystem (product connections + sourcing requests)
+  // ============================================================
+  const [productConnections, setProductConnections] = useState<ProductConnectionRow[]>([]);
+  const [productConnectionsLoading, setProductConnectionsLoading] = useState(false);
+  const [ecosystemRequests, setEcosystemRequests] = useState<{
+    buyer: EcosystemInquiry[];
+    supplier: EcosystemInquiry[];
+    open: EcosystemInquiry[];
+    open_pool_enabled: boolean;
+  }>({ buyer: [], supplier: [], open: [], open_pool_enabled: false });
+  const [ecosystemLoading, setEcosystemLoading] = useState(false);
+  const [ecosystemFilter, setEcosystemFilter] = useState<'all' | 'buyer' | 'supplier' | 'open'>('all');
+  const [productActionId, setProductActionId] = useState<string | null>(null);
+  const [sourcingState, setSourcingState] = useState<{
+    open: boolean;
+    product?: SourcingProductOption | null;
+    supplier?: SourcingOrgOption | null;
+    mode?: 'seller' | 'network' | 'third_party' | 'open';
+  }>({ open: false });
+  const [decisionState, setDecisionState] = useState<{
+    inquiry: EcosystemInquiry | null;
+    decision: 'approved' | 'rejected';
+  }>({ inquiry: null, decision: 'approved' });
+  const [decisionFeedback, setDecisionFeedback] = useState('');
+  const [decisionSending, setDecisionSending] = useState(false);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [assignState, setAssignState] = useState<EcosystemInquiry | null>(null);
+  const [assignQuery, setAssignQuery] = useState('');
+  const [assignResults, setAssignResults] = useState<Organization[]>([]);
+  const [assignSearching, setAssignSearching] = useState(false);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+  const assignSearchSeq = useRef(0);
 
   // Search & Filters for Discover Registry tab
   const [registrySearchTerm, setRegistrySearchTerm] = useState('');
@@ -148,42 +192,7 @@ export default function ConnectionsPage() {
   // Collapsible representative lists state (orgId -> boolean)
   const [expandedContacts, setExpandedContacts] = useState<Record<string, boolean>>({});
 
-  // Send Product Request Modal State
-  const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
-  const [selectedOrgForRequest, setSelectedOrgForRequest] = useState<Organization | null>(null);
-  const [myProfile, setMyProfile] = useState<any>(null);
-  const [partnerProducts, setPartnerProducts] = useState<Product[]>([]);
-  const [isProductPickerOpen, setIsProductPickerOpen] = useState(false);
-  const [productPickerSearch, setProductPickerSearch] = useState('');
-  const [requestDataLoading, setRequestDataLoading] = useState(false);
-  const [requestSubject, setRequestSubject] = useState('');
-  const [requestSupplierProductId, setRequestSupplierProductId] = useState('');
-  const [requestReferenceNote, setRequestReferenceNote] = useState('');
-  const [requestProductName, setRequestProductName] = useState('');
-  const [requestQuantity, setRequestQuantity] = useState<number>(100);
-  const [requestUnit, setRequestUnit] = useState('units');
-  const [requestCurrency, setRequestCurrency] = useState('INR');
-  const [requestFreightMode, setRequestFreightMode] = useState('Road');
-  const [requestIncoterm, setRequestIncoterm] = useState('DAP');
-  const [requestPaymentTerms, setRequestPaymentTerms] = useState('Net 30');
-  const [requestNeedByDate, setRequestNeedByDate] = useState('');
-  const [requestQuoteValidUntil, setRequestQuoteValidUntil] = useState('');
-  const [requestDeliveryMode, setRequestDeliveryMode] = useState<'profile' | 'other'>('profile');
-  const [requestDeliveryLocationId, setRequestDeliveryLocationId] = useState('');
-  const [requestOtherAddress1, setRequestOtherAddress1] = useState('');
-  const [requestOtherAddress2, setRequestOtherAddress2] = useState('');
-  const [requestOtherCity, setRequestOtherCity] = useState('');
-  const [requestOtherState, setRequestOtherState] = useState('');
-  const [requestOtherPinCode, setRequestOtherPinCode] = useState('');
-  const [requestOtherCountry, setRequestOtherCountry] = useState('India');
-  const [requestCompliance, setRequestCompliance] = useState('GST invoice, test certificate / COA, e-way bill where applicable');
-  const [requestPackaging, setRequestPackaging] = useState('Standard export-safe packaging; supplier to mention packing type and dimensions');
-  const [requestInspection, setRequestInspection] = useState('Pre-dispatch inspection with photos and batch/lot traceability');
-  const [requestAttachmentsLink, setRequestAttachmentsLink] = useState('');
-  const [requestMessage, setRequestMessage] = useState('');
-  const [sendingRequest, setSendingRequest] = useState(false);
   const registryRequestSeq = useRef(0);
-  const requestModalSeq = useRef(0);
 
   const loadSuggestions = async () => {
     try {
@@ -245,6 +254,41 @@ export default function ConnectionsPage() {
       toast.error('Failed to load platform registry and B2B connections');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Product Ecosystem: listing-level connections plus sourcing requests on
+  // the buyer side, supplier side and the open verified-supplier pool.
+  const loadProductEcosystem = async () => {
+    setProductConnectionsLoading(true);
+    setEcosystemLoading(true);
+    try {
+      const [connectionsResult, ecosystemResult] = await Promise.allSettled([
+        apiGet<ProductConnectionRow[]>('/private/iam/product-connections'),
+        apiGet<{
+          buyer: EcosystemInquiry[];
+          supplier: EcosystemInquiry[];
+          open: EcosystemInquiry[];
+          open_pool_enabled: boolean;
+        }>('/inquiries/ecosystem'),
+      ]);
+      if (connectionsResult.status === 'fulfilled') {
+        setProductConnections(Array.isArray(connectionsResult.value) ? connectionsResult.value : []);
+      } else {
+        setProductConnections([]);
+      }
+      if (ecosystemResult.status === 'fulfilled') {
+        const data = ecosystemResult.value || ({} as any);
+        setEcosystemRequests({
+          buyer: Array.isArray(data.buyer) ? data.buyer : [],
+          supplier: Array.isArray(data.supplier) ? data.supplier : [],
+          open: Array.isArray(data.open) ? data.open : [],
+          open_pool_enabled: Boolean(data.open_pool_enabled),
+        });
+      }
+    } finally {
+      setProductConnectionsLoading(false);
+      setEcosystemLoading(false);
     }
   };
 
@@ -333,6 +377,7 @@ export default function ConnectionsPage() {
       if (refreshTimer) clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => {
         void fetchConnectionsAndRegistry();
+        void loadProductEcosystem();
       }, 400);
     };
     window.addEventListener(REALTIME_CONNECTION_EVENT, handleConnectionUpdate);
@@ -351,6 +396,12 @@ export default function ConnectionsPage() {
       void searchRegistry(undefined, undefined, undefined, 1);
     }
   }, [activeTab, hasRegistrySearched]);
+
+  useEffect(() => {
+    if (activeTab === 'products') {
+      void loadProductEcosystem();
+    }
+  }, [activeTab]);
 
   const canManageConnections = ['org_admin', 'workspace_owner', 'owner', 'super_admin'].includes(
     String(user?.role || '').toLowerCase(),
@@ -387,7 +438,12 @@ export default function ConnectionsPage() {
 
   const handleDisconnectConnection = (id: string, partnerName: string) => {
     if (!requireConnectionAdmin()) return;
-    setPendingDisconnect({ id, partnerName });
+    setPendingDisconnect({ id, partnerName, mode: 'disconnect' });
+  };
+
+  const handleWithdrawConnection = (id: string, partnerName: string) => {
+    if (!requireConnectionAdmin()) return;
+    setPendingDisconnect({ id, partnerName, mode: 'withdraw' });
   };
 
   const confirmDisconnectConnection = async () => {
@@ -397,12 +453,169 @@ export default function ConnectionsPage() {
     setDisconnectingId(target.id);
     try {
       await apiDelete(`/private/iam/connections/${target.id}`);
-      toast.success(`Disconnected from ${target.partnerName}`);
+      toast.success(
+        target.mode === 'withdraw'
+          ? `Connection request to ${target.partnerName} withdrawn`
+          : `Disconnected from ${target.partnerName}`,
+      );
       fetchConnectionsAndRegistry();
     } catch {
-      toast.error('Failed to disconnect from partner');
+      toast.error(
+        target.mode === 'withdraw'
+          ? 'Failed to withdraw the request'
+          : 'Failed to disconnect from partner',
+      );
     } finally {
       setDisconnectingId(null);
+    }
+  };
+
+  // ============================================================
+  // Product Ecosystem actions
+  // ============================================================
+
+  const openSourcingForProduct = (
+    product: SourcingProductOption | null,
+    supplier?: Organization | null,
+  ) => {
+    const supplierOption: SourcingOrgOption | null = supplier
+      ? {
+          id: supplier.id,
+          name: supplier.name,
+          type: supplier.type,
+          city: supplier.city,
+          country: supplier.country,
+          verification_status: supplier.verification_status,
+          logo_url: supplier.logo_url,
+        }
+      : null;
+    const isConnected = supplier
+      ? acceptedConnections.some(
+          (connection) =>
+            connection.sender_organization?.id === supplier.id ||
+            connection.receiver_organization?.id === supplier.id,
+        )
+      : false;
+    const mode = product?.organization?.id
+      ? 'seller'
+      : supplierOption
+        ? isConnected
+          ? 'network'
+          : 'third_party'
+        : 'open';
+    setSourcingState({
+      open: true,
+      product,
+      supplier: supplierOption,
+      mode,
+    });
+  };
+
+  const respondProductConnection = async (row: ProductConnectionRow, accept: boolean) => {
+    if (!requireConnectionAdmin()) return;
+    setProductActionId(row.id);
+    try {
+      await apiPut(`/private/iam/product-connections/${row.id}/${accept ? 'accept' : 'reject'}`);
+      toast.success(accept ? 'Product connection accepted' : 'Product connection declined');
+      await loadProductEcosystem();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Could not update the product connection');
+    } finally {
+      setProductActionId(null);
+    }
+  };
+
+  const removeProductConnection = async (row: ProductConnectionRow) => {
+    setProductActionId(row.id);
+    try {
+      await apiDelete(`/private/iam/product-connections/${row.id}`);
+      toast.success('Product connection removed');
+      await loadProductEcosystem();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Could not remove the product connection');
+    } finally {
+      setProductActionId(null);
+    }
+  };
+
+  const claimSourcingRequest = async (inquiry: EcosystemInquiry) => {
+    setClaimingId(inquiry.id);
+    try {
+      await apiPost(`/inquiries/${inquiry.id}/claim`, {});
+      toast.success('Request claimed. It is now in your supplier inbox.');
+      await loadProductEcosystem();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Could not claim this request');
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!assignState) return;
+    const query = assignQuery.trim();
+    if (query.length < 2) {
+      setAssignResults([]);
+      return;
+    }
+    const seq = ++assignSearchSeq.current;
+    const timer = setTimeout(async () => {
+      setAssignSearching(true);
+      try {
+        const data = await apiGet<{ organizations: Organization[] }>('/public/organizations/directory', {
+          q: query,
+          limit: 10,
+        });
+        if (seq !== assignSearchSeq.current) return;
+        setAssignResults(
+          (data.organizations || []).filter((org) => org.id !== myOrgId),
+        );
+      } catch {
+        if (seq === assignSearchSeq.current) setAssignResults([]);
+      } finally {
+        if (seq === assignSearchSeq.current) setAssignSearching(false);
+      }
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [assignQuery, assignState, myOrgId]);
+
+  const assignSupplierToRequest = async (inquiry: EcosystemInquiry, supplier: Organization) => {
+    setAssigningId(supplier.id);
+    try {
+      await apiPut(`/inquiries/${inquiry.id}/assign`, { supplier_org_id: supplier.id });
+      toast.success(`Request assigned to ${supplier.name}`);
+      setAssignState(null);
+      setAssignQuery('');
+      setAssignResults([]);
+      await loadProductEcosystem();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Could not assign the supplier');
+    } finally {
+      setAssigningId(null);
+    }
+  };
+
+  const submitDecision = async (decision: 'approved' | 'rejected') => {
+    const inquiry = decisionState.inquiry;
+    if (!inquiry) return;
+    setDecisionSending(true);
+    try {
+      await apiPost(`/inquiries/${inquiry.id}/decision`, {
+        decision,
+        feedback: decisionFeedback.trim() || undefined,
+      });
+      toast.success(
+        decision === 'approved'
+          ? 'Sourcing request approved'
+          : 'Feedback sent to the supplier',
+      );
+      setDecisionState({ inquiry: null, decision: 'approved' });
+      setDecisionFeedback('');
+      await loadProductEcosystem();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Could not submit the decision');
+    } finally {
+      setDecisionSending(false);
     }
   };
 
@@ -422,223 +635,6 @@ export default function ConnectionsPage() {
     }
   };
 
-  const clearRequestForm = () => {
-    setRequestSubject('');
-    setRequestSupplierProductId('');
-    setRequestReferenceNote('');
-    setRequestProductName('');
-    setRequestQuantity(100);
-    setRequestUnit('units');
-    setRequestCurrency('INR');
-    setRequestFreightMode('Road');
-    setRequestIncoterm('DAP');
-    setRequestPaymentTerms('Net 30');
-    setRequestNeedByDate('');
-    setRequestQuoteValidUntil('');
-    setRequestDeliveryMode('profile');
-    setRequestDeliveryLocationId('');
-    setRequestOtherAddress1('');
-    setRequestOtherAddress2('');
-    setRequestOtherCity('');
-    setRequestOtherState('');
-    setRequestOtherPinCode('');
-    setRequestOtherCountry('India');
-    setRequestCompliance('GST invoice, test certificate / COA, e-way bill where applicable');
-    setRequestPackaging('Standard export-safe packaging; supplier to mention packing type and dimensions');
-    setRequestInspection('Pre-dispatch inspection with photos and batch/lot traceability');
-    setRequestAttachmentsLink('');
-    setRequestMessage('');
-    setIsProductPickerOpen(false);
-    setProductPickerSearch('');
-  };
-
-  const handleSupplierProductSelect = (productId: string) => {
-    setRequestSupplierProductId(productId);
-    const product = partnerProducts.find((item) => item.id === productId);
-    if (!product) return;
-    setRequestProductName(product.name);
-    setRequestCurrency(product.currency || 'INR');
-    if (product.moq || product.min_order_quantity) {
-      setRequestQuantity(Number(product.moq || product.min_order_quantity));
-    }
-    if (product.moq_unit) {
-      setRequestUnit(product.moq_unit);
-    }
-    setIsProductPickerOpen(false);
-  };
-
-  const getDeliverySummary = () => {
-    if (requestDeliveryMode === 'profile') {
-      return selectedDeliveryLocation?.details || 'Company profile delivery location not selected';
-    }
-    return [
-      requestOtherAddress1,
-      requestOtherAddress2,
-      requestOtherCity,
-      requestOtherState,
-      requestOtherPinCode,
-      requestOtherCountry,
-    ].filter(Boolean).join(', ');
-  };
-
-  const buildSourcingBrief = () => {
-    const deliverySummary = getDeliverySummary();
-    const listedUnitPrice = Number(selectedSupplierProduct?.base_price || 0);
-    const listedSubtotal = listedUnitPrice * (Number(requestQuantity) || 0);
-    const commercialLines = [
-      `Listed currency: ${requestCurrency}`,
-      listedUnitPrice ? `Supplier catalog listed unit price: ${formatMoney(requestCurrency, listedUnitPrice)}` : '',
-      listedSubtotal ? `Catalog line reference subtotal: ${formatMoney(requestCurrency, listedSubtotal)}` : '',
-      `Incoterm: ${requestIncoterm}`,
-      `Payment terms: ${requestPaymentTerms}`,
-    ].filter(Boolean);
-
-    return [
-      'B2B SOURCING REQUEST',
-      '',
-      'PRODUCT SELECTION',
-      `Supplier product: ${selectedSupplierProduct?.name || requestProductName}`,
-      selectedSupplierProduct?.sku ? `Supplier SKU: ${selectedSupplierProduct.sku}` : '',
-      requestReferenceNote ? `Buyer internal reference / BOM note: ${requestReferenceNote}` : '',
-      `Requested quantity: ${requestQuantity} ${requestUnit}`,
-      '',
-      'COMMERCIAL TERMS',
-      ...commercialLines,
-      '',
-      'DELIVERY & LOGISTICS',
-      `Delivery location source: ${requestDeliveryMode === 'profile' ? 'Company profile location' : 'Other delivery location'}`,
-      `Delivery location: ${deliverySummary || 'Not provided'}`,
-      `Freight mode: ${requestFreightMode}`,
-      requestNeedByDate ? `Required delivery date: ${requestNeedByDate}` : '',
-      requestQuoteValidUntil ? `Quote valid until requested: ${requestQuoteValidUntil}` : '',
-      '',
-      'COMPLIANCE & EXECUTION',
-      `Compliance documents required: ${requestCompliance}`,
-      `Packaging requirements: ${requestPackaging}`,
-      `Inspection / quality requirements: ${requestInspection}`,
-      requestAttachmentsLink ? `Reference documents / drawing link: ${requestAttachmentsLink}` : '',
-      '',
-      'ADDITIONAL SOURCING SPECIFICATIONS',
-      requestMessage || 'No additional notes provided.',
-    ].filter((line) => line !== '').join('\n');
-  };
-
-  const handleSendProductRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedOrgForRequest) return;
-    if (isPersonalOrg) {
-      setCompanyProfileGateOpen(true);
-      return;
-    }
-    if (partnerProducts.length > 0 && !selectedSupplierProduct) {
-      toast.error('Select a product from the connected company catalog first');
-      setIsProductPickerOpen(true);
-      return;
-    }
-    
-    setSendingRequest(true);
-    try {
-      const selectedImageUrl = getProductImageUrl(selectedSupplierProduct);
-      const listedUnitPrice = Number(selectedSupplierProduct?.base_price || 0);
-      const listedSubtotal = listedUnitPrice * (Number(requestQuantity) || 0);
-      const message = buildSourcingBrief();
-      await apiPost('/inquiries', {
-        supplier_org_id: selectedOrgForRequest.id,
-        subject: requestSubject,
-        product_name: requestProductName,
-        quantity: requestQuantity,
-        unit: requestUnit,
-        message,
-        metadata: {
-          request_type: 'b2b_sourcing_request',
-          supplier_product_id: requestSupplierProductId || null,
-          supplier_product: selectedSupplierProduct || null,
-          product_id: selectedSupplierProduct?.id || null,
-          product_price: listedUnitPrice || null,
-          product_currency: selectedSupplierProduct?.currency || requestCurrency,
-          product_image: selectedImageUrl || null,
-          buyer_reference_note: requestReferenceNote || null,
-          currency: requestCurrency,
-          catalog_unit_price: listedUnitPrice || null,
-          catalog_reference_subtotal: listedSubtotal || null,
-          freight_mode: requestFreightMode,
-          incoterm: requestIncoterm,
-          payment_terms: requestPaymentTerms,
-          required_delivery_date: requestNeedByDate || null,
-          quote_valid_until: requestQuoteValidUntil || null,
-          delivery_mode: requestDeliveryMode,
-          delivery_location_id: requestDeliveryLocationId || null,
-          delivery_location: requestDeliveryMode === 'profile' ? selectedDeliveryLocation || null : {
-            address_line_1: requestOtherAddress1,
-            address_line_2: requestOtherAddress2,
-            city: requestOtherCity,
-            state: requestOtherState,
-            pin_code: requestOtherPinCode,
-            country: requestOtherCountry,
-          },
-          compliance_documents: requestCompliance,
-          packaging_requirements: requestPackaging,
-          inspection_requirements: requestInspection,
-          reference_documents_url: requestAttachmentsLink || null,
-        },
-      });
-      toast.success(`Product request sent to ${selectedOrgForRequest.name} successfully!`);
-      setIsRequestModalOpen(false);
-      setSelectedOrgForRequest(null);
-      clearRequestForm();
-    } catch {
-      toast.error('Failed to submit product request');
-    } finally {
-      setSendingRequest(false);
-    }
-  };
-
-  const openRequestModal = async (org: Organization) => {
-    if (isPersonalOrg) {
-      setCompanyProfileGateOpen(true);
-      return;
-    }
-    clearRequestForm();
-    setSelectedOrgForRequest(org);
-    setIsRequestModalOpen(true);
-    setRequestSubject(`Product Request to ${org.name}`);
-    setPartnerProducts([]);
-    setMyProfile(null);
-    setRequestDataLoading(true);
-    // Tag this load so a slower previous partner's response can never populate
-    // the form for the company the user is now asking.
-    const seq = ++requestModalSeq.current;
-    try {
-      const [supplierProductsResult, profileResult] = await Promise.allSettled([
-        apiGet<{ products: Product[] }>('/public/catalog/products', { orgId: org.id, limit: 100 }),
-        apiGet<any>('/me/profile'),
-      ]);
-      if (seq !== requestModalSeq.current) return;
-
-      if (supplierProductsResult.status === 'fulfilled') {
-        const products = supplierProductsResult.value.products || [];
-        setPartnerProducts(products);
-      } else {
-        setPartnerProducts([]);
-      }
-
-      if (profileResult.status === 'fulfilled') {
-        const profile = profileResult.value || null;
-        setMyProfile(profile);
-        const addresses = Array.isArray(profile?.addresses) ? profile.addresses : [];
-        if (addresses.length > 0) {
-          const primary = addresses.find((addr: any) => addr.is_primary) || addresses[0];
-          setRequestDeliveryMode('profile');
-          setRequestDeliveryLocationId(primary.id);
-        }
-      } else {
-        setMyProfile(null);
-      }
-    } finally {
-      if (seq === requestModalSeq.current) setRequestDataLoading(false);
-    }
-  };
-
   const getConnectionStatus = (orgId: string) => {
     const conn = connections.find(
       (c) => (c.sender_org_id === myOrgId && c.receiver_org_id === orgId) ||
@@ -652,6 +648,82 @@ export default function ConnectionsPage() {
   const pendingSent = connections.filter((c) => c.sender_org_id === myOrgId && c.status === 'pending');
   const acceptedConnections = connections.filter((c) => c.status === 'accepted');
 
+  const productEcosystemCount =
+    productConnections.length +
+    ecosystemRequests.buyer.length +
+    ecosystemRequests.supplier.length;
+
+  const productEcosystemRows = useMemo(() => {
+    const rows: EcosystemInquiry[] = [
+      ...ecosystemRequests.buyer.map((inquiry) => ({ ...inquiry, role: 'buyer' as const })),
+      ...ecosystemRequests.supplier.map((inquiry) => ({ ...inquiry, role: 'supplier' as const })),
+      ...ecosystemRequests.open.map((inquiry) => ({ ...inquiry, role: 'open' as const })),
+    ];
+    return rows.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    );
+  }, [ecosystemRequests]);
+
+  const filteredEcosystemRows = useMemo(() => {
+    if (ecosystemFilter === 'all') return productEcosystemRows;
+    return productEcosystemRows.filter((inquiry) => inquiry.role === ecosystemFilter);
+  }, [productEcosystemRows, ecosystemFilter]);
+
+  const sortedProductConnections = useMemo(
+    () =>
+      [...productConnections].sort((a, b) => {
+        const rank = (status: string) => (status === 'pending' ? 0 : status === 'accepted' ? 1 : 2);
+        return rank(a.status) - rank(b.status) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }),
+    [productConnections],
+  );
+
+  const ecosystemStatus = (inquiry: EcosystemInquiry) => {
+    if (inquiry.role === 'open') {
+      return { label: 'Open pool', className: 'border-amber-200 bg-amber-50 text-amber-700' };
+    }
+    if (inquiry.status === 'closed') {
+      const decision = inquiry.metadata?.decision;
+      if (decision === 'approved') {
+        return { label: 'Approved', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' };
+      }
+      if (decision === 'rejected') {
+        return { label: 'Changes requested', className: 'border-orange-200 bg-orange-50 text-orange-700' };
+      }
+      return { label: 'Closed', className: 'border-slate-200 bg-slate-100 text-slate-600' };
+    }
+    if (inquiry.status === 'responded') {
+      return { label: 'Supplier responded', className: 'border-blue-200 bg-blue-50 text-blue-700' };
+    }
+    if (inquiry.status === 'viewed') {
+      return { label: 'Viewed', className: 'border-slate-200 bg-slate-50 text-slate-600' };
+    }
+    return inquiry.supplier_org_id
+      ? { label: 'Requested', className: 'border-slate-200 bg-slate-50 text-slate-600' }
+      : { label: 'Waiting for supplier', className: 'border-amber-200 bg-amber-50 text-amber-700' };
+  };
+
+  const productConnectionStatus = (row: ProductConnectionRow) => {
+    if (row.status === 'accepted') {
+      return { label: 'Connected', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' };
+    }
+    if (row.status === 'rejected') {
+      return { label: 'Declined', className: 'border-red-200 bg-red-50 text-red-600' };
+    }
+    return row.role === 'supplier'
+      ? { label: 'Needs your approval', className: 'border-amber-200 bg-amber-50 text-amber-700' }
+      : { label: 'Awaiting seller', className: 'border-slate-200 bg-slate-50 text-slate-600' };
+  };
+
+  const ecosystemProductImage = (inquiry: EcosystemInquiry) => {
+    const metadata = inquiry.metadata || {};
+    return getFullImageUrl(
+      metadata.product_image ||
+        metadata.supplier_product?.images?.find((image: any) => image?.url)?.url ||
+        metadata.supplier_product?.images?.[0]?.url,
+    );
+  };
+
   const filteredRegistry = useMemo(() => {
     return allOrganizations.filter(org => org.id !== myOrgId);
   }, [allOrganizations, myOrgId]);
@@ -662,69 +734,6 @@ export default function ConnectionsPage() {
     0,
   );
 
-  const deliveryLocationOptions = useMemo<DeliveryLocationOption[]>(() => {
-    if (!myProfile) return [];
-    const options: DeliveryLocationOption[] = [];
-
-    if (Array.isArray(myProfile.addresses)) {
-      myProfile.addresses.forEach((addr: any) => {
-        options.push({
-          id: addr.id,
-          label: `${addr.is_primary ? 'Primary / HQ' : addr.address_type || 'Branch'} - ${addr.city || addr.country || 'Location'}`,
-          details: formatLocationDetails(addr),
-          source: 'profile',
-          raw: addr,
-        });
-      });
-    }
-
-    if (Array.isArray(myProfile.associated_companies)) {
-      myProfile.associated_companies.forEach((company: any) => {
-        options.push({
-          id: company.id,
-          label: `${company.name || 'Associated Company'} - ${company.city || company.country || 'Site'}`,
-          details: [
-            company.address_line_1,
-            company.city,
-            company.state,
-            company.pin_code,
-            company.country,
-          ].filter(Boolean).join(', '),
-          source: 'associated',
-          raw: company,
-        });
-      });
-    }
-
-    if (options.length === 0 && (myProfile.city || myProfile.country)) {
-      options.push({
-        id: 'profile-hq',
-        label: 'Business Identity HQ',
-        details: [myProfile.city, myProfile.state, myProfile.country].filter(Boolean).join(', '),
-        source: 'virtual_hq',
-        raw: myProfile,
-      });
-    }
-
-    return options;
-  }, [myProfile]);
-
-  const selectedSupplierProduct = partnerProducts.find((product) => product.id === requestSupplierProductId);
-  const filteredPartnerProducts = useMemo(() => {
-    const query = productPickerSearch.trim().toLowerCase();
-    if (!query) return partnerProducts;
-    return partnerProducts.filter((product) =>
-      [
-        product.name,
-        product.sku,
-        product.category?.name,
-        product.description,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query)),
-    );
-  }, [partnerProducts, productPickerSearch]);
-  const selectedDeliveryLocation = deliveryLocationOptions.find((location) => location.id === requestDeliveryLocationId);
   const filteredPartners = acceptedConnections.filter(c => {
     const partner = c.sender_org_id === myOrgId ? c.receiver_organization : c.sender_organization;
     if (!partner) return false;
@@ -755,9 +764,17 @@ export default function ConnectionsPage() {
         isOpen={!!pendingDisconnect}
         onClose={() => setPendingDisconnect(null)}
         onConfirm={() => void confirmDisconnectConnection()}
-        title={`Disconnect from ${pendingDisconnect?.partnerName || 'this partner'}?`}
-        message="You will lose access to their directory contacts, shared documents and direct chat. The partner keeps their own copy of past messages."
-        confirmLabel="Disconnect"
+        title={
+          pendingDisconnect?.mode === 'withdraw'
+            ? `Withdraw request to ${pendingDisconnect?.partnerName || 'this partner'}?`
+            : `Disconnect from ${pendingDisconnect?.partnerName || 'this partner'}?`
+        }
+        message={
+          pendingDisconnect?.mode === 'withdraw'
+            ? 'The company will no longer see your pending request. You can send a new one later.'
+            : 'You will lose access to their directory contacts, shared documents and direct chat. The partner keeps their own copy of past messages.'
+        }
+        confirmLabel={pendingDisconnect?.mode === 'withdraw' ? 'Withdraw' : 'Disconnect'}
       />
       
       {/* Highly compact title and tabs row */}
@@ -769,10 +786,11 @@ export default function ConnectionsPage() {
         </div>
 
         {/* Tab buttons blended with layout background */}
-        <div className="flex bg-transparent -mb-[1px]">
+        <div className="flex flex-wrap bg-transparent -mb-[1px]">
           {[
             { id: 'directory', label: 'My Network', count: acceptedConnections.length },
             { id: 'inbox', label: 'Invites Inbox', count: pendingReceived.length + pendingSent.length },
+            { id: 'products', label: 'Product Ecosystem', count: productEcosystemCount },
             { id: 'registry', label: 'Discover Registry', count: hasRegistrySearched ? registryDisplayTotal : null },
           ].map((tab) => (
             <button
@@ -936,15 +954,6 @@ export default function ConnectionsPage() {
                                   Chat
                                 </Button>
                               </Link>
-                              <Button 
-                                size="sm" 
-                                variant="outline" 
-                                className="border-slate-300 text-text hover:bg-slate-50 font-bold h-7 text-[10px] !rounded-none"
-                                onClick={() => openRequestModal(partner)}
-                                leftIcon={<FileText className="w-3 h-3" />}
-                              >
-                                Request Product
-                              </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1185,6 +1194,19 @@ export default function ConnectionsPage() {
                           View company profile
                         </Link>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleWithdrawConnection(conn.id, org.name || 'this company')}
+                        disabled={!canManageConnections || disconnectingId === conn.id}
+                        title={
+                          canManageConnections
+                            ? 'Withdraw this pending connection request'
+                            : 'Only an organisation admin can withdraw connection requests'
+                        }
+                        className="mt-2 block text-[10px] font-bold text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {disconnectingId === conn.id ? 'Withdrawing…' : 'Withdraw request'}
+                      </button>
                     </Card>
                   );
                 })}
@@ -1192,8 +1214,375 @@ export default function ConnectionsPage() {
             )}
           </div>
         </div>
+      ) : activeTab === 'products' ? (
+        /* TAB 3: PRODUCT ECOSYSTEM — listing connections + sourcing requests */
+        <div className="space-y-4 bg-transparent animate-fadeIn">
+          <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-white px-3 py-2.5">
+            <div>
+              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">Product ecosystem</h3>
+              <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                Listing-level connections and sourcing requests, open to company and personal accounts.
+              </p>
+            </div>
+            <Button
+              className="bg-slate-900 hover:bg-slate-800 text-white font-bold h-8 text-[11px] !rounded-none"
+              onClick={() => setSourcingState({ open: true })}
+              leftIcon={<Package className="w-3.5 h-3.5" />}
+            >
+              New sourcing request
+            </Button>
+          </div>
+
+          {/* Product connections */}
+          <section className="border border-slate-200 bg-white">
+            <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+              <h4 className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                <span className="h-1.5 w-1.5 bg-emerald-500" />
+                Product connections ({productConnections.length})
+              </h4>
+              <span className="text-[10px] font-semibold text-slate-400">Listing-level · personal accounts supported</span>
+            </div>
+            {productConnectionsLoading ? (
+              <div className="space-y-2 p-3">
+                {[1, 2].map((item) => (
+                  <Skeleton key={item} variant="text" className="h-10 w-full !rounded-none" />
+                ))}
+              </div>
+            ) : sortedProductConnections.length === 0 ? (
+              <div className="p-8 text-center">
+                <Package className="mx-auto h-7 w-7 text-slate-300" />
+                <p className="mt-2 text-xs font-bold text-slate-700">No product connections yet</p>
+                <p className="mx-auto mt-1 max-w-md text-[11px] font-medium text-slate-500">
+                  Open any marketplace listing and choose “Connect to Product”. It will appear here — not in My Network.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                      <th className="p-2.5 pl-4">Product</th>
+                      <th className="p-2.5">Seller / Buyer</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5">Added</th>
+                      <th className="p-2.5 text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {sortedProductConnections.map((row) => {
+                      const status = productConnectionStatus(row);
+                      const partner = row.role === 'buyer' ? row.supplier_organization : row.buyer_organization;
+                      const productName = row.product?.name || 'Product listing';
+                      const image = getProductImageUrl(row.product);
+                      return (
+                        <tr key={row.id} className="hover:bg-slate-50/60">
+                          <td className="p-2.5 pl-4">
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-9 w-9 shrink-0 border border-slate-200 bg-slate-50">
+                                {image ? (
+                                  <img src={image} alt={productName} className="h-full w-full object-cover" />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center">
+                                    <Package className="h-4 w-4 text-slate-400" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                {row.product_id ? (
+                                  <Link href={`/product/${row.product_id}`} target="_blank" rel="noopener noreferrer" className="block max-w-[260px] truncate text-xs font-bold text-slate-900 hover:underline">
+                                    {productName}
+                                  </Link>
+                                ) : (
+                                  <span className="block max-w-[260px] truncate text-xs font-bold text-slate-900">{productName}</span>
+                                )}
+                                <span className="mt-0.5 block text-[10px] font-semibold text-slate-400">
+                                  {row.role === 'buyer' ? 'You connected' : 'Buyer connected'}
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-2.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-slate-800">{partner?.name || 'Unknown'}</span>
+                              <EntityKindBadge kind={organizationKind(partner)} />
+                            </div>
+                            <span className="mt-0.5 block text-[10px] font-semibold text-slate-400">
+                              {row.role === 'buyer' ? 'Seller' : 'Buyer'}{row.requested_by_name ? ` · ${row.requested_by_name}` : ''}
+                            </span>
+                          </td>
+                          <td className="p-2.5">
+                            <span className={`inline-flex border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${status.className}`}>
+                              {status.label}
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-[10px] font-semibold text-slate-500">
+                            {new Date(row.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                          </td>
+                          <td className="p-2.5">
+                            <div className="flex flex-wrap items-center justify-center gap-1.5">
+                              {row.role === 'supplier' && row.status === 'pending' && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    disabled={productActionId === row.id}
+                                    className="bg-slate-900 hover:bg-slate-800 text-white font-bold h-7 text-[10px] !rounded-none"
+                                    onClick={() => void respondProductConnection(row, true)}
+                                  >
+                                    Accept
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={productActionId === row.id}
+                                    className="border-red-200 text-red-600 hover:bg-red-50 font-bold h-7 text-[10px] !rounded-none"
+                                    onClick={() => void respondProductConnection(row, false)}
+                                  >
+                                    Decline
+                                  </Button>
+                                </>
+                              )}
+                              {row.role === 'buyer' && row.status !== 'rejected' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="border-slate-300 text-slate-800 hover:bg-slate-50 font-bold h-7 text-[10px] !rounded-none"
+                                  onClick={() =>
+                                    openSourcingForProduct(
+                                      row.product
+                                        ? { ...row.product, organization: row.product.organization || (partner as any) }
+                                        : null,
+                                      partner as Organization,
+                                    )
+                                  }
+                                  leftIcon={<FileText className="w-3 h-3" />}
+                                >
+                                  Request sourcing
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={productActionId === row.id}
+                                className="border-slate-300 text-slate-500 hover:bg-slate-50 font-bold h-7 text-[10px] !rounded-none"
+                                onClick={() => void removeProductConnection(row)}
+                                leftIcon={<Unplug className="w-3 h-3" />}
+                              >
+                                Remove
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Sourcing requests */}
+          <section className="border border-slate-200 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+              <h4 className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                <span className="h-1.5 w-1.5 bg-blue-500" />
+                Sourcing requests ({productEcosystemRows.length})
+              </h4>
+              <div className="flex border border-slate-200 bg-slate-50 p-0.5">
+                {([
+                  ['all', 'All'],
+                  ['buyer', 'Buying'],
+                  ['supplier', 'Supplying'],
+                  ['open', 'Open pool'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setEcosystemFilter(id)}
+                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                      ecosystemFilter === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {ecosystemLoading ? (
+              <div className="space-y-2 p-3">
+                {[1, 2, 3].map((item) => (
+                  <Skeleton key={item} variant="text" className="h-10 w-full !rounded-none" />
+                ))}
+              </div>
+            ) : filteredEcosystemRows.length === 0 ? (
+              <div className="p-8 text-center">
+                <ClipboardCheck className="mx-auto h-7 w-7 text-slate-300" />
+                <p className="mt-2 text-xs font-bold text-slate-700">
+                  {ecosystemFilter === 'open' ? 'No open requests waiting for a supplier' : 'No sourcing requests yet'}
+                </p>
+                <p className="mx-auto mt-1 max-w-md text-[11px] font-medium text-slate-500">
+                  Raise a request from a product listing, route it to your network, a third-party supplier, or open it to verified suppliers.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                      <th className="p-2.5 pl-4">Requirement</th>
+                      <th className="p-2.5">Side</th>
+                      <th className="p-2.5">Supplier / Buyer</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5">Raised</th>
+                      <th className="p-2.5 text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredEcosystemRows.map((inquiry) => {
+                      const status = ecosystemStatus(inquiry);
+                      const metadata = inquiry.metadata || {};
+                      const image = ecosystemProductImage(inquiry);
+                      const counterpart =
+                        inquiry.role === 'supplier'
+                          ? inquiry.buyer_organization
+                          : inquiry.role === 'buyer'
+                            ? inquiry.supplier_organization
+                            : null;
+                      const feedback = String(metadata.feedback || '').trim();
+                      return (
+                        <tr key={`${inquiry.role}-${inquiry.id}`} className="hover:bg-slate-50/60">
+                          <td className="p-2.5 pl-4">
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-9 w-9 shrink-0 border border-slate-200 bg-slate-50">
+                                {image ? (
+                                  <img src={image} alt={inquiry.product_name || inquiry.subject} className="h-full w-full object-cover" />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center">
+                                    <Package className="h-4 w-4 text-slate-400" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <span className="block max-w-[280px] truncate text-xs font-bold text-slate-900">
+                                  {inquiry.product_name || inquiry.subject}
+                                </span>
+                                <span className="mt-0.5 block max-w-[280px] truncate text-[10px] font-semibold text-slate-400">
+                                  {inquiry.subject}
+                                  {inquiry.quantity ? ` · ${inquiry.quantity} ${inquiry.unit || 'units'}` : ''}
+                                  {metadata.route_mode ? ` · ${String(metadata.route_mode).replace('_', ' ')}` : ''}
+                                </span>
+                                {feedback && (
+                                  <span className="mt-0.5 block max-w-[280px] truncate text-[10px] font-semibold text-orange-600" title={feedback}>
+                                    Feedback: {feedback}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-2.5">
+                            <span className={`inline-flex border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${
+                              inquiry.role === 'buyer'
+                                ? 'border-blue-200 bg-blue-50 text-blue-700'
+                                : inquiry.role === 'supplier'
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                  : 'border-amber-200 bg-amber-50 text-amber-700'
+                            }`}>
+                              {inquiry.role === 'buyer' ? 'Buying' : inquiry.role === 'supplier' ? 'Supplying' : 'Open pool'}
+                            </span>
+                          </td>
+                          <td className="p-2.5">
+                            {counterpart ? (
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-slate-800">{counterpart.name}</span>
+                                <EntityKindBadge kind={organizationKind(counterpart)} />
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                {inquiry.role === 'open' ? inquiry.buyer_organization?.name || 'Buyer' : 'Not assigned'}
+                              </span>
+                            )}
+                            <span className="mt-0.5 block text-[10px] font-semibold text-slate-400">
+                              {inquiry.role === 'supplier' ? 'Buyer' : inquiry.role === 'buyer' ? 'Supplier' : 'Buyer · unassigned'}
+                            </span>
+                          </td>
+                          <td className="p-2.5">
+                            <span className={`inline-flex border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${status.className}`}>
+                              {status.label}
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-[10px] font-semibold text-slate-500">
+                            {new Date(inquiry.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                          </td>
+                          <td className="p-2.5">
+                            <div className="flex flex-wrap items-center justify-center gap-1.5">
+                              {inquiry.role === 'open' && (
+                                <Button
+                                  size="sm"
+                                  disabled={claimingId === inquiry.id}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-7 text-[10px] !rounded-none"
+                                  onClick={() => void claimSourcingRequest(inquiry)}
+                                >
+                                  {claimingId === inquiry.id ? 'Claiming…' : 'Claim request'}
+                                </Button>
+                              )}
+                              {inquiry.role === 'buyer' && !inquiry.supplier_org_id && inquiry.status !== 'closed' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="border-slate-300 text-slate-800 hover:bg-slate-50 font-bold h-7 text-[10px] !rounded-none"
+                                  onClick={() => {
+                                    setAssignState(inquiry);
+                                    setAssignQuery('');
+                                    setAssignResults([]);
+                                  }}
+                                  leftIcon={<Search className="w-3 h-3" />}
+                                >
+                                  Find supplier
+                                </Button>
+                              )}
+                              {inquiry.role === 'buyer' && inquiry.supplier_org_id && inquiry.status !== 'closed' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="border-slate-300 text-slate-800 hover:bg-slate-50 font-bold h-7 text-[10px] !rounded-none"
+                                  onClick={() => {
+                                    setDecisionState({ inquiry, decision: 'approved' });
+                                    setDecisionFeedback(feedback);
+                                  }}
+                                  leftIcon={<Check className="w-3 h-3" />}
+                                >
+                                  Approve / feedback
+                                </Button>
+                              )}
+                              {inquiry.role !== 'open' && (
+                                <Link href={`/workspace/inquiries?as=${inquiry.role === 'supplier' ? 'supplier' : 'buyer'}`}>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="border-slate-300 text-slate-600 hover:bg-slate-50 font-bold h-7 text-[10px] !rounded-none"
+                                    leftIcon={<MessageSquare className="w-3 h-3" />}
+                                  >
+                                    Thread
+                                  </Button>
+                                </Link>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {ecosystemRequests.open_pool_enabled === false && ecosystemRequests.open.length === 0 && (
+              <p className="border-t border-slate-100 px-3 py-2 text-[10px] font-semibold text-slate-400">
+                Open-pool visibility is limited to verified supplier accounts.
+              </p>
+            )}
+          </section>
+        </div>
       ) : (
-        /* TAB 3: DISCOVER REGISTRY TAB (Moved to last position) */
+        /* TAB 4: DISCOVER REGISTRY TAB (Moved to last position) */
         <div className="space-y-3 bg-transparent animate-fadeIn">
           {suggestions.length > 0 && (
             <div className="border border-slate-200 bg-white p-3">
@@ -1519,10 +1908,24 @@ export default function ConnectionsPage() {
                           size="sm"
                           variant="outline"
                           className="w-full border-slate-300 text-text hover:bg-slate-50 font-bold h-7 text-[10px] justify-center !rounded-none"
-                          onClick={() => openRequestModal(org)}
+                          onClick={() =>
+                            setSourcingState({
+                              open: true,
+                              supplier: {
+                                id: org.id,
+                                name: org.name,
+                                type: org.type,
+                                city: org.city,
+                                country: org.country,
+                                verification_status: org.verification_status,
+                                logo_url: org.logo_url,
+                              },
+                              mode: 'third_party',
+                            })
+                          }
                           leftIcon={<FileText className="w-3.5 h-3.5" />}
                         >
-                          Send Product Request
+                          Send sourcing request
                         </Button>
                         {profileHref && (
                           <Link
@@ -1569,512 +1972,159 @@ export default function ConnectionsPage() {
         </div>
       )}
 
-      {/* Sourcing Product Request Workspace */}
-      <Modal
-        isOpen={isRequestModalOpen}
-        onClose={() => {
-          setIsRequestModalOpen(false);
-          setSelectedOrgForRequest(null);
-          clearRequestForm();
+      <SourcingRequestModal
+        isOpen={sourcingState.open}
+        onClose={() => setSourcingState({ open: false })}
+        onCreated={() => {
+          void loadProductEcosystem();
+          void fetchConnectionsAndRegistry();
         }}
-        title={`B2B Sourcing Request - ${selectedOrgForRequest?.name || 'Partner'}`}
-        size="xl"
-        className="!my-0 !max-w-[1180px] !rounded-none !p-0 sm:!my-6"
-      >
-        <form onSubmit={handleSendProductRequest} className="flex h-[100dvh] min-h-0 flex-col bg-white sm:h-auto sm:max-h-[88vh]">
-          <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[280px_1fr] lg:overflow-hidden">
-            <aside className="hidden min-h-0 overflow-y-auto border-r border-slate-200 bg-slate-50/80 p-4 lg:block">
-              <div className="space-y-4">
-                <div>
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-slate-400">Partner</p>
-                  <h3 className="mt-1 text-base font-extrabold text-slate-950">{selectedOrgForRequest?.name}</h3>
-                  <p className="mt-1 text-xs font-medium text-slate-500">{selectedOrgForRequest?.type || 'Connected company'}</p>
-                </div>
+        myOrgId={myOrgId}
+        connectedOrgs={acceptedConnections
+          .map((connection) =>
+            connection.sender_org_id === myOrgId
+              ? connection.receiver_organization
+              : connection.sender_organization,
+          )
+          .filter((org): org is Organization => Boolean(org))}
+        initialProduct={sourcingState.product || null}
+        initialSupplier={sourcingState.supplier || null}
+        initialMode={sourcingState.mode || (sourcingState.product ? 'seller' : 'open')}
+      />
 
-                <div className="border border-slate-200 bg-white p-3">
-                  <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                    <Package className="h-3.5 w-3.5" />
-                    Product Link
-                  </div>
-                  <div className="flex gap-2">
-                    <div className="h-12 w-12 shrink-0 border border-slate-200 bg-slate-50">
-                      {getProductImageUrl(selectedSupplierProduct) ? (
-                        <img src={getProductImageUrl(selectedSupplierProduct)} alt={selectedSupplierProduct?.name || 'Selected product'} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <Package className="h-4 w-4 text-slate-400" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="line-clamp-2 text-xs font-bold text-slate-900">{selectedSupplierProduct?.name || requestProductName || 'Product not selected'}</p>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">
-                        {requestReferenceNote || 'Select from connected company catalog'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="border border-slate-200 bg-white p-3">
-                  <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                    <DollarSign className="h-3.5 w-3.5" />
-                    Catalog Snapshot
-                  </div>
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500">Listed unit</span>
-                      <span className="font-bold text-slate-900">{formatMoney(requestCurrency, Number(selectedSupplierProduct?.base_price || 0))}</span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500">Quantity</span>
-                      <span className="font-bold text-slate-900">{requestQuantity} {requestUnit}</span>
-                    </div>
-                    <div className="mt-2 border-t border-slate-200 pt-2 flex justify-between gap-3">
-                      <span className="font-extrabold text-slate-700">Reference subtotal</span>
-                      <span className="font-extrabold text-slate-950">{formatMoney(requestCurrency, Number(selectedSupplierProduct?.base_price || 0) * (Number(requestQuantity) || 0))}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="border border-slate-200 bg-white p-3">
-                  <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                    <Truck className="h-3.5 w-3.5" />
-                    Delivery
-                  </div>
-                  <p className="text-xs font-semibold text-slate-800">{getDeliverySummary() || 'Delivery location pending'}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">{requestIncoterm} / {requestFreightMode}</p>
-                </div>
-              </div>
-            </aside>
-
-            <div className="min-h-0 p-3 sm:p-4 lg:overflow-y-auto">
-              {requestDataLoading ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {[1, 2, 3, 4].map((item) => (
-                    <div key={item} className="border border-slate-200 bg-slate-50 p-4">
-                      <Skeleton variant="text" className="h-3 w-1/2 !rounded-none" />
-                      <Skeleton variant="text" className="mt-3 h-8 w-full !rounded-none" />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <section className="border border-slate-200 bg-white p-4">
-                    <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
-                      <ClipboardCheck className="h-4 w-4 text-slate-500" />
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">Request Identity</h4>
-                    </div>
-                    <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Request Subject</label>
-                    <input
-                      type="text"
-                      required
-                      value={requestSubject}
-                      onChange={(e) => setRequestSubject(e.target.value)}
-                      placeholder="Target quote request for high-density components"
-                      className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                    />
-                  </section>
-
-                  <section className="border border-slate-200 bg-white p-4">
-                    <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
-                      <Package className="h-4 w-4 text-slate-500" />
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">Product Selection Between Companies</h4>
-                    </div>
-                    <div className="space-y-3">
-                      <div className="flex flex-col gap-2 border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Connected Company Product</label>
-                          <p className="mt-1 text-xs font-semibold text-slate-600">
-                            Pick from {selectedOrgForRequest?.name || 'partner'} catalog in a separate selector.
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="!rounded-none text-xs font-extrabold"
-                          onClick={() => setIsProductPickerOpen(true)}
-                          disabled={requestDataLoading || partnerProducts.length === 0}
-                          leftIcon={<Package className="h-3.5 w-3.5" />}
-                        >
-                          {selectedSupplierProduct ? 'Change Product' : 'Select Product'}
-                        </Button>
-                      </div>
-
-                      {partnerProducts.length === 0 ? (
-                        <div className="border border-dashed border-slate-300 bg-white p-4 text-xs font-semibold text-slate-500">
-                          This connected company has no public catalog products yet. You can enter the product requirement manually.
-                        </div>
-                      ) : selectedSupplierProduct ? (
-                        <div className="grid gap-3 border border-slate-200 bg-white p-3 sm:grid-cols-[72px_1fr_auto]">
-                          <div className="h-16 w-16 border border-slate-200 bg-slate-50">
-                            {getProductImageUrl(selectedSupplierProduct) ? (
-                              <img src={getProductImageUrl(selectedSupplierProduct)} alt={selectedSupplierProduct.name} className="h-full w-full object-cover" />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center">
-                                <Package className="h-6 w-6 text-slate-400" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Selected Partner Product</p>
-                            <h5 className="mt-1 text-sm font-extrabold text-slate-950">{selectedSupplierProduct.name}</h5>
-                            <p className="mt-1 text-xs font-semibold text-slate-500">
-                              {selectedSupplierProduct.sku ? `SKU: ${selectedSupplierProduct.sku}` : 'No SKU'}
-                              {selectedSupplierProduct.moq ? ` | MOQ: ${selectedSupplierProduct.moq} ${selectedSupplierProduct.moq_unit || requestUnit}` : ''}
-                            </p>
-                          </div>
-                          <div className="text-left sm:text-right">
-                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Listed Price</p>
-                            <p className="mt-1 text-sm font-extrabold text-slate-950">{selectedSupplierProduct.currency || 'INR'}</p>
-                            <p className="mt-1 text-xs font-bold text-slate-600">{formatMoney(selectedSupplierProduct.currency || 'INR', Number(selectedSupplierProduct.base_price || 0))}</p>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setIsProductPickerOpen(true)}
-                          className="flex min-h-[92px] w-full items-center justify-center border border-dashed border-slate-300 bg-white text-xs font-extrabold text-slate-600 transition-colors hover:border-slate-900 hover:text-slate-950"
-                        >
-                          Open catalog selector to attach a product
-                        </button>
-                      )}
-
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Product / Material Name</label>
-                        <input
-                          type="text"
-                          required
-                          value={requestProductName}
-                          onChange={(e) => setRequestProductName(e.target.value)}
-                          placeholder="Enter product, material, part number, grade, or service requirement"
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Internal Reference / BOM Note</label>
-                        <input
-                          type="text"
-                          value={requestReferenceNote}
-                          onChange={(e) => setRequestReferenceNote(e.target.value)}
-                          placeholder="Optional: internal BOM code, project name, drawing reference, or purchase plan"
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        />
-                      </div>
-                    </div>
-                  </section>
-
-                  <section className="border border-slate-200 bg-white p-4">
-                    <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
-                      <DollarSign className="h-4 w-4 text-slate-500" />
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">Quantity & Seller Quote Context</h4>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Quantity</label>
-                        <input
-                          type="number"
-                          required
-                          min="1"
-                          value={requestQuantity}
-                          onChange={(e) => setRequestQuantity(parseInt(e.target.value) || 0)}
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Unit</label>
-                        <select
-                          value={requestUnit}
-                          onChange={(e) => setRequestUnit(e.target.value)}
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        >
-                          {unitOptions.map((unit) => (
-                            <option key={unit} value={unit}>{unit}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Listed Currency</label>
-                        <div className="flex h-[34px] items-center border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold text-slate-900">
-                          {requestCurrency}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Payment Terms</label>
-                        <select
-                          value={requestPaymentTerms}
-                          onChange={(e) => setRequestPaymentTerms(e.target.value)}
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        >
-                          {paymentTermOptions.map((term) => (
-                            <option key={term} value={term}>{term}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="sm:col-span-2 lg:col-span-4 border border-slate-100 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">
-                        Pricing, tax, freight and delivery charges will be submitted by the seller in the quote proposal.
-                      </div>
-                    </div>
-                  </section>
-
-                  <section className="border border-slate-200 bg-white p-4">
-                    <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
-                      <Truck className="h-4 w-4 text-slate-500" />
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">Delivery, Shipping & Location</h4>
-                    </div>
-                    <div className="grid gap-3 lg:grid-cols-3">
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Incoterm</label>
-                        <select
-                          value={requestIncoterm}
-                          onChange={(e) => setRequestIncoterm(e.target.value)}
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        >
-                          {incotermOptions.map((term) => (
-                            <option key={term} value={term}>{term}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Freight Mode</label>
-                        <select
-                          value={requestFreightMode}
-                          onChange={(e) => setRequestFreightMode(e.target.value)}
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        >
-                          {freightModeOptions.map((mode) => (
-                            <option key={mode} value={mode}>{mode}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Need By Date</label>
-                        <input
-                          type="date"
-                          value={requestNeedByDate}
-                          onChange={(e) => setRequestNeedByDate(e.target.value)}
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mt-4 grid gap-3 lg:grid-cols-[220px_1fr]">
-                      <div className="space-y-2">
-                        <label className="flex cursor-pointer items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
-                          <input
-                            type="radio"
-                            checked={requestDeliveryMode === 'profile'}
-                            onChange={() => setRequestDeliveryMode('profile')}
-                          />
-                          Company profile location
-                        </label>
-                        <label className="flex cursor-pointer items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
-                          <input
-                            type="radio"
-                            checked={requestDeliveryMode === 'other'}
-                            onChange={() => setRequestDeliveryMode('other')}
-                          />
-                          Other delivery location
-                        </label>
-                      </div>
-
-                      {requestDeliveryMode === 'profile' ? (
-                        <div>
-                          <label className="mb-1 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                            <Landmark className="h-3.5 w-3.5" />
-                            Select From Business Identity Locations
-                          </label>
-                          <select
-                            value={requestDeliveryLocationId}
-                            onChange={(e) => setRequestDeliveryLocationId(e.target.value)}
-                            required={requestDeliveryMode === 'profile'}
-                            className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                          >
-                            <option value="">Select delivery branch / hub</option>
-                            {deliveryLocationOptions.map((location) => (
-                              <option key={location.id} value={location.id}>
-                                {location.label} - {location.details}
-                              </option>
-                            ))}
-                          </select>
-                          <p className="mt-2 border border-slate-100 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
-                            {selectedDeliveryLocation?.details || 'Add office locations in Account > Business Identity to reuse them here.'}
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <input required={requestDeliveryMode === 'other'} value={requestOtherAddress1} onChange={(e) => setRequestOtherAddress1(e.target.value)} placeholder="Address line 1" className="border border-slate-300 px-3 py-2 text-xs font-semibold outline-none focus:border-slate-900 !rounded-none" />
-                          <input value={requestOtherAddress2} onChange={(e) => setRequestOtherAddress2(e.target.value)} placeholder="Address line 2 / warehouse gate" className="border border-slate-300 px-3 py-2 text-xs font-semibold outline-none focus:border-slate-900 !rounded-none" />
-                          <input required={requestDeliveryMode === 'other'} value={requestOtherCity} onChange={(e) => setRequestOtherCity(e.target.value)} placeholder="City" className="border border-slate-300 px-3 py-2 text-xs font-semibold outline-none focus:border-slate-900 !rounded-none" />
-                          <input value={requestOtherState} onChange={(e) => setRequestOtherState(e.target.value)} placeholder="State" className="border border-slate-300 px-3 py-2 text-xs font-semibold outline-none focus:border-slate-900 !rounded-none" />
-                          <input value={requestOtherPinCode} onChange={(e) => setRequestOtherPinCode(e.target.value)} placeholder="PIN / postal code" className="border border-slate-300 px-3 py-2 text-xs font-semibold outline-none focus:border-slate-900 !rounded-none" />
-                          <input required={requestDeliveryMode === 'other'} value={requestOtherCountry} onChange={(e) => setRequestOtherCountry(e.target.value)} placeholder="Country" className="border border-slate-300 px-3 py-2 text-xs font-semibold outline-none focus:border-slate-900 !rounded-none" />
-                        </div>
-                      )}
-                    </div>
-                  </section>
-
-                  <section className="border border-slate-200 bg-white p-4">
-                    <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
-                      <CalendarDays className="h-4 w-4 text-slate-500" />
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">Compliance, Packaging & Execution</h4>
-                    </div>
-                    <div className="grid gap-3 lg:grid-cols-2">
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Quote Valid Until</label>
-                        <input
-                          type="date"
-                          value={requestQuoteValidUntil}
-                          onChange={(e) => setRequestQuoteValidUntil(e.target.value)}
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Reference Drawings / Document Link</label>
-                        <input
-                          type="url"
-                          value={requestAttachmentsLink}
-                          onChange={(e) => setRequestAttachmentsLink(e.target.value)}
-                          placeholder="https://..."
-                          className="w-full border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Compliance Documents</label>
-                        <textarea rows={3} value={requestCompliance} onChange={(e) => setRequestCompliance(e.target.value)} className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none" />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Packaging Requirements</label>
-                        <textarea rows={3} value={requestPackaging} onChange={(e) => setRequestPackaging(e.target.value)} className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none" />
-                      </div>
-                      <div className="lg:col-span-2">
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Inspection / Quality Requirements</label>
-                        <textarea rows={3} value={requestInspection} onChange={(e) => setRequestInspection(e.target.value)} className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none" />
-                      </div>
-                      <div className="lg:col-span-2">
-                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Technical Specifications / Additional Message</label>
-                        <textarea
-                          required
-                          rows={5}
-                          value={requestMessage}
-                          onChange={(e) => setRequestMessage(e.target.value)}
-                          placeholder="Mention grade, drawing tolerance, brand preference, replacement part number, lead time expectation, certificate requirements, warranty, installation, or supplier response instructions."
-                          className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-                        />
-                      </div>
-                    </div>
-                  </section>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-[11px] font-semibold text-slate-500">
-              This request will be saved as a structured inquiry with product, quantity, payment preference and delivery metadata.
-            </p>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="!rounded-none"
-                onClick={() => {
-                  setIsRequestModalOpen(false);
-                  setSelectedOrgForRequest(null);
-                  clearRequestForm();
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={sendingRequest || requestDataLoading}
-                className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none"
-              >
-                {sendingRequest ? 'Sending Request...' : 'Submit Sourcing Request'}
-              </Button>
-            </div>
-          </div>
-        </form>
-      </Modal>
-
+      {/* Buyer decision: approve the supplier response or send feedback */}
       <Modal
-        isOpen={isProductPickerOpen}
-        onClose={() => setIsProductPickerOpen(false)}
-        title={`Select Product - ${selectedOrgForRequest?.name || 'Connected Company'}`}
-        size="xl"
-        className="!max-w-[980px] !rounded-none"
+        isOpen={Boolean(decisionState.inquiry)}
+        onClose={() => {
+          setDecisionState({ inquiry: null, decision: 'approved' });
+          setDecisionFeedback('');
+        }}
+        title="Approve sourcing response"
+        size="md"
+        className="!rounded-none"
       >
         <div className="space-y-4">
-          <div className="flex flex-col gap-3 border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-xs font-extrabold text-slate-950">Connected Company Catalog</p>
-              <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                Select one listed product. Buyer-side products are not shown here.
-              </p>
-            </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                value={productPickerSearch}
-                onChange={(e) => setProductPickerSearch(e.target.value)}
-                placeholder="Search product, SKU, category..."
-                className="h-9 w-full border border-slate-300 bg-white pl-8 pr-3 text-xs font-semibold text-slate-850 outline-none focus:border-slate-900 !rounded-none"
-              />
-            </div>
+          <div className="border border-slate-200 bg-slate-50 p-3">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Requirement</p>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">
+              {decisionState.inquiry?.product_name || decisionState.inquiry?.subject}
+            </p>
+            <p className="mt-1 text-[11px] font-semibold text-slate-500">
+              {decisionState.inquiry?.supplier_organization?.name
+                ? `Supplier: ${decisionState.inquiry.supplier_organization.name}`
+                : 'No supplier assigned yet'}
+            </p>
           </div>
+          <div>
+            <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+              Feedback for the supplier
+            </label>
+            <textarea
+              rows={4}
+              value={decisionFeedback}
+              onChange={(event) => setDecisionFeedback(event.target.value)}
+              placeholder="Approve the quote, or explain the change needed in price, lead time, specification or documents."
+              className="w-full resize-none border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900 !rounded-none"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="!rounded-none"
+              onClick={() => {
+                setDecisionState({ inquiry: null, decision: 'approved' });
+                setDecisionFeedback('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={decisionSending || !decisionState.inquiry?.supplier_org_id}
+              className="bg-orange-500 hover:bg-orange-600 text-white font-bold !rounded-none"
+              onClick={() => void submitDecision('rejected')}
+            >
+              Request changes
+            </Button>
+            <Button
+              type="button"
+              disabled={decisionSending || !decisionState.inquiry?.supplier_org_id}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold !rounded-none"
+              onClick={() => void submitDecision('approved')}
+            >
+              Approve request
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
-          {partnerProducts.length === 0 ? (
-            <div className="border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
-              <Package className="mx-auto h-8 w-8 text-slate-300" />
-              <p className="mt-2 text-sm font-extrabold text-slate-900">No catalog products listed</p>
-              <p className="mt-1 text-xs font-semibold text-slate-500">Ask the connected company to list products before using catalog selection.</p>
-            </div>
-          ) : filteredPartnerProducts.length === 0 ? (
-            <div className="border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs font-semibold text-slate-500">
-              No products match your search.
-            </div>
-          ) : (
-            <div className="grid max-h-[60vh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredPartnerProducts.map((product) => {
-                const imageUrl = getProductImageUrl(product);
-                const selected = requestSupplierProductId === product.id;
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    onClick={() => handleSupplierProductSelect(product.id)}
-                    className={`flex min-h-[132px] flex-col border p-3 text-left transition-colors ${
-                      selected
-                        ? 'border-slate-900 bg-slate-950 text-white'
-                        : 'border-slate-200 bg-white hover:border-slate-500 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex gap-3">
-                      <div className={`h-16 w-16 shrink-0 border ${selected ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-50'}`}>
-                        {imageUrl ? (
-                          <img src={imageUrl} alt={product.name} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center">
-                            <Package className={`h-6 w-6 ${selected ? 'text-slate-300' : 'text-slate-400'}`} />
-                          </div>
+      {/* Buyer assigns a supplier to an open sourcing request */}
+      <Modal
+        isOpen={Boolean(assignState)}
+        onClose={() => {
+          setAssignState(null);
+          setAssignQuery('');
+          setAssignResults([]);
+        }}
+        title="Find a supplier"
+        size="lg"
+        className="!rounded-none"
+      >
+        <div className="space-y-3">
+          <div className="border border-slate-200 bg-slate-50 p-3">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Requirement</p>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">
+              {assignState?.product_name || assignState?.subject}
+            </p>
+            <p className="mt-1 text-[11px] font-semibold text-slate-500">
+              The selected supplier will receive this request directly.
+            </p>
+          </div>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              value={assignQuery}
+              onChange={(event) => setAssignQuery(event.target.value)}
+              placeholder="Search supplier by name or city..."
+              className="h-9 w-full border border-slate-300 bg-white pl-9 pr-3 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900 !rounded-none"
+            />
+          </div>
+          <div className="max-h-72 overflow-y-auto border border-slate-200 bg-white">
+            {assignSearching ? (
+              <p className="p-4 text-xs font-semibold text-slate-500">Searching registry…</p>
+            ) : assignQuery.trim().length < 2 ? (
+              <p className="p-4 text-xs font-semibold text-slate-500">Type at least 2 characters to search verified suppliers.</p>
+            ) : assignResults.length === 0 ? (
+              <p className="p-4 text-xs font-semibold text-slate-500">No suppliers match this search.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {assignResults.map((org) => (
+                  <li key={org.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 truncate text-xs font-bold text-slate-900">
+                        {org.name}
+                        {org.verification_status === 'verified' && (
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                         )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className={`line-clamp-2 text-sm font-extrabold ${selected ? 'text-white' : 'text-slate-950'}`}>{product.name}</p>
-                        <p className={`mt-1 truncate text-[11px] font-semibold ${selected ? 'text-slate-300' : 'text-slate-500'}`}>
-                          {product.sku || product.category?.name || 'Catalog item'}
-                        </p>
-                      </div>
+                      </p>
+                      <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500">
+                        {[org.type, org.city, org.country].filter(Boolean).join(' · ')}
+                      </p>
                     </div>
-                    <div className={`mt-3 grid grid-cols-2 gap-2 border-t pt-2 text-[10px] font-bold ${selected ? 'border-slate-700 text-slate-200' : 'border-slate-100 text-slate-600'}`}>
-                      <span>Price: <strong className={selected ? 'text-white' : 'text-slate-950'}>{formatMoney(product.currency || 'INR', Number(product.base_price || 0))}</strong></span>
-                      <span className="text-right">MOQ: <strong className={selected ? 'text-white' : 'text-slate-950'}>{product.moq || product.min_order_quantity || 1} {product.moq_unit || 'pcs'}</strong></span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                    <Button
+                      size="sm"
+                      disabled={assigningId === org.id}
+                      className="bg-slate-900 hover:bg-slate-800 text-white font-bold h-7 text-[10px] !rounded-none"
+                      onClick={() => assignState && void assignSupplierToRequest(assignState, org)}
+                    >
+                      {assigningId === org.id ? 'Assigning…' : 'Assign'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </Modal>
 

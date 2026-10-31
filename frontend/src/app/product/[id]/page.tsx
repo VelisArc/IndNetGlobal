@@ -5,7 +5,6 @@ import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, AlertTriangle, UserCircle, ShoppingBag, Hourglass } from 'lucide-react';
 import { apiErrorMessage, apiDelete, apiGet, apiPost } from '@/lib/api';
-import { useAccountKind } from '@/components/account-kind-provider';
 import { useAuthStore } from '@/stores/auth-store';
 import { Avatar } from '@/components/ui/avatar';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -68,7 +67,6 @@ export default function ProductDetailPage() {
     country: '',
     pin_code: '',
   });
-  const { isPersonal } = useAccountKind();
   const org = product?.organization as any;
 
   // Check if user profile is complete for quoting (phone + locations)
@@ -231,9 +229,11 @@ export default function ProductDetailPage() {
           const [profileData, connRes] = await Promise.all([
             apiGet<any>(`/orgs/${orgId}`).catch(() => null),
             // Private connection status must never be requested for guests:
-            // a 401 here used to bounce public visitors to /login.
+            // a 401 here used to bounce public visitors to /login. Product
+            // connections are listing-level so personal accounts can use them
+            // without creating a company-to-company relationship.
             isAuthenticated
-              ? apiGet<{ status: string }>(`/private/iam/connections/status/${orgId}`).catch(() => ({ status: 'not_connected' }))
+              ? apiGet<{ status: string }>(`/private/iam/product-connections/status/${productId}`).catch(() => ({ status: 'not_connected' }))
               : Promise.resolve({ status: 'not_connected' }),
           ]);
           if (profileData) setSupplierProfile(profileData);
@@ -264,7 +264,7 @@ export default function ProductDetailPage() {
   const handleConnect = async () => {
     if (!product) return;
     if (!user) {
-      toast.error('Please log in to connect with this company.');
+      toast.error('Please log in to connect with this product.');
       router.push('/login');
       return;
     }
@@ -274,32 +274,18 @@ export default function ProductDetailPage() {
       setCompanyProfileGateOpen(true);
       return;
     }
-    // Company-level connection requests are an admin action on the API.
-    if (
-      !['org_admin', 'workspace_owner', 'owner', 'super_admin'].includes(
-        String(user.role || '').toLowerCase(),
-      )
-    ) {
-      toast.error('Ask your organisation admin to send this connection request.');
-      return;
-    }
     setConnectionActionLoading(true);
     try {
-      // A failing setup probe must not block the request itself: the API
-      // validates the company profile and returns the real reason.
-      const setup = await apiGet<any>('/me/profile/setup-status').catch(
-        () => null,
+      // Listing-level connection: any signed-in member (including a personal
+      // account) can send it. My Network stays reserved for direct company
+      // relationships, so this never creates an organisation connection.
+      const res = await apiPost<{ id?: string; status: string }>(
+        '/private/iam/product-connections',
+        { product_id: product.id },
       );
-      if (setup && setup.exists === false) {
-        setCompanyProfileGateOpen(true);
-        return;
-      }
-      const res = await apiPost<{ status: string }>('/private/iam/connections', { receiver_org_id: orgId });
-      // The API returns the persisted connection; a missing status still means
-      // the request now exists, so never bounce back to "Connect".
       setConnectionStatus(res?.status === 'accepted' ? 'accepted' : 'pending');
-      setConnectionId(String((res as any)?.id || ''));
-      toast.success('Connection request sent. Awaiting their approval.');
+      setConnectionId(String(res?.id || ''));
+      toast.success('Product connection request sent. Awaiting seller approval.');
     } catch (error: any) {
       const httpStatus = error?.response?.status;
       const message = String(error?.response?.data?.message || '');
@@ -309,14 +295,14 @@ export default function ProductDetailPage() {
       if (httpStatus === 409) {
         if (/already connected/i.test(message)) {
           setConnectionStatus('accepted');
-          toast.info('You are already connected with this company.');
+          toast.info('You are already connected to this product.');
         } else {
           setConnectionStatus('pending');
-          toast.info('A connection request is already pending with this company.');
+          toast.info('A product connection request is already pending.');
         }
         return;
       }
-      toast.error(apiErrorMessage(error, 'Failed to send connection request'));
+      toast.error(apiErrorMessage(error, 'Failed to send product connection request'));
     } finally {
       setConnectionActionLoading(false);
     }
@@ -326,7 +312,7 @@ export default function ProductDetailPage() {
     if (!connectionId) return;
     setConnectionActionLoading(true);
     try {
-      await apiDelete(`/private/iam/connections/${connectionId}`);
+      await apiDelete(`/private/iam/product-connections/${connectionId}`);
       setConnectionStatus('not_connected');
       setConnectionId('');
       toast.success('Connection request withdrawn.');
@@ -959,9 +945,8 @@ export default function ProductDetailPage() {
                 </Button>
               )}
 
-              {!isPersonal && (
-                <>
-                  {connectionLoading ? (
+              <>
+                {connectionLoading ? (
                     <Button
                       className="w-full"
                       variant="secondary"
@@ -978,7 +963,7 @@ export default function ProductDetailPage() {
                       disabled
                       leftIcon={<Shield className="w-4 h-4" />}
                     >
-                      Connected
+                      Product Connected
                     </Button>
                   ) : connectionStatus === 'pending' ? (
                     <Button
@@ -988,7 +973,7 @@ export default function ProductDetailPage() {
                       disabled
                       leftIcon={<Hourglass className="w-4 h-4 text-slate-500" />}
                     >
-                      Request Pending
+                      Seller Approval Pending
                     </Button>
                   ) : (
                     <Button
@@ -998,13 +983,13 @@ export default function ProductDetailPage() {
                       isLoading={connectionActionLoading}
                       leftIcon={<Send className="w-4 h-4" />}
                     >
-                      Connect with Company
+                      Connect to Product
                     </Button>
                   )}
                   {!connectionLoading && connectionStatus === 'pending' && (
                     <div className="space-y-1.5">
                       <p className="text-center text-xs text-slate-500">
-                        Waiting for the other company to respond.
+                        Waiting for the seller to approve this product connection.
                       </p>
                       {connectionId && (
                         <button
@@ -1018,8 +1003,7 @@ export default function ProductDetailPage() {
                       )}
                     </div>
                   )}
-                </>
-              )}
+              </>
 
               <Button className="w-full" variant="outline" size="lg" onClick={handleRequestQuote}
                 leftIcon={<Package className="w-4 h-4" />}>Request Quote</Button>

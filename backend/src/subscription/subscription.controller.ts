@@ -285,7 +285,7 @@ export class SubscriptionController {
     @Req() req: any,
     @Body()
     body: {
-      supplier_org_id: string;
+      supplier_org_id?: string | null;
       subject: string;
       message: string;
       product_name?: string;
@@ -307,6 +307,61 @@ export class SubscriptionController {
     return this.subscriptionService.getMyInquiries(
       req.user.organization_id,
       (asRole as 'buyer' | 'supplier') || 'buyer',
+    );
+  }
+
+  @Get('inquiries/ecosystem')
+  async getProductEcosystem(@Req() req: any) {
+    return this.subscriptionService.getProductEcosystem(
+      req.user.organization_id,
+    );
+  }
+
+  @Get('inquiries/open')
+  async getOpenSourcingRequests(@Req() req: any) {
+    return this.subscriptionService.getOpenSourcingRequests(
+      req.user.organization_id,
+    );
+  }
+
+  @Post('inquiries/:id/claim')
+  async claimSourcingRequest(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.subscriptionService.claimSourcingRequest(
+      req.user.organization_id,
+      req.user.id,
+      id,
+    );
+  }
+
+  @Put('inquiries/:id/assign')
+  async assignSourcingRequest(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { supplier_org_id: string },
+  ) {
+    return this.subscriptionService.assignSourcingRequest(
+      req.user.organization_id,
+      req.user.id,
+      id,
+      body?.supplier_org_id,
+    );
+  }
+
+  @Post('inquiries/:id/decision')
+  async decideSourcingRequest(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { decision: 'approved' | 'rejected'; feedback?: string },
+  ) {
+    return this.subscriptionService.decideSourcingRequest(
+      req.user.organization_id,
+      req.user.id,
+      id,
+      body?.decision,
+      body?.feedback,
     );
   }
 

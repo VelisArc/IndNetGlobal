@@ -123,7 +123,11 @@ export class Inquiry {
   @Column()
   buyer_org_id: string;
 
-  @Column()
+  /**
+   * Null while a sourcing request is open to the verified supplier pool.
+   * The first supplier to claim it becomes the assigned supplier.
+   */
+  @Column({ nullable: true })
   supplier_org_id: string;
 
   @Column()

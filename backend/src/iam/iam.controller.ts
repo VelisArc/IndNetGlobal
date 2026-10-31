@@ -423,6 +423,86 @@ export class IamController {
   }
 
   // ============================================================
+  // Product-level connections (Product Ecosystem)
+  // ============================================================
+
+  @Post('private/iam/product-connections')
+  @UseGuards(JwtAuthGuard, OrgScopeGuard)
+  async createProductConnection(
+    @Req() req: any,
+    @Body() body: { product_id: string },
+  ) {
+    return this.iamService.createProductConnection(
+      req.user.organization_id,
+      body?.product_id,
+      req.user.id,
+    );
+  }
+
+  @Get('private/iam/product-connections')
+  @UseGuards(JwtAuthGuard)
+  async listProductConnections(@Req() req: any) {
+    return this.iamService.listMyProductConnections(req.user.organization_id);
+  }
+
+  @Get('private/iam/product-connections/status/:productId')
+  @UseGuards(JwtAuthGuard)
+  async getProductConnectionStatus(
+    @Req() req: any,
+    @Param('productId', ParseUUIDPipe) productId: string,
+  ) {
+    const connection = await this.iamService.getProductConnectionStatus(
+      req.user.organization_id,
+      productId,
+    );
+    return {
+      status: connection ? connection.status : 'not_connected',
+      connection,
+    };
+  }
+
+  @Put('private/iam/product-connections/:id/accept')
+  @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER)
+  async acceptProductConnection(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.iamService.acceptProductConnection(
+      req.user.organization_id,
+      id,
+      req.user.id,
+    );
+  }
+
+  @Put('private/iam/product-connections/:id/reject')
+  @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER)
+  async rejectProductConnection(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.iamService.rejectProductConnection(
+      req.user.organization_id,
+      id,
+      req.user.id,
+    );
+  }
+
+  @Delete('private/iam/product-connections/:id')
+  @UseGuards(JwtAuthGuard, OrgScopeGuard)
+  async removeProductConnection(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.iamService.removeProductConnection(
+      req.user.organization_id,
+      id,
+      req.user.id,
+    );
+  }
+
+  // ============================================================
   // Geo / Map Endpoints
   // ============================================================
 

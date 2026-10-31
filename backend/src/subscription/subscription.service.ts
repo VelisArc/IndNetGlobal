@@ -6,7 +6,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThanOrEqual } from 'typeorm';
+import { Repository, MoreThanOrEqual, IsNull } from 'typeorm';
 import {
   Subscription,
   Inquiry,
@@ -227,7 +227,7 @@ export class SubscriptionService implements OnModuleInit {
   async createInquiry(dto: {
     buyer_org_id: string;
     buyer_user_id: string;
-    supplier_org_id: string;
+    supplier_org_id?: string | null;
     subject: string;
     message: string;
     product_name?: string;
@@ -235,8 +235,27 @@ export class SubscriptionService implements OnModuleInit {
     unit?: string;
     metadata?: Record<string, any>;
   }): Promise<Inquiry> {
-    requireFields(dto, ['supplier_org_id', 'subject', 'message']);
-    requireUuid(dto.supplier_org_id, 'supplier_org_id');
+    const isOpenSourcingRequest =
+      dto.metadata?.request_type === 'b2b_sourcing_request' &&
+      !dto.supplier_org_id;
+    requireFields(dto, isOpenSourcingRequest ? ['subject', 'message'] : ['supplier_org_id', 'subject', 'message']);
+    if (dto.supplier_org_id) {
+      requireUuid(dto.supplier_org_id, 'supplier_org_id');
+      if (dto.supplier_org_id === dto.buyer_org_id) {
+        throw new BadRequestException(
+          'You cannot send an inquiry to your own organization',
+        );
+      }
+      const supplierOrg = await this.orgRepo.findOne({
+        where: { id: dto.supplier_org_id },
+        select: ['id', 'is_active'],
+      });
+      if (!supplierOrg || !supplierOrg.is_active) {
+        throw new NotFoundException('Supplier organization not found');
+      }
+    } else if (!isOpenSourcingRequest) {
+      throw new BadRequestException('supplier_org_id is required');
+    }
     requireUuid(dto.buyer_org_id, 'buyer_org_id');
     const subject = requireString(dto.subject, 'subject', {
       min: 2,
@@ -248,20 +267,7 @@ export class SubscriptionService implements OnModuleInit {
     });
     requireNumber(dto.quantity, 'quantity', { min: 1 });
     optionalUuid((dto as any).product_id, 'product_id');
-
-    if (dto.supplier_org_id === dto.buyer_org_id) {
-      throw new BadRequestException(
-        'You cannot send an inquiry to your own organization',
-      );
-    }
-
-    const supplierOrg = await this.orgRepo.findOne({
-      where: { id: dto.supplier_org_id },
-      select: ['id', 'is_active'],
-    });
-    if (!supplierOrg || !supplierOrg.is_active) {
-      throw new NotFoundException('Supplier organization not found');
-    }
+    optionalUuid(dto.metadata?.product_id, 'product_id');
 
     const limitCheck = await this.checkInquiryLimit(dto.buyer_org_id);
     if (!limitCheck.allowed) {
@@ -272,12 +278,13 @@ export class SubscriptionService implements OnModuleInit {
 
     const inquiry = this.inquiryRepo.create({
       ...dto,
+      supplier_org_id: dto.supplier_org_id || null,
       subject,
       message,
       status: 'pending',
     });
 
-    if (dto.product_name) {
+    if (dto.supplier_org_id && dto.product_name) {
       try {
         const product = await this.productRepo.findOne({
           where: {
@@ -308,19 +315,24 @@ export class SubscriptionService implements OnModuleInit {
       action: 'inquiry.create',
       resource_type: 'inquiry',
       resource_id: saved.id,
-      metadata: { supplier_org_id: dto.supplier_org_id },
-    });
-    await this.notificationService.broadcast(dto.supplier_org_id, {
-      type: 'inquiry_received',
-      title: 'New product request received',
-      body: `${dto.subject} is waiting for supplier response.`,
-      priority: 'normal',
       metadata: {
-        inquiry_id: saved.id,
-        buyer_org_id: dto.buyer_org_id,
-        action: '/workspace/inquiries?as=supplier',
+        supplier_org_id: dto.supplier_org_id || null,
+        open_pool: !dto.supplier_org_id,
       },
     });
+    if (dto.supplier_org_id) {
+      await this.notificationService.broadcast(dto.supplier_org_id, {
+        type: 'inquiry_received',
+        title: 'New product request received',
+        body: `${dto.subject} is waiting for supplier response.`,
+        priority: 'normal',
+        metadata: {
+          inquiry_id: saved.id,
+          buyer_org_id: dto.buyer_org_id,
+          action: '/workspace/inquiries?as=supplier',
+        },
+      });
+    }
 
     return saved;
   }
@@ -339,7 +351,7 @@ export class SubscriptionService implements OnModuleInit {
 
     const productLookups: Array<{ name: string; orgId: string }> = [];
     for (const inq of inquiries) {
-      if (inq.product_name) {
+      if (inq.product_name && inq.supplier_org_id) {
         productLookups.push({
           name: inq.product_name,
           orgId: inq.supplier_org_id,
@@ -493,6 +505,272 @@ export class SubscriptionService implements OnModuleInit {
     const inquiry = await this.getInquiryDetails(orgId, inquiryId);
     inquiry.status = status;
     return this.inquiryRepo.save(inquiry);
+  }
+
+  // ==================== PRODUCT SOURCING ECOSYSTEM ====================
+
+  /**
+   * Product Ecosystem combines the three sides of a product sourcing request:
+   * requests this organisation raised, requests assigned to it as a supplier,
+   * and the open pool every verified supplier can claim.
+   */
+  async getProductEcosystem(orgId: string): Promise<{
+    buyer: Inquiry[];
+    supplier: Inquiry[];
+    open: Inquiry[];
+    open_pool_enabled: boolean;
+  }> {
+    const [buyer, supplier] = await Promise.all([
+      this.getMyInquiries(orgId, 'buyer'),
+      this.getMyInquiries(orgId, 'supplier'),
+    ]);
+    const openPool = await this.getOpenSourcingRequests(orgId).catch(
+      () => [] as Inquiry[],
+    );
+    return {
+      buyer: buyer.filter((inquiry) => this.isProductSourcingRequest(inquiry)),
+      supplier: supplier.filter((inquiry) =>
+        this.isProductSourcingRequest(inquiry),
+      ),
+      open: openPool,
+      open_pool_enabled: openPool.length > 0 || (await this.canClaimOpenPool(orgId)),
+    };
+  }
+
+  private isProductSourcingRequest(inquiry: Inquiry): boolean {
+    const metadata = inquiry.metadata || {};
+    return (
+      metadata.request_type === 'b2b_sourcing_request' ||
+      Boolean(metadata.supplier_product_id) ||
+      Boolean(metadata.supplier_product)
+    );
+  }
+
+  private async canClaimOpenPool(orgId: string): Promise<boolean> {
+    if (!orgId) return false;
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    if (!org || org.is_active === false) return false;
+    if (String(org.type || '').toLowerCase() === 'personal') return false;
+    if (
+      ['suspended', 'blocked', 'deactivated', 'deleted'].includes(
+        String(org.status || '').toLowerCase(),
+      )
+    ) {
+      return false;
+    }
+    return String(org.verification_status || '').toLowerCase() === 'verified';
+  }
+
+  async getOpenSourcingRequests(orgId: string): Promise<Inquiry[]> {
+    if (!(await this.canClaimOpenPool(orgId))) return [];
+    const rows = await this.inquiryRepo.find({
+      where: { supplier_org_id: IsNull(), status: 'pending' },
+      relations: ['buyer_organization'],
+      order: { created_at: 'DESC' },
+      take: 100,
+    });
+    return rows.filter(
+      (inquiry) =>
+        this.isProductSourcingRequest(inquiry) &&
+        inquiry.buyer_org_id !== orgId,
+    );
+  }
+
+  async claimSourcingRequest(
+    orgId: string,
+    userId: string,
+    inquiryId: string,
+  ): Promise<Inquiry> {
+    if (!(await this.canClaimOpenPool(orgId))) {
+      throw new BadRequestException(
+        'Only verified supplier accounts can claim open sourcing requests',
+      );
+    }
+    const inquiry = await this.inquiryRepo.findOne({
+      where: { id: inquiryId },
+      relations: ['buyer_organization'],
+    });
+    if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    if (inquiry.buyer_org_id === orgId) {
+      throw new BadRequestException('You cannot claim your own request');
+    }
+    if (inquiry.supplier_org_id) {
+      throw new BadRequestException(
+        'This sourcing request has already been assigned to a supplier',
+      );
+    }
+
+    const result = await this.inquiryRepo
+      .createQueryBuilder()
+      .update(Inquiry)
+      .set({ supplier_org_id: orgId })
+      .where('id = :inquiryId', { inquiryId })
+      .andWhere('supplier_org_id IS NULL')
+      .execute();
+    if (!result.affected) {
+      throw new BadRequestException(
+        'This sourcing request was claimed by another supplier',
+      );
+    }
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: userId,
+      action: 'inquiry.claimed',
+      resource_type: 'inquiry',
+      resource_id: inquiryId,
+      metadata: { buyer_org_id: inquiry.buyer_org_id, mode: 'open_pool' },
+    });
+    await this.notificationService.broadcast(inquiry.buyer_org_id, {
+      type: 'inquiry_claimed',
+      title: 'A supplier picked up your sourcing request',
+      body: `${inquiry.subject} is now being reviewed by a verified supplier.`,
+      priority: 'normal',
+      metadata: {
+        inquiry_id: inquiryId,
+        supplier_org_id: orgId,
+        action: '/workspace/connections?tab=products',
+      },
+    });
+
+    return (await this.getInquiryDetails(orgId, inquiryId)) as Inquiry;
+  }
+
+  /**
+   * A buyer who published an open request can still choose a supplier later.
+   * Assignment is only possible while nobody has claimed the request.
+   */
+  async assignSourcingRequest(
+    orgId: string,
+    userId: string,
+    inquiryId: string,
+    supplierOrgId: string,
+  ): Promise<Inquiry> {
+    requireUuid(supplierOrgId, 'supplier_org_id');
+    if (supplierOrgId === orgId) {
+      throw new BadRequestException('You cannot assign your own organisation');
+    }
+    const supplierOrg = await this.orgRepo.findOne({
+      where: { id: supplierOrgId },
+    });
+    if (!supplierOrg || supplierOrg.is_active === false) {
+      throw new NotFoundException('Supplier organization not found');
+    }
+    if (String(supplierOrg.type || '').toLowerCase() === 'personal') {
+      throw new BadRequestException('Selected account cannot be a supplier');
+    }
+    const inquiry = await this.inquiryRepo.findOne({
+      where: { id: inquiryId },
+    });
+    if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    if (inquiry.buyer_org_id !== orgId) {
+      throw new BadRequestException(
+        'Only the buyer can assign a supplier to this request',
+      );
+    }
+    if (inquiry.supplier_org_id) {
+      throw new BadRequestException(
+        'This request already has a supplier assigned',
+      );
+    }
+
+    const result = await this.inquiryRepo
+      .createQueryBuilder()
+      .update(Inquiry)
+      .set({ supplier_org_id: supplierOrgId })
+      .where('id = :inquiryId', { inquiryId })
+      .andWhere('supplier_org_id IS NULL')
+      .execute();
+    if (!result.affected) {
+      throw new BadRequestException(
+        'This request was just claimed by another supplier',
+      );
+    }
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: userId,
+      action: 'inquiry.supplier_assigned',
+      resource_type: 'inquiry',
+      resource_id: inquiryId,
+      metadata: { supplier_org_id: supplierOrgId, mode: 'buyer_assignment' },
+    });
+    await this.notificationService.broadcast(supplierOrgId, {
+      type: 'inquiry_received',
+      title: 'New sourcing request received',
+      body: `${inquiry.subject} is waiting for your response.`,
+      priority: 'normal',
+      metadata: {
+        inquiry_id: inquiryId,
+        buyer_org_id: orgId,
+        action: '/workspace/connections?tab=products',
+      },
+    });
+
+    return this.getInquiryDetails(orgId, inquiryId);
+  }
+
+  async decideSourcingRequest(
+    orgId: string,
+    userId: string,
+    inquiryId: string,
+    decision: 'approved' | 'rejected',
+    feedback?: string,
+  ): Promise<Inquiry> {
+    if (!['approved', 'rejected'].includes(decision)) {
+      throw new BadRequestException('decision must be approved or rejected');
+    }
+    const inquiry = await this.inquiryRepo.findOne({
+      where: { id: inquiryId },
+      relations: ['supplier_organization'],
+    });
+    if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    if (inquiry.buyer_org_id !== orgId) {
+      throw new BadRequestException(
+        'Only the buyer can approve or reject a sourcing request',
+      );
+    }
+    const feedbackText = (feedback || '').trim().slice(0, 2000);
+    inquiry.metadata = {
+      ...(inquiry.metadata || {}),
+      decision,
+      feedback: feedbackText || null,
+      decided_by: userId,
+      decided_at: new Date().toISOString(),
+    };
+    inquiry.status = 'closed';
+    const saved = await this.inquiryRepo.save(inquiry);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: userId,
+      action: `inquiry.${decision}`,
+      resource_type: 'inquiry',
+      resource_id: inquiryId,
+      metadata: {
+        supplier_org_id: inquiry.supplier_org_id || null,
+        feedback: feedbackText || null,
+      },
+    });
+    if (inquiry.supplier_org_id) {
+      await this.notificationService.broadcast(inquiry.supplier_org_id, {
+        type: `inquiry_${decision}`,
+        title:
+          decision === 'approved'
+            ? 'Sourcing request approved'
+            : 'Sourcing request needs changes',
+        body: feedbackText
+          ? feedbackText.slice(0, 160)
+          : `${inquiry.subject} was ${decision} by the buyer.`,
+        priority: 'normal',
+        metadata: {
+          inquiry_id: inquiryId,
+          buyer_org_id: orgId,
+          action: '/workspace/connections?tab=products',
+        },
+      });
+    }
+    return saved;
   }
 
   // ============================================================

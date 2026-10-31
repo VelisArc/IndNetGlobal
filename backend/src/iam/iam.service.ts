@@ -12,6 +12,8 @@ import { User } from './entities/user.entity';
 import { Organization } from './entities/organization.entity';
 import { Team } from './entities/team.entity';
 import { OrganizationConnection } from './entities/organization-connection.entity';
+import { ProductConnection } from './entities/product-connection.entity';
+import { Product } from '../catalog/entities/product.entity';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
 import { AuditService } from '../audit/audit.service';
@@ -59,6 +61,10 @@ export class IamService {
     private readonly teamRepository: Repository<Team>,
     @InjectRepository(OrganizationConnection)
     private readonly connectionRepository: Repository<OrganizationConnection>,
+    @InjectRepository(ProductConnection)
+    private readonly productConnectionRepository: Repository<ProductConnection>,
+    @InjectRepository(Product)
+    private readonly productRepository: Repository<Product>,
     @InjectRepository(CompanyProfile)
     private readonly companyProfileRepository: Repository<CompanyProfile>,
     private readonly auditService: AuditService,
@@ -1932,5 +1938,307 @@ export class IamService {
       code === 'SQLITE_CONSTRAINT' ||
       String(error?.message || '').includes('UNIQUE constraint failed')
     );
+  }
+
+  // ============================================================
+  // Product-level connections (Product Ecosystem)
+  // ============================================================
+
+  /**
+   * Product connections are deliberately separate from company connections:
+   * a personal account can connect to a listing, the listing's seller decides
+   * whether to accept, and My Network only keeps direct company relationships.
+   */
+  async createProductConnection(
+    buyerOrgId: string,
+    productId: string,
+    actorId?: string,
+  ): Promise<ProductConnection> {
+    if (!productId || typeof productId !== 'string') {
+      throw new BadRequestException('product_id is required');
+    }
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        productId,
+      )
+    ) {
+      throw new BadRequestException('product_id must be a valid UUID');
+    }
+    if (!buyerOrgId) {
+      throw new BadRequestException(
+        'An organisation is required to connect with a product',
+      );
+    }
+
+    const product = await this.productRepository.findOne({
+      where: { id: productId },
+      relations: ['organization'],
+    });
+    if (
+      !product ||
+      product.is_active === false ||
+      product.status !== 'active' ||
+      product.visibility !== 'public'
+    ) {
+      throw new NotFoundException('Product not found');
+    }
+    const supplierOrg = product.organization;
+    if (!supplierOrg || supplierOrg.is_active === false) {
+      throw new BadRequestException('Product seller is not active');
+    }
+    if (supplierOrg.id === buyerOrgId) {
+      throw new ConflictException('Cannot connect with your own product');
+    }
+    if (supplierOrg.type?.toLowerCase() === 'personal') {
+      throw new BadRequestException(
+        'This seller has not completed a company profile yet',
+      );
+    }
+
+    const requestedByName = await this.actorDisplayName(actorId);
+    const existing = await this.productConnectionRepository.findOne({
+      where: { buyer_org_id: buyerOrgId, product_id: productId },
+    });
+
+    if (existing) {
+      if (existing.status === 'rejected') {
+        existing.status = 'pending';
+        existing.supplier_org_id = supplierOrg.id;
+        existing.requested_by = actorId || null;
+        existing.requested_by_name = requestedByName;
+        existing.responded_by = null;
+        existing.responded_by_name = null;
+        existing.responded_at = null;
+        const saved = await this.productConnectionRepository.save(existing);
+        await this.auditService.log({
+          organization_id: buyerOrgId,
+          actor_user_id: actorId,
+          action: 'product_connection.request_reopened',
+          resource_type: 'product_connection',
+          resource_id: saved.id,
+          metadata: { product_id: productId, supplier_org_id: supplierOrg.id },
+        });
+        await this.notifyOrgAdmins(supplierOrg.id, {
+          title: 'New product connection request',
+          body: `${(await this.actorDisplayName(actorId)) || 'A buyer'} wants to connect with ${product.name}.`,
+          type: 'product_connection_request',
+          action: '/workspace/connections?tab=products',
+        });
+        return saved;
+      }
+      if (existing.status === 'accepted') {
+        throw new ConflictException('You are already connected to this product');
+      }
+      throw new ConflictException(
+        'A product connection request is already pending',
+      );
+    }
+
+    const connection = this.productConnectionRepository.create({
+      buyer_org_id: buyerOrgId,
+      supplier_org_id: supplierOrg.id,
+      product_id: productId,
+      status: 'pending',
+      requested_by: actorId || null,
+      requested_by_name: requestedByName,
+    });
+
+    let saved: ProductConnection;
+    try {
+      saved = await this.productConnectionRepository.save(connection);
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException(
+          'A product connection request already exists',
+        );
+      }
+      throw error;
+    }
+
+    await this.auditService.log({
+      organization_id: buyerOrgId,
+      actor_user_id: actorId,
+      action: 'product_connection.request_created',
+      resource_type: 'product_connection',
+      resource_id: saved.id,
+      metadata: { product_id: productId, supplier_org_id: supplierOrg.id },
+    });
+    await this.notifyOrgAdmins(supplierOrg.id, {
+      title: 'New product connection request',
+      body: `${requestedByName || 'A buyer'} wants to connect with ${product.name}.`,
+      type: 'product_connection_request',
+      action: '/workspace/connections?tab=products',
+    });
+
+    return saved;
+  }
+
+  async listMyProductConnections(orgId: string): Promise<any[]> {
+    const rows = await this.productConnectionRepository.find({
+      where: [{ buyer_org_id: orgId }, { supplier_org_id: orgId }],
+      relations: ['buyer_organization', 'supplier_organization'],
+      order: { created_at: 'DESC' },
+      take: 500,
+    });
+    if (rows.length === 0) return [];
+
+    const productIds = Array.from(
+      new Set(rows.map((row) => row.product_id).filter(Boolean)),
+    );
+    const products = productIds.length
+      ? await this.productRepository.find({
+          where: { id: In(productIds) },
+          relations: ['images', 'organization'],
+        })
+      : [];
+    const productMap = new Map(products.map((product) => [product.id, product]));
+    const trustScores = await this.trustScoreMap([
+      ...rows.map((row) => row.buyer_org_id),
+      ...rows.map((row) => row.supplier_org_id),
+    ]);
+
+    return rows.map((row) => ({
+      ...row,
+      role: row.buyer_org_id === orgId ? 'buyer' : 'supplier',
+      buyer_organization: this.toPublicOrganization(
+        row.buyer_organization,
+        trustScores,
+      ),
+      supplier_organization: this.toPublicOrganization(
+        row.supplier_organization,
+        trustScores,
+      ),
+      product: productMap.get(row.product_id) || null,
+    }));
+  }
+
+  async getProductConnectionStatus(
+    orgId: string,
+    productId: string,
+  ): Promise<ProductConnection | null> {
+    return this.productConnectionRepository.findOne({
+      where: { buyer_org_id: orgId, product_id: productId },
+    });
+  }
+
+  async acceptProductConnection(
+    orgId: string,
+    connectionId: string,
+    actorId?: string,
+  ): Promise<ProductConnection> {
+    return this.respondToProductConnection(
+      orgId,
+      connectionId,
+      actorId,
+      'accepted',
+    );
+  }
+
+  async rejectProductConnection(
+    orgId: string,
+    connectionId: string,
+    actorId?: string,
+  ): Promise<ProductConnection> {
+    return this.respondToProductConnection(
+      orgId,
+      connectionId,
+      actorId,
+      'rejected',
+    );
+  }
+
+  private async respondToProductConnection(
+    orgId: string,
+    connectionId: string,
+    actorId: string | undefined,
+    status: 'accepted' | 'rejected',
+  ): Promise<ProductConnection> {
+    const actorName = await this.actorDisplayName(actorId);
+    const result = await this.productConnectionRepository
+      .createQueryBuilder()
+      .update(ProductConnection)
+      .set({
+        status,
+        responded_by: actorId || null,
+        responded_by_name: actorName,
+        responded_at: new Date(),
+      })
+      .where('id = :connectionId', { connectionId })
+      .andWhere('supplier_org_id = :orgId', { orgId })
+      .andWhere('status = :pending', { pending: 'pending' })
+      .execute();
+
+    const current = await this.productConnectionRepository.findOne({
+      where: { id: connectionId },
+      relations: ['buyer_organization'],
+    });
+    if (!current) throw new NotFoundException('Product connection not found');
+    if (!result.affected) {
+      if (current.supplier_org_id !== orgId) {
+        throw new ConflictException(
+          'Only the product seller can respond to this request',
+        );
+      }
+      throw new ConflictException(
+        `Only pending requests can be ${status === 'accepted' ? 'accepted' : 'rejected'} (current status: ${current.status})`,
+      );
+    }
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action:
+        status === 'accepted'
+          ? 'product_connection.request_accepted'
+          : 'product_connection.request_rejected',
+      resource_type: 'product_connection',
+      resource_id: current.id,
+      metadata: { buyer_org_id: current.buyer_org_id },
+    });
+    const sellerOrg = await this.orgRepository.findOne({
+      where: { id: orgId },
+      select: ['id', 'name'],
+    });
+    await this.notifyOrgAdmins(current.buyer_org_id, {
+      title:
+        status === 'accepted'
+          ? 'Product connection accepted'
+          : 'Product connection declined',
+      body: `${sellerOrg?.name || 'The seller'} ${status} your product connection request.`,
+      type: `product_connection_${status}`,
+      action: '/workspace/connections?tab=products',
+    });
+    return current;
+  }
+
+  async removeProductConnection(
+    orgId: string,
+    connectionId: string,
+    actorId?: string,
+  ): Promise<{ success: boolean }> {
+    const connection = await this.productConnectionRepository.findOne({
+      where: { id: connectionId },
+    });
+    if (
+      !connection ||
+      (connection.buyer_org_id !== orgId &&
+        connection.supplier_org_id !== orgId)
+    ) {
+      throw new NotFoundException('Product connection not found');
+    }
+    await this.productConnectionRepository.delete(connectionId);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'product_connection.removed',
+      resource_type: 'product_connection',
+      resource_id: connectionId,
+      metadata: {
+        product_id: connection.product_id,
+        buyer_org_id: connection.buyer_org_id,
+        supplier_org_id: connection.supplier_org_id,
+      },
+    });
+    return { success: true };
   }
 }

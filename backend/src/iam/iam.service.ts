@@ -543,6 +543,28 @@ export class IamService {
       })
       .andWhere(
         `(org.status IS NULL OR LOWER(org.status) NOT IN ('personal', 'suspended', 'blocked', 'deactivated', 'deleted'))`,
+      )
+      // Match the identity gate: an account whose Business Identity is
+      // half-saved is personal, so discovery must not present it as a company.
+      .andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM company_profiles biz_profile
+          WHERE biz_profile.org_id = org.id
+            AND (
+              COALESCE(TRIM(biz_profile.company_name), '') = ''
+              OR COALESCE(TRIM(biz_profile.email), '') = ''
+              OR COALESCE(TRIM(biz_profile.phone), '') = ''
+              OR COALESCE(TRIM(biz_profile.company_type), '') = ''
+              OR COALESCE(TRIM(biz_profile.establishment_nature), '') = ''
+              OR biz_profile.founded_year IS NULL
+              OR COALESCE(TRIM(biz_profile.employee_count_range), '') = ''
+              OR COALESCE(TRIM(biz_profile.revenue_range), '') = ''
+              OR COALESCE(TRIM(biz_profile.logo_url), '') = ''
+              OR biz_profile.latitude IS NULL
+              OR biz_profile.longitude IS NULL
+              OR COALESCE(TRIM(biz_profile.description), '') = ''
+            )
+        )`,
       );
 
     const trimmedQuery = filter?.q?.trim();

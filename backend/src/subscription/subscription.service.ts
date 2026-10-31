@@ -782,6 +782,11 @@ export class SubscriptionService implements OnModuleInit {
       relations: ['supplier_organization'],
     });
     if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    if (!this.isProductSourcingRequest(inquiry)) {
+      throw new BadRequestException(
+        'Only product sourcing requests can be decided',
+      );
+    }
     if (inquiry.buyer_org_id !== orgId) {
       throw new BadRequestException(
         'Only the buyer can approve or reject a sourcing request',
@@ -857,6 +862,11 @@ export class SubscriptionService implements OnModuleInit {
       where: { id: inquiryId },
     });
     if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    if (!this.isProductSourcingRequest(inquiry)) {
+      throw new BadRequestException(
+        'Only product sourcing requests can be cancelled here',
+      );
+    }
     if (inquiry.buyer_org_id !== orgId) {
       throw new BadRequestException(
         'Only the buyer can cancel this sourcing request',

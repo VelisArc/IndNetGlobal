@@ -2074,9 +2074,12 @@ export class IamService {
   }
 
   async listMyProductConnections(orgId: string): Promise<any[]> {
+    // The product-connection table stores organisation and product ids as
+    // varchar for migration safety, while their entities use uuid keys.
+    // Joining them at SQL level raises `uuid = character varying`, so resolve
+    // the organisations and products in separate queries.
     const rows = await this.productConnectionRepository.find({
       where: [{ buyer_org_id: orgId }, { supplier_org_id: orgId }],
-      relations: ['buyer_organization', 'supplier_organization'],
       order: { created_at: 'DESC' },
       take: 500,
     });
@@ -2085,27 +2088,39 @@ export class IamService {
     const productIds = Array.from(
       new Set(rows.map((row) => row.product_id).filter(Boolean)),
     );
-    const products = productIds.length
-      ? await this.productRepository.find({
-          where: { id: In(productIds) },
-          relations: ['images', 'organization'],
-        })
-      : [];
-    const productMap = new Map(products.map((product) => [product.id, product]));
-    const trustScores = await this.trustScoreMap([
-      ...rows.map((row) => row.buyer_org_id),
-      ...rows.map((row) => row.supplier_org_id),
+    const orgIds = Array.from(
+      new Set(
+        rows
+          .flatMap((row) => [row.buyer_org_id, row.supplier_org_id])
+          .filter(Boolean),
+      ),
+    );
+    const [products, organizations] = await Promise.all([
+      productIds.length
+        ? this.productRepository.find({
+            where: { id: In(productIds) },
+            relations: ['images', 'organization'],
+          })
+        : Promise.resolve([]),
+      orgIds.length
+        ? this.orgRepository.find({ where: { id: In(orgIds) } })
+        : Promise.resolve([]),
     ]);
+    const productMap = new Map(products.map((product) => [product.id, product]));
+    const organizationMap = new Map(
+      organizations.map((organization) => [organization.id, organization]),
+    );
+    const trustScores = await this.trustScoreMap(orgIds);
 
     return rows.map((row) => ({
       ...row,
       role: row.buyer_org_id === orgId ? 'buyer' : 'supplier',
       buyer_organization: this.toPublicOrganization(
-        row.buyer_organization,
+        organizationMap.get(row.buyer_org_id),
         trustScores,
       ),
       supplier_organization: this.toPublicOrganization(
-        row.supplier_organization,
+        organizationMap.get(row.supplier_org_id),
         trustScores,
       ),
       product: productMap.get(row.product_id) || null,

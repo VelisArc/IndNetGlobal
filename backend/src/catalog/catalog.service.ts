@@ -17,6 +17,8 @@ import { Category } from './entities/category.entity';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
 import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.entity';
+import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
+import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
 
 const defaultIndustryCategories = [
   'Agriculture & Farming',
@@ -451,6 +453,28 @@ export class CatalogService {
       )
       .andWhere(
         `(organization.status IS NULL OR LOWER(organization.status) NOT IN ('personal', 'suspended', 'blocked', 'deactivated', 'deleted'))`,
+      )
+      // Discovery matches the identity gate: a half-saved Business Identity
+      // is a personal account, so its listings stay out of the public catalogue.
+      .andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM company_profiles biz_profile
+          WHERE biz_profile.org_id = organization.id
+            AND (
+              COALESCE(TRIM(biz_profile.company_name), '') = ''
+              OR COALESCE(TRIM(biz_profile.email), '') = ''
+              OR COALESCE(TRIM(biz_profile.phone), '') = ''
+              OR COALESCE(TRIM(biz_profile.company_type), '') = ''
+              OR COALESCE(TRIM(biz_profile.establishment_nature), '') = ''
+              OR biz_profile.founded_year IS NULL
+              OR COALESCE(TRIM(biz_profile.employee_count_range), '') = ''
+              OR COALESCE(TRIM(biz_profile.revenue_range), '') = ''
+              OR COALESCE(TRIM(biz_profile.logo_url), '') = ''
+              OR biz_profile.latitude IS NULL
+              OR biz_profile.longitude IS NULL
+              OR COALESCE(TRIM(biz_profile.description), '') = ''
+            )
+        )`,
       );
     if (query.q || query.search) {
       const searchVal = String(query.q || query.search).trim();
@@ -611,6 +635,12 @@ export class CatalogService {
         String(org.status || '').toLowerCase(),
       )
     ) {
+      throw new NotFoundException('Product not found');
+    }
+    const sellerProfile = await this.productRepo.manager
+      .getRepository(CompanyProfile)
+      .findOne({ where: { org_id: org.id } });
+    if (sellerProfile && !isCompanyProfileComplete(sellerProfile)) {
       throw new NotFoundException('Product not found');
     }
     product.images = (product.images || []).filter((image) => image.is_active);

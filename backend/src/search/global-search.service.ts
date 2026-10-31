@@ -17,6 +17,29 @@ export interface SearchResult {
 @Injectable()
 export class GlobalSearchService {
   private readonly logger = new Logger(GlobalSearchService.name);
+  /**
+   * The identity gate treats a half-saved Business Identity as a personal
+   * account. Marketplace results must follow it so discovery never surfaces a
+   * listing that checkout would refuse.
+   */
+  private static readonly EXCLUDE_INCOMPLETE_SELLERS = `NOT EXISTS (
+    SELECT 1 FROM company_profiles biz_profile
+    WHERE biz_profile.org_id = p.organization_id
+      AND (
+        COALESCE(TRIM(biz_profile.company_name), '') = ''
+        OR COALESCE(TRIM(biz_profile.email), '') = ''
+        OR COALESCE(TRIM(biz_profile.phone), '') = ''
+        OR COALESCE(TRIM(biz_profile.company_type), '') = ''
+        OR COALESCE(TRIM(biz_profile.establishment_nature), '') = ''
+        OR biz_profile.founded_year IS NULL
+        OR COALESCE(TRIM(biz_profile.employee_count_range), '') = ''
+        OR COALESCE(TRIM(biz_profile.revenue_range), '') = ''
+        OR COALESCE(TRIM(biz_profile.logo_url), '') = ''
+        OR biz_profile.latitude IS NULL
+        OR biz_profile.longitude IS NULL
+        OR COALESCE(TRIM(biz_profile.description), '') = ''
+      )
+  )`;
   private readonly stopwords = new Set([
     'the',
     'a',
@@ -147,6 +170,12 @@ export class GlobalSearchService {
           .andWhere('p.is_active = :active', { active: true })
           .andWhere('p.visibility = :visibility', { visibility: 'public' });
       }
+      qb.andWhere(
+        orgId
+          ? `(p.organization_id = :orgId OR ${GlobalSearchService.EXCLUDE_INCOMPLETE_SELLERS})`
+          : GlobalSearchService.EXCLUDE_INCOMPLETE_SELLERS,
+        orgId ? { orgId } : undefined,
+      );
       const parameters: Record<string, string> = {};
       qb.andWhere(
         new Brackets((where) => {
@@ -291,6 +320,12 @@ export class GlobalSearchService {
         .andWhere('p.is_active = :active', { active: true })
         .andWhere('p.visibility = :visibility', { visibility: 'public' });
     }
+    productQuery.andWhere(
+      orgId
+        ? `(p.organization_id = :orgId OR ${GlobalSearchService.EXCLUDE_INCOMPLETE_SELLERS})`
+        : GlobalSearchService.EXCLUDE_INCOMPLETE_SELLERS,
+      orgId ? { orgId } : undefined,
+    );
     const products = await productQuery.limit(safeLimit).getRawMany();
     const suggestions = products.map((p: any) => p.name);
     const synonymQuery = this.synonymRepo.createQueryBuilder('s').where(

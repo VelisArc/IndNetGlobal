@@ -524,9 +524,10 @@ export default function ProductDetailPage() {
   // Product payments are settled directly with the seller, never by the
   // platform gateway. Only show the online option when the seller publishes
   // their own UPI id or payment link.
+  const rawPaymentLink = String((supplierProfile as any)?.payment_link || '').trim();
   const sellerPayment = {
     upi_id: String((supplierProfile as any)?.payment_upi_id || '').trim(),
-    link: String((supplierProfile as any)?.payment_link || '').trim(),
+    link: /^https?:\/\//i.test(rawPaymentLink) ? rawPaymentLink : '',
     notes: String((supplierProfile as any)?.payment_notes || '').trim(),
   };
   const hasSellerPayment = Boolean(sellerPayment.upi_id || sellerPayment.link);

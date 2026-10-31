@@ -843,7 +843,8 @@ export default function PurchasesPage() {
                               </button>
                             </p>
                           )}
-                          {order.seller_payment.link && (
+                          {order.seller_payment.link &&
+                            /^https?:\/\//i.test(order.seller_payment.link) && (
                             <p className="mt-0.5">
                               <a
                                 href={order.seller_payment.link}

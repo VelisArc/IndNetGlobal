@@ -1222,7 +1222,9 @@ export class MarketplaceService {
       select: ['payment_upi_id', 'payment_link', 'payment_notes'],
     });
     const upi_id = profile?.payment_upi_id?.trim() || null;
-    const link = profile?.payment_link?.trim() || null;
+    const rawLink = profile?.payment_link?.trim() || '';
+    // Never surface a non-web URL to a buyer's browser.
+    const link = /^https?:\/\//i.test(rawLink) ? rawLink : null;
     if (!upi_id && !link) return null;
     return { upi_id, link, notes: profile?.payment_notes?.trim() || null };
   }

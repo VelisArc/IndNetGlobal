@@ -955,6 +955,29 @@ export class PublicProfileService {
       }
     }
 
+    // Direct-payment details are shown to buyers as links. Only web URLs are
+    // safe there; anything else (javascript:, data:) is rejected outright.
+    const paymentLink = (safeData as Record<string, unknown>).payment_link;
+    if (typeof paymentLink === 'string') {
+      const trimmed = paymentLink.trim();
+      if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+        throw new BadRequestException(
+          'Payment link must start with http:// or https://',
+        );
+      }
+      (safeData as Record<string, unknown>).payment_link = trimmed || null;
+    }
+    const upiId = (safeData as Record<string, unknown>).payment_upi_id;
+    if (typeof upiId === 'string') {
+      (safeData as Record<string, unknown>).payment_upi_id =
+        upiId.trim() || null;
+    }
+    const paymentNotes = (safeData as Record<string, unknown>).payment_notes;
+    if (typeof paymentNotes === 'string') {
+      (safeData as Record<string, unknown>).payment_notes =
+        paymentNotes.trim() || null;
+    }
+
     return safeData;
   }
 

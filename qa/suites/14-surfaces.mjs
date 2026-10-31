@@ -504,6 +504,22 @@ export default {
         status,
       );
 
+      if (ctx.supplier) {
+        const accepted = await ctx.supplier.put(
+          `/private/iam/product-connections/${createdId}/accept`,
+        );
+        ctx.expectStatus(accepted, 200, 'product connection accept');
+        const acceptedStatus = await ctx.ws.get(
+          `/private/iam/product-connections/status/${product.id}`,
+        );
+        ctx.expectStatus(acceptedStatus, 200, 'accepted connection status');
+        ctx.expect(
+          acceptedStatus.body?.status === 'accepted',
+          'accepted product connection did not stick',
+          acceptedStatus,
+        );
+      }
+
       const deleted = await ctx.ws.del(
         `/private/iam/product-connections/${createdId}`,
       );

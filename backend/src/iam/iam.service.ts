@@ -2185,7 +2185,6 @@ export class IamService {
 
     const current = await this.productConnectionRepository.findOne({
       where: { id: connectionId },
-      relations: ['buyer_organization'],
     });
     if (!current) throw new NotFoundException('Product connection not found');
     if (!result.affected) {

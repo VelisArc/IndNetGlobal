@@ -11,6 +11,7 @@ import { In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Product } from '../catalog/entities/product.entity';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
+import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -114,8 +115,15 @@ export class MarketplaceService {
       throw new NotFoundException('Product is not available for purchase');
     }
     const seller = product.organization;
+    // Same rule as the public identity and connection gates: an account only
+    // sells as a company once its Business Identity is complete.
+    const sellerProfile = seller
+      ? await this.profileRepo.findOne({ where: { org_id: seller.id } })
+      : null;
     if (
       !seller ||
+      !sellerProfile ||
+      !isCompanyProfileComplete(sellerProfile) ||
       seller.is_active === false ||
       this.isPersonalOrganization(seller) ||
       ['suspended', 'blocked', 'deactivated', 'deleted'].includes(

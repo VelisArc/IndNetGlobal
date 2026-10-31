@@ -1,7 +1,6 @@
 # The admin console moved out of the business workspace.
 /workspace/admin /admin 308
 /workspace/admin/* /admin/:splat 308
-# `/product/:id` is a real Next route on the Worker deployment, so it must not
-# be rewritten to a static HTML shell (that shell only exists in the Pages
-# output and made product deep links 404).
-/supplier/* /company-profile?id=:splat 302
+# `/product/:id` and `/supplier/:id` are real Next routes on the Worker
+# deployment. Redirecting supplier URLs to the query-string shell stripped
+# their generated metadata and made sitemap entries redirect instead of load.

@@ -31,7 +31,10 @@ export function organizationKind(org?: OrganizationLike | null): EntityKind {
 }
 
 export function companyProfileHref(orgId?: string | null): string | null {
-  return orgId ? `/company-profile?id=${encodeURIComponent(orgId)}` : null;
+  // `/supplier/:id` serves the same profile view but carries generated
+  // metadata and a canonical URL; the query-string shell stays as a fallback
+  // for older links.
+  return orgId ? `/supplier/${encodeURIComponent(orgId)}` : null;
 }
 
 export function personProfileHref(orgId?: string | null): string | null {

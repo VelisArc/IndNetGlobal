@@ -1633,52 +1633,53 @@ export default function AccountPage() {
             </div>
 
             {/* Coordinates Section */}
-            <div className="grid sm:grid-cols-3 gap-4 border-b border-slate-100 pb-2 mb-2">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Company Latitude <span className="text-red-500">*</span></label>
-                <input type="number" step="any" required min={-90} max={90} placeholder="e.g. 19.0760" value={latitude} onChange={(e) => setLatitude(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono" />
+            <div className="border-b border-slate-100 pb-2 mb-2">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Company Latitude <span className="text-red-500">*</span></label>
+                  <input type="number" step="any" required min={-90} max={90} placeholder="e.g. 19.0760" value={latitude} onChange={(e) => setLatitude(e.target.value)}
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Company Longitude <span className="text-red-500">*</span></label>
+                  <input type="number" step="any" required min={-180} max={180} placeholder="e.g. 72.8777" value={longitude} onChange={(e) => setLongitude(e.target.value)}
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono" />
+                </div>
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Company Longitude <span className="text-red-500">*</span></label>
-                <input type="number" step="any" required min={-180} max={180} placeholder="e.g. 72.8777" value={longitude} onChange={(e) => setLongitude(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono" />
-              </div>
-              <div className="flex items-end">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    const form = businessIdentityFormRef.current;
-                    if (!form) return;
-                    const fields = Object.fromEntries(
-                      Array.from(new FormData(form).entries()).map(([name, value]) => [
-                        name,
-                        typeof value === 'string' ? value : '',
-                      ]),
+              <Button
+                type="button"
+                onClick={() => {
+                  const form = businessIdentityFormRef.current;
+                  if (!form) return;
+                  const fields = Object.fromEntries(
+                    Array.from(new FormData(form).entries()).map(([name, value]) => [
+                      name,
+                      typeof value === 'string' ? value : '',
+                    ]),
+                  );
+                  const draft: BusinessIdentityDraft = {
+                    fields,
+                    latitude,
+                    longitude,
+                    logoUrl,
+                    associatedCompanies,
+                  };
+                  try {
+                    sessionStorage.setItem(
+                      BUSINESS_IDENTITY_DRAFT_KEY,
+                      JSON.stringify(draft),
                     );
-                    const draft: BusinessIdentityDraft = {
-                      fields,
-                      latitude,
-                      longitude,
-                      logoUrl,
-                      associatedCompanies,
-                    };
-                    try {
-                      sessionStorage.setItem(
-                        BUSINESS_IDENTITY_DRAFT_KEY,
-                        JSON.stringify(draft),
-                      );
-                    } catch {
-                      toast.error('Could not save a temporary form draft for map selection');
-                      return;
-                    }
-                    router.push('/workspace/geo?mode=pick-coordinate&companyIndex=profile');
-                  }}
-                  className="w-full rounded-none font-bold bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center gap-1.5 h-[34px]"
-                >
-                  <MapPin className="w-4 h-4" /> Pick from Map
-                </Button>
-              </div>
+                  } catch {
+                    toast.error('Could not save a temporary form draft for map selection');
+                    return;
+                  }
+                  router.push('/workspace/geo?mode=pick-coordinate&companyIndex=profile');
+                }}
+                className="mt-3 w-full rounded-none text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white whitespace-nowrap"
+                leftIcon={<MapPin className="w-4 h-4" />}
+              >
+                Pick coordinates from map
+              </Button>
             </div>
             {latitude && longitude && (
               <div className="pb-4 mb-2">
@@ -2365,7 +2366,7 @@ export default function AccountPage() {
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block font-bold text-slate-700 mb-1">Latitude</label>
               <input
@@ -2388,24 +2389,24 @@ export default function AccountPage() {
                 className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono"
               />
             </div>
-            <div className="flex items-end">
-              <Button
-                type="button"
-                onClick={() => {
-                  localStorage.setItem('temp_company_form', JSON.stringify({
-                    name: associatedName,
-                    location_name: associatedLocationName,
-                    latitude: associatedLat,
-                    longitude: associatedLng,
-                  }));
-                  router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=${editingCompanyIndex}`);
-                }}
-                className="w-full rounded-none font-bold bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center gap-1.5 h-[34px]"
-              >
-                <MapPin className="w-4 h-4" /> Pick from Map
-              </Button>
-            </div>
           </div>
+
+          <Button
+            type="button"
+            onClick={() => {
+              localStorage.setItem('temp_company_form', JSON.stringify({
+                name: associatedName,
+                location_name: associatedLocationName,
+                latitude: associatedLat,
+                longitude: associatedLng,
+              }));
+              router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=${editingCompanyIndex}`);
+            }}
+            className="w-full rounded-none text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white whitespace-nowrap"
+            leftIcon={<MapPin className="w-4 h-4" />}
+          >
+            Pick coordinates from map
+          </Button>
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5 mt-5">
             <Button
@@ -2517,7 +2518,7 @@ export default function AccountPage() {
           </div>
 
           {/* Coordinates Section */}
-          <div className="grid grid-cols-3 gap-3 pt-2">
+          <div className="grid grid-cols-2 gap-3 pt-2">
             <div>
               <label className="block font-bold text-slate-700 mb-1">Latitude</label>
               <input
@@ -2542,29 +2543,29 @@ export default function AccountPage() {
                 className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900 font-mono"
               />
             </div>
-            <div className="flex items-end">
-              <Button
-                type="button"
-                onClick={() => {
-                  localStorage.setItem('temp_user_location_form', JSON.stringify({
-                    label: userLocLabel,
-                    address: userLocAddress,
-                    city: userLocCity,
-                    state: userLocState,
-                    country: userLocCountry,
-                    pin_code: userLocPinCode,
-                    latitude: userLocLat,
-                    longitude: userLocLng,
-                  }));
-                  const indexId = editingLocation?.id || 'new';
-                  router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=user-loc-${indexId}`);
-                }}
-                className="w-full rounded-none font-bold bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center gap-1.5 h-[34px]"
-              >
-                <MapPin className="w-4 h-4" /> Pick from Map
-              </Button>
-            </div>
           </div>
+
+          <Button
+            type="button"
+            onClick={() => {
+              localStorage.setItem('temp_user_location_form', JSON.stringify({
+                label: userLocLabel,
+                address: userLocAddress,
+                city: userLocCity,
+                state: userLocState,
+                country: userLocCountry,
+                pin_code: userLocPinCode,
+                latitude: userLocLat,
+                longitude: userLocLng,
+              }));
+              const indexId = editingLocation?.id || 'new';
+              router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=user-loc-${indexId}`);
+            }}
+            className="w-full rounded-none text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white whitespace-nowrap"
+            leftIcon={<MapPin className="w-4 h-4" />}
+          >
+            Pick coordinates from map
+          </Button>
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5 mt-2">
             <Button

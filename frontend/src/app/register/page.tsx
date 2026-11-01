@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthLayout } from '@/components/auth-layout';
 import { Stepper } from '@/components/ui/stepper';
+import { OAuthButtons } from '@/components/oauth-buttons';
 import { apiPost } from '@/lib/api';
 import {
   COUNTRY_NAME_OPTIONS,
@@ -78,6 +79,8 @@ export default function RegisterPage() {
 
   const [step, setStep] = useState(0);
   const [invitationToken, setInvitationToken] = useState('');
+  const [oauthSignup, setOauthSignup] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const [identity, setIdentity] = useState<IdentityForm>({
@@ -119,7 +122,33 @@ export default function RegisterPage() {
     setInvitationToken(
       params.get('invitation_token') || params.get('token') || '',
     );
-  }, []);
+    if (params.get('oauth') !== '1') return;
+    // Provider sign-in has already proven the mailbox, so the OTP step is
+    // skipped. The account still needs a phone and delivery address before
+    // it reaches the workspace.
+    if (!localStorage.getItem('access_token')) {
+      router.replace('/login');
+      return;
+    }
+    setOauthSignup(true);
+    setStep(2);
+    try {
+      const stored = JSON.parse(localStorage.getItem('user') || 'null');
+      if (stored) {
+        setPendingEmail(stored.email || '');
+        setCountryCode(stored.country_code || '+91');
+        setContact((current) => ({
+          ...current,
+          country: stored.country || current.country,
+          address_line_1: stored.address_line || '',
+          city: stored.city || '',
+          phone: stored.phone || '',
+        }));
+      }
+    } catch {
+      // A malformed cached profile only means the fields start empty.
+    }
+  }, [router]);
 
   // Code expiry countdown, anchored to the moment the mail was sent.
   useEffect(() => {
@@ -330,6 +359,40 @@ export default function RegisterPage() {
   const handleComplete = async (event?: React.FormEvent) => {
     event?.preventDefault();
     if (!validateContact()) return;
+    if (oauthSignup) {
+      setSavingProfile(true);
+      const details = {
+        phone: contact.phone.trim(),
+        country_code: countryCode,
+        address_line: contact.address_line_1.trim(),
+        city: contact.city.trim(),
+        country: contact.country,
+      };
+      try {
+        await apiPost('/auth/update-profile', details);
+        try {
+          const stored = JSON.parse(localStorage.getItem('user') || 'null');
+          if (stored) {
+            localStorage.setItem(
+              'user',
+              JSON.stringify({ ...stored, ...details }),
+            );
+          }
+        } catch {
+          // The server remains the source of truth; the next load refetches.
+        }
+        window.dispatchEvent(new Event('indnet-auth-changed'));
+        toast.success('Profile completed. Welcome to IndNetGlobal!');
+        router.push('/workspace');
+      } catch (err: any) {
+        toast.error(
+          errorMessage(err, 'Could not save your contact details.'),
+        );
+      } finally {
+        setSavingProfile(false);
+      }
+      return;
+    }
     try {
       await completeRegistration({
         email: pendingEmail,
@@ -378,14 +441,20 @@ export default function RegisterPage() {
     `Step 2 of 3 · Enter the code sent to ${maskEmail(pendingEmail)}.`,
     'Step 3 of 3 · Phone and delivery address for buyers and suppliers.',
   ];
+  const pageTitle = oauthSignup ? 'Complete your profile' : titles[step];
+  const pageSubtitle = oauthSignup
+    ? 'Your email is already verified by your sign-in provider. Add a phone number and delivery address to finish.'
+    : subtitles[step];
 
   return (
-    <AuthLayout title={titles[step]} subtitle={subtitles[step]}>
+    <AuthLayout title={pageTitle} subtitle={pageSubtitle}>
       <Toaster position="top-right" />
 
-      <div className="mb-5">
-        <Stepper steps={STEPS} currentStep={step} />
-      </div>
+      {!oauthSignup && (
+        <div className="mb-5">
+          <Stepper steps={STEPS} currentStep={step} />
+        </div>
+      )}
 
       {step === 0 && (
         <form
@@ -516,6 +585,23 @@ export default function RegisterPage() {
           >
             Send verification code
           </Button>
+
+          <div className="pt-2">
+            <OAuthButtons caption="or sign up with" />
+            <p className="mt-3 text-center text-[11px] leading-tight text-text-light">
+              Social sign-up skips the email code because the provider has
+              already verified your address. We still ask for contact and
+              delivery details in the next step. By continuing you agree to the{' '}
+              <Link href="/terms" className="font-medium text-primary-600 hover:text-primary-700">
+                Terms of Service
+              </Link>{' '}
+              and{' '}
+              <Link href="/privacy" className="font-medium text-primary-600 hover:text-primary-700">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          </div>
 
           <p className="text-center text-sm text-text-muted">
             Already have an account?{' '}
@@ -736,9 +822,9 @@ export default function RegisterPage() {
           <Button
             type="submit"
             className="w-full"
-            isLoading={isLoading}
+            isLoading={oauthSignup ? savingProfile : isLoading}
           >
-            Create account
+            {oauthSignup ? 'Finish sign-up' : 'Create account'}
           </Button>
 
           <p className="text-center text-[11px] text-text-light">

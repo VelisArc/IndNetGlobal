@@ -127,3 +127,25 @@ confirm the database has no `QA-%` rows before leaving the environment.
 - Disk usage on the VM (uploads, PostgreSQL, logs).
 - Cloudflare Worker error rate and build status.
 - Both sitemaps readable, public pages 200, private pages noindexed.
+
+## Uptime and restore checks
+
+```bash
+node scripts/uptime-check.mjs                  # API, both apexes, sitemap, reviews route
+node scripts/uptime-check.mjs https://api.indnet.in/api/v1/health
+sudo bash /opt/indnetglobal/scripts/restore-drill.sh
+```
+
+`uptime-check.mjs` exits non-zero on any failed probe, so a cron or external
+monitor can alert on it. The restore drill restores the newest dump into
+`indnet_restore_check`, verifies at least 50 tables and drops the database.
+
+## Order disputes
+
+Buyers and sellers can raise an order-linked dispute from
+`/workspace/disputes` (or the order card in My Purchases). The case keeps an
+immutable order snapshot, a threaded conversation, seller-proposed resolution,
+buyer acceptance and an escalation path. Platform staff resolve cases from
+`/admin/disputes`; every action is audited and both parties receive an in-app
+notification.
+

@@ -113,8 +113,14 @@ async function bootstrap() {
           normalized[key] = String(value[0] ?? '');
         } else if (value !== null && typeof value === 'object') {
           normalized[key] = '';
+        } else if (
+          typeof value === 'string' ||
+          typeof value === 'number' ||
+          typeof value === 'boolean'
+        ) {
+          normalized[key] = String(value);
         } else {
-          normalized[key] = value == null ? '' : String(value);
+          normalized[key] = '';
         }
       }
       Object.defineProperty(req, 'query', {

@@ -7,9 +7,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * snapshotted actor name/email/role) and explicit attribution on B2B
  * connections so "who invited whom, who accepted" survives member changes.
  */
-export class EcosystemAccountability20261030120000
-  implements MigrationInterface
-{
+export class EcosystemAccountability20261030120000 implements MigrationInterface {
   name = 'EcosystemAccountability20261030120000';
   transaction = false;
 

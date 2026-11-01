@@ -182,7 +182,10 @@ export class DocumentService {
       0,
       Number(data.file_size_mb || 0) - Number(doc.file_size_mb || 0),
     );
-    await this.entitlements.assertStorageAvailable(doc.organization_id, growthMb);
+    await this.entitlements.assertStorageAvailable(
+      doc.organization_id,
+      growthMb,
+    );
 
     const newVersionNum = (doc.version || 1) + 1;
     const version = this.versionRepo.create({

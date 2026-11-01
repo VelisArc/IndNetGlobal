@@ -271,7 +271,9 @@ function hasIndex(liveTable: Table, index: TableIndex): boolean {
 function hasUnique(liveTable: any, unique: any): boolean {
   const live = liveTable.uniques || [];
   if (live.some((item: any) => item.name === unique.name)) return true;
-  return live.some((item: any) => sameColumns(item.columnNames, unique.columnNames));
+  return live.some((item: any) =>
+    sameColumns(item.columnNames, unique.columnNames),
+  );
 }
 
 function hasForeignKey(

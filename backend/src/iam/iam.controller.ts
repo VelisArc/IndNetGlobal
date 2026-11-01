@@ -342,10 +342,7 @@ export class IamController {
 
   @Get('private/iam/connections/suggestions')
   @UseGuards(JwtAuthGuard)
-  async connectionSuggestions(
-    @Req() req: any,
-    @Query('limit') limit?: string,
-  ) {
+  async connectionSuggestions(@Req() req: any, @Query('limit') limit?: string) {
     return this.iamService.getConnectionSuggestions(
       req.user.organization_id,
       parseBoundedInt(limit, 8, 1, 20),

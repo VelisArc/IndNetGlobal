@@ -113,6 +113,10 @@ export class CompanyProfile {
   @Column({ nullable: true, length: 30 })
   phone: string;
 
+  /** Country where the business is registered (ISO country name). */
+  @Column({ nullable: true, length: 100 })
+  country: string;
+
   /**
    * The seller's own collection details for direct online settlement. The
    * platform never touches product payments; buyers pay the business directly

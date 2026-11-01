@@ -1786,7 +1786,7 @@ export class AdminService {
   // ============================================================
 
   private normalizeConnectionStatus(value: unknown): string {
-    const status = String(value ?? '').trim().toLowerCase();
+    const status = typeof value === 'string' ? value.trim().toLowerCase() : '';
     if (!['pending', 'accepted', 'rejected'].includes(status)) {
       throw new BadRequestException(
         'status must be one of: pending, accepted, rejected',
@@ -2786,16 +2786,13 @@ export class AdminService {
       const optedOut = new Set(
         memberRows
           .filter(
-            (user) =>
-              user.preferences?.notifications?.email_enabled === false,
+            (user) => user.preferences?.notifications?.email_enabled === false,
           )
           .map((user) => String(user.email || '').toLowerCase()),
       );
       if (optedOut.size > 0) {
         preferenceOptOuts = optedOut.size;
-        emailTargets = emailTargets.filter(
-          (email) => !optedOut.has(email),
-        );
+        emailTargets = emailTargets.filter((email) => !optedOut.has(email));
       }
     }
 
@@ -3363,7 +3360,9 @@ export class AdminService {
       .reduce((sum, row) => sum + Number(row.amount || 0), 0);
     const refundable = Math.round((paidAmount - alreadyRefunded) * 100) / 100;
     if (refundable <= 0) {
-      throw new BadRequestException('This payment has already been fully refunded');
+      throw new BadRequestException(
+        'This payment has already been fully refunded',
+      );
     }
     const refundAmount =
       data?.amount === undefined || data?.amount === null

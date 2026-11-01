@@ -108,7 +108,9 @@ export class MarketplaceShipping20261030220000 implements MigrationInterface {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     if (queryRunner.connection.options.type !== 'postgres') return;
-    await queryRunner.query(`DROP TABLE IF EXISTS marketplace_shipping_requests`);
+    await queryRunner.query(
+      `DROP TABLE IF EXISTS marketplace_shipping_requests`,
+    );
     await queryRunner.query(
       `ALTER TABLE company_profiles DROP COLUMN IF EXISTS offers_logistics`,
     );

@@ -173,7 +173,9 @@ export class MarketplaceService {
     const shippingMode =
       product.shipping_mode === 'third_party' ? 'third_party' : 'self';
     const shippingAmount =
-      shippingMode === 'self' ? this.roundMoney(Number(product.shipping_fee || 0)) : 0;
+      shippingMode === 'self'
+        ? this.roundMoney(Number(product.shipping_fee || 0))
+        : 0;
     const totalAmount = this.roundMoney(subtotal + shippingAmount);
     const awaitingShippingQuote = shippingMode === 'third_party';
     const initialStatus: MarketplaceOrderStatus = awaitingShippingQuote
@@ -211,7 +213,7 @@ export class MarketplaceService {
       shipping_address: address,
       notes: typeof dto?.notes === 'string' ? dto.notes.slice(0, 2000) : null,
     });
-    let saved = await this.orderRepo.save(order);
+    const saved = await this.orderRepo.save(order);
 
     await this.auditService.log({
       organization_id: buyerOrgId,
@@ -352,7 +354,9 @@ export class MarketplaceService {
 
   async cancelOrder(user: any, id: string): Promise<any> {
     const order = await this.findBuyerOrder(user, id);
-    if (['shipped', 'delivered', 'cancelled', 'refunded'].includes(order.status)) {
+    if (
+      ['shipped', 'delivered', 'cancelled', 'refunded'].includes(order.status)
+    ) {
       throw new BadRequestException(
         `This order can no longer be cancelled (status: ${order.status})`,
       );
@@ -628,7 +632,9 @@ export class MarketplaceService {
         }
         await this.notifyOrgManagers(
           request.provider_org_id,
-          wasAccepted ? 'Order cancelled after quote acceptance' : 'Shipping request withdrawn',
+          wasAccepted
+            ? 'Order cancelled after quote acceptance'
+            : 'Shipping request withdrawn',
           wasAccepted
             ? `The order was ${outcome} after you accepted the quote. Do not dispatch; the seller will confirm any pickup cost separately.`
             : `The order was ${outcome}, so the shipping request was withdrawn.`,
@@ -648,7 +654,9 @@ export class MarketplaceService {
   async listShippingPartners(user: any, query: any): Promise<any[]> {
     const orgId = user?.organization_id;
     if (!orgId) throw new ForbiddenException('Workspace required');
-    const term = String(query?.q || '').trim().toLowerCase();
+    const term = String(query?.q || '')
+      .trim()
+      .toLowerCase();
 
     const qb = this.profileRepo
       .createQueryBuilder('profile')
@@ -693,11 +701,7 @@ export class MarketplaceService {
     });
   }
 
-  async requestShipping(
-    user: any,
-    orderId: string,
-    dto: any,
-  ): Promise<any> {
+  async requestShipping(user: any, orderId: string, dto: any): Promise<any> {
     const order = await this.orderRepo.findOne({ where: { id: orderId } });
     if (!order || order.seller_org_id !== user?.organization_id) {
       throw new NotFoundException('Order not found');
@@ -849,18 +853,11 @@ export class MarketplaceService {
   }
 
   /** Provider sets a distance-aware quote for a shipping request. */
-  async quoteShipping(
-    user: any,
-    requestId: string,
-    dto: any,
-  ): Promise<any> {
+  async quoteShipping(user: any, requestId: string, dto: any): Promise<any> {
     const request = await this.shippingRepo.findOne({
       where: { id: requestId },
     });
-    if (
-      !request ||
-      request.provider_org_id !== user?.organization_id
-    ) {
+    if (!request || request.provider_org_id !== user?.organization_id) {
       throw new NotFoundException('Shipping request not found');
     }
     if (!['requested', 'quoted'].includes(request.status)) {
@@ -870,15 +867,15 @@ export class MarketplaceService {
     }
     const amount = this.roundMoney(Number(dto?.quote_amount));
     if (!(amount > 0) || amount > 10000000) {
-      throw new BadRequestException(
-        'Quote amount must be greater than zero.',
-      );
+      throw new BadRequestException('Quote amount must be greater than zero.');
     }
     const order = await this.orderRepo.findOne({
       where: { id: request.order_id },
     });
     if (!order) throw new NotFoundException('Order not found');
-    if (['cancelled', 'refunded', 'delivered', 'shipped'].includes(order.status)) {
+    if (
+      ['cancelled', 'refunded', 'delivered', 'shipped'].includes(order.status)
+    ) {
       throw new BadRequestException(
         `This order is ${order.status}; it no longer needs a shipping quote.`,
       );
@@ -946,9 +943,12 @@ export class MarketplaceService {
       );
     }
     if (
-      !['awaiting_shipping_quote', 'pending_payment', 'confirmed', 'processing'].includes(
-        order.status,
-      )
+      ![
+        'awaiting_shipping_quote',
+        'pending_payment',
+        'confirmed',
+        'processing',
+      ].includes(order.status)
     ) {
       throw new BadRequestException(
         `A shipping charge can no longer be added to an order that is ${order.status}.`,
@@ -1047,7 +1047,10 @@ export class MarketplaceService {
       action: 'marketplace.shipping_declined',
       resource_type: 'marketplace_order',
       resource_id: request.order_id,
-      metadata: { request_id: request.id, provider_org_id: request.provider_org_id },
+      metadata: {
+        request_id: request.id,
+        provider_org_id: request.provider_org_id,
+      },
     });
     await this.notifyOrgManagers(
       request.seller_org_id,
@@ -1160,7 +1163,8 @@ export class MarketplaceService {
   ): any {
     return {
       ...request,
-      distance_km: request.distance_km != null ? Number(request.distance_km) : null,
+      distance_km:
+        request.distance_km != null ? Number(request.distance_km) : null,
       quote_amount:
         request.quote_amount != null ? Number(request.quote_amount) : null,
       order: order
@@ -1239,13 +1243,8 @@ export class MarketplaceService {
 
   private resolveUnitPrice(product: Product, quantity: number): number {
     const tiers = (product.price_tiers || [])
-      .filter(
-        (tier) =>
-          tier.is_active !== false && Number(tier.unit_price) > 0,
-      )
-      .sort(
-        (a, b) => Number(a.min_quantity) - Number(b.min_quantity),
-      );
+      .filter((tier) => tier.is_active !== false && Number(tier.unit_price) > 0)
+      .sort((a, b) => Number(a.min_quantity) - Number(b.min_quantity));
     const matching = tiers.find(
       (tier) =>
         quantity >= Number(tier.min_quantity) &&
@@ -1259,9 +1258,7 @@ export class MarketplaceService {
     return Number(product.base_price || 0);
   }
 
-  private normalizeAddress(
-    input?: Partial<ShippingAddress>,
-  ): ShippingAddress {
+  private normalizeAddress(input?: Partial<ShippingAddress>): ShippingAddress {
     const text = (value: unknown, max: number) =>
       typeof value === 'string' ? value.trim().slice(0, max) : '';
     const address: ShippingAddress = {

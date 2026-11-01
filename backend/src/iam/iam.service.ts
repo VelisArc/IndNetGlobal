@@ -1121,14 +1121,14 @@ export class IamService {
 
     const categoriesByOrg = new Map<string, Set<string>>();
     for (const row of productRows) {
-      if (!categoriesByOrg.has(row.organization_id)) {
-        categoriesByOrg.set(row.organization_id, new Set());
+      let orgCategories = categoriesByOrg.get(row.organization_id);
+      if (!orgCategories) {
+        orgCategories = new Set();
+        categoriesByOrg.set(row.organization_id, orgCategories);
       }
       // Category rows are tenant-specific; compare the shared slug so two
       // companies in the same industry actually match.
-      categoriesByOrg
-        .get(row.organization_id)!
-        .add(categoryKeys.get(row.category_id) || row.category_id);
+      orgCategories.add(categoryKeys.get(row.category_id) || row.category_id);
     }
     const callerCategories = categoriesByOrg.get(orgId) || new Set<string>();
 
@@ -2052,7 +2052,9 @@ export class IamService {
         return saved;
       }
       if (existing.status === 'accepted') {
-        throw new ConflictException('You are already connected to this product');
+        throw new ConflictException(
+          'You are already connected to this product',
+        );
       }
       throw new ConflictException(
         'A product connection request is already pending',
@@ -2132,7 +2134,9 @@ export class IamService {
         ? this.orgRepository.find({ where: { id: In(orgIds) } })
         : Promise.resolve([]),
     ]);
-    const productMap = new Map(products.map((product) => [product.id, product]));
+    const productMap = new Map(
+      products.map((product) => [product.id, product]),
+    );
     const organizationMap = new Map(
       organizations.map((organization) => [organization.id, organization]),
     );

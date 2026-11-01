@@ -6,9 +6,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * varchar, so relation joins failed with "uuid = character varying". Align
  * every id column with the rest of the schema.
  */
-export class ProductConnectionUuidColumns20261031160000
-  implements MigrationInterface
-{
+export class ProductConnectionUuidColumns20261031160000 implements MigrationInterface {
   name = 'ProductConnectionUuidColumns20261031160000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

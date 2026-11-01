@@ -177,8 +177,7 @@ export class CatalogService {
     data: Record<string, any>,
     actorId?: string,
   ): Promise<Category> {
-    const name =
-      typeof data?.name === 'string' ? data.name.trim() : '';
+    const name = typeof data?.name === 'string' ? data.name.trim() : '';
     if (!name) throw new BadRequestException('Category name is required');
     const slug = data.slug ? String(data.slug).trim() : this.slugify(name);
     const duplicate = await this.categoryRepo
@@ -356,7 +355,7 @@ export class CatalogService {
     await this.productRepo
       .createQueryBuilder()
       .update(Product)
-      .set({ category_id: null } as any)
+      .set({ category_id: null })
       .where(
         'category_id = :categoryId AND organization_id = :organizationId',
         { categoryId, organizationId },
@@ -421,9 +420,7 @@ export class CatalogService {
     }
     const parsed = Number(value);
     if (!Number.isFinite(parsed) || parsed < 0) {
-      throw new BadRequestException(
-        `${field} must be a non-negative number`,
-      );
+      throw new BadRequestException(`${field} must be a non-negative number`);
     }
     return parsed;
   }
@@ -523,8 +520,7 @@ export class CatalogService {
       qb.andWhere('product.origin_country = :country', {
         country,
       });
-    if (currency)
-      qb.andWhere('product.currency = :currency', { currency });
+    if (currency) qb.andWhere('product.currency = :currency', { currency });
     const minPrice = this.parsePriceFilter(query.minPrice, 'minPrice');
     const maxPrice = this.parsePriceFilter(query.maxPrice, 'maxPrice');
     if (

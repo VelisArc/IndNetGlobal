@@ -226,6 +226,11 @@ export class UpdateCompanyProfileDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
+  country?: string;
+
+  @IsOptional()
+  @IsString()
   registration_number?: string;
 
   @IsOptional()

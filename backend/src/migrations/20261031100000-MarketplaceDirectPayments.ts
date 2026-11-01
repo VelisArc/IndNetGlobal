@@ -5,9 +5,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * publish their own UPI id / payment link; buyers pay them directly and the
  * seller confirms receipt. Razorpay stays dedicated to subscription billing.
  */
-export class MarketplaceDirectPayments20261031100000
-  implements MigrationInterface
-{
+export class MarketplaceDirectPayments20261031100000 implements MigrationInterface {
   name = 'MarketplaceDirectPayments20261031100000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

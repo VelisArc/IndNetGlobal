@@ -17,9 +17,7 @@ import { reconcileSchema } from '../database/schema-reconciler';
  * is sufficient to boot. SchemaBootstrapService remains as a runtime safety
  * net for deployments that boot without migrations.
  */
-export class BaselineEntitySchema20261028090000
-  implements MigrationInterface
-{
+export class BaselineEntitySchema20261028090000 implements MigrationInterface {
   name = 'BaselineEntitySchema20261028090000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

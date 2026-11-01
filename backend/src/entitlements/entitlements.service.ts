@@ -169,8 +169,7 @@ export class EntitlementsService {
     ]);
     // Storage is documents plus listing images, matching subscription usage.
     const usedMb =
-      Number(documents?.used || 0) +
-      Number(images?.bytes || 0) / 1_048_576;
+      Number(documents?.used || 0) + Number(images?.bytes || 0) / 1_048_576;
     if (usedMb + additionalMb > limitMb) {
       throw new ForbiddenException(
         `The ${plan} plan includes ${limitMb} MB of document storage (${usedMb.toFixed(1)} MB used). Delete files or upgrade your plan.`,

@@ -80,7 +80,9 @@ export class NotificationService {
           status: entry.status,
           recipient_user_id: entry.recipient_user_id || null,
           recipient_org_id: entry.recipient_org_id || null,
-          recipient: entry.recipient ? String(entry.recipient).slice(0, 320) : null,
+          recipient: entry.recipient
+            ? String(entry.recipient).slice(0, 320)
+            : null,
           notification_type: entry.notification_type || null,
           subject: entry.subject ? String(entry.subject).slice(0, 300) : null,
           provider: entry.provider || null,
@@ -240,9 +242,7 @@ export class NotificationService {
     const to = Array.isArray(options.to) ? options.to : [options.to];
     const recipient = to.join(',');
     if (!options.text && !options.html) {
-      this.logger.warn(
-        `Email to ${recipient} skipped because it has no body`,
-      );
+      this.logger.warn(`Email to ${recipient} skipped because it has no body`);
       return false;
     }
 
@@ -260,8 +260,7 @@ export class NotificationService {
         this.logger.log(`Resend: email sent to ${recipient} (id=${messageId})`);
         return true;
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error);
         this.logger.error(`Resend send failed for ${recipient}: ${message}`);
         await this.recordDelivery({
           channel: 'email',
@@ -335,7 +334,11 @@ export class NotificationService {
     const unique = [
       ...new Set(
         recipients
-          .map((email) => String(email || '').trim().toLowerCase())
+          .map((email) =>
+            String(email || '')
+              .trim()
+              .toLowerCase(),
+          )
           .filter((email) => EMAIL_PATTERN.test(email)),
       ),
     ];
@@ -388,9 +391,7 @@ export class NotificationService {
         status: response.ok ? 'sent' : 'failed',
         recipient: phone,
         provider: 'sms_webhook',
-        error: response.ok
-          ? null
-          : `SMS provider returned ${response.status}`,
+        error: response.ok ? null : `SMS provider returned ${response.status}`,
         metadata: { status_code: response.status },
       });
       return response.ok;

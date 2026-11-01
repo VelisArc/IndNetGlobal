@@ -116,8 +116,7 @@ export class PublicProfileService {
 
     if (
       options.requireLogisticsAnswer &&
-      typeof (profile as Record<string, unknown>).offers_logistics !==
-        'boolean'
+      typeof (profile as Record<string, unknown>).offers_logistics !== 'boolean'
     ) {
       problems.push('Logistics services (select Yes or No)');
     }
@@ -128,13 +127,8 @@ export class PublicProfileService {
     }
 
     const phoneDigits =
-      typeof profile.phone === 'string'
-        ? profile.phone.replace(/\D/g, '')
-        : '';
-    if (
-      phoneDigits &&
-      (phoneDigits.length < 7 || phoneDigits.length > 15)
-    ) {
+      typeof profile.phone === 'string' ? profile.phone.replace(/\D/g, '') : '';
+    if (phoneDigits && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
       problems.push('A valid business phone number');
     }
 
@@ -507,6 +501,7 @@ export class PublicProfileService {
         'company_name',
         'email',
         'phone',
+        'country',
         'company_type',
         'establishment_nature',
         'founded_year',
@@ -567,6 +562,7 @@ export class PublicProfileService {
       | 'website'
       | 'email'
       | 'phone'
+      | 'country'
       | 'description'
       | 'logo_url'
       | 'cover_image_url'
@@ -615,6 +611,7 @@ export class PublicProfileService {
       // buyers from the organisation row; publish them together.
       ...(profile.email ? { email: profile.email } : {}),
       ...(profile.phone ? { phone: profile.phone } : {}),
+      ...(profile.country ? { country: profile.country } : {}),
       description: profile.description || null,
       logo_url: profile.logo_url || null,
       cover_image_url: profile.cover_image_url || null,
@@ -663,6 +660,7 @@ export class PublicProfileService {
         'verification_status',
         'email',
         'phone',
+        'country',
         'company_type',
         'establishment_nature',
         'founded_year',
@@ -690,7 +688,7 @@ export class PublicProfileService {
         headline: org.type || null,
         department: null,
         city: org.city || null,
-        country: org.country || null,
+        country: companyProfile?.country || org.country || null,
         verification_status: verification,
         member_since: org.created_at || null,
         is_verified: verification === 'verified',
@@ -744,7 +742,7 @@ export class PublicProfileService {
    * Direct public person card (used by chat and connection contact lists).
    * Contact details stay private; only identity and role are projected.
    */
-  async getPublicUser(userId: string): Promise<any | null> {
+  async getPublicUser(userId: string): Promise<Record<string, unknown> | null> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) return null;
     if (String(user.status || 'active').toLowerCase() !== 'active') {

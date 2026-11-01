@@ -62,12 +62,13 @@ export function decodeUploadFilename(name?: string | null): string {
   const raw = String(name || '').trim();
   if (!raw) return '';
   for (const char of raw) {
-    if ((char.codePointAt(0) as number) > 0xff) return raw;
+    if ((char.codePointAt(0) ?? 0) > 0xff) return raw;
   }
   const decoded = Buffer.from(raw, 'latin1').toString('utf8');
   if (decoded.includes('\uFFFD')) return raw;
   // Strip path separators and control characters; the display name is not a
   // filesystem path and must never smuggle a second name into a header.
+  // eslint-disable-next-line no-control-regex -- control characters must be stripped from header values
   return decoded.replace(/[\\/\u0000-\u001f\u007f]/g, ' ').trim();
 }
 
@@ -88,7 +89,6 @@ export function attachmentContentDisposition(name?: string | null): string {
   );
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
-
 
 export const DOCUMENT_EXTENSIONS = [
   'pdf',

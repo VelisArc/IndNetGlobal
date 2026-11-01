@@ -549,12 +549,14 @@ export class ChatService {
         Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50,
       ),
     );
-    return (await this.messageRepo.find({
-      where: { conversation_id: conversationId },
-      order: { created_at: 'DESC' },
-      skip: (safePage - 1) * safeLimit,
-      take: safeLimit,
-    })).map((message) => this.serializeMessage(message));
+    return (
+      await this.messageRepo.find({
+        where: { conversation_id: conversationId },
+        order: { created_at: 'DESC' },
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+      })
+    ).map((message) => this.serializeMessage(message));
   }
 
   /**
@@ -580,7 +582,8 @@ export class ChatService {
         const { name, url, size, mimetype, ...rest } = item;
         return {
           ...rest,
-          file_name: decodeUploadFilename(item.file_name || name) || 'attachment',
+          file_name:
+            decodeUploadFilename(item.file_name || name) || 'attachment',
           file_url: item.file_url || url,
           file_size: item.file_size ?? size,
           mime_type: item.mime_type || mimetype,
@@ -987,9 +990,10 @@ export class ChatService {
    * executable resources.
    */
   private normalizeAttachment(attachment: any) {
-    const fileUrl = typeof attachment?.file_url === 'string'
-      ? attachment.file_url.trim()
-      : '';
+    const fileUrl =
+      typeof attachment?.file_url === 'string'
+        ? attachment.file_url.trim()
+        : '';
     if (!/^\/uploads\/chat\/[A-Za-z0-9._-]+$/.test(fileUrl)) {
       throw new BadRequestException(
         'Attachment must reference an uploaded chat file',
@@ -997,7 +1001,10 @@ export class ChatService {
     }
     const fileName =
       typeof attachment?.file_name === 'string'
-        ? attachment.file_name.replace(/[\\/\r\n]/g, ' ').trim().slice(0, 255)
+        ? attachment.file_name
+            .replace(/[\\/\r\n]/g, ' ')
+            .trim()
+            .slice(0, 255)
         : 'attachment';
     const fileSize = Number(attachment?.file_size);
     const mimeType =
@@ -1040,7 +1047,9 @@ export class ChatService {
       }
     }
     if (attachments.length >= 10) {
-      throw new BadRequestException('A message can hold at most 10 attachments');
+      throw new BadRequestException(
+        'A message can hold at most 10 attachments',
+      );
     }
     attachments.push({
       ...this.normalizeAttachment(attachment),

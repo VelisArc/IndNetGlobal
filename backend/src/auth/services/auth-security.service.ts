@@ -279,9 +279,7 @@ export class AuthSecurityService {
         });
         if (
           organization &&
-          ['suspended', 'deactivated', 'disabled'].includes(
-            organization.status,
-          )
+          ['suspended', 'deactivated', 'disabled'].includes(organization.status)
         ) {
           throw new UnauthorizedException('Organization is not active');
         }
@@ -417,8 +415,7 @@ export class AuthSecurityService {
     redirectUri: string,
   ): Promise<{ accessToken: string; idToken?: string }> {
     const clientId = process.env[`${provider.toUpperCase()}_CLIENT_ID`];
-    const clientSecret =
-      process.env[`${provider.toUpperCase()}_CLIENT_SECRET`];
+    const clientSecret = process.env[`${provider.toUpperCase()}_CLIENT_SECRET`];
     if (!clientId || !clientSecret) {
       throw new UnauthorizedException(
         `OAuth is not configured for ${provider}`,

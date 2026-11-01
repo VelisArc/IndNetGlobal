@@ -69,22 +69,28 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     };
 
     try {
-      result.sessions = (
-        await this.sessionRepo.delete({
-          is_active: false,
-          expires_at: LessThan(cutoff(7)),
-        })
-      ).affected || 0;
+      result.sessions =
+        (
+          await this.sessionRepo.delete({
+            is_active: false,
+            expires_at: LessThan(cutoff(7)),
+          })
+        ).affected || 0;
       result.password_resets =
         (await this.resetRepo.delete({ expires_at: LessThan(cutoff(1)) }))
           .affected || 0;
       result.email_verifications =
-        (await this.verificationRepo.delete({ expires_at: LessThan(cutoff(1)) }))
-          .affected || 0;
+        (
+          await this.verificationRepo.delete({
+            expires_at: LessThan(cutoff(1)),
+          })
+        ).affected || 0;
       result.delivery_logs =
-        (await this.deliveryLogRepo.delete({
-          created_at: LessThan(cutoff(90)),
-        })).affected || 0;
+        (
+          await this.deliveryLogRepo.delete({
+            created_at: LessThan(cutoff(90)),
+          })
+        ).affected || 0;
     } catch (err) {
       this.logger.warn(
         `Retention sweep failed: ${

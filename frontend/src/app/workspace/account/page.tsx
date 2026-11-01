@@ -392,6 +392,7 @@ export default function AccountPage() {
           setInitPhone(initDraft.phone || '');
           setInitPhoneCode(initDraft.phoneCode || '+91');
           setInitEmail(initDraft.email || '');
+          setInitCountry(initDraft.country || 'India');
           setInitFoundedYear(initDraft.foundedYear || '');
           setInitEmployeeCountRange(initDraft.employeeCountRange || '');
           setInitRevenueRange(initDraft.revenueRange || '');
@@ -581,6 +582,7 @@ export default function AccountPage() {
   const [initPhone, setInitPhone] = useState('');
   const [initPhoneCode, setInitPhoneCode] = useState('+91');
   const [initEmail, setInitEmail] = useState('');
+  const [initCountry, setInitCountry] = useState('India');
   const [initFoundedYear, setInitFoundedYear] = useState('');
   const [initEmployeeCountRange, setInitEmployeeCountRange] = useState('');
   const [initRevenueRange, setInitRevenueRange] = useState('');
@@ -604,6 +606,7 @@ export default function AccountPage() {
           phone: initPhone,
           phoneCode: initPhoneCode,
           email: initEmail,
+          country: initCountry,
           foundedYear: initFoundedYear,
           employeeCountRange: initEmployeeCountRange,
           revenueRange: initRevenueRange,
@@ -748,6 +751,7 @@ export default function AccountPage() {
         website: businessWebsite || undefined,
         phone: businessPhone,
         email: initEmail,
+        country: initCountry,
         founded_year: parseInt(initFoundedYear, 10),
         employee_count_range: initEmployeeCountRange,
         revenue_range: initRevenueRange,
@@ -1457,7 +1461,7 @@ export default function AccountPage() {
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-3 gap-4">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Nature of Establishment <span className="text-red-500">*</span></label>
                 <input
@@ -1496,6 +1500,23 @@ export default function AccountPage() {
                   <option value="200-500">200 - 500 Employees</option>
                   <option value="500-1000">500 - 1000 Employees</option>
                   <option value="1000_plus">1000+ Employees</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Country <span className="text-red-500">*</span></label>
+                <select
+                  required
+                  value={initCountry}
+                  onChange={(e) => setInitCountry(e.target.value)}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                >
+                  <option value="" disabled>Select country</option>
+                  {initCountry && !COUNTRY_CODES.some((c) => c.name === initCountry) && (
+                    <option value={initCountry}>{initCountry}</option>
+                  )}
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={`init-country-${c.iso}`} value={c.name}>{c.name}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1707,7 +1728,7 @@ export default function AccountPage() {
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-3 gap-4">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Type <span className="text-red-500">*</span></label>
                 <select name="company_type" required defaultValue={profile.company_type || ''}
@@ -1730,6 +1751,19 @@ export default function AccountPage() {
                 <label className="block font-bold text-slate-700 mb-1">Founded Year <span className="text-red-500">*</span></label>
                 <input type="number" name="founded_year" required min={1800} max={new Date().getFullYear()} placeholder="e.g. 2012" defaultValue={profile.founded_year || ''}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Country <span className="text-red-500">*</span></label>
+                <select name="country" required defaultValue={profile.country || ''}
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900">
+                  <option value="" disabled>Select country</option>
+                  {profile.country && !COUNTRY_CODES.some((c) => c.name === profile.country) && (
+                    <option value={profile.country}>{profile.country}</option>
+                  )}
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={`profile-country-${c.iso}`} value={c.name}>{c.name}</option>
+                  ))}
+                </select>
               </div>
             </div>
 

@@ -307,7 +307,10 @@ export class ChatController {
           cb(null, CHAT_UPLOAD_DIR);
         },
         filename: (_req: any, file: any, cb: any) => {
-          cb(null, `${uuidv4()}${extname(decodeUploadFilename(file.originalname))}`);
+          cb(
+            null,
+            `${uuidv4()}${extname(decodeUploadFilename(file.originalname))}`,
+          );
         },
       }),
       limits: { fileSize: CHAT_UPLOAD_MAX_BYTES },
@@ -339,7 +342,8 @@ export class ChatController {
       throw error;
     }
     return {
-      file_name: decodeUploadFilename(file.originalname).slice(0, 255) || 'attachment',
+      file_name:
+        decodeUploadFilename(file.originalname).slice(0, 255) || 'attachment',
       file_url: `/uploads/chat/${file.filename}`,
       file_size: file.size,
       mime_type: file.mimetype,
@@ -422,7 +426,11 @@ export class ChatController {
     }
     res.setHeader(
       'Content-Type',
-      String(attachment.mime_type || attachment.mimetype || 'application/octet-stream'),
+      String(
+        attachment.mime_type ||
+          attachment.mimetype ||
+          'application/octet-stream',
+      ),
     );
     res.setHeader(
       'Content-Disposition',

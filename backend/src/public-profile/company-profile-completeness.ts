@@ -54,7 +54,8 @@ function hasNumber(value: unknown): boolean {
 export function getMissingCompanyProfileFields(
   profile: CompanyProfileCompletenessSource | null | undefined,
 ): string[] {
-  if (!profile) return REQUIRED_COMPANY_PROFILE_FIELDS.map((item) => item.label);
+  if (!profile)
+    return REQUIRED_COMPANY_PROFILE_FIELDS.map((item) => item.label);
   return REQUIRED_COMPANY_PROFILE_FIELDS.filter((item) =>
     item.numeric
       ? !hasNumber(profile[item.field])

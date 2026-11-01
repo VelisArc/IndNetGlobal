@@ -88,7 +88,11 @@ export class AppController {
           title: `[Contact] ${emailSubject}`.slice(0, 200),
           category: 'other',
           reporter_email: email,
-          description: `From: ${first_name || ''} ${last_name || ''} <${email}>\nSubject: ${emailSubject}\n\n${message}`.slice(0, 20000),
+          description:
+            `From: ${first_name || ''} ${last_name || ''} <${email}>\nSubject: ${emailSubject}\n\n${message}`.slice(
+              0,
+              20000,
+            ),
           page_url: '/contact',
         },
         [],

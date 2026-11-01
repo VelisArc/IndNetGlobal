@@ -18,7 +18,11 @@ import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
-import { requireFields, requireString, parseBoundedInt } from '../utils/validation.util';
+import {
+  requireFields,
+  requireString,
+  parseBoundedInt,
+} from '../utils/validation.util';
 
 @Controller('api/v1/private/notifications')
 @UseGuards(JwtAuthGuard)

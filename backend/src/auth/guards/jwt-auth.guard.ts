@@ -99,11 +99,7 @@ export class JwtAuthGuard implements CanActivate {
       const isIdentityRoute = /^\/api\/v1\/auth\/me\/?$/i.test(request.path);
       const requiredScope = isIdentityRoute
         ? null
-        : this.requiredApiScope(
-            request.path,
-            request.method,
-            key.key_scope,
-          );
+        : this.requiredApiScope(request.path, request.method, key.key_scope);
       if (
         !isIdentityRoute &&
         (!requiredScope ||

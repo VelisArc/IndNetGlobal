@@ -8,7 +8,10 @@ import { AuthModule } from '../auth/auth.module';
 
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([AuditLog, AuditIntegrityCheckpoint]), AuthModule],
+  imports: [
+    TypeOrmModule.forFeature([AuditLog, AuditIntegrityCheckpoint]),
+    AuthModule,
+  ],
   providers: [AuditService],
   controllers: [AuditController],
   exports: [AuditService],

@@ -18,7 +18,9 @@ describe('decodeUploadFilename', () => {
   });
 
   it('strips path separators and control characters', () => {
-    expect(decodeUploadFilename('../evil\u0000name.pdf')).toBe('.. evil name.pdf');
+    expect(decodeUploadFilename('../evil\u0000name.pdf')).toBe(
+      '.. evil name.pdf',
+    );
   });
 
   it('returns an empty string for missing names', () => {

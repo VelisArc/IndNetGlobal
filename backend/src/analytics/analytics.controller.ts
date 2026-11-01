@@ -190,7 +190,10 @@ export class AnalyticsController {
 
   @Delete('dashboards/:id')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  async deleteDashboard(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+  async deleteDashboard(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     await this.analyticsService.deleteDashboard(id, req.user.organization_id);
     return { deleted: true };
   }

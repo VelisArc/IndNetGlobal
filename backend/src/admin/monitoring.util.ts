@@ -70,17 +70,17 @@ export function probeBackups(
         latest = { name, mtime: stat.mtimeMs, size: stat.size };
       }
     }
-    const ageHours = Math.max(0, (now - latest!.mtime) / 3_600_000);
+    const ageHours = Math.max(0, (now - latest.mtime) / 3_600_000);
     const age =
       ageHours < 1
         ? `${Math.round(ageHours * 60)} min`
         : `${ageHours.toFixed(1)} h`;
     return {
       status: ageHours <= maxAgeHours ? 'healthy' : 'unavailable',
-      note: `Latest dump ${latest!.name} (${(latest!.size / 1_048_576).toFixed(1)} MB) is ${age} old.`,
-      last_backup_at: new Date(latest!.mtime).toISOString(),
+      note: `Latest dump ${latest.name} (${(latest.size / 1_048_576).toFixed(1)} MB) is ${age} old.`,
+      last_backup_at: new Date(latest.mtime).toISOString(),
       age_hours: Number(ageHours.toFixed(1)),
-      size_bytes: latest!.size,
+      size_bytes: latest.size,
     };
   } catch (err) {
     return {

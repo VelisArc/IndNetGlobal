@@ -524,6 +524,7 @@ export class ApiKeyService {
     let templateId = body?.template_id
       ? String(body.template_id).slice(0, 60)
       : '';
+    templateId = templateId.trim();
     let scopes: string[] = Array.from(
       new Set<string>(
         Array.isArray(body?.scopes)
@@ -541,8 +542,7 @@ export class ApiKeyService {
           roles: readonly string[];
         }>
       ).find((item) => item.id === templateId);
-      if (!template)
-        throw new BadRequestException('Unknown API key template');
+      if (!template) throw new BadRequestException('Unknown API key template');
       if (!template.roles.includes(role))
         throw new ForbiddenException(
           'This API key template is not available for your role',
@@ -574,8 +574,11 @@ export class ApiKeyService {
         'API key name must be 120 characters or less',
       );
 
-    const { scopes: requestedScopes, templateId } =
-      this.resolveRequestedScopes(scope, actor.role, body);
+    const { scopes: requestedScopes, templateId } = this.resolveRequestedScopes(
+      scope,
+      actor.role,
+      body,
+    );
     const days = Number(body.expires_in_days ?? 90);
     if (!Number.isInteger(days) || days < 1 || days > 365)
       throw new BadRequestException('Expiry must be between 1 and 365 days');
@@ -669,11 +672,7 @@ export class ApiKeyService {
       key.name = name;
     }
     if (body.scopes !== undefined || body.template_id !== undefined) {
-      const resolved = this.resolveRequestedScopes(
-        scope,
-        actor.role,
-        body,
-      );
+      const resolved = this.resolveRequestedScopes(scope, actor.role, body);
       key.scopes = resolved.scopes;
       key.template_id = resolved.templateId;
     }

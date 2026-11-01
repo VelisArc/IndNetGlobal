@@ -766,8 +766,11 @@ export class PaymentGatewayService {
     },
     data: { amount: number; reason: string },
     actorId?: string,
-  ): Promise<any | null> {
-    const candidates = [transaction.transaction_reference, transaction.reference]
+  ): Promise<any> {
+    const candidates = [
+      transaction.transaction_reference,
+      transaction.reference,
+    ]
       .filter((value): value is string => Boolean(value))
       .map((value) => String(value));
     if (!candidates.length) return null;

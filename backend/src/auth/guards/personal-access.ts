@@ -106,7 +106,8 @@ const PERSONAL_ALLOWED: AccessRule[] = [
   { pattern: /^\/api\/v1\/private\/iam\/users\/me(?:\/|$)/i },
   {
     methods: ['GET', 'PUT'],
-    pattern: /^\/api\/v1\/private\/iam\/organizations\/my\/coordinates(?:\/|$)/i,
+    pattern:
+      /^\/api\/v1\/private\/iam\/organizations\/my\/coordinates(?:\/|$)/i,
   },
   {
     methods: ['GET'],
@@ -120,8 +121,7 @@ const PERSONAL_ALLOWED: AccessRule[] = [
   // The inquiries page reads supplier options and quotes for its own threads.
   {
     methods: ['GET'],
-    pattern:
-      /^\/api\/v1\/private\/procurement\/(?:quotes|suppliers)(?:\/|$)/i,
+    pattern: /^\/api\/v1\/private\/procurement\/(?:quotes|suppliers)(?:\/|$)/i,
   },
   // Personal buying, order actions and buyer-side shipping requests.
   {

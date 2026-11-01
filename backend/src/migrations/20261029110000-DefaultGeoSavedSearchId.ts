@@ -9,9 +9,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Give the column a UUID default so the mapping works on databases that were
  * bootstrapped outside the entity schema (production included).
  */
-export class DefaultGeoSavedSearchId20261029110000
-  implements MigrationInterface
-{
+export class DefaultGeoSavedSearchId20261029110000 implements MigrationInterface {
   name = 'DefaultGeoSavedSearchId20261029110000';
   transaction = false;
 

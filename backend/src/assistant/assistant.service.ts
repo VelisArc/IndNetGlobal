@@ -96,9 +96,12 @@ export class AssistantService {
         .getRepository(Quote)
         .createQueryBuilder('q')
         .leftJoin(Inquiry, 'inq', 'CAST(inq.id AS TEXT) = q.inquiry_id')
-        .where('(q.organization_id = :org OR CAST(inq.buyer_org_id AS TEXT) = :org)', {
-          org: organizationId,
-        })
+        .where(
+          '(q.organization_id = :org OR CAST(inq.buyer_org_id AS TEXT) = :org)',
+          {
+            org: organizationId,
+          },
+        )
         .andWhere('q.status NOT IN (:...done)', {
           done: ['accepted', 'rejected', 'expired', 'converted', 'cancelled'],
         })
@@ -108,9 +111,12 @@ export class AssistantService {
         .getRepository(Quote)
         .createQueryBuilder('q')
         .leftJoin(Inquiry, 'inq', 'CAST(inq.id AS TEXT) = q.inquiry_id')
-        .where('(q.organization_id = :org OR CAST(inq.buyer_org_id AS TEXT) = :org)', {
-          org: organizationId,
-        })
+        .where(
+          '(q.organization_id = :org OR CAST(inq.buyer_org_id AS TEXT) = :org)',
+          {
+            org: organizationId,
+          },
+        )
         .andWhere('q.valid_until BETWEEN :now AND :in7', { now, in7 })
         .andWhere('q.status NOT IN (:...done)', {
           done: ['accepted', 'rejected', 'expired', 'converted', 'cancelled'],

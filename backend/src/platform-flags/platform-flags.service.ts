@@ -70,8 +70,7 @@ export const FEATURE_FLAG_DEFAULTS: FeatureFlagDefault[] = [
   {
     key: 'geo_route_optimization',
     label: 'Geo Logistics & Route Optimization',
-    description:
-      'Allow radius/route optimisation searches over geo listings.',
+    description: 'Allow radius/route optimisation searches over geo listings.',
     category: 'Logistics',
     enabled: true,
     enforced: true,
@@ -117,7 +116,7 @@ export class PlatformFlagsService {
 
   /** Insert any missing defaults without overwriting an operator's choice. */
   private ensureSeeded(): Promise<void> {
-    if (!this.seedPromise) {
+    if (this.seedPromise === undefined) {
       this.seedPromise = (async () => {
         try {
           const existing = await this.repo.find({ select: ['key'] });

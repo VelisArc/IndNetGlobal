@@ -239,7 +239,12 @@ export class SubscriptionService implements OnModuleInit {
     const isOpenSourcingRequest =
       dto.metadata?.request_type === 'b2b_sourcing_request' &&
       !dto.supplier_org_id;
-    requireFields(dto, isOpenSourcingRequest ? ['subject', 'message'] : ['supplier_org_id', 'subject', 'message']);
+    requireFields(
+      dto,
+      isOpenSourcingRequest
+        ? ['subject', 'message']
+        : ['supplier_org_id', 'subject', 'message'],
+    );
     if (dto.supplier_org_id) {
       requireUuid(dto.supplier_org_id, 'supplier_org_id');
       if (dto.supplier_org_id === dto.buyer_org_id) {
@@ -538,7 +543,8 @@ export class SubscriptionService implements OnModuleInit {
         this.isProductSourcingRequest(inquiry),
       ),
       open: openPool,
-      open_pool_enabled: openPool.length > 0 || (await this.canClaimOpenPool(orgId)),
+      open_pool_enabled:
+        openPool.length > 0 || (await this.canClaimOpenPool(orgId)),
     };
   }
 
@@ -604,9 +610,7 @@ export class SubscriptionService implements OnModuleInit {
       .orderBy('inquiry.created_at', 'DESC')
       .take(100)
       .getMany();
-    return rows.filter((inquiry) =>
-      this.isProductSourcingRequest(inquiry),
-    );
+    return rows.filter((inquiry) => this.isProductSourcingRequest(inquiry));
   }
 
   async claimSourcingRequest(
@@ -679,9 +683,8 @@ export class SubscriptionService implements OnModuleInit {
       },
     });
 
-    return (await this.getInquiryDetails(orgId, inquiryId)) as Inquiry;
+    return this.getInquiryDetails(orgId, inquiryId);
   }
-
   /**
    * A buyer who published an open request can still choose a supplier later.
    * Assignment is only possible while nobody has claimed the request.
@@ -875,7 +878,10 @@ export class SubscriptionService implements OnModuleInit {
     if (inquiry.metadata?.cancelled) {
       return inquiry;
     }
-    if (inquiry.status === 'closed' && inquiry.metadata?.decision === 'approved') {
+    if (
+      inquiry.status === 'closed' &&
+      inquiry.metadata?.decision === 'approved'
+    ) {
       throw new BadRequestException('An approved request cannot be cancelled');
     }
     const note = (reason || '').trim().slice(0, 500);

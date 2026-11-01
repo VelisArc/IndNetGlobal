@@ -56,7 +56,10 @@ import { appConfig } from '../config/app.config';
 
 const OAUTH_STATE_COOKIE = 'indnet_oauth_state';
 
-function readCookie(header: string | undefined, name: string): string | undefined {
+function readCookie(
+  header: string | undefined,
+  name: string,
+): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const index = part.indexOf('=');
@@ -509,8 +512,9 @@ export class AuthController {
     @Req() req: any,
     @Res() res: any,
   ) {
-    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000')
-      .replace(/\/+$/, '');
+    const frontendUrl = (
+      process.env.FRONTEND_URL || 'http://localhost:3000'
+    ).replace(/\/+$/, '');
     try {
       if (!['google', 'github', 'microsoft'].includes(provider)) {
         throw new BadRequestException(`${provider} OAuth is not supported.`);
@@ -639,20 +643,18 @@ export class AuthController {
       const trimmed = typeof value === 'string' ? value.trim() : '';
       return (trimmed || fallback).slice(0, max);
     };
+    const requestedType = body?.device_type;
     return await this.authSecurityService.registerDevice(req.user.id, {
       device_name: text(body?.device_name, 'Unknown device', 150),
-      device_type: allowedTypes.includes(String(body?.device_type))
-        ? (body!.device_type as any)
-        : 'unknown',
+      device_type:
+        requestedType && allowedTypes.includes(requestedType)
+          ? requestedType
+          : 'unknown',
       os: text(body?.os, 'Unknown OS', 100),
       browser: text(body?.browser, 'Unknown browser', 100),
-      ip_address: text(
-        body?.ip_address || getClientIp(req),
-        'unknown',
-        64,
-      ),
+      ip_address: text(body?.ip_address || getClientIp(req), 'unknown', 64),
       is_trusted: body?.is_trusted === true,
-    } as any);
+    });
   }
 
   @Get('devices')

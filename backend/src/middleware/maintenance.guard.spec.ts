@@ -39,7 +39,9 @@ describe('MaintenanceGuard', () => {
   it('allows traffic when both the env switch and the flag are off', async () => {
     process.env.MAINTENANCE_MODE = 'false';
     const { guard } = loadGuard(false);
-    await expect(guard.canActivate(context('/api/v1/public/catalog/products'))).resolves.toBe(true);
+    await expect(
+      guard.canActivate(context('/api/v1/public/catalog/products')),
+    ).resolves.toBe(true);
   });
 
   it('returns 503 for public API traffic when the live flag is enabled', async () => {
@@ -58,7 +60,13 @@ describe('MaintenanceGuard', () => {
   it('keeps health probes, docs, uploads and the root reachable', async () => {
     process.env.MAINTENANCE_MODE = 'true';
     const { guard } = loadGuard(true);
-    for (const path of ['/healthz', '/readyz', '/', '/api/docs', '/uploads/logo.png']) {
+    for (const path of [
+      '/healthz',
+      '/readyz',
+      '/',
+      '/api/docs',
+      '/uploads/logo.png',
+    ]) {
       await expect(guard.canActivate(context(path))).resolves.toBe(true);
     }
   });
@@ -89,6 +97,8 @@ describe('MaintenanceGuard', () => {
     const guard = new MaintenanceGuard({
       isEnabled: jest.fn().mockRejectedValue(new Error('db down')),
     } as any);
-    await expect(guard.canActivate(context('/api/v1/public/catalog'))).resolves.toBe(true);
+    await expect(
+      guard.canActivate(context('/api/v1/public/catalog')),
+    ).resolves.toBe(true);
   });
 });

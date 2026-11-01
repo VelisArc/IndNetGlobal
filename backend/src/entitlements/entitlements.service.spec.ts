@@ -91,14 +91,14 @@ describe('EntitlementsService', () => {
   it('lets an active paid plan exceed the free product limit', async () => {
     const service = makeService({ plan: 'premium', products: 60 });
     await expect(service.assertCanAddProduct('org')).resolves.toBeUndefined();
-    expect((await service.getPlan('org'))).toBe('premium');
+    expect(await service.getPlan('org')).toBe('premium');
   });
 
   it('counts pending invitations against the free team seat', async () => {
     const service = makeService({ users: 1, invites: 0 });
-    await expect(
-      service.assertCanInvite('org'),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.assertCanInvite('org')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
 
     const enterprise = makeService({ plan: 'enterprise', users: 20 });
     await expect(enterprise.assertCanInvite('org')).resolves.toBeUndefined();

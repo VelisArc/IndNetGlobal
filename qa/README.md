@@ -62,6 +62,13 @@ Exit code is `0` when no test fails and cleanup succeeded. Each run writes:
 - `qa/reports/<timestamp>/cleanup.sql`
 - `qa/reports/latest.json`
 
+The runner resolves the QA workspace's account kind (personal or company) from
+`/public/orgs/:id/identity` before testing. Company-only suites are skipped for
+a personal workspace, because the API now denies those modules with `403`; the
+account-kind suite verifies both the allowlist and the denial. Run the company
+suites with `QA_API_KEY` pointing at a company workspace (for example
+`QA_SUPPLIER_API_KEY` promoted to `QA_API_KEY`).
+
 ## Suites
 
 | Suite | Coverage |
@@ -81,6 +88,7 @@ Exit code is `0` when no test fails and cleanup succeeded. Each run writes:
 | `12-negative` | validation, tenant isolation, upload type rejection |
 | `13-platform` | all 44 admin GETs, organization/user dossiers, org patch + audit trail, team rename, catalog/feedback/chat moderation, plans CRUD, geo entity CRUD, synonym publish/delete, connection moderation, write validation, platform key lifecycle (needs `QA_PLATFORM_API_KEY`) |
 | `14-surfaces` | every workspace page's API surface: dashboards, profile records, payment terms/invoices/payments, search, geo saved searches, supplier network, subscriptions and the full connection lifecycle |
+| `15-account-kind` | personal allowlist reads return 200, company modules and writes return 403, and a company workspace stays fully reachable |
 
 ## Cleanup
 
@@ -114,5 +122,8 @@ The script runs in one transaction and only touches ids from that run.
   reachability and input validation are covered.
 - `/verifications` and connection contact lookup stay outside the workspace
   key's scopes by design; they are reported as warnings, not failures.
+- A personal QA workspace skips the company workflow suites (`01`, `03`–`12`,
+  `14`) and the admin team test; the 403s reported by the route sweep for those
+  modules are the enforced boundary, not defects.
 - The connection suite temporarily changes the QA tenant type to `Buyer`
   (personal accounts cannot connect) and restores it in cleanup.

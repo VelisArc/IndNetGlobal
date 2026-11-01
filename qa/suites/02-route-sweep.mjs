@@ -164,7 +164,12 @@ export default {
     }
 
     for (const gate of forbidden.slice(0, 8)) {
-      ctx.warn(`scope-gated ${gate.route}`, 'Workspace key lacks this scope or role');
+      ctx.warn(
+        `scope-gated ${gate.route}`,
+        ctx.config.workspaceKind === 'personal'
+          ? 'Company module — denied for a personal workspace'
+          : 'Workspace key lacks this scope or role',
+      );
     }
   },
 };

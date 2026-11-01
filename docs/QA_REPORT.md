@@ -11,22 +11,47 @@ platform key
 
 | Pass | Fail | Skip | Warn |
 | ---: | ---: | ---: | ---: |
-| 186 | 0 | 1 | 4 |
+| 34 | 0 | 1 | 8 |
 
-The skip is the 10 MB upload probe (the test link is too slow for a reliable
-probe). Warnings are two routes the workspace key is intentionally not granted
-(`/verifications`, connection contact lookup) and the connection invite journey,
-which needs a company profile that this personal QA workspace does not have.
-Cleanup was applied over SSH after the run; the fixture tables were left empty.
+This run used the personal QA workspace after the account-kind boundary went
+live, so the runner selected the four suites that apply to it (`00`, `02`,
+`13`, `15`) and logged the twelve company suites as skipped by design. The
+skip is the admin team rename, which needs a company workspace; the warnings
+are company-module routes that correctly answer `403` for a personal account.
+Cleanup was applied over SSH after the run.
+
+An earlier full run against the same database, before enforcement, recorded
+186 pass / 0 fail / 1 skip / 4 warn across all fifteen suites.
+
+## Account-kind boundary (personal vs company)
+
+A personal workspace may use its profile, favourites, notifications, chat,
+inquiries it sent, quotes it received, product ecosystem, geo, search,
+subscription reads, feedback and settings. Every other module — catalog
+products, procurement blueprints/approvals/purchase orders, inventory,
+shipments, documents, analytics, audit, payments, IAM users/teams, API keys
+and workspace onboarding — answers `403` with
+`This module requires a completed company profile. Register your company to unlock it.`
+
+- 12 personal reads return `200`, including `/private/settings/preferences`,
+  `/private/procurement/quotes` and `/private/procurement/suppliers` (read-only
+  visibility of inbound quotes).
+- 12 company reads and 3 representative writes (`POST /private/iam/connections`,
+  `POST /private/procurement/blueprints`, `PUT /private/procurement/blueprints/:id`)
+  return `403`.
+- A company key reaches the same modules with `200`, so the boundary does not
+  over-block companies.
+- Enforcement runs in `JwtAuthGuard` for both JWT and API-key callers, so a
+  personal key cannot bypass the UI. The organization kind is cached for 30
+  seconds and invalidated when the company profile is saved.
 
 ## Route coverage
 
-- 169 authenticated GET routes and 41 public GET routes probed.
+- 172 authenticated GET routes and 44 public GET routes probed.
 - 0 server errors (5xx) and 0 authentication failures (401).
-- Workspace keys now reach `/private/search*`, `/private/carriers`,
-  `/private/incoterms` and the session/device/login-history endpoints; the
-  earlier 403s are gone.
-- 46 authenticated GETs returned an expected 4xx with placeholder ids
+- 105 authenticated GETs returned `403` for the personal workspace — the
+  expected company-module boundary, not a defect.
+- 16 authenticated GETs returned an expected 4xx with placeholder ids
   (`404` for missing records, `400` for required parameters).
 - 44 platform/admin routes were swept with the platform key; every one
   answered without a 401, 403 or 5xx.

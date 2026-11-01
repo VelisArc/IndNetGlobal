@@ -73,7 +73,7 @@ export default {
       }
       const writes = await Promise.all([
         ctx.ws.post('/private/iam/connections', { receiver_org_id: ZERO }),
-        ctx.ws.post('/private/marketplace', {}),
+        ctx.ws.post('/private/procurement/blueprints', {}),
         ctx.ws.put(`/private/procurement/blueprints/${ZERO}`, {}),
       ]);
       writes.forEach((res, index) => {

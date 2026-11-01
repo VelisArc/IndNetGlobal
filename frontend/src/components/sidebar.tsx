@@ -381,7 +381,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
                 <span className="block text-sm font-extrabold tracking-tight text-slate-900">IndNetGlobal</span>
             <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? roleBadge : 'Beta'}</span>
               </div>
-              <span className="block text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-400">{isAdmin ? panelName : 'Business Workspace'}</span>
+              <span className="block text-[0.62rem] font-bold uppercase tracking-[0.14em] text-slate-400">{isAdmin ? panelName : isPersonal ? 'Personal Workspace' : 'Business Workspace'}</span>
             </div>
           </Link>
         </div>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Bell, Building2, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users, User } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Bell, Building2, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users, User } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Badge } from '@/components/ui/badge';
@@ -153,6 +153,7 @@ export default function WorkspaceOverviewPage() {
   const personalQuickActions = [
     { href: '/search', label: 'Find Products', icon: Package },
     { href: '/workspace/inquiries', label: 'Product Inquiries', icon: Inbox },
+    { href: '/workspace/connections', label: 'Product Ecosystem', icon: ArrowLeftRight },
     { href: '/workspace/chat', label: 'Messages', icon: MessageSquare },
     { href: '/workspace/geo', label: 'Find Locations', icon: MapPin },
     { href: '/workspace/notifications', label: 'Notifications', icon: Bell },

@@ -42,6 +42,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Star,
+  Scale,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -82,6 +83,7 @@ const navGroups = [
       { href: '/workspace/approvals', label: 'Approvals', icon: CheckCircle },
       { href: '/workspace/orders', label: 'Purchase Orders', icon: ShoppingCart },
       { href: '/workspace/payments', label: 'Payments', icon: CreditCard },
+      { href: '/workspace/disputes', label: 'Order Disputes', icon: Scale },
     ],
   },
   {
@@ -154,6 +156,7 @@ const adminNavGroups = [
     items: [
       { href: '/admin/broadcasts', label: 'Broadcast Alerts', icon: Megaphone },
       { href: '/admin/feedback', label: 'Feedback & Issues', icon: MessageSquareWarning },
+      { href: '/admin/disputes', label: 'Order Disputes', icon: Scale },
       { href: '/admin/chat-moderation', label: 'Chat Moderation', icon: ShieldAlert },
     ],
   },

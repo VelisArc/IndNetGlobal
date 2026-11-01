@@ -68,6 +68,7 @@ export interface Product {
   brand_id?: string;
   organization_id: string;
   status: string;
+  listing_type?: 'product' | 'service';
   is_featured: boolean;
   base_price?: number;
   currency?: string;

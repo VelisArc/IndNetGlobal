@@ -31,7 +31,7 @@ export default function SearchPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [filters, setFilters] = useState({ category: '', origin_country: '', min_price: '', max_price: '', company: '', sort_by: '', sort_order: '', currency: '' });
+  const [filters, setFilters] = useState({ category: '', listing_type: '', origin_country: '', min_price: '', max_price: '', company: '', sort_by: '', sort_order: '', currency: '' });
 
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -99,6 +99,7 @@ export default function SearchPage() {
       } else {
         const params: any = { q, limit: 20, page: activePage };
         if (filters.category) params.categoryId = filters.category;
+        if (filters.listing_type) params.listing_type = filters.listing_type;
         if (filters.origin_country) params.country = filters.origin_country;
         if (filters.currency) params.currency = filters.currency;
         if (filters.min_price) params.minPrice = filters.min_price;
@@ -275,7 +276,7 @@ export default function SearchPage() {
     }
   }, [categories]);
 
-  const resetFilters = () => { setFilters({ category: '', origin_country: '', min_price: '', max_price: '', company: '', sort_by: '', sort_order: '', currency: '' }); setQuery(''); };
+  const resetFilters = () => { setFilters({ category: '', listing_type: '', origin_country: '', min_price: '', max_price: '', company: '', sort_by: '', sort_order: '', currency: '' }); setQuery(''); };
 
   /* Helper: build location string from org data */
   const getLocation = (product: Product) => {
@@ -310,6 +311,15 @@ export default function SearchPage() {
                 )}
                 {searchType === 'products' && (
                   <>
+                    <div>
+                      <label className="block sidebar-item-text text-[11px] mb-1">Listing type</label>
+                      <select value={filters.listing_type} onChange={(e) => setFilters(f => ({ ...f, listing_type: e.target.value }))}
+                        className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500">
+                        <option value="">Products &amp; services</option>
+                        <option value="product">Products only</option>
+                        <option value="service">Services only</option>
+                      </select>
+                    </div>
                     <div>
                       <label className="block sidebar-item-text text-[11px] mb-1">Company</label>
                       <input
@@ -580,6 +590,11 @@ export default function SearchPage() {
                           >
                             {product.name}
                           </h3>
+                          {product.listing_type === 'service' ? (
+                            <span className="inline-flex self-start border border-slate-300 bg-slate-50 px-1 py-px text-[8px] font-medium text-slate-600">
+                              Service
+                            </span>
+                          ) : null}
 
                           {/* Price */}
                           {product.base_price ? (

@@ -8,6 +8,7 @@ import {
   Package,
   RefreshCw,
   RotateCcw,
+  Scale,
   Send,
   ShoppingBag,
   Truck,
@@ -1111,6 +1112,17 @@ export default function PurchasesPage() {
                     >
                       Mark delivered
                     </Button>
+                  )}
+                  {['confirmed', 'processing', 'shipped', 'delivered', 'cancelled'].includes(
+                    order.status,
+                  ) && (
+                    <a
+                      href={`/workspace/disputes?order=${order.id}`}
+                      className="inline-flex h-8 items-center gap-1 border border-slate-200 bg-white px-2 text-[10px] font-semibold text-slate-600 transition-colors hover:border-slate-400 hover:text-slate-900"
+                    >
+                      <Scale className="h-3 w-3" />
+                      Raise dispute
+                    </a>
                   )}
                 </div>
               </div>

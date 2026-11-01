@@ -62,6 +62,7 @@ excluded from navigation.
 | `/workspace/approvals` | no | yes |
 | `/workspace/orders` | no | yes |
 | `/workspace/payments` | no | yes |
+| `/workspace/disputes` | yes | yes |
 | `/workspace/inventory` | no | yes |
 | `/workspace/shipments` | no | yes |
 | `/workspace/documents` | no | yes |

@@ -613,10 +613,15 @@ export default function ProductDetailPage() {
                 <div>
                   <div className="flex items-center gap-3 flex-wrap">
                     <h1 className="text-3xl font-extrabold text-text font-display tracking-tight leading-tight">{product.name}</h1>
+                    {product.listing_type === 'service' ? (
+                      <span className="border border-slate-300 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        Service
+                      </span>
+                    ) : null}
                     {getStatusBadge(product.status || 'active')}
                   </div>
                   <div className="flex items-center gap-2 mt-2 bg-slate-50 border border-slate-200 px-2 py-1 rounded text-xs text-text-muted w-fit font-mono">
-                    <span>Product ID: {product.id}</span>
+                    <span>Listing ID: {product.id}</span>
                     <button
                       onClick={() => {
                         navigator.clipboard.writeText(product.id);
@@ -973,7 +978,7 @@ export default function ProductDetailPage() {
             )}
 
             <div className="space-y-3">
-              {canBuyProduct && (
+              {canBuyProduct && product.listing_type !== 'service' && (
                 <Button
                   className="w-full bg-slate-900 text-white hover:bg-slate-800"
                   size="lg"

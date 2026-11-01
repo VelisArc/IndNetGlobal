@@ -58,6 +58,9 @@ export function getStatusBadge(status: string) {
     processing: { variant: 'info', label: 'Processing' },
     needs_revision: { variant: 'warning', label: 'Needs Revision' },
     under_review: { variant: 'info', label: 'Under Review' },
+    open: { variant: 'warning', label: 'Open' },
+    seller_responded: { variant: 'info', label: 'Seller Responded' },
+    resolved: { variant: 'success', label: 'Resolved' },
     awarded: { variant: 'success', label: 'Awarded' },
     not_selected: { variant: 'default', label: 'Not Selected' },
 

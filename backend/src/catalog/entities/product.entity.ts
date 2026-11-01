@@ -82,6 +82,15 @@ export class Product {
   @Column({ default: 'draft', length: 50 })
   status: string;
 
+  /**
+   * Marketplace listings cover both physical goods and professional services.
+   * Services keep the same enquiry/quote flow but are labelled distinctly in
+   * discovery and on the listing detail page.
+   */
+  @Index()
+  @Column({ length: 20, default: 'product' })
+  listing_type: 'product' | 'service';
+
   @Column({ default: false })
   is_featured: boolean;
 

@@ -1,0 +1,116 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+export type DisputeStatus =
+  | 'open'
+  | 'seller_responded'
+  | 'under_review'
+  | 'resolved'
+  | 'rejected'
+  | 'closed';
+
+export type DisputeResolution =
+  | 'refund'
+  | 'replacement'
+  | 'repair'
+  | 'credit'
+  | 'rejected'
+  | 'other';
+
+export interface DisputeMessage {
+  id: string;
+  author_user_id: string;
+  author_org_id: string;
+  author_role: 'buyer' | 'seller' | 'platform';
+  message: string;
+  created_at: string;
+}
+
+/**
+ * Order-linked dispute raised by a buyer or seller. The order snapshot is kept
+ * so later catalogue or profile edits cannot rewrite the case history.
+ */
+@Entity('disputes')
+@Index(['order_id'])
+@Index(['buyer_org_id', 'created_at'])
+@Index(['seller_org_id', 'created_at'])
+@Index(['status'])
+export class Dispute {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 40, unique: true })
+  dispute_number: string;
+
+  @Column('uuid')
+  order_id: string;
+
+  @Column({ length: 40 })
+  order_number: string;
+
+  @Column({ length: 300 })
+  product_name: string;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  order_total: number;
+
+  @Column({ length: 10, default: 'INR' })
+  order_currency: string;
+
+  @Column()
+  buyer_org_id: string;
+
+  @Column({ length: 200, nullable: true })
+  buyer_name: string;
+
+  @Column()
+  seller_org_id: string;
+
+  @Column({ length: 200, nullable: true })
+  seller_name: string;
+
+  @Column()
+  raised_by_user_id: string;
+
+  @Column({ length: 20 })
+  raised_by_role: 'buyer' | 'seller';
+
+  @Column({ length: 40 })
+  reason: string;
+
+  @Column({ type: 'text' })
+  description: string;
+
+  @Column({ length: 30, default: 'open' })
+  status: DisputeStatus;
+
+  @Column({ length: 30, nullable: true })
+  proposed_resolution: DisputeResolution;
+
+  @Column({ length: 30, nullable: true })
+  resolution: DisputeResolution;
+
+  @Column({ type: 'text', nullable: true })
+  resolution_notes: string;
+
+  @Column({ nullable: true })
+  resolved_by: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  resolved_at: Date;
+
+  @Column({ type: 'simple-json', default: '[]' })
+  messages: DisputeMessage[];
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}

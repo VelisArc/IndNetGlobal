@@ -514,6 +514,18 @@ export class CatalogService {
     }
     if (query.orgId)
       qb.andWhere('product.organization_id = :orgId', { orgId: query.orgId });
+    const listingType = query.listing_type || query.listingType;
+    if (listingType) {
+      const normalized = String(listingType).toLowerCase();
+      if (normalized !== 'product' && normalized !== 'service') {
+        throw new BadRequestException(
+          'listing_type must be either product or service',
+        );
+      }
+      qb.andWhere('product.listing_type = :listingType', {
+        listingType: normalized,
+      });
+    }
     const country = query.country ? String(query.country) : undefined;
     const currency = query.currency ? String(query.currency) : undefined;
     if (country)
@@ -653,8 +665,22 @@ export class CatalogService {
     totalPages: number;
   }> {
     const { page, limit } = parsePagination(query || {});
+    const where: any = {
+      organization_id: organizationId,
+      is_active: true,
+    };
+    const listingType = query?.listing_type || query?.listingType;
+    if (listingType) {
+      const normalized = String(listingType).toLowerCase();
+      if (normalized !== 'product' && normalized !== 'service') {
+        throw new BadRequestException(
+          'listing_type must be either product or service',
+        );
+      }
+      where.listing_type = normalized;
+    }
     const [products, total] = await this.productRepo.findAndCount({
-      where: { organization_id: organizationId, is_active: true },
+      where,
       relations: [
         'category',
         'images',
@@ -719,6 +745,7 @@ export class CatalogService {
       if (key in data) sanitized[key] = data[key];
     }
     this.normalizeShippingFields(sanitized);
+    this.normalizeListingType(sanitized);
     const sku = this.normalizeSku(sanitized.sku);
     if (sku) {
       await this.assertSkuUnique(organizationId, sku);
@@ -789,7 +816,19 @@ export class CatalogService {
     'shipping_mode',
     'shipping_fee',
     'shipping_notes',
+    'listing_type',
   ]);
+
+  private normalizeListingType(data: Record<string, any>): void {
+    if (!('listing_type' in data)) return;
+    const value = String(data.listing_type || '').toLowerCase();
+    if (value !== 'product' && value !== 'service') {
+      throw new BadRequestException(
+        'listing_type must be either product or service',
+      );
+    }
+    data.listing_type = value;
+  }
 
   /**
    * Sellers either dispatch themselves (optionally with a flat fee) or ask a
@@ -839,6 +878,7 @@ export class CatalogService {
       if (key in data) sanitized[key] = data[key];
     }
     this.normalizeShippingFields(sanitized);
+    this.normalizeListingType(sanitized);
     if ('sku' in data) {
       const sku = this.normalizeSku(data.sku);
       if (sku) {

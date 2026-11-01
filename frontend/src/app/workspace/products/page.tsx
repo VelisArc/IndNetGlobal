@@ -58,6 +58,7 @@ interface CatalogProduct extends Product {
 
 interface ProductListingForm {
   name: string;
+  listing_type: 'product' | 'service';
   sku: string;
   description: string;
   category_id: string;
@@ -89,7 +90,7 @@ interface BlueprintForm {
 }
 
 const emptyListing: ProductListingForm = {
-  name: '', sku: '', description: '', category_id: '', base_price: '', currency: 'INR',
+  name: '', listing_type: 'product', sku: '', description: '', category_id: '', base_price: '', currency: 'INR',
   moq: '', moq_unit: 'pcs', lead_time_days: '', origin_country: 'India', hs_code: '',
   visibility: 'public', status: 'active', tags: '', locations: [],
   shipping_mode: 'self', shipping_fee: '', shipping_notes: '',
@@ -258,6 +259,7 @@ export default function ProductsPage() {
     try {
       const payload = {
         name: listingForm.name,
+        listing_type: listingForm.listing_type,
         sku: listingForm.sku || undefined,
         description: listingForm.description || undefined,
         category_id: listingForm.category_id || undefined,
@@ -316,6 +318,7 @@ export default function ProductsPage() {
     setEditingProductId(product.id);
     setListingForm({
       name: product.name || '',
+      listing_type: product.listing_type === 'service' ? 'service' : 'product',
       sku: product.sku || '',
       description: product.description || '',
       category_id: product.category_id || '',
@@ -570,6 +573,11 @@ export default function ProductsPage() {
                     <div className="min-w-0 flex-1 space-y-0.5 bg-transparent">
                       <div className="flex items-center gap-2">
                         <h3 className="truncate font-bold text-slate-850 leading-tight text-sm">{product.name}</h3>
+                        {product.listing_type === 'service' ? (
+                          <span className="shrink-0 border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[9px] font-medium text-slate-600">
+                            Service
+                          </span>
+                        ) : null}
                         {React.cloneElement(getStatusBadge(product.status), {
                           className: '!rounded-none uppercase tracking-wider text-[9px] px-2 py-0.5'
                         })}
@@ -779,12 +787,22 @@ export default function ProductsPage() {
         )}
       </div>
 
-      <Modal isOpen={showListing} onClose={() => setShowListing(false)} title={editingProductId ? 'Edit Marketplace Product' : 'List Product in Marketplace'} size="lg" className="!rounded-none">
+      <Modal isOpen={showListing} onClose={() => setShowListing(false)} title={editingProductId ? 'Edit Marketplace Listing' : 'Create Marketplace Listing'} size="lg" className="!rounded-none">
         <form onSubmit={createListing} className="space-y-5">
           <div><p className="text-xs font-bold uppercase tracking-wider text-slate-700">Identity</p><p className="text-xs text-text-muted">What buyers will search and recognize.</p></div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Product Name" required value={listingForm.name} onChange={(e) => updateListing('name', e.target.value)} placeholder="Industrial Control Panel" className="!rounded-none" />
             <Input label="SKU" value={listingForm.sku} onChange={(e) => updateListing('sku', e.target.value)} placeholder="ICP-2026-001" className="!rounded-none" />
+            <Select
+              label="Listing type"
+              value={listingForm.listing_type}
+              onChange={(e) => updateListing('listing_type', e.target.value as 'product' | 'service')}
+              options={[
+                { value: 'product', label: 'Physical product' },
+                { value: 'service', label: 'Professional service' },
+              ]}
+              className="!rounded-none"
+            />
             <div>
               <Select label="Category" required value={listingForm.category_id} onChange={(e) => updateListing('category_id', e.target.value)} placeholder="Select industry category" options={categories.map((c) => ({ value: c.id, label: c.name }))} className="!rounded-none" />
               <button type="button" onClick={() => setShowCategory(true)} className="mt-1.5 text-xs font-semibold text-slate-700 hover:text-slate-800 cursor-pointer">+ Create custom category</button>

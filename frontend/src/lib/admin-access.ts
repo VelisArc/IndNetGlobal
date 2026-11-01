@@ -3,23 +3,23 @@ export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
   super_admin: ['*'],
   platform_admin: [
     '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog',
-    '/admin/payments', '/admin/coverage', '/admin/plans', '/admin/geo', '/admin/synonyms', '/admin/audit', '/admin/feedback', '/admin/api-keys', '/admin/monitoring',
+    '/admin/payments', '/admin/coverage', '/admin/plans', '/admin/geo', '/admin/synonyms', '/admin/audit', '/admin/feedback', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
     '/admin/features', '/admin/broadcasts', '/admin/analytics', '/admin/chat-moderation',
   ],
   platform_operations: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
     '/admin/broadcasts', '/admin/analytics',
   ],
   platform_support: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
     '/admin/chat-moderation',
   ],
-  platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans', '/admin/api-keys', '/admin/monitoring', '/admin/analytics'],
+  platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans', '/admin/api-keys', '/admin/monitoring', '/admin/disputes', '/admin/analytics'],
   platform_auditor: [
-    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/payments', '/admin/audit', '/admin/api-keys', '/admin/monitoring',
+    '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/payments', '/admin/audit', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
     '/admin/analytics',
   ],
-  platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem', '/admin/catalog', '/admin/api-keys', '/admin/monitoring', '/admin/analytics'],
+  platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem', '/admin/catalog', '/admin/api-keys', '/admin/monitoring', '/admin/disputes', '/admin/analytics'],
 };
 
 export const PLATFORM_PANEL_NAMES: Record<string, string> = {

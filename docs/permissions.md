@@ -67,6 +67,35 @@ causes the "page exists but access is denied" mismatch this project had with
 `/workspace/connections`. When you add a module, update both lists and, if the
 API is open to personal accounts, confirm the service layer allows it.
 
+### Server-side enforcement
+
+The API does not rely on the UI. `backend/src/auth/guards/personal-access.ts`
+runs from `JwtAuthGuard` for every authenticated request (session and API key):
+
+1. Resolve the organisation kind with the same rule as the public identity
+   endpoint: personal org type, or a half-saved company profile, means personal;
+   a complete profile means company.
+2. A company workspace passes every route.
+3. A personal workspace may only call the allowlisted personal modules. Every
+   other route fails with `403` and the message "This module requires a
+   completed company profile."
+4. Platform roles and the platform owner are exempt.
+
+Personal allowlist: auth, `/me/profile`, own `/orgs` profile save, public
+catalogue and plans, subscription reads, inquiries and sourcing, product
+connections, own connection reads (list/map/contacts), own user record, own
+coordinates and nearby lookup, favourites, notifications, chat, feedback,
+procurement quote/supplier reads used by the inquiry page, marketplace orders
+and buyer shipping requests, geo, and public search. Everything else — seller
+catalogue management, blueprints, approvals, purchase orders, inventory,
+shipments, documents, analytics, audit, assistant, payments, teams, users, API
+keys, company verification, company subscriptions and company connection
+writes — is denied.
+
+The kind is cached for 30 seconds and invalidated immediately when a company
+profile is saved, so registering a company unlocks the modules without a
+restart. `qa/suites/15-account-kind.mjs` asserts both sides of the boundary.
+
 ## Company status
 
 | Status | Effect |

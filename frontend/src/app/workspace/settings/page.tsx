@@ -283,7 +283,7 @@ export default function SettingsPage() {
       <Toaster position="top-right" />
       <div>
         <h2 className="text-2xl font-bold text-text">Settings</h2>
-        <p className="text-sm text-text-muted mt-1">Manage your account, team, and preferences</p>
+        <p className="text-sm text-text-muted mt-1">Manage your account, notifications and preferences</p>
       </div>
 
       <Tabs tabs={settingsTabs} activeTab={activeTab} onChange={setActiveTab} />

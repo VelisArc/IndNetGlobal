@@ -37,6 +37,7 @@ import {
   organizationProfileHref,
 } from '@/lib/entity';
 import { EntityKindBadge } from '@/components/entity-kind-badge';
+import { useAccountKind } from '@/components/account-kind-provider';
 
 interface Inquiry {
   id: string;
@@ -87,6 +88,7 @@ interface InquiryReply {
 }
 
 export default function InquiriesPage() {
+  const { isPersonal } = useAccountKind();
   const { user } = useAuthStore();
   const [sentInquiries, setSentInquiries] = useState<Inquiry[]>([]);
   const [receivedInquiries, setReceivedInquiries] = useState<Inquiry[]>([]);
@@ -151,7 +153,8 @@ export default function InquiriesPage() {
     try {
       const [sent, received] = await Promise.all([
         apiGet<Inquiry[]>('/inquiries?as=buyer'),
-        apiGet<Inquiry[]>('/inquiries?as=supplier')
+        // Personal accounts cannot sell, so skip the supplier inbox entirely.
+        isPersonal ? Promise.resolve([] as Inquiry[]) : apiGet<Inquiry[]>('/inquiries?as=supplier'),
       ]);
       setSentInquiries(sent);
       setReceivedInquiries(received);
@@ -176,7 +179,7 @@ export default function InquiriesPage() {
   const deepLinkRole = searchParams?.get('as');
   const deepLinkParam = searchParams?.get('id');
   useEffect(() => {
-    if (deepLinkRole === 'supplier') setView('supplier');
+    if (!isPersonal && deepLinkRole === 'supplier') setView('supplier');
     if (deepLinkParam) setDeepLinkId(deepLinkParam);
   }, [deepLinkRole, deepLinkParam]);
 
@@ -478,7 +481,9 @@ export default function InquiriesPage() {
         <div className="flex bg-transparent -mb-[1px]">
           {[
             { id: 'buyer', label: 'Buying (Sent)', count: sentInquiries.length },
-            { id: 'supplier', label: 'Selling (Received)', count: receivedInquiries.length },
+            ...(isPersonal
+              ? []
+              : [{ id: 'supplier', label: 'Selling (Received)', count: receivedInquiries.length }]),
           ].map((tab) => (
             <button
               key={tab.id}

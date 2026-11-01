@@ -14,6 +14,7 @@ import { AuthSecurityService } from './services/auth-security.service';
 import { User } from '../iam/entities/user.entity';
 import { ApiKey } from './entities/api-key.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { Session } from './entities/session.entity';
 import { Invitation } from './entities/invitation.entity';
 import { EmailVerification } from './entities/email-verification.entity';
@@ -41,6 +42,7 @@ import { appConfig } from '../config/app.config';
       User,
       ApiKey,
       Organization,
+      CompanyProfile,
       Session,
       Invitation,
       EmailVerification,

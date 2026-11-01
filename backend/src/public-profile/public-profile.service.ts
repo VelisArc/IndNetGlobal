@@ -22,6 +22,7 @@ import { Capability } from './entities/capability.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
+import { invalidateOrganizationKind } from '../auth/guards/personal-access';
 import {
   getMissingCompanyProfileFields,
   isCompanyProfileComplete,
@@ -625,6 +626,9 @@ export class PublicProfileService {
         profile.pan_number ||
         null,
     });
+    // Registration may have just promoted a personal account to a company;
+    // let the API guard see the new kind immediately.
+    invalidateOrganizationKind(orgId);
   }
 
   /**

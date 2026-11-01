@@ -14,9 +14,12 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { JwtUtil } from '../../utils/jwt.util';
 import { SessionService } from '../services/session.service';
 import { User } from '../../iam/entities/user.entity';
+import { Organization } from '../../iam/entities/organization.entity';
+import { CompanyProfile } from '../../public-profile/entities/company-profile.entity';
 import { ApiKey } from '../entities/api-key.entity';
 import { createHash } from 'crypto';
 import { ApiKeyService } from '../services/api-key.service';
+import { enforcePersonalAccess } from './personal-access';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -30,6 +33,10 @@ export class JwtAuthGuard implements CanActivate {
     private readonly userRepo: Repository<User>,
     @InjectRepository(ApiKey)
     private readonly apiKeyRepo: Repository<ApiKey>,
+    @InjectRepository(Organization)
+    private readonly organizationRepo: Repository<Organization>,
+    @InjectRepository(CompanyProfile)
+    private readonly companyProfileRepo: Repository<CompanyProfile>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -114,6 +121,13 @@ export class JwtAuthGuard implements CanActivate {
         key_scope: key.key_scope,
         scopes: key.scopes,
       };
+      await enforcePersonalAccess(
+        this.organizationRepo,
+        this.companyProfileRepo,
+        request.user,
+        request.method,
+        request.path,
+      );
       try {
         await this.apiKeyRepo.update(key.id, { last_used_at: new Date() });
       } catch (error: any) {
@@ -175,6 +189,14 @@ export class JwtAuthGuard implements CanActivate {
         role: user.role,
         permissions: payload.permissions || [],
       } as any;
+
+      await enforcePersonalAccess(
+        this.organizationRepo,
+        this.companyProfileRepo,
+        request.user,
+        request.method,
+        request.path,
+      );
 
       if (payload.session_id) {
         const isSessionValid = await this.sessionService.validateSession(

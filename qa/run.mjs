@@ -32,6 +32,7 @@ import misc from './suites/11-misc.mjs';
 import negative from './suites/12-negative.mjs';
 import platformSuite from './suites/13-platform.mjs';
 import surfaces from './suites/14-surfaces.mjs';
+import accountKind from './suites/15-account-kind.mjs';
 
 const suites = [
   preflight,
@@ -49,11 +50,10 @@ const suites = [
   negative,
   platformSuite,
   surfaces,
+  accountKind,
 ];
 
 const only = process.argv.find((arg) => arg.startsWith('--suite='))?.split('=')[1];
-const selected = only ? suites.filter((suite) => suite.id.startsWith(only)) : suites;
-
 const config = loadConfig();
 if (!config.workspaceKey) {
   console.error('QA_API_KEY is missing. Put it in .qa.env (untracked) or the environment.');
@@ -83,9 +83,42 @@ const platform = config.platformKey
     })
   : null;
 
+// Company-only suites need a company workspace. The primary QA workspace is
+// often a personal account, so detect the kind and skip those suites instead of
+// reporting a wave of expected 403s.
+const identity = await ws
+  .get(`/public/orgs/${encodeURIComponent(config.orgId)}/identity`, { retry: 1 })
+  .catch(() => null);
+const workspaceKind = identity?.data?.kind === 'company' ? 'company' : 'personal';
+
+// Suites that exercise company modules. They cannot run against a personal
+// workspace now that the API enforces the account-kind boundary.
+const COMPANY_SUITES = new Set([
+  '01', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '14',
+]);
+const needsCompany = (suite) =>
+  suite.requires === 'company' || COMPANY_SUITES.has(suite.id.slice(0, 2));
+
+const selected = suites.filter((suite) => {
+  if (only && !suite.id.startsWith(only)) return false;
+  if (needsCompany(suite) && workspaceKind !== 'company') return false;
+  return true;
+});
+const skippedByKind = suites.filter(
+  (suite) =>
+    (!only || suite.id.startsWith(only)) &&
+    needsCompany(suite) &&
+    workspaceKind !== 'company',
+);
+
 const startedAt = Date.now();
 console.log(`IndNetGlobal QA · ${config.apiBase}`);
-console.log(`marker ${config.marker} · ${selected.length} suites`);
+console.log(`marker ${config.marker} · ${selected.length} suites · workspace ${workspaceKind}`);
+if (skippedByKind.length) {
+  console.log(
+    `skipped company suites (personal workspace): ${skippedByKind.map((suite) => suite.id).join(', ')}`,
+  );
+}
 
 const shared = await runSuites({ suites: selected, config, ws, platform, supplier });
 shared.platformAvailable = Boolean(platform);

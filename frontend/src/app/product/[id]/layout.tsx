@@ -1,63 +1,131 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { apiGet } from '@/lib/api';
 import { getFullImageUrl } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in').replace(
+  /\/+$/,
+  '',
+);
+
+/**
+ * Shared between `generateMetadata` and the layout body so a single request
+ * only loads the product once.
+ */
+const getProduct = cache(async (id: string): Promise<Product | null> => {
   try {
-    const { id } = await params;
-    // Server-side fetch to populate metadata
-    const product = await apiGet<Product>(`/public/catalog/products/${id}`);
-
-    if (!product) {
-      return {
-        title: 'Product Not Found',
-      };
-    }
-
-    const title = product.name;
-    const description = product.description || `Buy ${product.name} from verified suppliers on IndNetGlobal.`;
-
-    // We get the first image or use the default OG image
-    const ogImage = product.images?.[0]?.url
-      ? getFullImageUrl(product.images[0].url)
-      : '/og-image.png';
-
-    return {
-      title,
-      description,
-      alternates: {
-        canonical: `/product/${id}`,
-      },
-      openGraph: {
-        title,
-        description,
-        url: `/product/${id}`,
-        images: [
-          {
-            url: ogImage,
-            alt: product.name,
-          },
-        ],
-      },
-      twitter: {
-        title,
-        description,
-        images: [ogImage],
-      },
-    };
+    return await apiGet<Product>(`/public/catalog/products/${id}`);
   } catch (error) {
-    console.error('Error generating product metadata:', error);
-    return {
-      title: 'Product',
+    console.error('Error loading product metadata:', error);
+    return null;
+  }
+});
+
+function productStructuredData(id: string, product: Product): Record<string, unknown> {
+  const images = (product.images || [])
+    .map((image) => (image?.url ? getFullImageUrl(image.url) : ''))
+    .filter(Boolean);
+
+  const schema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description:
+      product.description ||
+      `Buy ${product.name} from verified suppliers on IndNetGlobal.`,
+    sku: product.sku || product.id,
+    url: `${SITE_URL}/product/${id}`,
+    brand: product.brand?.name
+      ? { '@type': 'Brand', name: product.brand.name }
+      : { '@type': 'Brand', name: 'IndNetGlobal' },
+  };
+
+  if (images.length) schema.image = images;
+  if (product.category?.name) schema.category = product.category.name;
+
+  const price = Number(product.base_price);
+  if (Number.isFinite(price) && price > 0) {
+    schema.offers = {
+      '@type': 'Offer',
+      url: `${SITE_URL}/product/${id}`,
+      priceCurrency: (product.currency || 'INR').toUpperCase(),
+      price,
+      seller: { '@type': 'Organization', name: 'IndNetGlobal' },
     };
   }
+
+  return schema;
 }
 
-export default function ProductLayout({
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const product = await getProduct(id);
+
+  if (!product) {
+    return {
+      title: 'Product Not Found',
+      robots: { index: false, follow: true },
+    };
+  }
+
+  const title = product.name;
+  const description = product.description || `Buy ${product.name} from verified suppliers on IndNetGlobal.`;
+
+  // We get the first image or use the default OG image
+  const ogImage = product.images?.[0]?.url
+    ? getFullImageUrl(product.images[0].url)
+    : '/og-image.png';
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: `/product/${id}`,
+    },
+    openGraph: {
+      title,
+      description,
+      url: `/product/${id}`,
+      images: [
+        {
+          url: ogImage,
+          alt: product.name,
+        },
+      ],
+    },
+    twitter: {
+      title,
+      description,
+      images: [ogImage],
+    },
+  };
+}
+
+export default async function ProductLayout({
   children,
+  params,
 }: {
   children: React.ReactNode;
+  params: Promise<{ id: string }>;
 }) {
-  return <>{children}</>;
+  const { id } = await params;
+  const product = await getProduct(id);
+
+  return (
+    <>
+      {product ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(productStructuredData(id, product)).replace(
+              /</g,
+              '\\u003c',
+            ),
+          }}
+        />
+      ) : null}
+      {children}
+    </>
+  );
 }

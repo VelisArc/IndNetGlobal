@@ -8,6 +8,33 @@ import { NextResponse, type NextRequest } from 'next/server';
  */
 const LEGACY_ADMIN_PREFIX = '/workspace/admin';
 
+/**
+ * Authenticated or transaction-only areas. These pages must never appear in
+ * search results, but several of them are client components that cannot export
+ * route metadata, so the header is applied centrally here.
+ */
+const PRIVATE_PREFIXES = [
+  '/workspace',
+  '/admin',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/verify-otp',
+  '/company-profile',
+  '/auth',
+  '/sign',
+  '/track',
+  '/product-route',
+];
+
+function isPrivatePath(pathname: string): boolean {
+  return PRIVATE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -30,6 +57,12 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url, 307);
   }
 
+  if (isPrivatePath(pathname)) {
+    const response = NextResponse.next();
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return response;
+  }
+
   return NextResponse.next();
 }
 
@@ -39,5 +72,24 @@ export const config = {
     '/workspace/admin/:path*',
     '/admin/organizations/:path*',
     '/admin/users/:path*',
+    // Private areas that only need the noindex header.
+    '/workspace',
+    '/workspace/:path*',
+    '/admin',
+    '/admin/:path*',
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/reset-password',
+    '/verify-email',
+    '/verify-otp',
+    '/company-profile',
+    '/auth',
+    '/auth/:path*',
+    '/sign',
+    '/sign/:path*',
+    '/track',
+    '/track/:path*',
+    '/product-route',
   ],
 };

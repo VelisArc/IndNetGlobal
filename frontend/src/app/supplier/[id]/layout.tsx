@@ -1,65 +1,151 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { apiGet } from '@/lib/api';
 import { getFullImageUrl } from '@/lib/utils';
 import type { CompanyProfile } from '@/lib/types';
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in').replace(
+  /\/+$/,
+  '',
+);
+
+/** One upstream fetch per request, shared by metadata and structured data. */
+const getSupplier = cache(async (id: string): Promise<CompanyProfile | null> => {
   try {
-    const { id } = await params;
-    // Server-side fetch to populate metadata
-    const supplier = await apiGet<CompanyProfile>(`/orgs/${id}`);
-
-    if (!supplier) {
-      return {
-        title: 'Supplier Not Found',
-      };
-    }
-
-    const isVerified = supplier.verification_status === 'verified';
-    const title = `${supplier.company_name} | ${isVerified ? 'Verified ' : ''}B2B Supplier`;
-    const description =
-      supplier.description ||
-      `Connect with ${supplier.company_name}, a B2B supplier on IndNetGlobal. Explore products, request quotes, and build your supply chain.`;
-
-    const ogImage = supplier.logo_url
-      ? getFullImageUrl(supplier.logo_url)
-      : '/og-image.png';
-
-    return {
-      title,
-      description,
-      alternates: {
-        canonical: `/supplier/${id}`,
-      },
-      openGraph: {
-        title,
-        description,
-        url: `/supplier/${id}`,
-        images: [
-          {
-            url: ogImage,
-            alt: supplier.company_name,
-          },
-        ],
-      },
-      twitter: {
-        title,
-        description,
-        images: [ogImage],
-      },
-    };
+    return await apiGet<CompanyProfile>(`/orgs/${id}`);
   } catch (error) {
-    console.error('Error generating supplier metadata:', error);
-    return {
-      title: 'Supplier',
+    console.error('Error loading supplier metadata:', error);
+    return null;
+  }
+});
+
+function supplierStructuredData(
+  id: string,
+  supplier: CompanyProfile,
+): Record<string, unknown> {
+  const address = supplier.addresses?.[0];
+  const sameAs = [
+    ...Object.values(supplier.social_links || {}),
+    ...(supplier.website ? [supplier.website] : []),
+  ].filter((value): value is string => Boolean(value));
+
+  const schema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: supplier.company_name,
+    url: `${SITE_URL}/supplier/${id}`,
+    description:
+      supplier.description ||
+      `Connect with ${supplier.company_name}, a B2B supplier on IndNetGlobal.`,
+  };
+
+  if (supplier.logo_url) schema.logo = getFullImageUrl(supplier.logo_url);
+  if (supplier.email) schema.email = supplier.email;
+  if (supplier.phone) schema.telephone = supplier.phone;
+  if (supplier.founded_year) schema.foundingDate = String(supplier.founded_year);
+  if (sameAs.length) schema.sameAs = Array.from(new Set(sameAs));
+
+  if (address) {
+    schema.address = {
+      '@type': 'PostalAddress',
+      streetAddress: [address.address_line_1, address.address_line_2]
+        .filter(Boolean)
+        .join(', '),
+      addressLocality: address.city,
+      addressRegion: address.state,
+      postalCode: address.pin_code,
+      addressCountry: address.country,
     };
   }
+
+  if (
+    typeof supplier.rating === 'number' &&
+    supplier.rating > 0 &&
+    typeof supplier.total_reviews === 'number' &&
+    supplier.total_reviews > 0
+  ) {
+    schema.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: supplier.rating,
+      reviewCount: supplier.total_reviews,
+      bestRating: 5,
+    };
+  }
+
+  return schema;
 }
 
-export default function SupplierLayout({
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  // Server-side fetch to populate metadata
+  const supplier = await getSupplier(id);
+
+  if (!supplier) {
+    return {
+      title: 'Supplier Not Found',
+      robots: { index: false, follow: true },
+    };
+  }
+
+  const isVerified = supplier.verification_status === 'verified';
+  const title = `${supplier.company_name} | ${isVerified ? 'Verified ' : ''}B2B Supplier`;
+  const description =
+    supplier.description ||
+    `Connect with ${supplier.company_name}, a B2B supplier on IndNetGlobal. Explore products, request quotes, and build your supply chain.`;
+
+  const ogImage = supplier.logo_url
+    ? getFullImageUrl(supplier.logo_url)
+    : '/og-image.png';
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: `/supplier/${id}`,
+    },
+    openGraph: {
+      title,
+      description,
+      url: `/supplier/${id}`,
+      images: [
+        {
+          url: ogImage,
+          alt: supplier.company_name,
+        },
+      ],
+    },
+    twitter: {
+      title,
+      description,
+      images: [ogImage],
+    },
+  };
+}
+
+export default async function SupplierLayout({
   children,
+  params,
 }: {
   children: React.ReactNode;
+  params: Promise<{ id: string }>;
 }) {
-  return <>{children}</>;
+  const { id } = await params;
+  const supplier = await getSupplier(id);
+
+  return (
+    <>
+      {supplier ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(supplierStructuredData(id, supplier)).replace(
+              /</g,
+              '\\u003c',
+            ),
+          }}
+        />
+      ) : null}
+      {children}
+    </>
+  );
 }

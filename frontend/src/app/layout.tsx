@@ -83,12 +83,11 @@ export const metadata: Metadata = {
     images: ['/og-image.png'],
     creator: '@IndNetGlobal',
   },
+  // Public pages are indexable by default (no conflicting robots meta).
+  // Private areas opt out with an X-Robots-Tag header in `src/middleware.ts`,
+  // which keeps their authenticated content out of search results.
   robots: {
-    index: true,
-    follow: true,
     googleBot: {
-      index: true,
-      follow: true,
       'max-image-preview': 'large',
       'max-snippet': -1,
       'max-video-preview': -1,
@@ -129,31 +128,53 @@ export default function RootLayout({
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
             '@context': 'https://schema.org',
-            '@type': 'Organization',
-            name: 'IndNetGlobal',
-            url: process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in',
-            logo: {
-              '@type': 'ImageObject',
-              url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/logo.png`,
-              width: 512,
-              height: 512,
-            },
-            description: 'India\'s trusted B2B supplier network and procurement operating system.',
-            sameAs: [
-              'https://www.linkedin.com/company/indnetglobal',
-              'https://twitter.com/IndNetGlobal',
+            '@graph': [
+              {
+                '@type': 'Organization',
+                '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/#organization`,
+                name: 'IndNetGlobal',
+                url: process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in',
+                logo: {
+                  '@type': 'ImageObject',
+                  url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/logo.png`,
+                  width: 512,
+                  height: 512,
+                },
+                description: 'India\'s trusted B2B supplier network and procurement operating system.',
+                sameAs: [
+                  'https://www.linkedin.com/company/indnetglobal',
+                  'https://twitter.com/IndNetGlobal',
+                ],
+                contactPoint: {
+                  '@type': 'ContactPoint',
+                  contactType: 'customer service',
+                  availableLanguage: 'English',
+                  email: 'support@indnet.in',
+                },
+                address: {
+                  '@type': 'PostalAddress',
+                  addressCountry: 'IN',
+                },
+              },
+              {
+                '@type': 'WebSite',
+                '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/#website`,
+                name: 'IndNetGlobal',
+                url: process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in',
+                publisher: {
+                  '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/#organization`,
+                },
+                potentialAction: {
+                  '@type': 'SearchAction',
+                  target: {
+                    '@type': 'EntryPoint',
+                    urlTemplate: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/search?q={search_term_string}`,
+                  },
+                  'query-input': 'required name=search_term_string',
+                },
+              },
             ],
-            contactPoint: {
-              '@type': 'ContactPoint',
-              contactType: 'customer service',
-              availableLanguage: 'English',
-              email: 'support@indnet.in',
-            },
-            address: {
-              '@type': 'PostalAddress',
-              addressCountry: 'IN',
-            },
-          }),
+          }).replace(/</g, '\\u003c'),
         }}
       />
       <body className="min-h-full flex flex-col font-sans">

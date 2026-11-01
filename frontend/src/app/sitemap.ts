@@ -98,17 +98,42 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (!products.length || page >= (data?.totalPages || 1)) break;
   }
 
-  const supplierData = await fetchJson<{
-    suppliers?: Array<{ org_id?: string; updated_at?: string }>;
-  }>('/suppliers?limit=100');
-  for (const supplier of supplierData?.suppliers || []) {
-    if (!supplier?.org_id) continue;
-    entries.push({
-      url: `${SITE_URL}/supplier/${supplier.org_id}`,
-      lastModified: lastModified(supplier.updated_at),
-      changeFrequency: 'weekly',
-      priority: 0.6,
-    });
+  // Public company pages. The authenticated `/suppliers` endpoint is empty for
+  // guests; the public directory is the crawler-safe source.
+  const platformOrgId = '00000000-0000-4000-8000-000000000001';
+  const seenSuppliers = new Set<string>();
+  for (let page = 1; page <= 5; page += 1) {
+    const data = await fetchJson<{
+      organizations?: Array<{
+        id?: string;
+        type?: string;
+        created_at?: string;
+      }>;
+      totalPages?: number;
+    }>(
+      `/public/organizations/directory?limit=60&page=${page}`,
+    );
+    const organizations = data?.organizations || [];
+    for (const organization of organizations) {
+      const kind = String(organization?.type || '').toLowerCase();
+      if (
+        !organization?.id ||
+        organization.id === platformOrgId ||
+        kind === 'platform' ||
+        kind === 'personal' ||
+        seenSuppliers.has(organization.id)
+      ) {
+        continue;
+      }
+      seenSuppliers.add(organization.id);
+      entries.push({
+        url: `${SITE_URL}/supplier/${organization.id}`,
+        lastModified: lastModified(organization.created_at),
+        changeFrequency: 'weekly',
+        priority: 0.6,
+      });
+    }
+    if (!organizations.length || page >= (data?.totalPages || 1)) break;
   }
 
   return entries;

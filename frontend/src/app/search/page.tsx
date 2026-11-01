@@ -52,19 +52,28 @@ export default function SearchPage() {
   // re-open the dropdown with the same term.
   const suppressedTermRef = useRef<string | null>(null);
 
-  // Deep links: `/search?type=suppliers` and `/search?category=<name>` (used by
-  // the public category hub). Apply once, then let the normal effects search.
+  // Deep links: `/search?q=<term>`, `/search?type=suppliers` and
+  // `/search?category=<name>` (used by the public category hub and the WebSite
+  // SearchAction schema). Apply once, then let the normal effects search.
   useEffect(() => {
     if (typeof window === 'undefined' || urlParamsAppliedRef.current) return;
     urlParamsAppliedRef.current = true;
     const params = new URLSearchParams(window.location.search);
     const category = params.get('category');
     if (category) pendingCategoryRef.current = category;
-    if (params.get('type') === 'suppliers') {
+    const term = (params.get('q') || params.get('query') || '').trim();
+    const supplierView = params.get('type') === 'suppliers';
+    if (term) {
+      skipInitialQuerySearchRef.current = true;
+      setQuery(term);
+    }
+    if (supplierView) {
       skipInitialQuerySearchRef.current = true;
       setSearchType('suppliers');
       setPage(1);
-      void executeSearch(undefined, 'suppliers', 1);
+    }
+    if (term || supplierView) {
+      void executeSearch(term || undefined, supplierView ? 'suppliers' : 'products', 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

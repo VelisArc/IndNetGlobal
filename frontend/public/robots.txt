@@ -6,6 +6,9 @@ Allow: /api/docs-json
 Disallow: /workspace/
 Disallow: /admin/
 Disallow: /api/
+Disallow: /auth/
+Disallow: /company-profile
+Disallow: /product-route
 Disallow: /sign/
 Disallow: /track
 Disallow: /login

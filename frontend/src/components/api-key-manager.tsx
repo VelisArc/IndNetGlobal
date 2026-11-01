@@ -107,9 +107,9 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
     finally { setSaving(false); }
   };
 
-  const revoke = async (key: ApiKeyRecord) => scope === 'platform'
-    ? executeAction('revoke', key)
-    : setPendingAction({ kind: 'revoke', key });
+  const revoke = async (key: ApiKeyRecord) => {
+    setPendingAction({ kind: 'revoke', key });
+  };
 
   const openEdit = (key: ApiKeyRecord) => {
     setEditingKey(key);
@@ -131,7 +131,10 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
   };
 
   const setEnabled = async (key: ApiKeyRecord, enabled: boolean) => {
-    if (!enabled && scope === 'workspace') { setPendingAction({ kind: 'disable', key }); return; }
+    if (!enabled) {
+      setPendingAction({ kind: 'disable', key });
+      return;
+    }
     try {
       await apiPost(`${base}/${key.id}/enable`, { enabled });
       toast.success(enabled ? 'API key enabled' : 'API key disabled');
@@ -139,9 +142,9 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
     } catch (error: any) { reportApiError(error, 'Could not change API key status'); }
   };
 
-  const rotate = async (key: ApiKeyRecord) => scope === 'platform'
-    ? executeAction('rotate', key)
-    : setPendingAction({ kind: 'rotate', key });
+  const rotate = async (key: ApiKeyRecord) => {
+    setPendingAction({ kind: 'rotate', key });
+  };
 
   const executeAction = async (kind: 'disable' | 'rotate' | 'revoke', key: ApiKeyRecord) => {
     try {
@@ -227,7 +230,7 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
     </div>
     <div className="border border-slate-200 bg-white">
       <div className="flex items-center justify-between border-b border-slate-200 p-4"><div><h2 className="font-bold text-slate-900">API keys</h2><p className="mt-1 text-xs text-slate-500">Secrets are never shown again after creation.</p></div><Button size="sm" variant="outline" onClick={() => void load()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>Refresh</Button></div>
-      {loading ? <p className="p-6 text-sm text-slate-500">Loading keys…</p> : keys.length === 0 ? <p className="p-6 text-sm text-slate-500">No API keys created yet.</p> : <div className="divide-y divide-slate-100">{keys.map((key) => <div key={key.id} className="flex flex-col justify-between gap-3 p-4 md:flex-row md:items-center"><div><div className="flex items-center gap-2"><p className="text-sm font-bold text-slate-900">{key.name}</p><span className={`text-[10px] font-bold uppercase ${key.is_active ? 'text-emerald-700' : 'text-slate-400'}`}>{key.is_active ? 'Active' : key.revoked_at ? 'Revoked' : key.disabled_at ? 'Disabled' : key.is_expired ? 'Expired' : 'Inactive'}</span></div><p className="mt-1 font-mono text-xs text-slate-500">{key.key_prefix}•••••••• · expires {new Date(key.expires_at).toLocaleDateString()}</p><p className="mt-1 text-xs text-slate-500">{key.scopes.map((item) => labels[item] || item).join(' · ')}</p><p className="mt-1 text-[11px] text-slate-400">Last used: {key.last_used_at ? new Date(key.last_used_at).toLocaleString() : 'Never'} · Created: {new Date((key as any).created_at).toLocaleDateString()}</p></div><div className="flex flex-wrap gap-1.5">{!key.revoked_at && <><Button size="sm" variant="outline" onClick={() => openEdit(key)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</Button>{!key.is_expired && <Button size="sm" variant="outline" onClick={() => void setEnabled(key, !key.disabled_at)} leftIcon={key.disabled_at ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}>{key.disabled_at ? 'Enable' : 'Disable'}</Button>}<Button size="sm" variant="outline" onClick={() => void rotate(key)} leftIcon={<RotateCw className="h-3.5 w-3.5" />}>Rotate</Button><Button size="sm" variant="outline" onClick={() => void revoke(key)} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Revoke</Button></>}</div></div>)}</div>}
+      {loading ? <p className="p-6 text-sm text-slate-500">Loading keys…</p> : keys.length === 0 ? <p className="p-6 text-sm text-slate-500">No API keys created yet.</p> : <div className="divide-y divide-slate-100">{keys.map((key) => <div key={key.id} className="flex flex-col justify-between gap-3 p-4 md:flex-row md:items-center"><div><div className="flex items-center gap-2"><p className="text-sm font-bold text-slate-900">{key.name}</p><span className={`text-[10px] font-bold uppercase ${key.is_active ? 'text-emerald-700' : 'text-slate-400'}`}>{key.is_active ? 'Active' : key.revoked_at ? 'Revoked' : key.disabled_at ? 'Disabled' : key.is_expired ? 'Expired' : 'Inactive'}</span></div><p className="mt-1 font-mono text-xs text-slate-500">{key.key_prefix}•••••••• · expires {new Date(key.expires_at).toLocaleDateString()}</p><p className="mt-1 text-xs text-slate-500">{key.scopes.map((item) => labels[item] || item).join(' · ')}</p><p className="mt-1 text-[11px] text-slate-400">Last used: {key.last_used_at ? new Date(key.last_used_at).toLocaleString() : 'Never'} · Created: {new Date((key as any).created_at).toLocaleDateString()}{key.revoked_at ? ` · Revoked: ${new Date(key.revoked_at).toLocaleString()}` : ''}</p></div><div className="flex flex-wrap gap-1.5">{!key.revoked_at && <><Button size="sm" variant="outline" onClick={() => openEdit(key)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</Button>{!key.is_expired && <Button size="sm" variant="outline" onClick={() => void setEnabled(key, !key.disabled_at)} leftIcon={key.disabled_at ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}>{key.disabled_at ? 'Enable' : 'Disable'}</Button>}<Button size="sm" variant="outline" onClick={() => void rotate(key)} leftIcon={<RotateCw className="h-3.5 w-3.5" />}>Rotate</Button><Button size="sm" variant="outline" onClick={() => void revoke(key)} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>Revoke</Button></>}</div></div>)}</div>}
     </div>
     <Modal isOpen={!!revealedSecret} onClose={() => setRevealedSecret(null)} title="Save your API key" size="md"><div className="space-y-4"><div className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><p className="font-bold">This secret is shown once.</p><p className="mt-1">Download the PEM file and keep it in a secure password manager or secrets vault. You cannot download this secret again later.</p></div><div className="break-all border border-slate-200 bg-slate-50 p-3 font-mono text-xs">{revealedSecret?.value}</div><div className="flex flex-wrap gap-2"><Button size="sm" onClick={downloadKeyFile} leftIcon={<Download className="h-4 w-4" />}>Download API key (.pem)</Button><Button size="sm" variant="outline" onClick={() => revealedSecret && void copy(revealedSecret.value)} leftIcon={<Copy className="h-4 w-4" />}>Copy API key</Button></div><p className="text-[11px] text-slate-500">The PEM block contains your actual API token encoded as Base64. Decode it to use the <code className="font-mono">x-api-key</code> header. PEM encoding does not encrypt it; this bearer token is not an OpenSSL/TLS private key.</p></div></Modal>
 <Modal isOpen={!!editingKey} onClose={() => setEditingKey(null)} title="Edit API key" size="lg"><form onSubmit={saveEdit} className="space-y-4"><label className="block text-xs font-semibold">Key name<Input value={editName} onChange={(event) => setEditName(event.target.value)} maxLength={120} className="mt-1" /></label><label className="block text-xs font-semibold">Expiry date (within 365 days)<input required type="date" min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)} max={new Date(Date.now() + 364 * 86400000).toISOString().slice(0, 10)} value={editExpiryDate} onChange={(event) => setEditExpiryDate(event.target.value)} className="mt-1 w-full border border-slate-200 bg-white p-2 text-sm" /></label><fieldset className="border border-slate-200 p-3"><legend className="px-1 text-xs font-bold">Permissions</legend><div className="grid gap-2 sm:grid-cols-2">{availableScopes.map((item) => <label key={item} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={editScopes.includes(item)} onChange={(event) => setEditScopes((current) => event.target.checked ? [...current, item] : current.filter((value) => value !== item))} />{labels[item] || item}</label>)}</div></fieldset><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setEditingKey(null)}>Cancel</Button><Button type="submit">Save changes</Button></div></form></Modal>

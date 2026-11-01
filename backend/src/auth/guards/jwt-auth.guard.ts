@@ -58,17 +58,24 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Send one API key credential only');
       }
       const hash = createHash('sha256').update(apiKeyHeader).digest('hex');
+      // Load by secret hash only, then explain the exact reason. The caller
+      // already holds this secret, so a precise status leaks nothing new and
+      // saves integrations from chasing an "expired" key that was revoked.
       const key = await this.apiKeyRepo
         .createQueryBuilder('key')
         .addSelect('key.secret_hash')
         .where('key.secret_hash = :hash', { hash })
-        .andWhere('key.revoked_at IS NULL')
-        .andWhere('key.disabled_at IS NULL')
         .getOne();
-      if (
-        !key ||
-        (key.expires_at && new Date(key.expires_at).getTime() <= Date.now())
-      ) {
+      if (!key) {
+        throw new UnauthorizedException('API key is invalid or expired');
+      }
+      if (key.revoked_at) {
+        throw new UnauthorizedException('API key has been revoked');
+      }
+      if (key.disabled_at) {
+        throw new UnauthorizedException('API key is disabled');
+      }
+      if (key.expires_at && new Date(key.expires_at).getTime() <= Date.now()) {
         throw new UnauthorizedException('API key is invalid or expired');
       }
       const user = await this.userRepo.findOne({

@@ -78,6 +78,9 @@ const nextConfig: NextConfig = {
       // workspace UI. Keep old nested links working.
       { source: '/workspace/admin', destination: '/admin', permanent: true },
       { source: '/workspace/admin/:path*', destination: '/admin/:path*', permanent: true },
+      // The old public supplier index never existed as a route; the directory
+      // lives in search. Keep shared/bookmarked links working.
+      { source: '/suppliers', destination: '/search?type=suppliers', permanent: true },
     ];
   },
   async headers() {

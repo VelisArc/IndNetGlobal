@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { apiGet } from '@/lib/api';
 import { getFullImageUrl } from '@/lib/utils';
 import type { CompanyProfile } from '@/lib/types';
@@ -9,13 +10,21 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in').repla
   '',
 );
 
+interface Loaded<T> {
+  data: T | null;
+  /** The API explicitly answered 404, so the page should answer 404 too. */
+  missing: boolean;
+}
+
 /** One upstream fetch per request, shared by metadata and structured data. */
-const getSupplier = cache(async (id: string): Promise<CompanyProfile | null> => {
+const getSupplier = cache(async (id: string): Promise<Loaded<CompanyProfile>> => {
   try {
-    return await apiGet<CompanyProfile>(`/orgs/${id}`);
-  } catch (error) {
-    console.error('Error loading supplier metadata:', error);
-    return null;
+    const data = await apiGet<CompanyProfile>(`/orgs/${id}`);
+    return { data: data || null, missing: !data };
+  } catch (error: any) {
+    const status = error?.response?.status;
+    console.error('Error loading supplier metadata:', error?.message || error);
+    return { data: null, missing: status === 404 };
   }
 });
 
@@ -78,11 +87,11 @@ function supplierStructuredData(
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   // Server-side fetch to populate metadata
-  const supplier = await getSupplier(id);
+  const { data: supplier, missing } = await getSupplier(id);
 
   if (!supplier) {
     return {
-      title: 'Supplier Not Found',
+      title: missing ? 'Supplier Not Found' : 'Supplier',
       robots: { index: false, follow: true },
     };
   }
@@ -130,7 +139,10 @@ export default async function SupplierLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supplier = await getSupplier(id);
+  const { data: supplier, missing } = await getSupplier(id);
+
+  // Unknown organisation ids must answer 404 instead of a 200 "soft 404".
+  if (missing) notFound();
 
   return (
     <>

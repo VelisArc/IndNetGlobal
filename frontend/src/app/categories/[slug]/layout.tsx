@@ -1,12 +1,50 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { apiGet } from '@/lib/api';
+import type { Category } from '@/lib/types';
 
 function formatSlug(slug: string): string {
   return slug.replace(/-/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function findCategory(categories: Category[], slug: string): Category | null {
+  for (const category of categories) {
+    if (category.slug === slug) return category;
+    const childMatch = findCategory(category.children || [], slug);
+    if (childMatch) return childMatch;
+  }
+  return null;
+}
+
+interface LoadedCategories {
+  categories: Category[] | null;
+  found: Category | null;
+}
+
+/**
+ * One catalogue fetch per request. `categories === null` means the catalogue
+ * could not be loaded, which must not be mistaken for "category not found".
+ */
+const getCategory = cache(async (slug: string): Promise<LoadedCategories> => {
+  try {
+    const categories = await apiGet<Category[]>('/public/catalog/categories');
+    if (!Array.isArray(categories)) return { categories: null, found: null };
+    return { categories, found: findCategory(categories, slug) };
+  } catch (error) {
+    console.error('Error loading category metadata:', error);
+    return { categories: null, found: null };
+  }
+});
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const categoryName = formatSlug(slug);
+  const { categories, found } = await getCategory(slug);
+  const categoryName = found?.name || formatSlug(slug);
+
+  if (categories && !found) {
+    return { title: 'Category Not Found', robots: { index: false, follow: true } };
+  }
 
   // The root layout appends "| IndNetGlobal"; keep the page title bare so it
   // is not rendered twice (e.g. "… | IndNetGlobal | IndNetGlobal").
@@ -41,10 +79,18 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default function CategoryLayout({
+export default async function CategoryLayout({
   children,
+  params,
 }: {
   children: React.ReactNode;
+  params: Promise<{ slug: string }>;
 }) {
+  const { slug } = await params;
+  const { categories, found } = await getCategory(slug);
+
+  // Only answer 404 when the catalogue actually loaded and lacks this slug.
+  if (categories && !found) notFound();
+
   return <>{children}</>;
 }

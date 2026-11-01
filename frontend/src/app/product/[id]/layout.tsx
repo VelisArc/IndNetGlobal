@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { apiGet } from '@/lib/api';
 import { getFullImageUrl } from '@/lib/utils';
 import type { Product } from '@/lib/types';
@@ -9,16 +10,24 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in').repla
   '',
 );
 
+interface Loaded<T> {
+  data: T | null;
+  /** The API explicitly answered 404, so the page should answer 404 too. */
+  missing: boolean;
+}
+
 /**
  * Shared between `generateMetadata` and the layout body so a single request
- * only loads the product once.
+ * only loads the product once. Transient API failures are not treated as 404s.
  */
-const getProduct = cache(async (id: string): Promise<Product | null> => {
+const getProduct = cache(async (id: string): Promise<Loaded<Product>> => {
   try {
-    return await apiGet<Product>(`/public/catalog/products/${id}`);
-  } catch (error) {
-    console.error('Error loading product metadata:', error);
-    return null;
+    const data = await apiGet<Product>(`/public/catalog/products/${id}`);
+    return { data: data || null, missing: !data };
+  } catch (error: any) {
+    const status = error?.response?.status;
+    console.error('Error loading product metadata:', error?.message || error);
+    return { data: null, missing: status === 404 };
   }
 });
 
@@ -60,11 +69,11 @@ function productStructuredData(id: string, product: Product): Record<string, unk
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const product = await getProduct(id);
+  const { data: product, missing } = await getProduct(id);
 
   if (!product) {
     return {
-      title: 'Product Not Found',
+      title: missing ? 'Product Not Found' : 'Product',
       robots: { index: false, follow: true },
     };
   }
@@ -110,7 +119,10 @@ export default async function ProductLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const product = await getProduct(id);
+  const { data: product, missing } = await getProduct(id);
+
+  // Unknown product ids must answer 404 instead of a 200 "soft 404".
+  if (missing) notFound();
 
   return (
     <>

@@ -35,6 +35,7 @@ const accountTabs = [
 ];
 
 const BUSINESS_IDENTITY_DRAFT_KEY = 'indnet_business_identity_draft';
+const COMPANY_INIT_DRAFT_KEY = 'indnet_company_init_draft';
 
 interface BusinessIdentityDraft {
   fields: Record<string, string>;
@@ -343,6 +344,39 @@ export default function AccountPage() {
             ? `User location coordinates set to: ${latParam}, ${lngParam}`
             : 'Your location form details were restored.',
         );
+      } else if (indexParam === 'init-profile') {
+        let initDraft: Record<string, string> | null = null;
+        try {
+          const rawDraft = sessionStorage.getItem(COMPANY_INIT_DRAFT_KEY);
+          if (rawDraft) initDraft = JSON.parse(rawDraft);
+        } catch {
+          toast.error('Could not restore the unsaved company details');
+        }
+        try {
+          sessionStorage.removeItem(COMPANY_INIT_DRAFT_KEY);
+        } catch {}
+        if (initDraft) {
+          setInitCompanyName(initDraft.companyName || '');
+          setInitCompanyType(initDraft.companyType || '');
+          setInitWebsite(initDraft.website || '');
+          setInitPhone(initDraft.phone || '');
+          setInitEmail(initDraft.email || '');
+          setInitFoundedYear(initDraft.foundedYear || '');
+          setInitEmployeeCountRange(initDraft.employeeCountRange || '');
+          setInitRevenueRange(initDraft.revenueRange || '');
+          setInitEstablishmentNature(initDraft.establishmentNature || '');
+          setInitOffersLogistics(initDraft.offersLogistics || '');
+          setInitDescription(initDraft.description || '');
+          setInitLogoUrl(initDraft.logoUrl || '');
+        }
+        setInitLatitude(latParam || initDraft?.latitude || '');
+        setInitLongitude(lngParam || initDraft?.longitude || '');
+        setActiveTab('business');
+        toast.success(
+          latParam && lngParam
+            ? `Headquarters set to: ${latParam}, ${lngParam}. Your unsaved company details were restored.`
+            : 'Your unsaved company details were restored.',
+        );
       } else if (indexParam === 'profile') {
         let businessDraft: BusinessIdentityDraft | null = null;
         try {
@@ -526,6 +560,34 @@ export default function AccountPage() {
   const [initLatitude, setInitLatitude] = useState('');
   const [initLongitude, setInitLongitude] = useState('');
   const [initLoading, setInitLoading] = useState(false);
+
+  const handlePickInitCoordinates = () => {
+    try {
+      sessionStorage.setItem(
+        COMPANY_INIT_DRAFT_KEY,
+        JSON.stringify({
+          companyName: initCompanyName,
+          companyType: initCompanyType,
+          website: initWebsite,
+          phone: initPhone,
+          email: initEmail,
+          foundedYear: initFoundedYear,
+          employeeCountRange: initEmployeeCountRange,
+          revenueRange: initRevenueRange,
+          establishmentNature: initEstablishmentNature,
+          offersLogistics: initOffersLogistics,
+          description: initDescription,
+          logoUrl: initLogoUrl,
+          latitude: initLatitude,
+          longitude: initLongitude,
+        }),
+      );
+    } catch {
+      toast.error('Could not save a temporary draft for map selection');
+      return;
+    }
+    router.push('/workspace/geo?mode=pick-coordinate&companyIndex=init-profile');
+  };
 
   const companyRegistrationProblems = (values: {
     company_name?: string;
@@ -1419,10 +1481,21 @@ export default function AccountPage() {
                 />
               </div>
             </div>
-            <p className="text-[10px] text-slate-400">
-              Latitude and longitude of your headquarters. You can refine the
-              location from the map after the company is created.
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[10px] text-slate-400">
+                Latitude and longitude of your headquarters. Pick them from the
+                map or enter them manually.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handlePickInitCoordinates}
+                className="rounded-none whitespace-nowrap bg-slate-800 text-white hover:bg-slate-700"
+                leftIcon={<MapPin className="w-3.5 h-3.5" />}
+              >
+                Pick from Map
+              </Button>
+            </div>
 
             <div className="space-y-2 border-t border-slate-100 pt-4">
               <label className="block font-bold text-slate-700">Company Logo <span className="text-red-500">*</span></label>
@@ -1648,6 +1721,7 @@ export default function AccountPage() {
               </div>
               <Button
                 type="button"
+                size="sm"
                 onClick={() => {
                   const form = businessIdentityFormRef.current;
                   if (!form) return;
@@ -1675,10 +1749,10 @@ export default function AccountPage() {
                   }
                   router.push('/workspace/geo?mode=pick-coordinate&companyIndex=profile');
                 }}
-                className="mt-3 w-full rounded-none text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white whitespace-nowrap"
-                leftIcon={<MapPin className="w-4 h-4" />}
+                className="mt-3 rounded-none whitespace-nowrap bg-slate-800 text-white hover:bg-slate-700"
+                leftIcon={<MapPin className="w-3.5 h-3.5" />}
               >
-                Pick coordinates from map
+                Pick from Map
               </Button>
             </div>
             {latitude && longitude && (
@@ -2393,6 +2467,7 @@ export default function AccountPage() {
 
           <Button
             type="button"
+            size="sm"
             onClick={() => {
               localStorage.setItem('temp_company_form', JSON.stringify({
                 name: associatedName,
@@ -2402,10 +2477,10 @@ export default function AccountPage() {
               }));
               router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=${editingCompanyIndex}`);
             }}
-            className="w-full rounded-none text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white whitespace-nowrap"
-            leftIcon={<MapPin className="w-4 h-4" />}
+            className="w-auto rounded-none whitespace-nowrap bg-slate-800 text-white hover:bg-slate-700"
+            leftIcon={<MapPin className="w-3.5 h-3.5" />}
           >
-            Pick coordinates from map
+            Pick from Map
           </Button>
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5 mt-5">
@@ -2547,6 +2622,7 @@ export default function AccountPage() {
 
           <Button
             type="button"
+            size="sm"
             onClick={() => {
               localStorage.setItem('temp_user_location_form', JSON.stringify({
                 label: userLocLabel,
@@ -2561,10 +2637,10 @@ export default function AccountPage() {
               const indexId = editingLocation?.id || 'new';
               router.push(`/workspace/geo?mode=pick-coordinate&companyIndex=user-loc-${indexId}`);
             }}
-            className="w-full rounded-none text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white whitespace-nowrap"
-            leftIcon={<MapPin className="w-4 h-4" />}
+            className="w-auto rounded-none whitespace-nowrap bg-slate-800 text-white hover:bg-slate-700"
+            leftIcon={<MapPin className="w-3.5 h-3.5" />}
           >
-            Pick coordinates from map
+            Pick from Map
           </Button>
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3.5 mt-2">

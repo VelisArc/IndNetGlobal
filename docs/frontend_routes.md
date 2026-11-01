@@ -75,9 +75,9 @@ excluded from navigation.
 
 Notes:
 - `/workspace/connections` contains My Network, Invites, **Product Ecosystem** and
-  Discover Registry. Personal accounts land on Product Ecosystem, where listing
-  connections and their own sourcing requests live; company-level invites and
-  open-pool claiming still require a company profile.
+  Discover Registry. Personal accounts only see the Product Ecosystem section
+  (listing connections and their own sourcing requests); the other three tabs
+  need a company profile and are hidden for personal accounts.
 - `/workspace/inquiries` is the product inquiry thread view, available to both
   account kinds.
 - All `/workspace/*` pages send `X-Robots-Tag: noindex, nofollow` and are

@@ -49,7 +49,9 @@ endpoint (`/public/orgs/:id/identity`) is the single source of truth.
 - discover products, categories and suppliers
 - buy listed items directly from sellers
 - send product inquiries and B2B sourcing requests as a buyer
-- use the Product Ecosystem tab (listing connections + their sourcing requests)
+- use the Product Ecosystem tab (listing connections + their sourcing requests);
+  My Network, Invites Inbox and Discover Registry stay hidden because they need
+  a company identity
 - message partners, manage favourites, account profile and settings
 
 **Personal accounts cannot:**

@@ -27,6 +27,7 @@ import { getStatusBadge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
+import { useAccountKind } from '@/components/account-kind-provider';
 import { Modal } from '@/components/ui/modal';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import {
@@ -133,7 +134,9 @@ export default function ConnectionsPage() {
   const [registryTotal, setRegistryTotal] = useState(0);
   const [registryTotalPages, setRegistryTotalPages] = useState(1);
   const [hasRegistrySearched, setHasRegistrySearched] = useState(false);
-  const [isPersonalOrg, setIsPersonalOrg] = useState(false);
+  // Account kind comes from the shared provider so the page, sidebar and route
+  // gate cannot disagree about whether this is a personal workspace.
+  const { isPersonal: isPersonalOrg } = useAccountKind();
   const [companyProfileGateOpen, setCompanyProfileGateOpen] = useState(false);
   const myOrgId = user?.organization_id || (typeof window !== 'undefined' ? localStorage.getItem('organization_id') : null);
   
@@ -158,12 +161,12 @@ export default function ConnectionsPage() {
   }, [requestedTab]);
 
   // Personal accounts live in the Product Ecosystem: network invites and the
-  // company registry need a company profile, so open the tab they can use.
+  // company registry need a company profile, so they only get that section.
   useEffect(() => {
-    if (isPersonalOrg && !requestedTab) {
+    if (isPersonalOrg && activeTab !== 'products') {
       setActiveTab('products');
     }
-  }, [isPersonalOrg, requestedTab]);
+  }, [isPersonalOrg, activeTab]);
 
   // ============================================================
   // Product Ecosystem (product connections + sourcing requests)
@@ -240,16 +243,6 @@ export default function ConnectionsPage() {
 
       // Fetch active connections
       const connectionsData = await apiGet<Connection[]>('/private/iam/connections');
-
-      // A saved company profile is authoritative, even if the legacy org type
-      // was never upgraded from "personal".
-      try {
-        const setup = await apiGet<any>('/me/profile/setup-status');
-        setIsPersonalOrg(setup?.exists === false);
-      } catch {
-        // A transient failure must not lock the user out of connecting; the
-        // backend remains the authority on whether the org is personal.
-      }
 
       // Load partner directory contacts for accepted connections
       const enrichedConnections = await Promise.all((connectionsData || []).map(async (conn) => {
@@ -807,6 +800,17 @@ export default function ConnectionsPage() {
     0,
   );
 
+  // Company-only sections stay out of a personal workspace: invites need a
+  // company identity and the registry exists to build company relationships.
+  const availableTabs = isPersonalOrg
+    ? [{ id: 'products', label: 'Product Ecosystem', count: productEcosystemCount }]
+    : [
+        { id: 'directory', label: 'My Network', count: acceptedConnections.length },
+        { id: 'inbox', label: 'Invites Inbox', count: pendingReceived.length + pendingSent.length },
+        { id: 'products', label: 'Product Ecosystem', count: productEcosystemCount },
+        { id: 'registry', label: 'Discover Registry', count: hasRegistrySearched ? registryDisplayTotal : null },
+      ];
+
   const filteredPartners = acceptedConnections.filter(c => {
     const partner = c.sender_org_id === myOrgId ? c.receiver_organization : c.sender_organization;
     if (!partner) return false;
@@ -860,12 +864,7 @@ export default function ConnectionsPage() {
 
         {/* Tab buttons blended with layout background */}
         <div className="flex flex-wrap bg-transparent -mb-[1px]">
-          {[
-            { id: 'directory', label: 'My Network', count: acceptedConnections.length },
-            { id: 'inbox', label: 'Invites Inbox', count: pendingReceived.length + pendingSent.length },
-            { id: 'products', label: 'Product Ecosystem', count: productEcosystemCount },
-            { id: 'registry', label: 'Discover Registry', count: hasRegistrySearched ? registryDisplayTotal : null },
-          ].map((tab) => (
+          {availableTabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => {

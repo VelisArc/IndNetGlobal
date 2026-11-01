@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getStatusBadge } from '@/components/ui/badge';
+import { useAuthStore } from '@/stores/auth-store';
 
 interface DisputeMessage {
   id: string;
@@ -78,6 +79,13 @@ export default function AdminDisputesPage() {
     notes: '',
   });
   const [saving, setSaving] = useState(false);
+  const role = useAuthStore((state) => state.user?.role);
+  const canDecide = [
+    'owner',
+    'super_admin',
+    'platform_admin',
+    'platform_operations',
+  ].includes(role || '');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -269,6 +277,8 @@ export default function AdminDisputesPage() {
 
             <div className="border border-slate-200 p-3">
               <p className="text-xs font-medium text-slate-700">Platform decision</p>
+              {canDecide ? (
+                <>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <Select
                   label="Status"
@@ -320,6 +330,12 @@ export default function AdminDisputesPage() {
                   {saving ? 'Saving…' : 'Record decision'}
                 </Button>
               </div>
+                </>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">
+                  Your platform role can review this case but cannot record a decision.
+                </p>
+              )}
             </div>
           </div>
         ) : null}

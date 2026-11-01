@@ -83,11 +83,16 @@ through Redis when configured.
 - `company_profiles`, `company_addresses`, `company_certifications` — public
   company identity, completeness and trust signals.
 - `products`, `product_images`, `product_variants`, `product_price_tiers`,
-  `categories`, `brands` — catalogue.
+  `categories`, `brands` — catalogue. `listing_type` separates physical
+  products from professional service listings; services use the quote flow.
 - `product_connections`, `connections` — listing-level and company-level links.
 - `inquiries` — product inquiries and B2B sourcing requests (metadata carries
   request type, product, quantity and open-pool state).
 - `quotes`, `purchase_orders`, `approvals` — procurement.
+- `marketplace_orders` — direct product purchases with an immutable snapshot.
+- `disputes` — order-linked buyer/seller cases with a threaded history, seller
+  resolution proposal, buyer acceptance, platform escalation and admin decision.
+- `razorpay_webhook_events` — idempotency ledger for subscription webhooks.
 - `warehouses`, `inventory_items`, `inventory_movements`, `stock_lots`,
   `stock_reservations`, `stock_transfers` — inventory.
 - `shipments`, `carriers`, `shipment_tracking`, `customs_entries`,

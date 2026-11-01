@@ -42,6 +42,7 @@ import {
   SubmitReviewDto,
   SubmitVerificationDto,
   UploadDocumentDto,
+  RespondToReviewDto,
 } from './dto';
 import { requireFields, requireString } from '../utils/validation.util';
 
@@ -280,6 +281,22 @@ export class PublicProfileController {
       req.user.organization_id,
       reviewId,
       decision,
+      req.user.id,
+    );
+  }
+
+  @Put('me/profile/reviews/:reviewId/response')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN)
+  async respondToReview(
+    @Param('reviewId', ParseUUIDPipe) reviewId: string,
+    @Body() body: RespondToReviewDto,
+    @Req() req: any,
+  ) {
+    return this.publicProfileService.respondToReview(
+      req.user.organization_id,
+      reviewId,
+      body.response_text,
       req.user.id,
     );
   }

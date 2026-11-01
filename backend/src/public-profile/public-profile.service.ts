@@ -5,6 +5,7 @@ import {
   ConflictException,
   BadRequestException,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Brackets } from 'typeorm';
@@ -22,6 +23,9 @@ import { Capability } from './entities/capability.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
+import { MarketplaceOrder } from '../marketplace/entities/marketplace-order.entity';
+import { Quote } from '../procurement/entities/quote.entity';
+import { QuoteRequest } from '../procurement/entities/quote-request.entity';
 import { invalidateOrganizationKind } from '../auth/guards/personal-access';
 import {
   getMissingCompanyProfileFields,
@@ -100,6 +104,10 @@ export class PublicProfileService {
     private readonly userRepo: Repository<User>,
     @InjectRepository(CompanyLogoAsset)
     private readonly companyLogoRepo: Repository<CompanyLogoAsset>,
+    @InjectRepository(MarketplaceOrder)
+    private readonly marketplaceOrderRepo: Repository<MarketplaceOrder>,
+    @InjectRepository(Quote)
+    private readonly quoteRepo: Repository<Quote>,
     private readonly auditService: AuditService,
   ) {}
 
@@ -1805,6 +1813,25 @@ export class PublicProfileService {
     if (reviewer?.organization_id === orgId) {
       throw new BadRequestException('You cannot review your own company');
     }
+    if (!reviewer?.organization_id) {
+      throw new ForbiddenException(
+        'Complete your account before reviewing a company',
+      );
+    }
+
+    // Reviews are trust signals, not open comments: only a workspace that has
+    // actually traded with the company can review it. A delivered marketplace
+    // order in either direction, or an accepted procurement quote from this
+    // company, counts as proof of a completed transaction.
+    const traded = await this.hasCompletedTrade(
+      profile.org_id,
+      reviewer.organization_id,
+    );
+    if (!traded) {
+      throw new ForbiddenException(
+        'You can review this company after a delivered order or an accepted quote',
+      );
+    }
 
     // One review per user per company prevents rating manipulation.
     const existing = await this.reviewRepo.findOne({
@@ -1814,16 +1841,59 @@ export class PublicProfileService {
       throw new ConflictException('You have already reviewed this company');
     }
 
+    const reviewerOrg = await this.orgRepo.findOne({
+      where: { id: reviewer.organization_id },
+      select: ['id', 'name', 'type'],
+    });
+    const allowedTypes = new Set(['product', 'service', 'overall']);
+
     const review = this.reviewRepo.create({
       ...data,
+      review_type: allowedTypes.has(String(data.review_type || ''))
+        ? data.review_type
+        : 'overall',
       company_id: profile.id,
       reviewer_id: actorId,
-      reviewer_name: 'Verified user',
+      reviewer_name:
+        reviewerOrg && reviewerOrg.type !== 'personal'
+          ? reviewerOrg.name
+          : 'Verified buyer',
+      // Eligibility was proven by a completed transaction above.
       is_verified: true,
       // Held for moderation; only approved reviews count towards rating.
       is_approved: false,
     });
     return this.reviewRepo.save(review);
+  }
+
+  private async hasCompletedTrade(
+    companyOrgId: string,
+    reviewerOrgId: string,
+  ): Promise<boolean> {
+    const order = await this.marketplaceOrderRepo.findOne({
+      where: [
+        {
+          buyer_org_id: reviewerOrgId,
+          seller_org_id: companyOrgId,
+          status: 'delivered',
+        },
+        {
+          buyer_org_id: companyOrgId,
+          seller_org_id: reviewerOrgId,
+          status: 'delivered',
+        },
+      ],
+    });
+    if (order) return true;
+
+    const acceptedQuote = await this.quoteRepo
+      .createQueryBuilder('quote')
+      .innerJoin(QuoteRequest, 'request', 'request.id = quote.quote_request_id')
+      .where('quote.organization_id = :companyOrgId', { companyOrgId })
+      .andWhere('request.organization_id = :reviewerOrgId', { reviewerOrgId })
+      .andWhere('quote.status = :status', { status: 'accepted' })
+      .getOne();
+    return Boolean(acceptedQuote);
   }
 
   async moderateReview(
@@ -1851,6 +1921,50 @@ export class PublicProfileService {
         organization_id: orgId,
         actor_user_id: actorId,
         action: approve ? 'review.approve' : 'review.reject',
+        resource_type: 'review',
+        resource_id: reviewId,
+      });
+    }
+    return saved;
+  }
+
+  async respondToReview(
+    orgId: string,
+    reviewId: string,
+    responseText: string,
+    actorId?: string,
+  ): Promise<Review> {
+    const profile = await this.profileRepo.findOne({
+      where: { org_id: orgId },
+    });
+    if (!profile) throw new NotFoundException('Company profile not found');
+
+    const review = await this.reviewRepo.findOne({
+      where: { id: reviewId, company_id: profile.id },
+    });
+    if (!review) throw new NotFoundException('Review not found');
+
+    const text = String(responseText ?? '').trim();
+    if (text.length > 2000) {
+      throw new BadRequestException(
+        'Review response must be 2000 characters or fewer',
+      );
+    }
+
+    review.response = text
+      ? {
+          response_text: text,
+          responded_by: actorId || '',
+          responded_at: new Date().toISOString(),
+        }
+      : (null as any);
+    const saved = await this.reviewRepo.save(review);
+
+    if (actorId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: text ? 'review.response' : 'review.response_removed',
         resource_type: 'review',
         resource_id: reviewId,
       });

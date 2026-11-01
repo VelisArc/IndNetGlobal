@@ -20,6 +20,9 @@ import { AuditModule } from '../audit/audit.module';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
+import { MarketplaceOrder } from '../marketplace/entities/marketplace-order.entity';
+import { Quote } from '../procurement/entities/quote.entity';
+import { QuoteRequest } from '../procurement/entities/quote-request.entity';
 
 @Module({
   imports: [
@@ -40,6 +43,9 @@ import { CompanyLogoAsset } from './entities/company-logo-asset.entity';
       Organization,
       User,
       CompanyLogoAsset,
+      MarketplaceOrder,
+      Quote,
+      QuoteRequest,
     ]),
   ],
   controllers: [PublicProfileController],

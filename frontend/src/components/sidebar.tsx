@@ -41,6 +41,7 @@ import {
   Megaphone,
   ShieldAlert,
   ShieldCheck,
+  Star,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -106,6 +107,7 @@ const navGroups = [
       { href: '/workspace/account', label: 'Account Profile', icon: User },
       { href: '/workspace/team', label: 'Team & Activity', icon: Users2 },
       { href: '/workspace/verification', label: 'Company Verification', icon: ShieldCheck },
+      { href: '/workspace/reviews', label: 'Customer Reviews', icon: Star },
       { href: '/workspace/subscriptions', label: 'Subscription', icon: Crown },
       { href: '/workspace/settings', label: 'Settings', icon: Settings },
       { href: '/workspace/api-keys', label: 'API Keys', icon: KeyRound },

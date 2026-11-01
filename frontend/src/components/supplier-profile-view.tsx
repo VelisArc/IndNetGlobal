@@ -173,8 +173,8 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
       setReviewComment('');
       setReviewRating(5);
       fetchSupplier(); // reload reviews
-    } catch {
-      toast.error('Failed to submit review');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to submit review'));
     } finally {
       setReviewSending(false);
     }
@@ -698,6 +698,10 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
                     {/* Add Review Form */}
                     <div className="border-t border-slate-200 pt-5">
                       <h4 className="font-bold text-slate-900 text-sm mb-3">Submit a Review</h4>
+                      <p className="mb-3 text-xs text-slate-500">
+                        Reviews are limited to workspaces with a delivered order or an accepted
+                        quote with this company. New reviews are moderated before publication.
+                      </p>
                       {!isAuthenticated && (
                         <p className="mb-3 text-xs text-slate-500">
                           Please{' '}
@@ -726,6 +730,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
                           value={reviewTitle}
                           onChange={(e) => setReviewTitle(e.target.value)}
                           required
+                          maxLength={120}
                           className="text-xs"
                         />
 

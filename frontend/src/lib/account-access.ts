@@ -36,6 +36,7 @@ export const COMPANY_ONLY_PREFIXES: readonly string[] = [
   '/workspace/api-keys',
   '/workspace/team',
   '/workspace/verification',
+  '/workspace/reviews',
   '/workspace/subscriptions',
   '/workspace/rfqs',
 ];
@@ -57,6 +58,7 @@ const MODULE_LABELS: Record<string, string> = {
   '/workspace/api-keys': 'API Keys',
   '/workspace/team': 'Team & Activity',
   '/workspace/verification': 'Company Verification',
+  '/workspace/reviews': 'Customer Reviews',
   '/workspace/subscriptions': 'Subscription',
   '/workspace/rfqs': 'RFQs',
 };

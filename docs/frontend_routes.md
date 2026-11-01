@@ -70,6 +70,7 @@ excluded from navigation.
 | `/workspace/assistant` | no | yes |
 | `/workspace/team` | no | yes |
 | `/workspace/verification` | no | yes |
+| `/workspace/reviews` | no | yes |
 | `/workspace/subscriptions` | no | yes |
 | `/workspace/api-keys` | no | yes |
 

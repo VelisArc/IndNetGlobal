@@ -471,10 +471,12 @@ export class ReviewVerificationDto {
 export class SubmitReviewDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(120)
   title: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(4000)
   comment: string;
 
   @IsNumber()
@@ -484,7 +486,15 @@ export class SubmitReviewDto {
 
   @IsOptional()
   @IsString()
+  @IsIn(['product', 'service', 'overall'])
   review_type?: string;
+}
+
+export class RespondToReviewDto {
+  /** Empty text removes an existing public response. */
+  @IsString()
+  @MaxLength(2000)
+  response_text: string;
 }
 
 // Search DTOs

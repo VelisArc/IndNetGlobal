@@ -144,7 +144,7 @@ const featureGroups = [
     summary: 'Find the right supplier before you engage.',
     items: [
       { label: 'Marketplace search', desc: 'Products, suppliers, categories and locations', href: '/search' },
-      { label: 'Supplier profiles', desc: 'Capabilities, certifications and contact details', href: '/suppliers' },
+      { label: 'Supplier profiles', desc: 'Capabilities, certifications and contact details', href: '/search?type=suppliers' },
       { label: 'Category coverage', desc: 'Industrial categories and sub-categories', href: '/categories' },
       { label: 'Geo commerce map', desc: 'Clusters, warehouses and transport corridors', href: '/geo-commerce' },
       { label: 'Company verification', desc: 'Verified identities and trust signals', href: '/workspace/verification' },

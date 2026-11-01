@@ -37,6 +37,35 @@ const accountTabs = [
 const BUSINESS_IDENTITY_DRAFT_KEY = 'indnet_business_identity_draft';
 const COMPANY_INIT_DRAFT_KEY = 'indnet_company_init_draft';
 
+/** Accept "company.com" and store a real URL; never duplicate a scheme. */
+function normalizeWebsite(value: string): string {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) return raw;
+  return `https://${raw.replace(/^\/+/, '')}`;
+}
+
+/** Split a stored "+91 98765 43210" into a dial code and local number. */
+function splitPhone(value: string): { code: string; local: string } {
+  const raw = String(value || '').trim();
+  const match = [...COUNTRY_CODES]
+    .filter((country) => country.code && raw.startsWith(country.code))
+    .sort((a, b) => b.code.length - a.code.length)[0];
+  if (match) {
+    return { code: match.code, local: raw.slice(match.code.length).trim() };
+  }
+  if (raw.startsWith('+')) return { code: '+91', local: raw.slice(1).trim() };
+  return { code: '+91', local: raw };
+}
+
+/** The profile stores one phone column, so the dial code joins the number. */
+function combinePhone(code: string, local: string): string {
+  const number = String(local || '').trim();
+  if (!number) return '';
+  if (number.startsWith('+')) return number;
+  return `${code || '+91'} ${number}`.trim();
+}
+
 interface BusinessIdentityDraft {
   fields: Record<string, string>;
   latitude: string;
@@ -61,6 +90,7 @@ export default function AccountPage() {
     useState<Record<string, string> | null>(null);
   const [verificationSending, setVerificationSending] = useState(false);
   const profileRequired = searchParams.get('profile') === 'required';
+  const profilePhone = splitPhone(profile?.phone || '');
 
   // Personal accounts only need their own profile and the registration tab.
   // Tax, locations, certifications, documents and team unlock with a company.
@@ -360,6 +390,7 @@ export default function AccountPage() {
           setInitCompanyType(initDraft.companyType || '');
           setInitWebsite(initDraft.website || '');
           setInitPhone(initDraft.phone || '');
+          setInitPhoneCode(initDraft.phoneCode || '+91');
           setInitEmail(initDraft.email || '');
           setInitFoundedYear(initDraft.foundedYear || '');
           setInitEmployeeCountRange(initDraft.employeeCountRange || '');
@@ -548,6 +579,7 @@ export default function AccountPage() {
   const [initCompanyType, setInitCompanyType] = useState('');
   const [initWebsite, setInitWebsite] = useState('');
   const [initPhone, setInitPhone] = useState('');
+  const [initPhoneCode, setInitPhoneCode] = useState('+91');
   const [initEmail, setInitEmail] = useState('');
   const [initFoundedYear, setInitFoundedYear] = useState('');
   const [initEmployeeCountRange, setInitEmployeeCountRange] = useState('');
@@ -570,6 +602,7 @@ export default function AccountPage() {
           companyType: initCompanyType,
           website: initWebsite,
           phone: initPhone,
+          phoneCode: initPhoneCode,
           email: initEmail,
           foundedYear: initFoundedYear,
           employeeCountRange: initEmployeeCountRange,
@@ -677,6 +710,8 @@ export default function AccountPage() {
       toast.error('Please enter a valid company name (at least 2 characters)');
       return;
     }
+    const businessPhone = combinePhone(initPhoneCode, initPhone);
+    const businessWebsite = normalizeWebsite(initWebsite);
     const offersLogistics =
       initOffersLogistics === 'true'
         ? true
@@ -686,7 +721,7 @@ export default function AccountPage() {
     const problems = companyRegistrationProblems({
       company_name: companyName,
       email: initEmail,
-      phone: initPhone,
+      phone: businessPhone,
       company_type: initCompanyType,
       establishment_nature: initEstablishmentNature,
       founded_year: initFoundedYear,
@@ -710,8 +745,8 @@ export default function AccountPage() {
       const data = await apiPut<any>('/me/profile', {
         company_name: companyName,
         company_type: initCompanyType,
-        website: initWebsite || undefined,
-        phone: initPhone,
+        website: businessWebsite || undefined,
+        phone: businessPhone,
         email: initEmail,
         founded_year: parseInt(initFoundedYear, 10),
         employee_count_range: initEmployeeCountRange,
@@ -757,6 +792,15 @@ export default function AccountPage() {
     const data: any = {
       ...rawData,
     };
+
+    const phoneCode = String(rawData.phone_country_code || '+91');
+    delete data.phone_country_code;
+    if (rawData.phone !== undefined) {
+      data.phone = combinePhone(phoneCode, String(rawData.phone));
+    }
+    if (data.website !== undefined) {
+      data.website = normalizeWebsite(String(data.website));
+    }
 
     if (latitude !== undefined) data.latitude = latitude ? parseFloat(latitude) : null;
     if (longitude !== undefined) data.longitude = longitude ? parseFloat(longitude) : null;
@@ -1328,12 +1372,19 @@ export default function AccountPage() {
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Website</label>
                 <input
-                  type="url"
-                  placeholder="https://company.com"
+                  type="text"
+                  inputMode="url"
+                  placeholder="company.com"
                   value={initWebsite}
                   onChange={(e) => setInitWebsite(e.target.value)}
+                  onBlur={() =>
+                    setInitWebsite((value) => normalizeWebsite(value))
+                  }
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
                 />
+                <p className="mt-1 text-[10px] text-slate-400">
+                  https:// is added automatically if you leave it out.
+                </p>
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Type <span className="text-red-500">*</span></label>
@@ -1368,14 +1419,28 @@ export default function AccountPage() {
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Business Phone <span className="text-red-500">*</span></label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 98765 43210"
-                  value={initPhone}
-                  onChange={(e) => setInitPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
-                />
+                <div className="flex">
+                  <select
+                    value={initPhoneCode}
+                    onChange={(e) => setInitPhoneCode(e.target.value)}
+                    className="w-[118px] shrink-0 rounded-none border border-r-0 border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                    aria-label="Business phone country code"
+                  >
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={`init-phone-${c.iso}`} value={c.code} title={c.name}>
+                        {c.flag} {c.code}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="98765 43210"
+                    value={initPhone}
+                    onChange={(e) => setInitPhone(e.target.value)}
+                    className="min-w-0 flex-1 px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Logistics services <span className="text-red-500">*</span></label>
@@ -1598,8 +1663,12 @@ export default function AccountPage() {
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Company Website</label>
-                <input type="url" name="website" placeholder="https://company.com" defaultValue={profile.website || ''}
+                <input type="text" name="website" inputMode="url" placeholder="company.com" defaultValue={profile.website || ''}
+                  onBlur={(e) => { e.currentTarget.value = normalizeWebsite(e.currentTarget.value); }}
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+                <p className="mt-1 text-[10px] text-slate-400">
+                  https:// is added automatically if you leave it out.
+                </p>
               </div>
             </div>
 
@@ -1611,8 +1680,22 @@ export default function AccountPage() {
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Business Phone <span className="text-red-500">*</span></label>
-                <input type="tel" name="phone" required placeholder="+91 98765 43210" defaultValue={profile.phone || ''}
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+                <div className="flex">
+                  <select
+                    name="phone_country_code"
+                    defaultValue={profilePhone.code}
+                    className="w-[118px] shrink-0 rounded-none border border-r-0 border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
+                    aria-label="Business phone country code"
+                  >
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={`profile-phone-${c.iso}`} value={c.code} title={c.name}>
+                        {c.flag} {c.code}
+                      </option>
+                    ))}
+                  </select>
+                  <input type="tel" name="phone" required placeholder="98765 43210" defaultValue={profilePhone.local}
+                    className="min-w-0 flex-1 px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+                </div>
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Logistics services <span className="text-red-500">*</span></label>

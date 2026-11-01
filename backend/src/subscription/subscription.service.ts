@@ -14,6 +14,7 @@ import {
   InquiryReply,
 } from './entities/subscription.entity';
 import { SubscriptionPlan } from './entities/subscription-plan.entity';
+import { RazorpayWebhookEvent } from './entities/razorpay-webhook-event.entity';
 import { AuditService } from '../audit/audit.service';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -42,6 +43,8 @@ export class SubscriptionService implements OnModuleInit {
     private readonly subRepo: Repository<Subscription>,
     @InjectRepository(SubscriptionPlan)
     private readonly planRepo: Repository<SubscriptionPlan>,
+    @InjectRepository(RazorpayWebhookEvent)
+    private readonly webhookEventRepo: Repository<RazorpayWebhookEvent>,
     @InjectRepository(Inquiry)
     private readonly inquiryRepo: Repository<Inquiry>,
     @InjectRepository(InquiryReply)
@@ -1400,39 +1403,77 @@ export class SubscriptionService implements OnModuleInit {
     const payment = payload?.payload?.payment?.entity;
     const orderId = payment?.order_id;
     const orgId = payment?.notes?.org_id;
-    if (payload?.event === 'payment.captured' && orgId && orderId) {
-      const sub = await this.getSubscription(orgId);
-      const pendingPayment = sub.billing?.pending_payment;
-      const alreadyApplied =
-        sub.billing?.last_payment?.payment_id === payment.id;
-      if (
-        pendingPayment?.order_id === orderId &&
-        !alreadyApplied &&
-        Number(payment.amount) === Number(pendingPayment.amount_subunits)
-      ) {
-        const targetPlan = this.getActivePlan(pendingPayment.plan_id);
-        await this.activatePaidSubscription(sub, targetPlan, {
-          interval: pendingPayment.interval,
-          order_id: orderId,
-          payment_id: payment.id,
-          amount: pendingPayment.amount,
-          amount_subunits: pendingPayment.amount_subunits,
-          currency: pendingPayment.currency,
-          status: payment.status,
+
+    // Durable idempotency: Razorpay can deliver the same event more than once.
+    // The unique event id makes the second delivery a no-op; a failed attempt
+    // removes its receipt so the provider's retry is processed normally.
+    const eventKey = String(
+      eventId ||
+        payment?.id ||
+        `${payload?.event || 'razorpay.event'}:${orderId || 'unknown'}`,
+    )
+      .trim()
+      .slice(0, 200);
+    try {
+      await this.webhookEventRepo.insert({
+        event_id: eventKey,
+        event_type: payload?.event || null,
+        order_id: orderId || null,
+        payment_id: payment?.id || null,
+        status: 'processing',
+      });
+    } catch (error) {
+      if ((error as { code?: string })?.code === '23505') {
+        return { received: true };
+      }
+      throw error;
+    }
+
+    try {
+      if (payload?.event === 'payment.captured' && orgId && orderId) {
+        const sub = await this.getSubscription(orgId);
+        const pendingPayment = sub.billing?.pending_payment;
+        const alreadyApplied =
+          sub.billing?.last_payment?.payment_id === payment.id;
+        if (
+          pendingPayment?.order_id === orderId &&
+          !alreadyApplied &&
+          Number(payment.amount) === Number(pendingPayment.amount_subunits)
+        ) {
+          const targetPlan = this.getActivePlan(pendingPayment.plan_id);
+          await this.activatePaidSubscription(sub, targetPlan, {
+            interval: pendingPayment.interval,
+            order_id: orderId,
+            payment_id: payment.id,
+            amount: pendingPayment.amount,
+            amount_subunits: pendingPayment.amount_subunits,
+            currency: pendingPayment.currency,
+            status: payment.status,
+          });
+        }
+        await this.auditService.log({
+          organization_id: orgId,
+          action: 'subscription.razorpay_webhook_received',
+          resource_type: 'razorpay_webhook',
+          resource_id: eventId || payment.id || orderId,
+          metadata: {
+            event: payload.event,
+            order_id: orderId,
+            payment_id: payment.id,
+            status: payment.status,
+          },
         });
       }
-      await this.auditService.log({
-        organization_id: orgId,
-        action: 'subscription.razorpay_webhook_received',
-        resource_type: 'razorpay_webhook',
-        resource_id: eventId || payment.id || orderId,
-        metadata: {
-          event: payload.event,
-          order_id: orderId,
-          payment_id: payment.id,
-          status: payment.status,
-        },
-      });
+
+      await this.webhookEventRepo.update(
+        { event_id: eventKey },
+        { status: 'processed', processed_at: new Date() },
+      );
+    } catch (error) {
+      await this.webhookEventRepo
+        .delete({ event_id: eventKey })
+        .catch(() => undefined);
+      throw error;
     }
 
     return { received: true };

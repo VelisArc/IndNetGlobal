@@ -91,7 +91,7 @@ export default function AdminChatModerationPage() {
 
       <AdminPageHeader
         title="Trust & Safety: Moderation Queue"
-        description="Review reported B2B conversations and trust & safety flags without exposing end-to-end private conversation messages. Reporter intake is not connected yet, so this queue only shows reports created through the admin API."
+        description="Review reports of B2B conversations and trust & safety flags without exposing private message content. Partner reports submitted from the chat header appear here for triage."
         action={
           <Button size="sm" variant="outline" className="!rounded-none" onClick={() => void load()}>
             <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Outfit, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
+import { getSiteOrigin } from "@/lib/site-origin";
 import "./globals.css";
 
 const inter = Inter({
@@ -28,8 +29,13 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'),
+export async function generateMetadata(): Promise<Metadata> {
+  // Both domains are first-class: each apex resolves its own absolute URLs so
+  // the same page is not a duplicate of itself across indnet.in/.com.
+  const siteOrigin = await getSiteOrigin();
+
+  return {
+    metadataBase: new URL(siteOrigin),
   applicationName: 'IndNetGlobal',
   title: {
     default: 'IndNetGlobal | Verified B2B Supplier Network and Procurement OS',
@@ -107,14 +113,17 @@ export const metadata: Metadata = {
   other: {
     'theme-color': '#0f172a',
   },
-};
+  };
+}
 
 // Client pages use useEffect-based document.title/meta updates for dynamic SEO
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const siteOrigin = await getSiteOrigin();
+
   return (
     <html
       lang="en"
@@ -131,12 +140,12 @@ export default function RootLayout({
               '@graph': [
                 {
                   '@type': 'Organization',
-                  '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/#organization`,
+                  '@id': `${siteOrigin}/#organization`,
                   name: 'IndNetGlobal',
-                  url: process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in',
+                  url: siteOrigin,
                   logo: {
                     '@type': 'ImageObject',
-                    url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/logo.png`,
+                    url: `${siteOrigin}/logo.png`,
                     width: 512,
                     height: 512,
                   },
@@ -158,17 +167,17 @@ export default function RootLayout({
                 },
                 {
                   '@type': 'WebSite',
-                  '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/#website`,
+                  '@id': `${siteOrigin}/#website`,
                   name: 'IndNetGlobal',
-                  url: process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in',
+                  url: siteOrigin,
                   publisher: {
-                    '@id': `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/#organization`,
+                    '@id': `${siteOrigin}/#organization`,
                   },
                   potentialAction: {
                     '@type': 'SearchAction',
                     target: {
                       '@type': 'EntryPoint',
-                      urlTemplate: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in'}/search?q={search_term_string}`,
+                      urlTemplate: `${siteOrigin}/search?q={search_term_string}`,
                     },
                     'query-input': 'required name=search_term_string',
                   },

@@ -2,13 +2,9 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { apiGet } from '@/lib/api';
+import { getSiteOrigin } from '@/lib/site-origin';
 import { getFullImageUrl } from '@/lib/utils';
 import type { CompanyProfile } from '@/lib/types';
-
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in').replace(
-  /\/+$/,
-  '',
-);
 
 interface Loaded<T> {
   data: T | null;
@@ -31,6 +27,7 @@ const getSupplier = cache(async (id: string): Promise<Loaded<CompanyProfile>> =>
 function supplierStructuredData(
   id: string,
   supplier: CompanyProfile,
+  siteUrl: string,
 ): Record<string, unknown> {
   const address = supplier.addresses?.[0];
   const sameAs = [
@@ -42,7 +39,7 @@ function supplierStructuredData(
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: supplier.company_name,
-    url: `${SITE_URL}/supplier/${id}`,
+    url: `${siteUrl}/supplier/${id}`,
     description:
       supplier.description ||
       `Connect with ${supplier.company_name}, a B2B supplier on IndNetGlobal.`,
@@ -143,13 +140,17 @@ export default async function SupplierLayout({
   // Unknown organisation ids must answer 404 instead of a 200 "soft 404".
   if (missing) notFound();
 
+  const siteOrigin = await getSiteOrigin();
+
   return (
     <>
       {supplier ? (
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(supplierStructuredData(id, supplier)).replace(
+            __html: JSON.stringify(
+              supplierStructuredData(id, supplier, siteOrigin),
+            ).replace(
               /</g,
               '\\u003c',
             ),

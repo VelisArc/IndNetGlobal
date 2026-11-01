@@ -2,13 +2,9 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { apiGet } from '@/lib/api';
+import { getSiteOrigin } from '@/lib/site-origin';
 import { getFullImageUrl } from '@/lib/utils';
 import type { Product } from '@/lib/types';
-
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in').replace(
-  /\/+$/,
-  '',
-);
 
 interface Loaded<T> {
   data: T | null;
@@ -31,7 +27,11 @@ const getProduct = cache(async (id: string): Promise<Loaded<Product>> => {
   }
 });
 
-function productStructuredData(id: string, product: Product): Record<string, unknown> {
+function productStructuredData(
+  id: string,
+  product: Product,
+  siteUrl: string,
+): Record<string, unknown> {
   const images = (product.images || [])
     .map((image) => (image?.url ? getFullImageUrl(image.url) : ''))
     .filter(Boolean);
@@ -44,7 +44,7 @@ function productStructuredData(id: string, product: Product): Record<string, unk
       product.description ||
       `Buy ${product.name} from verified suppliers on IndNetGlobal.`,
     sku: product.sku || product.id,
-    url: `${SITE_URL}/product/${id}`,
+    url: `${siteUrl}/product/${id}`,
     brand: product.brand?.name
       ? { '@type': 'Brand', name: product.brand.name }
       : { '@type': 'Brand', name: 'IndNetGlobal' },
@@ -57,7 +57,7 @@ function productStructuredData(id: string, product: Product): Record<string, unk
   if (Number.isFinite(price) && price > 0) {
     schema.offers = {
       '@type': 'Offer',
-      url: `${SITE_URL}/product/${id}`,
+      url: `${siteUrl}/product/${id}`,
       priceCurrency: (product.currency || 'INR').toUpperCase(),
       price,
       seller: { '@type': 'Organization', name: 'IndNetGlobal' },
@@ -123,13 +123,17 @@ export default async function ProductLayout({
   // Unknown product ids must answer 404 instead of a 200 "soft 404".
   if (missing) notFound();
 
+  const siteOrigin = await getSiteOrigin();
+
   return (
     <>
       {product ? (
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(productStructuredData(id, product)).replace(
+            __html: JSON.stringify(
+              productStructuredData(id, product, siteOrigin),
+            ).replace(
               /</g,
               '\\u003c',
             ),

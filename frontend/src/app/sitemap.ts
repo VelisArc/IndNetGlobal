@@ -1,9 +1,6 @@
 import type { MetadataRoute } from 'next';
+import { getSiteOrigin, GLOBAL_ORIGIN, PRIMARY_ORIGIN } from '@/lib/site-origin';
 
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://indnet.in').replace(
-  /\/+$/,
-  '',
-);
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL ||
   process.env.NEXT_PUBLIC_API_BASE_URL ||
@@ -11,6 +8,13 @@ const API_BASE = (
 ).replace(/\/+$/, '');
 
 type Entry = MetadataRoute.Sitemap[number];
+
+interface PageEntry {
+  path: string;
+  lastModified?: Date;
+  changeFrequency: Entry['changeFrequency'];
+  priority: number;
+}
 
 /** One failed lookup must never take the whole sitemap down. */
 async function fetchJson<T>(path: string): Promise<T | null> {
@@ -32,11 +36,22 @@ function lastModified(value?: string | null): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-const STATIC_PAGES: Array<{
-  path: string;
-  changeFrequency: Entry['changeFrequency'];
-  priority: number;
-}> = [
+/**
+ * Both domains serve the same catalogue. hreflang pairs on every entry tell
+ * search engines these are alternates of one page rather than duplicate
+ * content; indnet.in is the India variant and indnetglobal.com the global one.
+ */
+function alternatesFor(path: string): Entry['alternates'] {
+  return {
+    languages: {
+      'en-IN': `${PRIMARY_ORIGIN}${path}`,
+      en: `${GLOBAL_ORIGIN}${path}`,
+      'x-default': `${GLOBAL_ORIGIN}${path}`,
+    },
+  };
+}
+
+const STATIC_PAGES: PageEntry[] = [
   { path: '/', changeFrequency: 'daily', priority: 1 },
   { path: '/search', changeFrequency: 'daily', priority: 0.9 },
   { path: '/supplier-network', changeFrequency: 'weekly', priority: 0.9 },
@@ -55,22 +70,21 @@ const STATIC_PAGES: Array<{
   { path: '/shipping', changeFrequency: 'yearly', priority: 0.3 },
 ];
 
-export const revalidate = 3600;
+// The host decides which domain's URLs are emitted, so this cannot be cached
+// as a single static document.
+export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const entries: MetadataRoute.Sitemap = STATIC_PAGES.map((page) => ({
-    url: `${SITE_URL}${page.path}`,
-    changeFrequency: page.changeFrequency,
-    priority: page.priority,
-  }));
+  const SITE_URL = await getSiteOrigin();
+  const pages: PageEntry[] = [...STATIC_PAGES];
 
   const categories = await fetchJson<
     Array<{ slug?: string; name?: string }>
   >('/public/catalog/categories');
   for (const category of categories || []) {
     if (!category?.slug) continue;
-    entries.push({
-      url: `${SITE_URL}/categories/${encodeURIComponent(category.slug)}`,
+    pages.push({
+      path: `/categories/${encodeURIComponent(category.slug)}`,
       changeFrequency: 'weekly',
       priority: 0.7,
     });
@@ -88,8 +102,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const product of products) {
       if (!product?.id || seenProducts.has(product.id)) continue;
       seenProducts.add(product.id);
-      entries.push({
-        url: `${SITE_URL}/product/${product.id}`,
+      pages.push({
+        path: `/product/${product.id}`,
         lastModified: lastModified(product.updated_at),
         changeFrequency: 'weekly',
         priority: 0.6,
@@ -110,9 +124,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         created_at?: string;
       }>;
       totalPages?: number;
-    }>(
-      `/public/organizations/directory?limit=60&page=${page}`,
-    );
+    }>(`/public/organizations/directory?limit=60&page=${page}`);
     const organizations = data?.organizations || [];
     for (const organization of organizations) {
       const kind = String(organization?.type || '').toLowerCase();
@@ -126,8 +138,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         continue;
       }
       seenSuppliers.add(organization.id);
-      entries.push({
-        url: `${SITE_URL}/supplier/${organization.id}`,
+      pages.push({
+        path: `/supplier/${organization.id}`,
         lastModified: lastModified(organization.created_at),
         changeFrequency: 'weekly',
         priority: 0.6,
@@ -136,5 +148,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (!organizations.length || page >= (data?.totalPages || 1)) break;
   }
 
-  return entries;
+  return pages.map((page) => ({
+    url: `${SITE_URL}${page.path}`,
+    lastModified: page.lastModified,
+    changeFrequency: page.changeFrequency,
+    priority: page.priority,
+    alternates: alternatesFor(page.path),
+  }));
 }

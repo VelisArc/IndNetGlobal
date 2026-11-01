@@ -16,6 +16,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { MarketplaceService } from './marketplace.service';
 import { MarketplaceOrderStatus } from './entities/marketplace-order.entity';
+import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
 
 @Controller('api/v1/private/marketplace/orders')
 @UseGuards(JwtAuthGuard)
@@ -23,6 +24,7 @@ export class MarketplaceController {
   constructor(private readonly marketplace: MarketplaceService) {}
 
   @Post()
+  @UseGuards(ProfileCompleteGuard)
   createOrder(@Body() body: any, @Req() req: any) {
     return this.marketplace.createOrder(req.user, body);
   }

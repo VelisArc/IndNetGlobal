@@ -11,6 +11,7 @@ import {
 import { MarketplaceService } from './marketplace.service';
 import { MarketplaceOrder } from './entities/marketplace-order.entity';
 import { MarketplaceShippingRequest } from './entities/marketplace-shipping-request.entity';
+import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
 
 @Module({
   imports: [
@@ -24,7 +25,7 @@ import { MarketplaceShippingRequest } from './entities/marketplace-shipping-requ
     ]),
   ],
   controllers: [MarketplaceController, MarketplaceShippingController],
-  providers: [MarketplaceService],
+  providers: [MarketplaceService, ProfileCompleteGuard],
   exports: [MarketplaceService],
 })
 export class MarketplaceModule {}

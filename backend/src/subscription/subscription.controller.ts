@@ -19,6 +19,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
+import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -282,6 +283,7 @@ export class SubscriptionController {
   // ==================== INQUIRIES ====================
 
   @Post('inquiries')
+  @UseGuards(ProfileCompleteGuard)
   async createInquiry(
     @Req() req: any,
     @Body()

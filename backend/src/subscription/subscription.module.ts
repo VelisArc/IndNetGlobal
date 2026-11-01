@@ -17,6 +17,7 @@ import { ProductImage } from '../catalog/entities/product-image.entity';
 import { Document } from '../document/entities';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
+import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
 
 @Module({
   imports: [
@@ -37,7 +38,7 @@ import { Organization } from '../iam/entities/organization.entity';
     ]),
   ],
   controllers: [SubscriptionController],
-  providers: [SubscriptionService],
+  providers: [SubscriptionService, ProfileCompleteGuard],
   exports: [SubscriptionService],
 })
 export class SubscriptionModule {}

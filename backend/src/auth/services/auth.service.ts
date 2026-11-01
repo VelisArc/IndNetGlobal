@@ -186,6 +186,18 @@ export class AuthService {
     });
     await this.registrationOtpRepository.save(pending);
 
+    // Concurrent requests: whichever row lands later retires every other live
+    // row for this address, so exactly one code stays usable.
+    await this.registrationOtpRepository
+      .createQueryBuilder()
+      .update(RegistrationOtp)
+      .set({ consumed_at: new Date() })
+      .where('email = :email AND consumed_at IS NULL AND id != :id', {
+        email,
+        id: pending.id,
+      })
+      .execute();
+
     const sent = await this.emailService
       .sendRegistrationOtpEmail(email, otp, dto.first_name)
       .catch((err) => {
@@ -304,6 +316,17 @@ export class AuthService {
       ip_address: pending.ip_address || null,
     });
     await this.registrationOtpRepository.save(replacement);
+
+    // Same single-live-code guarantee for concurrent resends.
+    await this.registrationOtpRepository
+      .createQueryBuilder()
+      .update(RegistrationOtp)
+      .set({ consumed_at: new Date() })
+      .where('email = :email AND consumed_at IS NULL AND id != :id', {
+        email,
+        id: replacement.id,
+      })
+      .execute();
 
     const sent = await this.emailService
       .sendRegistrationOtpEmail(email, otp, pending.first_name)

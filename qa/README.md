@@ -65,16 +65,22 @@ Exit code is `0` when no test fails and cleanup succeeded. Each run writes:
 The runner resolves the QA workspace's account kind (personal or company) from
 `/public/orgs/:id/identity` before testing. Company-only suites are skipped for
 a personal workspace, because the API now denies those modules with `403`; the
-account-kind suite verifies both the allowlist and the denial. Run the company
+account-kind suite verifies the allowlist and the denial. Run the company
 suites with `QA_API_KEY` pointing at a company workspace (for example
 `QA_SUPPLIER_API_KEY` promoted to `QA_API_KEY`).
+
+For full coverage, run the suite twice with the two company keys swapped so
+each workspace is exercised as the primary account and as the supplier side:
+swap `QA_API_KEY`/`QA_ORG_ID`/`QA_USER_EMAIL` with the matching
+`QA_SUPPLIER_*` values in `.qa.env`, run, then swap them back. Both runs should
+produce the same pass count.
 
 ## Suites
 
 | Suite | Coverage |
 | --- | --- |
 | `00-preflight` | health, identity, key authentication, anonymous rejection |
-| `01-api-keys` | templates, create, scope isolation, rotate, disable/enable, revoke |
+| `01-api-keys` | every template creates a key, scope isolation, secret-free list, rotate, disable/enable, revoke |
 | `02-route-sweep` | every authenticated/public GET in `scripts/backend-routes.json` |
 | `03-catalog` | categories, products, images, duplicates, public visibility, favourites |
 | `04-procurement` | inquiry → supplier reply → quote → accept → PO → approval → close, budgets |

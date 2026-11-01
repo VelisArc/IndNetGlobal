@@ -37,6 +37,14 @@ is stored; the full key is shown once. Keys carry a role-derived scope set and
 can be rotated, disabled, enabled or revoked. They can only reach workspace
 routes and only the scopes granted to them.
 
+`POST /private/api-keys` accepts either an explicit `scopes` array or a
+`template_id`. When `scopes` is omitted, the template's permissions are applied
+and still filtered by the caller's role; an unknown template returns `400` and
+a template outside the caller's role returns `403`. This makes provisioning
+fully scriptable: list `/private/api-keys/templates`, create with a
+`template_id`, use the one-time `api_key`, then rotate or revoke by id. API key
+management is a company capability — personal workspaces receive `403`.
+
 ### Platform API key
 ```http
 x-api-key: indnet_platform_<secret>

@@ -2,26 +2,38 @@
 
 **Date:** 2026-11-01
 **Target:** `https://api.indnet.in/api/v1` (production)
-**Credentials:** scoped workspace keys (buyer and supplier) and a scoped
-platform key
-**Harness:** [`qa/`](../qa/README.md) — 15 suites, repeatable with
+**Credentials:** two full-access company workspace keys and a platform key
+**Harness:** [`qa/`](../qa/README.md) — 16 suites, repeatable with
 `node qa/run.mjs`
 
 ## Result
 
 | Pass | Fail | Skip | Warn |
 | ---: | ---: | ---: | ---: |
-| 34 | 0 | 1 | 8 |
+| 194 | 0 | 2 | 0 |
 
-This run used the personal QA workspace after the account-kind boundary went
-live, so the runner selected the four suites that apply to it (`00`, `02`,
-`13`, `15`) and logged the twelve company suites as skipped by design. The
-skip is the admin team rename, which needs a company workspace; the warnings
-are company-module routes that correctly answer `403` for a personal account.
-Cleanup was applied over SSH after the run.
+The harness ran twice — once with each company workspace as the primary
+account and the other as the supplier side — and both runs produced the same
+194 pass / 0 fail / 0 warn result. The two skips are scenarios this account
+kind cannot reproduce: the company-registration guard (the profile is already
+complete) and the personal-module denial (the workspace is a company; that
+boundary was verified in the earlier personal-workspace run below). Cleanup
+was applied over SSH after each run, and a full database scan for `QA-%` rows
+came back empty.
 
-An earlier full run against the same database, before enforcement, recorded
-186 pass / 0 fail / 1 skip / 4 warn across all fifteen suites.
+## API key automation
+
+- All six workspace templates create a key from `template_id` alone; the
+  issued scopes match the template exactly and the secret is returned once.
+- An unknown template returns `400 Unknown API key template`; a template
+  outside the caller's role returns `403`.
+- A read-only key can read chat and products, cannot write chat, cannot read
+  analytics and cannot list or create other keys.
+- Rotation invalidates the old secret and preserves the scope set; disable and
+  enable gate access; revocation marks the key inactive while keeping the
+  audit row; the key list never returns secret material.
+- A platform read-only template key is created without explicit scopes, reads
+  admin organisations, is refused on a write, and is revoked at the end.
 
 ## Account-kind boundary (personal vs company)
 
@@ -35,10 +47,11 @@ and workspace onboarding — answers `403` with
 
 - 12 personal reads return `200`, including `/private/settings/preferences`,
   `/private/procurement/quotes` and `/private/procurement/suppliers` (read-only
-  visibility of inbound quotes).
+  visibility of inbound quotes). The same shared endpoints also return `200`
+  for companies, which the company runs assert.
 - 12 company reads and 3 representative writes (`POST /private/iam/connections`,
   `POST /private/procurement/blueprints`, `PUT /private/procurement/blueprints/:id`)
-  return `403`.
+  return `403` for a personal workspace.
 - A company key reaches the same modules with `200`, so the boundary does not
   over-block companies.
 - Enforcement runs in `JwtAuthGuard` for both JWT and API-key callers, so a
@@ -47,11 +60,12 @@ and workspace onboarding — answers `403` with
 
 ## Route coverage
 
-- 172 authenticated GET routes and 44 public GET routes probed.
+- 172 authenticated GET routes and 44 public GET routes probed per run.
 - 0 server errors (5xx) and 0 authentication failures (401).
-- 105 authenticated GETs returned `403` for the personal workspace — the
-  expected company-module boundary, not a defect.
-- 16 authenticated GETs returned an expected 4xx with placeholder ids
+- 2 authenticated GETs returned the expected `403`: platform-only
+  `/verifications` and the contact lookup for an organisation the workspace is
+  not connected to.
+- 51 authenticated GETs returned an expected 4xx with placeholder ids
   (`404` for missing records, `400` for required parameters).
 - 44 platform/admin routes were swept with the platform key; every one
   answered without a 401, 403 or 5xx.
@@ -149,6 +163,11 @@ and workspace onboarding — answers `403` with
   entity expects a generated uuid; saving a search returned 500. The column is
   now `uuid` with `uuid_generate_v4()`, and the alignment migration is in the
   repo.
+- API key creation accepted only explicit `scopes`; naming a template without
+  scopes returned `403` even for an owner, which blocked scripted provisioning.
+  `POST /private/api-keys` and `PATCH /private/api-keys/:id` now resolve the
+  template's permissions, reject unknown templates with `400`, and still filter
+  by the caller's role. Verified live with workspace and platform templates.
 
 ## Hygiene
 

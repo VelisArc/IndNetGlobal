@@ -47,18 +47,18 @@ export default {
       '/private/api-keys',
     ];
 
-    await ctx.test('personal module reads', async () => {
-      if (kind === 'company') {
-        ctx.skip('personal module reads', 'workspace is a company');
-        return;
-      }
+    await ctx.test('personal module reads stay open', async () => {
+      // These endpoints are the personal account's own workspace: profile,
+      // favourites, chat, notifications, sent inquiries and read-only quote
+      // visibility. They must stay reachable for companies too, so the same
+      // list runs on both account kinds.
       const failures = [];
       for (const path of personalReads) {
         const res = await ctx.ws.get(path);
         if (res.status !== 200) failures.push(`${path} → ${res.status}`);
       }
       ctx.expect(failures.length === 0, failures.join(' | '));
-      return `${personalReads.length} personal endpoints`;
+      return `${personalReads.length} shared endpoints (${kind})`;
     });
 
     await ctx.test('company modules are denied for personal accounts', async () => {
@@ -81,6 +81,29 @@ export default {
       });
       ctx.expect(failures.length === 0, failures.join(' | '));
       return `${companyReads.length} reads + ${writes.length} writes denied`;
+    });
+
+    await ctx.test('both configured workspaces resolve an account kind', async () => {
+      const checks = [
+        ['primary', ctx.ws, ctx.config.orgId],
+        ['supplier', ctx.supplier, ctx.config.supplierOrgId],
+      ].filter(([, client, org]) => client && org);
+      const failures = [];
+      for (const [label, client, org] of checks) {
+        const res = await client.get(
+          `/public/orgs/${encodeURIComponent(org)}/identity`,
+        );
+        if (res.status !== 200) {
+          failures.push(`${label} identity ${res.status}`);
+          continue;
+        }
+        const resolved = res.body?.kind;
+        if (!['personal', 'company'].includes(resolved)) {
+          failures.push(`${label} kind ${resolved}`);
+        }
+      }
+      ctx.expect(failures.length === 0, failures.join(' | '));
+      return `${checks.length} workspaces`;
     });
 
     await ctx.test('company modules remain open for a company workspace', async () => {

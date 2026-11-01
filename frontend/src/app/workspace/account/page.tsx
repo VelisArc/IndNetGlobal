@@ -58,6 +58,8 @@ export default function AccountPage() {
   const businessIdentityFormRef = useRef<HTMLFormElement>(null);
   const [businessIdentityDraft, setBusinessIdentityDraft] =
     useState<Record<string, string> | null>(null);
+  const [verificationSending, setVerificationSending] = useState(false);
+  const profileRequired = searchParams.get('profile') === 'required';
 
   // Personal accounts only need their own profile and the registration tab.
   // Tax, locations, certifications, documents and team unlock with a company.
@@ -417,9 +419,34 @@ export default function AccountPage() {
       if (res.user) {
         updateUser(res.user);
       }
+      if (profileRequired) {
+        router.replace('/workspace/account?tab=profile');
+      }
       toast.success('Personal profile updated successfully'); 
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to update personal profile'));
+    }
+  };
+
+  const handleSendVerification = async () => {
+    if (verificationSending) return;
+    setVerificationSending(true);
+    try {
+      const result = await apiPost<{ message?: string; verified?: boolean }>(
+        '/auth/resend-verification',
+      );
+      if (result?.verified) {
+        if (user) updateUser({ ...(user as any), email_verified: true });
+        toast.success('Email is already verified');
+        return;
+      }
+      toast.success(result?.message || 'Verification link sent');
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(error, 'Could not send the verification link'),
+      );
+    } finally {
+      setVerificationSending(false);
     }
   };
 
@@ -942,6 +969,15 @@ export default function AccountPage() {
       {/* 1. User Profile Tab */}
       {activeTab === 'profile' && (
         <div className="grid lg:grid-cols-2 gap-6">
+          {profileRequired && (
+            <div className="lg:col-span-2 border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <p className="font-bold">Complete your profile to continue</p>
+              <p className="mt-1 leading-relaxed">
+                Add your phone number, street address, city and country below.
+                Once saved, return to the product or request and continue.
+              </p>
+            </div>
+          )}
           <Card className="rounded-none border-slate-200">
             <CardTitle>Personal Profile</CardTitle>
             <form onSubmit={handlePersonalProfileSubmit} className="space-y-4 mt-4">
@@ -1001,7 +1037,7 @@ export default function AccountPage() {
                     ))}
                   </select>
                   <input type="tel" name="phone" defaultValue={(user as any)?.phone || ''}
-                    placeholder="e.g. 9876543210"
+                    placeholder="e.g. 9876543210" required
                     className="flex-1 px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1">Required for sending quote requests to suppliers.</p>
@@ -1019,26 +1055,39 @@ export default function AccountPage() {
                   >
                     {(user as any)?.email_verified ? 'Verified' : 'Unverified'}
                   </span>
+                  {!(user as any)?.email_verified && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSendVerification()}
+                      disabled={verificationSending}
+                      className="shrink-0 border border-amber-300 bg-white px-2 py-1 text-[10px] font-bold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {verificationSending ? 'Sending…' : 'Send link'}
+                    </button>
+                  )}
                 </div>
                 <p className="mt-1 text-[10px] text-slate-400">
-                  Your email is your sign-in identity and cannot be edited here. Use the verification banner on the overview page to resend the link.
+                  Your email is your sign-in identity and cannot be edited here.
+                  Send a verification link and open it to confirm the address.
                 </p>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Address</label>
                 <input type="text" name="address_line" defaultValue={(user as any)?.address_line || ''}
-                  placeholder="Street, building, area"
+                  placeholder="Street, building, area" required
                   className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
                   <input type="text" name="city" defaultValue={(user as any)?.city || ''}
+                    required
                     className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Country</label>
                   <select name="country" defaultValue={(user as any)?.country || ''}
+                    required
                     className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900">
                     <option value="">Select country</option>
                     {(user as any)?.country && !COUNTRY_CODES.some((c) => c.name === (user as any)?.country) && (

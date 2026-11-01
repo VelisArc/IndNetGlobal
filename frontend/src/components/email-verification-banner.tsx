@@ -40,9 +40,15 @@ export function EmailVerificationBanner() {
     if (!email) return;
     setSending(true);
     try {
-      await apiPost('/auth/resend-otp', { email });
+      const result = await apiPost<{ message?: string; verified?: boolean }>(
+        '/auth/resend-verification',
+      );
+      if (result?.verified) {
+        setState('verified');
+        return;
+      }
       setSent(true);
-      toast.success('Verification email requested. Check your inbox.');
+      toast.success(result?.message || 'Verification link sent. Check your inbox.');
     } catch (error) {
       toast.error(
         apiErrorMessage(error, 'Could not request a verification email'),

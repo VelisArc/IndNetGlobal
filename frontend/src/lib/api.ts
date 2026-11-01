@@ -278,6 +278,18 @@ api.interceptors.response.use(
     const isRefreshRequest = originalRequest?.url?.endsWith(REFRESH_PATH);
     const isPublicAuth = isPublicAuthRequest(originalRequest?.url);
 
+    // Buying or sending a request is blocked until the contact block exists.
+    // Send the person to the profile tab instead of leaving a raw 403 toast.
+    if (
+      failureData?.code === 'PROFILE_REQUIRED' &&
+      typeof window !== 'undefined' &&
+      !window.location.pathname.startsWith('/workspace/account')
+    ) {
+      window.location.assign(
+        '/workspace/account?tab=profile&profile=required',
+      );
+    }
+
     if (
       error.response?.status === 401 &&
       originalRequest &&

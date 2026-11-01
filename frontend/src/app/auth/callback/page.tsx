@@ -12,11 +12,6 @@ interface OAuthUser {
   role?: string;
   first_name?: string;
   last_name?: string;
-  phone?: string;
-  country_code?: string;
-  address_line?: string;
-  city?: string;
-  country?: string;
 }
 
 export default function OAuthCallbackPage() {
@@ -33,7 +28,6 @@ export default function OAuthCallbackPage() {
       const accessToken = params.get('access_token');
       const refreshToken = params.get('refresh_token');
       const sessionId = params.get('session_id');
-      const isNew = params.get('is_new') === 'true';
 
       if (oauthError) {
         setError(oauthError);
@@ -58,16 +52,10 @@ export default function OAuthCallbackPage() {
         }
         window.dispatchEvent(new Event('indnet-auth-changed'));
         window.history.replaceState(null, '', window.location.pathname);
-        // Provider sign-in has already proven the mailbox. New accounts (and
-        // older ones that never supplied contact details) still need a phone
-        // and delivery address before the workspace opens.
-        const needsContact =
-          isNew ||
-          !user?.phone ||
-          !user?.address_line ||
-          !user?.city ||
-          !user?.country;
-        router.replace(needsContact ? '/register?oauth=1' : '/workspace');
+        // Provider sign-in has already proven the mailbox. Contact details are
+        // collected lazily at the first purchase or request, exactly like the
+        // email/password path.
+        router.replace('/workspace');
       } catch {
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');

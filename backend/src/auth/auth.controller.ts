@@ -259,6 +259,18 @@ export class AuthController {
     return this.authService.resendOTP(dto.email);
   }
 
+  /**
+   * Authenticated resend used by the workspace banner. Sending the mail for
+   * the signed-in address avoids trusting an email address from the body.
+   */
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @Post('resend-verification')
+  async resendVerification(
+    @Req() req: any,
+  ): Promise<{ message: string; verified: boolean }> {
+    return this.authService.resendVerification(req.user.id);
+  }
+
   @Get('2fa/status')
   async twoFactorStatus(@Req() req: any) {
     return this.totpService.getStatus(req.user.id);

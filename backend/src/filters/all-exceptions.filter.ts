@@ -46,6 +46,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let error = 'InternalServerError';
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -56,6 +57,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       } else if (typeof exResponse === 'object') {
         message = (exResponse as any).message || message;
         error = (exResponse as any).error || REASON_PHRASE[status] || 'Error';
+        // Machine-readable action hints (for example PROFILE_REQUIRED) let a
+        // client route the person instead of parsing prose.
+        if (typeof (exResponse as any).code === 'string') {
+          code = (exResponse as any).code;
+        }
       }
 
       // Log 5xx server errors even for HttpExceptions
@@ -95,11 +101,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
         error = 'InternalServerError';
       }
     }
+    if (Number(status) >= 500) code = undefined;
 
     response.status(status).json({
       statusCode: status,
       error,
       message,
+      ...(code ? { code } : {}),
       timestamp: new Date().toISOString(),
       path: request.url,
       method: request.method,

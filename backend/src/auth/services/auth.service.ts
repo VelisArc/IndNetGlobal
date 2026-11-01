@@ -1386,6 +1386,28 @@ export class AuthService {
     return { message: 'Verification email sent if account exists' };
   }
 
+  /**
+   * Signed-in recovery path for the dashboard banner. The account exists and
+   * the mailbox is known from the session, so no caller-supplied address is
+   * accepted.
+   */
+  async resendVerification(
+    userId: string,
+  ): Promise<{ message: string; verified: boolean }> {
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.email_verified) {
+      return { message: 'Email is already verified', verified: true };
+    }
+    await this.sendEmailVerification(user);
+    return {
+      message: 'Verification link sent. Check your inbox.',
+      verified: false,
+    };
+  }
+
   // ------------------------------------------------------
   // Two-factor authentication is implemented by TOTPService so that the
   // secret is never persisted before the user proves possession of the

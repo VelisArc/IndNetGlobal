@@ -114,6 +114,7 @@ const PERSONAL_ALLOWED: AccessRule[] = [
   },
   { pattern: /^\/api\/v1\/private\/favorites(?:\/|$)/i },
   { pattern: /^\/api\/v1\/private\/notifications(?:\/|$)/i },
+  { pattern: /^\/api\/v1\/private\/settings(?:\/|$)/i },
   { pattern: /^\/api\/v1\/private\/chat(?:\/|$)/i },
   { pattern: /^\/api\/v1\/private\/feedback(?:\/|$)/i },
   // The inquiries page reads supplier options and quotes for its own threads.

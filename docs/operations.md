@@ -1,0 +1,116 @@
+# Operations Runbook
+
+## Environments
+
+| Layer | Production |
+| --- | --- |
+| Frontend | Cloudflare Worker `indnetglobal-frontend` (OpenNext, Next.js 15) |
+| API | NestJS on OCI VM, systemd unit `indnet-backend`, port 3001 |
+| Reverse proxy | nginx on the VM, TLS 443, `/api/v1` proxy to 3001 |
+| Database | PostgreSQL on the VM, database `indnetglobal` |
+| Cache/realtime | Redis on the VM |
+| DNS/WAF | Cloudflare zones for both domains, SSL Full, Always Use HTTPS on |
+
+Health probe: `GET https://api.indnet.in/api/v1/health` (also
+`https://api.indnetglobal.com/api/v1/health`).
+
+## Frontend deploy
+
+Push to `main`. Cloudflare Workers builds and deploys automatically.
+
+```bash
+git push origin main
+```
+
+Verify after the build completes:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://indnet.in/
+curl -s -o /dev/null -w "%{http_code}\n" https://indnetglobal.com/
+curl -s https://indnet.in/sitemap.xml | grep -c "<loc>"
+curl -s https://indnetglobal.com/sitemap.xml | grep -c "<loc>"
+```
+
+The sitemap count should stay in sync across hosts, and a code change is live
+only when its markup or chunk appears in the served HTML.
+
+## Backend deploy
+
+1. Build from the exact commit being deployed, in a clean worktree:
+
+```bash
+cd backend
+NODE_OPTIONS=--max-old-space-size=4096 npx nest build
+```
+
+2. Copy the build and sources:
+
+```bash
+tar -czf /tmp/indnet-backend.tgz src dist package.json
+scp -i <key> /tmp/indnet-backend.tgz ubuntu@<vm>:/tmp/
+```
+
+3. On the VM, back up the current tree, extract and restart:
+
+```bash
+sudo cp -a /opt/indnetglobal/backend /opt/indnetglobal/backend.bak.$(date +%s)
+sudo tar -xzf /tmp/indnet-backend.tgz -C /opt/indnetglobal/backend
+sudo systemctl restart indnet-backend
+```
+
+4. Wait for startup (a 502 for a few seconds is normal) and verify:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3001/api/v1/health
+systemctl is-active indnet-backend nginx
+```
+
+Migrations run at boot when `DB_MIGRATIONS_RUN=true`. Never set
+`DB_SYNCHRONIZE=true` in production.
+
+## Environment and secrets
+
+- Secrets live only in `.env` on the VM and in Cloudflare project settings. They
+  are never committed; `.env.example` documents the required keys.
+- Never set `PORT` in Render/Worker config for the frontend. The API port comes
+  from the service environment.
+- Rotate a token immediately if it appears in chat, logs or a commit.
+- Both apexes and `www` variants must stay in `FRONTEND_URLS` and CORS.
+- OAuth client redirect URIs point at `https://api.indnet.in/api/v1/auth/oauth/<provider>/callback`;
+  the frontend origin travels in the signed state.
+
+## DNS and TLS
+
+- Cloudflare zones: `indnet.in` and `indnetglobal.com`, SSL mode Full.
+- Always Use HTTPS is on for both zones; plain HTTP answers 301 on the same host.
+- Apex and `www` are proxied Worker routes. `api` points at the VM.
+- Do not add a redirect between the two apexes.
+
+## Rollback
+
+- **Frontend:** redeploy the previous commit (Workers keeps deployment history),
+  or push a revert commit.
+- **Backend:** restore `/opt/indnetglobal/backend.bak.<timestamp>` and restart.
+  Do not roll back a migration that already changed data without a plan.
+
+## QA and deep verification
+
+```bash
+node qa/run.mjs                 # full suite, cleans up over SSH
+node qa/run.mjs --suite=01      # API-key suite
+node qa/run.mjs --no-cleanup    # keep fixtures for debugging
+```
+
+Credentials come from `.qa.env` (untracked). The runner creates `QA-…` fixtures,
+writes `qa/reports/<timestamp>/`, and applies `cleanup.sql` when SSH credentials
+are configured. Always confirm the report ends with a clean cleanup before
+leaving the environment.
+
+## Monitoring checklist
+
+- `/api/v1/health` 200 and database status healthy.
+- `systemctl is-active indnet-backend nginx`.
+- Redis reachable; Socket.IO clients receiving events.
+- Disk usage on the VM (uploads, PostgreSQL, logs).
+- Cloudflare Worker error rate and build status.
+- Both sitemaps readable, public pages 200, private pages noindexed.

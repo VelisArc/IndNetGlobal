@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ImagePlus, Upload, X } from 'lucide-react';
 import { apiUpload } from '@/lib/api';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
@@ -8,20 +9,71 @@ import { toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { FEEDBACK_CATEGORIES } from '@/lib/feedback-categories';
 
+const MAX_IMAGES = 3;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ACCEPTED_IMAGES = 'image/png,image/jpeg,image/gif,image/webp';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function FeedbackReportModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('problem');
   const [reporterEmail, setReporterEmail] = useState('');
   const [description, setDescription] = useState('');
   const [images, setImages] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { user } = useAuthStore();
+
+  const previews = useMemo(
+    () => images.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [images],
+  );
+
+  // Object URLs live only as long as the current selection.
+  useEffect(() => {
+    return () => previews.forEach((preview) => URL.revokeObjectURL(preview.url));
+  }, [previews]);
+
+  const addFiles = (incoming: FileList | File[] | null) => {
+    if (!incoming) return;
+    const next = [...images];
+    for (const file of Array.from(incoming)) {
+      if (next.length >= MAX_IMAGES) {
+        toast.error(`Attach up to ${MAX_IMAGES} images`);
+        break;
+      }
+      if (!file.type.startsWith('image/')) {
+        toast.error(`${file.name} is not an image`);
+        continue;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        toast.error(`${file.name} is larger than 5 MB`);
+        continue;
+      }
+      if (next.some((existing) => existing.name === file.name && existing.size === file.size)) {
+        continue;
+      }
+      next.push(file);
+    }
+    setImages(next);
+  };
+
+  const removeImage = (index: number) => {
+    setImages((current) => current.filter((_, position) => position !== index));
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!title.trim() || !description.trim()) return toast.error('Add a title and describe the problem');
     if (!user?.email && !reporterEmail.trim()) return toast.error('Add an email address so support can respond');
-    if (images.length > 3) return toast.error('Attach up to 3 images');
+    if (images.length > MAX_IMAGES) return toast.error(`Attach up to ${MAX_IMAGES} images`);
     const data = new FormData();
     data.append('title', title.trim());
     data.append('category', category);
@@ -33,7 +85,9 @@ export function FeedbackReportModal({ isOpen, onClose }: { isOpen: boolean; onCl
     try {
       await apiUpload('/private/feedback', data);
       toast.success('Problem report sent to the IndNet team');
-      setTitle(''); setDescription(''); setImages([]); setCategory('problem'); setReporterEmail(''); onClose();
+      setTitle(''); setDescription(''); setImages([]); setCategory('problem'); setReporterEmail('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      onClose();
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Could not send your report');
     } finally { setSaving(false); }
@@ -63,10 +117,71 @@ export function FeedbackReportModal({ isOpen, onClose }: { isOpen: boolean; onCl
       <label className="block text-xs font-semibold text-slate-700">What happened?
         <textarea required rows={5} value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1 w-full resize-y border border-slate-200 p-2 text-sm" placeholder="Steps, expected result, and what you saw" />
       </label>
-      <label className="block text-xs font-semibold text-slate-700">Screenshots
-        <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple onChange={(e) => setImages(Array.from(e.target.files || []).slice(0, 3))} className="mt-1 block w-full text-xs" />
-      </label>
-      {images.length > 0 && <p className="text-[11px] text-slate-500">{images.map((f) => f.name).join(', ')}</p>}
+
+      <div className="block text-xs font-semibold text-slate-700">
+        Screenshots <span className="font-normal text-slate-400">(optional)</span>
+        <input
+          ref={fileInputRef}
+          id="feedback-screenshots"
+          type="file"
+          accept={ACCEPTED_IMAGES}
+          multiple
+          className="sr-only"
+          onChange={(event) => {
+            addFiles(event.target.files);
+            event.currentTarget.value = '';
+          }}
+        />
+        <label
+          htmlFor="feedback-screenshots"
+          onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+          onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+          onDragLeave={(event) => { event.preventDefault(); setDragging(false); }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            addFiles(event.dataTransfer.files);
+          }}
+          className={`mt-1 flex cursor-pointer flex-col items-center justify-center gap-1.5 border-2 border-dashed px-4 py-5 text-center transition-colors ${
+            dragging
+              ? 'border-slate-900 bg-slate-100'
+              : 'border-slate-300 bg-slate-50 hover:border-slate-500 hover:bg-slate-100'
+          }`}
+        >
+          <span className="flex h-9 w-9 items-center justify-center border border-slate-300 bg-white text-slate-700">
+            {dragging ? <Upload className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
+          </span>
+          <span className="text-xs font-bold text-slate-900 underline decoration-slate-400 decoration-1 underline-offset-2">
+            {dragging ? 'Drop screenshots here' : 'Choose screenshots'}
+          </span>
+          <span className="text-[11px] font-normal text-slate-500">
+            or drag and drop · PNG, JPG, GIF, WebP · up to 5 MB each · max {MAX_IMAGES}
+          </span>
+        </label>
+        {images.length > 0 && (
+          <ul className="mt-2 space-y-1.5">
+            {previews.map((preview, index) => (
+              <li key={`${preview.file.name}-${preview.file.size}`} className="flex items-center gap-2 border border-slate-200 bg-white p-1.5">
+                {/* Local object URL; next/image is unnecessary for a temporary thumbnail. */}
+                <img src={preview.url} alt="" className="h-9 w-9 shrink-0 border border-slate-200 object-cover" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-medium text-slate-800">{preview.file.name}</span>
+                  <span className="block text-[10px] text-slate-500">{formatBytes(preview.file.size)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeImage(index)}
+                  className="p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                  aria-label={`Remove ${preview.file.name}`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" isLoading={saving}>Send report</Button></div>
     </form>
   </Modal>;

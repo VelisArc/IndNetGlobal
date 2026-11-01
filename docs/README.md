@@ -1,0 +1,36 @@
+# IndNetGlobal Documentation
+
+Start here for the current, production-accurate documentation.
+
+## Core
+
+| Document | Contents |
+| --- | --- |
+| [architecture.md](architecture.md) | production topology, request flows, data model, scaling rules |
+| [operations.md](operations.md) | deploy, rollback, health checks, DNS/TLS, secrets, monitoring |
+| [api_specification.md](api_specification.md) | API versioning, auth modes, scopes, endpoint groups, errors |
+| [permissions.md](permissions.md) | roles, account kinds, module access, API-key policy |
+| [database_schema.md](database_schema.md) | table domains, isolation rules, migration policy |
+| [frontend_routes.md](frontend_routes.md) | public, auth, workspace and admin routes with access |
+| [seo_and_ai_discovery.md](seo_and_ai_discovery.md) | canonical, hreflang, sitemaps, robots, structured data, Search Console |
+
+## Quality and operations
+
+| Document | Contents |
+| --- | --- |
+| [QA_REPORT.md](QA_REPORT.md) | latest API/ecosystem run and coverage |
+| [../qa/README.md](../qa/README.md) | QA harness usage, safety and cleanup |
+| [BACKUP.md](BACKUP.md) | database and upload backup procedure |
+| [ADMIN_FEATURE_GAP.md](ADMIN_FEATURE_GAP.md) | admin console gap list |
+| [private_procurement_examples.md](private_procurement_examples.md) | procurement flow examples |
+
+## Historical planning documents
+
+These describe earlier plans and may not match the current build:
+
+`mvp_plan.md`, `roadmap.md`, `build_progress.md`, `ai_design.md`.
+
+## Rule
+
+When behaviour changes, update the document that describes it in the same
+change. Documentation that contradicts the code is a bug.

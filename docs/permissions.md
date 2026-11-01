@@ -1,19 +1,99 @@
-# Role / Permission Matrix (Draft)
+# Roles and Permissions
 
-## Suggested Roles
-- org_admin
-- procurement_manager
-- approver
-- finance_viewer
-- supplier_manager
+Authorisation is enforced server-side. The frontend mirrors the same rules only
+to hide modules; it is never the authority.
 
-## Enforced in Current Build
-- `JwtAuthGuard`: bearer-token mandatory for private procurement APIs
-- `OrgScopeGuard`: JWT org is authority; optional `x-org-id` mismatch is blocked
-- `RolesGuard` + `@Roles(...)`: endpoint-level role enforcement
+## Guard chain
 
-## Current Role Rules
-- `org_admin`: full procurement access
-- `procurement_manager`: blueprint, BOM, RFQ, quote creation, PO creation
-- `approver`: approval decisions + read access
-- `finance_viewer`: read-only for quote/PO visibility
+Private routes use a combination of:
+
+1. **JwtAuthGuard** — validates the bearer token or resolves the `x-api-key`.
+2. **OrgScopeGuard** — pins the request to `user.organization_id`; a supplied
+   `x-org-id` must match it.
+3. **RolesGuard + @Roles(...)** — endpoint-level role requirement.
+4. **API-key scope check** — the resolved key must own the scope mapped to the
+   route (for example `quotes:write` for quote mutations).
+
+Platform roles (`owner`, `super_admin`, and the `platform_*` roles) bypass the
+organisation match where the endpoint is designed for cross-tenant operations.
+
+## User roles
+
+| Role | Scope |
+| --- | --- |
+| `owner` | platform owner; all platform and workspace capabilities |
+| `super_admin` | legacy platform role kept for existing tokens; treated like owner |
+| `platform_admin` | platform administration, organisations, catalog, plans |
+| `platform_operations` | operations: verification, catalog, broadcasts, ecosystem |
+| `platform_support` | user support, feedback, read-mostly admin access |
+| `platform_finance` | payments, invoices, subscription reporting |
+| `platform_auditor` | read-only audit, activity and compliance views |
+| `platform_viewer` | read-only platform overview |
+| `workspace_owner` | full control of one workspace |
+| `org_admin` | full control of one workspace except platform actions |
+| `procurement_manager` | catalogue, suppliers, inquiries, quotes, orders, inventory, shipments, documents, analytics |
+| `approver` | read procurement plus approval decisions |
+| `finance_viewer` | read-only quotes, purchase orders, payments and subscription |
+| `product_designer` | catalogue/BOM authoring where enabled |
+| `viewer` | read-only workspace access |
+
+Admin console access is filtered by `frontend/src/lib/admin-access.ts`; the same
+role-to-module map must stay in sync with backend `@Roles` decorators.
+
+## Account kinds
+
+An organisation is either a company or a personal account. The public identity
+endpoint (`/public/orgs/:id/identity`) is the single source of truth.
+
+**Personal accounts can:**
+- discover products, categories and suppliers
+- buy listed items directly from sellers
+- send product inquiries and B2B sourcing requests as a buyer
+- use the Product Ecosystem tab (listing connections + their sourcing requests)
+- message partners, manage favourites, account profile and settings
+
+**Personal accounts cannot:**
+- create company-level connections or invites
+- access procurement, quotes, approvals, purchase orders, payments, inventory,
+  shipments, documents, analytics, audit, teams, API keys, subscription, or
+  company verification
+
+The module lists live in `frontend/src/lib/account-access.ts`
+(`PERSONAL_NAV_HREFS` and `COMPANY_ONLY_PREFIXES`). The sidebar and the
+`CompanyOnlyGate` read those lists, so adding a page to one without the other
+causes the "page exists but access is denied" mismatch this project had with
+`/workspace/connections`. When you add a module, update both lists and, if the
+API is open to personal accounts, confirm the service layer allows it.
+
+## Company status
+
+| Status | Effect |
+| --- | --- |
+| `draft` | not discoverable |
+| `pending_verification` | discoverable with pending badge; verification queue |
+| `verified` | verified badge and trust signals |
+| `suspended` / `blocked` / `deactivated` | excluded from public discovery and open-pool claiming |
+
+Verification is a separate workflow: a company submits details and evidence,
+platform staff approve or reject with a reason, and the decision is recorded in
+the activity ledger with the acting person.
+
+## API keys
+
+- Workspace keys are created by workspace owners/admins and limited to workspace
+  scopes.
+- Platform keys are created in the admin console and limited to platform scopes.
+- Keys are hashed at rest, shown once, support rotation, disable/enable and
+  revoke.
+- A key inherits a role template's scope set at creation; changing the template
+  later does not widen an existing key.
+- Key management endpoints always require a human bearer session, so a leaked
+  key cannot mint or widen other keys.
+
+## Data access rules
+
+- Tenant data is always filtered by `organization_id`.
+- Public endpoints exclude personal organisations and non-public products.
+- Personal identities expose only display name, headline, city/country and
+  verification state through the public identity endpoint.
+- Every mutation is attributed to the acting user in the activity ledger.

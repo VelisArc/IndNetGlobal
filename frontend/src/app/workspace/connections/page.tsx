@@ -157,6 +157,14 @@ export default function ConnectionsPage() {
     }
   }, [requestedTab]);
 
+  // Personal accounts live in the Product Ecosystem: network invites and the
+  // company registry need a company profile, so open the tab they can use.
+  useEffect(() => {
+    if (isPersonalOrg && !requestedTab) {
+      setActiveTab('products');
+    }
+  }, [isPersonalOrg, requestedTab]);
+
   // ============================================================
   // Product Ecosystem (product connections + sourcing requests)
   // ============================================================

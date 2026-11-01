@@ -1,6 +1,6 @@
 # API QA report — workspace and platform surfaces
 
-**Date:** 2026-10-29
+**Date:** 2026-11-01
 **Target:** `https://api.indnet.in/api/v1` (production)
 **Credentials:** scoped workspace keys (buyer and supplier) and a scoped
 platform key
@@ -11,13 +11,13 @@ platform key
 
 | Pass | Fail | Skip | Warn |
 | ---: | ---: | ---: | ---: |
-| 180 | 0 | 1 | 3 |
+| 186 | 0 | 1 | 4 |
 
 The skip is the 10 MB upload probe (the test link is too slow for a reliable
-probe). The warnings are two routes the workspace key is intentionally not
-granted (`/verifications`, connection contact lookup) and the connection
-invite journey, which needs a company profile that this QA workspace does not
-have.
+probe). Warnings are two routes the workspace key is intentionally not granted
+(`/verifications`, connection contact lookup) and the connection invite journey,
+which needs a company profile that this personal QA workspace does not have.
+Cleanup was applied over SSH after the run; the fixture tables were left empty.
 
 ## Route coverage
 

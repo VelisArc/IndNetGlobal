@@ -9,6 +9,7 @@ export const PERSONAL_NAV_HREFS = new Set<string>([
   '/workspace',
   '/search',
   '/workspace/geo',
+  '/workspace/connections',
   '/workspace/inquiries',
   '/workspace/purchases',
   '/workspace/chat',
@@ -22,7 +23,6 @@ export const PERSONAL_NAV_HREFS = new Set<string>([
 export const COMPANY_ONLY_PREFIXES: readonly string[] = [
   '/workspace/products',
   '/workspace/suppliers',
-  '/workspace/connections',
   '/workspace/quotes',
   '/workspace/approvals',
   '/workspace/orders',

@@ -44,6 +44,47 @@ const planCta: Record<string, string> = {
   enterprise: 'Talk to Sales',
 };
 
+const FAQS = [
+  {
+    question: 'Can I use IndNetGlobal without registering a company?',
+    answer:
+      'Yes. A personal workspace can discover products, buy listed items directly, send product inquiries and message partners. Procurement, inventory, quotes, approvals and the supplier network unlock once you register a company profile.',
+  },
+  {
+    question: 'What is included in the free plan?',
+    answer:
+      'The free workspace covers supplier and product discovery, a limited number of products and inquiries, messaging and personal buying. The live limits for each plan are listed in the workspace limits table on this page and mirrored in the workspace usage page.',
+  },
+  {
+    question: 'How are product payments handled?',
+    answer:
+      'Product purchases are arranged directly with the seller, either cash on delivery or through the seller-provided UPI or payment link shown on their profile. IndNetGlobal checkout is used only for subscription billing, never for product payments.',
+  },
+  {
+    question: 'Do you offer API access?',
+    answer:
+      'Eligible plans can issue scoped workspace API keys from the workspace. A key can only call endpoints covered by its granted scopes, and platform-admin keys are separate from workspace keys. See the API integrations guide for endpoints and authentication.',
+  },
+  {
+    question: 'How does supplier verification work?',
+    answer:
+      'Suppliers can complete company verification, and verified profiles carry a verification badge with the checks completed. Certification records and trust signals appear on the supplier profile, so buyers can validate capabilities before contracting.',
+  },
+];
+
+const FAQ_SCHEMA = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: FAQS.map((faq) => ({
+    '@type': 'Question',
+    name: faq.question,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: faq.answer,
+    },
+  })),
+};
+
 export default async function PricingPage() {
   const plans = await getPublicPlans();
   const limitKeys = Array.from(
@@ -226,6 +267,31 @@ export default async function PricingPage() {
             </table>
           </div>
         </div>
+      </section>
+
+      <section className="bg-surface-muted py-10" aria-labelledby="pricing-faq">
+        <div className="page-shell max-w-3xl">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Answers
+          </p>
+          <h2 id="pricing-faq" className="mt-1 text-2xl font-bold text-slate-900">
+            Frequently asked questions
+          </h2>
+          <dl className="mt-6 divide-y divide-slate-200 border-y border-slate-200 bg-white px-5">
+            {FAQS.map((faq) => (
+              <div key={faq.question} className="py-4">
+                <dt className="text-sm font-bold text-slate-900">{faq.question}</dt>
+                <dd className="mt-1 text-sm leading-6 text-slate-600">{faq.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(FAQ_SCHEMA).replace(/</g, '\\u003c'),
+          }}
+        />
       </section>
 
       <section className="py-8">

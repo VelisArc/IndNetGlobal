@@ -515,6 +515,53 @@ export class ApiKeyService {
     return keys.map((key) => this.safeKey(key));
   }
 
+  private resolveRequestedScopes(
+    scope: 'workspace' | 'platform',
+    role: string,
+    body: any,
+  ): { scopes: string[]; templateId: string } {
+    const allowed = new Set(this.allowedScopes(scope, role));
+    let templateId = body?.template_id
+      ? String(body.template_id).slice(0, 60)
+      : '';
+    let scopes: string[] = Array.from(
+      new Set<string>(
+        Array.isArray(body?.scopes)
+          ? body.scopes.filter(
+              (item: unknown): item is string => typeof item === 'string',
+            )
+          : [],
+      ),
+    );
+    if (templateId && templateId !== 'custom') {
+      const template = (
+        TEMPLATE_DEFINITIONS[scope] as ReadonlyArray<{
+          id: string;
+          scopes: readonly string[];
+          roles: readonly string[];
+        }>
+      ).find((item) => item.id === templateId);
+      if (!template)
+        throw new BadRequestException('Unknown API key template');
+      if (!template.roles.includes(role))
+        throw new ForbiddenException(
+          'This API key template is not available for your role',
+        );
+      // A caller that names a template and omits scopes gets exactly the
+      // template's permissions; scopes are still filtered by the role grant.
+      if (!scopes.length) scopes = [...template.scopes];
+    }
+    if (!scopes.length)
+      throw new BadRequestException(
+        'Select at least one permission or an API key template',
+      );
+    if (scopes.some((item) => !allowed.has(item)))
+      throw new ForbiddenException(
+        'The selected permissions exceed your current role access',
+      );
+    return { scopes, templateId: templateId || 'custom' };
+  }
+
   async create(scope: 'workspace' | 'platform', actor: any, body: any) {
     this.assertScopeRole(scope, actor.role);
     if (scope === 'workspace') {
@@ -527,25 +574,8 @@ export class ApiKeyService {
         'API key name must be 120 characters or less',
       );
 
-    const allowed = new Set(this.allowedScopes(scope, actor.role));
-    const requestedScopes: string[] = Array.from(
-      new Set<string>(
-        Array.isArray(body.scopes)
-          ? body.scopes.filter(
-              (item: unknown): item is string => typeof item === 'string',
-            )
-          : [],
-      ),
-    );
-    if (
-      !requestedScopes.length ||
-      requestedScopes.some((item) => !allowed.has(item))
-    ) {
-      throw new ForbiddenException(
-        'The selected permissions exceed your current role access',
-      );
-    }
-    const templateId = String(body.template_id || 'custom').slice(0, 60);
+    const { scopes: requestedScopes, templateId } =
+      this.resolveRequestedScopes(scope, actor.role, body);
     const days = Number(body.expires_in_days ?? 90);
     if (!Number.isInteger(days) || days < 1 || days > 365)
       throw new BadRequestException('Expiry must be between 1 and 365 days');
@@ -638,22 +668,14 @@ export class ApiKeyService {
         );
       key.name = name;
     }
-    if (body.scopes !== undefined) {
-      const allowed = new Set(this.allowedScopes(scope, actor.role));
-      const requested: string[] = Array.from(
-        new Set<string>(
-          Array.isArray(body.scopes)
-            ? body.scopes.filter(
-                (item: unknown): item is string => typeof item === 'string',
-              )
-            : [],
-        ),
+    if (body.scopes !== undefined || body.template_id !== undefined) {
+      const resolved = this.resolveRequestedScopes(
+        scope,
+        actor.role,
+        body,
       );
-      if (!requested.length || requested.some((item) => !allowed.has(item)))
-        throw new ForbiddenException(
-          'The selected permissions exceed your current role access',
-        );
-      key.scopes = requested;
+      key.scopes = resolved.scopes;
+      key.template_id = resolved.templateId;
     }
     if (body.expires_at !== undefined) {
       const expiresAt = new Date(body.expires_at);

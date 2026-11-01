@@ -15,7 +15,7 @@ export default {
       { retry: 1 },
     );
     ctx.expectStatus(identity, 200, 'workspace identity');
-    const kind = identity.data?.kind === 'company' ? 'company' : 'personal';
+    const kind = identity.body?.kind === 'company' ? 'company' : 'personal';
 
     const personalReads = [
       '/inquiries?as=buyer',

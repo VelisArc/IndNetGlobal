@@ -89,7 +89,7 @@ const platform = config.platformKey
 const identity = await ws
   .get(`/public/orgs/${encodeURIComponent(config.orgId)}/identity`, { retry: 1 })
   .catch(() => null);
-const workspaceKind = identity?.data?.kind === 'company' ? 'company' : 'personal';
+const workspaceKind = identity?.body?.kind === 'company' ? 'company' : 'personal';
 config.workspaceKind = workspaceKind;
 
 // Suites that exercise company modules. They cannot run against a personal

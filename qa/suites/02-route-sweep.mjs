@@ -44,6 +44,15 @@ const SKIP_PREFIXES = [
   '/api/v1/webhooks',
 ];
 
+// Routes that intentionally answer 403 for a full workspace key: account
+// verification is platform-only, and contact details are readable only for
+// organisations the workspace is actually connected to (the sweep uses a
+// placeholder id).
+const EXPECTED_FORBIDDEN = [
+  /^\/api\/v1\/verifications$/,
+  /^\/api\/v1\/private\/iam\/connections\/[^/]+\/contacts$/,
+];
+
 function fillParams(route) {
   return route.replace(/:([A-Za-z0-9_]+)/g, (_, name) => PARAM_VALUES[name] || ZERO_UUID);
 }
@@ -125,6 +134,14 @@ export default {
     ).length;
     const adminGated = inventory.filter((route) => route.path.startsWith('/api/v1/private/admin')).length;
 
+    const expectedForbidden = forbidden.filter((entry) =>
+      EXPECTED_FORBIDDEN.some((pattern) => pattern.test(entry.route)),
+    );
+    const unexpectedForbidden = forbidden.filter(
+      (entry) =>
+        !EXPECTED_FORBIDDEN.some((pattern) => pattern.test(entry.route)),
+    );
+
     ctx.coverage.routeSweep = {
       authenticatedRoutes: authenticated.length,
       publicRoutes: publicRoutes.length,
@@ -134,12 +151,15 @@ export default {
       serverErrors: serverErrors.length,
       unauthorized: unauthorized.length,
       forbidden: forbidden.length,
+      expectedForbidden: expectedForbidden.length,
+      unexpectedForbidden: unexpectedForbidden.length,
       clientErrors: clientErrors.length,
       mutatingRoutes: mutating,
       adminGated,
       serverErrorDetails: serverErrors.slice(0, 40),
       unauthorizedDetails: unauthorized.slice(0, 20),
-      forbiddenDetails: forbidden.slice(0, 40),
+      expectedForbiddenDetails: expectedForbidden.slice(0, 20),
+      forbiddenDetails: unexpectedForbidden.slice(0, 40),
       publicErrorDetails: publicErrors.slice(0, 20),
     };
 
@@ -163,7 +183,7 @@ export default {
       ctx.warn(`sweep ${failure.status} ${failure.route}`, failure.body);
     }
 
-    for (const gate of forbidden.slice(0, 8)) {
+    for (const gate of unexpectedForbidden.slice(0, 8)) {
       ctx.warn(
         `scope-gated ${gate.route}`,
         ctx.config.workspaceKind === 'personal'

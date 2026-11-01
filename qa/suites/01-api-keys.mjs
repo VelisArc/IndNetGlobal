@@ -1,5 +1,7 @@
 import { ApiClient } from '../lib/client.mjs';
 
+const ZERO = '00000000-0000-4000-8000-000000000000';
+
 export default {
   id: '01-api-keys',
   title: 'key lifecycle and scope enforcement',
@@ -23,6 +25,48 @@ export default {
       ctx.expect(Array.isArray(templates), 'templates response is not an array', res);
       ctx.expect(templates.length > 0, 'no workspace templates returned', res);
       return `${templates.length} templates`;
+    });
+
+    await ctx.test('every template creates a working key', async () => {
+      const listRes = await keyAdmin.get('/private/api-keys/templates');
+      const body = ctx.data(listRes, 'templates');
+      const templates = body?.templates || [];
+      const failures = [];
+      let checked = 0;
+      for (const template of templates) {
+        const created = await keyAdmin.post('/private/api-keys', {
+          name: `${ctx.marker}-tpl-${template.id}`,
+          template_id: template.id,
+          expires_in_days: 1,
+        });
+        if (created.status !== 201) {
+          failures.push(`${template.id} create → ${created.status}`);
+          continue;
+        }
+        const id = created.body?.id;
+        const actual = (created.body?.scopes || []).slice().sort().join(',');
+        const expected = (template.scopes || []).slice().sort().join(',');
+        if (actual !== expected) {
+          failures.push(`${template.id} scopes ${actual} ≠ ${expected}`);
+        }
+        checked += 1;
+        ctx.dbRow('api_keys', id);
+        const removed = await keyAdmin.del(`/private/api-keys/${id}`);
+        if (![200, 204].includes(removed.status)) {
+          failures.push(`${template.id} delete → ${removed.status}`);
+        }
+      }
+      ctx.expect(failures.length === 0, failures.join(' | '));
+      return `${checked}/${templates.length} templates`;
+    });
+
+    await ctx.test('unknown template is rejected', async () => {
+      const res = await keyAdmin.post('/private/api-keys', {
+        name: `${ctx.marker}-unknown-template`,
+        template_id: 'qa-does-not-exist',
+        expires_in_days: 1,
+      });
+      ctx.expectStatus(res, 400, 'unknown template');
     });
 
     await ctx.test('create a read-only key', async () => {
@@ -63,6 +107,45 @@ export default {
       ctx.expectStatus(res, 403, 'read-only product write');
     });
 
+    await ctx.test('key list is scoped and secret-free', async () => {
+      const res = await keyAdmin.get('/private/api-keys');
+      const body = ctx.data(res, 'api-keys');
+      const rows = Array.isArray(body) ? body : body?.keys || [];
+      const row = rows.find((item) => item.id === readKeyId);
+      ctx.expect(!!row, 'created key missing from the key list', res);
+      ctx.expect(
+        !('api_key' in row) && !('key_hash' in row) && !('hashed_key' in row),
+        'key list exposes secret material',
+        res,
+      );
+      const scopes = (row.scopes || []).slice().sort().join(',');
+      ctx.expect(
+        scopes === 'chat:read,products:read',
+        `stored scopes ${scopes} do not match the request`,
+        res,
+      );
+      ctx.expect(!!row.key_prefix, 'key_prefix missing from the list', res);
+      return `${row.key_prefix} · ${scopes}`;
+    });
+
+    await ctx.test('read-only key is confined to its scopes', async () => {
+      const client = new ApiClient({
+        baseUrl: ctx.config.apiBase,
+        apiKey: readKey,
+        timeoutMs: ctx.config.timeoutMs,
+      });
+      const chatRead = await client.get('/private/chat/unread');
+      ctx.expectStatus(chatRead, 200, 'scoped chat read');
+      const chatWrite = await client.post('/private/chat/conversations', {
+        participant_id: ZERO,
+      });
+      ctx.expectStatus(chatWrite, 403, 'scoped chat write');
+      const keyManagement = await client.get('/private/api-keys');
+      ctx.expectStatus(keyManagement, 403, 'scoped key management');
+      const analytics = await client.get('/private/analytics/dashboard');
+      ctx.expectStatus(analytics, 403, 'scoped analytics read');
+    });
+
     await ctx.test('scope escalation is rejected on create', async () => {
       const res = await keyAdmin.post('/private/api-keys', {
         name: `${ctx.marker}-bad-scope`,
@@ -93,6 +176,17 @@ export default {
       });
       const newRes = await newClient.get('/auth/me');
       ctx.expectStatus(newRes, 200, 'new key after rotate');
+
+      const list = await keyAdmin.get('/private/api-keys');
+      const rows = Array.isArray(list.body) ? list.body : list.body?.keys || [];
+      const row = rows.find((item) => item.id === readKeyId);
+      ctx.expect(!!row, 'rotated key missing from the key list', list);
+      const scopes = (row.scopes || []).slice().sort().join(',');
+      ctx.expect(
+        scopes === 'chat:read,products:read',
+        `rotation changed the scopes to ${scopes}`,
+        list,
+      );
     });
 
     await ctx.test('disable and enable control access', async () => {
@@ -134,6 +228,16 @@ export default {
       });
       const blocked = await revokedClient.get('/auth/me');
       ctx.expectStatus(blocked, 401, 'revoked key');
+
+      const list = await keyAdmin.get('/private/api-keys');
+      const rows = Array.isArray(list.body) ? list.body : list.body?.keys || [];
+      const row = rows.find((item) => item.id === readKeyId);
+      ctx.expect(!!row, 'revoked key disappeared without an audit trail', list);
+      ctx.expect(
+        row.is_active === false || !!row.revoked_at,
+        'revoked key is still marked active',
+        list,
+      );
       readKeyId = null;
     });
 

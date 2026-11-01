@@ -386,17 +386,30 @@ export default {
     });
 
     await ctx.test('create read-only platform key', async () => {
+      // Naming a template without explicit scopes must produce exactly the
+      // template's permissions, so key provisioning can be fully automated.
       const res = await ctx.platform.post('/private/admin/api-keys', {
         name: `${ctx.marker}-platform-read`,
         template_id: 'platform-read-only',
-        scopes: ['organizations:read', 'users:read'],
         expires_in_days: 1,
       });
       const body = ctx.data(res, 'platform key');
       keyId = body?.id;
       readKey = body?.api_key;
       ctx.expect(!!keyId && !!readKey, 'platform key missing', res);
+      const scopes = body?.scopes || [];
+      ctx.expect(
+        scopes.includes('organizations:read'),
+        'template key is missing organizations:read',
+        res,
+      );
+      ctx.expect(
+        !scopes.includes('organizations:write'),
+        'read-only template key granted a write scope',
+        res,
+      );
       ctx.dbRow('api_keys', keyId);
+      return `${scopes.length} template scopes`;
     });
 
     await ctx.test('read-only platform key is scoped', async () => {

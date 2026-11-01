@@ -33,8 +33,13 @@ export default {
       return `${user.email} · ${user.role}`;
     });
 
-    await ctx.test('API key list is visible to the key itself', async () => {
+    await ctx.test('API key list matches account kind', async () => {
       const res = await ctx.ws.get('/private/api-keys');
+      if (ctx.config.workspaceKind === 'personal') {
+        // API keys are a company module; personal workspaces must be denied.
+        ctx.expectStatus(res, 403, 'personal api-keys');
+        return 'company-only (personal workspace)';
+      }
       const keys = ctx.data(res, 'api-keys');
       ctx.expect(Array.isArray(keys), 'api-keys response is not an array', res);
       ctx.expect(keys.length > 0, 'no API keys returned', res);

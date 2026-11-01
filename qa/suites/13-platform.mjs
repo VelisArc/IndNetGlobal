@@ -223,6 +223,10 @@ export default {
     });
 
     await ctx.test('admin team rename', async () => {
+      if (ctx.config.workspaceKind !== 'company') {
+        ctx.skip('admin team rename', 'workspace teams require a company workspace');
+        return;
+      }
       const create = await ctx.ws.post('/private/iam/teams', {
         name: tag(ctx.marker, 'Admin QA Team'),
       });

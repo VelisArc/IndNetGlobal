@@ -443,6 +443,7 @@ export class AuthController {
   @Get('oauth/:provider/url')
   async oauthUrl(
     @Param('provider') provider: 'google' | 'github' | 'microsoft',
+    @Query('frontend_origin') frontendOrigin: string | undefined,
     @Req() req: any,
     @Res({ passthrough: true }) res: any,
   ) {
@@ -459,6 +460,7 @@ export class AuthController {
     const state = this.authSecurityService.generateOAuthState(
       provider,
       userAgent,
+      frontendOrigin,
     );
     res.cookie(OAUTH_STATE_COOKIE, state, {
       httpOnly: true,
@@ -535,13 +537,23 @@ export class AuthController {
         session_id: result.sessionId,
         is_new: String(result.is_new),
       }).toString();
-      return res.redirect(302, `${frontendUrl}/auth/callback#${fragment}`);
+      // Return to the same public site that started the flow (both indnet.in
+      // and indnetglobal.com are allow-listed) instead of forcing a domain.
+      const target = (result.frontend_origin || frontendUrl).replace(
+        /\/+$/,
+        '',
+      );
+      return res.redirect(302, `${target}/auth/callback#${fragment}`);
     } catch (err: any) {
       const raw = Array.isArray(err?.message) ? err.message[0] : err?.message;
       const message = String(raw || 'OAuth sign-in failed');
+      const target = (
+        this.authSecurityService.resolveOAuthFrontendOrigin(state) ||
+        frontendUrl
+      ).replace(/\/+$/, '');
       return res.redirect(
         302,
-        `${frontendUrl}/login#oauth_error=${encodeURIComponent(message)}`,
+        `${target}/login#oauth_error=${encodeURIComponent(message)}`,
       );
     }
   }

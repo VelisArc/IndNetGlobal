@@ -55,6 +55,8 @@ services:
         value: "12"
       - key: FRONTEND_URL
         value: https://indnet.in
+      - key: FRONTEND_URLS
+        value: https://indnet.in,https://www.indnet.in,https://indnetglobal.com,https://www.indnetglobal.com
       - key: CORS_ORIGINS
         value: https://indnet.in,https://www.indnet.in,https://indnetglobal.pages.dev,https://indnetglobal.com,https://www.indnetglobal.com
       - key: CORS_ORIGIN

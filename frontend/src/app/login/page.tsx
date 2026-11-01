@@ -90,6 +90,9 @@ export default function LoginPage() {
       clearError();
       const { url } = await apiGet<{ url: string }>(
         `/auth/oauth/${provider}/url`,
+        typeof window !== 'undefined'
+          ? { frontend_origin: window.location.origin }
+          : undefined,
       );
       window.location.href = url;
     } catch (err: any) {

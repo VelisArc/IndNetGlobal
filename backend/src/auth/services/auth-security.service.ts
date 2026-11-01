@@ -251,8 +251,10 @@ export class AuthSecurityService {
     sessionId: string;
     user: Partial<User>;
     is_new: boolean;
+    /** Allow-listed site that started the flow, when it was supplied. */
+    frontend_origin?: string;
   }> {
-    this.consumeOAuthState(oauthData.state, provider);
+    const oauthState = this.consumeOAuthState(oauthData.state, provider);
 
     // Never trust client-supplied identity. The provider token is the sole
     // source of truth for email/subject.
@@ -404,6 +406,7 @@ export class AuthSecurityService {
       sessionId,
       user,
       is_new: isNew,
+      frontend_origin: oauthState.frontend_origin,
     };
   }
 
@@ -556,7 +559,10 @@ export class AuthSecurityService {
             'OAuth provider did not return a verified identity',
           );
         }
-        return { email: String(email).toLowerCase(), subject: String(profile.id) };
+        return {
+          email: String(email).toLowerCase(),
+          subject: String(profile.id),
+        };
       }
 
       if (provider === 'github') {
@@ -618,9 +624,15 @@ export class AuthSecurityService {
     }
   }
 
-  generateOAuthState(provider: string, userAgent?: string): string {
+  generateOAuthState(
+    provider: string,
+    userAgent?: string,
+    frontendOrigin?: string,
+  ): string {
     // Stateless, signed state: no process-local map, so callbacks work across
     // restarts and multiple API instances and the value cannot be forged.
+    // The frontend origin is allow-listed, so the callback can return the
+    // visitor to the exact domain (indnet.in or indnetglobal.com) they used.
     const payload = Buffer.from(
       JSON.stringify({
         provider,
@@ -629,8 +641,13 @@ export class AuthSecurityService {
         // the primary proof; the UA hash is a fallback for browsers that drop
         // the cross-site cookie.
         ua: userAgent
-          ? crypto.createHash('sha256').update(userAgent).digest('hex').slice(0, 24)
+          ? crypto
+              .createHash('sha256')
+              .update(userAgent)
+              .digest('hex')
+              .slice(0, 24)
           : null,
+        frontend_origin: this.normalizeFrontendOrigin(frontendOrigin),
         expires_at: Date.now() + 10 * 60 * 1000,
       }),
     ).toString('base64url');
@@ -639,6 +656,68 @@ export class AuthSecurityService {
       .update(payload)
       .digest('base64url');
     return `${payload}.${signature}`;
+  }
+
+  /**
+   * Public sites allowed to receive an OAuth return. `CORS_ORIGINS` is the
+   * single source of truth for browser origins; `FRONTEND_URLS`/`FRONTEND_URL`
+   * are kept for deployments that configure them separately.
+   */
+  private allowedFrontendOrigins(): string[] {
+    const raw = [
+      ...appConfig.corsOrigins,
+      ...(process.env.FRONTEND_URLS || '').split(','),
+      process.env.FRONTEND_URL || '',
+    ]
+      .map((value) => value.trim().replace(/\/+$/, '').toLowerCase())
+      .filter(Boolean);
+    return Array.from(new Set(raw));
+  }
+
+  /** Only returns an origin that is configured for this deployment. */
+  private normalizeFrontendOrigin(origin?: string | null): string | null {
+    if (!origin) return null;
+    try {
+      const parsed = new URL(origin);
+      if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+      const normalized = parsed.origin.toLowerCase();
+      return this.allowedFrontendOrigins().includes(normalized)
+        ? normalized
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Reads the allow-listed frontend origin from a signed state without
+   * consuming it. Used on the error path so a failed login still returns to
+   * the domain the visitor started from.
+   */
+  resolveOAuthFrontendOrigin(state?: string): string | null {
+    if (!state) return null;
+    try {
+      const [payload, signature] = state.split('.');
+      if (!payload || !signature) return null;
+      const expected = crypto
+        .createHmac('sha256', this.oauthStateSecret)
+        .update(payload)
+        .digest();
+      const received = Buffer.from(signature, 'base64url');
+      if (
+        received.length !== expected.length ||
+        !crypto.timingSafeEqual(received, expected)
+      ) {
+        return null;
+      }
+      const entry = JSON.parse(
+        Buffer.from(payload, 'base64url').toString('utf8'),
+      ) as { expires_at?: number; frontend_origin?: string };
+      if (!entry?.expires_at || entry.expires_at < Date.now()) return null;
+      return this.normalizeFrontendOrigin(entry.frontend_origin);
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -676,7 +755,10 @@ export class AuthSecurityService {
     }
   }
 
-  private consumeOAuthState(state: string, provider: string): void {
+  private consumeOAuthState(
+    state: string,
+    provider: string,
+  ): { frontend_origin?: string } {
     if (!state) {
       throw new UnauthorizedException('Missing OAuth state');
     }
@@ -700,7 +782,11 @@ export class AuthSecurityService {
     ) {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
-    let entry: { provider?: string; expires_at?: number };
+    let entry: {
+      provider?: string;
+      expires_at?: number;
+      frontend_origin?: string;
+    };
     try {
       entry = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     } catch {
@@ -713,6 +799,10 @@ export class AuthSecurityService {
     ) {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
+    return {
+      frontend_origin:
+        this.normalizeFrontendOrigin(entry.frontend_origin) || undefined,
+    };
   }
 
   buildOAuthUrl(

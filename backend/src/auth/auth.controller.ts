@@ -28,6 +28,10 @@ import {
   Role,
   LoginDto,
   RegisterDto,
+  RegisterStartDto,
+  RegisterVerifyOtpDto,
+  RegisterResendOtpDto,
+  RegisterCompleteDto,
   RefreshTokenDto,
   ForgotPasswordDto,
   ResetPasswordDto,
@@ -123,6 +127,46 @@ export class AuthController {
   @Post('register')
   async register(@Body() dto: RegisterDto): Promise<AuthResult> {
     return this.authService.register(dto);
+  }
+
+  // Two-step sign-up used by the web app: identity -> emailed code -> contact
+  // details. The account row is only created by the last step.
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('public_registration')
+  @Post('register/start')
+  async registerStart(@Body() dto: RegisterStartDto, @Req() req: any) {
+    return this.authService.startRegistration(dto, getClientIp(req));
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('public_registration')
+  @Post('register/verify-otp')
+  async registerVerifyOtp(@Body() dto: RegisterVerifyOtpDto) {
+    return this.authService.verifyRegistrationOtp(dto.email, dto.otp);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('public_registration')
+  @Post('register/resend-otp')
+  async registerResendOtp(@Body() dto: RegisterResendOtpDto) {
+    return this.authService.resendRegistrationOtp(dto.email);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @UseGuards(FeatureFlagGuard)
+  @RequiresFeatureFlag('public_registration')
+  @Post('register/complete')
+  async registerComplete(
+    @Body() dto: RegisterCompleteDto,
+  ): Promise<AuthResult> {
+    return this.authService.completeRegistration(dto);
   }
 
   @Public()

@@ -24,6 +24,7 @@ import { companyProfileHref, displayEntityName } from '@/lib/entity';
 import { Toaster, toast } from 'sonner';
 import type { Product } from '@/lib/types';
 import { getFullImageUrl, formatProductPrice, formatDecimal } from '@/lib/utils';
+import { COUNTRY_NAME_OPTIONS } from '@/lib/country-codes';
 import { ProductImage } from '@/components/product-image';
 
 export default function ProductDetailPage() {
@@ -1220,17 +1221,29 @@ export default function ProductDetailPage() {
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Country"
-              required
-              value={buyShipping.country}
-              onChange={(event) =>
-                setBuyShipping((current) => ({
-                  ...current,
-                  country: event.target.value,
-                }))
-              }
-            />
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-text">
+                Country
+              </label>
+              <select
+                required
+                value={buyShipping.country}
+                onChange={(event) =>
+                  setBuyShipping((current) => ({
+                    ...current,
+                    country: event.target.value,
+                  }))
+                }
+                className="w-full rounded-lg border border-border bg-white px-3.5 py-3 text-base outline-none hover:border-border-dark focus:border-primary-400 focus-visible:outline-2 focus-visible:outline-primary-500"
+              >
+                <option value="">Select country</option>
+                {COUNTRY_NAME_OPTIONS.map((country) => (
+                  <option key={`checkout-country-${country.value}`} value={country.value}>
+                    {country.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <Input
               label="PIN code"
               value={buyShipping.pin_code}

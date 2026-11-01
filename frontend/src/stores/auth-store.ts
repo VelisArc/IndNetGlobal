@@ -58,6 +58,19 @@ interface AuthState {
     country?: string;
     invitation_token?: string;
   }) => Promise<{ requires2FA: boolean }>;
+  /**
+   * Final step of the verified sign-up wizard. The account only exists once
+   * this succeeds, and the server has already proven the email address.
+   */
+  completeRegistration: (data: {
+    email: string;
+    registration_token: string;
+    country_code: string;
+    phone: string;
+    country: string;
+    address_line_1: string;
+    city: string;
+  }) => Promise<{ requires2FA: boolean }>;
   logout: () => Promise<void>;
   loadUser: () => void;
   clearError: () => void;
@@ -108,6 +121,27 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ isLoading: true, error: null });
     try {
       const result = await apiPost<AuthResult>('/auth/register', data);
+      if (result.requires2FA) {
+        set({ isLoading: false });
+        return { requires2FA: true };
+      }
+      if (!persistAuthSession(result)) {
+        set({ isLoading: false, error: 'Failed to save session. Please try again.' });
+        throw new Error('Session persistence failed');
+      }
+      set({ user: result.user, isAuthenticated: true, isLoading: false, hasHydrated: true });
+      return { requires2FA: false };
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Registration failed';
+      set({ isLoading: false, error: Array.isArray(message) ? message[0] : message });
+      throw error;
+    }
+  },
+
+  completeRegistration: async (data) => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiPost<AuthResult>('/auth/register/complete', data);
       if (result.requires2FA) {
         set({ isLoading: false });
         return { requires2FA: true };

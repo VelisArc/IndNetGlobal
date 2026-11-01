@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { COUNTRY_NAME_OPTIONS } from '@/lib/country-codes';
 import { Toaster, toast } from 'sonner';
 
 const money = (value: number | string | undefined | null, currency = 'INR') => {
@@ -49,7 +50,7 @@ const movementTypes = [
   { value: 'transfer', label: 'Transfer' },
 ];
 
-const emptyWarehouse = { name: '', code: '', city: '', state: '', country: 'IN' };
+const emptyWarehouse = { name: '', code: '', city: '', state: '', country: 'India' };
 const emptyItem = {
   warehouse_id: '',
   sku: '',
@@ -457,7 +458,12 @@ export default function InventoryPage() {
             <Input label="City" value={warehouseForm.city} onChange={(e) => setWarehouseForm({ ...warehouseForm, city: e.target.value })} />
             <Input label="State" value={warehouseForm.state} onChange={(e) => setWarehouseForm({ ...warehouseForm, state: e.target.value })} />
           </div>
-          <Input label="Country" value={warehouseForm.country} onChange={(e) => setWarehouseForm({ ...warehouseForm, country: e.target.value })} />
+          <Select
+            label="Country"
+            value={warehouseForm.country}
+            options={COUNTRY_NAME_OPTIONS}
+            onChange={(e) => setWarehouseForm({ ...warehouseForm, country: e.target.value })}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setWarehouseModal(false)}>Cancel</Button>
             <Button type="submit" isLoading={saving}>Create warehouse</Button>

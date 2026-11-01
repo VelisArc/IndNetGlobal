@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { COUNTRY_ISO_OPTIONS } from '@/lib/country-codes';
 import { Toaster, toast } from 'sonner';
 
 const money = (value: number | string | undefined | null, currency = 'INR') => {
@@ -323,8 +324,18 @@ export default function ShipmentsPage() {
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Origin country" value={form.origin_country} onChange={(e) => setForm({ ...form, origin_country: e.target.value.toUpperCase() })} maxLength={2} />
-            <Input label="Destination country" value={form.destination_country} onChange={(e) => setForm({ ...form, destination_country: e.target.value.toUpperCase() })} maxLength={2} />
+            <Select
+              label="Origin country"
+              value={form.origin_country}
+              options={COUNTRY_ISO_OPTIONS}
+              onChange={(e) => setForm({ ...form, origin_country: e.target.value })}
+            />
+            <Select
+              label="Destination country"
+              value={form.destination_country}
+              options={COUNTRY_ISO_OPTIONS}
+              onChange={(e) => setForm({ ...form, destination_country: e.target.value })}
+            />
           </div>
           <Input label="Origin address" value={form.origin_address} onChange={(e) => setForm({ ...form, origin_address: e.target.value })} />
           <Input label="Destination address" value={form.destination_address} onChange={(e) => setForm({ ...form, destination_address: e.target.value })} />

@@ -1038,8 +1038,16 @@ export default function AccountPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Country</label>
-                  <input type="text" name="country" defaultValue={(user as any)?.country || ''}
-                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900" />
+                  <select name="country" defaultValue={(user as any)?.country || ''}
+                    className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 text-xs outline-none focus:ring-1 focus:ring-slate-900 focus:border-slate-900">
+                    <option value="">Select country</option>
+                    {(user as any)?.country && !COUNTRY_CODES.some((c) => c.name === (user as any)?.country) && (
+                      <option value={(user as any).country}>{(user as any).country}</option>
+                    )}
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={`profile-${c.iso}`} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <div>
@@ -2182,8 +2190,15 @@ export default function AccountPage() {
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Country</label>
-                <input type="text" name="country" defaultValue={editTarget?.country || 'India'} required
-                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900" />
+                <select name="country" defaultValue={editTarget?.country || 'India'} required
+                  className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900">
+                  {editTarget?.country && !COUNTRY_CODES.some((c) => c.name === editTarget?.country) && (
+                    <option value={editTarget.country}>{editTarget.country}</option>
+                  )}
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={`edit-country-${c.iso}`} value={c.name}>{c.name}</option>
+                  ))}
+                </select>
               </div>
             </div>
           )}
@@ -2429,9 +2444,12 @@ export default function AccountPage() {
                 onChange={(e) => setUserLocCountry(e.target.value)}
                 className="w-full px-3 py-2 rounded-none border border-slate-200 bg-white text-slate-800 outline-none focus:ring-1 focus:ring-slate-900"
               >
-                {COUNTRY_CODES.map((c, i) => (
-                  <option key={`loc-${c.iso}-${i}`} value={c.name}>
-                    {c.flag} {c.name}
+                {userLocCountry && !COUNTRY_CODES.some((c) => c.name === userLocCountry) && (
+                  <option value={userLocCountry}>{userLocCountry}</option>
+                )}
+                {COUNTRY_CODES.map((c) => (
+                  <option key={`loc-${c.iso}`} value={c.name}>
+                    {c.name}
                   </option>
                 ))}
               </select>

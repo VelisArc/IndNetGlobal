@@ -5,10 +5,13 @@ import {
   NotFoundException,
   ConflictException,
   InternalServerErrorException,
+  ServiceUnavailableException,
+  HttpException,
+  HttpStatus,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, MoreThan, LessThan } from 'typeorm';
+import { Repository, In, MoreThan, LessThan, IsNull } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { v4 as uuidv4 } from 'uuid';
 import * as crypto from 'crypto';
@@ -29,9 +32,13 @@ import { Session } from '../entities/session.entity';
 import { Invitation } from '../entities/invitation.entity';
 import { EmailVerification } from '../entities/email-verification.entity';
 import { PasswordReset } from '../entities/password-reset.entity';
+import { RegistrationOtp } from '../entities/registration-otp.entity';
 import { validateEmail, validatePhone } from '../../utils/validation.util';
 import { EmailService } from './email.service';
-import { BackupCodeEntity, RecentLoginAttemptEntity } from '../entities/security.entity';
+import {
+  BackupCodeEntity,
+  RecentLoginAttemptEntity,
+} from '../entities/security.entity';
 import { AuditLog } from '../../audit/entities/audit-log.entity';
 import {
   isPlatformStaffRole,
@@ -46,6 +53,10 @@ import { EntitlementsService } from '../../entitlements/entitlements.service';
  */
 const EMAIL_SEND_COOLDOWN_MS = 60 * 1000;
 const EMAIL_SEND_HOURLY_LIMIT = 5;
+
+/** Sign-up codes are short-lived and the proof issued afterwards slightly longer. */
+const REGISTRATION_OTP_TTL_MS = 10 * 60 * 1000;
+const REGISTRATION_TOKEN_TTL_SECONDS = 30 * 60;
 
 export interface AuthResult {
   user: {
@@ -84,6 +95,8 @@ export class AuthService {
     private readonly emailVerificationRepository: Repository<EmailVerification>,
     @InjectRepository(PasswordReset)
     private readonly passwordResetRepository: Repository<PasswordReset>,
+    @InjectRepository(RegistrationOtp)
+    private readonly registrationOtpRepository: Repository<RegistrationOtp>,
     @InjectRepository(BackupCodeEntity)
     private readonly backupCodeRepository: Repository<BackupCodeEntity>,
     @InjectRepository(AuditLog)
@@ -115,9 +128,419 @@ export class AuthService {
     country?: string;
     invitation_token?: string;
   }): Promise<AuthResult> {
+    return this.createAccount({
+      ...dto,
+      passwordHash: await hashPassword(dto.password),
+      // The single-step endpoint still relies on the verification link that
+      // is mailed after the account row exists.
+      emailVerified: false,
+    });
+  }
+
+  // ------------------------------------------------------
+  // Two-step registration: email code -> contact details -> account
+  // ------------------------------------------------------
+
+  /**
+   * Step 1. Nothing is created in `users` yet: only a pending row with the
+   * hashed password and a hashed 6-digit code. Re-requesting consumes the
+   * previous code so exactly one code per inbox can ever be live, and the
+   * existing-account check refuses to mail a code for an address that already
+   * has an account.
+   */
+  async startRegistration(
+    dto: {
+      email: string;
+      password: string;
+      first_name: string;
+      last_name: string;
+      invitation_token?: string;
+    },
+    ipAddress?: string,
+  ): Promise<{
+    email: string;
+    expires_in: number;
+    resend_after: number;
+    message: string;
+  }> {
+    const email = this.normalizeEmail(dto.email);
+    await this.assertEmailAvailable(email);
+    if (dto.invitation_token) {
+      await this.assertInvitationUsable(dto.invitation_token, email);
+    }
+
+    await this.assertRegistrationMailAllowed(email);
+    await this.supersedePendingRegistrations(email);
+
+    const otp = generateOTP();
+    const pending = this.registrationOtpRepository.create({
+      email,
+      otp_hash: this.hashRegistrationOtp(otp),
+      password_hash: await hashPassword(dto.password),
+      first_name: dto.first_name.trim().slice(0, 100),
+      last_name: dto.last_name.trim().slice(0, 100),
+      invitation_token: dto.invitation_token || null,
+      attempts: 0,
+      expires_at: new Date(Date.now() + REGISTRATION_OTP_TTL_MS),
+      ip_address: ipAddress ? String(ipAddress).slice(0, 64) : null,
+    });
+    await this.registrationOtpRepository.save(pending);
+
+    const sent = await this.emailService
+      .sendRegistrationOtpEmail(email, otp, dto.first_name)
+      .catch((err) => {
+        this.logger.error(`Registration code email failed: ${err.message}`);
+        return false;
+      });
+    if (!sent) {
+      // The code never reached the user; retire it so it cannot be guessed.
+      await this.registrationOtpRepository.delete({ id: pending.id });
+      throw new ServiceUnavailableException(
+        'We could not send the verification code. Please try again in a moment.',
+      );
+    }
+
+    return this.registrationCodeResponse(email);
+  }
+
+  /** Step 2. Verifies the emailed code and returns the proof for step 3. */
+  async verifyRegistrationOtp(
+    emailInput: string,
+    otp: string,
+  ): Promise<{
+    verified: boolean;
+    registration_token: string;
+    expires_in: number;
+  }> {
+    const email = this.normalizeEmail(emailInput);
+    const pending = await this.registrationOtpRepository.findOne({
+      where: { email },
+      order: { created_at: 'DESC' },
+    });
+
+    if (!pending || pending.consumed_at) {
+      throw new BadRequestException(
+        'Request a new verification code to continue.',
+      );
+    }
+
+    if (pending.attempts >= 5) {
+      pending.consumed_at = new Date();
+      await this.registrationOtpRepository.save(pending);
+      throw new HttpException(
+        'Too many incorrect attempts. Request a new code.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (new Date() > new Date(pending.expires_at)) {
+      pending.consumed_at = new Date();
+      await this.registrationOtpRepository.save(pending);
+      throw new BadRequestException(
+        'This verification code has expired. Request a new one.',
+      );
+    }
+
+    if (!this.registrationOtpMatches(pending.otp_hash, otp)) {
+      pending.attempts = (pending.attempts || 0) + 1;
+      if (pending.attempts >= 5) {
+        pending.consumed_at = new Date();
+      }
+      await this.registrationOtpRepository.save(pending);
+      throw new BadRequestException('Incorrect verification code.');
+    }
+
+    pending.verified_at = new Date();
+    pending.attempts = 0;
+    await this.registrationOtpRepository.save(pending);
+
+    return {
+      verified: true,
+      registration_token: this.jwtUtil.generateRegistrationToken(
+        pending.id,
+        pending.email,
+      ),
+      expires_in: REGISTRATION_TOKEN_TTL_SECONDS,
+    };
+  }
+
+  /** Re-sends step 1's code to the same pending address only. */
+  async resendRegistrationOtp(emailInput: string): Promise<{
+    email: string;
+    expires_in: number;
+    resend_after: number;
+    message: string;
+  }> {
+    const email = this.normalizeEmail(emailInput);
+    await this.assertEmailAvailable(email);
+
+    const pending = await this.registrationOtpRepository.findOne({
+      where: { email },
+      order: { created_at: 'DESC' },
+    });
+    if (!pending || pending.consumed_at) {
+      throw new BadRequestException(
+        'No pending sign-up for this email. Start again.',
+      );
+    }
+
+    await this.assertRegistrationMailAllowed(email);
+
+    // A resend is a new code: the old row is retired so only one code is live
+    // and the hourly cap keeps counting real mail sends.
+    const otp = generateOTP();
+    pending.consumed_at = new Date();
+    await this.registrationOtpRepository.save(pending);
+
+    const replacement = this.registrationOtpRepository.create({
+      email: pending.email,
+      otp_hash: this.hashRegistrationOtp(otp),
+      password_hash: pending.password_hash,
+      first_name: pending.first_name,
+      last_name: pending.last_name,
+      invitation_token: pending.invitation_token || null,
+      attempts: 0,
+      expires_at: new Date(Date.now() + REGISTRATION_OTP_TTL_MS),
+      ip_address: pending.ip_address || null,
+    });
+    await this.registrationOtpRepository.save(replacement);
+
+    const sent = await this.emailService
+      .sendRegistrationOtpEmail(email, otp, pending.first_name)
+      .catch((err) => {
+        this.logger.error(`Registration code resend failed: ${err.message}`);
+        return false;
+      });
+    if (!sent) {
+      await this.registrationOtpRepository.delete({ id: replacement.id });
+      throw new ServiceUnavailableException(
+        'We could not send the verification code. Please try again in a moment.',
+      );
+    }
+
+    return this.registrationCodeResponse(email);
+  }
+
+  /** Step 3. Creates the account only with a fresh, email-bound token. */
+  async completeRegistration(dto: {
+    email: string;
+    registration_token: string;
+    country_code: string;
+    phone: string;
+    country: string;
+    address_line_1: string;
+    city: string;
+  }): Promise<AuthResult> {
+    const email = this.normalizeEmail(dto.email);
+
+    let payload: {
+      sub: string;
+      email: string;
+      type: string;
+      jti: string;
+    };
+    try {
+      payload = this.jwtUtil.verifyRegistrationToken(dto.registration_token);
+    } catch {
+      throw new BadRequestException(
+        'Your verification session expired. Verify your email again.',
+      );
+    }
+
+    if (payload.type !== 'registration' || !payload.sub) {
+      throw new BadRequestException('Invalid verification session.');
+    }
+    if (this.normalizeEmail(payload.email) !== email) {
+      throw new BadRequestException(
+        'This verification belongs to a different email address.',
+      );
+    }
+
+    const pending = await this.registrationOtpRepository.findOne({
+      where: { id: payload.sub },
+    });
+    if (
+      !pending ||
+      pending.consumed_at ||
+      !pending.verified_at ||
+      this.normalizeEmail(pending.email) !== email
+    ) {
+      throw new BadRequestException(
+        'Verify your email again before creating the account.',
+      );
+    }
+
+    // Re-check right before the insert: another request may have claimed the
+    // address between step 1 and step 3.
+    await this.assertEmailAvailable(email);
+    if (pending.invitation_token) {
+      await this.assertInvitationUsable(pending.invitation_token, email);
+    }
+
+    const result = await this.createAccount({
+      email,
+      passwordHash: pending.password_hash,
+      first_name: pending.first_name,
+      last_name: pending.last_name,
+      invitation_token: pending.invitation_token || undefined,
+      country_code: dto.country_code,
+      phone: dto.phone,
+      country: dto.country,
+      address_line_1: dto.address_line_1,
+      city: dto.city,
+      emailVerified: true,
+    });
+
+    pending.consumed_at = new Date();
+    await this.registrationOtpRepository.save(pending);
+
+    void this.emailService
+      .sendWelcomeEmail(result.user.email, result.user.first_name || 'there')
+      .catch((err) => {
+        this.logger.warn(`Welcome email failed: ${err?.message || err}`);
+      });
+
+    return result;
+  }
+
+  private registrationCodeResponse(email: string): {
+    email: string;
+    expires_in: number;
+    resend_after: number;
+    message: string;
+  } {
+    return {
+      email,
+      expires_in: Math.floor(REGISTRATION_OTP_TTL_MS / 1000),
+      resend_after: Math.floor(EMAIL_SEND_COOLDOWN_MS / 1000),
+      message: 'Verification code sent',
+    };
+  }
+
+  private normalizeEmail(email: string): string {
+    return String(email || '')
+      .trim()
+      .toLowerCase();
+  }
+
+  private hashRegistrationOtp(otp: string): string {
+    return crypto
+      .createHmac('sha256', appConfig.jwtSecret)
+      .update(String(otp))
+      .digest('hex');
+  }
+
+  private registrationOtpMatches(storedHash: string, otp: string): boolean {
+    const stored = Buffer.from(storedHash || '', 'utf8');
+    const supplied = Buffer.from(this.hashRegistrationOtp(otp), 'utf8');
+    return (
+      stored.length === supplied.length &&
+      crypto.timingSafeEqual(stored, supplied)
+    );
+  }
+
+  private async assertEmailAvailable(email: string): Promise<void> {
+    const existingUser = await this.userRepository.findOne({
+      where: { email },
+    });
+    if (existingUser) {
+      throw new ConflictException(
+        'This email is already registered. Sign in instead or reset your password.',
+      );
+    }
+  }
+
+  private async assertInvitationUsable(
+    token: string,
+    email: string,
+  ): Promise<Invitation> {
+    const invitation = await this.invitationRepository.findOne({
+      where: { token, status: 'pending' },
+    });
+    if (!invitation) {
+      throw new BadRequestException('Invalid or expired invitation');
+    }
+    if (new Date() > new Date(invitation.expires_at)) {
+      throw new BadRequestException('Invitation has expired');
+    }
+    if (this.normalizeEmail(invitation.email) !== email) {
+      throw new BadRequestException('Email does not match invitation');
+    }
+    return invitation;
+  }
+
+  /**
+   * Per-address guard rails on top of the controller's per-IP throttle: no
+   * new mail within the cooldown and at most five codes per rolling hour.
+   */
+  private async assertRegistrationMailAllowed(email: string): Promise<void> {
+    const latest = await this.registrationOtpRepository.findOne({
+      where: { email },
+      order: { created_at: 'DESC' },
+    });
+    if (latest) {
+      const elapsed = Date.now() - new Date(latest.created_at).getTime();
+      if (elapsed < EMAIL_SEND_COOLDOWN_MS) {
+        const wait = Math.ceil((EMAIL_SEND_COOLDOWN_MS - elapsed) / 1000);
+        throw new HttpException(
+          `Please wait ${wait}s before requesting another code.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
+    const hourlyCount = await this.registrationOtpRepository.count({
+      where: {
+        email,
+        created_at: MoreThan(new Date(Date.now() - 60 * 60 * 1000)),
+      },
+    });
+    if (hourlyCount >= EMAIL_SEND_HOURLY_LIMIT) {
+      throw new HttpException(
+        'Too many verification codes requested for this email. Please try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private async supersedePendingRegistrations(email: string): Promise<void> {
+    // Only one live code per address: everything still open is retired.
+    await this.registrationOtpRepository.update(
+      { email, consumed_at: IsNull() },
+      { consumed_at: new Date() },
+    );
+    // Keep the hourly counter honest, but do not grow the table forever.
+    await this.registrationOtpRepository.delete({
+      created_at: LessThan(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+    });
+  }
+
+  /**
+   * Single creation path for every registration entry point. The caller
+   * supplies an already-hashed password and whether the address was proven
+   * (email code) or still needs a verification link.
+   */
+  private async createAccount(input: {
+    email: string;
+    passwordHash: string;
+    first_name: string;
+    last_name: string;
+    organization_name?: string;
+    organization_type?: string;
+    organization_email?: string;
+    phone?: string;
+    country_code?: string;
+    address_line_1?: string;
+    city?: string;
+    country?: string;
+    invitation_token?: string;
+    emailVerified: boolean;
+  }): Promise<AuthResult> {
+    const email = this.normalizeEmail(input.email);
+
     // Check existing user
     const existingUser = await this.userRepository.findOne({
-      where: { email: dto.email.toLowerCase() },
+      where: { email },
     });
     if (existingUser) {
       throw new ConflictException('Email already registered');
@@ -130,22 +553,11 @@ export class AuthService {
     let acceptedInvitation: Invitation | null = null;
 
     // Handle invitation
-    if (dto.invitation_token) {
-      const invitation = await this.invitationRepository.findOne({
-        where: { token: dto.invitation_token, status: 'pending' },
-      });
-
-      if (!invitation) {
-        throw new BadRequestException('Invalid or expired invitation');
-      }
-
-      if (new Date() > new Date(invitation.expires_at)) {
-        throw new BadRequestException('Invitation has expired');
-      }
-
-      if (invitation.email.toLowerCase() !== dto.email.toLowerCase()) {
-        throw new BadRequestException('Email does not match invitation');
-      }
+    if (input.invitation_token) {
+      const invitation = await this.assertInvitationUsable(
+        input.invitation_token,
+        email,
+      );
 
       organization = await this.organizationRepository.findOne({
         where: { id: invitation.organization_id },
@@ -160,13 +572,13 @@ export class AuthService {
       // failed registration does not permanently burn a valid invite.
       acceptedInvitation = invitation;
     } else {
-      if (dto.organization_name && dto.organization_name.trim()) {
+      if (input.organization_name && input.organization_name.trim()) {
         // Full company registration: user provided org name
         organization = this.organizationRepository.create({
-          name: dto.organization_name,
-          type: dto.organization_type || 'Buyer',
-          email: dto.organization_email || dto.email,
-          phone: dto.phone,
+          name: input.organization_name,
+          type: input.organization_type || 'Buyer',
+          email: input.organization_email || email,
+          phone: input.phone,
           status: 'draft',
           verification_status: 'unverified',
         });
@@ -177,7 +589,7 @@ export class AuthService {
         const profileId = uuidv4();
         await this.runRawQuery(
           `INSERT INTO company_profiles (id, org_id, company_name, status) VALUES ($1, $2, $3, 'draft')`,
-          [profileId, organization.id, dto.organization_name],
+          [profileId, organization.id, input.organization_name],
         ).catch((err) => {
           this.logger.error(`Failed to create company profile: ${err.message}`);
         });
@@ -185,13 +597,13 @@ export class AuthService {
         // Personal user account: no company yet
         // User will create company later via Ecosystem Profile > Business Identity
         organization = this.organizationRepository.create({
-          name: `${dto.first_name} ${dto.last_name} (Personal)`,
+          name: `${input.first_name} ${input.last_name} (Personal)`,
           type: 'personal',
-          email: dto.email,
-          phone: dto.phone || null,
-          address: this.cleanContactField(dto.address_line_1, 255),
-          city: this.cleanContactField(dto.city, 100),
-          country: this.cleanContactField(dto.country, 100),
+          email,
+          phone: input.phone || null,
+          address: this.cleanContactField(input.address_line_1, 255),
+          city: this.cleanContactField(input.city, 100),
+          country: this.cleanContactField(input.country, 100),
           status: 'personal',
           verification_status: 'unverified',
         });
@@ -200,20 +612,19 @@ export class AuthService {
     }
 
     // Create user
-    const passwordHash = await hashPassword(dto.password);
     const user = this.userRepository.create({
-      email: dto.email.toLowerCase(),
-      password_hash: passwordHash,
+      email,
+      password_hash: input.passwordHash,
       organization_id: organization.id,
-      first_name: dto.first_name,
-      last_name: dto.last_name,
-      phone: this.cleanContactField(dto.phone, 30),
-      country_code: this.cleanContactField(dto.country_code, 10),
-      address_line: this.cleanContactField(dto.address_line_1, 255),
-      city: this.cleanContactField(dto.city, 100),
-      country: this.cleanContactField(dto.country, 100),
+      first_name: input.first_name,
+      last_name: input.last_name,
+      phone: this.cleanContactField(input.phone, 30),
+      country_code: this.cleanContactField(input.country_code, 10),
+      address_line: this.cleanContactField(input.address_line_1, 255),
+      city: this.cleanContactField(input.city, 100),
+      country: this.cleanContactField(input.country, 100),
       role,
-      email_verified: false,
+      email_verified: input.emailVerified,
       phone_verified: false,
       status: 'active',
       last_login_at: new Date(),
@@ -238,12 +649,10 @@ export class AuthService {
 
     await this.persistSession(savedUser, sessionId, tokenPair.access_token);
 
-    // Always send the verification mail so the account starts with a verified
-    // contact path. The sign-in gate stays behind the platform flag, but the
-    // email itself is no longer conditional: a fresh account should be able to
-    // prove ownership immediately. Best-effort: registration must not fail
-    // because the mail provider is down.
-    if (!acceptedInvitation) {
+    // Accounts created through the single-step endpoint still need to open
+    // the mailed link; the wizard has already proven the address with a code.
+    // Best-effort: registration must not fail because the mail provider is down.
+    if (!acceptedInvitation && !input.emailVerified) {
       void this.sendEmailVerification(savedUser).catch((err) => {
         this.logger.warn(
           `Failed to send verification email: ${err?.message || err}`,

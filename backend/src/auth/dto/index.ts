@@ -101,6 +101,84 @@ export class RegisterDto {
   invitation_token?: string;
 }
 
+export class RegisterStartDto {
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  @Matches(/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
+    message: 'Password must contain uppercase, lowercase, and number',
+  })
+  password: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  first_name: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  last_name: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  invitation_token?: string;
+}
+
+export class RegisterVerifyOtpDto {
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Code must be 6 digits' })
+  otp: string;
+}
+
+export class RegisterResendOtpDto {
+  @IsEmail()
+  email: string;
+}
+
+export class RegisterCompleteDto {
+  @IsEmail()
+  email: string;
+
+  // Issued by /auth/register/verify-otp and bound to this email address.
+  @IsString()
+  @MinLength(20)
+  @MaxLength(2048)
+  registration_token: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(10)
+  country_code: string;
+
+  @IsString()
+  @MinLength(5)
+  @MaxLength(30)
+  phone: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  country: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(255)
+  address_line_1: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  city: string;
+}
+
 export class RefreshTokenDto {
   @IsString()
   @MinLength(1)

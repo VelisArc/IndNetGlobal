@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
+import { COUNTRY_NAME_OPTIONS } from '@/lib/country-codes';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
 import {
@@ -551,11 +552,20 @@ export default function AdminOrganizationsPage() {
           </label>
           <label className="text-[11px] font-bold text-slate-600">
             Country
-            <input
+            <select
               className={`${fieldClass} mt-1`}
               value={form.country || ''}
               onChange={(event) => setForm({ ...form, country: event.target.value })}
-            />
+            >
+              <option value="">Select country</option>
+              {form.country &&
+                !COUNTRY_NAME_OPTIONS.some((option) => option.value === form.country) && (
+                  <option value={form.country}>{form.country}</option>
+                )}
+              {COUNTRY_NAME_OPTIONS.map((option) => (
+                <option key={`org-country-${option.value}`} value={option.value}>{option.label}</option>
+              ))}
+            </select>
           </label>
           <label className="text-[11px] font-bold text-slate-600 sm:col-span-2">
             Description

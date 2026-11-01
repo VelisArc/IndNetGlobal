@@ -267,6 +267,22 @@ export class EmailService {
     });
   }
 
+  /**
+   * Sign-up code. Deliberately the only mail sent by the registration wizard
+   * until the account exists, and it is tied to a single address.
+   */
+  async sendRegistrationOtpEmail(
+    email: string,
+    otp: string,
+    firstName?: string,
+  ): Promise<boolean> {
+    return this.send({
+      to: email,
+      subject: 'Your IndNetGlobal sign-up code',
+      html: this.fallbackRegistrationOtp(otp, email, firstName),
+    });
+  }
+
   async sendPasswordResetEmail(email: string, otp: string): Promise<boolean> {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     const resetUrl = `${frontendUrl}/verify-otp?email=${encodeURIComponent(email)}`;
@@ -309,6 +325,28 @@ export class EmailService {
 <p>This link expires in 24 hours.</p>
 <hr style="border:none;border-top:1px solid #e5e7eb;margin:30px 0;"/>
 <p style="color:#9ca3af;font-size:12px;">If you didn't create an account on IndNetGlobal, please ignore this email.</p>
+</body></html>`;
+  }
+
+  private fallbackRegistrationOtp(
+    otp: string,
+    email: string,
+    firstName?: string,
+  ): string {
+    const safeOtp = this.escapeHtml(otp);
+    const safeEmail = this.escapeHtml(email);
+    const safeName = this.escapeHtml((firstName || '').trim());
+
+    return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">
+<h2 style="color:#1f2937;">Confirm your email</h2>
+<p>${safeName ? `Hi ${safeName},` : 'Hi,'}</p>
+<p>Use the 6-digit code below to continue creating your IndNetGlobal account for <strong>${safeEmail}</strong>.</p>
+<div style="background:#f3f4f6;border:1px dashed #9ca3af;border-radius:8px;padding:20px;margin:24px 0;text-align:center;">
+  <span style="font-family:'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:6px;color:#1f2937;">${safeOtp}</span>
+</div>
+<p>This code expires in <strong>10 minutes</strong> and works only for this email address.</p>
+<hr style="border:none;border-top:1px solid #e5e7eb;margin:30px 0;"/>
+<p style="color:#9ca3af;font-size:12px;">If you didn't try to create an account on IndNetGlobal, you can safely ignore this email. No account will be created without this code.</p>
 </body></html>`;
   }
 

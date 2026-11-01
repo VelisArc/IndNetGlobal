@@ -19,6 +19,7 @@ import { apiGet, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { getFullImageUrl } from '@/lib/utils';
+import { COUNTRY_NAME_OPTIONS } from '@/lib/country-codes';
 
 export interface SourcingProductOption {
   id: string;
@@ -865,7 +866,11 @@ export function SourcingRequestModal({
                         <input required value={deliveryOther.city} onChange={(event) => setDeliveryOther({ ...deliveryOther, city: event.target.value })} placeholder="City" className="h-9 w-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
                         <input value={deliveryOther.state} onChange={(event) => setDeliveryOther({ ...deliveryOther, state: event.target.value })} placeholder="State" className="h-9 w-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
                         <input value={deliveryOther.pin_code} onChange={(event) => setDeliveryOther({ ...deliveryOther, pin_code: event.target.value })} placeholder="PIN / postal code" className="h-9 w-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
-                        <input required value={deliveryOther.country} onChange={(event) => setDeliveryOther({ ...deliveryOther, country: event.target.value })} placeholder="Country" className="h-9 w-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900" />
+                        <select required value={deliveryOther.country} onChange={(event) => setDeliveryOther({ ...deliveryOther, country: event.target.value })} aria-label="Delivery country" className="h-9 w-full border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900">
+                          {COUNTRY_NAME_OPTIONS.map((country) => (
+                            <option key={`sourcing-country-${country.value}`} value={country.value}>{country.label}</option>
+                          ))}
+                        </select>
                       </div>
                     </div>
                   )}

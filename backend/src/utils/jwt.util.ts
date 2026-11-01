@@ -94,6 +94,29 @@ export class JwtUtil {
     });
   }
 
+  /**
+   * Proof that the emailed code was entered for this pending registration.
+   * Scoped to the pending row (`sub`/`jti`) so it can be replayed for exactly
+   * one account-creation call and for no other email address.
+   */
+  generateRegistrationToken(pendingId: string, email: string): string {
+    return this.jwtService.sign(
+      { sub: pendingId, email, type: 'registration', jti: pendingId } as any,
+      { secret: appConfig.jwtSecret, expiresIn: '30m' as any },
+    );
+  }
+
+  verifyRegistrationToken(token: string): {
+    sub: string;
+    email: string;
+    type: string;
+    jti: string;
+  } {
+    return this.jwtService.verify(token, {
+      secret: appConfig.jwtSecret,
+    });
+  }
+
   private parseExpiry(expiry: string): number {
     const match = expiry.match(/(\d+)([smhd])/);
     if (!match) return 900;

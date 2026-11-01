@@ -18,6 +18,7 @@ import { Session } from './entities/session.entity';
 import { Invitation } from './entities/invitation.entity';
 import { EmailVerification } from './entities/email-verification.entity';
 import { PasswordReset } from './entities/password-reset.entity';
+import { RegistrationOtp } from './entities/registration-otp.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import {
   SsoProviderEntity,
@@ -44,6 +45,7 @@ import { appConfig } from '../config/app.config';
       Invitation,
       EmailVerification,
       PasswordReset,
+      RegistrationOtp,
       AuditLog,
       SsoProviderEntity,
       UserDeviceEntity,

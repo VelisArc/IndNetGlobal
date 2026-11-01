@@ -90,10 +90,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { data: supplier, missing } = await getSupplier(id);
 
   if (!supplier) {
-    return {
-      title: missing ? 'Supplier Not Found' : 'Supplier',
-      robots: { index: false, follow: true },
-    };
+    // Next emits the noindex robots meta for not-found boundaries; keep this
+    // fallback free of a duplicate robots tag.
+    return { title: missing ? 'Supplier Not Found' : 'Supplier' };
   }
 
   const isVerified = supplier.verification_status === 'verified';

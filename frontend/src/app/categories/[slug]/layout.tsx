@@ -43,7 +43,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const categoryName = found?.name || formatSlug(slug);
 
   if (categories && !found) {
-    return { title: 'Category Not Found', robots: { index: false, follow: true } };
+    // The not-found boundary already carries the noindex robots meta.
+    return { title: 'Category Not Found' };
   }
 
   // The root layout appends "| IndNetGlobal"; keep the page title bare so it

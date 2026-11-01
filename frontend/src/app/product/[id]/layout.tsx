@@ -72,10 +72,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { data: product, missing } = await getProduct(id);
 
   if (!product) {
-    return {
-      title: missing ? 'Product Not Found' : 'Product',
-      robots: { index: false, follow: true },
-    };
+    // Next emits the noindex robots meta for not-found boundaries; keep this
+    // fallback free of a duplicate robots tag.
+    return { title: missing ? 'Product Not Found' : 'Product' };
   }
 
   const title = product.name;

@@ -15,12 +15,14 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
 const outfit = Outfit({
   variable: "--font-outfit",
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -219,13 +221,23 @@ export default async function RootLayout({
                     if (url && (url.indexOf('/_next/') !== -1)) {
                       console.warn('Next.js resource failed to load, reloading:', url);
                       window.location.reload();
+                      return;
                     }
+                  }
+                  if (e && e.message && (e.message.indexOf('Connection closed') !== -1 || e.message.indexOf('aborted') !== -1)) {
+                    e.preventDefault();
                   }
                 }, true);
                 window.addEventListener('unhandledrejection', function(e) {
-                  if (e.reason && (e.reason.name === 'ChunkLoadError' || (e.reason.message && e.reason.message.indexOf('Loading chunk') !== -1))) {
+                  const reason = e.reason;
+                  const message = reason && (reason.message || String(reason));
+                  if (reason && (reason.name === 'ChunkLoadError' || (message && message.indexOf('Loading chunk') !== -1))) {
                     console.warn('ChunkLoadError intercepted, reloading...');
                     window.location.reload();
+                    return;
+                  }
+                  if (message && (message.indexOf('Connection closed') !== -1 || message.indexOf('aborted') !== -1)) {
+                    e.preventDefault();
                   }
                 });
               })();

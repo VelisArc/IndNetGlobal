@@ -556,6 +556,11 @@ export class IamService {
     const trustScores = await this.trustScoreMap([organization.id]);
     return {
       ...organization,
+      // Keep this projection in lockstep with the profile endpoints, which
+      // expose verification as a boolean as well as the raw status string.
+      is_verified:
+        String(organization.verification_status || '').toLowerCase() ===
+        'verified',
       trust_score: trustScores.get(organization.id) ?? null,
     } as Partial<Organization>;
   }
@@ -672,6 +677,8 @@ export class IamService {
     return organizations.map((org) => {
       const result: any = {};
       for (const field of publicFields) result[field] = org[field];
+      result.is_verified =
+        String(org.verification_status || '').toLowerCase() === 'verified';
       result.trust_score = trustScores.get(org.id) ?? null;
       return result;
     }) as Organization[];

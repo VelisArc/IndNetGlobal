@@ -30,6 +30,7 @@ import {
   requireNumber,
   parseBoundedInt,
   parsePagination,
+  parseOptionalPagination,
 } from '../utils/validation.util';
 
 @Controller('api/v1')
@@ -126,11 +127,22 @@ export class IamController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async listUsers(@Req() req: any, @Query('teamId') teamId?: string) {
-    if (teamId) {
-      return this.iamService.findUsersByTeam(teamId, req.user.organization_id);
+  async listUsers(@Req() req: any, @Query() query: any) {
+    const paging = parseOptionalPagination(query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+    });
+    if (query.teamId) {
+      return this.iamService.findUsersByTeam(
+        query.teamId,
+        req.user.organization_id,
+        paging,
+      );
     }
-    return this.iamService.findUsersByOrg(req.user.organization_id);
+    return this.iamService.findUsersByOrg(
+      req.user.organization_id,
+      paging,
+    );
   }
 
   @Get('private/iam/users/me')
@@ -158,6 +170,7 @@ export class IamController {
       req.user.organization_id,
       req.user.role,
       req.user.id,
+      false,
     );
   }
 

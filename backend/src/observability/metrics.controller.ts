@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { Public } from '../auth/decorators/public.decorator';
 import { MetricsService } from './metrics.service';
 
@@ -16,6 +17,10 @@ export class MetricsController {
   constructor(private readonly metrics: MetricsService) {}
 
   @Public()
+  @ApiExcludeEndpoint()
+  // Monitoring surface, not part of the partner API contract. It stays
+  // disabled (404) unless METRICS_ENABLED=true or METRICS_TOKEN is set, so it
+  // must not be advertised in the generated OpenAPI document.
   @Get('metrics')
   metricsEndpoint(
     @Headers('authorization') authorization: string | undefined,

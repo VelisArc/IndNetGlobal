@@ -233,6 +233,11 @@ export class PublicProfileController {
 
   @Public()
   @Get('public/users/:id')
+  @ApiOperation({
+    summary: 'Public identity card (no contact details)',
+    description:
+      'Anonymous projection used by chat and connection cards: display name, headline/role, department, city/country, organisation name, member-since and verification state. Email, phone and exact coordinates are never returned.',
+  })
   async getPublicUser(@Param('id', ParseUUIDPipe) id: string) {
     const user = await this.publicProfileService.getPublicUser(id);
     if (!user) throw new NotFoundException('User profile not found');
@@ -622,7 +627,7 @@ export class PublicProfileController {
   @ApiOperation({
     summary: 'List verification cases (platform-scoped keys only)',
     description:
-      'Cross-tenant KYC queue. Requires a platform-scoped API key with the verifications:read scope; workspace keys are rejected with 403 even when they hold every workspace scope.',
+      'Cross-tenant KYC review queue. Requires a platform-scoped API key with the verifications:read scope; workspace keys are rejected with 403 even when they hold every workspace scope. Workspace integrations that only need their own organisation status should call GET /api/v1/me/profile/verification instead.',
   })
   @ApiForbiddenResponse({
     description:
@@ -641,7 +646,7 @@ export class PublicProfileController {
   @ApiOperation({
     summary: 'Read one verification case (platform-scoped keys only)',
     description:
-      'Requires a platform-scoped API key with verifications:read. Workspace keys receive 403 by design.',
+      'Requires a platform-scoped API key with verifications:read. Workspace keys receive 403 by design; use GET /api/v1/me/profile/verification for the caller organisation.',
   })
   @ApiForbiddenResponse({
     description:

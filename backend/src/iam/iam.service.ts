@@ -237,6 +237,7 @@ export class IamService {
     organizationId?: string,
     actorRole?: string,
     actorId?: string,
+    includeSecurityTelemetry = true,
   ): Promise<User | undefined> {
     const user = await this.userRepository.findOne({
       where: { id },
@@ -246,10 +247,11 @@ export class IamService {
     // resolve members and cannot tell "deleted" from "no data" otherwise.
     if (!user) throw new NotFoundException('User not found');
     this.assertSameTenant(user, organizationId, actorRole);
-    // Security telemetry belongs to the person it describes. An admin resolving
-    // a teammate only needs identity, role and status; TOTP enrolment, failed
-    // attempts and the last login IP stay on /auth/me.
-    if (actorId && actorId !== user.id) {
+    // Security telemetry belongs to the person it describes. A member lookup
+    // (even of your own id through /users/:id) only returns identity, role and
+    // status; TOTP enrolment, failed attempts and the last login IP stay on
+    // /private/iam/users/me.
+    if (!includeSecurityTelemetry || (actorId && actorId !== user.id)) {
       const projected: any = { ...user };
       delete projected.failed_login_attempts;
       delete projected.locked_until;
@@ -261,20 +263,30 @@ export class IamService {
     return user;
   }
 
-  async findUsersByOrg(orgId: string): Promise<User[]> {
+  async findUsersByOrg(
+    orgId: string,
+    paging?: { limit: number; skip: number },
+  ): Promise<User[]> {
     return this.userRepository.find({
       where: { organization_id: orgId },
       relations: ['team'],
       order: { created_at: 'DESC' },
-      take: 500,
+      take: paging?.limit ?? 500,
+      skip: paging?.skip ?? 0,
     });
   }
 
-  async findUsersByTeam(teamId: string, orgId: string): Promise<User[]> {
+  async findUsersByTeam(
+    teamId: string,
+    orgId: string,
+    paging?: { limit: number; skip: number },
+  ): Promise<User[]> {
     // Scope by organisation as well so a team id from another tenant cannot
     // be used to enumerate its members.
     return this.userRepository.find({
       where: { team_id: teamId, organization_id: orgId },
+      take: paging?.limit,
+      skip: paging?.skip ?? 0,
     });
   }
 

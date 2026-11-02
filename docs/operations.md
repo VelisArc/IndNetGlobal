@@ -16,8 +16,10 @@ Health probe: `GET https://api.indnet.in/api/v1/health` (also
 
 Both the API and the public site domains answer the same JSON on `/health`,
 `/healthz`, `/ready` and `/readyz` (the site proxies them to the API). `/metrics`
-is intentionally absent unless `METRICS_ENABLED=true` (or `METRICS_TOKEN` is
-set); a public 404 is the expected response.
+is intentionally absent from OpenAPI and returns 404 unless
+`METRICS_ENABLED=true` (or `METRICS_TOKEN` is set); it is a monitoring surface,
+not a partner API route. Health and metrics routes are throttle-exempt, which is
+why they do not carry `X-RateLimit-*` headers; every other response does.
 
 ## Frontend deploy
 

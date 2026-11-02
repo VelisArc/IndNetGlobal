@@ -13,6 +13,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
+import { ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -115,6 +116,13 @@ export class InventoryController {
   }
 
   @Get('items')
+  @ApiQuery({
+    name: 'warehouseId',
+    required: false,
+    type: String,
+    description:
+      'Restrict to one warehouse. Omit to list items across every warehouse in the workspace.',
+  })
   async getItems(
     @Query('warehouseId') warehouseId: string,
     @Query() query: any,

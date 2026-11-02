@@ -451,13 +451,16 @@ export class NotificationService {
   async getUserNotifications(
     userId: string,
     unreadOnly: boolean = false,
+    limit: number = 50,
+    skip: number = 0,
   ): Promise<Notification[]> {
     const where: any = { user_id: userId };
     if (unreadOnly) where.is_read = false;
     return this.notificationRepo.find({
       where,
       order: { created_at: 'DESC' },
-      take: 50,
+      take: limit,
+      skip,
     });
   }
 

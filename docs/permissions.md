@@ -124,6 +124,8 @@ the activity ledger with the acting person.
   `POST /verifications/:id/review`) is **platform-only**. A workspace key is
   rejected with 403 even when it carries every workspace scope; use a
   platform-scoped key with `verifications:read` / `verifications:write`.
+  Workspace integrations that only need their own organisation's status use
+  `GET /me/profile/verification`.
 
 ## Data access rules
 

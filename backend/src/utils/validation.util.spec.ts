@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   optionalDate,
   parseBoundedInt,
+  parseOptionalPagination,
   parsePagination,
   pickDefined,
   requireDate,
@@ -100,6 +101,28 @@ describe('parseBoundedInt', () => {
     expect(() => parseBoundedInt('5000', 20, 1, 100)).toThrow(
       BadRequestException,
     );
+  });
+});
+
+describe('parseOptionalPagination', () => {
+  it('returns undefined when the caller did not paginate', () => {
+    expect(parseOptionalPagination({})).toBeUndefined();
+    expect(parseOptionalPagination({ page: '', limit: ' ' })).toBeUndefined();
+  });
+
+  it('validates supplied values without changing the legacy default', () => {
+    expect(parseOptionalPagination({ limit: '10' })).toEqual({
+      page: 1,
+      limit: 10,
+      skip: 0,
+      take: 10,
+    });
+    expect(() => parseOptionalPagination({ page: 'abc' })).toThrow(
+      BadRequestException,
+    );
+    expect(() =>
+      parseOptionalPagination({ limit: '1000000' }, { maxLimit: 100 }),
+    ).toThrow(BadRequestException);
   });
 });
 

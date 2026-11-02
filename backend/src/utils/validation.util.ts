@@ -271,6 +271,26 @@ export function parsePagination(
 }
 
 /**
+ * Validate pagination only when the caller actually supplied it.
+ *
+ * Some list endpoints return a bare array and have always supported a larger
+ * default window. They still must reject `?page=abc` or `?limit=999999`
+ * instead of ignoring the query, so this helper validates the supplied values
+ * and leaves the legacy default behaviour untouched when neither is present.
+ */
+export function parseOptionalPagination(
+  raw: { page?: unknown; limit?: unknown } = {},
+  options: { defaultLimit?: number; maxLimit?: number; maxPage?: number } = {},
+): PaginationWindow | undefined {
+  const supplied = (value: unknown) =>
+    value !== undefined &&
+    value !== null &&
+    !(typeof value === 'string' && value.trim() === '');
+  if (!supplied(raw.page) && !supplied(raw.limit)) return undefined;
+  return parsePagination(raw, options);
+}
+
+/**
  * Strict integer for non-pagination query input (counts, radii, days).
  * Invalid or out-of-range values answer 400 instead of being clamped; an
  * omitted value still uses the fallback.

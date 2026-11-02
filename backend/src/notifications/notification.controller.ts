@@ -24,6 +24,7 @@ import {
   requireFields,
   requireString,
   parsePagination,
+  parseOptionalPagination,
 } from '../utils/validation.util';
 
 @Controller('api/v1/private/notifications')
@@ -32,10 +33,16 @@ export class NotificationController {
   constructor(private readonly notificationService: NotificationService) {}
 
   @Get()
-  async getNotifications(@Query('unread') unreadOnly: string, @Req() req: any) {
+  async getNotifications(@Query() query: any, @Req() req: any) {
+    const paging = parseOptionalPagination(query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+    });
     return this.notificationService.getUserNotifications(
       req.user.id,
-      unreadOnly === 'true',
+      query.unread === 'true' || query.unread === '1',
+      paging?.limit,
+      paging?.skip,
     );
   }
 

@@ -146,6 +146,19 @@ export default {
       const invite = await ctx.ws.post('/private/iam/connections', {
         receiver_org_id: PLATFORM_ORG,
       });
+      if (
+        invite.status === 404 &&
+        String(invite.body?.message || '').includes('Target organization not found')
+      ) {
+        // The platform organisation exists in production but not in a
+        // disposable local/CI database. The 404 is the expected answer for a
+        // missing receiver, so do not report it as a guard failure.
+        ctx.warn(
+          'connection invite',
+          'Platform organisation is not present in this database',
+        );
+        return;
+      }
       if (hasCompanyProfile) {
         // A company workspace may legitimately send a request; clean it up.
         ctx.expectStatus(invite, [200, 201], 'connection invite');

@@ -195,17 +195,18 @@ export default {
         `/private/chat/conversations/${conversationId}/report`,
         { reason: 'spam', details: `${ctx.marker} QA report — safe to delete` },
       );
-      const body = ctx.data(res, 'report conversation');
-      reportId = body?.id;
       if (
         res.status === 400 &&
         String(res.body?.message || '').includes('already have a pending report')
       ) {
         // A prior interrupted run left an unresolved report for the same
         // conversation. The API is correctly idempotent; treat it as satisfied
-        // instead of failing the suite.
+        // instead of failing the suite. This must run before ctx.data(), which
+        // throws on non-2xx responses.
         return 'existing pending report reused';
       }
+      const body = ctx.data(res, 'report conversation');
+      reportId = body?.id;
       ctx.expect(!!reportId, 'report id missing', res);
       ctx.dbRow('chat_reports', reportId);
     });

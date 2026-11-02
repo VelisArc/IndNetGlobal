@@ -341,8 +341,11 @@ export default {
     });
 
     await ctx.test('connection request from profile to contacts', async () => {
-      if (!ctx.supplier) {
-        ctx.skip('connection lifecycle', 'QA_SUPPLIER_API_KEY missing');
+      if (!ctx.supplier || !ctx.platform) {
+        ctx.skip(
+          'connection lifecycle',
+          'QA_SUPPLIER_API_KEY or QA_PLATFORM_API_KEY missing',
+        );
         return;
       }
       const org = await ctx.platform.get(

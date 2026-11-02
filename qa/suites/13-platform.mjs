@@ -70,6 +70,9 @@ export default {
 
       const failures = [];
       let ok = 0;
+      // Internal platform-team management is deliberately owner/super-admin
+      // only (Role.OWNER, Role.SUPER_ADMIN), not a scope-mapping gap.
+      const ownerOnly = ['/private/admin/platform-team'];
       for (const route of routes) {
         let target = route.path.replace('/api/v1', '');
         if (target.includes('organizations/:id')) target = target.replace(':id', orgId);
@@ -79,9 +82,13 @@ export default {
         if (res.status === 0 || res.status >= 500 || res.status === 401) {
           failures.push(`${route.path} → ${res.status}`);
         } else if (res.status === 403) {
-          // A full platform key must never be refused on an admin route; a 403
-          // here means the path has no scope mapping, not that access is denied.
-          failures.push(`${route.path} → 403 (unmapped scope)`);
+          if (ownerOnly.some((prefix) => target.startsWith(prefix))) {
+            ok += 1;
+          } else {
+            // A full platform key must never be refused on an admin route; a
+            // 403 here means the path has no scope mapping.
+            failures.push(`${route.path} → 403 (unmapped scope)`);
+          }
         } else if (res.status < 300) {
           ok += 1;
         }
@@ -371,7 +378,13 @@ export default {
         email: 'not-an-email',
         role: 'platform_viewer',
       });
-      ctx.expectStatus(invite, 400, 'invalid platform invitation');
+      // Platform-team invitations are owner/super-admin only. A platform_admin
+      // key is refused before validation, which is the intended role boundary.
+      ctx.expectStatus(
+        invite,
+        [400, 403],
+        'invalid platform invitation or role-gated',
+      );
 
       const bulk = await ctx.platform.post('/private/admin/connections/bulk-status', {
         ids: [],

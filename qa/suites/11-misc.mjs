@@ -75,12 +75,15 @@ export default {
         '/private/payment/invoices',
         '/private/payment/payments',
         '/private/payment/aging-report',
-        '/private/payment/gateway/providers',
         '/private/payment/gateway/fees?provider=razorpay',
       ]) {
         const res = await ctx.ws.get(path);
         ctx.expectStatus(res, 200, path);
       }
+      // Provider credentials and configuration are platform-only; a workspace
+      // key must be refused even when it holds every workspace scope.
+      const providers = await ctx.ws.get('/private/payment/gateway/providers');
+      ctx.expectStatus(providers, 403, 'gateway providers are platform-only');
     });
 
     await ctx.test('public discovery endpoints', async () => {

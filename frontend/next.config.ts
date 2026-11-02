@@ -94,6 +94,28 @@ const nextConfig: NextConfig = {
         has: [{ type: 'query', key: '_rsc' }],
         headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
       },
+      // Brand assets are content-stable; the design system never hot-swaps a
+      // filename. Long-lived immutable caching removes a revalidation round
+      // trip from every page that renders the header/footer logo.
+      {
+        source:
+          '/:file(brand-logo|brand-logo-256|logo|icon|icon-192|icon-512|og-image).png',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      {
+        source: '/favicon.ico',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
       {
         source: '/:path*',
         headers: [

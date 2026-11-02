@@ -117,7 +117,7 @@ export function PublicHeader() {
       <div className="page-shell">
         <div className="flex h-16 sm:h-18 items-center justify-between gap-2 sm:gap-3">
           <Link href="/" className="flex items-center gap-2.5 group min-w-0">
-            <img src="/logo.png" alt="IndNetGlobal Logo" className="h-8 w-8 sm:h-9 sm:w-9 object-contain transition-transform duration-300 group-hover:scale-105 shrink-0" />
+            <img src="/brand-logo-256.png" alt="IndNetGlobal Logo" className="h-8 w-8 sm:h-9 sm:w-9 object-contain transition-transform duration-300 group-hover:scale-105 shrink-0" />
             <div className="leading-tight min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="block text-sm sm:text-base font-semibold text-slate-900 truncate">IndNetGlobal</span>

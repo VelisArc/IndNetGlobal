@@ -60,7 +60,7 @@ export function PublicFooter() {
         <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
           <div className="col-span-2 md:col-span-1">
             <Link href="/" className="mb-4 flex items-center gap-2">
-              <img src="/logo.png" alt="IndNetGlobal" className="h-9 w-9 object-contain" />
+              <img src="/brand-logo-256.png" alt="IndNetGlobal" className="h-9 w-9 object-contain" />
               <div>
                 <span className="block font-black text-slate-900 text-base">{appConfig.appName}</span>
                 <span className="text-[0.62rem] font-bold uppercase tracking-wider text-slate-500">B2B operating network</span>

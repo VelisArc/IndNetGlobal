@@ -255,7 +255,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
     <>
       <div className="fixed left-0 right-0 top-0 z-50 flex h-12 items-center justify-between border-b border-slate-200 bg-white px-3 lg:hidden">
         <Link href={isAdmin ? '/admin' : '/workspace'} prefetch={false} className="flex items-center gap-2">
-          <img src="/logo.png" alt="IndNetGlobal" className="h-7 w-7 object-contain" />
+          <img src="/brand-logo-256.png" alt="IndNetGlobal" className="h-7 w-7 object-contain" />
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-bold text-slate-900">IndNetGlobal</span>
             <span className={`inline-flex items-center rounded-none px-1.5 py-px text-[8px] font-black uppercase tracking-wider shrink-0 border ${isAdmin ? 'bg-emerald-100 border-emerald-300 text-emerald-700' : 'bg-amber-100 border-amber-300 text-amber-700'}`}>{isAdmin ? roleBadge : 'Beta'}</span>
@@ -380,7 +380,7 @@ export function Sidebar({ variant = 'workspace' }: { variant?: 'workspace' | 'ad
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-[#f8fafc] text-slate-800 lg:flex rounded-none">
         <div className="flex h-18 items-center border-b border-slate-200 px-5 bg-white">
           <Link href={isAdmin ? '/admin' : '/'} className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="IndNetGlobal" className="h-9 w-9 rounded-none object-contain" />
+            <img src="/brand-logo-256.png" alt="IndNetGlobal" className="h-9 w-9 rounded-none object-contain" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="block text-sm font-extrabold tracking-tight text-slate-900">IndNetGlobal</span>

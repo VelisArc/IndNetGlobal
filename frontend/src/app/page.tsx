@@ -24,6 +24,7 @@ import {
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
 import { getPublicPlans, planFeatureLabel } from '@/lib/public-plans';
+import { getSiteOrigin } from '@/lib/site-origin';
 
 export const metadata: Metadata = {
   title: 'Verified B2B Supplier Network and Procurement OS',
@@ -208,18 +209,19 @@ const proofRows = [
   { label: 'Market context', value: 'Products, categories, geo signals' },
 ];
 
-const structuredData = [
+function buildStructuredData(origin: string) {
+  return [
   {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: 'IndNetGlobal',
-    url: 'https://indnet.in',
+    url: origin,
     description: 'Verified B2B supplier network and procurement operating system',
     potentialAction: {
       '@type': 'SearchAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: 'https://indnet.in/search?q={search_term_string}',
+        urlTemplate: `${origin}/search?q={search_term_string}`,
       },
       'query-input': 'required name=search_term_string',
     },
@@ -230,7 +232,7 @@ const structuredData = [
     name: 'IndNetGlobal',
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
-    url: 'https://indnet.in',
+    url: origin,
     description:
       'Secure B2B supplier discovery and procurement operating system for verified profiles, product inquiries, documents, approvals, and geo-commerce.',
     offers: {
@@ -244,23 +246,26 @@ const structuredData = [
     publisher: {
       '@type': 'Organization',
       name: 'IndNetGlobal',
-      url: 'https://indnet.in',
-      logo: 'https://indnet.in/logo.png',
+      url: origin,
+      logo: `${origin}/brand-logo.png`,
     },
   },
-];
+  ];
+}
 
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const plans = await getPublicPlans();
+  const [plans, origin] = await Promise.all([getPublicPlans(), getSiteOrigin()]);
   return (
     <div className="min-h-screen bg-white text-slate-900">
       <Script
         id="page-structured-data"
         type="application/ld+json"
         strategy="lazyOnload"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(buildStructuredData(origin)),
+        }}
       />
       <PublicHeader />
 

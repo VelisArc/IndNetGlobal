@@ -620,7 +620,7 @@ export default function SearchPage() {
                               {org?.logo_url ? (
                                 <img src={org.logo_url} alt={org?.name || 'Supplier'} className="w-full h-full object-cover" />
                               ) : (
-                                <img src="/logo.png" alt="IndNetGlobal" className="w-5 h-5 object-contain" />
+                                <img src="/brand-logo-256.png" alt="IndNetGlobal" className="w-5 h-5 object-contain" />
                               )}
                             </div>
                             <div className="min-w-0 flex-1">

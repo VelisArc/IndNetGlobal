@@ -147,7 +147,7 @@ export default async function RootLayout({
                   url: siteOrigin,
                   logo: {
                     '@type': 'ImageObject',
-                    url: `${siteOrigin}/logo.png`,
+                    url: `${siteOrigin}/brand-logo.png`,
                     width: 512,
                     height: 512,
                   },

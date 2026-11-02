@@ -14,6 +14,7 @@ import {
   ParseUUIDPipe,
   HttpException,
   HttpStatus,
+  BadRequestException,
 } from '@nestjs/common';
 import { ProcurementService } from './procurement.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -26,6 +27,7 @@ import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import {
   requireFields,
+  requireNumber,
   requireString,
   requireUuid,
 } from '../utils/validation.util';
@@ -216,6 +218,11 @@ export class ProcurementController {
   @Put('supplier-profile')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async upsertSupplierProfile(@Body() body: any, @Req() req: any) {
+    if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
+      throw new BadRequestException(
+        'At least one supplier profile field is required',
+      );
+    }
     return this.procurementService.upsertSupplierProfile(
       this.getOrgId(req),
       body,
@@ -578,10 +585,14 @@ export class ProcurementController {
     @Body() body: { amount: number; cost_center_id?: string },
     @Req() req: any,
   ) {
+    const amount = requireNumber(body?.amount, 'amount', {
+      required: true,
+      min: 0,
+    });
     return this.procurementService.checkBudgetAvailability(
       this.getOrgId(req),
-      body.amount,
-      body.cost_center_id,
+      amount,
+      body?.cost_center_id,
     );
   }
 
@@ -685,10 +696,16 @@ export class ProcurementController {
     @Body() body: { po_ids: string[]; status: string },
     @Req() req: any,
   ) {
+    if (!Array.isArray(body?.po_ids) || body.po_ids.length === 0) {
+      throw new BadRequestException('po_ids must be a non-empty array');
+    }
+    if (body.po_ids.length > 200) {
+      throw new BadRequestException('A maximum of 200 purchase orders is allowed');
+    }
     return this.procurementService.bulkUpdatePoStatus(
       this.getOrgId(req),
       body.po_ids,
-      body.status,
+      requireString(body?.status, 'status', { required: true, max: 40 }),
       this.getActorId(req),
     );
   }

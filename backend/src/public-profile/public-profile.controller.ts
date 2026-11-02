@@ -161,6 +161,9 @@ export class PublicProfileController {
   @Put('me/profile')
   @UseGuards(JwtAuthGuard)
   async updateOwnProfile(@Body() body: any, @Req() req: any) {
+    if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
+      throw new BadRequestException('At least one profile field is required');
+    }
     return this.publicProfileService.upsertOwnProfile(
       req.user.organization_id,
       body,
@@ -248,9 +251,16 @@ export class PublicProfileController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN)
   async updateStatus(@Body() body: { status: string }, @Req() req: any) {
+    const status = requireString(body?.status, 'status', {
+      required: true,
+      max: 20,
+    });
+    if (!['draft', 'active'].includes(status)) {
+      throw new BadRequestException('status must be draft or active');
+    }
     return this.publicProfileService.updateStatus(
       req.user.organization_id,
-      body.status,
+      status,
       req.user.id,
     );
   }

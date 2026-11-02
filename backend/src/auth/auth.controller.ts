@@ -52,7 +52,7 @@ import { Throttle } from '@nestjs/throttler';
 import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
 import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 import { getClientIp } from '../utils/request-client.util';
-import { parseBoundedInt } from '../utils/validation.util';
+import { parseBoundedInt, requireString } from '../utils/validation.util';
 import { appConfig } from '../config/app.config';
 
 const OAUTH_STATE_COOKIE = 'indnet_oauth_state';
@@ -381,11 +381,17 @@ export class AuthController {
 
   @Post('update-profile')
   async updateProfile(@Req() req: any, @Body() dto: any): Promise<any> {
+    if (!dto || typeof dto !== 'object' || Object.keys(dto).length === 0) {
+      throw new BadRequestException('At least one profile field is required');
+    }
     return this.authService.updateProfile(req.user.id, dto);
   }
 
   @Post('update-address')
   async updateAddress(@Req() req: any, @Body() dto: any): Promise<any> {
+    if (!dto || typeof dto !== 'object' || Object.keys(dto).length === 0) {
+      throw new BadRequestException('At least one address field is required');
+    }
     return this.authService.updateAddress(req.user.id, dto);
   }
 
@@ -637,6 +643,11 @@ export class AuthController {
       is_trusted?: boolean;
     },
   ) {
+    if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
+      throw new BadRequestException(
+        'At least one device field is required (device_name, device_type, os or browser)',
+      );
+    }
     // Clients send partial device metadata; every column is NOT NULL, so fill
     // safe defaults instead of failing at the database layer.
     const allowedTypes = ['desktop', 'mobile', 'tablet', 'unknown'];
@@ -711,7 +722,12 @@ export class AuthController {
   @Public()
   @Post('password/validate')
   async validatePassword(@Body() body: { password: string }) {
-    return this.authSecurityService.validatePasswordPolicy(body.password);
+    return this.authSecurityService.validatePasswordPolicy(
+      requireString(body?.password, 'password', {
+        required: true,
+        max: 200,
+      }),
+    );
   }
 
   // ============================================================

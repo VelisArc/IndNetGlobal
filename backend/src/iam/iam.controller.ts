@@ -353,6 +353,11 @@ export class IamController {
   @Post('private/settings/preferences')
   @UseGuards(JwtAuthGuard)
   async updatePreferences(@Req() req: any, @Body() body: any) {
+    if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
+      throw new BadRequestException(
+        'At least one preference field is required',
+      );
+    }
     return this.iamService.updateUserPreferences(req.user.id, body);
   }
 

@@ -216,7 +216,32 @@ export class ShipmentController {
       service_level?: string;
     },
   ) {
-    return { rates: this.shipmentService.calculateRates(body) };
+    const weight = requireNumber(body?.weight_kg, 'weight_kg', {
+      required: true,
+      min: 0.001,
+    });
+    const volume = requireNumber(body?.volume_cbm, 'volume_cbm', {
+      required: true,
+      min: 0.000001,
+    });
+    const origin = requireString(body?.origin_country, 'origin_country', {
+      required: true,
+      max: 2,
+    });
+    const destination = requireString(
+      body?.destination_country,
+      'destination_country',
+      { required: true, max: 2 },
+    );
+    return {
+      rates: this.shipmentService.calculateRates({
+        ...body,
+        weight_kg: weight,
+        volume_cbm: volume,
+        origin_country: origin,
+        destination_country: destination,
+      }),
+    };
   }
 
   @Get('private/carriers')

@@ -131,7 +131,13 @@ export class NotificationController {
   async renderTemplate(
     @Body() body: { template: string; context: Record<string, any> },
   ) {
-    return this.notificationService.renderTemplate(body.template, body.context);
+    return this.notificationService.renderTemplate(
+      requireString(body?.template, 'template', {
+        required: true,
+        max: 100,
+      }),
+      body?.context || {},
+    );
   }
 
   // ============================================================
@@ -145,6 +151,11 @@ export class NotificationController {
 
   @Put('preferences')
   async updatePreferences(@Body() body: any, @Req() req: any) {
+    if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
+      throw new BadRequestException(
+        'At least one preference field is required',
+      );
+    }
     return this.notificationService.updateUserPreferences(req.user.id, body);
   }
 

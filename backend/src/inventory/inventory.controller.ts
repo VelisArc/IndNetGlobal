@@ -398,6 +398,20 @@ export class InventoryController {
     @Body() body: { item_ids: string[]; update: Record<string, any> },
     @Req() req: any,
   ) {
+    if (!Array.isArray(body?.item_ids) || body.item_ids.length === 0) {
+      throw new BadRequestException('item_ids must be a non-empty array');
+    }
+    if (body.item_ids.length > 500) {
+      throw new BadRequestException('A maximum of 500 items is allowed');
+    }
+    if (
+      !body?.update ||
+      typeof body.update !== 'object' ||
+      Array.isArray(body.update) ||
+      Object.keys(body.update).length === 0
+    ) {
+      throw new BadRequestException('update must be a non-empty object');
+    }
     return this.inventoryService.bulkUpdateItems(
       this.getOrgId(req),
       body.item_ids,

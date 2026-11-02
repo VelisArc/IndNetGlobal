@@ -607,6 +607,11 @@ export class ChatController {
 
   @Put('notifications/preferences')
   async updateNotificationPreferences(@Req() req: any, @Body() body: any) {
+    if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
+      throw new BadRequestException(
+        'At least one preference field is required',
+      );
+    }
     return this.chatService.updateNotificationPreferences(req.user.id, body);
   }
 

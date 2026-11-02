@@ -177,6 +177,28 @@ export class DocumentService {
     orgId?: string,
   ): Promise<DocumentVersion> {
     const doc = await this.requireDocument(docId, orgId);
+
+    // A version may only point at a file this platform stored for the tenant.
+    // Accepting arbitrary URLs let a tenant reference (and later download)
+    // another tenant's upload, or serve an external document under our origin.
+    const versionUrl = String(data?.url || '').trim();
+    if (
+      !/^\/uploads\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(versionUrl)
+    ) {
+      throw new BadRequestException(
+        'Version URL must point to an uploaded document file',
+      );
+    }
+    const conflicting = await this.docRepo.findOne({
+      where: { url: versionUrl },
+    });
+    if (conflicting && conflicting.id !== docId) {
+      throw new BadRequestException(
+        'This file is already attached to another document',
+      );
+    }
+    data.url = versionUrl;
+
     // A new version replaces the stored file; count only the growth.
     const growthMb = Math.max(
       0,

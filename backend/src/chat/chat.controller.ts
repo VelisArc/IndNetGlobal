@@ -14,6 +14,8 @@ import {
   ParseIntPipe,
   BadRequestException,
   NotFoundException,
+  HttpCode,
+  HttpStatus,
   UseInterceptors,
   UploadedFile,
 } from '@nestjs/common';
@@ -165,6 +167,7 @@ export class ChatController {
   }
 
   @Post('conversations/:id/messages/read')
+  @HttpCode(HttpStatus.OK)
   async markMessagesAsRead(
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Req() req: any,
@@ -198,6 +201,7 @@ export class ChatController {
   }
 
   @Post('notifications/:id/read')
+  @HttpCode(HttpStatus.OK)
   async markNotificationRead(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,
@@ -207,6 +211,7 @@ export class ChatController {
   }
 
   @Post('notifications/read-all')
+  @HttpCode(HttpStatus.OK)
   async markAllRead(@Req() req: any) {
     await this.chatService.markAllAsRead(req.user.id);
     return { message: 'All notifications marked as read' };
@@ -272,6 +277,7 @@ export class ChatController {
   // ============================================================
 
   @Post('conversations/:id/typing')
+  @HttpCode(HttpStatus.OK)
   async setTyping(
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Req() req: any,
@@ -576,6 +582,7 @@ export class ChatController {
   // ============================================================
 
   @Post('notifications/bulk-read')
+  @HttpCode(HttpStatus.OK)
   async bulkMarkRead(@Body() body: { ids: string[] }, @Req() req: any) {
     return this.chatService.bulkMarkNotificationsRead(req.user.id, body.ids);
   }

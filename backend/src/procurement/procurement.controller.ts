@@ -23,6 +23,12 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role, SearchQueryDto } from '../auth/dto/login.dto';
 import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
 import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
+import {
+  requireFields,
+  requireString,
+  requireUuid,
+} from '../utils/validation.util';
 
 @Controller('api/v1/private/procurement')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
@@ -233,12 +239,14 @@ export class ProcurementController {
   // ============================================================
 
   @Post('quote-requests')
+  @ApiExcludeEndpoint()
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createQuoteRequest(@Body() dto: any, @Req() req: any) {
     return this.retiredQuoteRequestWorkflow();
   }
 
   @Get('quote-requests')
+  @ApiExcludeEndpoint()
   @Roles(
     Role.ORG_ADMIN,
     Role.PROCUREMENT_MANAGER,
@@ -250,6 +258,7 @@ export class ProcurementController {
   }
 
   @Post('quote-requests/:rfqId/send')
+  @ApiExcludeEndpoint()
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async sendQuoteRequest(
     @Param('rfqId', ParseUUIDPipe) rfqId: string,
@@ -274,6 +283,7 @@ export class ProcurementController {
   }
 
   @Get('quote-requests/:rfqId/quotes')
+  @ApiExcludeEndpoint()
   @Roles(
     Role.ORG_ADMIN,
     Role.PROCUREMENT_MANAGER,
@@ -310,6 +320,7 @@ export class ProcurementController {
   }
 
   @Get('quote-requests/:rfqId/compare')
+  @ApiExcludeEndpoint()
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
   async compareQuotes(
     @Param('rfqId', ParseUUIDPipe) rfqId: string,
@@ -335,6 +346,11 @@ export class ProcurementController {
     @Body() body: { reason?: string },
     @Req() req: any,
   ) {
+    // Inline object bodies bypass the ValidationPipe; reject non-string
+    // reasons before they reach the persistence layer.
+    if (body?.reason !== undefined) {
+      requireString(body.reason, 'reason', { max: 2000 });
+    }
     return this.procurementService.rejectQuote(
       this.getOrgId(req),
       id,
@@ -385,6 +401,7 @@ export class ProcurementController {
     @Body() dto: any,
     @Req() req: any,
   ) {
+    requireFields(dto, ['status']);
     return this.procurementService.decideApproval(
       this.getOrgId(req),
       id,
@@ -643,6 +660,7 @@ export class ProcurementController {
     @Body() body: { reason: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['reason']);
     return this.procurementService.cancelPo(
       this.getOrgId(req),
       id,
@@ -750,6 +768,8 @@ export class ProcurementController {
     @Body() body: { delegate_to_user_id: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['delegate_to_user_id']);
+    requireUuid(body.delegate_to_user_id, 'delegate_to_user_id');
     return this.procurementService.delegateApproval(
       this.getOrgId(req),
       id,
@@ -765,6 +785,7 @@ export class ProcurementController {
     @Body() body: { reason: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['reason']);
     return this.procurementService.escalateApproval(
       this.getOrgId(req),
       id,
@@ -778,6 +799,7 @@ export class ProcurementController {
   // ============================================================
 
   @Post('quote-requests/bulk')
+  @ApiExcludeEndpoint()
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async bulkCreateQuoteRequests(
     @Body() body: { items: any[] },

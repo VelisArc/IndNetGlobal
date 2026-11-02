@@ -92,6 +92,32 @@ export class IamService {
     'deactivated',
   ];
 
+  // Accounts that outrank an org_admin. Without this check an org_admin could
+  // demote or delete the workspace owner and take over the tenant.
+  private static readonly OWNER_ROLES = [
+    'owner',
+    'super_admin',
+    'workspace_owner',
+  ];
+
+  private assertCanManageUser(
+    actorRole: string,
+    targetRole: string,
+    actorId?: string,
+    targetId?: string,
+  ): void {
+    if (actorId && targetId && actorId === targetId) return;
+    const isProtected = IamService.OWNER_ROLES.includes(
+      String(targetRole || '').toLowerCase(),
+    );
+    const actorIsOwner = ['owner', 'super_admin'].includes(actorRole);
+    if (isProtected && !actorIsOwner) {
+      throw new ForbiddenException(
+        'Only the workspace owner can change or remove this account',
+      );
+    }
+  }
+
   private resolveRole(role: string | undefined, actorRole: string): string {
     const nextRole = role || 'procurement_manager';
     if (nextRole === 'super_admin' || nextRole === 'owner') {
@@ -249,6 +275,7 @@ export class IamService {
     const user = await this.userRepository.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
     this.assertSameTenant(user, actorOrgId, actorRole);
+    this.assertCanManageUser(actorRole, user.role, actorId, id);
 
     const allowedFields: Array<keyof UpdateUserDto> = [
       'first_name',
@@ -312,6 +339,7 @@ export class IamService {
     const user = await this.userRepository.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
     this.assertSameTenant(user, actorOrgId, actorRole);
+    this.assertCanManageUser(actorRole, user.role, actorId, id);
 
     if (actorId && actorId === id) {
       throw new BadRequestException(

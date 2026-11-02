@@ -408,7 +408,7 @@ export class ShipmentService {
     },
     actorId?: string,
   ): Promise<Shipment> {
-    if (!this.incoterms[freight.incoterm])
+    if (!freight || !this.incoterms[freight.incoterm])
       throw new BadRequestException(
         `Invalid incoterm. Must be one of: ${Object.keys(this.incoterms).join(', ')}`,
       );

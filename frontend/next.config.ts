@@ -20,7 +20,7 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://cdn.razorpay.com https://static.cloudflareinsights.com${isDevelopment ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https: http://localhost:3001",
+  `img-src 'self' data: blob: https:${isDevelopment ? ' http://localhost:3001' : ''}`,
   "font-src 'self' data: https://checkout-static-next.razorpay.com",
   `connect-src 'self' ${backendUrl} ${wsUrl} ${siteUrl} https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://api.razorpay.com https://lumberjack.razorpay.com https://cdn.razorpay.com`,
   "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
@@ -120,13 +120,13 @@ const nextConfig: NextConfig = {
       // `/product/:id` is a real Next route on the Worker deployment, so it is
       // intentionally not rewritten: the dynamic route carries the product
       // title, description and canonical URL from app/product/[id]/layout.tsx.
+      //
+      // `/api/*` is handled by app/api/[...path]/route.ts, not an external
+      // rewrite. The rewrite followed backend redirects inside the worker and
+      // turned the OAuth callback's 302 into a 200 HTML login page. The route
+      // handler proxies the backend response (including redirects) verbatim.
       beforeFiles: [],
-      afterFiles: [
-        {
-          source: '/api/:path*',
-          destination: `${backendUrl}/api/:path*`,
-        },
-      ],
+      afterFiles: [],
       fallback: [],
     };
   },

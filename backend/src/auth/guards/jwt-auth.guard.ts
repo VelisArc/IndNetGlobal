@@ -106,8 +106,15 @@ export class JwtAuthGuard implements CanActivate {
           !key.scopes?.includes(requiredScope) ||
           !this.roleScopeAllows(key.key_scope, user.role, requiredScope))
       ) {
+        // Platform administration (verifications, /private/admin/*) is not
+        // reachable with a workspace key, even when its role has every
+        // workspace scope. Say so explicitly instead of the generic message.
+        const platformOnly =
+          key.key_scope !== 'platform' && this.isPlatformOnlyPath(request.path);
         throw new ForbiddenException(
-          'This API key does not include permission for this operation',
+          platformOnly
+            ? 'This endpoint requires a platform-scoped API key'
+            : 'This API key does not include permission for this operation',
         );
       }
       request.user = {
@@ -218,6 +225,15 @@ export class JwtAuthGuard implements CanActivate {
     }
   }
 
+  private isPlatformOnlyPath(path: string): boolean {
+    return (
+      path.includes('/private/admin/') ||
+      /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/search\/synonyms)/i.test(
+        path,
+      )
+    );
+  }
+
   private requiredApiScope(
     path: string,
     method: string,
@@ -288,11 +304,7 @@ export class JwtAuthGuard implements CanActivate {
       if (mapping[1] === 'assistant' && verb === 'write') return null;
       return `${mapping[1]}:${verb}`;
     }
-    const isPlatformRoute =
-      path.includes('/private/admin/') ||
-      /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/search\/synonyms)/i.test(
-        path,
-      );
+    const isPlatformRoute = this.isPlatformOnlyPath(path);
     if (!isPlatformRoute) return null;
     const mappings: Array<[RegExp, string]> = [
       // Platform key management rides on the configuration scopes held by
@@ -311,7 +323,7 @@ export class JwtAuthGuard implements CanActivate {
       [/audit|activity/i, 'audit'],
       [/ecosystem/i, 'ecosystem'],
       [/geo|synonyms|coverage|feature|configuration/i, 'configuration'],
-      [/verification/i, 'organizations'],
+      [/verifications?(?:\/|$)/i, 'verifications'],
       [/plans|billing|dunning/i, 'billing'],
       [/analytics|overview|monitoring/i, 'analytics'],
     ];

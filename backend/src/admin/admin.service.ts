@@ -3357,7 +3357,10 @@ export class AdminService {
     });
     const alreadyRefunded = previousRefunds
       .filter((row) => String(row.status) !== 'failed')
-      .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+      // Refund rows are stored as negative amounts by the payment service.
+      // Sum the absolute value so a prior refund reduces the refundable
+      // balance instead of inflating it.
+      .reduce((sum, row) => sum + Math.abs(Number(row.amount || 0)), 0);
     const refundable = Math.round((paidAmount - alreadyRefunded) * 100) / 100;
     if (refundable <= 0) {
       throw new BadRequestException(
@@ -3433,7 +3436,9 @@ export class AdminService {
       organization_id: txn.organization_id,
       invoice_id: txn.invoice_id,
       po_id: txn.po_id,
-      amount: refundAmount,
+      // Match the payment service's ledger convention: a refund is a negative
+      // movement so revenue totals and refundable-balance queries stay correct.
+      amount: -Math.abs(refundAmount),
       currency: txn.currency,
       payment_method: txn.payment_method,
       transaction_type: 'refund',

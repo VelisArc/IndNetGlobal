@@ -44,7 +44,11 @@ describe('DisputeService', () => {
   it('opens a dispute for the buyer of a delivered order', async () => {
     const result = await service.create(
       { id: 'user-1', organization_id: 'buyer-org' },
-      { order_id: 'order-1', reason: 'damaged', description: 'Panel arrived cracked' },
+      {
+        order_id: 'order-1',
+        reason: 'damaged',
+        description: 'Panel arrived cracked',
+      },
     );
 
     expect(disputeRepo.save).toHaveBeenCalledWith(
@@ -79,7 +83,11 @@ describe('DisputeService', () => {
     await expect(
       service.create(
         { id: 'user-1', organization_id: 'buyer-org' },
-        { order_id: 'order-1', reason: 'damaged', description: 'Duplicate case' },
+        {
+          order_id: 'order-1',
+          reason: 'damaged',
+          description: 'Duplicate case',
+        },
       ),
     ).rejects.toBeInstanceOf(ConflictException);
   });
@@ -104,7 +112,10 @@ describe('DisputeService', () => {
       { resolution: 'refund', notes: 'Full refund approved' },
     );
     expect(disputeRepo.save).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'seller_responded', proposed_resolution: 'refund' }),
+      expect.objectContaining({
+        status: 'seller_responded',
+        proposed_resolution: 'refund',
+      }),
     );
 
     await service.acceptResolution(

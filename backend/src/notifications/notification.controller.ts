@@ -11,6 +11,8 @@ import {
   Req,
   UseGuards,
   ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { NotificationService } from './services/notification.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -85,11 +87,13 @@ export class NotificationController {
   }
 
   @Post(':id/read')
+  @HttpCode(HttpStatus.OK)
   async markAsRead(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.notificationService.markAsRead(id, req.user.id);
   }
 
   @Post('read-all')
+  @HttpCode(HttpStatus.OK)
   async markAllAsRead(@Req() req: any) {
     return this.notificationService.markAllAsRead(req.user.id);
   }

@@ -39,6 +39,8 @@ export class RazorpayWebhookEvent {
   @CreateDateColumn()
   received_at: Date;
 
-  @Column({ type: 'timestamp', nullable: true })
+  // Let the driver choose its native date type. A literal `timestamp` column
+  // is rejected by better-sqlite3, which broke `USE_SQLITE=true` dev boots.
+  @Column({ nullable: true })
   processed_at: Date;
 }

@@ -99,9 +99,7 @@ export class DisputeService {
       reason: dto.reason,
       description: dto.description.trim(),
       status: 'open',
-      messages: [
-        this.message(user, role, dto.description.trim()),
-      ],
+      messages: [this.message(user, role, dto.description.trim())],
     });
 
     let saved: Dispute;
@@ -132,13 +130,22 @@ export class DisputeService {
     const orgId = user?.organization_id;
     if (!orgId) throw new ForbiddenException('Workspace required');
     const page = Math.max(1, Math.floor(Number(query?.page) || 1));
-    const limit = Math.min(50, Math.max(1, Math.floor(Number(query?.limit) || 20)));
+    const limit = Math.min(
+      50,
+      Math.max(1, Math.floor(Number(query?.limit) || 20)),
+    );
     const qb = this.disputeRepo
       .createQueryBuilder('dispute')
-      .where('(dispute.buyer_org_id = :orgId OR dispute.seller_org_id = :orgId)', {
-        orgId,
-      });
-    if (query?.status && [...ACTIVE_STATUSES, ...CLOSED_STATUSES].includes(String(query.status))) {
+      .where(
+        '(dispute.buyer_org_id = :orgId OR dispute.seller_org_id = :orgId)',
+        {
+          orgId,
+        },
+      );
+    if (
+      query?.status &&
+      [...ACTIVE_STATUSES, ...CLOSED_STATUSES].includes(String(query.status))
+    ) {
       qb.andWhere('dispute.status = :status', { status: query.status });
     }
     const [rows, total] = await qb
@@ -282,7 +289,10 @@ export class DisputeService {
 
   async adminList(query: any): Promise<any> {
     const page = Math.max(1, Math.floor(Number(query?.page) || 1));
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(query?.limit) || 25)));
+    const limit = Math.min(
+      100,
+      Math.max(1, Math.floor(Number(query?.limit) || 25)),
+    );
     const qb = this.disputeRepo.createQueryBuilder('dispute');
     if (query?.status) {
       qb.andWhere('dispute.status = :status', { status: query.status });
@@ -508,7 +518,9 @@ export class DisputeService {
         });
       }
     } catch (error) {
-      this.logger.warn(`Platform dispute notification failed: ${String(error)}`);
+      this.logger.warn(
+        `Platform dispute notification failed: ${String(error)}`,
+      );
     }
   }
 

@@ -1,4 +1,9 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
@@ -497,7 +502,7 @@ export class PaymentGatewayService {
     const order = await this.gatewayOrderRepo.findOne({
       where: { order_id: orderId, organization_id: orgId },
     });
-    if (!order) throw new BadRequestException(`Order ${orderId} not found`);
+    if (!order) throw new NotFoundException(`Order ${orderId} not found`);
     if (order.status !== 'created' && order.status !== 'pending') {
       throw new BadRequestException(
         `Order ${orderId} is in status ${order.status} and cannot be captured`,
@@ -585,7 +590,7 @@ export class PaymentGatewayService {
     const order = await this.gatewayOrderRepo.findOne({
       where: { order_id: orderId, organization_id: orgId },
     });
-    if (!order) throw new BadRequestException(`Order ${orderId} not found`);
+    if (!order) throw new NotFoundException(`Order ${orderId} not found`);
     if (['captured', 'cancelled', 'expired'].includes(order.status)) {
       throw new BadRequestException(
         `Order ${orderId} cannot be cancelled in status ${order.status}`,
@@ -621,7 +626,7 @@ export class PaymentGatewayService {
     const order = await this.gatewayOrderRepo.findOne({
       where: { order_id: orderId, organization_id: orgId },
     });
-    if (!order) throw new BadRequestException(`Order ${orderId} not found`);
+    if (!order) throw new NotFoundException(`Order ${orderId} not found`);
     return {
       order_id: order.order_id,
       provider: order.provider,
@@ -645,7 +650,7 @@ export class PaymentGatewayService {
       },
     });
     if (!order)
-      throw new BadRequestException(
+      throw new NotFoundException(
         `Original transaction ${data.original_transaction_id} not found`,
       );
     const refundAmount = Number(data.amount);

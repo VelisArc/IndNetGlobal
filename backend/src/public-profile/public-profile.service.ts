@@ -326,11 +326,19 @@ export class PublicProfileService {
     orgId: string,
     publicView = false,
   ): Promise<CompanyProfileWithRelations | null> {
+    // The organisation row is the authority for account status and the
+    // verification badge (admin decisions update it transactionally). The
+    // company profile row is a denormalised copy and can lag behind.
+    let publicOrgState: {
+      status?: string;
+      verification_status?: string;
+    } | null = null;
     if (publicView) {
       const publicOrg = await this.orgRepo.findOne({
         where: { id: orgId },
-        select: ['id', 'type', 'status', 'is_active'],
+        select: ['id', 'type', 'status', 'verification_status', 'is_active'],
       });
+      publicOrgState = publicOrg;
       if (
         !publicOrg ||
         publicOrg.is_active === false ||
@@ -477,6 +485,22 @@ export class PublicProfileService {
       delete (profile as any).gst_number;
       delete (profile as any).iec_code;
       delete (profile as any).msme_number;
+
+      // Keep both public projections in lockstep. Previously /orgs/:id
+      // returned a stale "draft / unverified" profile while
+      // /public/organizations/:id reported the live organisation state.
+      if (publicOrgState) {
+        if (publicOrgState.status) {
+          (profile as any).status = publicOrgState.status;
+        }
+        if (publicOrgState.verification_status) {
+          (profile as any).verification_status =
+            publicOrgState.verification_status;
+        }
+        (profile as any).is_verified =
+          String((profile as any).verification_status || '').toLowerCase() ===
+          'verified';
+      }
     }
 
     return profile;
@@ -1957,7 +1981,7 @@ export class PublicProfileService {
           responded_by: actorId || '',
           responded_at: new Date().toISOString(),
         }
-      : (null as any);
+      : null;
     const saved = await this.reviewRepo.save(review);
 
     if (actorId) {

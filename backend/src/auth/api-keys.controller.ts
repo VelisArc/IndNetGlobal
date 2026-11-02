@@ -9,6 +9,8 @@ import {
   Post,
   Req,
   UseGuards,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { Roles } from './decorators/roles.decorator';
 import { RolesGuard } from './guards/roles.guard';
@@ -26,6 +28,16 @@ const workspaceKeyRoles = [
   'product_designer',
   'viewer',
 ];
+
+/**
+ * `/enable` is an action, not a create. A body-less call (the documented use
+ * to re-enable a key) used to pass `undefined === true` and silently *disable*
+ * a live key. Only an explicit false disables it.
+ */
+function wantsEnabled(body: any): boolean {
+  if (!body || body.enabled === undefined) return true;
+  return body.enabled === true || body.enabled === 'true';
+}
 
 @Controller('api/v1/private/api-keys')
 @UseGuards(RolesGuard)
@@ -68,6 +80,7 @@ export class WorkspaceApiKeysController {
 
   @Post(':id/enable')
   @Roles(...workspaceKeyRoles)
+  @HttpCode(HttpStatus.OK)
   enable(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
@@ -77,12 +90,13 @@ export class WorkspaceApiKeysController {
       'workspace',
       id,
       req.user,
-      body.enabled === true,
+      wantsEnabled(body),
     );
   }
 
   @Post(':id/rotate')
   @Roles(...workspaceKeyRoles)
+  @HttpCode(HttpStatus.OK)
   rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.apiKeys.rotate('workspace', id, req.user);
   }
@@ -129,6 +143,7 @@ export class PlatformApiKeysController {
 
   @Post(':id/enable')
   @Roles(...PLATFORM_READ_ROLES)
+  @HttpCode(HttpStatus.OK)
   enable(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
@@ -138,12 +153,13 @@ export class PlatformApiKeysController {
       'platform',
       id,
       req.user,
-      body.enabled === true,
+      wantsEnabled(body),
     );
   }
 
   @Post(':id/rotate')
   @Roles(...PLATFORM_READ_ROLES)
+  @HttpCode(HttpStatus.OK)
   rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.apiKeys.rotate('platform', id, req.user);
   }

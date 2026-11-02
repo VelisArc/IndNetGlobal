@@ -83,7 +83,10 @@ async function bootstrap() {
   );
   logger.log(`[config] Trust proxy hops: ${appConfig.trustProxyHops}`);
 
-  const app = await NestFactory.create(AppModule);
+  // Register the body parsers explicitly below. Nest enables its own parsers
+  // by default; on Express 5 they leave `req.body` undefined when a request
+  // carries no body, which made destructuring handlers crash with a 500.
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
   app.enableShutdownHooks();
 
   // Correlation id for logs and error payloads. Correlate every request
@@ -159,6 +162,46 @@ async function bootstrap() {
       limit: process.env.FORM_BODY_LIMIT || '1mb',
     }),
   );
+
+  // Express 5 leaves `req.body` undefined when a request carries no parsable
+  // body (for example a POST with no Content-Type). Handlers read properties
+  // off the body directly, so every such request used to crash with a 500
+  // TypeError instead of a validation error. Normalise the body to an empty
+  // object; DTO validation then answers 400 with a useful message.
+  app.use((req: any, _res: any, next: () => void) => {
+    if (req.body === undefined) req.body = {};
+    next();
+  });
+
+  // Body-parser failures happen in the Express layer, before Nest's exception
+  // filter. Answer them with the same JSON envelope and never echo the raw
+  // parser message (it can include a fragment of the request payload).
+  app.use((err: any, req: any, res: any, next: (error?: any) => void) => {
+    if (!err) return next();
+    if (err.type === 'entity.parse.failed') {
+      return res.status(400).json({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Malformed request body',
+        timestamp: new Date().toISOString(),
+        path: req.originalUrl || req.url,
+        method: req.method,
+        requestId: req.requestId,
+      });
+    }
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({
+        statusCode: 413,
+        error: 'Payload Too Large',
+        message: 'Request body is too large',
+        timestamp: new Date().toISOString(),
+        path: req.originalUrl || req.url,
+        method: req.method,
+        requestId: req.requestId,
+      });
+    }
+    return next(err);
+  });
 
   // Company document files are tenant-private. They are only reachable through
   // the authenticated `GET /private/documents/:id/download` endpoint, never by

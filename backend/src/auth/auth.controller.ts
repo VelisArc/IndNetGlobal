@@ -7,6 +7,7 @@ import {
   Param,
   Body,
   BadRequestException,
+  NotFoundException,
   Req,
   ServiceUnavailableException,
   UseGuards,
@@ -442,12 +443,12 @@ export class AuthController {
   @UseGuards(RolesGuard)
   @Roles('super_admin', 'org_admin')
   async removeSSO(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return {
-      removed: await this.authSecurityService.removeSSOProvider(
-        req.user.organization_id,
-        id,
-      ),
-    };
+    const removed = await this.authSecurityService.removeSSOProvider(
+      req.user.organization_id,
+      id,
+    );
+    if (!removed) throw new NotFoundException('SSO provider not found');
+    return { removed: true, id };
   }
 
   // ============================================================
@@ -664,14 +665,19 @@ export class AuthController {
 
   @Post('devices/:id/trust')
   async trustDevice(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return await this.authSecurityService.trustDevice(req.user.id, id);
+    const device = await this.authSecurityService.trustDevice(req.user.id, id);
+    if (!device) throw new NotFoundException('Device not found');
+    return device;
   }
 
   @Delete('devices/:id')
   async removeDevice(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return {
-      removed: await this.authSecurityService.removeDevice(req.user.id, id),
-    };
+    const removed = await this.authSecurityService.removeDevice(
+      req.user.id,
+      id,
+    );
+    if (!removed) throw new NotFoundException('Device not found');
+    return { removed: true, id };
   }
 
   // ============================================================

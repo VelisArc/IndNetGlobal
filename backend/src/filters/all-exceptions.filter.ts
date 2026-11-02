@@ -43,7 +43,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    let status = HttpStatus.INTERNAL_SERVER_ERROR;
+    let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let error = 'InternalServerError';
     let code: string | undefined;
@@ -72,13 +72,34 @@ export class AllExceptionsFilter implements ExceptionFilter {
         );
       }
     } else if (exception instanceof Error) {
-      // Never leak driver/schema details to the client. Full details stay in
-      // the server log only.
-      message = 'Internal server error';
-      this.logger.error(
-        `[${request.method}] ${request.url} -> Unhandled exception (requestId=${(request as any).requestId || '-'}): ${exception.message}`,
-        exception.stack,
+      // body-parser / undici failures carry an HTTP status but are not
+      // HttpException instances. Without this branch malformed JSON or an
+      // oversized payload surfaced as an opaque 500.
+      const rawStatus = Number(
+        (exception as any).status ?? (exception as any).statusCode,
       );
+      if (Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus < 500) {
+        status = rawStatus;
+        error = REASON_PHRASE[status] || 'Bad Request';
+        if (status === 413) {
+          message = 'Request body is too large';
+        } else if (status === 415) {
+          message = 'Unsupported request content type';
+        } else {
+          message =
+            status === 400
+              ? 'Malformed request body'
+              : (exception as any).message || 'Request rejected';
+        }
+      } else {
+        // Never leak driver/schema details to the client. Full details stay in
+        // the server log only.
+        message = 'Internal server error';
+        this.logger.error(
+          `[${request.method}] ${request.url} -> Unhandled exception (requestId=${(request as any).requestId || '-'}): ${exception.message}`,
+          exception.stack,
+        );
+      }
     } else {
       this.logger.error(
         `[${request.method}] ${request.url} → Unknown exception (requestId=${(request as any).requestId || '-'}): ${JSON.stringify(exception)}`,
@@ -93,7 +114,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (Number(status) >= 500) {
       if (
         exception instanceof HttpException &&
-        status === HttpStatus.SERVICE_UNAVAILABLE
+        status === Number(HttpStatus.SERVICE_UNAVAILABLE)
       ) {
         error = 'ServiceUnavailable';
       } else {

@@ -33,6 +33,18 @@ export class ActivityInterceptor implements NestInterceptor {
     ) {
       return next.handle();
     }
+    // Typing indicators and read receipts fire on every keystroke / scroll.
+    // Writing an activity row for each one saturated the connection pool and
+    // made /typing slow without producing an accountability signal.
+    if (
+      /\/(typing|presence)(?:\/|$)/.test(path) ||
+      /\/notifications\/(?:read-all|bulk-read|[^/]+\/read)(?:\/|$)/.test(
+        path,
+      ) ||
+      /\/conversations\/[^/]+\/messages\/read(?:\/|$)/.test(path)
+    ) {
+      return next.handle();
+    }
 
     const started = Date.now();
     const actor = request.user;

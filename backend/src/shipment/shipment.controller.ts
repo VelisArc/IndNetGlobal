@@ -17,6 +17,23 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import { parseBoundedInt, optionalDate } from '../utils/validation.util';
+import {
+  requireEnum,
+  requireFields,
+  requireNumber,
+  requireString,
+} from '../utils/validation.util';
+
+const SHIPMENT_STATUSES = [
+  'pending',
+  'picked_up',
+  'in_transit',
+  'customs',
+  'out_for_delivery',
+  'delivered',
+  'returned',
+  'lost',
+] as const;
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -73,12 +90,13 @@ export class ShipmentController {
     @Body() body: { status: string; location: string; description: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['status']);
     return this.shipmentService.updateStatus(
       req.user.organization_id,
       id,
-      body.status,
-      body.location,
-      body.description,
+      requireEnum(body.status, 'status', SHIPMENT_STATUSES),
+      requireString(body.location, 'location', { max: 300 }),
+      requireString(body.description, 'description', { max: 2000 }),
       req.user.id,
     );
   }
@@ -132,10 +150,21 @@ export class ShipmentController {
     @Body() body: any,
     @Req() req: any,
   ) {
+    requireFields(body, ['incoterm', 'bl_number']);
     return this.shipmentService.setFreightDetails(
       req.user.organization_id,
       id,
-      body,
+      {
+        ...body,
+        incoterm: requireString(body.incoterm, 'incoterm', {
+          max: 10,
+          required: true,
+        }),
+        bl_number: requireString(body.bl_number, 'bl_number', {
+          max: 100,
+          required: true,
+        }),
+      },
       req.user.id,
     );
   }
@@ -153,8 +182,20 @@ export class ShipmentController {
     },
     @Req() req: any,
   ) {
+    requireFields(body, ['hs_code', 'declared_value', 'duty_paid']);
     return this.shipmentService.setCustomsInfo(req.user.organization_id, id, {
-      ...body,
+      hs_code: requireString(body.hs_code, 'hs_code', {
+        max: 30,
+        required: true,
+      }),
+      declared_value: requireNumber(body.declared_value, 'declared_value', {
+        min: 0,
+        required: true,
+      }),
+      duty_paid: requireNumber(body.duty_paid, 'duty_paid', {
+        min: 0,
+        required: true,
+      }),
       cleared_at: optionalDate(body.cleared_at, 'cleared_at'),
     });
   }
@@ -212,10 +253,14 @@ export class ShipmentController {
     @Body() body: { reason: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['reason']);
     return this.shipmentService.initiateReturn(
       req.user.organization_id,
       id,
-      body.reason,
+      requireString(body.reason, 'reason', {
+        max: 2000,
+        required: true,
+      }),
       req.user.id,
     );
   }

@@ -15,6 +15,8 @@ import {
   BadRequestException,
   NotFoundException,
   ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { Public } from '../auth/decorators/public.decorator';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -327,6 +329,7 @@ export class DocumentController {
   }
 
   @Post('scan-all')
+  @HttpCode(HttpStatus.OK)
   @Roles(Role.ORG_ADMIN)
   async bulkScan(@Req() req: any) {
     return this.docService.bulkScan(req.user.organization_id);

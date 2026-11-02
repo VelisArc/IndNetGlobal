@@ -102,7 +102,8 @@ export class Dispute {
   @Column({ nullable: true })
   resolved_by: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  // Portable date column: `timestamp` is not supported by better-sqlite3.
+  @Column({ nullable: true })
   resolved_at: Date;
 
   @Column({ type: 'simple-json', default: '[]' })

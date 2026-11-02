@@ -10,6 +10,7 @@ import {
   Headers,
   ParseUUIDPipe,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
 import { Public } from '../auth/decorators/public.decorator';
@@ -20,6 +21,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
+import { requireFields, requireString } from '../utils/validation.util';
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -405,11 +407,15 @@ export class SubscriptionController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { message: string },
   ) {
+    requireFields(body, ['message']);
     return this.subscriptionService.replyToInquiry(
       req.user.organization_id,
       req.user.id,
       id,
-      body.message,
+      requireString(body.message, 'message', {
+        max: 20000,
+        required: true,
+      }),
     );
   }
 
@@ -440,6 +446,8 @@ export class SubscriptionController {
   @Public()
   @Get('suppliers/:id/profile')
   async getSupplierPublicProfile(@Param('id', ParseUUIDPipe) id: string) {
-    return this.publicProfileService.getSupplierDiscovery(id);
+    const profile = await this.publicProfileService.getSupplierDiscovery(id);
+    if (!profile) throw new NotFoundException('Supplier profile not found');
+    return profile;
   }
 }

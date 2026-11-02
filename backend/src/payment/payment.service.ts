@@ -353,10 +353,20 @@ export class PaymentService {
         }
       }
 
+      // Persist an explicit whitelist instead of spreading the request body:
+      // a workspace admin must not be able to inject ledger-only fields such
+      // as transaction_type=refund or reference_transaction_id and distorts
+      // revenue/refund reporting.
       const txn = txnRepo.create({
-        ...dto,
+        organization_id: dto.organization_id,
+        invoice_id: dto.invoice_id || null,
+        po_id: dto.po_id || null,
         amount,
         currency: dto.currency || invoice?.currency || 'INR',
+        payment_method: dto.payment_method,
+        transaction_type: 'payment',
+        bank_reference: dto.bank_reference,
+        notes: dto.notes,
         // The workspace form calls the bank/UTR field `reference_number`;
         // keep it as the reconcilable reference instead of discarding it.
         reference:

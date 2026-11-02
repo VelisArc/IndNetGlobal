@@ -478,12 +478,19 @@ export class ChatService {
         where: { conversation_id: dto.conversationId },
       });
 
-      for (const p of participants) {
+      const recipients = participants.filter((p) => {
         const muted =
           p.is_muted &&
           (!p.mute_until || new Date(p.mute_until).getTime() > Date.now());
-        if (p.user_id !== dto.senderId && !muted) {
-          const notification = await this.notificationRepo.save(
+        return p.user_id !== dto.senderId && !muted;
+      });
+
+      // One insert for every recipient instead of N sequential round-trips.
+      // On a busy conversation the per-row await chain held the request open
+      // for seconds.
+      if (recipients.length > 0) {
+        const notifications = await this.notificationRepo.save(
+          recipients.map((p) =>
             this.notificationRepo.create({
               user_id: p.user_id,
               type: 'new_message',
@@ -495,11 +502,13 @@ export class ChatService {
                 message_id: saved.id,
               },
             }),
-          );
+          ),
+        );
+        for (const notification of notifications) {
           // Push the notification to live sockets so the badge updates without
           // waiting for the next poll.
           try {
-            this.realtime.emitNotification(p.user_id, notification);
+            this.realtime.emitNotification(notification.user_id, notification);
           } catch {
             /* realtime is best-effort; HTTP polling still covers it */
           }
@@ -620,10 +629,13 @@ export class ChatService {
     conversationId: string,
     userId: string,
   ): Promise<void> {
-    await this.participantRepo.update(
+    const result = await this.participantRepo.update(
       { conversation_id: conversationId, user_id: userId },
       { last_read_at: new Date() },
     );
+    if (!result.affected) {
+      throw new NotFoundException('Conversation not found');
+    }
   }
 
   async getUnreadCount(userId: string): Promise<{
@@ -705,13 +717,19 @@ export class ChatService {
   }
 
   async markAsRead(notificationId: string, userId: string): Promise<void> {
-    await this.notificationRepo.update(
+    const result = await this.notificationRepo.update(
       { id: notificationId, user_id: userId },
       {
         is_read: true,
         read_at: new Date(),
       },
     );
+    // Updates on a non-existent or foreign notification affect zero rows.
+    // Reporting success here made clients believe a notification had been
+    // consumed when nothing existed.
+    if (!result.affected) {
+      throw new NotFoundException('Notification not found');
+    }
   }
 
   async markAllAsRead(userId: string): Promise<void> {
@@ -956,10 +974,13 @@ export class ChatService {
     userId: string,
   ): Promise<{ typing: boolean; expires_in_seconds: number }> {
     const expiresAt = new Date(Date.now() + 10 * 1000);
-    await this.participantRepo.update(
-      { conversation_id: conversationId, user_id: userId },
+    const result = await this.participantRepo.update(
+      { conversation_id: conversationId, user_id: userId, is_active: true },
       { last_typing_at: expiresAt },
     );
+    if (!result.affected) {
+      throw new NotFoundException('Conversation not found');
+    }
     return { typing: true, expires_in_seconds: 10 };
   }
 
@@ -1404,7 +1425,10 @@ export class ChatService {
     id: string,
     userId: string,
   ): Promise<{ message: string }> {
-    await this.notificationRepo.delete({ id, user_id: userId });
+    const result = await this.notificationRepo.delete({ id, user_id: userId });
+    if (!result.affected) {
+      throw new NotFoundException('Notification not found');
+    }
     return { message: 'Notification deleted' };
   }
 

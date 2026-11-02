@@ -346,6 +346,38 @@ export class SubscriptionService implements OnModuleInit {
     return saved;
   }
 
+  /**
+   * Inquiry partners only need the public identity of the counterparty.
+   * Returning the full organization entity leaked tax ids, registration
+   * numbers, contact details, settings and internal metadata to any supplier
+   * that could see an inquiry or an open sourcing request.
+   */
+  private publicOrganizationView(org?: Organization | null) {
+    if (!org) return null;
+    return {
+      id: org.id,
+      name: org.name,
+      type: org.type,
+      status: org.status,
+      verification_status: org.verification_status,
+      logo_url: org.logo_url,
+      city: org.city,
+      country: org.country,
+      website: org.website,
+      description: org.description,
+    };
+  }
+
+  private sanitizeInquiryPartners<T extends Inquiry>(inquiry: T): T {
+    (inquiry as any).buyer_organization = this.publicOrganizationView(
+      inquiry.buyer_organization,
+    );
+    (inquiry as any).supplier_organization = this.publicOrganizationView(
+      inquiry.supplier_organization,
+    );
+    return inquiry;
+  }
+
   async getMyInquiries(
     orgId: string,
     as: 'buyer' | 'supplier' = 'buyer',
@@ -404,7 +436,7 @@ export class SubscriptionService implements OnModuleInit {
       }
     }
 
-    return inquiries;
+    return inquiries.map((inquiry) => this.sanitizeInquiryPartners(inquiry));
   }
 
   async getInquiryDetails(orgId: string, inquiryId: string): Promise<Inquiry> {
@@ -443,7 +475,7 @@ export class SubscriptionService implements OnModuleInit {
       }
     }
 
-    return inquiry;
+    return this.sanitizeInquiryPartners(inquiry);
   }
 
   async replyToInquiry(
@@ -613,7 +645,9 @@ export class SubscriptionService implements OnModuleInit {
       .orderBy('inquiry.created_at', 'DESC')
       .take(100)
       .getMany();
-    return rows.filter((inquiry) => this.isProductSourcingRequest(inquiry));
+    return rows
+      .filter((inquiry) => this.isProductSourcingRequest(inquiry))
+      .map((inquiry) => this.sanitizeInquiryPartners(inquiry));
   }
 
   async claimSourcingRequest(
@@ -855,7 +889,7 @@ export class SubscriptionService implements OnModuleInit {
         },
       });
     }
-    return saved;
+    return this.sanitizeInquiryPartners(saved);
   }
 
   async cancelSourcingRequest(
@@ -1409,8 +1443,9 @@ export class SubscriptionService implements OnModuleInit {
     // removes its receipt so the provider's retry is processed normally.
     const eventKey = String(
       eventId ||
-        payment?.id ||
-        `${payload?.event || 'razorpay.event'}:${orderId || 'unknown'}`,
+        `${payload?.event || 'razorpay.event'}:${
+          payment?.id || orderId || 'unknown'
+        }`,
     )
       .trim()
       .slice(0, 200);

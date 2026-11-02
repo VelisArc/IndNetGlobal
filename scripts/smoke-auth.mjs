@@ -50,6 +50,24 @@ if (loginResult) {
   user = { id: c.sub, email: c.email, organization_id: c.organization_id, role: c.role };
 }
 
+// A caller-supplied SMOKE_TOKEN must actually be used; previously it was read
+// into `token` but then ignored while a brand-new token was minted for the
+// first active database user.
+if (!user && token) {
+  try {
+    const c = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    user = {
+      id: c.sub,
+      email: c.email,
+      organization_id: c.organization_id,
+      role: c.role,
+    };
+  } catch {
+    console.error('SMOKE_TOKEN is not a decodable JWT.');
+    process.exit(1);
+  }
+}
+
 if (!user) {
   if (!secret) {
     console.error('No login available and no JWT_SECRET to mint a token.');

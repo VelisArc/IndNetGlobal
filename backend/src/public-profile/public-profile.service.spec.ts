@@ -50,7 +50,10 @@ describe('PublicProfileService review eligibility', () => {
       auditService,
     );
 
-    profileRepo.findOne.mockResolvedValue({ id: 'profile-1', org_id: 'company-1' });
+    profileRepo.findOne.mockResolvedValue({
+      id: 'profile-1',
+      org_id: 'company-1',
+    });
     userRepo.findOne.mockResolvedValue({
       id: 'user-1',
       organization_id: 'reviewer-1',

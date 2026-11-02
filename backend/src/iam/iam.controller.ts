@@ -14,6 +14,9 @@ import {
   ParseUUIDPipe,
   ForbiddenException,
   NotFoundException,
+  BadRequestException,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { IamService } from './iam.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -22,6 +25,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
+import { ApiKeyService } from '../auth/services/api-key.service';
 import { requireNumber, parseBoundedInt } from '../utils/validation.util';
 
 @Controller('api/v1')
@@ -276,13 +280,40 @@ export class IamController {
     @Query('permission') permission: string,
     @Req() req: any,
   ) {
-    const has = await this.iamService.hasPermission(
+    if (typeof permission !== 'string' || !permission.trim()) {
+      throw new BadRequestException('permission query parameter is required');
+    }
+    const requested = permission.trim();
+    // RBAC permissions ("product.view") and API-key scopes ("products:read")
+    // are different namespaces. Returning one boolean for both made a
+    // full-scope API key look unauthorised for its own scopes and made
+    // role-only permissions look usable through a key.
+    const rbacHas = await this.iamService.hasPermission(
       id,
-      permission,
+      requested,
       req.user.organization_id,
       req.user.role,
     );
-    return { user_id: id, permission, has };
+    let apiKeyHas: boolean | null = null;
+    const keyContext = req.apiKeyContext;
+    if (keyContext) {
+      apiKeyHas =
+        Array.isArray(keyContext.scopes) &&
+        keyContext.scopes.includes(requested) &&
+        ApiKeyService.roleCanUseScope(
+          keyContext.key_scope,
+          req.user.role,
+          requested,
+        );
+    }
+    return {
+      user_id: id,
+      permission: requested,
+      has: rbacHas || Boolean(apiKeyHas),
+      rbac_has: rbacHas,
+      api_key_has: apiKeyHas,
+      authorization: keyContext ? 'api_key' : 'bearer',
+    };
   }
 
   // ============================================================
@@ -308,6 +339,7 @@ export class IamController {
   }
 
   @Post('private/favorites/sync')
+  @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
   async syncFavorites(
     @Req() req: any,

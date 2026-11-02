@@ -11,6 +11,7 @@ import {
   Req,
   UseGuards,
   ParseUUIDPipe,
+  NotFoundException,
 } from '@nestjs/common';
 import { GeoService } from './geo.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -22,6 +23,7 @@ import {
   parsePagination,
   requireFields,
   requireString,
+  requireUuid,
 } from '../utils/validation.util';
 import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
 import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
@@ -52,7 +54,9 @@ export class GeoController {
   @Public()
   @Get('entities/:id')
   async getEntity(@Param('id', ParseUUIDPipe) id: string) {
-    return this.geoService.getGeoEntity(id);
+    const entity = await this.geoService.getGeoEntity(id);
+    if (!entity) throw new NotFoundException('Geo entity not found');
+    return entity;
   }
 
   @Public()
@@ -76,7 +80,9 @@ export class GeoController {
   @Public()
   @Get('listings/:id')
   async getListing(@Param('id', ParseUUIDPipe) id: string) {
-    return this.geoService.getListing(id);
+    const listing = await this.geoService.getListing(id);
+    if (!listing) throw new NotFoundException('Geo listing not found');
+    return listing;
   }
 
   // ============================================================
@@ -275,6 +281,8 @@ export class GeoController {
     @Body() body: { assignee_user_id: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['assignee_user_id']);
+    requireUuid(body.assignee_user_id, 'assignee_user_id');
     return this.geoService.assignLead(
       id,
       body.assignee_user_id,
@@ -327,9 +335,9 @@ export class GeoController {
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return {
-      deleted: await this.geoService.deleteSavedSearch(req.user.id, id),
-    };
+    const deleted = await this.geoService.deleteSavedSearch(req.user.id, id);
+    if (!deleted) throw new NotFoundException('Saved search not found');
+    return { deleted: true, id };
   }
 
   // ============================================================

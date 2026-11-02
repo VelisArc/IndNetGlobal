@@ -1,4 +1,6 @@
 import * as crypto from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   Body,
   Controller,
@@ -16,20 +18,63 @@ import { verifyPassword } from './utils/hash.util';
 @Controller()
 @SkipThrottle()
 export class HealthController {
+  /**
+   * Build metadata is written by the deploy pipeline next to `dist/main.js`.
+   * It is read once at boot so a deployed process reports the commit it was
+   * actually built from instead of the development placeholder "local".
+   */
+  private readonly buildInfo: {
+    version?: string;
+    release?: string;
+    commit?: string;
+    built_at?: string;
+  } = (() => {
+    try {
+      return JSON.parse(
+        readFileSync(join(process.cwd(), 'build-info.json'), 'utf8'),
+      );
+    } catch {
+      return {};
+    }
+  })();
+
+  private readonly packageVersion: string = (() => {
+    try {
+      return JSON.parse(
+        readFileSync(join(process.cwd(), 'package.json'), 'utf8'),
+      ).version;
+    } catch {
+      return '0.0.0';
+    }
+  })();
+
   constructor(private readonly dataSource: DataSource) {}
+
+  private nonPlaceholder(value: string | undefined): string | undefined {
+    const trimmed = String(value || '').trim();
+    return trimmed && trimmed.toLowerCase() !== 'local' ? trimmed : undefined;
+  }
 
   @Public()
   @Get(['healthz', 'health', 'api/v1/health', 'api/v1/healthz'])
   health() {
+    const release = this.nonPlaceholder(process.env.RELEASE_VERSION);
+    const version =
+      this.buildInfo.version || release || this.packageVersion || '0.0.0';
     return {
       status: 'ok',
       uptime: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
       service: 'indnetglobal-backend',
-      version: process.env.RELEASE_VERSION || null,
+      version,
       release:
-        process.env.RELEASE_VERSION || process.env.RENDER_GIT_COMMIT || null,
-      commit: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || null,
+        this.buildInfo.release || release || this.packageVersion || '0.0.0',
+      commit:
+        this.buildInfo.commit ||
+        this.nonPlaceholder(process.env.GIT_COMMIT) ||
+        this.nonPlaceholder(process.env.RENDER_GIT_COMMIT) ||
+        null,
+      built_at: this.buildInfo.built_at || null,
     };
   }
 
@@ -38,7 +83,22 @@ export class HealthController {
   async readiness() {
     const startedAt = Date.now();
     try {
-      await this.dataSource.query('SELECT 1');
+      // A readiness probe must fail fast. Waiting for a saturated pool for the
+      // full statement timeout turned /readyz into a 20s+ request during load.
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          this.dataSource.query('SELECT 1'),
+          new Promise((_resolve, reject) => {
+            timer = setTimeout(
+              () => reject(new Error('readiness timeout')),
+              4000,
+            );
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     } catch (error: any) {
       throw new ServiceUnavailableException('Database is unavailable');
     }

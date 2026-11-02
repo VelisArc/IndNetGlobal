@@ -48,7 +48,10 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
     ).resolves.toEqual({ received: true });
 
     expect(webhookRepo.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ event_id: 'evt-duplicate', status: 'processing' }),
+      expect.objectContaining({
+        event_id: 'evt-duplicate',
+        status: 'processing',
+      }),
     );
     expect(webhookRepo.update).not.toHaveBeenCalled();
     expect(auditService.log).not.toHaveBeenCalled();

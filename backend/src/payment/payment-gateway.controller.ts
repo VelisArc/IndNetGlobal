@@ -7,6 +7,7 @@ import {
   Query,
   Req,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
 import { PaymentGatewayService } from './payment-gateway.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -16,6 +17,7 @@ import {
   PLATFORM_PAYMENT_ROLES,
   PLATFORM_REFUND_ROLES,
 } from '../admin/platform-team.constants';
+import { requireFields, requireString } from '../utils/validation.util';
 
 @Controller('api/v1/private/payment/gateway')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -29,7 +31,9 @@ export class PaymentGatewayController {
 
   @Get('providers/:id')
   getProvider(@Param('id') id: string) {
-    return this.gatewayService.getProvider(id);
+    const provider = this.gatewayService.getProvider(id);
+    if (!provider) throw new NotFoundException('Payment provider not found');
+    return provider;
   }
 
   @Post('orders')
@@ -65,10 +69,14 @@ export class PaymentGatewayController {
     @Body() body: { payment_id: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['payment_id']);
     return this.gatewayService.captureOrder(
       req.user.organization_id,
       orderId,
-      body.payment_id,
+      requireString(body.payment_id, 'payment_id', {
+        max: 200,
+        required: true,
+      }),
       req.user.id,
     );
   }
@@ -80,10 +88,14 @@ export class PaymentGatewayController {
     @Body() body: { reason: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['reason']);
     return this.gatewayService.cancelOrder(
       req.user.organization_id,
       orderId,
-      body.reason,
+      requireString(body.reason, 'reason', {
+        max: 2000,
+        required: true,
+      }),
       req.user.id,
     );
   }

@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
   ParseUUIDPipe,
+  BadRequestException,
 } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -17,6 +18,11 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { optionalDate, parseBoundedInt } from '../utils/validation.util';
+import {
+  requireFields,
+  requireNumber,
+  requireString,
+} from '../utils/validation.util';
 
 @Controller('api/v1/private/inventory')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -257,12 +263,23 @@ export class InventoryController {
     body: { quantity: number; reference: string; reference_type: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['quantity', 'reference', 'reference_type']);
+    const quantity = requireNumber(body.quantity, 'quantity', {
+      min: 0.0001,
+      required: true,
+    });
     return this.inventoryService.reserveStock(
       this.getOrgId(req),
       itemId,
-      body.quantity,
-      body.reference,
-      body.reference_type,
+      quantity,
+      requireString(body.reference, 'reference', {
+        max: 200,
+        required: true,
+      }),
+      requireString(body.reference_type, 'reference_type', {
+        max: 50,
+        required: true,
+      }),
       this.getActorId(req),
     );
   }
@@ -274,11 +291,19 @@ export class InventoryController {
     @Body() body: { quantity: number; reference: string },
     @Req() req: any,
   ) {
+    requireFields(body, ['quantity', 'reference']);
+    const quantity = requireNumber(body.quantity, 'quantity', {
+      min: 0.0001,
+      required: true,
+    });
     return this.inventoryService.releaseReservation(
       this.getOrgId(req),
       itemId,
-      body.quantity,
-      body.reference,
+      quantity,
+      requireString(body.reference, 'reference', {
+        max: 200,
+        required: true,
+      }),
       this.getActorId(req),
     );
   }
@@ -380,6 +405,13 @@ export class InventoryController {
     @Body() body: { items: any[] },
     @Req() req: any,
   ) {
+    requireFields(body, ['items']);
+    if (!Array.isArray(body.items)) {
+      throw new BadRequestException('items must be an array');
+    }
+    if (body.items.length > 500) {
+      throw new BadRequestException('A maximum of 500 items is allowed');
+    }
     return this.inventoryService.bulkCreateItems(
       this.getOrgId(req),
       warehouseId,

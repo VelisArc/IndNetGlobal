@@ -87,6 +87,8 @@ const PLATFORM_SCOPES = [
   'chat:write',
   'notifications:read',
   'notifications:write',
+  'verifications:read',
+  'verifications:write',
 ];
 
 const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
@@ -220,6 +222,8 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'chat:write',
     'notifications:read',
     'notifications:write',
+    'verifications:read',
+    'verifications:write',
   ],
   platform_finance: [
     'organizations:read',
@@ -244,6 +248,7 @@ const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {
     'connections:read',
     'chat:read',
     'notifications:read',
+    'verifications:read',
   ],
   platform_viewer: [
     'organizations:read',
@@ -368,6 +373,7 @@ const TEMPLATE_DEFINITIONS = {
         'catalog:read',
         'ecosystem:read',
         'analytics:read',
+        'verifications:read',
       ],
       roles: Object.keys(PLATFORM_ROLE_SCOPES),
     },
@@ -391,6 +397,8 @@ const TEMPLATE_DEFINITIONS = {
         'teams:read',
         'feedback:read',
         'feedback:write',
+        'verifications:read',
+        'verifications:write',
       ],
       roles: ['owner', 'super_admin', 'platform_admin', 'platform_support'],
     },

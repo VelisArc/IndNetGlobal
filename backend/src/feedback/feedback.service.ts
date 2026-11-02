@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { FeedbackReport } from './feedback-report.entity';
 import { User } from '../iam/entities/user.entity';
+import { parsePagination } from '../utils/validation.util';
 
 export const FEEDBACK_CATEGORIES = [
   'problem',
@@ -67,8 +68,9 @@ export class FeedbackService {
   }
 
   async list(query: any) {
-    const page = Math.max(Number(query.page) || 1, 1);
-    const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
+    const paging = parsePagination(query, { defaultLimit: 20, maxLimit: 100 });
+    const page = paging.page;
+    const limit = paging.limit;
     const qb = this.repo.createQueryBuilder('f');
     if (query.status)
       qb.andWhere('f.status = :status', { status: query.status });

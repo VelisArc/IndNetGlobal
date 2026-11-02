@@ -38,6 +38,7 @@ import {
   validateUploadedFile,
 } from '../utils/upload-validation.util';
 import {
+  parsePagination,
   requireNumber,
   requireString,
   requireUuid,
@@ -121,14 +122,18 @@ export class ChatController {
   @Get('conversations/:id/messages')
   async getMessages(
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('page') page = '1',
-    @Query('limit') limit = '50',
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
     @Req() req?: any,
   ) {
+    const paging = parsePagination(
+      { page, limit },
+      { defaultLimit: 50, maxLimit: 100 },
+    );
     return this.chatService.getMessages(
       id,
-      parseInt(page, 10),
-      parseInt(limit, 10),
+      paging.page,
+      paging.limit,
       req?.user?.id,
     );
   }

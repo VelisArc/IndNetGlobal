@@ -9,6 +9,7 @@ import {
   Req,
   UseGuards,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PaymentGatewayService } from './payment-gateway.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -27,16 +28,33 @@ export class PaymentGatewayController {
 
   @Get('providers')
   @Roles(...PLATFORM_PAYMENT_ROLES)
-  listProviders() {
+  listProviders(@Req() req: any) {
+    this.assertPlatformKey(req);
     return { providers: this.gatewayService.listProviders() };
   }
 
   @Get('providers/:id')
   @Roles(...PLATFORM_PAYMENT_ROLES)
-  getProvider(@Param('id') id: string) {
+  getProvider(@Param('id') id: string, @Req() req: any) {
+    this.assertPlatformKey(req);
     const provider = this.gatewayService.getProvider(id);
     if (!provider) throw new NotFoundException('Payment provider not found');
     return provider;
+  }
+
+  /**
+   * Provider configuration is platform infrastructure. A workspace-scoped key
+   * issued to an owner still carries the owner role, so `@Roles` alone let it
+   * through; key scope must be checked explicitly. Human bearer sessions used
+   * by the admin console are unaffected.
+   */
+  private assertPlatformKey(req: any): void {
+    const context = req?.apiKeyContext;
+    if (context && context.key_scope !== 'platform') {
+      throw new ForbiddenException(
+        'This endpoint requires a platform-scoped API key',
+      );
+    }
   }
 
   @Post('orders')

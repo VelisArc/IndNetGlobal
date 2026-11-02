@@ -17,6 +17,7 @@ import {
 import { Organization } from '../iam/entities/organization.entity';
 import {
   optionalDate,
+  pickDefined,
   requireDate,
   requireFields,
   requireNumber,
@@ -143,13 +144,23 @@ export class PaymentService {
     orgId?: string,
   ): Promise<PaymentTerm> {
     const term = await this.getPaymentTermById(id, orgId);
-    if (data.is_default) {
+    // The controller forwards the raw body, so copy only the fields a client
+    // may edit. Ownership (`organization_id`), the id and timestamps stay
+    // authoritative on the existing row.
+    const changes = pickDefined<PaymentTerm>(data, [
+      'name',
+      'type',
+      'days',
+      'is_default',
+      'is_active',
+    ]);
+    if (changes.is_default) {
       await this.termRepo.update(
         { organization_id: term.organization_id, is_default: true },
         { is_default: false },
       );
     }
-    Object.assign(term, data);
+    Object.assign(term, changes);
     const saved = await this.termRepo.save(term);
     await this.auditService.log({
       organization_id: term.organization_id,

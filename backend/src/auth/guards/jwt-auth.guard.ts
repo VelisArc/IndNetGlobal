@@ -2,6 +2,7 @@ import {
   Injectable,
   CanActivate,
   ExecutionContext,
+  HttpException,
   UnauthorizedException,
   ForbiddenException,
   Logger,
@@ -232,7 +233,11 @@ export class JwtAuthGuard implements CanActivate {
 
       return true;
     } catch (error) {
-      if (error instanceof UnauthorizedException) throw error;
+      // Guards and helpers invoked above throw proper 403s (for example the
+      // "complete your company profile" block). Re-wrapping every failure as
+      // 401 made the client try a token refresh and clear the session even
+      // though the token was valid; only authentication failures are 401.
+      if (error instanceof HttpException) throw error;
       this.logger.error(`JWT validation failed: ${error.message}`);
       throw new UnauthorizedException('Invalid or expired token');
     }

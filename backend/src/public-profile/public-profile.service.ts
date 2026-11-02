@@ -44,6 +44,7 @@ import {
   SubmitReviewDto,
   SearchSuppliersDto,
 } from './dto/index';
+import { pickDefined } from '../utils/validation.util';
 
 export interface CompanyProfileWithRelations extends CompanyProfile {
   addresses: CompanyAddress[];
@@ -1177,7 +1178,23 @@ export class PublicProfileService {
       );
     }
 
-    Object.assign(address, data);
+    // The controller forwards the raw body; never let it rewrite the owning
+    // company or server-managed timestamps.
+    const changes = pickDefined<CompanyAddress>(data, [
+      'address_type',
+      'address_line_1',
+      'address_line_2',
+      'city',
+      'state',
+      'country',
+      'pin_code',
+      'district',
+      'latitude',
+      'longitude',
+      'is_primary',
+      'is_active',
+    ]);
+    Object.assign(address, changes);
     const saved = await this.addressRepo.save(address);
 
     if (actorId) {
@@ -1297,7 +1314,19 @@ export class PublicProfileService {
       );
     }
 
-    Object.assign(contact, data);
+    const changes = pickDefined<CompanyContact>(data, [
+      'contact_type',
+      'first_name',
+      'last_name',
+      'email',
+      'phone',
+      'mobile',
+      'designation',
+      'department',
+      'is_primary',
+      'is_active',
+    ]);
+    Object.assign(contact, changes);
     const saved = await this.contactRepo.save(contact);
 
     if (actorId) {
@@ -1404,7 +1433,17 @@ export class PublicProfileService {
     });
     if (!cert) throw new NotFoundException('Certification not found');
 
-    Object.assign(cert, data);
+    const changes = pickDefined<CompanyCertification>(data, [
+      'certification_type',
+      'certification_number',
+      'issuing_body',
+      'issued_date',
+      'expiry_date',
+      'is_active',
+      'document_url',
+      'scope_of_certification',
+    ]);
+    Object.assign(cert, changes);
     const saved = await this.certRepo.save(cert);
 
     if (actorId) {
@@ -2110,7 +2149,14 @@ export class PublicProfileService {
     });
     if (!spec) throw new NotFoundException('Product specialization not found');
 
-    Object.assign(spec, data);
+    const changes = pickDefined<ProductSpecialization>(data, [
+      'category_name',
+      'description',
+      'capabilities',
+      'specialization_type',
+      'since_year',
+    ]);
+    Object.assign(spec, changes);
     const saved = await this.specRepo.save(spec);
 
     if (actorId) {
@@ -2207,7 +2253,23 @@ export class PublicProfileService {
     });
     if (!cap) throw new NotFoundException('Capability not found');
 
-    Object.assign(cap, data);
+    const changes = pickDefined<Capability>(data, [
+      'name',
+      'description',
+      'category',
+      'certifications',
+      'capacity_value',
+      'capacity_unit',
+      'machines',
+      'materials',
+      'processes',
+      'industries_served',
+      'quality_standards',
+      'min_order_quantity',
+      'lead_time_standard',
+      'is_active',
+    ]);
+    Object.assign(cap, changes);
     const saved = await this.capabilityRepo.save(cap);
 
     if (actorId) {

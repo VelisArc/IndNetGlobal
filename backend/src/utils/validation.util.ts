@@ -348,3 +348,30 @@ export function validateCIN(cin: string): boolean {
 export function validateEmail(email: string): boolean {
   return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email);
 }
+
+/**
+ * Copy only the whitelisted keys that the caller actually supplied.
+ *
+ * Controllers forward `@Body()` as `any` for several update endpoints, so
+ * `Object.assign(entity, body)` also accepted ownership columns
+ * (`organization_id`, `company_id`), primary keys and server-managed
+ * timestamps. A workspace user could therefore move a payment term or an
+ * address into another organisation. Updates must copy an explicit field
+ * list; unknown keys are ignored instead of persisted.
+ */
+export function pickDefined<T extends object>(
+  source: unknown,
+  keys: readonly (keyof T & string)[],
+): Partial<T> {
+  const out: Partial<T> = {};
+  if (!source || typeof source !== 'object' || Array.isArray(source)) {
+    return out;
+  }
+  const record = source as Record<string, unknown>;
+  for (const key of keys) {
+    if (record[key] !== undefined) {
+      (out as Record<string, unknown>)[key] = record[key];
+    }
+  }
+  return out;
+}

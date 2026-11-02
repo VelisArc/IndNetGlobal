@@ -3,6 +3,7 @@ import {
   optionalDate,
   parseBoundedInt,
   parsePagination,
+  pickDefined,
   requireDate,
 } from './validation.util';
 
@@ -20,9 +21,7 @@ describe('parsePagination (untrusted query input)', () => {
     // These values used to reach TypeORM as NaN and return HTTP 500 from
     // public routes.
     for (const raw of ['abc', 'null', 'NaN', {}, [], '1e999x']) {
-      expect(() => parsePagination({ page: raw })).toThrow(
-        BadRequestException,
-      );
+      expect(() => parsePagination({ page: raw })).toThrow(BadRequestException);
       expect(() => parsePagination({ limit: raw })).toThrow(
         BadRequestException,
       );
@@ -53,9 +52,9 @@ describe('parsePagination (untrusted query input)', () => {
     expect(() =>
       parsePagination({ limit: '999999' }, { maxLimit: 50 }),
     ).toThrow(BadRequestException);
-    expect(() =>
-      parsePagination({ limit: '500' }, { maxLimit: 200 }),
-    ).toThrow(BadRequestException);
+    expect(() => parsePagination({ limit: '500' }, { maxLimit: 200 })).toThrow(
+      BadRequestException,
+    );
     expect(parsePagination({ limit: '200' }, { maxLimit: 200 }).limit).toBe(
       200,
     );
@@ -127,5 +126,37 @@ describe('requireDate / optionalDate', () => {
     expect(optionalDate(undefined, 'end_date')).toBeUndefined();
     expect(optionalDate('', 'end_date')).toBeUndefined();
     expect(optionalDate('2026-01-01', 'end_date')).toBeInstanceOf(Date);
+  });
+});
+
+describe('pickDefined (mass-assignment guard)', () => {
+  it('keeps only whitelisted editable fields', () => {
+    const body = {
+      name: 'Net 45',
+      days: 45,
+      is_active: false,
+      organization_id: 'attacker-controlled',
+      id: 'rewritten',
+      created_at: '1970-01-01T00:00:00.000Z',
+    };
+    expect(pickDefined(body, ['name', 'days', 'is_active'])).toEqual({
+      name: 'Net 45',
+      days: 45,
+      is_active: false,
+    });
+    expect(pickDefined(body, ['name', 'days'])).toEqual({
+      name: 'Net 45',
+      days: 45,
+    });
+  });
+
+  it('ignores absent keys so a partial update stays partial', () => {
+    expect(pickDefined({ name: 'x' }, ['name', 'days'])).toEqual({ name: 'x' });
+  });
+
+  it('is inert for null, arrays and primitives', () => {
+    for (const raw of [null, undefined, [], 'text', 42]) {
+      expect(pickDefined(raw, ['name'])).toEqual({});
+    }
   });
 });

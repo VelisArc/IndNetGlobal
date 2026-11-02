@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { QueryFailedError } from 'typeorm';
 
 /** HTTP reason phrases so string-message HttpExceptions report the correct
  *  `error` label instead of falling through to `InternalServerError`. */
@@ -37,6 +38,66 @@ const REASON_PHRASE: Record<number, string> = {
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('ExceptionFilter');
+
+  /**
+   * Translate common database constraint failures into client errors.
+   * Anything unrecognised stays a 500 so a genuine server fault is still
+   * visible in monitoring and never masquerades as bad input.
+   */
+  private classifyDatabaseError(
+    exception: Error,
+  ): { status: number; message: string; code: string } | null {
+    if (!(exception instanceof QueryFailedError)) return null;
+    const driverError = (exception as any).driverError || {};
+    const rawCode = String((exception as any).code || driverError.code || '');
+    const detail = `${(exception as any).message || ''} ${driverError.message || ''}`;
+
+    if (
+      rawCode === '23505' ||
+      /UNIQUE constraint failed|duplicate key value/i.test(detail)
+    ) {
+      return {
+        status: HttpStatus.CONFLICT,
+        message: 'A record with these details already exists',
+        code: 'DUPLICATE_RESOURCE',
+      };
+    }
+    if (
+      rawCode === '23503' ||
+      /FOREIGN KEY constraint failed|violates foreign key/i.test(detail)
+    ) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'A referenced record does not exist',
+        code: 'INVALID_REFERENCE',
+      };
+    }
+    if (
+      rawCode === '23502' ||
+      /NOT NULL constraint failed|null value in column/i.test(detail)
+    ) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'A required field is missing',
+        code: 'MISSING_REQUIRED_FIELD',
+      };
+    }
+    if (rawCode === '22P02' || /invalid input syntax/i.test(detail)) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'A field contains an invalid value',
+        code: 'INVALID_VALUE',
+      };
+    }
+    if (rawCode === '23514' || /CHECK constraint failed/i.test(detail)) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'A field contains a value outside the allowed range',
+        code: 'INVALID_VALUE',
+      };
+    }
+    return null;
+  }
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
@@ -72,33 +133,52 @@ export class AllExceptionsFilter implements ExceptionFilter {
         );
       }
     } else if (exception instanceof Error) {
-      // body-parser / undici failures carry an HTTP status but are not
-      // HttpException instances. Without this branch malformed JSON or an
-      // oversized payload surfaced as an opaque 500.
-      const rawStatus = Number(
-        (exception as any).status ?? (exception as any).statusCode,
-      );
-      if (Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus < 500) {
-        status = rawStatus;
+      // Constraint violations are client mistakes (a referenced row that does
+      // not exist, a duplicate key, a value that cannot be stored), not server
+      // faults. Map the common ones to 4xx with a stable, non-leaky message
+      // instead of returning an opaque 500.
+      const constraint = this.classifyDatabaseError(exception);
+      if (constraint) {
+        status = constraint.status;
         error = REASON_PHRASE[status] || 'Bad Request';
-        if (status === 413) {
-          message = 'Request body is too large';
-        } else if (status === 415) {
-          message = 'Unsupported request content type';
-        } else {
-          message =
-            status === 400
-              ? 'Malformed request body'
-              : (exception as any).message || 'Request rejected';
-        }
-      } else {
-        // Never leak driver/schema details to the client. Full details stay in
-        // the server log only.
-        message = 'Internal server error';
-        this.logger.error(
-          `[${request.method}] ${request.url} -> Unhandled exception (requestId=${(request as any).requestId || '-'}): ${exception.message}`,
-          exception.stack,
+        message = constraint.message;
+        code = constraint.code;
+        this.logger.warn(
+          `[${request.method}] ${request.url} -> ${status} ${code} (requestId=${(request as any).requestId || '-'}): ${exception.message}`,
         );
+      } else {
+        // body-parser / undici failures carry an HTTP status but are not
+        // HttpException instances. Without this branch malformed JSON or an
+        // oversized payload surfaced as an opaque 500.
+        const rawStatus = Number(
+          (exception as any).status ?? (exception as any).statusCode,
+        );
+        if (
+          Number.isInteger(rawStatus) &&
+          rawStatus >= 400 &&
+          rawStatus < 500
+        ) {
+          status = rawStatus;
+          error = REASON_PHRASE[status] || 'Bad Request';
+          if (status === 413) {
+            message = 'Request body is too large';
+          } else if (status === 415) {
+            message = 'Unsupported request content type';
+          } else {
+            message =
+              status === 400
+                ? 'Malformed request body'
+                : (exception as any).message || 'Request rejected';
+          }
+        } else {
+          // Never leak driver/schema details to the client. Full details stay in
+          // the server log only.
+          message = 'Internal server error';
+          this.logger.error(
+            `[${request.method}] ${request.url} -> Unhandled exception (requestId=${(request as any).requestId || '-'}): ${exception.message}`,
+            exception.stack,
+          );
+        }
       }
     } else {
       this.logger.error(

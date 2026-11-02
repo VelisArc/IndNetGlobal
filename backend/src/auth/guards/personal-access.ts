@@ -172,5 +172,10 @@ export async function enforcePersonalAccess(
   if (kind === 'company') return;
   if (isPersonalAllowed(method, path)) return;
 
-  throw new ForbiddenException(PERSONAL_MODULE_MESSAGE);
+  throw new ForbiddenException({
+    statusCode: 403,
+    error: 'Forbidden',
+    code: 'PROFILE_REQUIRED',
+    message: PERSONAL_MODULE_MESSAGE,
+  });
 }

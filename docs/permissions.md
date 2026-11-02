@@ -120,11 +120,21 @@ the activity ledger with the acting person.
   later does not widen an existing key.
 - Key management endpoints always require a human bearer session, so a leaked
   key cannot mint or widen other keys.
+- Verification review (`GET /verifications`, `GET /verifications/:id`,
+  `POST /verifications/:id/review`) is **platform-only**. A workspace key is
+  rejected with 403 even when it carries every workspace scope; use a
+  platform-scoped key with `verifications:read` / `verifications:write`.
 
 ## Data access rules
 
 - Tenant data is always filtered by `organization_id`.
 - Public endpoints exclude personal organisations and non-public products.
-- Personal identities expose only display name, headline, city/country and
-  verification state through the public identity endpoint.
+- Personal identities expose only display name, headline/role, department,
+  city/country, organisation name, member-since date and verification state
+  through the public identity endpoint. Email, phone and exact coordinates are
+  never part of that projection.
+- Anonymous company profiles never return the organisation's email, phone or
+  exact coordinates. Registration may seed those fields from the owner's
+  account, so they stay private; buyers contact the company through inquiries
+  and chat.
 - Every mutation is attributed to the acting user in the activity ledger.

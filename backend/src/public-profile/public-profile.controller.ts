@@ -28,6 +28,7 @@ import {
 } from '../admin/platform-team.constants';
 import { Public } from '../auth/decorators/public.decorator';
 import { parsePagination } from '../utils/validation.util';
+import { ApiForbiddenResponse, ApiOperation } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import {
@@ -618,6 +619,15 @@ export class PublicProfileController {
   // Reviewers (support) must be able to see the queue they are allowed to
   // decide; auditors keep read access without decision rights.
   @Roles(...new Set([...PLATFORM_AUDIT_ROLES, ...PLATFORM_SUPPORT_ROLES]))
+  @ApiOperation({
+    summary: 'List verification cases (platform-scoped keys only)',
+    description:
+      'Cross-tenant KYC queue. Requires a platform-scoped API key with the verifications:read scope; workspace keys are rejected with 403 even when they hold every workspace scope.',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'A workspace-scoped key was supplied. Use a platform-scoped key with verifications:read.',
+  })
   async listVerifications(
     @Query('status')
     status?: 'pending' | 'in_review' | 'approved' | 'rejected',
@@ -628,6 +638,15 @@ export class PublicProfileController {
   @Get('verifications/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...new Set([...PLATFORM_AUDIT_ROLES, ...PLATFORM_SUPPORT_ROLES]))
+  @ApiOperation({
+    summary: 'Read one verification case (platform-scoped keys only)',
+    description:
+      'Requires a platform-scoped API key with verifications:read. Workspace keys receive 403 by design.',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'A workspace-scoped key was supplied. Use a platform-scoped key with verifications:read.',
+  })
   async getVerification(@Param('id', ParseUUIDPipe) id: string) {
     return this.publicProfileService.getVerificationCase(id);
   }

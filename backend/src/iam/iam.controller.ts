@@ -26,7 +26,11 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import { ApiKeyService } from '../auth/services/api-key.service';
-import { requireNumber, parseBoundedInt } from '../utils/validation.util';
+import {
+  requireNumber,
+  parseBoundedInt,
+  parsePagination,
+} from '../utils/validation.util';
 
 @Controller('api/v1')
 @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
@@ -52,14 +56,15 @@ export class IamController {
   @Get('public/organizations/directory')
   @Public()
   async organizationDirectory(@Query() query: any) {
+    const paging = parsePagination(query, { defaultLimit: 24, maxLimit: 60 });
     return this.iamService.findOrganizationDirectory(
       {
         q: query.q,
         type: query.type,
         country: query.country,
       },
-      parseBoundedInt(query.page, 1, 1, 100000),
-      parseBoundedInt(query.limit, 24, 1, 60),
+      paging.page,
+      paging.limit,
     );
   }
 
@@ -131,7 +136,12 @@ export class IamController {
   @Get('private/iam/users/me')
   @UseGuards(JwtAuthGuard)
   async getMe(@Req() req: any) {
-    return this.iamService.findUserById(req.user.id);
+    return this.iamService.findUserById(
+      req.user.id,
+      req.user.organization_id,
+      req.user.role,
+      req.user.id,
+    );
   }
 
   @Get('private/iam/users/:id')
@@ -147,6 +157,7 @@ export class IamController {
       id,
       req.user.organization_id,
       req.user.role,
+      req.user.id,
     );
   }
 

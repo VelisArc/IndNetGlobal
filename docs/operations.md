@@ -14,6 +14,11 @@
 Health probe: `GET https://api.indnet.in/api/v1/health` (also
 `https://api.indnetglobal.com/api/v1/health`).
 
+Both the API and the public site domains answer the same JSON on `/health`,
+`/healthz`, `/ready` and `/readyz` (the site proxies them to the API). `/metrics`
+is intentionally absent unless `METRICS_ENABLED=true` (or `METRICS_TOKEN` is
+set); a public 404 is the expected response.
+
 ## Frontend deploy
 
 Push to `main`. Cloudflare Workers builds and deploys automatically.

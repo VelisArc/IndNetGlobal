@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import {
   optionalDate,
   parseBoundedInt,
@@ -15,33 +16,47 @@ describe('parsePagination (untrusted query input)', () => {
     });
   });
 
-  it('never produces NaN for non-numeric input', () => {
+  it('rejects non-numeric input with 400 instead of NaN', () => {
     // These values used to reach TypeORM as NaN and return HTTP 500 from
     // public routes.
-    for (const raw of ['abc', '', ' ', 'null', 'NaN', {}, [], '1e999x']) {
-      const window = parsePagination({ page: raw, limit: raw });
-      expect(Number.isFinite(window.page)).toBe(true);
-      expect(Number.isFinite(window.limit)).toBe(true);
-      expect(window.skip).toBeGreaterThanOrEqual(0);
+    for (const raw of ['abc', 'null', 'NaN', {}, [], '1e999x']) {
+      expect(() => parsePagination({ page: raw })).toThrow(
+        BadRequestException,
+      );
+      expect(() => parsePagination({ limit: raw })).toThrow(
+        BadRequestException,
+      );
     }
+    // An omitted or empty value is still the documented default.
+    expect(parsePagination({ page: '', limit: ' ' })).toEqual({
+      page: 1,
+      limit: 20,
+      skip: 0,
+      take: 20,
+    });
   });
 
-  it('clamps zero and negative pages to the first page', () => {
-    expect(parsePagination({ page: '0', limit: '20' }).skip).toBe(0);
-    expect(parsePagination({ page: '-5', limit: '20' }).page).toBe(1);
+  it('rejects zero and negative pages with 400', () => {
+    expect(() => parsePagination({ page: '0' })).toThrow(BadRequestException);
+    expect(() => parsePagination({ page: '-5' })).toThrow(BadRequestException);
   });
 
-  it('clamps negative and zero page sizes to the minimum', () => {
-    expect(parsePagination({ limit: '-1' }).limit).toBe(1);
-    expect(parsePagination({ limit: '0' }).limit).toBe(1);
+  it('rejects negative and zero page sizes with 400', () => {
+    expect(() => parsePagination({ limit: '-1' })).toThrow(BadRequestException);
+    expect(() => parsePagination({ limit: '0' })).toThrow(BadRequestException);
   });
 
-  it('caps the page size so a request cannot scrape the whole table', () => {
-    expect(parsePagination({ limit: '999999' }).limit).toBe(100);
-    expect(parsePagination({ limit: '999999' }, { maxLimit: 50 }).limit).toBe(
-      50,
+  it('rejects a page size above the endpoint cap instead of trimming it', () => {
+    expect(() => parsePagination({ limit: '999999' })).toThrow(
+      BadRequestException,
     );
-    expect(parsePagination({ limit: '500' }, { maxLimit: 200 }).limit).toBe(
+    expect(() =>
+      parsePagination({ limit: '999999' }, { maxLimit: 50 }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      parsePagination({ limit: '500' }, { maxLimit: 200 }),
+    ).toThrow(BadRequestException);
+    expect(parsePagination({ limit: '200' }, { maxLimit: 200 }).limit).toBe(
       200,
     );
   });
@@ -74,12 +89,18 @@ describe('parsePagination (untrusted query input)', () => {
 });
 
 describe('parseBoundedInt', () => {
-  it('falls back and clamps for hostile input', () => {
-    expect(parseBoundedInt('abc', 20, 1, 100)).toBe(20);
-    expect(parseBoundedInt('-3', 20, 1, 100)).toBe(1);
-    expect(parseBoundedInt('5000', 20, 1, 100)).toBe(100);
+  it('falls back for omitted input and rejects hostile input', () => {
     expect(parseBoundedInt(undefined, 10, 1, 100)).toBe(10);
     expect(parseBoundedInt('42', 10, 1, 100)).toBe(42);
+    expect(() => parseBoundedInt('abc', 20, 1, 100)).toThrow(
+      BadRequestException,
+    );
+    expect(() => parseBoundedInt('-3', 20, 1, 100)).toThrow(
+      BadRequestException,
+    );
+    expect(() => parseBoundedInt('5000', 20, 1, 100)).toThrow(
+      BadRequestException,
+    );
   });
 });
 

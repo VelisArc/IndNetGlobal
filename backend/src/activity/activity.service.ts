@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ActivityEvent } from './entities/activity-event.entity';
@@ -37,8 +37,11 @@ export interface ActivityRecordInput {
 }
 
 @Injectable()
-export class ActivityService {
+export class ActivityService implements OnModuleDestroy {
   private readonly logger = new Logger(ActivityService.name);
+  private pending: ActivityRecordInput[] = [];
+  private flushTimer: NodeJS.Timeout | null = null;
+  private flushing = false;
 
   constructor(
     @InjectRepository(ActivityEvent)
@@ -47,36 +50,76 @@ export class ActivityService {
     private readonly orgRepo: Repository<Organization>,
   ) {}
 
-  /** Never let ledger trouble break the request that produced it. */
-  async record(input: ActivityRecordInput): Promise<void> {
+  /**
+   * Never let ledger trouble break the request that produced it.
+   *
+   * Events are buffered for at most half a second and inserted in batches.
+   * A per-request INSERT consumed a pool connection for every write — a probe
+   * or integration burst queued requests behind the ledger. The buffer keeps
+   * accountability while making the ledger nearly free under load.
+   */
+  record(input: ActivityRecordInput): void {
+    this.pending.push(input);
+    this.scheduleFlush(this.pending.length >= 100 ? 0 : 500);
+  }
+
+  private scheduleFlush(delayMs: number): void {
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      void this.flush();
+    }, delayMs);
+    this.flushTimer.unref?.();
+  }
+
+  private async flush(): Promise<void> {
+    if (this.flushing || this.pending.length === 0) return;
+    this.flushing = true;
+    const batch = this.pending.splice(0, 100);
     try {
-      await this.repo.insert({
-        organization_id: input.organization_id || null,
-        actor_user_id: input.actor_user_id || null,
-        actor_name: input.actor_name || null,
-        actor_email: input.actor_email || null,
-        actor_role: input.actor_role || null,
-        method: input.method.slice(0, 10),
-        path: input.path.slice(0, 500),
-        action: input.action.slice(0, 50),
-        resource_type: input.resource_type
-          ? input.resource_type.slice(0, 100)
-          : null,
-        resource_id: input.resource_id
-          ? String(input.resource_id).slice(0, 100)
-          : null,
-        status_code: input.status_code ?? null,
-        duration_ms: input.duration_ms ?? null,
-        ip_address: input.ip_address ? input.ip_address.slice(0, 200) : null,
-        user_agent: input.user_agent ? input.user_agent.slice(0, 500) : null,
-        request_id: input.request_id ? input.request_id.slice(0, 100) : null,
-      });
+      await this.repo.insert(
+        batch.map((input) => ({
+          organization_id: input.organization_id || null,
+          actor_user_id: input.actor_user_id || null,
+          actor_name: input.actor_name || null,
+          actor_email: input.actor_email || null,
+          actor_role: input.actor_role || null,
+          method: input.method.slice(0, 10),
+          path: input.path.slice(0, 500),
+          action: input.action.slice(0, 50),
+          resource_type: input.resource_type
+            ? input.resource_type.slice(0, 100)
+            : null,
+          resource_id: input.resource_id
+            ? String(input.resource_id).slice(0, 100)
+            : null,
+          status_code: input.status_code ?? null,
+          duration_ms: input.duration_ms ?? null,
+          ip_address: input.ip_address ? input.ip_address.slice(0, 200) : null,
+          user_agent: input.user_agent ? input.user_agent.slice(0, 500) : null,
+          request_id: input.request_id ? input.request_id.slice(0, 100) : null,
+        })),
+      );
     } catch (error: any) {
       this.logger.warn(
-        `Activity ledger write failed for ${input.method} ${input.path}: ${
+        `Activity ledger batch write failed (${batch.length} events): ${
           error?.message || error
         }`,
       );
+    } finally {
+      this.flushing = false;
+    }
+    if (this.pending.length > 0) this.scheduleFlush(0);
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    // Drain the buffer (batches of 100) before the process exits.
+    for (let i = 0; i < 100 && this.pending.length > 0; i++) {
+      await this.flush();
     }
   }
 

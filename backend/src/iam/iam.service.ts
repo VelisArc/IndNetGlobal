@@ -236,6 +236,7 @@ export class IamService {
     id: string,
     organizationId?: string,
     actorRole?: string,
+    actorId?: string,
   ): Promise<User | undefined> {
     const user = await this.userRepository.findOne({
       where: { id },
@@ -245,6 +246,18 @@ export class IamService {
     // resolve members and cannot tell "deleted" from "no data" otherwise.
     if (!user) throw new NotFoundException('User not found');
     this.assertSameTenant(user, organizationId, actorRole);
+    // Security telemetry belongs to the person it describes. An admin resolving
+    // a teammate only needs identity, role and status; TOTP enrolment, failed
+    // attempts and the last login IP stay on /auth/me.
+    if (actorId && actorId !== user.id) {
+      const projected: any = { ...user };
+      delete projected.failed_login_attempts;
+      delete projected.locked_until;
+      delete projected.last_login_ip;
+      delete projected.totp_enabled_at;
+      delete projected.oauth_provider_id;
+      return projected as User;
+    }
     return user;
   }
 

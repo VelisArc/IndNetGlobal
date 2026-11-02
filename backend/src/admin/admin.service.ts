@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, Not, Repository } from 'typeorm';
+import { parsePagination as parsePaginationWindow } from '../utils/validation.util';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { Team } from '../iam/entities/team.entity';
@@ -69,9 +70,11 @@ const ORGANIZATION_STATUSES = [
 const VERIFICATION_STATUSES = ['unverified', 'pending', 'verified', 'rejected'];
 
 function parsePagination(page?: string | number, limit?: string | number) {
-  const safePage = Math.max(Number(page) || 1, 1);
-  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
-  return { page: safePage, limit: safeLimit, skip: (safePage - 1) * safeLimit };
+  const window = parsePaginationWindow(
+    { page, limit },
+    { defaultLimit: 20, maxLimit: 100 },
+  );
+  return { page: window.page, limit: window.limit, skip: window.skip };
 }
 
 @Injectable()

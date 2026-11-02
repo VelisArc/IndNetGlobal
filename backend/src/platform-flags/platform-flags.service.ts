@@ -205,6 +205,7 @@ export class PlatformFlagsService {
     await this.ensureSeeded();
     const rows = await this.repo.find();
     const byKey = new Map(rows.map((row) => [row.key, row]));
+    const updated: PlatformFeatureFlag[] = [];
     for (const flag of FEATURE_FLAG_DEFAULTS) {
       const row =
         byKey.get(flag.key) ??
@@ -215,8 +216,10 @@ export class PlatformFlagsService {
       row.enabled = flag.enabled;
       row.enforced = flag.enforced;
       row.updated_by = actorId ?? null;
-      await this.repo.save(row);
+      updated.push(row);
     }
+    // One round-trip for the whole flag set instead of a save per row.
+    if (updated.length > 0) await this.repo.save(updated);
     this.cache.clear();
     return this.repo.find({ order: { category: 'ASC', key: 'ASC' } });
   }

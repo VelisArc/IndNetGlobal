@@ -776,26 +776,35 @@ export class DocumentService {
         'retention_days must be a whole number between 1 and 3650',
       );
     }
-    const docs = await this.docRepo.find({ where: { organization_id: orgId } });
-    let deleted = 0,
-      archived = 0;
-    for (const doc of docs) {
-      const ageInDays =
-        (Date.now() - new Date(doc.created_at).getTime()) / 86400000;
-      if (ageInDays > days) {
-        doc.status = 'deleted';
-        // Hide retained-out documents from listings and downloads; status
-        // alone left them fully accessible.
-        doc.is_active = false;
-        await this.docRepo.save(doc);
-        deleted++;
-      } else if (ageInDays > days * 0.8) {
-        doc.status = 'archived';
-        await this.docRepo.save(doc);
-        archived++;
-      }
-    }
-    return { deleted, archived };
+    // Two set-based updates replace a per-document save loop. On a workspace
+    // with thousands of documents the loop held one connection per row and
+    // made this action stall for tens of seconds.
+    const deleteCutoff = new Date(Date.now() - days * 86400000);
+    const archiveCutoff = new Date(Date.now() - days * 0.8 * 86400000);
+
+    const deletedResult = await this.docRepo
+      .createQueryBuilder()
+      .update(Document)
+      .set({ status: 'deleted', is_active: false })
+      .where('organization_id = :orgId', { orgId })
+      .andWhere('created_at < :cutoff', { cutoff: deleteCutoff })
+      .andWhere("status <> 'deleted'")
+      .execute();
+
+    const archivedResult = await this.docRepo
+      .createQueryBuilder()
+      .update(Document)
+      .set({ status: 'archived' })
+      .where('organization_id = :orgId', { orgId })
+      .andWhere('created_at >= :deleteCutoff', { deleteCutoff })
+      .andWhere('created_at < :archiveCutoff', { archiveCutoff })
+      .andWhere("status NOT IN ('deleted', 'archived')")
+      .execute();
+
+    return {
+      deleted: deletedResult.affected || 0,
+      archived: archivedResult.affected || 0,
+    };
   }
 
   async getExpiringDocuments(

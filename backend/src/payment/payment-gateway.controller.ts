@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  ParseUUIDPipe,
   Body,
   Query,
   Req,
@@ -25,11 +26,13 @@ export class PaymentGatewayController {
   constructor(private readonly gatewayService: PaymentGatewayService) {}
 
   @Get('providers')
+  @Roles(...PLATFORM_PAYMENT_ROLES)
   listProviders() {
     return { providers: this.gatewayService.listProviders() };
   }
 
   @Get('providers/:id')
+  @Roles(...PLATFORM_PAYMENT_ROLES)
   getProvider(@Param('id') id: string) {
     const provider = this.gatewayService.getProvider(id);
     if (!provider) throw new NotFoundException('Payment provider not found');
@@ -58,14 +61,17 @@ export class PaymentGatewayController {
   }
 
   @Get('orders/:orderId')
-  async getOrder(@Param('orderId') orderId: string, @Req() req: any) {
+  async getOrder(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Req() req: any,
+  ) {
     return this.gatewayService.getOrder(req.user.organization_id, orderId);
   }
 
   @Post('orders/:orderId/capture')
   @Roles(...PLATFORM_REFUND_ROLES)
   async captureOrder(
-    @Param('orderId') orderId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: { payment_id: string },
     @Req() req: any,
   ) {
@@ -84,7 +90,7 @@ export class PaymentGatewayController {
   @Post('orders/:orderId/cancel')
   @Roles(...PLATFORM_PAYMENT_ROLES)
   async cancelOrder(
-    @Param('orderId') orderId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: { reason: string },
     @Req() req: any,
   ) {

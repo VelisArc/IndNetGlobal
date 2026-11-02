@@ -9,6 +9,9 @@
  */
 const DEFAULT_TARGETS = [
   { name: 'api-health', url: 'https://api.indnet.in/api/v1/health', expect: 200 },
+  { name: 'api-ready', url: 'https://api.indnet.in/ready', expect: 200 },
+  { name: 'site-health', url: 'https://indnet.in/health', expect: 200 },
+  { name: 'site-ready', url: 'https://indnet.in/ready', expect: 200 },
   { name: 'site', url: 'https://indnet.in/', expect: 200 },
   { name: 'site-alt', url: 'https://indnetglobal.com/', expect: 200 },
   { name: 'sitemap', url: 'https://indnet.in/sitemap.xml', expect: 200 },

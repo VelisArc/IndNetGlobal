@@ -367,7 +367,7 @@ export class PublicProfileService {
           where: { org_id: orgId },
         });
         if (!supplier) {
-          return this.buildOrganizationFallback(orgId);
+          return this.buildOrganizationFallback(orgId, publicView);
         }
 
         const capabilitiesObj = supplier.capabilities;
@@ -485,6 +485,18 @@ export class PublicProfileService {
       delete (profile as any).gst_number;
       delete (profile as any).iec_code;
       delete (profile as any).msme_number;
+      // Contact details and exact coordinates belong to the organisation, not
+      // to the anonymous web. Registration falls back to the owner's account
+      // email/phone, so publishing these fields leaked personal data. Buyers
+      // reach the company through in-platform inquiries and chat instead.
+      (profile as any).email = null;
+      (profile as any).phone = null;
+      (profile as any).latitude = null;
+      (profile as any).longitude = null;
+      for (const address of (profile as any).addresses || []) {
+        address.latitude = null;
+        address.longitude = null;
+      }
 
       // Keep both public projections in lockstep. Previously /orgs/:id
       // returned a stale "draft / unverified" profile while
@@ -857,7 +869,10 @@ export class PublicProfileService {
    * instead of an empty 200 response, so project the organisation itself and
    * only expose marketing-safe fields.
    */
-  private async buildOrganizationFallback(orgId: string): Promise<any> {
+  private async buildOrganizationFallback(
+    orgId: string,
+    publicView = false,
+  ): Promise<any> {
     const org = await this.orgRepo.findOne({ where: { id: orgId } });
     if (
       !org ||
@@ -879,10 +894,11 @@ export class PublicProfileService {
       description: org.description || null,
       website: org.website || null,
       // Contact details live on the organisation row for accounts that never
-      // created a company profile; without them the public page hid the only
-      // reachable business email and phone.
-      email: org.email || null,
-      phone: org.phone || null,
+      // created a company profile; without them the internal workspace view
+      // hid the only reachable business email and phone. Anonymous callers get
+      // null: the organisation row often carries the owner's account contacts.
+      email: publicView ? null : org.email || null,
+      phone: publicView ? null : org.phone || null,
       logo_url: org.logo_url || null,
       cover_image_url: org.cover_image_url || null,
       business_description: null,
@@ -899,8 +915,8 @@ export class PublicProfileService {
       is_verified: org.verification_status === 'verified',
       verification_status: org.verification_status || 'unverified',
       status: org.status || 'draft',
-      latitude: org.latitude ?? null,
-      longitude: org.longitude ?? null,
+      latitude: publicView ? null : (org.latitude ?? null),
+      longitude: publicView ? null : (org.longitude ?? null),
       city: org.city ?? null,
       state: org.state ?? null,
       country: org.country ?? null,
@@ -917,8 +933,8 @@ export class PublicProfileService {
               state: org.state || '',
               country: org.country || '',
               pin_code: org.pin_code || '',
-              latitude: org.latitude ?? null,
-              longitude: org.longitude ?? null,
+              latitude: publicView ? null : (org.latitude ?? null),
+              longitude: publicView ? null : (org.longitude ?? null),
               is_primary: true,
               is_active: true,
             },

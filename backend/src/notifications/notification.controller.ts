@@ -23,7 +23,7 @@ import { Role } from '../auth/dto/login.dto';
 import {
   requireFields,
   requireString,
-  parseBoundedInt,
+  parsePagination,
 } from '../utils/validation.util';
 
 @Controller('api/v1/private/notifications')
@@ -54,10 +54,14 @@ export class NotificationController {
     @Query('unread') unreadOnly?: string,
     @Query('type') type?: string,
   ) {
+    const paging = parsePagination(
+      { page, limit },
+      { defaultLimit: 20, maxLimit: 100 },
+    );
     return this.notificationService.getNotificationPage(
       req.user.id,
-      parseBoundedInt(page, 1, 1, 100000),
-      parseBoundedInt(limit, 20, 1, 100),
+      paging.page,
+      paging.limit,
       unreadOnly === 'true',
       type?.trim() || undefined,
     );

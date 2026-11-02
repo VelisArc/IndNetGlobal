@@ -164,11 +164,31 @@ export class PaymentGatewayService {
   }
 
   listProviders(): PaymentProvider[] {
-    return Array.from(this.providers.values());
+    return Array.from(this.providers.values()).map((provider) =>
+      this.sanitizeProvider(provider),
+    );
   }
 
   getProvider(id: string): PaymentProvider | undefined {
-    return this.providers.get(id);
+    const provider = this.providers.get(id);
+    return provider ? this.sanitizeProvider(provider) : undefined;
+  }
+
+  /**
+   * Provider metadata is served to the admin console only, but configuration
+   * still must not echo credentials. Even the masked "[configured]" markers
+   * told callers which secrets exist, so strip secret-bearing keys entirely
+   * and leave the boolean `enabled`/`configured` flags for status displays.
+   */
+  private sanitizeProvider(provider: PaymentProvider): PaymentProvider {
+    const config: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(provider.config || {})) {
+      if (/secret|password|private[_-]?key|account[_-]?number/i.test(key)) {
+        continue;
+      }
+      config[key] = value;
+    }
+    return { ...provider, config: config as any };
   }
 
   async createOrder(

@@ -24,6 +24,13 @@ import { enforcePersonalAccess } from './personal-access';
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   private readonly logger = new Logger(JwtAuthGuard.name);
+  /**
+   * `last_used_at` is display metadata, not a security decision. Writing it on
+   * every request turned every API call into a row-lock transaction on the same
+   * key and saturated the pool during write bursts. One write per key per
+   * minute is enough for the admin console.
+   */
+  private readonly lastUsedWrites = new Map<string, number>();
 
   constructor(
     private readonly reflector: Reflector,
@@ -138,12 +145,18 @@ export class JwtAuthGuard implements CanActivate {
         request.method,
         request.path,
       );
-      try {
-        await this.apiKeyRepo.update(key.id, { last_used_at: new Date() });
-      } catch (error: any) {
-        this.logger.warn(
-          `Could not update last-used timestamp for API key ${key.id}: ${error?.message || error}`,
-        );
+      const now = Date.now();
+      const lastWrite = this.lastUsedWrites.get(key.id) || 0;
+      if (now - lastWrite >= 60_000) {
+        if (this.lastUsedWrites.size > 1000) this.lastUsedWrites.clear();
+        this.lastUsedWrites.set(key.id, now);
+        void this.apiKeyRepo
+          .update(key.id, { last_used_at: new Date(now) })
+          .catch((error: any) => {
+            this.logger.warn(
+              `Could not update last-used timestamp for API key ${key.id}: ${error?.message || error}`,
+            );
+          });
       }
       return true;
     }

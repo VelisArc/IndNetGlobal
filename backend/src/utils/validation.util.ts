@@ -194,43 +194,94 @@ function toIntegerOrUndefined(value: unknown): number | undefined {
 }
 
 /**
+ * Parse an optional integer query parameter without silently rewriting it.
+ *
+ * The old helpers clamped hostile input (`limit=-1`, `page=abc`,
+ * `limit=1000000`) into a plausible window. That hid client bugs and let a
+ * caller scrape far more rows than the endpoint advertises. Invalid or
+ * out-of-range values now answer 400; only an omitted/empty value falls back.
+ */
+function parseExactInt(
+  value: unknown,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return fallback;
+  }
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    throw new BadRequestException(`${name} must be an integer`);
+  }
+  const raw = typeof value === 'string' ? value.trim() : value;
+  let parsed: number;
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) {
+      throw new BadRequestException(`${name} must be an integer`);
+    }
+    parsed = Math.trunc(raw);
+  } else {
+    if (!/^[+-]?\d+$/.test(raw)) {
+      throw new BadRequestException(`${name} must be an integer`);
+    }
+    parsed = Number(raw);
+  }
+  if (!Number.isSafeInteger(parsed)) {
+    throw new BadRequestException(`${name} must be an integer`);
+  }
+  if (parsed < min) {
+    throw new BadRequestException(`${name} must be at least ${min}`);
+  }
+  if (parsed > max) {
+    throw new BadRequestException(`${name} must be at most ${max}`);
+  }
+  return parsed;
+}
+
+/**
  * Pagination parsed from an untrusted query string.
  *
- * Callers used to forward `parseInt(query.page)` straight into TypeORM, which
- * produced HTTP 500s from public routes: `?page=abc` reached `.skip(NaN)`
- * ("Provided value is not a number"), `?page=0` or `?limit=-1` produced a
- * negative OFFSET, and an unbounded `limit` allowed a full-table scrape.
- * Nothing here throws — out-of-range input falls back or clamps, and the page
- * size is always capped.
+ * `?page=abc` used to reach `.skip(NaN)` and return 500, while zero, negative
+ * and oversized values were silently clamped. Those inputs now answer 400 with
+ * the exact invalid parameter; an omitted value still uses the default.
  */
 export function parsePagination(
   raw: { page?: unknown; limit?: unknown } = {},
-  options: { defaultLimit?: number; maxLimit?: number } = {},
+  options: { defaultLimit?: number; maxLimit?: number; maxPage?: number } = {},
 ): PaginationWindow {
   const maxLimit = Math.max(toIntegerOrUndefined(options.maxLimit) ?? 100, 1);
   const defaultLimit = Math.min(
     Math.max(toIntegerOrUndefined(options.defaultLimit) ?? 20, 1),
     maxLimit,
   );
-
-  const page = Math.max(toIntegerOrUndefined(raw.page) ?? 1, 1);
-  const limit = Math.min(
-    Math.max(toIntegerOrUndefined(raw.limit) ?? defaultLimit, 1),
-    maxLimit,
+  const maxPage = Math.max(
+    toIntegerOrUndefined(options.maxPage) ?? 1_000_000,
+    1,
   );
+
+  const page = parseExactInt(raw.page, 'page', 1, 1, maxPage);
+  const limit = parseExactInt(raw.limit, 'limit', defaultLimit, 1, maxLimit);
 
   return { page, limit, skip: (page - 1) * limit, take: limit };
 }
 
-/** Clamped positive integer for non-pagination query input (counts, radii). */
+/**
+ * Strict integer for non-pagination query input (counts, radii, days).
+ * Invalid or out-of-range values answer 400 instead of being clamped; an
+ * omitted value still uses the fallback.
+ */
 export function parseBoundedInt(
   value: unknown,
   fallback: number,
   min: number,
   max: number,
 ): number {
-  const parsed = toIntegerOrUndefined(value) ?? fallback;
-  return Math.min(Math.max(parsed, min), max);
+  return parseExactInt(value, 'Query parameter', fallback, min, max);
 }
 
 export class SearchQueryDto extends PaginationDto {

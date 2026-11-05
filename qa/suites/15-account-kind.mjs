@@ -30,6 +30,7 @@ export default {
       '/private/iam/users/me',
       '/private/procurement/suppliers',
       '/private/procurement/quotes',
+      '/private/disputes',
     ];
 
     const companyReads = [

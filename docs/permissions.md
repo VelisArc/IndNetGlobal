@@ -85,8 +85,8 @@ Personal allowlist: auth, `/me/profile`, own `/orgs` profile save, public
 catalogue and plans, subscription reads, inquiries and sourcing, product
 connections, own connection reads (list/map/contacts), own user record, own
 coordinates and nearby lookup, favourites, notifications, chat, feedback,
-procurement quote/supplier reads used by the inquiry page, marketplace orders
-and buyer shipping requests, geo, and public search. Everything else — seller
+procurement quote/supplier reads used by the inquiry page, marketplace orders,
+buyer shipping requests, disputes, geo, and public search. Everything else — seller
 catalogue management, blueprints, approvals, purchase orders, inventory,
 shipments, documents, analytics, audit, assistant, payments, teams, users, API
 keys, company verification, company subscriptions and company connection

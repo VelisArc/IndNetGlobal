@@ -134,6 +134,7 @@ const PERSONAL_ALLOWED: AccessRule[] = [
     methods: ['GET'],
     pattern: /^\/api\/v1\/private\/marketplace\/shipping-partners(?:\/|$)/i,
   },
+  { pattern: /^\/api\/v1\/private\/disputes(?:\/|$)/i },
   { pattern: /^\/api\/v1\/geo(?:\/|$)/i },
   { methods: ['GET'], pattern: /^\/api\/v1\/search(?:\/|$)/i },
   { pattern: /^\/api\/v1\/health(?:\/|$)/i },

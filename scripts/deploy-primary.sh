@@ -67,13 +67,13 @@ log "deploying commit $COMMIT ($VERSION)"
 if [ -d "$APP_DIR" ] && [ -f "$APP_DIR/package-lock.json" ]; then
   if ! cmp -s "$SOURCE_DIR/backend/package-lock.json" "$APP_DIR/package-lock.json"; then
     log "package-lock.json changed, installing dependencies"
-    ( cd "$SOURCE_DIR/backend" && npm ci --no-audit --no-fund )
+    ( cd "$SOURCE_DIR/backend" && npm ci --include=dev --no-audit --no-fund )
   else
     log "package-lock.json unchanged, reusing installed dependencies"
   fi
 else
   log "installing dependencies"
-  ( cd "$SOURCE_DIR/backend" && npm ci --no-audit --no-fund )
+  ( cd "$SOURCE_DIR/backend" && npm ci --include=dev --no-audit --no-fund )
 fi
 
 log "compiling backend"

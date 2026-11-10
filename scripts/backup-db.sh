@@ -32,6 +32,7 @@ if [ "$TABLES" -lt "$MIN_TABLES" ]; then
 fi
 
 sha256sum "$FILE" > "${FILE}.sha256"
+chmod 644 "$FILE" "${FILE}.sha256" "$TOC" || true
 find "$DIR" -type f -name "${DB}-*.dump*" -mtime +"$RETENTION_DAYS" -delete
 find "$DIR" -type f -name "${DB}-*.toc" -mtime +"$RETENTION_DAYS" -delete
 

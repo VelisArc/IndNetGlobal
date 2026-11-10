@@ -9,8 +9,8 @@
 set -euo pipefail
 
 SECONDARY_HOST="${1:-54.242.49.246}"
-SECONDARY_USER="${SECONDARY_USER:-ec2-user}"
-SECONDARY_KEY="${SECONDARY_KEY:-$HOME/.ssh/indkey.pem}"
+SECONDARY_USER="${SECONDARY_USER:-ubuntu}"
+SECONDARY_KEY="${SECONDARY_KEY:-$HOME/.ssh/secondary-key.pem}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/indnet}"
 DEST_DIR="${DEST_DIR:-/var/backups/indnet}"
 

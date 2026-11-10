@@ -73,7 +73,7 @@ if (command === 'next') {
     process.exit(1);
   }
   spawnCommand = process.execPath;
-  spawnArgs = [nextBin, ...commandArgs];
+  spawnArgs = [`--max-old-space-size=${heapMb}`, nextBin, ...commandArgs];
 } else if (command === 'opennextjs-cloudflare') {
   // Resolve the CLI entry directly so a workspace path containing spaces does
   // not break cmd.exe argument joining.
@@ -91,7 +91,7 @@ if (command === 'next') {
     process.exit(1);
   }
   spawnCommand = process.execPath;
-  spawnArgs = [cliEntry, ...commandArgs];
+  spawnArgs = [`--max-old-space-size=${heapMb}`, cliEntry, ...commandArgs];
 } else {
   const localBin = resolveLocalBin(command);
   if (localBin) {

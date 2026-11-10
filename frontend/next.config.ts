@@ -41,9 +41,7 @@ const nextConfig: NextConfig = {
     // framework's own heuristic.
     cpus: process.env.NEXT_BUILD_CPUS
       ? Number(process.env.NEXT_BUILD_CPUS)
-      : process.platform === 'win32'
-        ? 1
-        : undefined,
+      : undefined,
   },
   typescript: {
     ignoreBuildErrors: false,

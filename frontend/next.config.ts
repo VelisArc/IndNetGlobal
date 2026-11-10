@@ -81,6 +81,17 @@ const nextConfig: NextConfig = {
       // The old public supplier index never existed as a route; the directory
       // lives in search. Keep shared/bookmarked links working.
       { source: '/suppliers', destination: '/search?type=suppliers', permanent: true },
+      // Workspace module aliases and legacy paths
+      { source: '/workspace/procurement', destination: '/workspace/products?tab=blueprints', permanent: true },
+      { source: '/workspace/bom', destination: '/workspace/products?tab=blueprints', permanent: true },
+      { source: '/workspace/catalog', destination: '/workspace/products', permanent: true },
+      { source: '/workspace/billing', destination: '/workspace/subscriptions', permanent: true },
+      { source: '/workspace/invoices', destination: '/workspace/payments', permanent: true },
+      { source: '/workspace/rfq', destination: '/workspace/rfqs', permanent: true },
+      { source: '/workspace/purchase', destination: '/workspace/purchases', permanent: true },
+      { source: '/workspace/order', destination: '/workspace/orders', permanent: true },
+      { source: '/workspace/quote', destination: '/workspace/quotes', permanent: true },
+      { source: '/workspace/shipment', destination: '/workspace/shipments', permanent: true },
     ];
   },
   async headers() {

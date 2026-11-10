@@ -4,7 +4,17 @@ export default {
   id: '06-shipments',
   title: 'shipment creation, tracking, containers and rates',
   async run(ctx) {
-    const poId = ctx.state.poId;
+    let poId = ctx.state.poId;
+    if (!poId) {
+      const existing = await ctx.ws.get('/private/procurement/purchase-orders');
+      if (existing.status < 400) {
+        const list = ctx.data(existing, 'purchase-orders');
+        const orders = Array.isArray(list) ? list : list?.items || list?.orders || [];
+        if (orders.length > 0 && orders[0]?.id) {
+          poId = orders[0].id;
+        }
+      }
+    }
     if (!poId) {
       ctx.skip('shipment workflow', 'no purchase order from the procurement suite');
       return;

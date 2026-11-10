@@ -10,6 +10,7 @@ export const appConfig = {
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@indnet.in',
   supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+91-1800-123-4567',
   companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'IndNetGlobal',
+  razorpayKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '',
   theme: {
     primaryColor: process.env.NEXT_PUBLIC_PRIMARY_COLOR || '#2563eb',
     borderRadius: process.env.NEXT_PUBLIC_BORDER_RADIUS || '0px',

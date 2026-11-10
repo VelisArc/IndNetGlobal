@@ -26,10 +26,12 @@ async function bootstrap() {
     logger.warn('==================================================');
   }
 
-  const requiredKeys: string[] = [];
+  // JWT_SECRET and JWT_REFRESH_SECRET are always required in any deployed mode.
+  // A missing secret in production would silently fall back to an empty string
+  // and allow any attacker to mint valid JWTs, so they are required at boot
+  // time regardless of NODE_ENV.
+  const requiredKeys: string[] = ['JWT_SECRET', 'JWT_REFRESH_SECRET'];
   const optionalKeys: string[] = [
-    'JWT_SECRET',
-    'JWT_REFRESH_SECRET',
     'RESEND_API_KEY',
     'SMTP_HOST',
     'SMTP_USER',
@@ -39,10 +41,6 @@ async function bootstrap() {
     'REDIS_URL',
     'ELASTICSEARCH_URL',
   ];
-
-  if (appConfig.nodeEnv === 'production') {
-    requiredKeys.push('JWT_SECRET', 'JWT_REFRESH_SECRET');
-  }
 
   for (const key of requiredKeys) {
     if (!process.env[key]) {
@@ -261,6 +259,11 @@ async function bootstrap() {
       'x-session-id',
       'x-razorpay-signature',
       'x-razorpay-event-id',
+      'x-request-id',
+      'x-metrics-token',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
     ],
   });
 

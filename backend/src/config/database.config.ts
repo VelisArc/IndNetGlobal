@@ -26,10 +26,9 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
       // Production never auto-syncs on every boot. A brand-new database is
       // built by the BaselineEntitySchema migration (migrationsRun), and
       // SchemaBootstrapService remains an additive safety net for deployments
-      // that boot without running migrations.
-      synchronize:
-        process.env.DB_SYNCHRONIZE === 'true' ||
-        process.env.NODE_ENV !== 'production',
+      // that boot without running migrations. Only allow synchronize when
+      // DB_SYNCHRONIZE is explicitly set to 'true' (emergency/dev override).
+      synchronize: process.env.DB_SYNCHRONIZE === 'true',
       logging: process.env.DB_LOGGING === 'true',
       ssl:
         process.env.DB_SSL === 'true'

@@ -21,6 +21,7 @@ import { RealtimeModule } from './realtime/realtime.module';
 import { ShipmentModule } from './shipment/shipment.module';
 import { SearchModule } from './search/search.module';
 import { MetricsModule } from './observability/metrics.module';
+import { MetricsInterceptor } from './observability/metrics.interceptor';
 import { AdminModule } from './admin/admin.module';
 import { AssistantModule } from './assistant/assistant.module';
 import {
@@ -101,6 +102,10 @@ import { DisputeModule } from './dispute/dispute.module';
     // authentication work is done. Auth/admin/health/webhooks stay exempt.
     { provide: APP_GUARD, useClass: MaintenanceGuard },
     { provide: APP_GUARD, useClass: ClientThrottlerGuard },
+    // Metrics interceptor collects request counts, latency and error rates.
+    // Registered here (not in MetricsModule) to avoid a double-registration
+    // that would double-count every request.
+    { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
     // Every authenticated write is attributed to a named member, so owners and
     // admins can reconstruct who changed what without gaps in coverage.
     { provide: APP_INTERCEPTOR, useClass: ActivityInterceptor },

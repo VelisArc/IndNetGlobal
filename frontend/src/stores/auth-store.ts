@@ -227,14 +227,32 @@ export const useAuthStore = create<AuthState>((set) => ({
   verify2FA: async (code: string, rememberDevice?: boolean) => {
     set({ isLoading: true });
     try {
-      const result = await apiPost<{ verified: boolean }>('/auth/2fa/verify', {
+      // The backend issues a full AuthResult (with tokens) after 2FA succeeds.
+      // The previous implementation only checked `verified` and never persisted
+      // the new access/refresh tokens, leaving the user in a limbo state where
+      // the store said "logged in" but no token was saved to localStorage.
+      const result = await apiPost<AuthResult & { verified: boolean }>('/auth/2fa/verify', {
         code,
         remember_device: rememberDevice,
       });
       if (!result.verified) {
         throw new Error('Invalid 2FA code');
       }
-      set({ isLoading: false });
+      // Persist the full session returned by the server after 2FA success.
+      if (result.tokens && result.user) {
+        if (!persistAuthSession(result)) {
+          set({ isLoading: false, error: 'Failed to save session. Please try again.' });
+          throw new Error('Session persistence failed');
+        }
+        set({ user: result.user, isAuthenticated: true, isLoading: false, hasHydrated: true });
+      } else {
+        // Fallback: reload user from localStorage in case the backend only
+        // returned a minimal response (older API version).
+        set({ isLoading: false });
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('indnet-auth-changed'));
+        }
+      }
     } catch (error: any) {
       const message = error.response?.data?.message || error.message || '2FA verification failed';
       set({ isLoading: false, error: Array.isArray(message) ? message[0] : message });

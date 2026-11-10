@@ -108,7 +108,7 @@ services:
       - key: TRUST_PROXY_HOPS
         value: "2"
       - key: RELEASE_VERSION
-        value: "2026-06-20-remove-founding-trial"
+        value: "2026-11-10-v2"
       - key: HTTP_HEADERS_TIMEOUT_MS
         value: "66000"
       - key: HTTP_REQUEST_TIMEOUT_MS
@@ -125,3 +125,29 @@ services:
         value: "false"
       - key: LOG_LEVEL
         value: info
+      - key: MAINTENANCE_MODE
+        value: "false"
+      - key: METRICS_ENABLED
+        value: "true"
+      - key: METRICS_TOKEN
+        sync: false
+      - key: MANUAL_PAYMENTS_ENABLED
+        value: "false"
+      - key: SUPPORT_EMAIL
+        value: indnetglobal@gmail.com
+      - key: WS_CORS_ORIGINS
+        value: https://indnet.in,https://www.indnet.in,https://indnetglobal.com,https://www.indnetglobal.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      - key: MICROSOFT_CLIENT_SECRET
+        sync: false
+      - key: MICROSOFT_TENANT_ID
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false

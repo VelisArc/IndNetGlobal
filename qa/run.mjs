@@ -53,7 +53,8 @@ const suites = [
   accountKind,
 ];
 
-const only = process.argv.find((arg) => arg.startsWith('--suite='))?.split('=')[1];
+const onlyRaw = process.argv.find((arg) => arg.startsWith('--suite='))?.split('=')[1];
+const onlyList = onlyRaw ? onlyRaw.split(',').map((s) => s.trim()) : null;
 const config = loadConfig();
 if (!config.workspaceKey) {
   console.error('QA_API_KEY is missing. Put it in .qa.env (untracked) or the environment.');
@@ -101,13 +102,13 @@ const needsCompany = (suite) =>
   suite.requires === 'company' || COMPANY_SUITES.has(suite.id.slice(0, 2));
 
 const selected = suites.filter((suite) => {
-  if (only && !suite.id.startsWith(only)) return false;
+  if (onlyList && !onlyList.some((prefix) => suite.id.startsWith(prefix))) return false;
   if (needsCompany(suite) && workspaceKind !== 'company') return false;
   return true;
 });
 const skippedByKind = suites.filter(
   (suite) =>
-    (!only || suite.id.startsWith(only)) &&
+    (!onlyList || onlyList.some((prefix) => suite.id.startsWith(prefix))) &&
     needsCompany(suite) &&
     workspaceKind !== 'company',
 );

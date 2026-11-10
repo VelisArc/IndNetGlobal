@@ -226,12 +226,12 @@ export class ShipmentController {
     });
     const origin = requireString(body?.origin_country, 'origin_country', {
       required: true,
-      max: 2,
+      max: 100,
     });
     const destination = requireString(
       body?.destination_country,
       'destination_country',
-      { required: true, max: 2 },
+      { required: true, max: 100 },
     );
     return {
       rates: this.shipmentService.calculateRates({

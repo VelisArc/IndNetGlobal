@@ -89,8 +89,8 @@ export class ApiClient {
           requestId: response.headers.get('x-request-id') || '',
         };
       } catch (error) {
-        if (attempt < maxRetry) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
+        if (attempt < Math.max(maxRetry, 1)) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
           continue;
         }
         return {

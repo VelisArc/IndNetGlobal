@@ -52,8 +52,29 @@ const token = reg.json?.tokens?.access_token;
 const orgId = reg.json?.user?.organization_id;
 check('authentication: register + session token', Boolean(token));
 
+// Complete company profile to promote the new workspace to company kind
+await call('/me/profile', {
+  method: 'PUT',
+  token,
+  orgId,
+  body: {
+    company_name: 'Verify Harness Org',
+    email,
+    phone: '+919876543210',
+    company_type: 'Private Limited',
+    establishment_nature: 'Manufacturer',
+    founded_year: 2020,
+    employee_count_range: '11-50',
+    revenue_range: '1Cr-5Cr',
+    logo_url: 'https://indnet.in/logo.png',
+    latitude: 28.6139,
+    longitude: 77.2090,
+    description: 'Verify Harness automated verification suite company',
+  },
+});
+
 // ---- 1. cross-tenant leak on public catalog categories ----
-const otherOrg = '00000000-0000-4000-8000-000000000001';
+const otherOrg = '99999999-9999-4999-8999-999999999999';
 const leaky = await call(`/public/catalog/categories?organizationId=${otherOrg}`);
 const ownOnly =
   leaky.status === 200 &&

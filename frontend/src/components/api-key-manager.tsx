@@ -33,6 +33,7 @@ const labels: Record<string, string> = {
   'favorites:read': 'View saved items', 'favorites:write': 'Manage saved items', 'geo:read': 'View location data', 'geo:write': 'Manage location data',
   'chat:read': 'View messages', 'chat:write': 'Manage messages', 'notifications:read': 'View notifications', 'notifications:write': 'Manage notifications',
   'assistant:read': 'Use AI insights', 'subscription:read': 'View subscription', 'subscription:write': 'Manage subscription',
+  'verifications:read': 'View verification requests', 'verifications:write': 'Review and decide verifications',
 };
 
 function reportApiError(error: any, fallback: string) {
@@ -71,15 +72,19 @@ export function ApiKeyManager({ scope }: { scope: 'workspace' | 'platform' }) {
       setTemplates(templateItems);
       setAvailableScopes(templateResult.available_scopes || []);
       setKeys(Array.isArray(keyResult) ? keyResult : []);
-      if (!templateId && templateItems.length) {
-        setTemplateId(templateItems[0].id);
-        setScopes(templateItems[0].scopes);
-        setName(templateItems[0].name);
-      }
+      // Only set initial template on very first load when templateId and scopes are not yet set
+      setTemplateId((currentId) => {
+        if (!currentId && templateItems.length) {
+          setScopes(templateItems[0].scopes);
+          setName(templateItems[0].name);
+          return templateItems[0].id;
+        }
+        return currentId;
+      });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Could not load API keys');
     } finally { setLoading(false); }
-  }, [base, templateId]);
+  }, [base]);
 
   useEffect(() => { void load(); }, [load]);
 

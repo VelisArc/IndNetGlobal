@@ -2,17 +2,19 @@
 
 ## Environments
 
-| Layer | Production |
-| --- | --- |
-| Frontend | Cloudflare Worker `indnetglobal-frontend` (OpenNext, Next.js 15) |
-| API | NestJS on OCI VM, systemd unit `indnet-backend`, port 3001 |
-| Reverse proxy | nginx on the VM, TLS 443, `/api/v1` proxy to 3001 |
-| Database | PostgreSQL on the VM, database `indnetglobal` |
-| Cache/realtime | Redis on the VM |
-| DNS/WAF | Cloudflare zones for both domains, SSL Full, Always Use HTTPS on |
+| Layer | Production (Primary) | Production (Secondary / Disaster Recovery) |
+| --- | --- | --- |
+| Frontend | Cloudflare Worker `indnetglobal-frontend` (OpenNext, Next.js 15) | Cloudflare Worker `indnetglobal-frontend` |
+| API | NestJS on OCI VM (155.248.242.149), unit `indnet-backend` | NestJS on AWS EC2 (54.242.49.246), unit `indnet-backend` |
+| Reverse proxy | nginx, TLS 443, `api.indnet.in`, `api.indnetglobal.com` | nginx, TLS 443, `api2-54-242-49-246.nip.io` |
+| Database | PostgreSQL 18 on OCI VM, database `indnetglobal` | Central PostgreSQL on OCI VM via secure connection |
+| Cache/realtime | Redis on OCI VM | Redis on OCI VM |
+| DNS/WAF | Cloudflare zones, SSL Full, Always Use HTTPS | Cloudflare / Let's Encrypt automated TLS |
 
-Health probe: `GET https://api.indnet.in/api/v1/health` (also
-`https://api.indnetglobal.com/api/v1/health`).
+Health probe:
+- Primary: `GET https://api.indnet.in/api/v1/health` (also `https://api.indnetglobal.com/api/v1/health`)
+- Secondary: `GET https://api2-54-242-49-246.nip.io/api/v1/health`
+- Readiness check: `GET https://api.indnet.in/readyz` & `https://api2-54-242-49-246.nip.io/readyz`
 
 Both the API and the public site domains answer the same JSON on `/health`,
 `/healthz`, `/ready` and `/readyz` (the site proxies them to the API). `/metrics`

@@ -10,6 +10,12 @@
 const DEFAULT_TARGETS = [
   { name: 'api-health', url: 'https://api.indnet.in/api/v1/health', expect: 200 },
   { name: 'api-ready', url: 'https://api.indnet.in/ready', expect: 200 },
+  ...(process.env.CHECK_SECONDARY === 'true' || process.argv.includes('--secondary')
+    ? [
+        { name: 'api-secondary-health', url: 'https://api2-54-242-49-246.nip.io/api/v1/health', expect: 200 },
+        { name: 'api-secondary-ready', url: 'https://api2-54-242-49-246.nip.io/ready', expect: 200 },
+      ]
+    : []),
   { name: 'site-health', url: 'https://indnet.in/health', expect: 200 },
   { name: 'site-ready', url: 'https://indnet.in/ready', expect: 200 },
   { name: 'site', url: 'https://indnet.in/', expect: 200 },

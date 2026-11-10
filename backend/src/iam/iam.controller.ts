@@ -139,10 +139,7 @@ export class IamController {
         paging,
       );
     }
-    return this.iamService.findUsersByOrg(
-      req.user.organization_id,
-      paging,
-    );
+    return this.iamService.findUsersByOrg(req.user.organization_id, paging);
   }
 
   @Get('private/iam/users/me')

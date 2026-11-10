@@ -700,7 +700,9 @@ export class ProcurementController {
       throw new BadRequestException('po_ids must be a non-empty array');
     }
     if (body.po_ids.length > 200) {
-      throw new BadRequestException('A maximum of 200 purchase orders is allowed');
+      throw new BadRequestException(
+        'A maximum of 200 purchase orders is allowed',
+      );
     }
     return this.procurementService.bulkUpdatePoStatus(
       this.getOrgId(req),

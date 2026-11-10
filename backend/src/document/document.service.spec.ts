@@ -70,7 +70,10 @@ describe('DocumentService', () => {
       'user-1',
     );
 
-    expect(entitlements.assertStorageAvailable).toHaveBeenCalledWith('org-1', 2);
+    expect(entitlements.assertStorageAvailable).toHaveBeenCalledWith(
+      'org-1',
+      2,
+    );
     expect(docRepo.create).toHaveBeenCalled();
     expect(docRepo.save).toHaveBeenCalled();
     expect(auditService.log).toHaveBeenCalledWith(
@@ -119,8 +122,8 @@ describe('DocumentService', () => {
   it('throws NotFoundException if document does not belong to organization', async () => {
     docRepo.findOne.mockResolvedValueOnce(null);
 
-    await expect(service.getDocumentById('org-1', 'foreign-doc')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.getDocumentById('org-1', 'foreign-doc'),
+    ).rejects.toThrow(NotFoundException);
   });
 });

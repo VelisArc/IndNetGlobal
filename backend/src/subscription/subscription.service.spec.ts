@@ -24,18 +24,18 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
     gateway = { verifyWebhookSignature: jest.fn().mockResolvedValue(true) };
 
     service = new SubscriptionService(
-      subRepo as any,
+      subRepo,
       {} as any,
-      webhookRepo as any,
-      {} as any,
-      {} as any,
+      webhookRepo,
       {} as any,
       {} as any,
       {} as any,
       {} as any,
       {} as any,
-      auditService as any,
-      gateway as any,
+      {} as any,
+      {} as any,
+      auditService,
+      gateway,
       {} as any,
     );
   });

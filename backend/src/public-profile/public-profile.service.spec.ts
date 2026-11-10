@@ -32,22 +32,22 @@ describe('PublicProfileService review eligibility', () => {
     auditService = { log: jest.fn() };
 
     service = new PublicProfileService(
-      profileRepo as any,
+      profileRepo,
       {} as any,
       {} as any,
       {} as any,
       {} as any,
-      reviewRepo as any,
+      reviewRepo,
       {} as any,
       {} as any,
       {} as any,
       {} as any,
-      orgRepo as any,
-      userRepo as any,
+      orgRepo,
+      userRepo,
       {} as any,
-      orderRepo as any,
-      quoteRepo as any,
-      auditService as any,
+      orderRepo,
+      quoteRepo,
+      auditService,
     );
 
     profileRepo.findOne.mockResolvedValue({

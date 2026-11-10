@@ -14,10 +14,13 @@ function walk(d, out = []) {
 const routes = [];
 for (const file of walk('backend/src')) {
   const src = fs.readFileSync(file, 'utf8');
-  const baseMatch = src.match(/@Controller\(([^)]*)\)/);
-  const base = baseMatch ? baseMatch[1].replace(/['"`]/g, '').trim() : '';
   const lines = src.split(/\r?\n/);
+  let base = '';
   for (let i = 0; i < lines.length; i++) {
+    const controllerMatch = lines[i].match(/@Controller\(([^)]*)\)/);
+    if (controllerMatch) {
+      base = controllerMatch[1].replace(/['"`]/g, '').trim();
+    }
     const m = lines[i].match(/@(Get|Post|Put|Patch|Delete)\(\s*([^)]*)\)/);
     if (!m) continue;
     const args = m[2].trim();

@@ -45,11 +45,12 @@ const SKIP_PREFIXES = [
 ];
 
 // Routes that intentionally answer 403 for a full workspace key: account
-// verification is platform-only, and contact details are readable only for
-// organisations the workspace is actually connected to (the sweep uses a
-// placeholder id).
+// verification and payment gateway provider configurations are platform-only,
+// and contact details are readable only for organisations the workspace is
+// actually connected to (the sweep uses a placeholder id).
 const EXPECTED_FORBIDDEN = [
-  /^\/api\/v1\/verifications$/,
+  /^\/api\/v1\/verifications(\/.*)?$/,
+  /^\/api\/v1\/private\/payment\/gateway\/providers(\/.*)?$/,
   /^\/api\/v1\/private\/iam\/connections\/[^/]+\/contacts$/,
 ];
 

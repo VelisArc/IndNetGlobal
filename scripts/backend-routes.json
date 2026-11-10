@@ -639,49 +639,49 @@
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "GET",
-  "path": "/api/v1/private/api-keys/templates",
+  "path": "/api/v1/private/admin/api-keys/templates",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "GET",
-  "path": "/api/v1/private/api-keys",
+  "path": "/api/v1/private/admin/api-keys",
   "pub": false,
   "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/api-keys",
+  "path": "/api/v1/private/admin/api-keys",
   "pub": false,
   "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "DELETE",
-  "path": "/api/v1/private/api-keys/:id",
+  "path": "/api/v1/private/admin/api-keys/:id",
   "pub": false,
   "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "PATCH",
-  "path": "/api/v1/private/api-keys/:id",
+  "path": "/api/v1/private/admin/api-keys/:id",
   "pub": false,
   "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/api-keys/:id/enable",
+  "path": "/api/v1/private/admin/api-keys/:id/enable",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/api-keys/:id/rotate",
+  "path": "/api/v1/private/admin/api-keys/:id/rotate",
   "pub": false,
   "roles": ""
  },
@@ -2466,56 +2466,56 @@
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "GET",
-  "path": "/api/v1/private/marketplace/orders/shipping-partners",
+  "path": "/api/v1/private/marketplace/shipping-partners",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "GET",
-  "path": "/api/v1/private/marketplace/orders/shipping-requests",
+  "path": "/api/v1/private/marketplace/shipping-requests",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/marketplace/orders/orders/:id/shipping-requests",
+  "path": "/api/v1/private/marketplace/orders/:id/shipping-requests",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "PATCH",
-  "path": "/api/v1/private/marketplace/orders/shipping-requests/:id/quote",
+  "path": "/api/v1/private/marketplace/shipping-requests/:id/quote",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/marketplace/orders/shipping-requests/:id/accept",
+  "path": "/api/v1/private/marketplace/shipping-requests/:id/accept",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/marketplace/orders/shipping-requests/:id/reject",
+  "path": "/api/v1/private/marketplace/shipping-requests/:id/reject",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/marketplace/orders/shipping-requests/:id/decline",
+  "path": "/api/v1/private/marketplace/shipping-requests/:id/decline",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/marketplace/orders/shipping-requests/:id/cancel",
+  "path": "/api/v1/private/marketplace/shipping-requests/:id/cancel",
   "pub": false,
   "roles": ""
  },

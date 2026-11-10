@@ -23,6 +23,5 @@
     "strictBindCallApply": false,
     "strict": false,
     "noFallthroughCasesInSwitch": true
-  },
-  "include": ["src/**/*"]
+  }
 }

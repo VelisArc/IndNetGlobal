@@ -463,7 +463,31 @@ export default {
       });
       ctx.expectStatus(catalog, 200, 'public catalog');
       const products = catalog.body?.products || [];
-      const product = products[0];
+      let product = products[0];
+      let fixtureProductId = null;
+      if (!product?.id && ctx.supplier) {
+        const pRes = await ctx.supplier.post('/public/catalog/admin/products', {
+          name: tag(ctx.marker, 'QA Public Product'),
+          sku: `QA-PCONN-${Date.now().toString(36).toUpperCase()}`,
+          description: 'QA product connection listing',
+          base_price: 100,
+          currency: 'INR',
+          status: 'active',
+          visibility: 'public',
+        });
+        if (pRes.status < 300) {
+          product = ctx.data(pRes, 'product');
+          fixtureProductId = product?.id;
+        }
+      }
+      if (fixtureProductId) {
+        ctx.cleanup('delete QA fixture product', async () => {
+          if (!ctx.supplier) return;
+          await ctx.supplier
+            .del(`/public/catalog/admin/products/${fixtureProductId}`)
+            .catch(() => undefined);
+        });
+      }
       if (!product?.id) {
         ctx.skip('product connection', 'no public product to connect to');
         return;

@@ -16,6 +16,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/modal";
 import { Toaster, toast } from "sonner";
 
 interface Plan {
@@ -182,6 +183,8 @@ export default function SubscriptionsPage() {
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState("");
+  const [selectedPlanForPayment, setSelectedPlanForPayment] = useState<Plan | null>(null);
+  const [selectedGateway, setSelectedGateway] = useState<"payu" | "razorpay">("payu");
 
   const loadBilling = async () => {
     setLoading(true);
@@ -206,6 +209,23 @@ export default function SubscriptionsPage() {
 
   useEffect(() => {
     loadBilling();
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const paymentStatus = params.get("payment");
+      const provider = params.get("provider");
+      if (paymentStatus === "success") {
+        toast.success(
+          provider === "payu"
+            ? "PayU payment processed successfully! Your plan is activated."
+            : "Payment completed successfully! Your plan is activated.",
+        );
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else if (paymentStatus === "failed") {
+        toast.error("Payment could not be completed or was cancelled.");
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
   }, []);
 
   const runAction = async (
@@ -222,6 +242,54 @@ export default function SubscriptionsPage() {
     } catch (error) {
       toast.error(getErrorMessage(error, "Subscription action failed"));
     } finally {
+      setActing("");
+    }
+  };
+
+  const startPayUCheckout = async (plan: Plan) => {
+    setActing(plan.id);
+    try {
+      const currentOrigin =
+        typeof window !== "undefined"
+          ? window.location.origin
+          : "https://indnetglobal.com";
+      const surl = `${currentOrigin}/workspace/subscriptions?payment=success&provider=payu`;
+      const furl = `${currentOrigin}/workspace/subscriptions?payment=failed&provider=payu`;
+
+      const checkout = await apiPost<{
+        provider: string;
+        order_id: string;
+        action_url: string;
+        params: Record<string, string>;
+      }>("/subscription/checkout/payu", {
+        plan_id: plan.id,
+        interval,
+        surl,
+        furl,
+      });
+
+      if (!checkout?.action_url || !checkout?.params) {
+        throw new Error("PayU checkout parameters could not be generated");
+      }
+
+      toast.info("Redirecting to PayU Secure Gateway...");
+
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = checkout.action_url;
+      for (const [key, value] of Object.entries(checkout.params)) {
+        if (value !== undefined && value !== null) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = key;
+          input.value = String(value);
+          form.appendChild(input);
+        }
+      }
+      document.body.appendChild(form);
+      form.submit();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "PayU checkout failed to initiate"));
       setActing("");
     }
   };
@@ -504,7 +572,7 @@ export default function SubscriptionsPage() {
                     }
                     onClick={() =>
                       paid
-                        ? startRazorpayCheckout(plan)
+                        ? setSelectedPlanForPayment(plan)
                         : runAction(
                             plan.id,
                             "/subscription/switch-plan",
@@ -525,6 +593,146 @@ export default function SubscriptionsPage() {
           })}
         </div>
       </div>
+
+      {/* Payment Gateway Selector Modal */}
+      <Modal
+        isOpen={Boolean(selectedPlanForPayment)}
+        onClose={() => setSelectedPlanForPayment(null)}
+        title="Select Payment Method"
+        size="md"
+      >
+        {selectedPlanForPayment && (
+          <div className="space-y-5">
+            <div className="rounded-xl bg-slate-50 p-4 border border-slate-200">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h4 className="font-semibold text-slate-900 text-base">
+                    {selectedPlanForPayment.name} Plan
+                  </h4>
+                  <p className="text-xs text-slate-500 capitalize">
+                    {interval} billing cycle
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="text-xl font-bold text-slate-900">
+                    ₹
+                    {(
+                      (selectedPlanForPayment.price || 0) *
+                      (interval === "yearly" ? 10 : 1)
+                    ).toLocaleString()}
+                  </span>
+                  <span className="text-xs text-slate-500"> + GST</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                Choose Payment Gateway
+              </label>
+
+              {/* PayU Option */}
+              <div
+                onClick={() => setSelectedGateway("payu")}
+                className={`flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                  selectedGateway === "payu"
+                    ? "border-emerald-600 bg-emerald-50/50 shadow-sm ring-1 ring-emerald-600/20"
+                    : "border-slate-200 hover:border-slate-300 bg-white"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                      selectedGateway === "payu"
+                        ? "border-emerald-600 bg-emerald-600"
+                        : "border-slate-300"
+                    }`}
+                  >
+                    {selectedGateway === "payu" && (
+                      <div className="w-2 h-2 rounded-full bg-white" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900">PayU</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">
+                        Instant Checkout
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      UPI, Credit/Debit Cards, NetBanking (Official MID: 13836343)
+                    </p>
+                  </div>
+                </div>
+                <Badge variant="success">Recommended</Badge>
+              </div>
+
+              {/* Razorpay Option */}
+              <div
+                onClick={() => setSelectedGateway("razorpay")}
+                className={`flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                  selectedGateway === "razorpay"
+                    ? "border-blue-600 bg-blue-50/50 shadow-sm ring-1 ring-blue-600/20"
+                    : "border-slate-200 hover:border-slate-300 bg-white"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                      selectedGateway === "razorpay"
+                        ? "border-blue-600 bg-blue-600"
+                        : "border-slate-300"
+                    }`}
+                  >
+                    {selectedGateway === "razorpay" && (
+                      <div className="w-2 h-2 rounded-full bg-white" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900">Razorpay</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-800">
+                        Live Gateway
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      UPI, Cards, NetBanking, QR & Wallets
+                    </p>
+                  </div>
+                </div>
+                <Badge variant="info">Active</Badge>
+              </div>
+            </div>
+
+            <div className="pt-2 flex gap-3">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => setSelectedPlanForPayment(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                className="flex-1"
+                disabled={Boolean(acting)}
+                isLoading={Boolean(acting)}
+                onClick={() => {
+                  const targetPlan = selectedPlanForPayment;
+                  setSelectedPlanForPayment(null);
+                  if (selectedGateway === "payu") {
+                    startPayUCheckout(targetPlan);
+                  } else {
+                    startRazorpayCheckout(targetPlan);
+                  }
+                }}
+              >
+                Proceed with {selectedGateway === "payu" ? "PayU" : "Razorpay"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

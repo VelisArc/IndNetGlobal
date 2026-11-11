@@ -1523,6 +1523,8 @@ export class SubscriptionService implements OnModuleInit {
       customer_name?: string;
       customer_email?: string;
       customer_phone?: string;
+      surl?: string;
+      furl?: string;
     },
   ): Promise<any> {
     const interval = data.interval === 'yearly' ? 'yearly' : 'monthly';
@@ -1608,6 +1610,8 @@ export class SubscriptionService implements OnModuleInit {
           interval,
           firstname: data.customer_name || 'Customer',
           productinfo: `${targetPlan.name} ${interval} subscription`,
+          surl: data.surl,
+          furl: data.furl,
         },
       },
       actorId,

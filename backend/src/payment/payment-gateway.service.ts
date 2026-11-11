@@ -14,7 +14,7 @@ import { GatewayOrderEntity } from './entities';
 export interface PaymentProvider {
   id: string;
   name: string;
-  type: 'razorpay' | 'stripe' | 'paypal' | 'bank_transfer' | 'upi' | 'manual';
+  type: 'razorpay' | 'payu' | 'stripe' | 'paypal' | 'bank_transfer' | 'upi' | 'manual';
   enabled: boolean;
   config: Record<string, any>;
   supported_currencies: string[];
@@ -71,6 +71,9 @@ export class PaymentGatewayService {
     const razorpayConfigured = Boolean(
       process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET,
     );
+    const payuConfigured = Boolean(
+      process.env.PAYU_MERCHANT_KEY && process.env.PAYU_MERCHANT_SALT,
+    );
     const stripeConfigured = Boolean(
       process.env.STRIPE_PUBLIC_KEY && process.env.STRIPE_SECRET_KEY,
     );
@@ -96,6 +99,20 @@ export class PaymentGatewayService {
       },
       supported_currencies: ['INR', 'USD', 'EUR', 'GBP'],
       supported_countries: ['IN', 'US', 'GB'],
+      fees: { percentage: 2, fixed: 0, currency: 'INR' },
+    });
+    this.providers.set('payu', {
+      id: 'payu',
+      name: 'PayU',
+      type: 'payu',
+      enabled: payuConfigured,
+      config: {
+        key: process.env.PAYU_MERCHANT_KEY || '',
+        salt: process.env.PAYU_MERCHANT_SALT ? '[configured]' : '',
+        env: process.env.PAYU_ENV || 'prod',
+      },
+      supported_currencies: ['INR'],
+      supported_countries: ['IN'],
       fees: { percentage: 2, fixed: 0, currency: 'INR' },
     });
     this.providers.set('stripe', {
@@ -223,6 +240,8 @@ export class PaymentGatewayService {
     switch (provider.type) {
       case 'razorpay':
         return this.createRazorpayOrder(orgId, data, actorId);
+      case 'payu':
+        return this.createPayUOrder(orgId, data, actorId);
       case 'bank_transfer':
       case 'upi':
       case 'manual':
@@ -372,6 +391,104 @@ export class PaymentGatewayService {
         `Razorpay order creation failed: ${gatewayMessage}`,
       );
     }
+  }
+
+  private async createPayUOrder(
+    orgId: string,
+    data: {
+      provider: string;
+      amount: number;
+      currency: string;
+      customer_email?: string;
+      customer_phone?: string;
+      metadata?: Record<string, any>;
+    },
+    actorId?: string,
+  ): Promise<GatewayOrder> {
+    const key = process.env.PAYU_MERCHANT_KEY;
+    const salt = process.env.PAYU_MERCHANT_SALT;
+    if (!key || !salt) {
+      throw new BadRequestException('PayU merchant credentials are not configured');
+    }
+
+    const txnid = `tx_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const amountStr = Number(data.amount).toFixed(2);
+    const productinfo = String(data.metadata?.productinfo || data.metadata?.plan_name || 'IndNet B2B Service').slice(0, 100);
+    const firstname = String(data.metadata?.firstname || 'Customer').trim();
+    const email = String(data.customer_email || data.metadata?.email || 'customer@indnet.in').trim();
+    const phone = String(data.customer_phone || data.metadata?.phone || '9999999999').trim();
+
+    // PayU hash sequence: sha512(key|txnid|amount|productinfo|firstname|email|udf1|udf2|udf3|udf4|udf5||||||SALT)
+    const udf1 = orgId;
+    const udf2 = actorId || '';
+    const udf3 = String(data.metadata?.plan_id || '');
+    const udf4 = '';
+    const udf5 = '';
+
+    const hashString = `${key}|${txnid}|${amountStr}|${productinfo}|${firstname}|${email}|${udf1}|${udf2}|${udf3}|${udf4}|${udf5}||||||${salt}`;
+    const hash = crypto.createHash('sha512').update(hashString).digest('hex');
+
+    const isProd = (process.env.PAYU_ENV || 'prod').toLowerCase() === 'prod';
+    const actionUrl = isProd
+      ? 'https://secure.payu.in/_payment'
+      : 'https://test.payu.in/_payment';
+
+    const appUrl = (process.env.APP_BASE_URL || 'https://indnetglobal.com').replace(/\/$/, '');
+    const surl = data.metadata?.surl || `${appUrl}/workspace/subscriptions?payment=success&provider=payu&txnid=${txnid}`;
+    const furl = data.metadata?.furl || `${appUrl}/workspace/subscriptions?payment=failed&provider=payu&txnid=${txnid}`;
+
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const order = this.gatewayOrderRepo.create({
+      organization_id: orgId,
+      order_id: txnid,
+      provider: 'payu',
+      amount: data.amount,
+      currency: data.currency,
+      status: 'created',
+      expires_at: expiresAt,
+      metadata: {
+        ...(data.metadata || {}),
+        txnid,
+        key,
+        hash,
+        productinfo,
+        firstname,
+        email,
+        phone,
+        surl,
+        furl,
+        action_url: actionUrl,
+        udf1,
+        udf2,
+        udf3,
+      },
+    });
+
+    const saved = await this.gatewayOrderRepo.save(order);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'payment.payu.order_created',
+      resource_type: 'gateway_order',
+      resource_id: saved.order_id,
+      metadata: {
+        amount: data.amount,
+        currency: data.currency,
+        txnid,
+      },
+    });
+
+    return {
+      order_id: saved.order_id,
+      provider: 'payu',
+      amount: Number(saved.amount),
+      currency: saved.currency,
+      status: saved.status as any,
+      payment_url: actionUrl,
+      expires_at: saved.expires_at?.toISOString(),
+      metadata: saved.metadata,
+    };
   }
 
   private getGatewayErrorMessage(error: unknown): string {
@@ -562,6 +679,8 @@ export class PaymentGatewayService {
           this.toCurrencySubunits(Number(order.amount)),
           order.currency,
         );
+      } else if (order.provider === 'payu') {
+        // PayU captures payment automatically during checkout flow
       } else if (!['bank_transfer', 'upi', 'manual'].includes(order.provider)) {
         throw new BadRequestException(
           `Capture is not supported for provider ${order.provider}`,
@@ -857,6 +976,10 @@ export class PaymentGatewayService {
         .digest('hex');
       return this.secureCompareHex(expected, signature);
     }
+    if (providerId === 'payu') {
+      // PayU reverse hash verification: sha512(SALT|status||||||udf5|udf4|udf3|udf2|udf1|email|firstname|productinfo|amount|txnid|key)
+      return this.verifyPayUWebhookHash(payload, signature, secret);
+    }
     if (providerId === 'stripe') {
       const parts = signature.split(',');
       const t = parts.find((p) => p.startsWith('t='))?.slice(2);
@@ -880,6 +1003,77 @@ export class PaymentGatewayService {
       return crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
     } catch {
       return false;
+    }
+  }
+
+  public verifyPayUWebhookHash(
+    payload: any,
+    receivedHash: string,
+    salt: string,
+  ): boolean {
+    try {
+      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      const status = data.status || '';
+      const email = data.email || '';
+      const firstname = data.firstname || '';
+      const productinfo = data.productinfo || '';
+      const amount = data.amount || '';
+      const txnid = data.txnid || '';
+      const key = data.key || process.env.PAYU_MERCHANT_KEY || '';
+      const udf1 = data.udf1 || '';
+      const udf2 = data.udf2 || '';
+      const udf3 = data.udf3 || '';
+      const udf4 = data.udf4 || '';
+      const udf5 = data.udf5 || '';
+      const additionalCharges = data.additionalCharges;
+
+      // Reverse hash formula:
+      // If additionalCharges: additionalCharges|salt|status||||||udf5|udf4|udf3|udf2|udf1|email|firstname|productinfo|amount|txnid|key
+      // Standard: salt|status||||||udf5|udf4|udf3|udf2|udf1|email|firstname|productinfo|amount|txnid|key
+      let str = '';
+      if (additionalCharges) {
+        str = `${additionalCharges}|${salt}|${status}||||||${udf5}|${udf4}|${udf3}|${udf2}|${udf1}|${email}|${firstname}|${productinfo}|${amount}|${txnid}|${key}`;
+      } else {
+        str = `${salt}|${status}||||||${udf5}|${udf4}|${udf3}|${udf2}|${udf1}|${email}|${firstname}|${productinfo}|${amount}|${txnid}|${key}`;
+      }
+
+      const calculated = crypto.createHash('sha512').update(str).digest('hex');
+      return this.secureCompareHex(calculated.toLowerCase(), receivedHash.toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  public async handlePayUWebhookStatus(
+    txnid: string,
+    status: string,
+    rawPayload: any,
+  ): Promise<void> {
+    const order = await this.gatewayOrderRepo.findOne({
+      where: { order_id: txnid },
+    });
+    if (!order) return;
+
+    if (status === 'success') {
+      order.status = 'captured';
+      order.metadata = {
+        ...(order.metadata || {}),
+        captured_payment_id: rawPayload.mihpayid || txnid,
+        captured_at: new Date().toISOString(),
+        bank_ref_num: rawPayload.bank_ref_num,
+        mode: rawPayload.mode,
+        payu_response: rawPayload,
+      };
+      await this.gatewayOrderRepo.save(order);
+    } else if (status === 'failure') {
+      order.status = 'failed';
+      order.metadata = {
+        ...(order.metadata || {}),
+        failed_at: new Date().toISOString(),
+        error_message: rawPayload.error_Message || rawPayload.error,
+        payu_response: rawPayload,
+      };
+      await this.gatewayOrderRepo.save(order);
     }
   }
 }

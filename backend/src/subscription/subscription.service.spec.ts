@@ -89,4 +89,50 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
 
     expect(webhookRepo.delete).toHaveBeenCalledWith({ event_id: 'evt-retry' });
   });
+
+  describe('PayU webhook idempotency & processing', () => {
+    beforeEach(() => {
+      process.env.PAYU_MERCHANT_SALT = 'test-salt';
+      gateway.verifyPayUWebhookHash = jest.fn().mockReturnValue(true);
+      gateway.handlePayUWebhookStatus = jest.fn().mockResolvedValue(undefined);
+    });
+
+    it('acknowledges duplicate PayU webhook events idempotently', async () => {
+      webhookRepo.insert.mockRejectedValue({ code: '23505' });
+
+      const res = await service.handlePayUWebhook({
+        txnid: 'tx_123',
+        mihpayid: 'payu_456',
+        status: 'success',
+        hash: 'validhash',
+      });
+
+      expect(res).toEqual({ status: 'success', message: 'Event already processed' });
+      expect(webhookRepo.insert).toHaveBeenCalled();
+      expect(webhookRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('processes successful PayU webhook and updates status', async () => {
+      webhookRepo.insert.mockResolvedValue({});
+
+      const res = await service.handlePayUWebhook({
+        txnid: 'tx_999',
+        mihpayid: 'payu_999',
+        status: 'success',
+        hash: 'validhash',
+        amount: '1000.00',
+      });
+
+      expect(res).toEqual({ status: 'success' });
+      expect(gateway.handlePayUWebhookStatus).toHaveBeenCalledWith(
+        'tx_999',
+        'success',
+        expect.any(Object),
+      );
+      expect(webhookRepo.update).toHaveBeenCalledWith(
+        { event_id: 'payu:payu_999:success' },
+        expect.objectContaining({ status: 'processed' }),
+      );
+    });
+  });
 });

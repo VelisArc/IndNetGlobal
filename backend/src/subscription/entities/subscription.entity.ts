@@ -72,7 +72,7 @@ export class Subscription {
     override_at?: string;
     override_notes?: string;
     pending_payment?: {
-      provider: 'razorpay';
+      provider: 'razorpay' | 'payu' | 'manual' | string;
       order_id: string;
       amount: number;
       amount_subunits: number;
@@ -87,7 +87,7 @@ export class Subscription {
       expires_at?: string;
     };
     last_payment?: {
-      provider: 'razorpay';
+      provider: 'razorpay' | 'payu' | 'manual' | string;
       order_id: string;
       payment_id: string;
       amount: number;

@@ -147,6 +147,26 @@ export class SubscriptionController {
     );
   }
 
+  @Post('subscription/checkout/payu')
+  @Roles(Role.ORG_ADMIN)
+  async createPayUCheckout(
+    @Req() req: any,
+    @Body()
+    body: {
+      plan_id?: string;
+      interval?: 'monthly' | 'yearly';
+      customer_name?: string;
+      customer_email?: string;
+      customer_phone?: string;
+    },
+  ) {
+    return this.subscriptionService.createPayUCheckout(
+      req.user.organization_id,
+      req.user.id,
+      body,
+    );
+  }
+
   @Public()
   @Post('webhooks/razorpay')
   async razorpayWebhook(
@@ -164,6 +184,13 @@ export class SubscriptionController {
       signature,
       eventId,
     );
+  }
+
+  @Public()
+  @Post('webhooks/payu')
+  async payuWebhook(@Req() req: any, @Body() body: any) {
+    const payload = req.body || body || {};
+    return this.subscriptionService.handlePayUWebhook(payload);
   }
 
   @Post('subscription/cancel')

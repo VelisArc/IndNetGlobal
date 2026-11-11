@@ -42,7 +42,7 @@ const probe = async (target) => {
     const response = await fetch(target.url, {
       method: 'GET',
       redirect: 'manual',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(25000),
       headers: { 'user-agent': 'indnet-uptime-check/1.0' },
     });
     const expected = Array.isArray(target.expect) ? target.expect : [target.expect];

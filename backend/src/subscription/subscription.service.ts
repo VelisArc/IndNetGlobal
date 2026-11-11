@@ -1514,6 +1514,289 @@ export class SubscriptionService implements OnModuleInit {
     return { received: true };
   }
 
+  async createPayUCheckout(
+    orgId: string,
+    actorId: string,
+    data: {
+      plan_id?: string;
+      interval?: 'monthly' | 'yearly';
+      customer_name?: string;
+      customer_email?: string;
+      customer_phone?: string;
+    },
+  ): Promise<any> {
+    const interval = data.interval === 'yearly' ? 'yearly' : 'monthly';
+    const targetPlan = this.getActivePlan(data.plan_id || 'premium');
+    if (targetPlan.contact_only) {
+      throw new BadRequestException(
+        'Enterprise plans are arranged with our sales team. Please use the Contact page.',
+      );
+    }
+    if (Number(targetPlan.price) <= 0) {
+      throw new BadRequestException('Free plan does not require checkout');
+    }
+
+    const sub = await this.getSubscription(orgId);
+    if (
+      sub.plan === targetPlan.id &&
+      sub.status === 'active' &&
+      !sub.billing?.cancel_at_period_end
+    ) {
+      throw new BadRequestException(
+        `${targetPlan.name} plan is already active`,
+      );
+    }
+
+    const livePending = sub.billing?.pending_payment;
+    if (
+      livePending?.order_id &&
+      String(livePending.status) === 'created' &&
+      livePending.provider === 'payu' &&
+      (!livePending.expires_at ||
+        new Date(livePending.expires_at).getTime() > Date.now())
+    ) {
+      if (
+        livePending.plan_id === targetPlan.id &&
+        livePending.interval === interval
+      ) {
+        const existingOrder = await this.paymentGatewayService
+          .getOrder(orgId, livePending.order_id)
+          .catch(() => null);
+        if (existingOrder) {
+          return {
+            provider: 'payu',
+            order_id: existingOrder.order_id,
+            action_url:
+              existingOrder.metadata?.action_url ||
+              (process.env.PAYU_ENV === 'test'
+                ? 'https://test.payu.in/_payment'
+                : 'https://secure.payu.in/_payment'),
+            params: {
+              key: existingOrder.metadata?.key,
+              txnid: existingOrder.order_id,
+              amount: Number(existingOrder.amount).toFixed(2),
+              productinfo: existingOrder.metadata?.productinfo,
+              firstname: existingOrder.metadata?.firstname,
+              email: existingOrder.metadata?.email,
+              phone: existingOrder.metadata?.phone,
+              surl: existingOrder.metadata?.surl,
+              furl: existingOrder.metadata?.furl,
+              hash: existingOrder.metadata?.hash,
+              udf1: existingOrder.metadata?.udf1,
+              udf2: existingOrder.metadata?.udf2,
+              udf3: existingOrder.metadata?.udf3,
+            },
+            reused: true,
+            plan: { id: targetPlan.id, name: targetPlan.name, interval },
+          };
+        }
+      }
+    }
+
+    const amount = this.getPlanAmount(targetPlan, interval);
+    const order = await this.paymentGatewayService.createOrder(
+      orgId,
+      {
+        provider: 'payu',
+        amount,
+        currency: targetPlan.currency || 'INR',
+        customer_email: data.customer_email,
+        customer_phone: data.customer_phone,
+        metadata: {
+          purpose: 'subscription',
+          plan_id: targetPlan.id,
+          interval,
+          firstname: data.customer_name || 'Customer',
+          productinfo: `${targetPlan.name} ${interval} subscription`,
+        },
+      },
+      actorId,
+    );
+
+    const amountSubunits = Math.round(amount * 100);
+    sub.billing = {
+      ...(sub.billing || {
+        plan_id: sub.plan,
+        amount: 0,
+        currency: targetPlan.currency || 'INR',
+        interval,
+        next_billing_date: '',
+      }),
+      pending_payment: {
+        provider: 'payu',
+        order_id: order.order_id,
+        amount,
+        amount_subunits: amountSubunits,
+        currency: targetPlan.currency || 'INR',
+        plan_id: targetPlan.id,
+        interval,
+        status: 'created',
+        created_at: new Date().toISOString(),
+        expires_at: order.expires_at,
+      },
+    };
+    await this.subRepo.save(sub);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'subscription.payu_checkout_created',
+      resource_type: 'subscription',
+      resource_id: sub.id,
+      metadata: {
+        plan: targetPlan.id,
+        interval,
+        amount,
+        currency: targetPlan.currency,
+        order_id: order.order_id,
+      },
+    });
+
+    return {
+      provider: 'payu',
+      order_id: order.order_id,
+      action_url:
+        order.metadata?.action_url ||
+        (process.env.PAYU_ENV === 'test'
+          ? 'https://test.payu.in/_payment'
+          : 'https://secure.payu.in/_payment'),
+      params: {
+        key: order.metadata?.key,
+        txnid: order.order_id,
+        amount: Number(order.amount).toFixed(2),
+        productinfo: order.metadata?.productinfo,
+        firstname: order.metadata?.firstname,
+        email: order.metadata?.email,
+        phone: order.metadata?.phone,
+        surl: order.metadata?.surl,
+        furl: order.metadata?.furl,
+        hash: order.metadata?.hash,
+        udf1: order.metadata?.udf1,
+        udf2: order.metadata?.udf2,
+        udf3: order.metadata?.udf3,
+      },
+      plan: { id: targetPlan.id, name: targetPlan.name, interval },
+    };
+  }
+
+  async handlePayUWebhook(
+    payload: any,
+  ): Promise<{ status: string; message?: string }> {
+    const salt = process.env.PAYU_MERCHANT_SALT;
+    if (!salt) {
+      throw new BadRequestException(
+        'PayU merchant credentials are not configured',
+      );
+    }
+
+    const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+    const receivedHash = data.hash || data.signature;
+    if (!receivedHash) {
+      throw new BadRequestException('Missing PayU hash signature');
+    }
+
+    const valid = this.paymentGatewayService.verifyPayUWebhookHash(
+      data,
+      receivedHash,
+      salt,
+    );
+    if (!valid) {
+      throw new BadRequestException('Invalid PayU webhook signature');
+    }
+
+    const orderId = data.txnid;
+    const paymentId = data.mihpayid || data.txnid;
+    const orgId = data.udf1;
+    const status = String(data.status || '').toLowerCase();
+
+    // Durable idempotency receipt
+    const eventKey = `payu:${paymentId || orderId}:${status}`.slice(0, 200);
+    try {
+      await this.webhookEventRepo.insert({
+        event_id: eventKey,
+        event_type: `payu.payment.${status}`,
+        order_id: orderId || null,
+        payment_id: paymentId || null,
+        status: 'processing',
+      });
+    } catch (error) {
+      if ((error as { code?: string })?.code === '23505') {
+        return { status: 'success', message: 'Event already processed' };
+      }
+      throw error;
+    }
+
+    try {
+      if (orderId) {
+        await this.paymentGatewayService.handlePayUWebhookStatus(
+          orderId,
+          status,
+          data,
+        );
+      }
+
+      if (status === 'success' && orgId) {
+        const sub = await this.getSubscription(orgId).catch(() => null);
+        if (sub) {
+          const pendingPayment = sub.billing?.pending_payment;
+          const alreadyApplied =
+            sub.billing?.last_payment?.payment_id === paymentId;
+          if (pendingPayment?.order_id === orderId && !alreadyApplied) {
+            const planId = pendingPayment.plan_id || data.udf3 || 'premium';
+            const targetPlan = this.getActivePlan(planId);
+            await this.activatePaidSubscription(sub, targetPlan, {
+              interval: pendingPayment.interval || 'monthly',
+              order_id: orderId,
+              payment_id: paymentId,
+              amount: Number(data.amount || pendingPayment.amount),
+              amount_subunits: Math.round(
+                Number(data.amount || pendingPayment.amount) * 100,
+              ),
+              currency: 'INR',
+              status: 'captured',
+            });
+          }
+        }
+
+        await this.auditService.log({
+          organization_id: orgId,
+          action: 'subscription.payu_webhook_received',
+          resource_type: 'payu_webhook',
+          resource_id: paymentId || orderId,
+          metadata: {
+            status,
+            order_id: orderId,
+            payment_id: paymentId,
+            amount: data.amount,
+          },
+        });
+      } else if (status === 'failure' && orgId) {
+        await this.auditService.log({
+          organization_id: orgId,
+          action: 'subscription.payu_webhook_failed',
+          resource_type: 'payu_webhook',
+          resource_id: paymentId || orderId,
+          metadata: {
+            status,
+            order_id: orderId,
+            error_message: data.error_Message || data.error,
+          },
+        });
+      }
+
+      await this.webhookEventRepo.update(
+        { event_id: eventKey },
+        { status: 'processed', processed_at: new Date() },
+      );
+    } catch (error) {
+      await this.webhookEventRepo
+        .delete({ event_id: eventKey })
+        .catch(() => undefined);
+      throw error;
+    }
+
+    return { status: 'success' };
+  }
+
   private setPendingPayment(
     sub: Subscription,
     pendingPayment: NonNullable<Subscription['billing']>['pending_payment'],

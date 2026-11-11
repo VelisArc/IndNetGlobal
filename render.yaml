@@ -85,6 +85,14 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: PAYU_MERCHANT_KEY
+        value: XI4pS3
+      - key: PAYU_MERCHANT_SALT
+        sync: false
+      - key: PAYU_ENV
+        value: prod
+      - key: PAYU_WEBHOOK_SECRET
+        sync: false
       - key: WEBHOOK_BODY_LIMIT
         value: 512kb
       - key: UPLOAD_DIR

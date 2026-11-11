@@ -112,6 +112,10 @@ export default function AdminPlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  // True when the console fell back to the public catalogue because the
+  // authenticated admin endpoint was unavailable. Mutations are then hidden:
+  // they would fail anyway, and showing them implied admin capability.
+  const [readOnly, setReadOnly] = useState(false);
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [expandedFeatures, setExpandedFeatures] = useState<Record<string, boolean>>({});
   const [modalOpen, setModalOpen] = useState(false);
@@ -154,9 +158,11 @@ export default function AdminPlansPage() {
       try {
         const data = await apiGet<any>('/admin/plans');
         list = Array.isArray(data) ? data : data?.plans ?? [];
+        setReadOnly(false);
       } catch {
         const pub = await apiGet<any>('/plans');
         list = Array.isArray(pub) ? pub : pub?.plans ?? [];
+        setReadOnly(true);
       }
       setPlans(list);
     } catch (error) {
@@ -228,6 +234,34 @@ export default function AdminPlansPage() {
     setModalOpen(true);
   };
 
+  /** Base plans are fixed server-side; duplicating is the supported path. */
+  const openDuplicate = (plan: Plan) => {
+    setEditingId(null);
+    const existingFeatures = Array.isArray(plan.features) ? plan.features : [];
+    const matchedPresets = existingFeatures.filter((f) =>
+      STANDARD_FEATURE_PRESETS.some((preset) => preset.id === f),
+    );
+    const customFeatures = existingFeatures.filter(
+      (f) => !STANDARD_FEATURE_PRESETS.some((preset) => preset.id === f),
+    );
+
+    setForm({
+      id: '',
+      name: `${plan.name || 'Plan'} Copy`,
+      price: plan.price ?? 0,
+      currency: plan.currency || 'INR',
+      interval: plan.interval || 'monthly',
+      features: customFeatures.join('\n'),
+      selectedPresets: matchedPresets,
+      max_products: String(plan.limits?.max_products ?? 10),
+      max_inquiries: String(plan.limits?.max_inquiries ?? 3),
+      max_team_members: String(plan.limits?.max_team_members ?? 1),
+      max_storage_mb: String(plan.limits?.max_storage_mb ?? 100),
+      is_active: true,
+    });
+    setModalOpen(true);
+  };
+
   const togglePreset = (presetId: string) => {
     setForm((prev) => {
       const exists = prev.selectedPresets.includes(presetId);
@@ -248,6 +282,10 @@ export default function AdminPlansPage() {
   };
 
   const savePlan = async () => {
+    if (readOnly) {
+      toast.error('Admin plan management is unavailable for your session. Showing the public catalogue in read-only mode.');
+      return;
+    }
     if (!String(form.name || '').trim()) {
       toast.error('Plan name is required');
       return;
@@ -302,6 +340,10 @@ export default function AdminPlansPage() {
   };
 
   const deletePlan = async (plan: Plan) => {
+    if (readOnly) {
+      toast.error('Admin plan management is unavailable for your session.');
+      return;
+    }
     if (!window.confirm(`Are you sure you want to delete custom plan "${plan.name}" (${plan.id})?`)) {
       return;
     }
@@ -315,6 +357,10 @@ export default function AdminPlansPage() {
   };
 
   const runJob = async (job: 'dunning' | 'trials') => {
+    if (readOnly) {
+      toast.error('Admin billing jobs are unavailable for your session.');
+      return;
+    }
     setBusyJob(job);
     try {
       const result = await apiPost<any>(
@@ -358,18 +404,29 @@ export default function AdminPlansPage() {
             >
               Refresh
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={openCreate}
-              leftIcon={<Plus className="h-3.5 w-3.5" />}
-              className="!rounded-none bg-slate-900 text-xs text-white hover:bg-slate-800"
-            >
-              New plan
-            </Button>
+            {!readOnly && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={openCreate}
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+                className="!rounded-none bg-slate-900 text-xs text-white hover:bg-slate-800"
+              >
+                New plan
+              </Button>
+            )}
           </div>
         }
       />
+
+      {readOnly && (
+        <div className="flex items-start gap-2 border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            <span className="font-bold">Read-only catalogue.</span> The authenticated plan-management endpoint is unavailable for this session, so the public plan list is shown. Plan changes and billing jobs are disabled; sign in with a platform owner, admin or finance role to manage plans.
+          </p>
+        </div>
+      )}
 
       {/* High-density KPI Grid matching Verifications page */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -534,16 +591,30 @@ export default function AdminPlansPage() {
 
                   <td className="p-3 text-right">
                     <div className="flex items-center justify-end gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEdit(plan)}
-                        className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
-                        leftIcon={<Pencil className="h-3 w-3" />}
-                      >
-                        Edit
-                      </Button>
-                      {!isBase && (
+                      {readOnly ? (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Read-only</span>
+                      ) : isBase ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openDuplicate(plan)}
+                          className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
+                          leftIcon={<Plus className="h-3 w-3" />}
+                        >
+                          Duplicate
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openEdit(plan)}
+                          className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
+                          leftIcon={<Pencil className="h-3 w-3" />}
+                        >
+                          Edit
+                        </Button>
+                      )}
+                      {!readOnly && !isBase && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -666,16 +737,30 @@ export default function AdminPlansPage() {
                     {plan.interval === 'yearly' ? 'Annual contract' : 'Monthly recurring'}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openEdit(plan)}
-                      className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
-                      leftIcon={<Pencil className="h-3 w-3" />}
-                    >
-                      Edit
-                    </Button>
-                    {!isBase && (
+                    {readOnly ? (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Read-only</span>
+                    ) : isBase ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openDuplicate(plan)}
+                        className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
+                        leftIcon={<Plus className="h-3 w-3" />}
+                      >
+                        Duplicate
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEdit(plan)}
+                        className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
+                        leftIcon={<Pencil className="h-3 w-3" />}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                    {!readOnly && !isBase && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -726,6 +811,7 @@ export default function AdminPlansPage() {
                 size="sm"
                 className="!rounded-none border-slate-300 bg-white text-[11px] font-bold text-slate-800 hover:bg-slate-100"
                 isLoading={busyJob === 'dunning'}
+                disabled={readOnly}
                 onClick={() => runJob('dunning')}
                 leftIcon={<TriangleAlert className="h-3.5 w-3.5 text-amber-600" />}
               >
@@ -751,6 +837,7 @@ export default function AdminPlansPage() {
                 size="sm"
                 className="!rounded-none border-slate-300 bg-white text-[11px] font-bold text-slate-800 hover:bg-slate-100"
                 isLoading={busyJob === 'trials'}
+                disabled={readOnly}
                 onClick={() => runJob('trials')}
                 leftIcon={<RefreshCw className="h-3.5 w-3.5 text-blue-600" />}
               >

@@ -2332,8 +2332,19 @@ export class PublicProfileService {
       sort_order,
     } = options;
 
-    // Search-first: require search query for scalability — don't load all companies
-    if (!q || q.trim().length < 2) {
+    // Search-first keeps unbounded company scans out of discovery. Explicit
+    // filters (category, country/location, type, verification, rating) are a
+    // bounded way to browse, so they are allowed without a search term.
+    const searchTerm = String(q || '').trim();
+    const hasFilters = Boolean(
+      category ||
+      location ||
+      verification_status ||
+      type ||
+      has_certification ||
+      (min_rating !== undefined && Number.isFinite(Number(min_rating))),
+    );
+    if (searchTerm.length < 2 && !hasFilters) {
       return { suppliers: [], total: 0, totalPages: 0 };
     }
 
@@ -2341,7 +2352,11 @@ export class PublicProfileService {
       .createQueryBuilder('p')
       .leftJoinAndSelect('p.organization', 'org')
       .leftJoinAndSelect('p.certifications', 'certs')
-      .leftJoin('catalog_products', 'prod', 'prod.organization_id = org.id')
+      .leftJoin(
+        'catalog_products',
+        'prod',
+        "prod.organization_id = org.id AND prod.status = 'active'",
+      )
       .where('p.is_active = true AND org.is_active = true')
       .andWhere("(org.type IS NULL OR LOWER(org.type) != 'personal')")
       .andWhere(
@@ -2349,13 +2364,17 @@ export class PublicProfileService {
       );
 
     // Search company name OR product name
-    if (q)
+    if (searchTerm.length >= 2)
       query.andWhere(
         '(LOWER(p.company_name) LIKE :q OR LOWER(org.name) LIKE :q OR LOWER(prod.name) LIKE :q)',
         {
-          q: `%${q.trim().toLowerCase()}%`,
+          q: `%${searchTerm.toLowerCase()}%`,
         },
       );
+    if (category)
+      query.andWhere('prod.category_id = :categoryId', {
+        categoryId: String(category),
+      });
     if (location)
       query.andWhere(
         new Brackets((where) => {

@@ -10,11 +10,19 @@ import * as crypto from 'crypto';
 import Razorpay from 'razorpay';
 import { AuditService } from '../audit/audit.service';
 import { GatewayOrderEntity } from './entities';
+import { resolvePayUCallbackUrl } from '../utils/frontend-url.util';
 
 export interface PaymentProvider {
   id: string;
   name: string;
-  type: 'razorpay' | 'payu' | 'stripe' | 'paypal' | 'bank_transfer' | 'upi' | 'manual';
+  type:
+    | 'razorpay'
+    | 'payu'
+    | 'stripe'
+    | 'paypal'
+    | 'bank_transfer'
+    | 'upi'
+    | 'manual';
   enabled: boolean;
   config: Record<string, any>;
   supported_currencies: string[];
@@ -206,6 +214,27 @@ export class PaymentGatewayService {
       config[key] = value;
     }
     return { ...provider, config: config as any };
+  }
+
+  /**
+   * Metadata returned to a tenant must not include the signed checkout hash,
+   * the merchant key, or the raw provider callback (which can contain payer
+   * details and card metadata). These fields stay server-side.
+   */
+  private safeGatewayMetadata(
+    metadata: Record<string, any> | null | undefined,
+  ): Record<string, any> {
+    const safe: Record<string, any> = { ...(metadata || {}) };
+    for (const field of [
+      'hash',
+      'key',
+      'salt',
+      'payu_response',
+      'razorpay_signature',
+    ]) {
+      delete safe[field];
+    }
+    return safe;
   }
 
   async createOrder(
@@ -408,15 +437,25 @@ export class PaymentGatewayService {
     const key = process.env.PAYU_MERCHANT_KEY;
     const salt = process.env.PAYU_MERCHANT_SALT;
     if (!key || !salt) {
-      throw new BadRequestException('PayU merchant credentials are not configured');
+      throw new BadRequestException(
+        'PayU merchant credentials are not configured',
+      );
     }
 
     const txnid = `tx_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     const amountStr = Number(data.amount).toFixed(2);
-    const productinfo = String(data.metadata?.productinfo || data.metadata?.plan_name || 'IndNet B2B Service').slice(0, 100);
+    const productinfo = String(
+      data.metadata?.productinfo ||
+        data.metadata?.plan_name ||
+        'IndNet B2B Service',
+    ).slice(0, 100);
     const firstname = String(data.metadata?.firstname || 'Customer').trim();
-    const email = String(data.customer_email || data.metadata?.email || 'customer@indnet.in').trim();
-    const phone = String(data.customer_phone || data.metadata?.phone || '9999999999').trim();
+    const email = String(
+      data.customer_email || data.metadata?.email || 'customer@indnet.in',
+    ).trim();
+    const phone = String(
+      data.customer_phone || data.metadata?.phone || '9999999999',
+    ).trim();
 
     // PayU hash sequence: sha512(key|txnid|amount|productinfo|firstname|email|udf1|udf2|udf3|udf4|udf5||||||SALT)
     const udf1 = orgId;
@@ -428,14 +467,23 @@ export class PaymentGatewayService {
     const hashString = `${key}|${txnid}|${amountStr}|${productinfo}|${firstname}|${email}|${udf1}|${udf2}|${udf3}|${udf4}|${udf5}||||||${salt}`;
     const hash = crypto.createHash('sha512').update(hashString).digest('hex');
 
-    const isProd = (process.env.PAYU_ENV || 'prod').toLowerCase() === 'prod';
+    const isProd =
+      String(
+        process.env.PAYU_ENV ||
+          (process.env.NODE_ENV === 'production' ? 'prod' : 'test'),
+      ).toLowerCase() === 'prod';
     const actionUrl = isProd
       ? 'https://secure.payu.in/_payment'
       : 'https://test.payu.in/_payment';
 
-    const appUrl = (process.env.APP_BASE_URL || 'https://indnetglobal.com').replace(/\/$/, '');
-    const surl = data.metadata?.surl || `${appUrl}/payment/payu/callback`;
-    const furl = data.metadata?.furl || `${appUrl}/payment/payu/callback`;
+    // Only allow return URLs on a configured public site. The previous
+    // default (`APP_BASE_URL` or a hard-coded domain) could send payers to a
+    // domain this deployment does not serve, and a request-supplied URL was
+    // trusted verbatim.
+    const surl = resolvePayUCallbackUrl(data.metadata?.surl);
+    const furl = resolvePayUCallbackUrl(
+      data.metadata?.furl || data.metadata?.surl,
+    );
 
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
@@ -487,7 +535,7 @@ export class PaymentGatewayService {
       status: saved.status as any,
       payment_url: actionUrl,
       expires_at: saved.expires_at?.toISOString(),
-      metadata: saved.metadata,
+      metadata: this.safeGatewayMetadata(saved.metadata),
     };
   }
 
@@ -716,7 +764,7 @@ export class PaymentGatewayService {
       currency: saved.currency,
       status: saved.status,
       expires_at: saved.expires_at?.toISOString(),
-      metadata: saved.metadata,
+      metadata: this.safeGatewayMetadata(saved.metadata),
     };
   }
 
@@ -733,6 +781,26 @@ export class PaymentGatewayService {
     if (['captured', 'cancelled', 'expired'].includes(order.status)) {
       throw new BadRequestException(
         `Order ${orderId} cannot be cancelled in status ${order.status}`,
+      );
+    }
+    // Atomically claim the cancellation so a racing captureOrder (which
+    // claims `authorized` first) can never be overwritten by a stale save.
+    const claim = await this.gatewayOrderRepo
+      .createQueryBuilder()
+      .update(GatewayOrderEntity)
+      .set({ status: 'cancelled' })
+      .where(
+        'id = :id AND organization_id = :orgId AND status IN (:...allowed)',
+        {
+          id: order.id,
+          orgId,
+          allowed: ['created', 'pending'],
+        },
+      )
+      .execute();
+    if (!claim.affected) {
+      throw new BadRequestException(
+        `Order ${orderId} is already being processed and cannot be cancelled`,
       );
     }
     order.status = 'cancelled';
@@ -773,8 +841,24 @@ export class PaymentGatewayService {
       currency: order.currency,
       status: order.status,
       expires_at: order.expires_at?.toISOString(),
-      metadata: order.metadata,
+      metadata: this.safeGatewayMetadata(order.metadata),
     };
+  }
+
+  /**
+   * Server-side only: fetch a gateway order with its RAW metadata (including
+   * the signed PayU checkout form fields). Used by the subscription checkout
+   * to reuse a live pending order. Never expose this through a controller —
+   * tenant-facing reads must go through `getOrder`, which sanitizes metadata.
+   */
+  async getOrderForCheckout(
+    orgId: string,
+    orderId: string,
+  ): Promise<GatewayOrderEntity | null> {
+    const order = await this.gatewayOrderRepo.findOne({
+      where: { order_id: orderId, organization_id: orgId },
+    });
+    return order || null;
   }
 
   async refundViaGateway(
@@ -844,6 +928,23 @@ export class PaymentGatewayService {
       );
       status = refund?.status || 'processed';
       refundMetadata.razorpay_refund_id = refund?.id;
+    } else if (order.provider === 'payu') {
+      const paymentId =
+        order.metadata?.captured_payment_id ||
+        order.metadata?.mihpayid ||
+        order.metadata?.payu_payment_id;
+      if (!paymentId) {
+        throw new BadRequestException(
+          'Captured PayU payment ID is required before refund',
+        );
+      }
+      const refund = await this.refundPayU(
+        String(paymentId),
+        refundAmount,
+        refundId,
+      );
+      status = refund.status;
+      refundMetadata.payu_refund_id = refund.request_id;
     } else if (!['bank_transfer', 'upi', 'manual'].includes(order.provider)) {
       throw new BadRequestException(
         `Refund is not supported for provider ${order.provider}`,
@@ -860,7 +961,10 @@ export class PaymentGatewayService {
       currency: order.currency,
       reason: data.reason,
       status,
-      provider_refund_id: refundMetadata.razorpay_refund_id || null,
+      provider_refund_id:
+        refundMetadata.razorpay_refund_id ||
+        refundMetadata.payu_refund_id ||
+        null,
       manual_required: Boolean(refundMetadata.manual_refund_required),
       created_at: new Date().toISOString(),
     };
@@ -895,6 +999,104 @@ export class PaymentGatewayService {
       },
     });
     return refund;
+  }
+
+  /**
+   * Refund a captured PayU payment through PayU's postservice API.
+   *
+   * Hash sequence (PayU docs): sha512(key|cancel_refund_transaction|mihpayid|salt)
+   * Amount is sent in currency units (not paise). PayU may answer immediately
+   * with a request id while the bank settles asynchronously, so an accepted
+   * request is reported as `pending` rather than pretending it is complete.
+   */
+  private async refundPayU(
+    paymentId: string,
+    amount: number,
+    requestId: string,
+  ): Promise<{ status: string; request_id: string | null }> {
+    const key = process.env.PAYU_MERCHANT_KEY;
+    const salt = process.env.PAYU_MERCHANT_SALT;
+    if (!key || !salt) {
+      throw new BadRequestException(
+        'PayU merchant credentials are not configured',
+      );
+    }
+
+    const isProd =
+      String(
+        process.env.PAYU_ENV ||
+          (process.env.NODE_ENV === 'production' ? 'prod' : 'test'),
+      ).toLowerCase() === 'prod';
+    const endpoint = isProd
+      ? 'https://info.payu.in/merchant/postservice.php?form=2'
+      : 'https://test.payu.in/merchant/postservice.php?form=2';
+    const hash = crypto
+      .createHash('sha512')
+      .update(`${key}|cancel_refund_transaction|${paymentId}|${salt}`)
+      .digest('hex');
+    const form = new URLSearchParams({
+      key,
+      command: 'cancel_refund_transaction',
+      var1: paymentId,
+      var2: requestId,
+      var3: Number(amount).toFixed(2),
+      hash,
+    });
+
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: form.toString(),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      throw new BadRequestException(
+        `PayU refund request failed: ${(error as Error)?.message || 'network error'}`,
+      );
+    }
+
+    const text = await response.text();
+    let payload: any = null;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      throw new BadRequestException(
+        `PayU refund rejected (HTTP ${response.status})`,
+      );
+    }
+    if (!payload) {
+      throw new BadRequestException(
+        'PayU refund returned an unreadable response',
+      );
+    }
+
+    const rawStatus = payload.status;
+    const normalized = String(rawStatus).toLowerCase();
+    const accepted =
+      rawStatus === 1 ||
+      rawStatus === true ||
+      normalized === '1' ||
+      normalized === 'success';
+    if (!accepted) {
+      const message =
+        payload.msg || payload.message || 'provider rejected the refund';
+      throw new BadRequestException(`PayU refund failed: ${message}`);
+    }
+
+    const providerRequestId = String(
+      payload.request_id || payload.mihpayid || requestId,
+    );
+    return {
+      // PayU initiates the refund synchronously but the bank settlement is
+      // asynchronous; only mark it completed when PayU says so explicitly.
+      status: normalized === 'success' ? 'processed' : 'pending',
+      request_id: providerRequestId,
+    };
   }
 
   /**
@@ -1038,7 +1240,10 @@ export class PaymentGatewayService {
       }
 
       const calculated = crypto.createHash('sha512').update(str).digest('hex');
-      return this.secureCompareHex(calculated.toLowerCase(), receivedHash.toLowerCase());
+      return this.secureCompareHex(
+        calculated.toLowerCase(),
+        receivedHash.toLowerCase(),
+      );
     } catch {
       return false;
     }
@@ -1048,13 +1253,45 @@ export class PaymentGatewayService {
     txnid: string,
     status: string,
     rawPayload: any,
+    expectedOrganizationId?: string,
   ): Promise<void> {
     const order = await this.gatewayOrderRepo.findOne({
       where: { order_id: txnid },
     });
     if (!order) return;
+    if (
+      expectedOrganizationId &&
+      order.organization_id !== expectedOrganizationId
+    ) {
+      return;
+    }
+
+    // Terminal-state guard: the webhook idempotency key includes the status,
+    // so a late/duplicate `failure` event is NOT deduped against an earlier
+    // `success`. It must never overwrite a captured or refunded order.
+    if (order.status === 'refunded') return;
+    if (order.status === 'captured' && status !== 'success') return;
 
     if (status === 'success') {
+      // The signed payload amount must match the order the server created.
+      const paidAmount = Number(rawPayload?.amount);
+      const expectedAmount = Number(order.amount);
+      if (
+        Number.isFinite(paidAmount) &&
+        Number.isFinite(expectedAmount) &&
+        Math.abs(paidAmount - expectedAmount) > 0.01
+      ) {
+        this.logger.warn(
+          `PayU webhook amount mismatch for ${txnid}: paid=${paidAmount} expected=${expectedAmount}; order not captured`,
+        );
+        order.metadata = {
+          ...(order.metadata || {}),
+          payu_amount_mismatch: { paid: paidAmount, expected: expectedAmount },
+          payu_response: rawPayload,
+        };
+        await this.gatewayOrderRepo.save(order);
+        return;
+      }
       order.status = 'captured';
       order.metadata = {
         ...(order.metadata || {}),
@@ -1065,7 +1302,7 @@ export class PaymentGatewayService {
         payu_response: rawPayload,
       };
       await this.gatewayOrderRepo.save(order);
-    } else if (status === 'failure') {
+    } else if (status === 'failure' || status === 'failed') {
       order.status = 'failed';
       order.metadata = {
         ...(order.metadata || {}),
@@ -1093,7 +1330,7 @@ export class PaymentGatewayService {
       plan_id: o.metadata?.plan_id || null,
       interval: o.metadata?.interval || null,
       created_at: o.created_at,
-      metadata: o.metadata,
+      metadata: this.safeGatewayMetadata(o.metadata),
     }));
   }
 }

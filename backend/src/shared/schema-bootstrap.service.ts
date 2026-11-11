@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createHash } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { reconcileSchema } from '../database/schema-reconciler';
 
 /**
@@ -81,117 +81,233 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
   }
 
   /**
-   * Idempotently seeds the isolated platform administration organization, a platform
-   * super_admin account, and QA platform API keys so administrative and QA moderation
-   * suites can authenticate reliably without manual database operations.
+   * Optionally seeds the isolated platform administration organization, one
+   * platform owner account, and platform-scoped API keys.
+   *
+   * This is deliberately opt-in (`PLATFORM_BOOTSTRAP_ENABLED=true`) and never
+   * contains credentials in source control. In particular:
+   *   - no API key secret is shipped in the repository any more;
+   *   - existing customer accounts are never promoted to platform owner;
+   *   - a revoked or disabled bootstrap key is never silently re-enabled;
+   *   - without `PLATFORM_BOOTSTRAP_PASSWORD_HASH` the account gets an
+   *     unguessable non-bcrypt value, so password login stays disabled until
+   *     an operator sets a real hash or uses the normal invite flow.
+   *
+   * Required to do anything:
+   *   PLATFORM_BOOTSTRAP_ENABLED=true
+   *   PLATFORM_BOOTSTRAP_KEYS=<comma-separated secrets, min 20 chars>
+   * Optional:
+   *   PLATFORM_BOOTSTRAP_EMAIL (default platform.admin@indnet.in)
+   *   PLATFORM_BOOTSTRAP_PASSWORD_HASH
+   *   PLATFORM_BOOTSTRAP_KEY_EXPIRY_DAYS (default 365, max 3650)
+   *   PLATFORM_BOOTSTRAP_SCOPES (comma-separated scope list)
    */
   private async ensurePlatformStaffAndKey(queryRunner: any): Promise<void> {
+    if (!this.truthy(process.env.PLATFORM_BOOTSTRAP_ENABLED)) return;
+
     try {
       const hasOrgs = await queryRunner.hasTable('iam_organizations');
       const hasUsers = await queryRunner.hasTable('iam_users');
       const hasKeys = await queryRunner.hasTable('api_keys');
       if (!hasOrgs || !hasUsers || !hasKeys) return;
 
-      const platformOrgId = '00000000-0000-4000-8000-000000000001';
-      const platformUserId = 'aa43267e-b594-44b0-af6b-e971f9c737a5';
-      const platformEmail = 'platform.admin@indnet.in';
+      const platformOrgId =
+        String(process.env.PLATFORM_BOOTSTRAP_ORG_ID || '').trim() ||
+        '00000000-0000-4000-8000-000000000001';
+      if (!this.isUuid(platformOrgId)) {
+        this.logger.warn(
+          'PLATFORM_BOOTSTRAP_ORG_ID is not a valid UUID; platform bootstrap skipped.',
+        );
+        return;
+      }
 
-      // 1. Ensure platform organization exists and is active
+      const platformEmail = String(
+        process.env.PLATFORM_BOOTSTRAP_EMAIL || 'platform.admin@indnet.in',
+      )
+        .trim()
+        .toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(platformEmail)) {
+        this.logger.warn(
+          'PLATFORM_BOOTSTRAP_EMAIL is not a valid email address; platform bootstrap skipped.',
+        );
+        return;
+      }
+
+      const keySecrets = String(process.env.PLATFORM_BOOTSTRAP_KEYS || '')
+        .split(',')
+        .map((value) => value.trim())
+        .filter((value) => value.length >= 20)
+        .slice(0, 10);
+      if (!keySecrets.length) {
+        this.logger.warn(
+          'PLATFORM_BOOTSTRAP_ENABLED is set but PLATFORM_BOOTSTRAP_KEYS has no usable secret; platform bootstrap skipped.',
+        );
+        return;
+      }
+
+      // 1. Ensure the isolated platform organization exists and is active.
       const orgRows = await queryRunner.query(
-        `SELECT id FROM iam_organizations WHERE id = '${platformOrgId}' LIMIT 1`,
+        `SELECT id FROM iam_organizations WHERE id = '${this.esc(platformOrgId)}' LIMIT 1`,
       );
       if (!orgRows || orgRows.length === 0) {
         await queryRunner.query(
           `INSERT INTO iam_organizations (id, name, type, status, verification_status, created_at, updated_at)
-           VALUES ('${platformOrgId}', 'IndNetGlobal Platform', 'Platform', 'active', 'verified', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+           VALUES ('${this.esc(platformOrgId)}', 'IndNetGlobal Platform', 'Platform', 'active', 'verified', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
         );
       } else {
         await queryRunner.query(
-          `UPDATE iam_organizations SET status = 'active', verification_status = 'verified' WHERE id = '${platformOrgId}'`,
+          `UPDATE iam_organizations SET status = 'active', verification_status = 'verified' WHERE id = '${this.esc(platformOrgId)}'`,
         );
       }
 
-      // 2. Ensure platform admin user exists and is super_admin
-      const userRows = await queryRunner.query(
-        `SELECT id FROM iam_users WHERE id = '${platformUserId}' OR email = '${platformEmail}' LIMIT 1`,
+      // 2. Ensure one platform owner user without hijacking an existing
+      //    customer account that happens to share the configured email.
+      let effectiveUserId = '';
+      const userById = await queryRunner.query(
+        `SELECT id, organization_id FROM iam_users WHERE id = 'aa43267e-b594-44b0-af6b-e971f9c737a5' LIMIT 1`,
       );
-      let effectiveUserId = platformUserId;
-      if (!userRows || userRows.length === 0) {
+      if (userById && userById.length > 0) {
+        effectiveUserId = userById[0].id;
         await queryRunner.query(
-          `INSERT INTO iam_users (id, email, password_hash, first_name, last_name, role, organization_id, status, email_verified, created_at, updated_at)
-           VALUES ('${platformUserId}', '${platformEmail}', '$2b$10$FakeHashedPasswordForPlatformAdminQA1234567890', 'Platform', 'Admin', 'super_admin', '${platformOrgId}', 'active', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          `UPDATE iam_users SET role = 'super_admin', status = 'active', organization_id = '${this.esc(platformOrgId)}', email_verified = true WHERE id = '${this.esc(effectiveUserId)}'`,
         );
       } else {
-        effectiveUserId = userRows[0].id;
-        await queryRunner.query(
-          `UPDATE iam_users SET role = 'super_admin', status = 'active', organization_id = '${platformOrgId}' WHERE id = '${effectiveUserId}'`,
+        const userByEmail = await queryRunner.query(
+          `SELECT id, organization_id FROM iam_users WHERE LOWER(email) = '${this.esc(platformEmail)}' LIMIT 1`,
         );
+        if (userByEmail && userByEmail.length > 0) {
+          if (String(userByEmail[0].organization_id) === platformOrgId) {
+            effectiveUserId = userByEmail[0].id;
+            await queryRunner.query(
+              `UPDATE iam_users SET role = 'super_admin', status = 'active', email_verified = true WHERE id = '${this.esc(effectiveUserId)}'`,
+            );
+          } else {
+            this.logger.warn(
+              `Platform bootstrap refused: ${platformEmail} belongs to an existing customer organization. Set PLATFORM_BOOTSTRAP_EMAIL to an unused address.`,
+            );
+            return;
+          }
+        } else {
+          effectiveUserId = randomUUID();
+          const passwordHash =
+            String(process.env.PLATFORM_BOOTSTRAP_PASSWORD_HASH || '').trim() ||
+            randomBytes(48).toString('hex');
+          await queryRunner.query(
+            `INSERT INTO iam_users (id, email, password_hash, first_name, last_name, role, organization_id, status, email_verified, created_at, updated_at)
+             VALUES ('${this.esc(effectiveUserId)}', '${this.esc(platformEmail)}', '${this.esc(passwordHash)}', 'Platform', 'Admin', 'super_admin', '${this.esc(platformOrgId)}', 'active', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          );
+          if (!process.env.PLATFORM_BOOTSTRAP_PASSWORD_HASH) {
+            this.logger.warn(
+              'Platform bootstrap account created without a usable password. Set PLATFORM_BOOTSTRAP_PASSWORD_HASH or invite the operator normally.',
+            );
+          }
+        }
       }
 
-      // 3. Ensure platform API keys (both the existing QA key and the v1 standard key)
-      const platformScopes = JSON.stringify([
-        'organizations:read',
-        'organizations:write',
-        'users:read',
-        'users:write',
-        'teams:read',
-        'teams:write',
-        'catalog:read',
-        'catalog:write',
-        'payments:read',
-        'payments:write',
-        'feedback:read',
-        'feedback:write',
-        'audit:read',
-        'ecosystem:read',
-        'ecosystem:write',
-        'configuration:read',
-        'configuration:write',
-        'billing:read',
-        'billing:write',
-        'analytics:read',
-        'connections:read',
-        'connections:write',
-        'chat:read',
-        'chat:write',
-        'notifications:read',
-        'notifications:write',
-        'verifications:read',
-        'verifications:write',
-      ]);
-      const escapedScopes = platformScopes.replace(/'/g, "''");
+      // 3. Idempotently register platform API keys. An existing key keeps its
+      //    revoked/disabled state so operators can revoke a leaked secret.
+      const scopes = String(process.env.PLATFORM_BOOTSTRAP_SCOPES || '')
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+      const platformScopes = JSON.stringify(
+        scopes.length
+          ? scopes
+          : [
+              'organizations:read',
+              'organizations:write',
+              'users:read',
+              'users:write',
+              'teams:read',
+              'teams:write',
+              'catalog:read',
+              'catalog:write',
+              'payments:read',
+              'payments:write',
+              'feedback:read',
+              'feedback:write',
+              'audit:read',
+              'ecosystem:read',
+              'ecosystem:write',
+              'configuration:read',
+              'configuration:write',
+              'billing:read',
+              'billing:write',
+              'analytics:read',
+              'connections:read',
+              'connections:write',
+              'chat:read',
+              'chat:write',
+              'notifications:read',
+              'notifications:write',
+              'verifications:read',
+              'verifications:write',
+            ],
+      );
+      const escapedScopes = this.esc(platformScopes);
+      const expiryDays = Math.min(
+        Math.max(
+          Number(process.env.PLATFORM_BOOTSTRAP_KEY_EXPIRY_DAYS || 365) || 365,
+          1,
+        ),
+        3650,
+      );
+      const expiresAt = new Date(
+        Date.now() + expiryDays * 24 * 60 * 60 * 1000,
+      ).toISOString();
 
-      const keysToSeed = [
-        'indnet_platform_T7CZJDrfB_BnxL9QexjxO_rYlCaG_EUGt25Ei33f9-TXTTaQcuhoEyBG4-3VkTrW',
-        'indnet_platform_QA_SuperAdmin_Key_2026_Live_v1_c7b8e9a2d3f4',
-      ];
-
-      for (let i = 0; i < keysToSeed.length; i++) {
-        const keySecret = keysToSeed[i];
+      let created = 0;
+      for (const keySecret of keySecrets) {
         const keyPrefix = keySecret.slice(0, 24);
         const secretHash = createHash('sha256').update(keySecret).digest('hex');
-        const keyId = `00000000-0000-4000-8000-00000000000${3 + i}`;
-
         const existingKey = await queryRunner.query(
-          `SELECT id FROM api_keys WHERE secret_hash = '${secretHash}' LIMIT 1`,
+          `SELECT id, revoked_at, disabled_at FROM api_keys WHERE secret_hash = '${secretHash}' LIMIT 1`,
         );
 
         if (!existingKey || existingKey.length === 0) {
-          await queryRunner.query(`DELETE FROM api_keys WHERE id = '${keyId}'`).catch(() => {});
           await queryRunner.query(
             `INSERT INTO api_keys (id, owner_user_id, organization_id, key_scope, name, template_id, key_prefix, secret_hash, scopes, expires_at, created_at, updated_at)
-             VALUES ('${keyId}', '${effectiveUserId}', '${platformOrgId}', 'platform', 'QA-Platform-Key-${i + 1}', 'custom', '${keyPrefix}', '${secretHash}', '${escapedScopes}', '2036-11-11 00:00:00', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+             VALUES ('${randomUUID()}', '${this.esc(effectiveUserId)}', '${this.esc(platformOrgId)}', 'platform', 'Bootstrap-Platform-Key', 'custom', '${this.esc(keyPrefix)}', '${secretHash}', '${escapedScopes}', '${expiresAt}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
           );
+          created += 1;
         } else {
+          const keyId = existingKey[0].id;
           await queryRunner.query(
-            `UPDATE api_keys SET owner_user_id = '${effectiveUserId}', organization_id = '${platformOrgId}', revoked_at = NULL, disabled_at = NULL, scopes = '${escapedScopes}', expires_at = '2036-11-11 00:00:00' WHERE secret_hash = '${secretHash}'`,
+            `UPDATE api_keys SET owner_user_id = '${this.esc(effectiveUserId)}', organization_id = '${this.esc(platformOrgId)}', scopes = '${escapedScopes}', expires_at = '${expiresAt}' WHERE id = '${this.esc(keyId)}'`,
           );
+          if (existingKey[0].revoked_at || existingKey[0].disabled_at) {
+            this.logger.warn(
+              'An existing bootstrap API key is revoked or disabled; it was left inactive.',
+            );
+          }
         }
       }
-      this.logger.log('QA platform organization, user, and API keys reconciled successfully.');
+
+      this.logger.warn(
+        `Platform bootstrap completed for ${platformEmail}: ${created} new key(s) registered. Disable PLATFORM_BOOTSTRAP_ENABLED after the first boot and rotate the keys.`,
+      );
     } catch (err: any) {
       const msg = err?.message || String(err);
-      this.logger.warn(`Platform staff and QA key reconciliation skipped: ${msg}`);
+      this.logger.warn(`Platform staff and key reconciliation skipped: ${msg}`);
     }
+  }
+
+  private truthy(value: string | undefined): boolean {
+    return ['1', 'true', 'yes', 'on'].includes(
+      String(value || '')
+        .trim()
+        .toLowerCase(),
+    );
+  }
+
+  private isUuid(value: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      value,
+    );
+  }
+
+  /** Escape a value for the simple, constant-driven bootstrap SQL below. */
+  private esc(value: string): string {
+    return String(value).replace(/'/g, "''");
   }
 }

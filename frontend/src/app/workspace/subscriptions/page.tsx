@@ -221,12 +221,21 @@ export default function SubscriptionsPage() {
       const params = new URLSearchParams(window.location.search);
       const paymentStatus = params.get("payment");
       const provider = params.get("provider");
-      if (paymentStatus === "success") {
-        toast.success(
-          provider === "payu"
-            ? "PayU payment processed successfully! Your plan is activated."
-            : "Payment completed successfully! Your plan is activated.",
-        );
+      if (paymentStatus === "success" || paymentStatus === "processing") {
+        if (paymentStatus === "success") {
+          toast.success("Payment confirmed — your plan is now active.");
+        } else {
+          toast.info(
+            provider === "payu"
+              ? "Payment received. Confirming PayU's signed response — your plan will activate automatically."
+              : "Payment received. Confirming activation…",
+          );
+        }
+        // The gateway webhook activates the plan asynchronously. Refresh once
+        // so the page reflects the confirmed state instead of guessing.
+        window.setTimeout(() => {
+          void loadBilling();
+        }, 2500);
         window.history.replaceState({}, document.title, window.location.pathname);
       } else if (paymentStatus === "failed") {
         toast.error("Payment could not be completed or was cancelled.");

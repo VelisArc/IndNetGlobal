@@ -171,7 +171,7 @@ export class AdminController {
           'PayU hosted checkout',
           payuConfigured,
           payuConfigured
-            ? `Credentials are configured (Merchant Key: ${process.env.PAYU_MERCHANT_KEY}); SHA-512 form redirection ready.`
+            ? 'Merchant credentials are configured; SHA-512 form redirection ready.'
             : 'PayU merchant key or salt not configured.',
         ),
         integration(

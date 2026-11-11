@@ -139,3 +139,76 @@ describe('PublicProfileService review eligibility', () => {
     );
   });
 });
+
+describe('PublicProfileService supplier discovery filters', () => {
+  let service: PublicProfileService;
+  let profileRepo: any;
+  let qb: any;
+
+  beforeEach(() => {
+    qb = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      distinct: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getCount: jest.fn().mockResolvedValue(1),
+      getMany: jest.fn().mockResolvedValue([
+        {
+          id: 'profile-1',
+          company_name: 'Acme Industries',
+          certifications: [],
+          organization: { id: 'org-1', name: 'Acme', country: 'India' },
+        },
+      ]),
+    };
+    profileRepo = { createQueryBuilder: jest.fn().mockReturnValue(qb) };
+    service = new PublicProfileService(
+      profileRepo,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+  });
+
+  it('returns an empty page when there is neither a term nor a filter', async () => {
+    const result = await service.searchSuppliers({ page: 1, limit: 20 });
+    expect(result).toEqual({ suppliers: [], total: 0, totalPages: 0 });
+    expect(profileRepo.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it('applies the category filter instead of silently ignoring it', async () => {
+    const result = await service.searchSuppliers({
+      category: 'cat-1',
+      page: 1,
+      limit: 20,
+    });
+
+    expect(qb.andWhere).toHaveBeenCalledWith('prod.category_id = :categoryId', {
+      categoryId: 'cat-1',
+    });
+    expect(result.total).toBe(1);
+    expect(result.suppliers[0].company_name).toBe('Acme Industries');
+  });
+
+  it('allows browsing by country without a search term', async () => {
+    await service.searchSuppliers({ location: 'India', page: 1, limit: 20 });
+    expect(profileRepo.createQueryBuilder).toHaveBeenCalled();
+    expect(qb.andWhere).toHaveBeenCalled();
+  });
+});

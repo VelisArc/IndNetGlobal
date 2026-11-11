@@ -107,7 +107,10 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
         hash: 'validhash',
       });
 
-      expect(res).toEqual({ status: 'success', message: 'Event already processed' });
+      expect(res).toEqual({
+        status: 'success',
+        message: 'Event already processed',
+      });
       expect(webhookRepo.insert).toHaveBeenCalled();
       expect(webhookRepo.update).not.toHaveBeenCalled();
     });
@@ -128,11 +131,391 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
         'tx_999',
         'success',
         expect.any(Object),
+        undefined,
       );
       expect(webhookRepo.update).toHaveBeenCalledWith(
         { event_id: 'payu:payu_999:success' },
         expect.objectContaining({ status: 'processed' }),
       );
     });
+
+    it('rejects a success webhook whose signed amount is below the quoted price', async () => {
+      subRepo.findOne.mockResolvedValue({
+        id: 'sub-1',
+        organization_id: 'org-1',
+        plan: 'free',
+        status: 'active',
+        billing: {
+          plan_id: 'free',
+          amount: 0,
+          currency: 'INR',
+          interval: 'monthly',
+          next_billing_date: '',
+          pending_payment: {
+            provider: 'payu',
+            order_id: 'tx_amount',
+            amount: 2999,
+            amount_subunits: 299900,
+            currency: 'INR',
+            plan_id: 'premium',
+            interval: 'monthly',
+            status: 'created',
+          },
+        },
+      });
+      subRepo.save = jest.fn().mockImplementation(async (value: any) => value);
+      const activate = jest
+        .spyOn(service as any, 'activatePaidSubscription')
+        .mockResolvedValue(undefined);
+
+      const res = await service.handlePayUWebhook({
+        txnid: 'tx_amount',
+        mihpayid: 'payu_amount',
+        udf1: 'org-1',
+        status: 'success',
+        hash: 'validhash',
+        amount: '10.00',
+      });
+
+      expect(res).toEqual({
+        status: 'rejected',
+        message: 'PayU amount does not match the pending payment',
+      });
+      expect(activate).not.toHaveBeenCalled();
+      expect(webhookRepo.update).toHaveBeenCalledWith(
+        { event_id: 'payu:payu_amount:success' },
+        expect.objectContaining({ status: 'rejected' }),
+      );
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'subscription.payu_webhook_amount_mismatch',
+        }),
+      );
+    });
+
+    it('activates the quoted plan when the signed amount matches', async () => {
+      subRepo.findOne.mockResolvedValue({
+        id: 'sub-2',
+        organization_id: 'org-2',
+        plan: 'free',
+        status: 'active',
+        billing: {
+          plan_id: 'free',
+          amount: 0,
+          currency: 'INR',
+          interval: 'monthly',
+          next_billing_date: '',
+          pending_payment: {
+            provider: 'payu',
+            order_id: 'tx_ok',
+            amount: 2999,
+            amount_subunits: 299900,
+            currency: 'INR',
+            plan_id: 'premium',
+            interval: 'monthly',
+            status: 'created',
+          },
+        },
+      });
+      subRepo.save = jest.fn().mockImplementation(async (value: any) => value);
+      const activate = jest
+        .spyOn(service as any, 'activatePaidSubscription')
+        .mockResolvedValue(undefined);
+
+      const res = await service.handlePayUWebhook({
+        txnid: 'tx_ok',
+        mihpayid: 'payu_ok',
+        udf1: 'org-2',
+        status: 'success',
+        hash: 'validhash',
+        amount: '2999.00',
+      });
+
+      expect(res).toEqual({ status: 'success' });
+      expect(activate).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.objectContaining({ id: 'premium' }),
+        expect.objectContaining({ amount: 2999, amount_subunits: 299900 }),
+      );
+      expect(webhookRepo.update).toHaveBeenCalledWith(
+        { event_id: 'payu:payu_ok:success' },
+        expect.objectContaining({ status: 'processed' }),
+      );
+    });
+
+    it('reuses a live pending PayU checkout instead of superseding it', async () => {
+      const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      subRepo.findOne.mockResolvedValue({
+        id: 'sub_3',
+        organization_id: 'org_3',
+        plan: 'free',
+        status: 'active',
+        end_date: null,
+        features: [],
+        limits: {},
+        billing: {
+          plan_id: 'free',
+          amount: 0,
+          currency: 'INR',
+          interval: 'monthly',
+          next_billing_date: '',
+          pending_payment: {
+            provider: 'payu',
+            order_id: 'tx_live',
+            amount: 2999,
+            amount_subunits: 299900,
+            currency: 'INR',
+            plan_id: 'premium',
+            interval: 'monthly',
+            status: 'created',
+            expires_at: future,
+          },
+        },
+      });
+      subRepo.save = jest.fn().mockImplementation(async (value: any) => value);
+      gateway.createOrder = jest.fn();
+      gateway.getOrderForCheckout = jest.fn().mockResolvedValue({
+        order_id: 'tx_live',
+        amount: 2999,
+        status: 'created',
+        metadata: {
+          hash: 'signed-hash',
+          key: 'merchant-key',
+          action_url: 'https://secure.payu.in/_payment',
+          productinfo: 'IndNet_premium_Plan',
+          firstname: 'Buyer',
+          email: 'buyer@example.com',
+          phone: '9999999999',
+          surl: 'https://indnet.in/payment/payu/callback',
+          furl: 'https://indnet.in/payment/payu/callback',
+          udf1: 'org_3',
+        },
+      });
+
+      const res = await service.createPayUCheckout('org_3', 'user_3', {
+        plan_id: 'premium',
+        interval: 'monthly',
+      });
+
+      expect(res.reused).toBe(true);
+      expect(res.order_id).toBe('tx_live');
+      expect(res.params.hash).toBe('signed-hash');
+      expect(res.params.txnid).toBe('tx_live');
+      expect(gateway.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('refuses a second checkout while a different plan PayU order is live', async () => {
+      const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      subRepo.findOne.mockResolvedValue({
+        id: 'sub_4',
+        organization_id: 'org_4',
+        plan: 'free',
+        status: 'active',
+        end_date: null,
+        features: [],
+        limits: {},
+        billing: {
+          plan_id: 'free',
+          amount: 0,
+          currency: 'INR',
+          interval: 'monthly',
+          next_billing_date: '',
+          pending_payment: {
+            provider: 'payu',
+            order_id: 'tx_live',
+            amount: 2999,
+            amount_subunits: 299900,
+            currency: 'INR',
+            plan_id: 'premium',
+            interval: 'monthly',
+            status: 'created',
+            expires_at: future,
+          },
+        },
+      });
+      subRepo.save = jest.fn().mockImplementation(async (value: any) => value);
+      gateway.createOrder = jest.fn();
+      gateway.getOrderForCheckout = jest.fn().mockResolvedValue({
+        order_id: 'tx_live',
+        amount: 24999,
+        status: 'created',
+        metadata: { hash: 'signed-hash' },
+      });
+
+      await expect(
+        service.createPayUCheckout('org_4', 'user_4', {
+          plan_id: 'premium',
+          interval: 'yearly',
+        }),
+      ).rejects.toThrow('Another plan checkout is still pending');
+      expect(gateway.createOrder).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('SubscriptionService plan CRUD', () => {
+  let service: SubscriptionService;
+  let planRepo: any;
+
+  beforeEach(() => {
+    planRepo = {
+      find: jest.fn().mockResolvedValue([]),
+      create: jest.fn((x) => x),
+      save: jest.fn(async (x) => x),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+    service = new SubscriptionService(
+      {} as any,
+      planRepo,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { log: jest.fn() } as any,
+      {} as any,
+      {} as any,
+    );
+  });
+
+  it('honours is_active=false when creating a plan (regression)', async () => {
+    const plan = await service.createPlan({
+      id: 'custom-deactivated',
+      name: 'Custom Deactivated',
+      price: 1999,
+      features: [],
+      limits: {},
+      is_active: false,
+    });
+    expect(plan.is_active).toBe(false);
+    expect(planRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'custom-deactivated', is_active: false }),
+    );
+    // A deactivated custom plan must not be selectable for checkout.
+    expect(() =>
+      (service as any).getActivePlan('custom-deactivated'),
+    ).toThrow();
+  });
+
+  it('defaults a new plan to active when is_active is omitted', async () => {
+    const plan = await service.createPlan({
+      name: 'Custom Active',
+      price: 999,
+      features: [],
+      limits: {},
+    });
+    expect(plan.is_active).toBe(true);
+  });
+
+  it('rejects a non-array features payload on create', async () => {
+    await expect(
+      service.createPlan({
+        name: 'Bad',
+        price: 100,
+        features: 'nope' as any,
+        limits: {},
+      }),
+    ).rejects.toThrow('features must be an array');
+  });
+
+  it('rejects an invalid interval on create', async () => {
+    await expect(
+      service.createPlan({
+        name: 'Bad',
+        price: 100,
+        interval: 'weekly' as any,
+        features: [],
+        limits: {},
+      }),
+    ).rejects.toThrow('interval must be either monthly or yearly');
+  });
+});
+
+describe('SubscriptionService PayU browser verification', () => {
+  let service: SubscriptionService;
+  let webhookRepo: any;
+  let gateway: any;
+
+  beforeEach(() => {
+    process.env.PAYU_MERCHANT_SALT = 'test-salt';
+    webhookRepo = {
+      insert: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
+      delete: jest.fn().mockResolvedValue({}),
+    };
+    gateway = {
+      verifyPayUWebhookHash: jest.fn().mockReturnValue(true),
+      handlePayUWebhookStatus: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new SubscriptionService(
+      { findOne: jest.fn().mockResolvedValue(null) } as any,
+      {} as any,
+      webhookRepo,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { log: jest.fn() } as any,
+      gateway,
+      {} as any,
+    );
+  });
+
+  it('reports unverified when the signature is missing', async () => {
+    const res = await service.verifyPayUBrowserResponse({
+      txnid: 'tx_1',
+      status: 'success',
+    });
+    expect(res.verified).toBe(false);
+    expect(gateway.handlePayUWebhookStatus).not.toHaveBeenCalled();
+  });
+
+  it('reports unverified when the hash is invalid', async () => {
+    gateway.verifyPayUWebhookHash.mockReturnValue(false);
+    const res = await service.verifyPayUBrowserResponse({
+      txnid: 'tx_2',
+      mihpayid: 'payu_2',
+      status: 'success',
+      hash: 'forged',
+    });
+    expect(res.verified).toBe(false);
+    expect(res.status).toBe('success');
+    expect(gateway.handlePayUWebhookStatus).not.toHaveBeenCalled();
+  });
+
+  it('verifies a signed success response and activates idempotently', async () => {
+    const res = await service.verifyPayUBrowserResponse({
+      txnid: 'tx_3',
+      mihpayid: 'payu_3',
+      status: 'success',
+      hash: 'validhash',
+      amount: '2999.00',
+    });
+    expect(res.verified).toBe(true);
+    expect(res.status).toBe('success');
+    expect(gateway.handlePayUWebhookStatus).toHaveBeenCalledWith(
+      'tx_3',
+      'success',
+      expect.any(Object),
+      undefined,
+    );
+  });
+
+  it('treats a duplicate signed response as already verified', async () => {
+    webhookRepo.insert.mockRejectedValue({ code: '23505' });
+    const res = await service.verifyPayUBrowserResponse({
+      txnid: 'tx_4',
+      mihpayid: 'payu_4',
+      status: 'success',
+      hash: 'validhash',
+    });
+    expect(res.verified).toBe(true);
+    expect(res.status).toBe('success');
   });
 });

@@ -46,7 +46,10 @@ const env = {
   ...process.env,
   NODE_OPTIONS: withHeap(process.env.NODE_OPTIONS),
   NEXT_TELEMETRY_DISABLED: process.env.NEXT_TELEMETRY_DISABLED || '1',
-  NEXT_BUILD_CPUS: process.env.NEXT_BUILD_CPUS || '1',
+  // Next 15.5's single-CPU build worker path can fail with
+  // `ENOENT: .next/server/pages-manifest.json` on Windows; two workers are
+  // stable and still bounded for low-memory machines.
+  NEXT_BUILD_CPUS: process.env.NEXT_BUILD_CPUS || '2',
 };
 
 const [command, ...commandArgs] = args;

@@ -247,9 +247,14 @@ export default function ProductDetailPage() {
   useEffect(() => {
     const saved = localStorage.getItem('favorites');
     if (saved) { try { setFavorites(JSON.parse(saved)); } catch {} }
+    // Sequence guard: navigating product A → B reuses this component, so a
+    // slow A response must never overwrite B, and A must not stay visible
+    // without a spinner while B loads.
+    let cancelled = false;
     const fetchProduct = async () => {
       try {
         const data = await apiGet<Product>(`/public/catalog/products/${encodeURIComponent(productId)}`);
+        if (cancelled) return;
         setProduct(data);
         const orgId = data.organization_id || data.organization?.id;
         if (orgId) {
@@ -270,19 +275,31 @@ export default function ProductDetailPage() {
               ? apiGet<{ status: string }>(`/private/iam/product-connections/status/${productId}`).catch(() => ({ status: 'not_connected' }))
               : Promise.resolve({ status: 'not_connected' }),
           ]);
+          if (cancelled) return;
           if (profileData) setSupplierProfile(profileData);
           setConnectionStatus(connRes?.status || 'not_connected');
           setConnectionId(String((connRes as any)?.connection?.id || ''));
         }
       } catch {
-        toast.error('Product not found');
-      } finally { 
-        setLoading(false); 
-        setConnectionLoading(false);
+        if (!cancelled) toast.error('Product not found');
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          setConnectionLoading(false);
+        }
       }
     };
-    if (productId) fetchProduct();
-    else setLoading(false);
+    if (productId) {
+      setLoading(true);
+      setProduct(null);
+      setSupplierProfile(null);
+      setConnectionStatus('not_connected');
+      setConnectionId('');
+      fetchProduct();
+    } else setLoading(false);
+    return () => {
+      cancelled = true;
+    };
   }, [productId]);
 
   const isFav = product ? favorites.includes(product.id) : false;

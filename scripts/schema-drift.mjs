@@ -67,8 +67,16 @@ const tableColumns = new Map(); // table -> Set(column)
 const migFiles = fs.existsSync(migDir)
   ? fs.readdirSync(migDir).filter((f) => f.endsWith('.ts'))
   : [];
+// A reconciler baseline migration (e.g. BaselineEntitySchema) creates every
+// mapped entity table/column dynamically from live entity metadata, so static
+// CREATE TABLE grep cannot see its coverage. Detect it and treat all entities
+// as covered instead of reporting false drift.
+let reconcilerBaseline = null;
 for (const f of migFiles) {
   const src = read(path.join(migDir, f));
+  if (!reconcilerBaseline && /reconcileSchema\s*\(/.test(src)) {
+    reconcilerBaseline = f;
+  }
   for (const m of src.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?[`"']?(\w+)[`"']?/gi)) {
     createdTables.add(m[1].toLowerCase());
     if (!tableColumns.has(m[1].toLowerCase())) tableColumns.set(m[1].toLowerCase(), new Set());
@@ -87,10 +95,15 @@ for (const f of migFiles) {
 }
 
 // ---------------- report ----------------
-const missingTables = entities.filter((e) => e.tableName && !createdTables.has(e.tableName.toLowerCase()));
+const missingTables = reconcilerBaseline
+  ? []
+  : entities.filter((e) => e.tableName && !createdTables.has(e.tableName.toLowerCase()));
 const noTableName = entities.filter((e) => !e.tableName);
 
 console.log(`entities: ${entities.length}, migrations: ${migFiles.length}, tables created by migrations: ${createdTables.size}`);
+if (reconcilerBaseline) {
+  console.log(`baseline reconciler migration detected: ${reconcilerBaseline} — all mapped entity tables/columns are created dynamically at migration time.`);
+}
 
 console.log(`\n### ENTITY TABLES WITH NO MIGRATION THAT CREATES THEM (${missingTables.length})`);
 for (const e of missingTables.sort((a, b) => a.tableName.localeCompare(b.tableName))) {
@@ -100,6 +113,7 @@ for (const e of missingTables.sort((a, b) => a.tableName.localeCompare(b.tableNa
 const riskyColumns = [];
 for (const e of entities) {
   if (!e.tableName) continue;
+  if (reconcilerBaseline) continue; // baseline reconciler covers every mapped column
   const t = e.tableName.toLowerCase();
   if (!tableColumns.has(t)) continue; // whole table missing, already reported
   const have = tableColumns.get(t);
@@ -121,6 +135,7 @@ fs.writeFileSync(
   path.join(ROOT, '.audit/schema-drift.json'),
   JSON.stringify(
     {
+      baselineReconciler: reconcilerBaseline,
       missingTables: missingTables.map((e) => ({ table: e.tableName, cls: e.cls, file: path.relative(ROOT, e.file) })),
       riskyColumns,
       migrations: migFiles,

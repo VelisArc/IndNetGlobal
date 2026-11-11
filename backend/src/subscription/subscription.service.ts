@@ -177,7 +177,8 @@ export class SubscriptionService implements OnModuleInit {
     }
     const lastPayment = billing?.last_payment;
     const hasCapturedPayment =
-      lastPayment?.provider === 'razorpay' &&
+      (lastPayment?.provider === 'razorpay' ||
+        lastPayment?.provider === 'payu') &&
       Boolean(lastPayment.order_id) &&
       Boolean(lastPayment.payment_id) &&
       Number(lastPayment.amount || 0) > 0 &&
@@ -1053,6 +1054,7 @@ export class SubscriptionService implements OnModuleInit {
     interval?: 'monthly' | 'yearly';
     features: string[];
     limits: any;
+    is_active?: boolean;
   }): Promise<any> {
     if (!plan.name || !plan.name.trim()) {
       throw new BadRequestException('Plan name is required');
@@ -1064,6 +1066,14 @@ export class SubscriptionService implements OnModuleInit {
       Number(plan.price) < 0
     ) {
       throw new BadRequestException('A valid non-negative price is required');
+    }
+    if (plan.interval && !['monthly', 'yearly'].includes(plan.interval)) {
+      throw new BadRequestException(
+        'interval must be either monthly or yearly',
+      );
+    }
+    if (plan.features !== undefined && !Array.isArray(plan.features)) {
+      throw new BadRequestException('features must be an array');
     }
     const planId = (plan.id || '').trim() || uuidv4();
     if (!/^[a-zA-Z0-9_-]{2,50}$/.test(planId)) {
@@ -1085,7 +1095,10 @@ export class SubscriptionService implements OnModuleInit {
       interval: plan.interval || 'monthly',
       features: Array.isArray(plan.features) ? plan.features : [],
       limits: plan.limits || {},
-      is_active: true,
+      // Honour the caller's active flag (the admin console sends it); default
+      // to active only when it was omitted. Previously this was hard-coded to
+      // true, so a plan created as "deactivated" silently went live.
+      is_active: plan.is_active !== false,
     };
     await this.planRepo.save(this.planRepo.create(newPlan));
     this.customPlans.set(planId, newPlan);
@@ -1197,6 +1210,18 @@ export class SubscriptionService implements OnModuleInit {
     // replaced the first, so paying the earlier one captured money without
     // activating anything. Reuse the live checkout instead of superseding it.
     const livePending = sub.billing?.pending_payment;
+    const pendingIsLive =
+      Boolean(livePending?.order_id) &&
+      String(livePending?.status) === 'created' &&
+      (!livePending?.expires_at ||
+        new Date(livePending.expires_at).getTime() > Date.now());
+    if (pendingIsLive && livePending && livePending.provider !== 'razorpay') {
+      // A live PayU (or other provider) checkout must not be silently
+      // superseded either — paying that form would capture money unactivated.
+      throw new BadRequestException(
+        'Another plan checkout is still pending. Complete it or wait for it to expire before starting a different plan.',
+      );
+    }
     if (
       livePending?.order_id &&
       livePending.provider === 'razorpay' &&
@@ -1551,6 +1576,54 @@ export class SubscriptionService implements OnModuleInit {
       );
     }
 
+    // A PayU hosted-checkout form stays payable until the order expires.
+    // Creating a second checkout replaced the first, so paying the earlier
+    // form captured money without activating anything (the webhook matches
+    // billing.pending_payment.order_id). Reuse the live checkout instead.
+    const livePending = sub.billing?.pending_payment;
+    const pendingIsLive =
+      Boolean(livePending?.order_id) &&
+      String(livePending?.status) === 'created' &&
+      (!livePending?.expires_at ||
+        new Date(livePending.expires_at).getTime() > Date.now());
+    if (pendingIsLive && livePending) {
+      if (livePending.provider !== 'payu') {
+        throw new BadRequestException(
+          'Another plan checkout is still pending. Complete it or wait for it to expire before starting a different plan.',
+        );
+      }
+      const existing = await this.paymentGatewayService.getOrderForCheckout(
+        orgId,
+        livePending.order_id,
+      );
+      if (existing?.status === 'captured') {
+        throw new BadRequestException(
+          'A payment for the pending checkout was already received. Plan activation is in progress — refresh the page in a moment.',
+        );
+      }
+      if (
+        existing &&
+        (existing.status === 'created' || existing.status === 'pending') &&
+        existing.metadata?.hash
+      ) {
+        if (
+          livePending.plan_id === targetPlan.id &&
+          livePending.interval === interval
+        ) {
+          return this.buildPayUCheckoutResponse(
+            existing,
+            targetPlan,
+            interval,
+            true,
+          );
+        }
+        throw new BadRequestException(
+          'Another plan checkout is still pending. Complete it or wait for it to expire before starting a different plan.',
+        );
+      }
+      // The previous order failed, was cancelled or vanished: allow a new one.
+    }
+
     const amount = this.getPlanAmount(targetPlan, interval);
     const order = await this.paymentGatewayService.createOrder(
       orgId,
@@ -1613,12 +1686,41 @@ export class SubscriptionService implements OnModuleInit {
       },
     });
 
+    // createOrder sanitizes tenant-facing metadata; the signed hosted-checkout
+    // form fields are fetched server-side and only ever sent to the payer's
+    // browser as the PayU form POST.
+    const rawOrder = await this.paymentGatewayService.getOrderForCheckout(
+      orgId,
+      order.order_id,
+    );
+    return this.buildPayUCheckoutResponse(
+      rawOrder || order,
+      targetPlan,
+      interval,
+    );
+  }
+
+  private buildPayUCheckoutResponse(
+    order: {
+      order_id: string;
+      amount: number;
+      metadata?: Record<string, any>;
+    },
+    targetPlan: { id: string; name: string },
+    interval: 'monthly' | 'yearly',
+    reused = false,
+  ): any {
+    const isTest =
+      String(
+        process.env.PAYU_ENV ||
+          (process.env.NODE_ENV === 'production' ? 'prod' : 'test'),
+      ).toLowerCase() === 'test';
     return {
       provider: 'payu',
       order_id: order.order_id,
       action_url:
         order.metadata?.action_url ||
-        (process.env.PAYU_ENV === 'test'
+        (isTest
           ? 'https://test.payu.in/_payment'
           : 'https://secure.payu.in/_payment'),
       params: {
@@ -1638,6 +1740,7 @@ export class SubscriptionService implements OnModuleInit {
         udf4: '',
         udf5: '',
       },
+      ...(reused ? { reused: true } : {}),
       plan: { id: targetPlan.id, name: targetPlan.name, interval },
     };
   }
@@ -1695,6 +1798,7 @@ export class SubscriptionService implements OnModuleInit {
           orderId,
           status,
           data,
+          orgId,
         );
       }
 
@@ -1705,18 +1809,53 @@ export class SubscriptionService implements OnModuleInit {
           const alreadyApplied =
             sub.billing?.last_payment?.payment_id === paymentId;
           if (pendingPayment?.order_id === orderId && !alreadyApplied) {
+            // The signed amount must match what the server quoted. PayU signs
+            // the payload, but a provider-side or checkout manipulation should
+            // never activate a larger plan for a smaller payment.
+            const expectedAmount = Number(pendingPayment.amount);
+            const paidAmount = Number(data.amount);
+            if (
+              !Number.isFinite(paidAmount) ||
+              !Number.isFinite(expectedAmount) ||
+              Math.abs(paidAmount - expectedAmount) > 0.01
+            ) {
+              await this.auditService.log({
+                organization_id: orgId,
+                action: 'subscription.payu_webhook_amount_mismatch',
+                resource_type: 'payu_webhook',
+                resource_id: paymentId || orderId,
+                metadata: {
+                  status,
+                  order_id: orderId,
+                  paid_amount: data.amount,
+                  expected_amount: pendingPayment.amount,
+                },
+              });
+              await this.webhookEventRepo.update(
+                { event_id: eventKey },
+                { status: 'rejected', processed_at: new Date() },
+              );
+              // A distinct status so the browser-return handler never reports
+              // `payment=success` for a rejected (amount-mismatched) payment.
+              return {
+                status: 'rejected',
+                message: 'PayU amount does not match the pending payment',
+              };
+            }
+
             const planId = pendingPayment.plan_id || data.udf3 || 'premium';
             const targetPlan = this.getActivePlan(planId);
             await this.activatePaidSubscription(sub, targetPlan, {
               interval: pendingPayment.interval || 'monthly',
               order_id: orderId,
               payment_id: paymentId,
-              amount: Number(data.amount || pendingPayment.amount),
-              amount_subunits: Math.round(
-                Number(data.amount || pendingPayment.amount) * 100,
-              ),
+              amount: expectedAmount,
+              amount_subunits:
+                pendingPayment.amount_subunits ||
+                Math.round(expectedAmount * 100),
               currency: 'INR',
               status: 'captured',
+              provider: 'payu',
             });
           }
         }
@@ -1733,7 +1872,7 @@ export class SubscriptionService implements OnModuleInit {
             amount: data.amount,
           },
         });
-      } else if (status === 'failure' && orgId) {
+      } else if ((status === 'failure' || status === 'failed') && orgId) {
         await this.auditService.log({
           organization_id: orgId,
           action: 'subscription.payu_webhook_failed',
@@ -1759,6 +1898,61 @@ export class SubscriptionService implements OnModuleInit {
     }
 
     return { status: 'success' };
+  }
+
+  /**
+   * Verify the PayU browser return (surl/furl) response server-side.
+   *
+   * PayU hosted checkout posts the signed payment result back to the browser
+   * return URL; a separate server webhook is optional and frequently not
+   * configured. The frontend callback forwards that signed payload here so the
+   * plan activates reliably without ever exposing the merchant salt to the
+   * browser. This reuses the same hash verification, amount guard and
+   * idempotency receipt as the webhook, so calling both is safe.
+   */
+  async verifyPayUBrowserResponse(payload: any): Promise<{
+    status: string;
+    verified: boolean;
+    message?: string;
+  }> {
+    let data: any;
+    try {
+      data = typeof payload === 'string' ? JSON.parse(payload) : payload || {};
+    } catch {
+      return { status: 'failed', verified: false, message: 'Invalid payload' };
+    }
+    const status = String(data.status || '').toLowerCase();
+    if (!data.hash && !data.signature) {
+      return {
+        status: status || 'unknown',
+        verified: false,
+        message: 'Missing PayU signature',
+      };
+    }
+    try {
+      const result = await this.handlePayUWebhook(data);
+      // handlePayUWebhook can acknowledge PayU while refusing to activate (for
+      // example an amount mismatch, reported as status "rejected"). The browser
+      // callback must not turn that acknowledgement into a verified success.
+      const rejected =
+        result.status === 'rejected' ||
+        /does not match|rejected/i.test(result.message || '');
+      return {
+        status: rejected
+          ? 'failed'
+          : status === 'success'
+            ? 'success'
+            : status || 'failed',
+        verified: !rejected,
+        message: result.message,
+      };
+    } catch (error) {
+      return {
+        status: status || 'failed',
+        verified: false,
+        message: (error as Error)?.message || 'PayU verification failed',
+      };
+    }
   }
 
   private setPendingPayment(
@@ -1813,9 +2007,11 @@ export class SubscriptionService implements OnModuleInit {
       currency: string;
       status: string;
       actor_user_id?: string;
+      provider?: 'razorpay' | 'payu';
     },
   ): Promise<Subscription> {
     const now = new Date();
+    const provider = payment.provider || 'razorpay';
     const nextBillingDate = this.computeNextBillingDate(payment.interval, now);
     const periodStart = this.toDateOnly(now);
     const periodEnd = this.toDateOnly(nextBillingDate);
@@ -1837,7 +2033,7 @@ export class SubscriptionService implements OnModuleInit {
       current_period_end: periodEnd,
       paid_until: periodEnd,
       last_payment: {
-        provider: 'razorpay',
+        provider,
         order_id: payment.order_id,
         payment_id: payment.payment_id,
         amount: payment.amount,
@@ -1851,7 +2047,7 @@ export class SubscriptionService implements OnModuleInit {
     await this.auditService.log({
       organization_id: sub.organization_id,
       actor_user_id: payment.actor_user_id,
-      action: 'subscription.razorpay_payment_verified',
+      action: `subscription.${provider}_payment_verified`,
       resource_type: 'subscription',
       resource_id: sub.id,
       metadata: {

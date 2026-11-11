@@ -3,7 +3,6 @@ import {
   Get,
   Post,
   Param,
-  ParseUUIDPipe,
   Body,
   Query,
   Req,
@@ -79,24 +78,26 @@ export class PaymentGatewayController {
   }
 
   @Get('orders/:orderId')
-  async getOrder(
-    @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Req() req: any,
-  ) {
-    return this.gatewayService.getOrder(req.user.organization_id, orderId);
+  async getOrder(@Param('orderId') orderId: string, @Req() req: any) {
+    // Gateway order ids are provider strings (`order_…`, `tx_…`, `OFFLINE-…`),
+    // not UUIDs; a UUID pipe rejected every real order with 400.
+    return this.gatewayService.getOrder(
+      req.user.organization_id,
+      requireString(orderId, 'orderId', { max: 100, required: true }),
+    );
   }
 
   @Post('orders/:orderId/capture')
   @Roles(...PLATFORM_REFUND_ROLES)
   async captureOrder(
-    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('orderId') orderId: string,
     @Body() body: { payment_id: string },
     @Req() req: any,
   ) {
     requireFields(body, ['payment_id']);
     return this.gatewayService.captureOrder(
       req.user.organization_id,
-      orderId,
+      requireString(orderId, 'orderId', { max: 100, required: true }),
       requireString(body.payment_id, 'payment_id', {
         max: 200,
         required: true,
@@ -108,14 +109,14 @@ export class PaymentGatewayController {
   @Post('orders/:orderId/cancel')
   @Roles(...PLATFORM_PAYMENT_ROLES)
   async cancelOrder(
-    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('orderId') orderId: string,
     @Body() body: { reason: string },
     @Req() req: any,
   ) {
     requireFields(body, ['reason']);
     return this.gatewayService.cancelOrder(
       req.user.organization_id,
-      orderId,
+      requireString(orderId, 'orderId', { max: 100, required: true }),
       requireString(body.reason, 'reason', {
         max: 2000,
         required: true,

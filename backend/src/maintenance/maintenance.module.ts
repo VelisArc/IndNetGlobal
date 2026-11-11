@@ -5,6 +5,7 @@ import { PasswordReset } from '../auth/entities/password-reset.entity';
 import { EmailVerification } from '../auth/entities/email-verification.entity';
 import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
 import { RetentionService } from './retention.service';
+import { RecurringInvoiceService } from './recurring-invoice.service';
 
 @Module({
   imports: [
@@ -15,7 +16,7 @@ import { RetentionService } from './retention.service';
       NotificationDeliveryLog,
     ]),
   ],
-  providers: [RetentionService],
-  exports: [RetentionService],
+  providers: [RetentionService, RecurringInvoiceService],
+  exports: [RetentionService, RecurringInvoiceService],
 })
 export class MaintenanceModule {}

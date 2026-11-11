@@ -10,11 +10,22 @@ export interface PublicPlan {
   contact_only?: boolean;
 }
 
-const API_BASE = (
+const RAW_API_BASE = (
   process.env.NEXT_PUBLIC_API_URL ||
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   'https://api.indnet.in/api/v1'
-).replace(/\/+$/, '');
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+// Accept both `https://host` and `https://host/api/v1` in env config, exactly
+// like lib/api.ts. Without this, a bare-host NEXT_PUBLIC_API_URL fetched
+// `${host}/plans` (404) and silently served stale fallback plans on /pricing.
+const API_BASE = /\/api\/v\d+$/i.test(RAW_API_BASE)
+  ? RAW_API_BASE
+  : /\/api$/i.test(RAW_API_BASE)
+    ? `${RAW_API_BASE}/v1`
+    : `${RAW_API_BASE}/api/v1`;
 
 /**
  * Mirrors the canonical catalogue in backend/src/subscription so pricing stays

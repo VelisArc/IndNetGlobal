@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -209,7 +209,7 @@ export default function PurchasesPage() {
     if (isPersonal && tab !== 'buyer') setTab('buyer');
   }, [isPersonal, tab]);
 
-  const loadShipping = useCallback(async () => {
+  const loadShipping = useCallback(async (isStale?: () => boolean) => {
     const [sent, incoming] = await Promise.all([
       apiGet<{ items: ShippingRequest[] }>(
         '/private/marketplace/shipping-requests',
@@ -220,16 +220,22 @@ export default function PurchasesPage() {
         { role: 'provider' },
       ),
     ]);
+    if (isStale?.()) return;
     setSentRequests(sent.items || []);
     setIncomingRequests(incoming.items || []);
   }, []);
 
+  // Request-sequence guard: fast buyer↔seller↔shipping or page switches must
+  // never let an earlier slow response render another tab's orders.
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setLoadError(null);
     try {
       if (tab === 'shipping') {
-        await loadShipping();
+        await loadShipping(() => seq !== loadSeqRef.current);
+        if (seq !== loadSeqRef.current) return;
         setOrders([]);
       } else {
         const data = await apiGet<{
@@ -240,10 +246,12 @@ export default function PurchasesPage() {
           page,
           limit: PAGE_SIZE,
         });
+        if (seq !== loadSeqRef.current) return;
         setOrders(data.items || []);
         setTotalPages(Math.max(1, data.totalPages || 1));
       }
     } catch (error) {
+      if (seq !== loadSeqRef.current) return;
       const message = apiErrorMessage(
         error,
         tab === 'shipping'
@@ -256,7 +264,7 @@ export default function PurchasesPage() {
       setIncomingRequests([]);
       toast.error(message);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [tab, page, loadShipping]);
 

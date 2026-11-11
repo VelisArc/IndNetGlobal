@@ -18,7 +18,7 @@ const wsUrl = backendUrl.replace(/^http/, 'ws');
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://cdn.razorpay.com https://static.cloudflareinsights.com https://*.payu.in https://payu.in https://*.payubiz.in https://*.payumoney.com${isDevelopment ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://cdn.razorpay.com https://checkout-static-next.razorpay.com https://static.cloudflareinsights.com https://*.payu.in https://payu.in https://*.payubiz.in https://*.payumoney.com${isDevelopment ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https:${isDevelopment ? ' http://localhost:3001' : ''}`,
   "font-src 'self' data: https://checkout-static-next.razorpay.com",

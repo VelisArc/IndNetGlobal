@@ -348,11 +348,16 @@ export class PaymentService {
       // leaving an orphan payment (and later failing on NOT NULL columns).
       let invoice: Invoice | null = null;
       if (dto.invoice_id) {
+        // Lock the invoice row so two concurrent payments cannot both pass
+        // the outstanding check and push amount_paid past total_amount.
         invoice = await invoiceRepo.findOne({
           where: {
             id: dto.invoice_id,
             organization_id: dto.organization_id,
           },
+          ...(this.dataSource.options.type === 'postgres'
+            ? { lock: { mode: 'pessimistic_write' as const } }
+            : {}),
         });
         if (!invoice) throw new NotFoundException('Invoice not found');
         const outstanding =
@@ -462,68 +467,78 @@ export class PaymentService {
     },
     actorId?: string,
   ): Promise<Invoice> {
-    const original = await this.invoiceRepo.findOne({
-      where: { id: data.original_invoice_id, organization_id: orgId },
-    });
-    if (!original) throw new NotFoundException('Original invoice not found');
-    const creditAmount = Number(data.amount);
-    if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
-      throw new BadRequestException('Credit amount must be greater than zero');
-    }
-    const outstanding =
-      Number(original.total_amount || 0) - Number(original.amount_paid || 0);
-    if (creditAmount > outstanding + 0.005) {
-      throw new BadRequestException(
-        `Credit amount exceeds the outstanding balance (${outstanding.toFixed(2)})`,
-      );
-    }
-    const creditNote = this.invoiceRepo.create({
-      organization_id: orgId,
-      po_id: original.po_id,
-      invoice_number: `CN-${original.invoice_number}-${Date.now()}`,
-      type: 'credit_note',
-      original_invoice_id: original.id,
-      supplier_name: original.supplier_name,
-      subtotal: -Math.abs(creditAmount),
-      tax_amount: 0,
-      total_amount: -Math.abs(creditAmount),
-      amount_paid: 0,
-      amount_remaining: -Math.abs(creditAmount),
-      status: 'issued',
-      invoice_date: new Date().toISOString().split('T')[0],
-      due_date: new Date().toISOString().split('T')[0],
-      notes: data.notes,
-      line_items: data.line_items,
-      reason: data.reason,
-    } as any);
-    const saved = (await this.invoiceRepo.save(
-      creditNote,
-    )) as unknown as Invoice;
-    original.amount_paid = (Number(original.amount_paid) || 0) + creditAmount;
-    original.amount_remaining = Math.max(
-      0,
-      (Number(original.total_amount) || 0) - original.amount_paid,
-    );
-    if (original.amount_remaining <= 0) {
-      original.status = 'paid';
-      original.paid_at = original.paid_at || new Date();
-    } else {
-      original.status = 'partial';
-    }
-    await this.invoiceRepo.save(original);
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: actorId,
-      action: 'invoice.credit_note',
-      resource_type: 'invoice',
-      resource_id: saved.id,
-      metadata: {
-        original_invoice: original.id,
-        amount: data.amount,
+    // Both writes (the note and the original invoice update) must commit or
+    // fail together; a crash between them left the ledger inconsistent.
+    const useLock = this.dataSource.options.type === 'postgres';
+    return await this.dataSource.transaction(async (manager) => {
+      const invoiceRepo = manager.getRepository(Invoice);
+      const original = await invoiceRepo.findOne({
+        where: { id: data.original_invoice_id, organization_id: orgId },
+        ...(useLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!original) throw new NotFoundException('Original invoice not found');
+      const creditAmount = Number(data.amount);
+      if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
+        throw new BadRequestException(
+          'Credit amount must be greater than zero',
+        );
+      }
+      const outstanding =
+        Number(original.total_amount || 0) - Number(original.amount_paid || 0);
+      if (creditAmount > outstanding + 0.005) {
+        throw new BadRequestException(
+          `Credit amount exceeds the outstanding balance (${outstanding.toFixed(2)})`,
+        );
+      }
+      const creditNote = invoiceRepo.create({
+        organization_id: orgId,
+        po_id: original.po_id,
+        invoice_number: `CN-${original.invoice_number}-${Date.now()}`,
+        type: 'credit_note',
+        original_invoice_id: original.id,
+        supplier_name: original.supplier_name,
+        subtotal: -Math.abs(creditAmount),
+        tax_amount: 0,
+        total_amount: -Math.abs(creditAmount),
+        amount_paid: 0,
+        amount_remaining: -Math.abs(creditAmount),
+        status: 'issued',
+        invoice_date: new Date().toISOString().split('T')[0],
+        due_date: new Date().toISOString().split('T')[0],
+        notes: data.notes,
+        line_items: data.line_items,
         reason: data.reason,
-      },
+      } as any);
+      const saved = (await invoiceRepo.save(
+        creditNote,
+      )) as unknown as Invoice;
+      original.amount_paid =
+        (Number(original.amount_paid) || 0) + creditAmount;
+      original.amount_remaining = Math.max(
+        0,
+        (Number(original.total_amount) || 0) - original.amount_paid,
+      );
+      if (original.amount_remaining <= 0) {
+        original.status = 'paid';
+        original.paid_at = original.paid_at || new Date();
+      } else {
+        original.status = 'partial';
+      }
+      await invoiceRepo.save(original);
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'invoice.credit_note',
+        resource_type: 'invoice',
+        resource_id: saved.id,
+        metadata: {
+          original_invoice: original.id,
+          amount: data.amount,
+          reason: data.reason,
+        },
+      });
+      return saved;
     });
-    return saved;
   }
 
   async createDebitNote(
@@ -536,60 +551,70 @@ export class PaymentService {
     },
     actorId?: string,
   ): Promise<Invoice> {
-    const original = await this.invoiceRepo.findOne({
-      where: { id: data.original_invoice_id, organization_id: orgId },
-    });
-    if (!original) throw new NotFoundException('Original invoice not found');
-    const debitAmount = Number(data.amount);
-    if (!Number.isFinite(debitAmount) || debitAmount <= 0) {
-      throw new BadRequestException('Debit amount must be greater than zero');
-    }
-    const debitNote = this.invoiceRepo.create({
-      organization_id: orgId,
-      po_id: original.po_id,
-      invoice_number: `DN-${original.invoice_number}-${Date.now()}`,
-      type: 'debit_note',
-      original_invoice_id: original.id,
-      supplier_name: original.supplier_name,
-      subtotal: Math.abs(debitAmount),
-      tax_amount: 0,
-      total_amount: Math.abs(debitAmount),
-      amount_paid: 0,
-      amount_remaining: Math.abs(debitAmount),
-      status: 'issued',
-      invoice_date: new Date().toISOString().split('T')[0],
-      due_date: new Date().toISOString().split('T')[0],
-      notes: data.notes,
-      reason: data.reason,
-    } as any);
-    const saved = (await this.invoiceRepo.save(
-      debitNote,
-    )) as unknown as Invoice;
-    // A debit note increases what the invoice owes. Raise the invoice total
-    // (not just the remaining balance) so `recordPayment`'s
-    // total_amount - amount_paid invariant does not erase it.
-    original.total_amount = (Number(original.total_amount) || 0) + debitAmount;
-    original.amount_remaining = Math.max(
-      0,
-      original.total_amount - (Number(original.amount_paid) || 0),
-    );
-    if (original.amount_remaining > 0 && original.status === 'paid') {
-      original.status = 'partial';
-    }
-    await this.invoiceRepo.save(original);
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: actorId,
-      action: 'invoice.debit_note',
-      resource_type: 'invoice',
-      resource_id: saved.id,
-      metadata: {
-        original_invoice: original.id,
-        amount: data.amount,
+    // Both writes (the note and the original invoice update) must commit or
+    // fail together; a crash between them left the ledger inconsistent.
+    const useLock = this.dataSource.options.type === 'postgres';
+    return await this.dataSource.transaction(async (manager) => {
+      const invoiceRepo = manager.getRepository(Invoice);
+      const original = await invoiceRepo.findOne({
+        where: { id: data.original_invoice_id, organization_id: orgId },
+        ...(useLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!original) throw new NotFoundException('Original invoice not found');
+      const debitAmount = Number(data.amount);
+      if (!Number.isFinite(debitAmount) || debitAmount <= 0) {
+        throw new BadRequestException(
+          'Debit amount must be greater than zero',
+        );
+      }
+      const debitNote = invoiceRepo.create({
+        organization_id: orgId,
+        po_id: original.po_id,
+        invoice_number: `DN-${original.invoice_number}-${Date.now()}`,
+        type: 'debit_note',
+        original_invoice_id: original.id,
+        supplier_name: original.supplier_name,
+        subtotal: Math.abs(debitAmount),
+        tax_amount: 0,
+        total_amount: Math.abs(debitAmount),
+        amount_paid: 0,
+        amount_remaining: Math.abs(debitAmount),
+        status: 'issued',
+        invoice_date: new Date().toISOString().split('T')[0],
+        due_date: new Date().toISOString().split('T')[0],
+        notes: data.notes,
         reason: data.reason,
-      },
+      } as any);
+      const saved = (await invoiceRepo.save(
+        debitNote,
+      )) as unknown as Invoice;
+      // A debit note increases what the invoice owes. Raise the invoice total
+      // (not just the remaining balance) so `recordPayment`'s
+      // total_amount - amount_paid invariant does not erase it.
+      original.total_amount =
+        (Number(original.total_amount) || 0) + debitAmount;
+      original.amount_remaining = Math.max(
+        0,
+        original.total_amount - (Number(original.amount_paid) || 0),
+      );
+      if (original.amount_remaining > 0 && original.status === 'paid') {
+        original.status = 'partial';
+      }
+      await invoiceRepo.save(original);
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'invoice.debit_note',
+        resource_type: 'invoice',
+        resource_id: saved.id,
+        metadata: {
+          original_invoice: original.id,
+          amount: data.amount,
+          reason: data.reason,
+        },
+      });
+      return saved;
     });
-    return saved;
   }
 
   // ============================================================
@@ -602,87 +627,100 @@ export class PaymentService {
     data: { amount: number; reason: string },
     actorId?: string,
   ): Promise<PaymentTransaction> {
-    const original = await this.txnRepo.findOne({
-      where: { id: transactionId, organization_id: orgId },
-    });
-    if (!original) throw new NotFoundException('Original payment not found');
-    const refundAmount = Number(data.amount);
-    if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
-      throw new BadRequestException('Refund amount must be greater than zero');
-    }
-    const previousRefunds = await this.txnRepo.find({
-      where: {
-        reference_transaction_id: original.id,
-        transaction_type: 'refund',
-        status: 'completed',
-      },
-    });
-    const alreadyRefunded = previousRefunds.reduce(
-      (sum, txn) => sum + Math.abs(Number(txn.amount) || 0),
-      0,
-    );
-    if (alreadyRefunded + refundAmount > Number(original.amount) + 0.005) {
-      throw new BadRequestException(
-        `Refund amount exceeds the refundable balance (${(Number(original.amount) - alreadyRefunded).toFixed(2)})`,
-      );
-    }
-    const refund = this.txnRepo.create({
-      organization_id: orgId,
-      invoice_id: original.invoice_id,
-      po_id: original.po_id,
-      transaction_type: 'refund',
-      payment_method: original.payment_method,
-      amount: -Math.abs(refundAmount),
-      currency: original.currency,
-      status: 'completed',
-      transaction_reference: `REFUND-${original.reference || original.id}`,
-      reference: `REFUND-${original.reference || original.id}`,
-      reference_transaction_id: original.id,
-      notes: data.reason,
-    } as any);
-    const savedRefund = (await this.txnRepo.save(
-      refund,
-    )) as unknown as PaymentTransaction;
-    if (alreadyRefunded + refundAmount >= Number(original.amount) - 0.005) {
-      original.status = 'refunded';
-      await this.txnRepo.save(original);
-    }
-    if (original.invoice_id) {
-      const invoice = await this.invoiceRepo.findOne({
-        where: { id: original.invoice_id, organization_id: orgId },
+    // Serialize refunds of the same original payment: without a row lock two
+    // concurrent refunds both passed the balance check and over-refunded.
+    // SQLite (offline fallback) is single-writer, so the transaction alone is
+    // enough there; Postgres takes a pessimistic write lock.
+    const useLock = this.dataSource.options.type === 'postgres';
+    return await this.dataSource.transaction(async (manager) => {
+      const txnRepo = manager.getRepository(PaymentTransaction);
+      const invoiceRepo = manager.getRepository(Invoice);
+      const original = await txnRepo.findOne({
+        where: { id: transactionId, organization_id: orgId },
+        ...(useLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
       });
-      if (invoice) {
-        invoice.amount_paid = Math.max(
-          0,
-          (Number(invoice.amount_paid) || 0) - refundAmount,
+      if (!original) throw new NotFoundException('Original payment not found');
+      const refundAmount = Number(data.amount);
+      if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+        throw new BadRequestException(
+          'Refund amount must be greater than zero',
         );
-        invoice.amount_remaining = Math.max(
-          0,
-          (Number(invoice.total_amount) || 0) - invoice.amount_paid,
-        );
-        if (invoice.amount_remaining <= 0) {
-          invoice.status = 'paid';
-        } else if (invoice.amount_paid > 0) {
-          invoice.status = 'partial';
-        } else {
-          invoice.status = 'issued';
-        }
-        await this.invoiceRepo.save(invoice);
       }
-    }
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: actorId,
-      action: 'payment.refund',
-      resource_type: 'payment_transaction',
-      resource_id: savedRefund.id,
-      metadata: {
-        original_txn: transactionId,
-        amount: data.amount,
-        reason: data.reason,
-      },
+      // Count every refund that is not failed/cancelled: a pending gateway
+      // refund already claims part of the refundable balance, so ignoring it
+      // enabled a second refund of the same money.
+      const previousRefunds = await txnRepo.find({
+        where: {
+          reference_transaction_id: original.id,
+          transaction_type: 'refund',
+        },
+      });
+      const alreadyRefunded = previousRefunds
+        .filter((txn) => !['failed', 'cancelled'].includes(String(txn.status)))
+        .reduce((sum, txn) => sum + Math.abs(Number(txn.amount) || 0), 0);
+      if (alreadyRefunded + refundAmount > Number(original.amount) + 0.005) {
+        throw new BadRequestException(
+          `Refund amount exceeds the refundable balance (${(Number(original.amount) - alreadyRefunded).toFixed(2)})`,
+        );
+      }
+      const refund = txnRepo.create({
+        organization_id: orgId,
+        invoice_id: original.invoice_id,
+        po_id: original.po_id,
+        transaction_type: 'refund',
+        payment_method: original.payment_method,
+        amount: -Math.abs(refundAmount),
+        currency: original.currency,
+        status: 'completed',
+        transaction_reference: `REFUND-${original.reference || original.id}`,
+        reference: `REFUND-${original.reference || original.id}`,
+        reference_transaction_id: original.id,
+        notes: data.reason,
+      } as any);
+      const savedRefund = (await txnRepo.save(
+        refund,
+      )) as unknown as PaymentTransaction;
+      if (alreadyRefunded + refundAmount >= Number(original.amount) - 0.005) {
+        original.status = 'refunded';
+        await txnRepo.save(original);
+      }
+      if (original.invoice_id) {
+        const invoice = await invoiceRepo.findOne({
+          where: { id: original.invoice_id, organization_id: orgId },
+        });
+        if (invoice) {
+          invoice.amount_paid = Math.max(
+            0,
+            (Number(invoice.amount_paid) || 0) - refundAmount,
+          );
+          invoice.amount_remaining = Math.max(
+            0,
+            (Number(invoice.total_amount) || 0) - invoice.amount_paid,
+          );
+          if (invoice.amount_remaining <= 0) {
+            invoice.status = 'paid';
+          } else if (invoice.amount_paid > 0) {
+            invoice.status = 'partial';
+          } else {
+            invoice.status = 'issued';
+          }
+          await invoiceRepo.save(invoice);
+        }
+      }
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'payment.refund',
+        resource_type: 'payment_transaction',
+        resource_id: savedRefund.id,
+        metadata: {
+          original_txn: transactionId,
+          amount: data.amount,
+          reason: data.reason,
+        },
+      });
+      return savedRefund;
     });
-    return savedRefund;
   }
 
   // ============================================================

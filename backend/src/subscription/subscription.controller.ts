@@ -23,6 +23,7 @@ import { Role } from '../auth/dto/login.dto';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
 import { requireFields, requireString } from '../utils/validation.util';
+import { resolveFrontendOrigin } from '../utils/frontend-url.util';
 
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -169,7 +170,8 @@ export class SubscriptionController {
       user.id,
       {
         ...body,
-        customer_email: body.customer_email || user.email || 'billing@indnetglobal.com',
+        customer_email:
+          body.customer_email || user.email || 'billing@indnetglobal.com',
         customer_name: body.customer_name || user.first_name || 'Admin',
         customer_phone: body.customer_phone || user.phone || '9876543210',
       },
@@ -207,21 +209,50 @@ export class SubscriptionController {
   async payuBrowserReturn(@Req() req: any, @Body() body: any, @Res() res: any) {
     const payload = req.body || body || {};
     const status = String(payload.status || '').toLowerCase();
-    const isSuccess = status === 'success';
+    let processed = false;
 
-    try {
-      if (payload.hash) {
-        await this.subscriptionService.handlePayUWebhook(payload);
+    // Only a verified, successfully processed webhook payload may report
+    // success. A forged POST or a hash-less request must not make the UI claim
+    // that a plan was activated.
+    if (payload.hash) {
+      try {
+        const result =
+          await this.subscriptionService.handlePayUWebhook(payload);
+        processed = result?.status === 'success';
+      } catch {
+        processed = false;
       }
-    } catch {
-      // Continue redirect even if already processed
     }
 
-    const returnUrl =
-      payload.udf5 ||
-      (process.env.APP_BASE_URL || 'https://indnetglobal.com').replace(/\/$/, '');
-    const redirectUrl = `${returnUrl}/workspace/subscriptions?payment=${isSuccess ? 'success' : 'failed'}&provider=payu&txnid=${payload.txnid || ''}`;
-    return res.redirect(303, redirectUrl);
+    // Never redirect to a URL supplied in the form body: that is an open
+    // redirect. The deployment's own configured frontend is the only target.
+    const redirectUrl = new URL(
+      '/workspace/subscriptions',
+      resolveFrontendOrigin(),
+    );
+    const isSuccess = status === 'success' && processed;
+    redirectUrl.searchParams.set('payment', isSuccess ? 'success' : 'failed');
+    redirectUrl.searchParams.set('provider', 'payu');
+    if (payload.txnid) {
+      redirectUrl.searchParams.set(
+        'txnid',
+        String(payload.txnid).slice(0, 100),
+      );
+    }
+    return res.redirect(303, redirectUrl.toString());
+  }
+
+  /**
+   * Server-side verification of the PayU browser return payload. The frontend
+   * callback route forwards the signed form fields here (server-to-server) so
+   * the plan activates even when no separate PayU webhook is configured. The
+   * merchant salt never leaves the backend.
+   */
+  @Public()
+  @Post('payment/payu/verify')
+  async verifyPayUBrowser(@Req() req: any, @Body() body: any) {
+    const payload = req.body || body || {};
+    return this.subscriptionService.verifyPayUBrowserResponse(payload);
   }
 
   @Get('subscription/payment-history')
@@ -329,13 +360,14 @@ export class SubscriptionController {
   async createPlan(
     @Body()
     body: {
-      id: string;
+      id?: string;
       name: string;
       price: number;
       currency?: string;
       interval?: 'monthly' | 'yearly';
       features: string[];
       limits: any;
+      is_active?: boolean;
     },
   ) {
     return this.subscriptionService.createPlan(body);

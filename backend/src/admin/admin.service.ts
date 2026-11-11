@@ -3275,20 +3275,38 @@ export class AdminService {
 
   async getAbuseAndRateLimitSummary() {
     const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const authLogs = await this.auditRepo
+    const authQuery = this.auditRepo
       .createQueryBuilder('a')
       .where('a.created_at >= :cutoff', { cutoff: last24h })
       .andWhere('(a.action LIKE :act1 OR a.action LIKE :act2)', {
         act1: '%auth%',
         act2: '%security%',
-      })
+      });
+
+    // Count every failed/locked authentication attempt in the stated window.
+    // The previous implementation only inspected the 25 newest rows, so the
+    // "last 24 hours" number was silently capped at 25.
+    const failedAttempts = await authQuery
+      .clone()
+      .andWhere(
+        '(LOWER(a.action) LIKE :fail1 OR LOWER(a.action) LIKE :fail2)',
+        {
+          fail1: '%fail%',
+          fail2: '%lockout%',
+        },
+      )
+      .getCount();
+
+    const authLogs = await authQuery
       .orderBy('a.created_at', 'DESC')
       .take(25)
       .getMany();
 
-    const failedAttempts = authLogs.filter(
-      (e) => e.action.includes('fail') || e.action.includes('lockout'),
-    ).length;
+    const abuseFlags = await this.chatReportRepo
+      .createQueryBuilder('r')
+      .where('r.status = :status', { status: 'pending' })
+      .andWhere('r.created_at >= :cutoff', { cutoff: last24h })
+      .getCount();
 
     return {
       timeframe: 'last_24_hours',
@@ -3296,12 +3314,10 @@ export class AdminService {
       // previous hardcoded 12 made the console look instrumented when it was
       // not.
       rate_limit_hits: this.metricsService.statusTotals()['429'] || 0,
-      abuse_flags_triggered: await this.chatReportRepo.count({
-        where: { status: 'pending' },
-      }),
+      abuse_flags_triggered: abuseFlags,
       failed_authentication_attempts: failedAttempts,
       active_ip_blocks: 0,
-      note: 'Rate-limit counters are per process and reset on restart.',
+      note: 'Rate-limit counters are per process and reset on restart. IP blocking is not instrumented yet.',
       recent_security_events: authLogs.map((e) => ({
         id: e.id,
         action: e.action,

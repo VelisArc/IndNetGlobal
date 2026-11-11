@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { apiPost, apiGet } from '@/lib/api';
+import { apiPost } from '@/lib/api';
 import { disconnectRealtime } from '@/lib/realtime';
 import { logger } from '@/lib/logger';
 import type { User, AuthResult } from '@/lib/types';

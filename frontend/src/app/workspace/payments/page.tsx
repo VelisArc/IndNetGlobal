@@ -390,8 +390,8 @@ export default function PaymentsPage() {
             ].map((bucket) => (
               <Card key={bucket.key} className="p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">{bucket.label}</p>
-                <p className={`mt-1 text-lg font-bold ${bucket.key === 'days_90_plus' && num(aging?.[bucket.key]) > 0 ? 'text-danger-600' : 'text-text'}`}>
-                  {money(aging?.[bucket.key])}
+                <p className={`mt-1 text-lg font-bold ${bucket.key === 'days_90_plus' && num(aging?.buckets?.[bucket.key]) > 0 ? 'text-danger-600' : 'text-text'}`}>
+                  {money(aging?.buckets?.[bucket.key])}
                 </p>
               </Card>
             ))}
@@ -399,7 +399,7 @@ export default function PaymentsPage() {
           <Card className="p-5">
             <h3 className="text-sm font-semibold text-text">Receivables summary</h3>
             <p className="mt-1 text-sm text-text-muted">
-              Total outstanding: <strong className="text-text">{money(aging?.total ?? totals.outstanding)}</strong>
+              Total outstanding: <strong className="text-text">{money(aging?.total_outstanding ?? totals.outstanding)}</strong>
             </p>
             <p className="mt-1 text-xs text-text-muted">
               Aging is calculated from open invoice due dates. Payments automatically reduce the outstanding balance.

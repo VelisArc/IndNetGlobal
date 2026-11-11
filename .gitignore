@@ -65,6 +65,7 @@ coverage/
 .backup_*/
 /uploads/
 /.audit/
+/contract-report.txt
 backend/.build/
 backend/.final-dist/
 backend/dist-*/

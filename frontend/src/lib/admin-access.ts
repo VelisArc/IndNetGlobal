@@ -4,7 +4,7 @@ export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
   platform_admin: [
     '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog',
     '/admin/payments', '/admin/coverage', '/admin/plans', '/admin/geo', '/admin/synonyms', '/admin/audit', '/admin/feedback', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
-    '/admin/features', '/admin/broadcasts', '/admin/analytics', '/admin/chat-moderation',
+    '/admin/features', '/admin/broadcasts', '/admin/analytics', '/admin/chat-moderation', '/admin/verifications', '/admin/activity',
   ],
   platform_operations: [
     '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
@@ -12,12 +12,12 @@ export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
   ],
   platform_support: [
     '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/feedback', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
-    '/admin/chat-moderation',
+    '/admin/chat-moderation', '/admin/verifications',
   ],
   platform_finance: ['/admin', '/admin/organizations', '/admin/payments', '/admin/plans', '/admin/api-keys', '/admin/monitoring', '/admin/disputes', '/admin/analytics'],
   platform_auditor: [
     '/admin', '/admin/organizations', '/admin/users', '/admin/teams', '/admin/ecosystem', '/admin/catalog', '/admin/payments', '/admin/audit', '/admin/api-keys', '/admin/monitoring', '/admin/disputes',
-    '/admin/analytics',
+    '/admin/analytics', '/admin/verifications', '/admin/activity',
   ],
   platform_viewer: ['/admin', '/admin/organizations', '/admin/users', '/admin/ecosystem', '/admin/catalog', '/admin/api-keys', '/admin/monitoring', '/admin/disputes', '/admin/analytics'],
 };

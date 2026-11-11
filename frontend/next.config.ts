@@ -18,15 +18,15 @@ const wsUrl = backendUrl.replace(/^http/, 'ws');
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://cdn.razorpay.com https://static.cloudflareinsights.com https://secure.payu.in https://test.payu.in${isDevelopment ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://cdn.razorpay.com https://static.cloudflareinsights.com https://*.payu.in https://payu.in https://*.payubiz.in https://*.payumoney.com${isDevelopment ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https:${isDevelopment ? ' http://localhost:3001' : ''}`,
   "font-src 'self' data: https://checkout-static-next.razorpay.com",
-  `connect-src 'self' ${backendUrl} ${wsUrl} ${siteUrl} https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://api.razorpay.com https://lumberjack.razorpay.com https://cdn.razorpay.com https://secure.payu.in https://test.payu.in`,
-  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://secure.payu.in https://test.payu.in",
+  `connect-src 'self' ${backendUrl} ${wsUrl} ${siteUrl} https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://api.razorpay.com https://lumberjack.razorpay.com https://cdn.razorpay.com https://*.payu.in https://payu.in https://*.payubiz.in https://*.payumoney.com`,
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://*.payu.in https://payu.in https://*.payubiz.in https://*.payumoney.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://secure.payu.in https://test.payu.in",
+  "form-action 'self' https://*.payu.in https://payu.in https://*.payubiz.in https://*.payumoney.com https://indnetglobal.com https://*.indnetglobal.com https://indnet.in https://*.indnet.in",
   "object-src 'none'",
   ...(isDevelopment ? [] : ["upgrade-insecure-requests"]),
 ].join('; ');

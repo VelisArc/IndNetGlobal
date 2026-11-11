@@ -298,6 +298,10 @@ export default function SubscriptionsPage() {
       }
       document.body.appendChild(form);
       form.submit();
+      setTimeout(() => {
+        form.remove();
+        setActing("");
+      }, 4000);
     } catch (error) {
       toast.error(getErrorMessage(error, "PayU checkout failed to initiate"));
       setActing("");

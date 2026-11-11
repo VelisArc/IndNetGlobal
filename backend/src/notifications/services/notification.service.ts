@@ -701,6 +701,15 @@ export class NotificationService {
     ],
   ]);
 
+  private escapeHtml(value: string): string {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   renderTemplate(
     templateKey: string,
     context: Record<string, any>,
@@ -715,7 +724,10 @@ export class NotificationService {
     let title = tpl.title;
     let body = tpl.body;
     for (const [key, value] of Object.entries(context)) {
-      const placeholder = new RegExp(`{{${key}}}`, 'g');
+      // Context keys come from request bodies: escape regex metacharacters so
+      // a hostile key cannot throw (500) or hijack other placeholders.
+      const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const placeholder = new RegExp(`{{${escapedKey}}}`, 'g');
       title = title.replace(placeholder, String(value));
       body = body.replace(placeholder, String(value));
     }
@@ -1140,7 +1152,9 @@ export class NotificationService {
           to: emailTo,
           subject: rendered.title,
           text: rendered.body,
-          html: `<p>${rendered.body}</p>`,
+          // Context values are user-controlled: escape them so a notification
+          // cannot inject HTML/links into the email body.
+          html: `<p>${this.escapeHtml(rendered.body)}</p>`,
         });
         channelsDispatched.push('email');
       }

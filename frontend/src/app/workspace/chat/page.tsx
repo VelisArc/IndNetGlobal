@@ -133,6 +133,74 @@ const attachmentSize = (attachment: ChatAttachment) =>
 const attachmentMime = (attachment: ChatAttachment) =>
   attachment.mime_type || attachment.mimetype || '';
 
+/**
+ * Chat images load through the membership-checked download endpoint as an
+ * authenticated blob. Public `/uploads/chat` URLs are blocked server-side,
+ * so a plain <img src> would 404 (and previously leaked attachments to
+ * anyone holding the URL).
+ */
+function ChatImage({
+  messageId,
+  index,
+  label,
+}: {
+  messageId?: string;
+  index: number;
+  label: string;
+}) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!messageId) return;
+    let cancelled = false;
+    let objectUrl = '';
+    api
+      .get(
+        `/private/chat/messages/${messageId}/attachments/${index}/download`,
+        { responseType: 'blob' },
+      )
+      .then((response) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(new Blob([response.data]));
+        setSrc(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [messageId, index]);
+
+  if (!messageId || failed) {
+    return (
+      <div className="flex h-24 w-40 items-center justify-center rounded-md border border-black/5 bg-black/5 text-[10px] opacity-60">
+        Image unavailable
+      </div>
+    );
+  }
+  if (!src) {
+    return <div className="h-24 w-40 animate-pulse rounded-md bg-black/5" />;
+  }
+  return (
+    <a
+      href={src}
+      target="_blank"
+      rel="noreferrer"
+      className="block overflow-hidden rounded-md border border-black/5"
+    >
+      <img
+        src={src}
+        alt={label}
+        loading="lazy"
+        className="max-h-60 w-auto max-w-full object-cover"
+      />
+    </a>
+  );
+}
+
 function MessageAttachments({
   attachments,
   mine,
@@ -182,20 +250,12 @@ function MessageAttachments({
 
         if (isImage) {
           return (
-            <a
-              key={`${url}-${index}`}
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="block overflow-hidden rounded-md border border-black/5"
-            >
-              <img
-                src={url}
-                alt={label}
-                loading="lazy"
-                className="max-h-60 w-auto max-w-full object-cover"
-              />
-            </a>
+            <ChatImage
+              key={`${messageId || url}-${index}`}
+              messageId={messageId}
+              index={index}
+              label={label}
+            />
           );
         }
 

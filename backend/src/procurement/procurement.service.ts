@@ -1024,6 +1024,24 @@ export class ProcurementService {
         `Cannot accept quote in status: ${quote.status}`,
       );
     }
+    // One award per RFQ/inquiry. A supplier can edit a losing quote back to
+    // under_review; without this guard the buyer could accept it too and end
+    // up with two accepted quotes and two POs for the same request.
+    const siblingScope = quote.quote_request_id
+      ? { quote_request_id: quote.quote_request_id }
+      : quote.inquiry_id
+        ? { inquiry_id: quote.inquiry_id }
+        : null;
+    if (siblingScope) {
+      const alreadyAccepted = await this.quoteRepo.findOne({
+        where: { ...siblingScope, status: 'accepted', id: Not(quoteId) },
+      });
+      if (alreadyAccepted) {
+        throw new BadRequestException(
+          'Another quote was already accepted for this request; a second award is not allowed',
+        );
+      }
+    }
     quote.status = 'accepted';
     const saved = await this.quoteRepo.save(quote);
     if (quote.quote_request) {
@@ -1417,9 +1435,31 @@ export class ProcurementService {
           where: { id: approval.resource_id, organization_id: orgId },
         });
         if (po) {
-          po.status = 'rejected';
-          po.rejection_reason = dto.comment || 'Rejected by approval workflow';
-          await this.poRepo.save(po);
+          // Mirror the approve branch: a stale pending approval must never
+          // regress an order that already left the approval stage, and
+          // terminal states stay terminal.
+          const alreadyReleased = [
+            'pending_acknowledgement',
+            'acknowledged',
+            'in_transit',
+            'received',
+            'closed',
+          ].includes(po.status);
+          if (!alreadyReleased) {
+            if (
+              !(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(
+                'rejected',
+              )
+            ) {
+              throw new BadRequestException(
+                `Cannot reject a purchase order in status '${po.status}'`,
+              );
+            }
+            po.status = 'rejected';
+            po.rejection_reason =
+              dto.comment || 'Rejected by approval workflow';
+            await this.poRepo.save(po);
+          }
         }
       } else if (approval.resource_type === 'quote') {
         const quote = await this.quoteRepo.findOne({
@@ -1895,6 +1935,18 @@ export class ProcurementService {
       where: { id: data.purchase_order_id, organization_id: orgId },
     });
     if (!po) throw new NotFoundException('Purchase order not found');
+    // Shipments are only meaningful for approved, active purchase orders.
+    // Blocking pre-approval and terminal states here closes the side door
+    // around the approval workflow.
+    if (
+      ['draft', 'pending_approval', 'rejected', 'cancelled', 'closed', 'received'].includes(
+        po.status,
+      )
+    ) {
+      throw new BadRequestException(
+        `Cannot create a shipment for a purchase order in status '${po.status}'`,
+      );
+    }
 
     const shipment = this.shipmentRepo.create({
       ...data,
@@ -1997,6 +2049,15 @@ export class ProcurementService {
     if (shipment.purchase_order_id !== po.id) {
       throw new BadRequestException(
         'Shipment does not belong to the supplied purchase order',
+      );
+    }
+    // Recording a delivery marks the PO received. Without this guard a
+    // manager could skip the approval workflow entirely (or revive a
+    // cancelled/rejected PO) by creating a shipment and recording delivery.
+    const allowedNext = this.ALLOWED_PO_TRANSITIONS[po.status] || [];
+    if (!allowedNext.includes('received')) {
+      throw new BadRequestException(
+        `Cannot record a delivery for a purchase order in status '${po.status}'`,
       );
     }
 
@@ -2443,75 +2504,105 @@ export class ProcurementService {
     data: { release_amount: number; line_items: any[]; notes?: string },
     actorId?: string,
   ): Promise<{ release_po: PurchaseOrder; remaining_committed: number }> {
-    const blanket = await this.poRepo.findOne({
-      where: { id: blanketPoId, organization_id: orgId },
+    const releaseAmount = Number(data.release_amount);
+    if (!Number.isFinite(releaseAmount) || releaseAmount <= 0) {
+      throw new BadRequestException(
+        'release_amount must be a positive number',
+      );
+    }
+    // Serialize releases against the same blanket PO: without a row lock two
+    // concurrent releases could over-consume the committed value, and a
+    // negative or NaN amount used to corrupt consumed_value permanently.
+    const useLock = this.dataSource.options.type === 'postgres';
+    return await this.dataSource.transaction(async (manager) => {
+      const poRepo = manager.getRepository(PurchaseOrder);
+      const itemRepo = manager.getRepository(OrderItem);
+      const blanket = await poRepo.findOne({
+        where: { id: blanketPoId, organization_id: orgId },
+        ...(useLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!blanket) throw new NotFoundException('Blanket PO not found');
+      if (blanket.po_type !== 'blanket')
+        throw new BadRequestException(
+          'Parent purchase order is not a blanket PO',
+        );
+      if (blanket.status !== 'open')
+        throw new BadRequestException('Blanket PO is not open');
+      if (blanket.valid_until && new Date(blanket.valid_until) < new Date()) {
+        throw new BadRequestException('Blanket PO has expired');
+      }
+      const remaining =
+        Number(blanket.committed_value) - Number(blanket.consumed_value);
+      if (releaseAmount > remaining)
+        throw new BadRequestException(
+          `Release amount ${releaseAmount} exceeds remaining committed value ${remaining}`,
+        );
+      if (
+        blanket.min_release_value &&
+        releaseAmount < Number(blanket.min_release_value)
+      ) {
+        throw new BadRequestException(
+          `Release amount must be at least ${blanket.min_release_value}`,
+        );
+      }
+      if (
+        blanket.max_release_value &&
+        releaseAmount > Number(blanket.max_release_value)
+      ) {
+        throw new BadRequestException(
+          `Release amount must not exceed ${blanket.max_release_value}`,
+        );
+      }
+      // `line_items` is not a column on PurchaseOrder — persist real OrderItem
+      // rows through the relation, otherwise every release PO arrives empty
+      // and the downstream 3-way match has nothing to match against.
+      const items = (Array.isArray(data.line_items) ? data.line_items : []).map(
+        (line: any) =>
+          itemRepo.create({
+            bom_item_id: line.bom_item_id,
+            component_name: line.component_name,
+            quantity: Number(line.quantity || 0),
+            unit_price: Number(line.unit_price || 0),
+            total_price:
+              Number(line.quantity || 0) * Number(line.unit_price || 0),
+            lead_time_days: line.lead_time_days,
+          }),
+      );
+      const releasePo = poRepo.create({
+        organization_id: orgId,
+        status: 'released',
+        po_type: 'release',
+        po_number: `REL-${blanket.po_number}-${Date.now()}`,
+        parent_po_id: blanket.id,
+        supplier_id: blanket.supplier_id,
+        supplier_name: blanket.supplier_name,
+        total_amount: releaseAmount,
+        currency: blanket.currency,
+        payment_terms: blanket.payment_terms,
+        notes: data.notes,
+      } as any);
+      (releasePo as any).order_items = items;
+      const savedRelease = (await poRepo.save(
+        releasePo,
+      )) as unknown as PurchaseOrder;
+      blanket.consumed_value =
+        Number(blanket.consumed_value) + releaseAmount;
+      if (Number(blanket.consumed_value) >= Number(blanket.committed_value))
+        blanket.status = 'closed';
+      await poRepo.save(blanket);
+      await this.audit(
+        orgId,
+        actorId,
+        'po.blanket.release',
+        'purchase_order',
+        savedRelease.id,
+        { parent: blanket.id, amount: releaseAmount },
+      );
+      return {
+        release_po: savedRelease,
+        remaining_committed: remaining - releaseAmount,
+      };
     });
-    if (!blanket) throw new NotFoundException('Blanket PO not found');
-    if (blanket.po_type !== 'blanket')
-      throw new BadRequestException(
-        'Parent purchase order is not a blanket PO',
-      );
-    if (blanket.status !== 'open')
-      throw new BadRequestException('Blanket PO is not open');
-    if (blanket.valid_until && new Date(blanket.valid_until) < new Date()) {
-      throw new BadRequestException('Blanket PO has expired');
-    }
-    const remaining =
-      Number(blanket.committed_value) - Number(blanket.consumed_value);
-    if (data.release_amount > remaining)
-      throw new BadRequestException(
-        `Release amount ${data.release_amount} exceeds remaining committed value ${remaining}`,
-      );
-    if (
-      blanket.min_release_value &&
-      data.release_amount < Number(blanket.min_release_value)
-    ) {
-      throw new BadRequestException(
-        `Release amount must be at least ${blanket.min_release_value}`,
-      );
-    }
-    if (
-      blanket.max_release_value &&
-      data.release_amount > Number(blanket.max_release_value)
-    ) {
-      throw new BadRequestException(
-        `Release amount must not exceed ${blanket.max_release_value}`,
-      );
-    }
-    const releasePo = this.poRepo.create({
-      organization_id: orgId,
-      status: 'released',
-      po_type: 'release',
-      po_number: `REL-${blanket.po_number}-${Date.now()}`,
-      parent_po_id: blanket.id,
-      supplier_id: blanket.supplier_id,
-      supplier_name: blanket.supplier_name,
-      total_amount: data.release_amount,
-      currency: blanket.currency,
-      payment_terms: blanket.payment_terms,
-      line_items: Array.isArray(data.line_items) ? data.line_items : [],
-      notes: data.notes,
-    } as any);
-    const savedRelease = (await this.poRepo.save(
-      releasePo,
-    )) as unknown as PurchaseOrder;
-    blanket.consumed_value =
-      Number(blanket.consumed_value) + data.release_amount;
-    if (Number(blanket.consumed_value) >= Number(blanket.committed_value))
-      blanket.status = 'closed';
-    await this.poRepo.save(blanket);
-    await this.audit(
-      orgId,
-      actorId,
-      'po.blanket.release',
-      'purchase_order',
-      savedRelease.id,
-      { parent: blanket.id, amount: data.release_amount },
-    );
-    return {
-      release_po: savedRelease,
-      remaining_committed: remaining - data.release_amount,
-    };
   }
 
   // ============================================================
@@ -2845,6 +2936,12 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<PurchaseOrder> {
     const po = await this.getPoDetails(orgId, poId);
+    const allowedNext = this.ALLOWED_PO_TRANSITIONS[po.status] || [];
+    if (!allowedNext.includes('closed')) {
+      throw new BadRequestException(
+        `Cannot close a purchase order in status '${po.status}'`,
+      );
+    }
     po.status = 'closed';
     po.closed_at = new Date();
     const saved = await this.poRepo.save(po);

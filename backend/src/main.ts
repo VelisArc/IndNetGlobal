@@ -211,6 +211,17 @@ async function bootstrap() {
     });
   });
 
+  // Chat attachments are tenant-private too: the membership-checked
+  // `GET /private/chat/messages/:id/attachments/:index/download` endpoint is
+  // the only supported path. Public static serving leaked attachments to
+  // anyone holding a URL (removed participants, forwarded links, logs).
+  app.use('/uploads/chat', (_req, res) => {
+    res.status(404).json({
+      statusCode: 404,
+      message: 'Chat attachment access requires authentication',
+    });
+  });
+
   app.use(
     '/uploads',
     express.static(resolve(process.cwd(), appConfig.uploadDir), {

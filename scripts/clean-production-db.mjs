@@ -1,12 +1,15 @@
 /**
  * Production-Grade Database Wipe & Fresh Bootstrap Utility
- * 
- * Safely truncates all transactional, operational, mock and test records
- * across all 60+ entity tables while preserving:
- * 1. Default schema tables & constraints
- * 2. Subscription tier plans catalog
- * 3. Default system currency rates
- * 4. Production Owner/Admin master account (configured via ADMIN_EMAIL or default)
+ *
+ * DESTRUCTIVE: truncates every transactional and user table. It exists for a
+ * deliberate fresh start of a deployment, never for routine cleanup. For
+ * removing QA/test fixtures from a live database use the scoped, reversible
+ * `scripts/cleanup-test-data.sql` pattern instead (backup first).
+ *
+ * Safeguards:
+ *  - requires an explicit `--confirm-wipe` flag; without it nothing runs,
+ *  - requires ADMIN_PASSWORD from the environment (no shipped default),
+ *  - preserves the plans catalog and currency rates.
  */
 
 import { DataSource } from 'typeorm';
@@ -19,7 +22,20 @@ dotenv.config({ path: resolve(process.cwd(), 'backend/.env') });
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'indnetglobal@gmail.com').toLowerCase().trim();
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'IndNet@2026!Master';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+
+if (!process.argv.includes('--confirm-wipe')) {
+  console.error(
+    'REFUSING TO RUN: this utility DESTROYS all transactional and user data.\n' +
+      'Re-run with --confirm-wipe (and ADMIN_PASSWORD set) only for a deliberate fresh start.\n' +
+      'For test-fixture cleanup on a live database, use a scoped cleanup with a backup instead.',
+  );
+  process.exit(1);
+}
+if (!ADMIN_PASSWORD) {
+  console.error('ERROR: ADMIN_PASSWORD must be set in the environment. No default password is shipped.');
+  process.exit(1);
+}
 
 if (!DATABASE_URL && process.env.USE_SQLITE !== 'true') {
   console.error('ERROR: DATABASE_URL is not set.');

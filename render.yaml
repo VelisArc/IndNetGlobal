@@ -116,7 +116,7 @@ services:
       - key: TRUST_PROXY_HOPS
         value: "2"
       - key: RELEASE_VERSION
-        value: "2026-11-11-v1"
+        value: "2026-11-11-v2"
       - key: HTTP_HEADERS_TIMEOUT_MS
         value: "66000"
       - key: HTTP_REQUEST_TIMEOUT_MS

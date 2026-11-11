@@ -827,27 +827,42 @@ export class InventoryService {
       throw new BadRequestException('Lot quantity must be greater than zero');
     }
 
-    const lot = this.lotRepo.create({
-      item_id: data.item_id,
-      batch_number: data.batch_number,
-      lot_number: data.lot_number || `lot-${Date.now()}`,
-      quantity,
-      manufacturing_date: optionalDate(
-        data.manufacturing_date,
-        'manufacturing_date',
-      ),
-      expiry_date: optionalDate(data.expiry_date, 'expiry_date'),
+    // The lot row and the stock increment must commit together; separate
+    // saves left lot/stock inconsistent when the second write failed.
+    return await this.dataSource.transaction(async (manager) => {
+      const lotRepo = manager.getRepository(InventoryLot);
+      const itemRepo = manager.getRepository(InventoryItem);
+      const lockedItem =
+        this.dataSource.options.type === 'postgres'
+          ? await itemRepo.findOne({
+              where: { id: item.id },
+              lock: { mode: 'pessimistic_write' },
+            })
+          : await itemRepo.findOne({ where: { id: item.id } });
+      if (!lockedItem) throw new NotFoundException('Inventory item not found');
+
+      const lot = lotRepo.create({
+        item_id: data.item_id,
+        batch_number: data.batch_number,
+        lot_number: data.lot_number || `lot-${Date.now()}`,
+        quantity,
+        manufacturing_date: optionalDate(
+          data.manufacturing_date,
+          'manufacturing_date',
+        ),
+        expiry_date: optionalDate(data.expiry_date, 'expiry_date'),
+      });
+      const savedLot = await lotRepo.save(lot);
+
+      lockedItem.quantity_on_hand =
+        (parseFloat(String(lockedItem.quantity_on_hand)) || 0) + quantity;
+      lockedItem.quantity_available =
+        (parseFloat(String(lockedItem.quantity_on_hand)) || 0) -
+        (parseFloat(String(lockedItem.quantity_reserved)) || 0);
+      await itemRepo.save(lockedItem);
+
+      return savedLot;
     });
-    const savedLot = await this.lotRepo.save(lot);
-
-    item.quantity_on_hand =
-      (parseFloat(String(item.quantity_on_hand)) || 0) + quantity;
-    item.quantity_available =
-      (parseFloat(String(item.quantity_on_hand)) || 0) -
-      (parseFloat(String(item.quantity_reserved)) || 0);
-    await this.itemRepo.save(item);
-
-    return savedLot;
   }
 
   async getLots(orgId: string, itemId: string): Promise<InventoryLot[]> {

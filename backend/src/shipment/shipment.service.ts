@@ -249,6 +249,18 @@ export class ShipmentService {
   // Status & Tracking Events
   // ============================================================
 
+  private readonly ALLOWED_SHIPMENT_TRANSITIONS: Record<string, string[]> = {
+    created: ['pending', 'picked_up', 'in_transit', 'lost', 'returned'],
+    pending: ['picked_up', 'in_transit', 'lost', 'returned'],
+    picked_up: ['in_transit', 'customs', 'lost', 'returned'],
+    in_transit: ['customs', 'out_for_delivery', 'delivered', 'lost', 'returned'],
+    customs: ['in_transit', 'out_for_delivery', 'lost', 'returned'],
+    out_for_delivery: ['delivered', 'lost', 'returned'],
+    delivered: ['returned'],
+    returned: [],
+    lost: [],
+  };
+
   async updateStatus(
     orgId: string,
     id: string,
@@ -258,12 +270,23 @@ export class ShipmentService {
     actorId?: string,
   ): Promise<Shipment> {
     const s = await this.getShipment(orgId, id);
+    // Ordered lifecycle: a tracking update must never regress a shipment
+    // (delivered → pending) or revive a terminal one. Re-posting the same
+    // status is allowed so carriers can append location pings.
+    const allowedNext = this.ALLOWED_SHIPMENT_TRANSITIONS[s.status] || [];
+    if (s.status !== status && !allowedNext.includes(status)) {
+      throw new BadRequestException(
+        `Cannot transition shipment from '${s.status}' to '${status}'`,
+      );
+    }
     s.status = status;
     const events = (s.tracking_events as any[]) || [];
     events.push({ timestamp: new Date(), status, location, description });
     s.tracking_events = events;
     if (status === 'delivered') s.actual_delivery = new Date();
-    if (status === 'picked_up' || status === 'in_transit')
+    // Keep the FIRST pickup timestamp; overwriting it on every in_transit
+    // ping corrupted carrier-performance averages.
+    if ((status === 'picked_up' || status === 'in_transit') && !s.shipped_at)
       s.shipped_at = new Date();
     await this.shipmentRepo.save(s);
     if (actorId) {

@@ -150,8 +150,15 @@ export default function AdminPlansPage() {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const data = await apiGet<Plan[]>('/admin/plans');
-      setPlans(Array.isArray(data) ? data : []);
+      let list: Plan[] = [];
+      try {
+        const data = await apiGet<any>('/admin/plans');
+        list = Array.isArray(data) ? data : data?.plans ?? [];
+      } catch {
+        const pub = await apiGet<any>('/plans');
+        list = Array.isArray(pub) ? pub : pub?.plans ?? [];
+      }
+      setPlans(list);
     } catch (error) {
       toast.error(errorMessage(error, 'Could not load subscription plans'));
     } finally {

@@ -162,10 +162,16 @@ export class SubscriptionController {
       furl?: string;
     },
   ) {
+    const user = req.user || {};
     return this.subscriptionService.createPayUCheckout(
-      req.user.organization_id,
-      req.user.id,
-      body,
+      user.organization_id,
+      user.id,
+      {
+        ...body,
+        customer_email: body.customer_email || user.email || 'billing@indnetglobal.com',
+        customer_name: body.customer_name || user.first_name || 'Admin',
+        customer_phone: body.customer_phone || user.phone || '9876543210',
+      },
     );
   }
 

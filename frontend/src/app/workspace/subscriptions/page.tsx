@@ -83,6 +83,7 @@ interface RazorpayOptions {
   name: string;
   description: string;
   order_id: string;
+  prefill?: { contact?: string; email?: string; name?: string };
   handler: (response: RazorpaySuccessResponse) => void;
   modal: { ondismiss: () => void };
   theme: { color: string };
@@ -185,6 +186,7 @@ export default function SubscriptionsPage() {
   const [acting, setActing] = useState("");
   const [selectedPlanForPayment, setSelectedPlanForPayment] = useState<Plan | null>(null);
   const [selectedGateway, setSelectedGateway] = useState<"payu" | "razorpay">("payu");
+  const [customerPhone, setCustomerPhone] = useState("");
 
   const loadBilling = async () => {
     setLoading(true);
@@ -264,6 +266,7 @@ export default function SubscriptionsPage() {
       }>("/subscription/checkout/payu", {
         plan_id: plan.id,
         interval,
+        customer_phone: customerPhone.trim() || undefined,
         surl,
         furl,
       });
@@ -318,6 +321,9 @@ export default function SubscriptionsPage() {
           name: checkout.name,
           description: checkout.description,
           order_id: checkout.order_id,
+          prefill: customerPhone.trim()
+            ? { contact: customerPhone.trim() }
+            : undefined,
           handler: async (response) => {
             try {
               await apiPost("/subscription/checkout/razorpay/verify", response);
@@ -701,6 +707,25 @@ export default function SubscriptionsPage() {
                   </div>
                 </div>
                 <Badge variant="info">Active</Badge>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                Contact Mobile Number (for payment OTP & invoice)
+              </label>
+              <div className="flex rounded-lg border border-slate-300 overflow-hidden focus-within:ring-2 focus-within:ring-slate-900 focus-within:border-transparent">
+                <span className="bg-slate-100 text-slate-600 px-3 py-2 text-sm border-r border-slate-300 font-medium">
+                  +91
+                </span>
+                <input
+                  type="tel"
+                  maxLength={10}
+                  placeholder="Enter 10-digit mobile number"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ""))}
+                  className="w-full px-3 py-2 text-sm outline-none"
+                />
               </div>
             </div>
 

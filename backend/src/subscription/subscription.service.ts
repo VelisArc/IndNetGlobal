@@ -1199,6 +1199,8 @@ export class SubscriptionService implements OnModuleInit {
     const livePending = sub.billing?.pending_payment;
     if (
       livePending?.order_id &&
+      livePending.provider === 'razorpay' &&
+      livePending.order_id.startsWith('order_') &&
       String(livePending.status) === 'created' &&
       (!livePending.expires_at ||
         new Date(livePending.expires_at).getTime() > Date.now())
@@ -1549,52 +1551,6 @@ export class SubscriptionService implements OnModuleInit {
       );
     }
 
-    const livePending = sub.billing?.pending_payment;
-    if (
-      livePending?.order_id &&
-      String(livePending.status) === 'created' &&
-      livePending.provider === 'payu' &&
-      (!livePending.expires_at ||
-        new Date(livePending.expires_at).getTime() > Date.now())
-    ) {
-      if (
-        livePending.plan_id === targetPlan.id &&
-        livePending.interval === interval
-      ) {
-        const existingOrder = await this.paymentGatewayService
-          .getOrder(orgId, livePending.order_id)
-          .catch(() => null);
-        if (existingOrder) {
-          return {
-            provider: 'payu',
-            order_id: existingOrder.order_id,
-            action_url:
-              existingOrder.metadata?.action_url ||
-              (process.env.PAYU_ENV === 'test'
-                ? 'https://test.payu.in/_payment'
-                : 'https://secure.payu.in/_payment'),
-            params: {
-              key: existingOrder.metadata?.key,
-              txnid: existingOrder.order_id,
-              amount: Number(existingOrder.amount).toFixed(2),
-              productinfo: existingOrder.metadata?.productinfo,
-              firstname: existingOrder.metadata?.firstname,
-              email: existingOrder.metadata?.email,
-              phone: existingOrder.metadata?.phone,
-              surl: existingOrder.metadata?.surl,
-              furl: existingOrder.metadata?.furl,
-              hash: existingOrder.metadata?.hash,
-              udf1: existingOrder.metadata?.udf1,
-              udf2: existingOrder.metadata?.udf2,
-              udf3: existingOrder.metadata?.udf3,
-            },
-            reused: true,
-            plan: { id: targetPlan.id, name: targetPlan.name, interval },
-          };
-        }
-      }
-    }
-
     const amount = this.getPlanAmount(targetPlan, interval);
     const order = await this.paymentGatewayService.createOrder(
       orgId,
@@ -1609,7 +1565,9 @@ export class SubscriptionService implements OnModuleInit {
           plan_id: targetPlan.id,
           interval,
           firstname: data.customer_name || 'Customer',
-          productinfo: `${targetPlan.name} ${interval} subscription`,
+          email: data.customer_email,
+          phone: data.customer_phone,
+          productinfo: `IndNet_${targetPlan.id}_Plan`,
           surl: data.surl,
           furl: data.furl,
         },
@@ -1674,9 +1632,11 @@ export class SubscriptionService implements OnModuleInit {
         surl: order.metadata?.surl,
         furl: order.metadata?.furl,
         hash: order.metadata?.hash,
-        udf1: order.metadata?.udf1,
-        udf2: order.metadata?.udf2,
-        udf3: order.metadata?.udf3,
+        udf1: order.metadata?.udf1 || '',
+        udf2: order.metadata?.udf2 || '',
+        udf3: order.metadata?.udf3 || '',
+        udf4: '',
+        udf5: '',
       },
       plan: { id: targetPlan.id, name: targetPlan.name, interval },
     };

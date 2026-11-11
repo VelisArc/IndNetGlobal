@@ -82,6 +82,9 @@ export class AdminController {
     const razorpayConfigured = Boolean(
       process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET,
     );
+    const payuConfigured = Boolean(
+      process.env.PAYU_MERCHANT_KEY && process.env.PAYU_MERCHANT_SALT,
+    );
     const stripeConfigured = Boolean(
       process.env.STRIPE_PUBLIC_KEY && process.env.STRIPE_SECRET_KEY,
     );
@@ -162,6 +165,14 @@ export class AdminController {
           redisConfigured
             ? 'Redis URL is configured; adapter connectivity is not exposed as a live health probe.'
             : 'Redis is not configured; realtime runs in single-instance mode.',
+        ),
+        integration(
+          'payu',
+          'PayU hosted checkout',
+          payuConfigured,
+          payuConfigured
+            ? `Credentials are configured (Merchant Key: ${process.env.PAYU_MERCHANT_KEY}); SHA-512 form redirection ready.`
+            : 'PayU merchant key or salt not configured.',
         ),
         integration(
           'razorpay',

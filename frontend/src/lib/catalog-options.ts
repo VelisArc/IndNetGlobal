@@ -2,7 +2,10 @@ import { COUNTRY_CODES } from './country-codes';
 
 export const COUNTRY_OPTIONS = COUNTRY_CODES
   .filter((c, i, arr) => arr.findIndex((x) => x.name === c.name) === i)
-  .map((country) => ({ value: country.name, label: country.name }));
+  .map((country) => ({
+    value: country.name,
+    label: country.flag ? `${country.flag} ${country.name}` : country.name,
+  }));
 
 export const CURRENCY_OPTIONS = [
   { value: 'INR', label: 'INR (₹)' },

@@ -2,37 +2,42 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
+  Check,
   CheckCircle2,
-  CreditCard,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Sparkles,
-  Trash2,
-  TriangleAlert,
-  Zap,
-  ShieldCheck,
-  Layers,
-  Package,
-  MessageSquare,
-  Users,
-  HardDrive,
-  Infinity as InfinityIcon,
   ChevronDown,
   ChevronUp,
   Clock,
-  Check,
-  Activity,
-  Info,
+  CreditCard,
+  HardDrive,
+  Infinity as InfinityIcon,
+  Layers,
+  MessageSquare,
+  Package,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+  Users,
+  Zap,
 } from 'lucide-react';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import {
+  AdminPageHeader,
+  AdminTableHead,
+  AdminTableShell,
+  StatusPill,
+  errorMessage,
+} from '@/components/admin/admin-ui';
 import { Toaster, toast } from 'sonner';
-import { AdminPageHeader, StatCard, errorMessage } from '@/components/admin/admin-ui';
 
 interface Plan {
   id: string;
@@ -98,103 +103,119 @@ function formatQuota(key: string, rawVal: any): { label: string; isUnlimited: bo
       const gb = Math.round((num / 1024) * 10) / 10;
       return { label: `${gb}`, isUnlimited: false, unit: 'GB' };
     }
-    return { label: `${num}`, isUnlimited: false, unit: 'MB' };
+    return { label: `${num || 0}`, isUnlimited: false, unit: 'MB' };
   }
-  if (key.includes('inquir')) {
-    return { label: `${num.toLocaleString('en-IN')}`, isUnlimited: false, unit: '/ mo' };
-  }
-  if (key.includes('product')) {
-    return { label: `${num.toLocaleString('en-IN')}`, isUnlimited: false, unit: 'items' };
-  }
-  if (key.includes('member') || key.includes('team')) {
-    return { label: `${num}`, isUnlimited: false, unit: num === 1 ? 'seat' : 'seats' };
-  }
-  return { label: String(rawVal ?? '0'), isUnlimited: false, unit: '' };
+  return { label: `${num || 0}`, isUnlimited: false, unit: '' };
 }
-
-const fieldClass =
-  'w-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none transition-colors focus:border-slate-500 focus:ring-1 focus:ring-slate-500/20';
-
-const emptyForm = {
-  id: '',
-  name: '',
-  price: '0',
-  currency: 'INR',
-  interval: 'monthly' as 'monthly' | 'yearly',
-  features: '',
-  selectedPresets: [] as string[],
-  max_products: '100',
-  max_inquiries: '50',
-  max_team_members: '5',
-  max_storage_mb: '1024',
-  is_active: true,
-};
 
 export default function AdminPlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyJob, setBusyJob] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [view, setView] = useState<'table' | 'cards'>('table');
+  const [expandedFeatures, setExpandedFeatures] = useState<Record<string, boolean>>({});
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [expandedFeatures, setExpandedFeatures] = useState<Record<string, boolean>>({});
-  const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [busyJob, setBusyJob] = useState<'dunning' | 'trials' | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const [form, setForm] = useState<{
+    id?: string;
+    name: string;
+    price: string | number;
+    currency: string;
+    interval: 'monthly' | 'yearly';
+    features: string;
+    selectedPresets: string[];
+    max_products: string;
+    max_inquiries: string;
+    max_team_members: string;
+    max_storage_mb: string;
+    is_active: boolean;
+  }>({
+    name: '',
+    price: 0,
+    currency: 'INR',
+    interval: 'monthly',
+    features: '',
+    selectedPresets: [],
+    max_products: '10',
+    max_inquiries: '3',
+    max_team_members: '1',
+    max_storage_mb: '100',
+    is_active: true,
+  });
+
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     try {
-      const data = await apiGet<{ plans: Plan[] }>('/plans');
-      setPlans(data.plans || []);
+      const data = await apiGet<Plan[]>('/admin/plans');
+      setPlans(Array.isArray(data) ? data : []);
     } catch (error) {
-      toast.error(errorMessage(error, 'Failed to load plans'));
-      setPlans([]);
+      toast.error(errorMessage(error, 'Could not load subscription plans'));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const toggleFeatures = (planId: string) => {
-    setExpandedFeatures((prev) => ({
-      ...prev,
-      [planId]: !prev[planId],
-    }));
+    setExpandedFeatures((prev) => ({ ...prev, [planId]: !prev[planId] }));
   };
 
   const openCreate = () => {
     setEditingId(null);
     setForm({
-      ...emptyForm,
-      selectedPresets: ['browse_suppliers', 'view_profiles', 'advanced_search'],
+      id: '',
+      name: '',
+      price: 2999,
+      currency: 'INR',
+      interval: 'monthly',
+      features: '',
+      selectedPresets: [
+        'browse_suppliers',
+        'view_profiles',
+        'unlimited_inquiries',
+        'advanced_search',
+        'priority_listing',
+        'verified_badge',
+      ],
+      max_products: '100',
+      max_inquiries: '-1',
+      max_team_members: '5',
+      max_storage_mb: '5000',
+      is_active: true,
     });
     setModalOpen(true);
   };
 
   const openEdit = (plan: Plan) => {
     setEditingId(plan.id);
-    const planFeatures = plan.features || [];
-    const presets = planFeatures.filter((f) =>
+    const existingFeatures = Array.isArray(plan.features) ? plan.features : [];
+    const matchedPresets = existingFeatures.filter((f) =>
       STANDARD_FEATURE_PRESETS.some((preset) => preset.id === f),
     );
-    const customList = planFeatures.filter(
+    const customFeatures = existingFeatures.filter(
       (f) => !STANDARD_FEATURE_PRESETS.some((preset) => preset.id === f),
     );
 
     setForm({
       id: plan.id,
-      name: plan.name,
-      price: String(plan.price),
+      name: plan.name || '',
+      price: plan.price ?? 0,
       currency: plan.currency || 'INR',
       interval: plan.interval || 'monthly',
-      features: customList.join(', '),
-      selectedPresets: presets,
-      max_products: String(plan.limits?.max_products ?? ''),
-      max_inquiries: String(plan.limits?.max_inquiries ?? ''),
-      max_team_members: String(plan.limits?.max_team_members ?? ''),
-      max_storage_mb: String(plan.limits?.max_storage_mb ?? ''),
+      features: customFeatures.join('\n'),
+      selectedPresets: matchedPresets,
+      max_products: String(plan.limits?.max_products ?? 10),
+      max_inquiries: String(plan.limits?.max_inquiries ?? 3),
+      max_team_members: String(plan.limits?.max_team_members ?? 1),
+      max_storage_mb: String(plan.limits?.max_storage_mb ?? 100),
       is_active: plan.is_active !== false,
     });
     setModalOpen(true);
@@ -236,7 +257,6 @@ export default function AdminPlansPage() {
       if (Number.isFinite(value)) limits[key] = value;
     }
 
-    // Merge preset features + custom typed features
     const customFeatures = String(form.features || '')
       .split(/[\n,]/)
       .map((value) => value.trim())
@@ -266,7 +286,7 @@ export default function AdminPlansPage() {
         toast.success(`Plan "${payload.name}" created successfully`);
       }
       setModalOpen(false);
-      load();
+      void load();
     } catch (error) {
       toast.error(errorMessage(error, 'Failed to save plan'));
     } finally {
@@ -281,7 +301,7 @@ export default function AdminPlansPage() {
     try {
       await apiPost(`/admin/plans/${plan.id}/delete`);
       toast.success(`Plan "${plan.name}" deleted`);
-      load();
+      void load();
     } catch (error) {
       toast.error(errorMessage(error, 'Failed to delete plan'));
     }
@@ -312,30 +332,31 @@ export default function AdminPlansPage() {
   const customPlansCount = plans.filter((p) => !BASE_PLANS.includes(p.id)).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Toaster position="top-right" richColors />
 
-      {/* Page Header */}
+      {/* Header matching Verifications page */}
       <AdminPageHeader
         title="Subscription plans"
-        description="Configure tier pricing, resource quotas, and platform features for self-serve and custom enterprise organizations."
+        description="Configure tier pricing, resource quotas, and platform features for self-serve and enterprise organizations."
         action={
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
-              onClick={load}
-              disabled={loading}
-              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
-              className="!rounded-none border-slate-300 hover:bg-slate-50"
+              onClick={() => void load(true)}
+              isLoading={refreshing}
+              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              className="!rounded-none border-slate-300 text-xs"
             >
               Refresh
             </Button>
             <Button
+              variant="primary"
               size="sm"
               onClick={openCreate}
               leftIcon={<Plus className="h-3.5 w-3.5" />}
-              className="!rounded-none bg-slate-900 text-white hover:bg-slate-800"
+              className="!rounded-none bg-slate-900 text-xs text-white hover:bg-slate-800"
             >
               New plan
             </Button>
@@ -343,56 +364,199 @@ export default function AdminPlansPage() {
         }
       />
 
-      {/* Stat Cards */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Active Plans"
-          value={activePlansCount}
-          hint={`${plans.length} total registered plans`}
-          icon={<Layers className="h-4 w-4 text-emerald-600" />}
-          tone="emerald"
-        />
-        <StatCard
-          label="Base System Tiers"
-          value={basePlansCount}
-          hint="Free, Premium, Enterprise"
-          icon={<Zap className="h-4 w-4 text-blue-600" />}
-          tone="blue"
-        />
-        <StatCard
-          label="Custom Tiers"
-          value={customPlansCount}
-          hint={customPlansCount > 0 ? 'Custom database tiers' : 'None created yet'}
-          icon={<CreditCard className="h-4 w-4 text-violet-600" />}
-          tone="violet"
-        />
-        <StatCard
-          label="Billing Jobs"
-          value="Automated"
-          hint="Dunning & Trial expiration"
-          icon={<Clock className="h-4 w-4 text-amber-600" />}
-          tone="amber"
-        />
+      {/* High-density KPI Grid matching Verifications page */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="border border-slate-200 bg-white p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Active Plans</p>
+            <Layers className="h-3.5 w-3.5 text-emerald-600" />
+          </div>
+          <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{activePlansCount}</p>
+          <p className="mt-0.5 text-[10px] text-slate-400">{plans.length} total registered plans</p>
+        </div>
+
+        <div className="border border-slate-200 bg-white p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Base System Tiers</p>
+            <Zap className="h-3.5 w-3.5 text-blue-600" />
+          </div>
+          <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{basePlansCount}</p>
+          <p className="mt-0.5 text-[10px] text-slate-400">Free, Premium, Enterprise</p>
+        </div>
+
+        <div className="border border-slate-200 bg-white p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Custom Tiers</p>
+            <CreditCard className="h-3.5 w-3.5 text-violet-600" />
+          </div>
+          <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{customPlansCount}</p>
+          <p className="mt-0.5 text-[10px] text-slate-400">
+            {customPlansCount > 0 ? `${customPlansCount} custom contract tiers` : 'None created yet'}
+          </p>
+        </div>
+
+        <div className="border border-slate-200 bg-white p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Billing Sweeps</p>
+            <Clock className="h-3.5 w-3.5 text-amber-600" />
+          </div>
+          <p className="mt-1 text-xl font-bold text-slate-900">Automated</p>
+          <p className="mt-0.5 text-[10px] text-slate-400">Nightly dunning &amp; trial expiration</p>
+        </div>
       </div>
 
-      {/* Plan Grid */}
+      {/* View Switcher Tabs matching Verifications page */}
+      <div className="flex border-b border-slate-200 bg-white px-2">
+        <button
+          type="button"
+          onClick={() => setView('table')}
+          className={`border-b-2 px-3 py-2 text-[10px] font-bold uppercase tracking-wider transition-colors ${
+            view === 'table'
+              ? 'border-slate-900 text-slate-900'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          High-Density Table View
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('cards')}
+          className={`border-b-2 px-3 py-2 text-[10px] font-bold uppercase tracking-wider transition-colors ${
+            view === 'cards'
+              ? 'border-slate-900 text-slate-900'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Tier Cards View
+        </button>
+      </div>
+
+      {/* Main Content Area */}
       {loading ? (
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="border border-slate-200 bg-white p-6 shadow-none">
-              <Skeleton className="h-6 w-32 mb-3" />
-              <Skeleton className="h-10 w-24 mb-6" />
-              <div className="space-y-2 mb-6">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-4/5" />
-                <Skeleton className="h-4 w-2/3" />
-              </div>
-              <Skeleton className="h-20 w-full" />
-            </div>
+        <div className="space-y-2">
+          {[1, 2, 3, 4].map((key) => (
+            <Skeleton key={key} variant="card" />
           ))}
         </div>
+      ) : plans.length === 0 ? (
+        <EmptyState
+          icon={<Layers className="h-5 w-5" />}
+          title="No subscription plans found"
+          description="Click New Plan to create your first pricing tier or run database seeds."
+        />
+      ) : view === 'table' ? (
+        /* High-Density Corporate Table matching Verifications */
+        <AdminTableShell>
+          <AdminTableHead>
+            <th className="p-3 text-left">Plan / Tier</th>
+            <th className="p-3 text-left">Pricing</th>
+            <th className="p-3 text-left">Quotas &amp; Limits</th>
+            <th className="p-3 text-left">Entitlements</th>
+            <th className="p-3 text-left">Status</th>
+            <th className="p-3 text-right">Actions</th>
+          </AdminTableHead>
+          <tbody className="divide-y divide-slate-100">
+            {plans.map((plan) => {
+              const isBase = BASE_PLANS.includes(plan.id);
+              const quotaProducts = formatQuota('max_products', plan.limits?.max_products);
+              const quotaInquiries = formatQuota('max_inquiries', plan.limits?.max_inquiries);
+              const quotaTeam = formatQuota('max_team_members', plan.limits?.max_team_members);
+              const quotaStorage = formatQuota('max_storage_mb', plan.limits?.max_storage_mb);
+              const featuresCount = Array.isArray(plan.features) ? plan.features.length : 0;
+
+              return (
+                <tr key={plan.id} className="hover:bg-slate-50/60 transition-colors text-[11px]">
+                  <td className="p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-slate-900">{plan.name}</span>
+                      {isBase ? (
+                        <span className="border border-slate-200 bg-slate-100 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider text-slate-600">
+                          Base Tier
+                        </span>
+                      ) : (
+                        <span className="border border-violet-200 bg-violet-50 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider text-violet-700">
+                          Custom
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 font-mono text-[10px] text-slate-400">ID: {plan.id}</p>
+                  </td>
+
+                  <td className="p-3">
+                    {plan.price === 0 ? (
+                      <span className="font-bold text-slate-900">Free (₹0)</span>
+                    ) : (
+                      <div>
+                        <span className="font-bold tabular-nums text-slate-900">
+                          {plan.currency === 'INR' ? '₹' : plan.currency}{' '}
+                          {plan.price.toLocaleString('en-IN')}
+                        </span>
+                        <span className="text-[10px] text-slate-500 font-normal"> / {plan.interval}</span>
+                      </div>
+                    )}
+                  </td>
+
+                  <td className="p-3">
+                    <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                      <span className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+                        {quotaProducts.label} products
+                      </span>
+                      <span className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+                        {quotaInquiries.label} inquiries
+                      </span>
+                      <span className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+                        {quotaTeam.label} seats
+                      </span>
+                      <span className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+                        {quotaStorage.label} {quotaStorage.unit}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="p-3">
+                    <span className="font-semibold text-slate-700">{featuresCount} features enabled</span>
+                    <p className="mt-0.5 max-w-xs truncate text-[10px] text-slate-400">
+                      {plan.features?.slice(0, 3).map(formatFeature).join(', ')}
+                      {featuresCount > 3 ? ` +${featuresCount - 3} more` : ''}
+                    </p>
+                  </td>
+
+                  <td className="p-3">
+                    <StatusPill status={plan.is_active !== false ? 'active' : 'deactivated'} />
+                  </td>
+
+                  <td className="p-3 text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEdit(plan)}
+                        className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
+                        leftIcon={<Pencil className="h-3 w-3" />}
+                      >
+                        Edit
+                      </Button>
+                      {!isBase && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => deletePlan(plan)}
+                          className="!rounded-none border-red-200 text-[10px] font-bold h-7 px-2 text-red-600 hover:bg-red-50 hover:border-red-300"
+                          leftIcon={<Trash2 className="h-3 w-3" />}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </AdminTableShell>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        /* Crisp Clean Cards View */
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {plans.map((plan) => {
             const isBase = BASE_PLANS.includes(plan.id);
             const isFree = plan.id === 'free';
@@ -403,45 +567,6 @@ export default function AdminPlansPage() {
             const displayFeatures = isExpanded ? features : features.slice(0, 5);
             const hasMoreFeatures = features.length > 5;
 
-            // Tier styling
-            let borderStyle = 'border-slate-200';
-            let headerBg = 'bg-white';
-            let tierBadge = <Badge variant="default">Custom</Badge>;
-            let tierIcon = <Layers className="h-4 w-4 text-slate-500" />;
-            let tagDescription = 'Tailored limits & contract features for specific partner accounts.';
-
-            if (isFree) {
-              borderStyle = 'border-slate-300';
-              tierBadge = (
-                <span className="inline-flex items-center gap-1 border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                  Starter Tier
-                </span>
-              );
-              tierIcon = <Zap className="h-4 w-4 text-slate-600" />;
-              tagDescription = 'Free onboarding access for verified suppliers and buyer discovery.';
-            } else if (isPremium) {
-              borderStyle = 'border-blue-500 ring-1 ring-blue-500/20';
-              headerBg = 'bg-gradient-to-r from-blue-50/60 to-indigo-50/40';
-              tierBadge = (
-                <span className="inline-flex items-center gap-1 border border-blue-300 bg-blue-100/90 px-2 py-0.5 text-[10px] font-bold text-blue-800">
-                  <Sparkles className="h-2.5 w-2.5" /> Most Popular
-                </span>
-              );
-              tierIcon = <Sparkles className="h-4 w-4 text-blue-600" />;
-              tagDescription = 'High-growth suppliers with priority listing, RFQ bidding & analytics.';
-            } else if (isEnterprise) {
-              borderStyle = 'border-violet-300';
-              headerBg = 'bg-gradient-to-r from-violet-50/50 to-slate-50';
-              tierBadge = (
-                <span className="inline-flex items-center gap-1 border border-violet-300 bg-violet-100/90 px-2 py-0.5 text-[10px] font-bold text-violet-800">
-                  Scale & Custom
-                </span>
-              );
-              tierIcon = <ShieldCheck className="h-4 w-4 text-violet-600" />;
-              tagDescription = 'Large procurement enterprises, multi-branch teams & custom ERP integrations.';
-            }
-
-            // Quotas
             const quotaProducts = formatQuota('max_products', plan.limits?.max_products);
             const quotaInquiries = formatQuota('max_inquiries', plan.limits?.max_inquiries);
             const quotaTeam = formatQuota('max_team_members', plan.limits?.max_team_members);
@@ -450,199 +575,112 @@ export default function AdminPlansPage() {
             return (
               <div
                 key={plan.id}
-                className={`relative flex flex-col justify-between border bg-white shadow-none transition-shadow hover:shadow-md ${borderStyle}`}
+                className="flex flex-col justify-between border border-slate-200 bg-white p-4 shadow-none"
               >
-                {/* Top Banner for Premium */}
-                {isPremium && (
-                  <div className="bg-blue-600 py-1 text-center text-[10px] font-black uppercase tracking-wider text-white">
-                    Recommended For Sourcing Growth
-                  </div>
-                )}
-
-                <div className="p-5">
-                  {/* Card Header */}
-                  <div className={`-mx-5 -mt-5 mb-5 border-b border-slate-100 p-5 ${headerBg}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-base font-black text-slate-900">{plan.name}</h3>
-                          {tierBadge}
-                          {plan.is_active === false && (
-                            <Badge variant="danger">Inactive</Badge>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs text-slate-500">{tagDescription}</p>
+                <div>
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold text-slate-900 text-sm">{plan.name}</h3>
+                        {isBase ? (
+                          <span className="border border-slate-200 bg-slate-100 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider text-slate-600">
+                            Base
+                          </span>
+                        ) : (
+                          <span className="border border-violet-200 bg-violet-50 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider text-violet-700">
+                            Custom
+                          </span>
+                        )}
                       </div>
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-slate-200 bg-white shadow-xs">
-                        {tierIcon}
-                      </div>
+                      <p className="mt-0.5 font-mono text-[10px] text-slate-400">ID: {plan.id}</p>
                     </div>
-
-                    {/* Price Header */}
-                    <div className="mt-4 flex items-baseline gap-1.5">
-                      <span className="text-xs font-bold text-slate-500">{plan.currency || 'INR'}</span>
-                      <span className="text-3xl font-black tracking-tight text-slate-900 tabular-nums">
-                        {Number(plan.price || 0).toLocaleString('en-IN')}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-500">
-                        / {plan.interval || 'monthly'}
-                      </span>
-                    </div>
+                    <StatusPill status={plan.is_active !== false ? 'active' : 'deactivated'} />
                   </div>
 
-                  {/* Resource Quotas Box */}
-                  <div className="mb-5 border border-slate-200 bg-slate-50/70 p-3">
-                    <p className="mb-2.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-500">
-                      <span>Resource Entitlements</span>
-                      <Info className="h-3 w-3 text-slate-400" />
-                    </p>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {/* Products */}
-                      <div className="border border-slate-200 bg-white p-2">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500">
-                          <Package className="h-3 w-3 text-slate-400" />
-                          <span>Product Catalog</span>
-                        </div>
-                        <div className="mt-1 flex items-baseline gap-1">
-                          <span
-                            className={`text-sm font-black tabular-nums ${
-                              quotaProducts.isUnlimited ? 'text-emerald-600' : 'text-slate-800'
-                            }`}
-                          >
-                            {quotaProducts.label}
-                          </span>
-                          {!quotaProducts.isUnlimited && (
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {quotaProducts.unit}
-                            </span>
-                          )}
-                        </div>
+                  {/* Pricing Display */}
+                  <div className="my-3 pb-3 border-b border-slate-100">
+                    {plan.price === 0 ? (
+                      <div className="text-xl font-black text-slate-900">Free</div>
+                    ) : (
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-2xl font-black tabular-nums text-slate-900">
+                          {plan.currency === 'INR' ? '₹' : plan.currency}{' '}
+                          {plan.price.toLocaleString('en-IN')}
+                        </span>
+                        <span className="text-xs text-slate-500 font-medium">/{plan.interval}</span>
                       </div>
+                    )}
+                  </div>
 
-                      {/* Inquiries */}
-                      <div className="border border-slate-200 bg-white p-2">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500">
-                          <MessageSquare className="h-3 w-3 text-slate-400" />
-                          <span>Inquiries</span>
-                        </div>
-                        <div className="mt-1 flex items-baseline gap-1">
-                          <span
-                            className={`text-sm font-black tabular-nums ${
-                              quotaInquiries.isUnlimited ? 'text-emerald-600' : 'text-slate-800'
-                            }`}
-                          >
-                            {quotaInquiries.label}
-                          </span>
-                          {!quotaInquiries.isUnlimited && (
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {quotaInquiries.unit}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Team Members */}
-                      <div className="border border-slate-200 bg-white p-2">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500">
-                          <Users className="h-3 w-3 text-slate-400" />
-                          <span>Team Seats</span>
-                        </div>
-                        <div className="mt-1 flex items-baseline gap-1">
-                          <span
-                            className={`text-sm font-black tabular-nums ${
-                              quotaTeam.isUnlimited ? 'text-emerald-600' : 'text-slate-800'
-                            }`}
-                          >
-                            {quotaTeam.label}
-                          </span>
-                          {!quotaTeam.isUnlimited && (
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {quotaTeam.unit}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Storage */}
-                      <div className="border border-slate-200 bg-white p-2">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500">
-                          <HardDrive className="h-3 w-3 text-slate-400" />
-                          <span>Cloud Storage</span>
-                        </div>
-                        <div className="mt-1 flex items-baseline gap-1">
-                          <span
-                            className={`text-sm font-black tabular-nums ${
-                              quotaStorage.isUnlimited ? 'text-emerald-600' : 'text-slate-800'
-                            }`}
-                          >
-                            {quotaStorage.label}
-                          </span>
-                          {!quotaStorage.isUnlimited && (
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {quotaStorage.unit}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                  {/* Quotas Matrix */}
+                  <div className="grid grid-cols-2 gap-2 text-[11px] mb-4">
+                    <div className="border border-slate-100 bg-slate-50 p-2">
+                      <p className="text-[9px] font-bold uppercase text-slate-400">Products</p>
+                      <p className="font-bold text-slate-800">{quotaProducts.label} {quotaProducts.unit}</p>
+                    </div>
+                    <div className="border border-slate-100 bg-slate-50 p-2">
+                      <p className="text-[9px] font-bold uppercase text-slate-400">Inquiries</p>
+                      <p className="font-bold text-slate-800">{quotaInquiries.label} {quotaInquiries.unit}</p>
+                    </div>
+                    <div className="border border-slate-100 bg-slate-50 p-2">
+                      <p className="text-[9px] font-bold uppercase text-slate-400">Seats</p>
+                      <p className="font-bold text-slate-800">{quotaTeam.label} {quotaTeam.unit}</p>
+                    </div>
+                    <div className="border border-slate-100 bg-slate-50 p-2">
+                      <p className="text-[9px] font-bold uppercase text-slate-400">Storage</p>
+                      <p className="font-bold text-slate-800">{quotaStorage.label} {quotaStorage.unit}</p>
                     </div>
                   </div>
 
-                  {/* Included Features List */}
-                  <div>
-                    <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  {/* Features */}
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Included Capabilities ({features.length})
                     </p>
-                    <ul className="space-y-2">
-                      {displayFeatures.map((feat) => (
-                        <li key={feat} className="flex items-start gap-2 text-xs text-slate-700">
-                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                          <span className="leading-tight">{formatFeature(feat)}</span>
-                        </li>
-                      ))}
-                    </ul>
-
+                    {displayFeatures.map((feat) => (
+                      <div key={feat} className="flex items-center gap-1.5 text-xs text-slate-700">
+                        <Check className="h-3 w-3 text-emerald-600 shrink-0" />
+                        <span className="truncate">{formatFeature(feat)}</span>
+                      </div>
+                    ))}
                     {hasMoreFeatures && (
                       <button
                         onClick={() => toggleFeatures(plan.id)}
-                        className="mt-3 flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800"
+                        className="mt-2 text-[10px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-0.5"
                       >
-                        {isExpanded ? (
-                          <>
-                            Show fewer capabilities <ChevronUp className="h-3 w-3" />
-                          </>
-                        ) : (
-                          <>
-                            +{features.length - 5} more capabilities <ChevronDown className="h-3 w-3" />
-                          </>
-                        )}
+                        {isExpanded ? 'Show fewer' : `+${features.length - 5} more capabilities`}
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* Footer Controls for Custom Plans */}
-                {!isBase && (
-                  <div className="flex items-center gap-2 border-t border-slate-200 bg-slate-50/50 p-4">
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    {plan.interval === 'yearly' ? 'Annual contract' : 'Monthly recurring'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
                     <Button
                       size="sm"
                       variant="outline"
-                      className="flex-1 !rounded-none border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100"
                       onClick={() => openEdit(plan)}
+                      className="!rounded-none border-slate-300 text-[10px] font-bold h-7 px-2"
                       leftIcon={<Pencil className="h-3 w-3" />}
                     >
-                      Edit Plan
+                      Edit
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="!rounded-none border-red-200 bg-white px-3 text-xs font-bold text-red-600 hover:bg-red-50 hover:border-red-300"
-                      onClick={() => deletePlan(plan)}
-                      leftIcon={<Trash2 className="h-3 w-3" />}
-                    >
-                      Delete
-                    </Button>
+                    {!isBase && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => deletePlan(plan)}
+                        className="!rounded-none border-red-200 text-[10px] font-bold h-7 px-2 text-red-600 hover:bg-red-50 hover:border-red-300"
+                        leftIcon={<Trash2 className="h-3 w-3" />}
+                      >
+                        Delete
+                      </Button>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
             );
           })}
@@ -650,46 +688,36 @@ export default function AdminPlansPage() {
       )}
 
       {/* Billing Maintenance Operations Panel */}
-      <Card className="!rounded-none border-slate-200 shadow-none">
-        <div className="border-b border-slate-100 p-4 sm:flex sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-amber-200 bg-amber-50">
-              <Activity className="h-4 w-4 text-amber-700" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-900">Billing & Lifecycle Operations</h3>
-              <p className="text-xs text-slate-500">
-                Trigger on-demand background sweeps for payment retries, overdue downgrades, and trial expirations.
-              </p>
-            </div>
+      <section className="border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Billing &amp; Lifecycle Operations</h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Trigger automated sweeps for invoice dunning, failed charge retries, and trial expirations.
+            </p>
           </div>
-          <div className="mt-3 flex items-center gap-2 sm:mt-0">
-            <span className="inline-flex items-center gap-1.5 border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Scheduled Cron Active
-            </span>
-          </div>
+          <span className="inline-flex items-center gap-1.5 border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Automated Cron Ready
+          </span>
         </div>
 
-        <div className="grid gap-4 p-4 md:grid-cols-2">
-          {/* Dunning Job */}
-          <div className="flex flex-col justify-between border border-slate-200 bg-slate-50/50 p-4">
+        <div className="grid gap-3 p-4 md:grid-cols-2">
+          <div className="flex flex-col justify-between border border-slate-200 bg-slate-50/50 p-3">
             <div>
-              <div className="flex items-center gap-2 font-black text-xs text-slate-900">
-                <TriangleAlert className="h-4 w-4 text-amber-600" />
+              <div className="flex items-center gap-2 font-bold text-xs text-slate-900">
+                <TriangleAlert className="h-3.5 w-3.5 text-amber-600" />
                 <span>Subscription Dunning Sweep</span>
               </div>
-              <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
-                Inspects past-due invoices, attempts webhook/gateway charge retries, sends customer notifications, and auto-downgrades uncollected accounts to the Free tier.
+              <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">
+                Inspects past-due invoices, attempts webhook/gateway retries, and downgrades uncollected accounts to the Free tier.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Action: /admin/dunning/run
-              </span>
+            <div className="mt-3 pt-2 border-t border-slate-200/80 flex items-center justify-between">
+              <span className="font-mono text-[9px] text-slate-400">Endpoint: /admin/dunning/run</span>
               <Button
                 variant="outline"
                 size="sm"
-                className="!rounded-none border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-100"
+                className="!rounded-none border-slate-300 bg-white text-[11px] font-bold text-slate-800 hover:bg-slate-100"
                 isLoading={busyJob === 'dunning'}
                 onClick={() => runJob('dunning')}
                 leftIcon={<TriangleAlert className="h-3.5 w-3.5 text-amber-600" />}
@@ -699,25 +727,22 @@ export default function AdminPlansPage() {
             </div>
           </div>
 
-          {/* Trials Job */}
-          <div className="flex flex-col justify-between border border-slate-200 bg-slate-50/50 p-4">
+          <div className="flex flex-col justify-between border border-slate-200 bg-slate-50/50 p-3">
             <div>
-              <div className="flex items-center gap-2 font-black text-xs text-slate-900">
-                <Clock className="h-4 w-4 text-blue-600" />
+              <div className="flex items-center gap-2 font-bold text-xs text-slate-900">
+                <Clock className="h-3.5 w-3.5 text-blue-600" />
                 <span>Trial Expiration Sweep</span>
               </div>
-              <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
-                Sweeps organizations on active trial subscriptions whose trial end timestamp has elapsed, smoothly transitioning their workspace to the Free base plan.
+              <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">
+                Sweeps organizations on active trial subscriptions whose trial end timestamp has elapsed, smoothly transitioning their workspace.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Action: /admin/trials/expire
-              </span>
+            <div className="mt-3 pt-2 border-t border-slate-200/80 flex items-center justify-between">
+              <span className="font-mono text-[9px] text-slate-400">Endpoint: /admin/trials/expire</span>
               <Button
                 variant="outline"
                 size="sm"
-                className="!rounded-none border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-100"
+                className="!rounded-none border-slate-300 bg-white text-[11px] font-bold text-slate-800 hover:bg-slate-100"
                 isLoading={busyJob === 'trials'}
                 onClick={() => runJob('trials')}
                 leftIcon={<RefreshCw className="h-3.5 w-3.5 text-blue-600" />}
@@ -727,57 +752,65 @@ export default function AdminPlansPage() {
             </div>
           </div>
         </div>
-      </Card>
+      </section>
 
-      {/* Plan Builder Modal (Create / Edit) */}
+      {/* Plan Builder Modal (Clean Verifications styling) */}
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingId ? `Edit Custom Plan: ${editingId}` : 'Create Custom Subscription Plan'}
+        title={editingId ? `Edit Plan: ${editingId}` : 'Create Subscription Plan'}
         size="lg"
       >
-        <div className="space-y-5">
-          {/* Section 1: Identity & Pricing */}
-          <div>
-            <h4 className="mb-2 text-xs font-black uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1">
-              1. Plan Identity & Pricing
+        <div className="space-y-4 text-xs">
+          {/* Identity & Pricing */}
+          <div className="border border-slate-200 bg-white p-3">
+            <h4 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1">
+              Plan Identity &amp; Pricing
             </h4>
             <div className="grid gap-3 sm:grid-cols-2">
               {!editingId && (
-                <label className="text-[11px] font-bold text-slate-700">
-                  Plan Slug / ID (Optional)
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wide text-slate-600 block mb-1">
+                    Plan Slug / ID (Optional)
+                  </label>
                   <input
-                    className={`${fieldClass} mt-1`}
-                    placeholder="e.g. enterprise-gold (auto-generated if empty)"
+                    className="w-full border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-900 focus:ring-0 font-mono"
+                    placeholder="e.g. enterprise-gold"
                     value={form.id || ''}
                     onChange={(event) => setForm({ ...form, id: event.target.value })}
                   />
-                </label>
+                </div>
               )}
-              <label className="text-[11px] font-bold text-slate-700">
-                Plan Display Name *
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wide text-slate-600 block mb-1">
+                  Plan Display Name *
+                </label>
                 <input
-                  className={`${fieldClass} mt-1`}
+                  className="w-full border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-900 focus:ring-0"
                   placeholder="e.g. Enterprise Silver"
                   value={form.name || ''}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                 />
-              </label>
-              <label className="text-[11px] font-bold text-slate-700">
-                Price Amount *
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wide text-slate-600 block mb-1">
+                  Price Amount *
+                </label>
                 <input
                   type="number"
                   min={0}
-                  className={`${fieldClass} mt-1 font-mono`}
-                  placeholder="e.g. 4999"
+                  className="w-full border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-900 focus:ring-0 font-mono"
+                  placeholder="e.g. 2999"
                   value={form.price || ''}
                   onChange={(event) => setForm({ ...form, price: event.target.value })}
                 />
-              </label>
-              <label className="text-[11px] font-bold text-slate-700">
-                Currency
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wide text-slate-600 block mb-1">
+                  Currency
+                </label>
                 <select
-                  className={`${fieldClass} mt-1`}
+                  className="w-full border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-900 focus:ring-0"
                   value={form.currency || 'INR'}
                   onChange={(event) => setForm({ ...form, currency: event.target.value })}
                 >
@@ -786,11 +819,13 @@ export default function AdminPlansPage() {
                   <option value="EUR">EUR (€ Euro)</option>
                   <option value="AED">AED (د.إ UAE Dirham)</option>
                 </select>
-              </label>
-              <label className="text-[11px] font-bold text-slate-700 sm:col-span-2">
-                Billing Cycle Interval
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-[10px] font-bold uppercase tracking-wide text-slate-600 block mb-1">
+                  Billing Cycle Interval
+                </label>
                 <select
-                  className={`${fieldClass} mt-1`}
+                  className="w-full border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-900 focus:ring-0"
                   value={form.interval || 'monthly'}
                   onChange={(event) =>
                     setForm({ ...form, interval: event.target.value as 'monthly' | 'yearly' })
@@ -799,29 +834,28 @@ export default function AdminPlansPage() {
                   <option value="monthly">Monthly Recurring</option>
                   <option value="yearly">Yearly Contract (Annual)</option>
                 </select>
-              </label>
+              </div>
             </div>
           </div>
 
-          {/* Section 2: Resource Quotas */}
-          <div>
-            <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1">
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                2. Resource Quotas & Limits
+          {/* Quotas */}
+          <div className="border border-slate-200 bg-white p-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-1 mb-2">
+              <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Resource Quotas &amp; Limits
               </h4>
-              <span className="text-[10px] text-slate-400 font-medium">Use -1 for Unlimited</span>
+              <span className="text-[9px] text-slate-400 font-mono">Use -1 for Unlimited</span>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {/* Max Products */}
-              <div className="border border-slate-200 p-2.5 bg-slate-50/50">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-700">Max Products</span>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="border border-slate-100 bg-slate-50 p-2">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-bold text-slate-600">Max Products</span>
                   <button
                     type="button"
                     onClick={() => setUnlimitedQuota('max_products')}
-                    className={`text-[10px] font-bold px-1.5 py-0.5 border ${
+                    className={`text-[9px] font-bold px-1.5 py-0.5 border ${
                       form.max_products === '-1'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-600 border-slate-300'
                     }`}
                   >
@@ -830,22 +864,21 @@ export default function AdminPlansPage() {
                 </div>
                 <input
                   type="number"
-                  className={`${fieldClass} mt-1.5 font-mono`}
+                  className="w-full border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 outline-none focus:border-slate-900 font-mono"
                   value={form.max_products || ''}
                   onChange={(event) => setForm({ ...form, max_products: event.target.value })}
                 />
               </div>
 
-              {/* Max Inquiries */}
-              <div className="border border-slate-200 p-2.5 bg-slate-50/50">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-700">Max Monthly Inquiries</span>
+              <div className="border border-slate-100 bg-slate-50 p-2">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-bold text-slate-600">Max Inquiries</span>
                   <button
                     type="button"
                     onClick={() => setUnlimitedQuota('max_inquiries')}
-                    className={`text-[10px] font-bold px-1.5 py-0.5 border ${
+                    className={`text-[9px] font-bold px-1.5 py-0.5 border ${
                       form.max_inquiries === '-1'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-600 border-slate-300'
                     }`}
                   >
@@ -854,22 +887,21 @@ export default function AdminPlansPage() {
                 </div>
                 <input
                   type="number"
-                  className={`${fieldClass} mt-1.5 font-mono`}
+                  className="w-full border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 outline-none focus:border-slate-900 font-mono"
                   value={form.max_inquiries || ''}
                   onChange={(event) => setForm({ ...form, max_inquiries: event.target.value })}
                 />
               </div>
 
-              {/* Max Team Members */}
-              <div className="border border-slate-200 p-2.5 bg-slate-50/50">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-700">Team Seats</span>
+              <div className="border border-slate-100 bg-slate-50 p-2">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-bold text-slate-600">Max Team Seats</span>
                   <button
                     type="button"
                     onClick={() => setUnlimitedQuota('max_team_members')}
-                    className={`text-[10px] font-bold px-1.5 py-0.5 border ${
+                    className={`text-[9px] font-bold px-1.5 py-0.5 border ${
                       form.max_team_members === '-1'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-600 border-slate-300'
                     }`}
                   >
@@ -878,26 +910,20 @@ export default function AdminPlansPage() {
                 </div>
                 <input
                   type="number"
-                  className={`${fieldClass} mt-1.5 font-mono`}
+                  className="w-full border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 outline-none focus:border-slate-900 font-mono"
                   value={form.max_team_members || ''}
                   onChange={(event) => setForm({ ...form, max_team_members: event.target.value })}
                 />
               </div>
 
-              {/* Max Storage (MB) */}
-              <div className="border border-slate-200 p-2.5 bg-slate-50/50">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-700">Storage (MB)</span>
-                  <span className="text-[10px] font-semibold text-slate-500">
-                    {Number(form.max_storage_mb) >= 1024
-                      ? `~${(Number(form.max_storage_mb) / 1024).toFixed(1)} GB`
-                      : `${form.max_storage_mb || 0} MB`}
-                  </span>
+              <div className="border border-slate-100 bg-slate-50 p-2">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-bold text-slate-600">Cloud Storage (MB)</span>
+                  <span className="text-[9px] text-slate-400 font-mono">5000 MB = 5 GB</span>
                 </div>
                 <input
                   type="number"
-                  min={0}
-                  className={`${fieldClass} mt-1.5 font-mono`}
+                  className="w-full border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 outline-none focus:border-slate-900 font-mono"
                   value={form.max_storage_mb || ''}
                   onChange={(event) => setForm({ ...form, max_storage_mb: event.target.value })}
                 />
@@ -905,81 +931,80 @@ export default function AdminPlansPage() {
             </div>
           </div>
 
-          {/* Section 3: Feature Presets & Capabilities */}
-          <div>
-            <h4 className="mb-2 text-xs font-black uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1">
-              3. Platform Capabilities & Features
+          {/* Standard Presets */}
+          <div className="border border-slate-200 bg-white p-3">
+            <h4 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1">
+              Included Standard Entitlements
             </h4>
-            <div className="mb-3 grid grid-cols-2 gap-2">
+            <div className="grid gap-1.5 sm:grid-cols-2">
               {STANDARD_FEATURE_PRESETS.map((preset) => {
-                const selected = form.selectedPresets.includes(preset.id);
+                const checked = form.selectedPresets.includes(preset.id);
                 return (
-                  <button
+                  <label
                     key={preset.id}
-                    type="button"
-                    onClick={() => togglePreset(preset.id)}
-                    className={`flex items-center gap-2 border p-2 text-left text-xs transition-colors ${
-                      selected
-                        ? 'border-blue-500 bg-blue-50/70 text-blue-900 font-bold'
+                    className={`flex items-center gap-2 p-1.5 border cursor-pointer transition-colors ${
+                      checked
+                        ? 'border-slate-900 bg-slate-50 text-slate-900 font-semibold'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    <div
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center border ${
-                        selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {selected && <Check className="h-3 w-3 stroke-[3]" />}
-                    </div>
-                    <span className="truncate">{preset.label}</span>
-                  </button>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => togglePreset(preset.id)}
+                      className="h-3.5 w-3.5 rounded-none border-slate-300 text-slate-900 focus:ring-0"
+                    />
+                    <span className="text-[11px] truncate">{preset.label}</span>
+                  </label>
                 );
               })}
             </div>
 
-            <label className="block text-[11px] font-bold text-slate-700">
-              Additional Custom Feature Keys (Comma or line separated)
+            <div className="mt-3">
+              <label className="text-[10px] font-bold uppercase tracking-wide text-slate-600 block mb-1">
+                Custom Feature Keys (one per line)
+              </label>
               <textarea
-                className={`${fieldClass} mt-1 min-h-[64px]`}
-                placeholder="e.g. erp_sap_connector, priority_sla_4h"
-                value={form.features || ''}
+                rows={2}
+                className="w-full border border-slate-300 bg-white p-2 text-xs text-slate-900 outline-none focus:border-slate-900 font-mono"
+                placeholder="dedicated_account_manager&#10;custom_sla_4h"
+                value={form.features}
                 onChange={(event) => setForm({ ...form, features: event.target.value })}
               />
-            </label>
+            </div>
           </div>
 
-          {/* Active Status */}
-          <div className="border-t border-slate-100 pt-3">
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+          {/* Modal Actions */}
+          <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+            <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
-                className="h-4 w-4 rounded-none border-slate-300 text-blue-600 focus:ring-0"
-                checked={form.is_active !== false}
+                checked={form.is_active}
                 onChange={(event) => setForm({ ...form, is_active: event.target.checked })}
+                className="h-3.5 w-3.5 rounded-none border-slate-300 text-slate-900 focus:ring-0"
               />
-              <span>Plan is active and discoverable for customer assignment</span>
+              <span className="text-xs font-semibold text-slate-700">Tier is Active for Subscriptions</span>
             </label>
-          </div>
-        </div>
 
-        {/* Modal Actions */}
-        <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-3">
-          <Button
-            variant="outline"
-            size="sm"
-            className="!rounded-none border-slate-300"
-            onClick={() => setModalOpen(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            className="!rounded-none bg-slate-900 text-white hover:bg-slate-800"
-            isLoading={saving}
-            onClick={savePlan}
-          >
-            {editingId ? 'Save changes' : 'Create plan'}
-          </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="!rounded-none border-slate-300 text-xs"
+                onClick={() => setModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                className="!rounded-none bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                isLoading={saving}
+                onClick={savePlan}
+              >
+                {editingId ? 'Save Changes' : 'Create Plan'}
+              </Button>
+            </div>
+          </div>
         </div>
       </Modal>
     </div>

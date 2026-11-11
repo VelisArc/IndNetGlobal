@@ -86,13 +86,20 @@ export default function SearchPage() {
     try {
       const q = searchQuery ?? query;
       if (activeType === 'suppliers') {
-        const data = await apiGet<{ suppliers: SupplierProfile[]; total: number; totalPages: number }>('/public/suppliers', {
+        const params: any = {
           q,
           page: activePage,
           limit: 20,
           sort_by: filters.sort_by || 'rating',
           sort_order: (filters.sort_order || 'DESC').toUpperCase(),
-        });
+        };
+        if (filters.origin_country) {
+          params.location = filters.origin_country;
+        }
+        if (filters.category) {
+          params.category = filters.category;
+        }
+        const data = await apiGet<{ suppliers: SupplierProfile[]; total: number; totalPages: number }>('/public/suppliers', params);
         if (seq !== searchSeqRef.current) return;
         setSuppliers(data.suppliers ?? []);
         setTotalPages(data.totalPages ?? 1);
@@ -309,6 +316,14 @@ export default function SearchPage() {
                     </select>
                   </div>
                 )}
+                <div>
+                  <label className="block sidebar-item-text text-[11px] mb-1">Country / Region</label>
+                  <select value={filters.origin_country} onChange={(e) => setFilters(f => ({ ...f, origin_country: e.target.value }))}
+                    className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500">
+                    <option value="">All Countries</option>
+                    {COUNTRY_OPTIONS.map((country) => <option key={country.value} value={country.value}>{country.label}</option>)}
+                  </select>
+                </div>
                 {searchType === 'products' && (
                   <>
                     <div>
@@ -329,14 +344,6 @@ export default function SearchPage() {
                         placeholder="Company name..."
                         className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       />
-                    </div>
-                    <div>
-                      <label className="block sidebar-item-text text-[11px] mb-1">Origin</label>
-                      <select value={filters.origin_country} onChange={(e) => setFilters(f => ({ ...f, origin_country: e.target.value }))}
-                        className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500">
-                        <option value="">All Countries</option>
-                        {COUNTRY_OPTIONS.map((country) => <option key={country.value} value={country.value}>{country.label}</option>)}
-                      </select>
                     </div>
                     <div>
                       <label className="block sidebar-item-text text-[11px] mb-1">Currency</label>

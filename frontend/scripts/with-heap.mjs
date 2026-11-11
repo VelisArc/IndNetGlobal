@@ -46,6 +46,7 @@ const env = {
   ...process.env,
   NODE_OPTIONS: withHeap(process.env.NODE_OPTIONS),
   NEXT_TELEMETRY_DISABLED: process.env.NEXT_TELEMETRY_DISABLED || '1',
+  NEXT_BUILD_CPUS: process.env.NEXT_BUILD_CPUS || '1',
 };
 
 const [command, ...commandArgs] = args;

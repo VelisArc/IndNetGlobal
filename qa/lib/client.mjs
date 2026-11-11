@@ -16,9 +16,10 @@ function parseBody(text, contentType = '') {
 
 /** Thin authenticated HTTP client shared by every suite. */
 export class ApiClient {
-  constructor({ baseUrl, apiKey, timeoutMs = 30000, label = 'workspace' }) {
+  constructor({ baseUrl, apiKey, token, timeoutMs = 30000, label = 'workspace' }) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.apiKey = apiKey;
+    this.token = token;
     this.timeoutMs = timeoutMs;
     this.label = label;
   }
@@ -45,6 +46,7 @@ export class ApiClient {
     let payload;
     const outHeaders = { accept: 'application/json', ...headers };
     if (this.apiKey) outHeaders['x-api-key'] = this.apiKey;
+    if (this.token) outHeaders['authorization'] = `Bearer ${this.token}`;
 
     if (form) {
       payload = form;

@@ -6,6 +6,7 @@ import {
   Param,
   Body,
   Req,
+  Res,
   Query,
   Headers,
   ParseUUIDPipe,
@@ -199,6 +200,36 @@ export class SubscriptionController {
   async payuWebhook(@Req() req: any, @Body() body: any) {
     const payload = req.body || body || {};
     return this.subscriptionService.handlePayUWebhook(payload);
+  }
+
+  @Public()
+  @Post('payment/payu/return')
+  async payuBrowserReturn(@Req() req: any, @Body() body: any, @Res() res: any) {
+    const payload = req.body || body || {};
+    const status = String(payload.status || '').toLowerCase();
+    const isSuccess = status === 'success';
+
+    try {
+      if (payload.hash) {
+        await this.subscriptionService.handlePayUWebhook(payload);
+      }
+    } catch {
+      // Continue redirect even if already processed
+    }
+
+    const returnUrl =
+      payload.udf5 ||
+      (process.env.APP_BASE_URL || 'https://indnetglobal.com').replace(/\/$/, '');
+    const redirectUrl = `${returnUrl}/workspace/subscriptions?payment=${isSuccess ? 'success' : 'failed'}&provider=payu&txnid=${payload.txnid || ''}`;
+    return res.redirect(303, redirectUrl);
+  }
+
+  @Get('subscription/payment-history')
+  async getPaymentHistory(@Req() req: any) {
+    const history = await this.subscriptionService.getPaymentHistory(
+      req.user.organization_id,
+    );
+    return { payments: history };
   }
 
   @Post('subscription/cancel')

@@ -434,8 +434,8 @@ export class PaymentGatewayService {
       : 'https://test.payu.in/_payment';
 
     const appUrl = (process.env.APP_BASE_URL || 'https://indnetglobal.com').replace(/\/$/, '');
-    const surl = data.metadata?.surl || `${appUrl}/workspace/subscriptions?payment=success&provider=payu&txnid=${txnid}`;
-    const furl = data.metadata?.furl || `${appUrl}/workspace/subscriptions?payment=failed&provider=payu&txnid=${txnid}`;
+    const surl = data.metadata?.surl || `${appUrl}/payment/payu/callback`;
+    const furl = data.metadata?.furl || `${appUrl}/payment/payu/callback`;
 
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
@@ -1075,5 +1075,25 @@ export class PaymentGatewayService {
       };
       await this.gatewayOrderRepo.save(order);
     }
+  }
+
+  async listOrdersForOrg(orgId: string): Promise<any[]> {
+    const orders = await this.gatewayOrderRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+      take: 50,
+    });
+    return orders.map((o) => ({
+      order_id: o.order_id,
+      provider: o.provider,
+      amount: Number(o.amount),
+      currency: o.currency,
+      status: o.status,
+      payment_id: o.metadata?.captured_payment_id || null,
+      plan_id: o.metadata?.plan_id || null,
+      interval: o.metadata?.interval || null,
+      created_at: o.created_at,
+      metadata: o.metadata,
+    }));
   }
 }

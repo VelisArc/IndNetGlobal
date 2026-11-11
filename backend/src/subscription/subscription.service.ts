@@ -1867,6 +1867,10 @@ export class SubscriptionService implements OnModuleInit {
     return saved;
   }
 
+  async getPaymentHistory(orgId: string): Promise<any[]> {
+    return this.paymentGatewayService.listOrdersForOrg(orgId);
+  }
+
   async switchPlan(
     orgId: string,
     newPlanId: string,

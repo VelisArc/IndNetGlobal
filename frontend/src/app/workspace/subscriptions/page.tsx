@@ -189,20 +189,23 @@ export default function SubscriptionsPage() {
   const [selectedGateway, setSelectedGateway] = useState<"payu" | "razorpay">("payu");
   const [customerPhone, setCustomerPhone] = useState("");
   const [countryDialCode, setCountryDialCode] = useState("+91");
+  const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
 
   const loadBilling = async () => {
     setLoading(true);
     try {
-      const [sub, planData, usageData] = await Promise.all([
+      const [sub, planData, usageData, historyData] = await Promise.all([
         apiGet<Subscription>("/subscription"),
         apiGet<{ plans: Plan[] }>("/plans"),
         apiGet<UsageResponse>("/subscription/usage"),
+        apiGet<{ payments: any[] }>("/subscription/payment-history").catch(() => ({ payments: [] })),
       ]);
       setSubscription(sub);
       // Inactive plans stay visible in the admin console, but tenants must
       // never be offered a plan that has been disabled.
       setPlans((planData.plans || []).filter((plan: Plan) => plan.is_active !== false));
       setUsage(usageData);
+      setPaymentHistory(historyData?.payments || []);
       setInterval((sub.billing?.interval as "monthly" | "yearly") || "monthly");
     } catch {
       toast.error("Failed to load billing ecosystem");
@@ -257,8 +260,8 @@ export default function SubscriptionsPage() {
         typeof window !== "undefined"
           ? window.location.origin
           : "https://indnetglobal.com";
-      const surl = `${currentOrigin}/workspace/subscriptions?payment=success&provider=payu`;
-      const furl = `${currentOrigin}/workspace/subscriptions?payment=failed&provider=payu`;
+      const surl = `${currentOrigin}/payment/payu/callback`;
+      const furl = `${currentOrigin}/payment/payu/callback`;
 
       const rawDigits = customerPhone.replace(/\D/g, "");
       const formattedPhone = rawDigits
@@ -398,7 +401,7 @@ export default function SubscriptionsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600">
-            <ShieldCheck className="h-3.5 w-3.5 text-success-600" /> Razorpay
+            <ShieldCheck className="h-3.5 w-3.5 text-success-600" /> PayU & Razorpay
             secured
           </div>
           <div className="flex rounded-md border border-border bg-white p-1">
@@ -614,6 +617,92 @@ export default function SubscriptionsPage() {
             );
           })}
         </div>
+      </div>
+
+      {/* Payment History & Invoices */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">Payment & Transaction History</h3>
+            <p className="text-xs text-slate-500">
+              Audit trail of all checkout transactions, gateway references, and invoices.
+            </p>
+          </div>
+          <Badge variant="info">
+            {paymentHistory.length} Record{paymentHistory.length === 1 ? "" : "s"}
+          </Badge>
+        </div>
+
+        {paymentHistory.length === 0 ? (
+          <Card className="text-center py-8">
+            <CreditCard className="mx-auto h-8 w-8 text-slate-400 mb-2" />
+            <p className="text-sm font-semibold text-slate-700">No payment records yet</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Completed and pending transactions processed through PayU or Razorpay will appear here.
+            </p>
+          </Card>
+        ) : (
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Transaction / Order ID</th>
+                  <th className="px-4 py-3">Gateway</th>
+                  <th className="px-4 py-3">Payment ID / Ref</th>
+                  <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {paymentHistory.map((item) => (
+                  <tr key={item.order_id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                      {formatDate(item.created_at)}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-900 whitespace-nowrap">
+                      {item.order_id}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
+                          item.provider === "payu"
+                            ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                            : "bg-blue-100 text-blue-800 border border-blue-200"
+                        }`}
+                      >
+                        {item.provider}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                      {item.payment_id || item.metadata?.captured_payment_id || item.metadata?.txnid || "—"}
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
+                      ₹{Number(item.amount || 0).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <Badge
+                        variant={
+                          item.status === "captured" || item.status === "verified"
+                            ? "success"
+                            : item.status === "created" || item.status === "pending"
+                              ? "warning"
+                              : "danger"
+                        }
+                      >
+                        {item.status === "captured"
+                          ? "Successful"
+                          : item.status === "created"
+                            ? "Pending"
+                            : item.status}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
       </div>
 
       {/* Payment Gateway Selector Modal */}

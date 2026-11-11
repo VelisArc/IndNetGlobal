@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Toaster, toast } from "sonner";
+import { COUNTRY_CODES } from "@/lib/country-codes";
 
 interface Plan {
   id: string;
@@ -187,6 +188,7 @@ export default function SubscriptionsPage() {
   const [selectedPlanForPayment, setSelectedPlanForPayment] = useState<Plan | null>(null);
   const [selectedGateway, setSelectedGateway] = useState<"payu" | "razorpay">("payu");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [countryDialCode, setCountryDialCode] = useState("+91");
 
   const loadBilling = async () => {
     setLoading(true);
@@ -258,6 +260,11 @@ export default function SubscriptionsPage() {
       const surl = `${currentOrigin}/workspace/subscriptions?payment=success&provider=payu`;
       const furl = `${currentOrigin}/workspace/subscriptions?payment=failed&provider=payu`;
 
+      const rawDigits = customerPhone.replace(/\D/g, "");
+      const formattedPhone = rawDigits
+        ? (countryDialCode === "+91" ? rawDigits.slice(-10) : `${countryDialCode}${rawDigits}`)
+        : undefined;
+
       const checkout = await apiPost<{
         provider: string;
         order_id: string;
@@ -266,7 +273,7 @@ export default function SubscriptionsPage() {
       }>("/subscription/checkout/payu", {
         plan_id: plan.id,
         interval,
-        customer_phone: customerPhone.trim() || undefined,
+        customer_phone: formattedPhone,
         surl,
         furl,
       });
@@ -313,6 +320,11 @@ export default function SubscriptionsPage() {
       if (!RazorpayConstructor)
         throw new Error("Razorpay Checkout failed to load");
 
+      const rawDigits = customerPhone.replace(/\D/g, "");
+      const formattedPhone = rawDigits
+        ? (countryDialCode === "+91" ? rawDigits.slice(-10) : `${countryDialCode}${rawDigits}`)
+        : undefined;
+
       await new Promise<void>((resolve, reject) => {
         const razorpay = new RazorpayConstructor({
           key: checkout.key_id,
@@ -321,8 +333,8 @@ export default function SubscriptionsPage() {
           name: checkout.name,
           description: checkout.description,
           order_id: checkout.order_id,
-          prefill: customerPhone.trim()
-            ? { contact: customerPhone.trim() }
+          prefill: formattedPhone
+            ? { contact: formattedPhone }
             : undefined,
           handler: async (response) => {
             try {
@@ -714,17 +726,25 @@ export default function SubscriptionsPage() {
               <label className="text-xs font-semibold text-slate-700 block mb-1.5">
                 Contact Mobile Number (for payment OTP & invoice)
               </label>
-              <div className="flex rounded-lg border border-slate-300 overflow-hidden focus-within:ring-2 focus-within:ring-slate-900 focus-within:border-transparent">
-                <span className="bg-slate-100 text-slate-600 px-3 py-2 text-sm border-r border-slate-300 font-medium">
-                  +91
-                </span>
+              <div className="flex rounded-lg border border-slate-300 overflow-hidden focus-within:ring-2 focus-within:ring-slate-900 focus-within:border-transparent bg-white">
+                <select
+                  value={countryDialCode}
+                  onChange={(e) => setCountryDialCode(e.target.value)}
+                  className="bg-slate-50 text-slate-700 px-2.5 py-2 text-xs border-r border-slate-300 font-medium outline-none max-w-[145px] cursor-pointer"
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={`${c.iso}-${c.code}`} value={c.code}>
+                      {c.flag} {c.code} ({c.name})
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="tel"
-                  maxLength={10}
-                  placeholder="Enter 10-digit mobile number"
+                  maxLength={15}
+                  placeholder={countryDialCode === "+91" ? "Enter 10-digit mobile number" : "Enter mobile number"}
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ""))}
-                  className="w-full px-3 py-2 text-sm outline-none"
+                  className="w-full px-3 py-2 text-sm outline-none bg-transparent"
                 />
               </div>
             </div>

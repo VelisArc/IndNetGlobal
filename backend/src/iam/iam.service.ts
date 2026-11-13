@@ -591,7 +591,12 @@ export class IamService {
   }
 
   private buildPublicOrganizationQuery(
-    filter?: Partial<Organization> & { q?: string },
+    filter?: Partial<Organization> & {
+      q?: string;
+      city?: string;
+      state?: string;
+      verified?: boolean;
+    },
   ) {
     const qb = this.orgRepository
       .createQueryBuilder('org')
@@ -666,6 +671,19 @@ export class IamService {
         country: filter.country,
       });
     }
+    for (const field of ['city', 'state'] as const) {
+      const value = filter?.[field]?.trim();
+      if (value && value !== 'all')
+        qb.andWhere(`LOWER(org.${field}) LIKE LOWER(:${field})`, {
+          [field]: `%${value}%`,
+        });
+    }
+    if (filter?.verified !== undefined)
+      qb.andWhere(
+        filter.verified
+          ? `LOWER(COALESCE(org.verification_status, '')) = 'verified'`
+          : `(org.verification_status IS NULL OR LOWER(org.verification_status) != 'verified')`,
+      );
     return qb
       .orderBy('org.verification_status', 'DESC')
       .addOrderBy('org.created_at', 'DESC');
@@ -724,7 +742,12 @@ export class IamService {
    * without silently truncating the network at 50 rows.
    */
   async findOrganizationDirectory(
-    filter?: Partial<Organization> & { q?: string },
+    filter?: Partial<Organization> & {
+      q?: string;
+      city?: string;
+      state?: string;
+      verified?: boolean;
+    },
     page = 1,
     limit = 24,
   ): Promise<{

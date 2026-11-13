@@ -209,6 +209,9 @@ export default function ConnectionsPage() {
   const [registrySearchTerm, setRegistrySearchTerm] = useState('');
   const [registryTypeFilter, setRegistryTypeFilter] = useState('all');
   const [registryLocationFilter, setRegistryLocationFilter] = useState('all');
+  const [registryCity, setRegistryCity] = useState('');
+  const [registryState, setRegistryState] = useState('');
+  const [registryVerified, setRegistryVerified] = useState('all');
 
   // Search & Filters for Partner Directory tab
   const [directorySearchTerm, setDirectorySearchTerm] = useState('');
@@ -336,6 +339,9 @@ export default function ConnectionsPage() {
       if (trimmed.length >= 2) params.q = trimmed;
       if (type && type !== 'all') params.type = type;
       if (loc && loc !== 'all') params.country = loc;
+      if (registryCity.trim()) params.city = registryCity.trim();
+      if (registryState.trim()) params.state = registryState.trim();
+      if (registryVerified !== 'all') params.verified = registryVerified;
       const data = await apiGet<{
         organizations: Organization[];
         total: number;
@@ -1839,6 +1845,10 @@ export default function ConnectionsPage() {
                   ))}
                 </select>
               </div>
+              <input aria-label="Filter by city" value={registryCity} onChange={(e) => setRegistryCity(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void searchRegistry(undefined, undefined, undefined, 1); }} placeholder="City" className="h-8 w-28 border border-slate-300 bg-slate-100/60 px-2 text-xs" />
+              <input aria-label="Filter by state or region" value={registryState} onChange={(e) => setRegistryState(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void searchRegistry(undefined, undefined, undefined, 1); }} placeholder="State / region" className="h-8 w-32 border border-slate-300 bg-slate-100/60 px-2 text-xs" />
+              <select aria-label="Verification filter" value={registryVerified} onChange={(e) => { setRegistryVerified(e.target.value); void searchRegistry(undefined, undefined, undefined, 1); }} className="h-8 border border-slate-300 bg-slate-100/60 px-2 text-xs"><option value="all">All trust statuses</option><option value="true">Verified</option><option value="false">Unverified</option></select>
+              <button type="button" onClick={() => { setRegistrySearchTerm(''); setRegistryTypeFilter('all'); setRegistryLocationFilter('all'); setRegistryCity(''); setRegistryState(''); setRegistryVerified('all'); void searchRegistry('', 'all', 'all', 1); }} className="h-8 px-2 text-xs text-slate-600 underline">Clear filters</button>
             </div>
           </div>
 

@@ -63,6 +63,14 @@ export class IamController {
         q: query.q,
         type: query.type,
         country: query.country,
+        city: query.city,
+        state: query.state,
+        verified:
+          query.verified === 'true'
+            ? true
+            : query.verified === 'false'
+              ? false
+              : undefined,
       },
       paging.page,
       paging.limit,

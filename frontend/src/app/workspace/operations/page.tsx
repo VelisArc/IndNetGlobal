@@ -14,6 +14,7 @@ import {
 import { Toaster, toast } from "sonner";
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth-store";
+import { exportCsv } from "@/lib/export-csv";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -124,28 +125,6 @@ function localDate(value: string | null) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 16);
-}
-function exportCsv(filename: string, rows: unknown[][]) {
-  // Prevent spreadsheet formula injection in user-controlled titles/names.
-  const csv = rows
-    .map((row) =>
-      row
-        .map((value) => {
-          let text = String(value ?? "");
-          if (/^[\s]*[=+@\-\t\r]/.test(text)) text = `'${text}`;
-          return `"${text.replaceAll('"', '""')}"`;
-        })
-        .join(","),
-    )
-    .join("\r\n");
-  const url = URL.createObjectURL(
-    new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function Pill({ value }: { value: string }) {
   return (
@@ -1149,7 +1128,11 @@ export default function OperationsPage() {
                 {detail.resource_type && (
                   <Link
                     className="mb-4 inline-flex text-sm text-primary-600 underline"
-                    href={resourceHref[detail.resource_type] || "/workspace"}
+                    href={
+                      detail.resource_type === "stocktake"
+                        ? `/workspace/stock-control?count=${detail.resource_id}`
+                        : resourceHref[detail.resource_type] || "/workspace"
+                    }
                   >
                     Open linked {label(detail.resource_type)}
                   </Link>

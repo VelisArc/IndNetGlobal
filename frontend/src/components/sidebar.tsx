@@ -43,6 +43,7 @@ import {
   ShieldCheck,
   Star,
   Scale,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -91,6 +92,7 @@ const navGroups = [
     items: [
       { href: '/workspace/operations', label: 'Operations Center', icon: ListChecks },
       { href: '/workspace/inventory', label: 'Inventory', icon: Warehouse },
+      { href: '/workspace/stock-control', label: 'Stock Control', icon: ClipboardCheck },
       { href: '/workspace/shipments', label: 'Shipments', icon: Truck },
       { href: '/workspace/documents', label: 'Documents', icon: FolderOpen },
       { href: '/workspace/chat', label: 'Messages', icon: MessageSquare },

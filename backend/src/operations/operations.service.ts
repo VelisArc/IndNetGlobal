@@ -26,6 +26,7 @@ import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { InventoryItem } from '../inventory/entities';
 import { NotificationService } from '../notifications/services/notification.service';
+import { Stocktake } from '../stock-control/entities/stocktake.entity';
 
 interface Actor {
   id: string;
@@ -307,6 +308,13 @@ export class OperationsService {
         .findOne({ where: { id, organization_id: this.org(actor) } });
       if (!shipment) throw new NotFoundException('Shipment not found');
       return shipment;
+    }
+    if (type === 'stocktake') {
+      const count = await manager
+        .getRepository(Stocktake)
+        .findOne({ where: { id, organization_id: this.org(actor) } });
+      if (!count) throw new NotFoundException('Stocktake not found');
+      return count;
     }
     const order = await manager
       .getRepository(PurchaseOrder)

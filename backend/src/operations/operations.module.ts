@@ -12,5 +12,6 @@ import { OperationsReminderService } from './operations-reminder.service';
   imports: [TypeOrmModule.forFeature([OperationTask, OperationTaskEvent])],
   controllers: [OperationsController],
   providers: [OperationsService, OperationsReminderService],
+  exports: [OperationsService],
 })
 export class OperationsModule {}

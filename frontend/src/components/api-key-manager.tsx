@@ -16,6 +16,7 @@ type TemplateResponse = { templates: Template[]; available_scopes: string[] };
 type RevealedSecret = { value: string; id: string; name: string; key_prefix: string; scopes: string[]; expires_at: string; created_at: string };
 
 const labels: Record<string, string> = {
+  'stock-control:read': 'View stocktaking and replenishment', 'stock-control:write': 'Record physical counts and plan follow-ups', 'stock-control:approve': 'Independently review stock reconciliation',
   'operations:read': 'View operations tasks', 'operations:write': 'Manage operations tasks',
   'products:read': 'View products', 'products:write': 'Manage products', 'suppliers:read': 'View suppliers', 'suppliers:write': 'Manage supplier records',
   'connections:read': 'View connections', 'connections:write': 'Manage connections', 'inquiries:read': 'View inquiries',

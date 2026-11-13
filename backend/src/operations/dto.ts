@@ -98,7 +98,10 @@ export class CommentDto {
   message: string;
 }
 export class SignalDto {
-  @IsIn(RESOURCE_TYPES) resource_type: ResourceType;
+  @IsIn(['purchase_order', 'shipment', 'inventory']) resource_type: Exclude<
+    ResourceType,
+    'stocktake'
+  >;
   @IsUUID() resource_id: string;
 }
 export class EventQueryDto {

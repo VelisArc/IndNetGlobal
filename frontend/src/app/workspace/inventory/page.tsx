@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Warehouse as WarehouseIcon,
   Package,
@@ -236,6 +237,7 @@ export default function InventoryPage() {
   return (
     <div className="space-y-6">
       <Toaster position="top-right" />
+      <Link href="/workspace/stock-control" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-4 text-sm hover:border-slate-400"><span><strong>Physical counts & replenishment</strong><span className="ml-2 text-slate-500">Review stock variances and plan your next replenishment.</span></span><span className="font-semibold text-slate-900">Open Stock Control →</span></Link>
       <ConfirmationDialog
         isOpen={!!confirmDeleteItem}
         onClose={() => setConfirmDeleteItem(null)}

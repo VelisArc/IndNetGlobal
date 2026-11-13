@@ -10,6 +10,7 @@ import {
   InventoryLot,
 } from './entities';
 import { AuditModule } from '../audit/audit.module';
+import { InventoryConsistencySubscriber } from './inventory-consistency.subscriber';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { AuditModule } from '../audit/audit.module';
     ]),
   ],
   controllers: [InventoryController],
-  providers: [InventoryService],
+  providers: [InventoryService, InventoryConsistencySubscriber],
   exports: [InventoryService],
 })
 export class InventoryModule {}

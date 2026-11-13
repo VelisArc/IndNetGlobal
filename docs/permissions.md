@@ -3,6 +3,11 @@
 Authorisation is enforced server-side. The frontend mirrors the same rules only
 to hide modules; it is never the authority.
 
+Stock Control is company-only. Keys have separate read/write/approve scopes.
+Procurement managers record counts; owners/admins and approvers independently
+review. A reviewer cannot approve counts they entered or submitted. See
+[Stock Control](stock-control.md) for boundaries with existing adjustment APIs.
+
 Operations Center is company-only. Workspace members share task visibility;
 owners/admins/procurement managers manage all tasks and can read cross-module
 exceptions and supplier scorecards. Other writable members edit tasks they created

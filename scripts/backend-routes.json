@@ -3857,6 +3857,118 @@
   "roles": ""
  },
  {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory-control/warehouses",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory-control/summary",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory-control/plan",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/plan/:id/follow-up",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory-control/counts",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory-control/counts/:id",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/inventory-control/counts/:id/lines",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts/:id/rebase",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts/:id/submit",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts/:id/apply",
+  "pub": false,
+  "roles": "...REVIEW"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts/:id/reject",
+  "pub": false,
+  "roles": "...REVIEW"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts/:id/reopen",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts/:id/cancel",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inventory-control/counts/:id/follow-up",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\stock-control\\stock-control.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inventory-control/counts/:id/events",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "GET",
   "path": "/api/v1/subscription",

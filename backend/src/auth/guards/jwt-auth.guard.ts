@@ -272,6 +272,7 @@ export class JwtAuthGuard implements CanActivate {
       )
         return null;
       const mappings: Array<[RegExp, string]> = [
+        [/private\/inventory-control(?:\/|$)/i, 'stock-control'],
         [/private\/operations(?:\/|$)/i, 'operations'],
         // Key management is a workspace-administration capability, covered by
         // the settings scopes that every owner/admin role already holds.
@@ -320,6 +321,12 @@ export class JwtAuthGuard implements CanActivate {
       ];
       const mapping = mappings.find(([pattern]) => pattern.test(path));
       if (!mapping) return null;
+      if (
+        mapping[1] === 'stock-control' &&
+        method.toUpperCase() === 'POST' &&
+        /\/counts\/[^/]+\/(apply|reject)\/?$/i.test(path)
+      )
+        return 'stock-control:approve';
       if (mapping[1] === 'assistant' && verb === 'write') return null;
       return `${mapping[1]}:${verb}`;
     }

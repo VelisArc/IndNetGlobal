@@ -1,0 +1,89 @@
+# Reference copy of the active .github/workflows/ci.yml pipeline.
+
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-disposable-password
+          POSTGRES_DB: indnet_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm test
+      - run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+      - run: node test/discovery.integration.cjs
+      - name: PostgreSQL receiving and discovery integration
+        run: |
+          cat > .ci-pg.env <<'ENV'
+          DB_HOST=127.0.0.1
+          DB_PORT=5432
+          DB_USERNAME=postgres
+          DB_PASSWORD=ci-disposable-password
+          DB_NAME=indnet_ci
+          ENV
+          chmod 600 .ci-pg.env
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/discovery.integration.cjs
+          rm .ci-pg.env
+
+  frontend:
+    name: Frontend typecheck and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit
+      - run: npx tsc --noEmit
+      - run: node scripts/with-heap.mjs opennextjs-cloudflare build --config worker.wrangler.jsonc
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_BUILD_MAX_OLD_SPACE_MB: "4096"
+          NODE_OPTIONS: --max-old-space-size=4096
+      - run: npm run test:session

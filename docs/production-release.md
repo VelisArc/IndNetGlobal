@@ -67,8 +67,10 @@ entry; this release does not invent access or claim an offsite copy exists.
 Uploaded documents/attachments require a separate filesystem or object-storage
 backup policy; the PostgreSQL snapshot does not contain their bytes.
 
-`ci/github-actions.yml` is a pipeline template, not an active workflow. Enabling
-GitHub Actions still requires publishing it under `.github/workflows` with a
-credential that allows workflow changes. Full signed-in browser QA, representative
+`.github/workflows/ci.yml` runs backend tests/build, disposable PostgreSQL
+receiving/discovery integration, frontend session regression checks and the
+OpenNext Worker build on pushes and pull requests. Its token has read-only
+repository permissions and its database contains disposable fixtures only.
+Full signed-in browser QA, representative
 load/failover tests, and an independent security review remain release assurance
 work beyond the focused checks recorded for this cycle.

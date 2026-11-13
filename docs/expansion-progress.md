@@ -28,8 +28,9 @@ No certification, load-test coverage or signed-in browser QA is claimed.
 
 Current production contract: [release and recovery procedures](production-release.md).
 Offsite backup transfer needs the secondary SSH key and trusted host provisioning;
-uploaded file bytes need a separate backup policy. CI remains a template until
-workflow publication is permitted. No full-project certification is claimed.
+uploaded file bytes need a separate backup policy. CI is now published as an
+active GitHub workflow with disposable PostgreSQL checks. No full-project
+certification is claimed.
 
 Next valuable frontier: connect immutable inbound receipts to the existing invoice/
 three-way-match machinery; implement controlled supplier returns and receipt

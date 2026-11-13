@@ -1,9 +1,9 @@
-# GitHub Actions pipeline. The repository token currently lacks the "workflow"
-# scope, so this file cannot live under .github/workflows yet. Move it there
-# (git mv ci/github-actions.yml .github/workflows/ci.yml) after granting the
-# token the workflow scope; no content changes are required.
+# Reference copy of the active .github/workflows/ci.yml pipeline.
 
 name: CI
+
+permissions:
+  contents: read
 
 on:
   push:
@@ -21,6 +21,20 @@ jobs:
     name: Backend test and build
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-disposable-password
+          POSTGRES_DB: indnet_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -37,6 +51,19 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       - run: node test/discovery.integration.cjs
+      - name: PostgreSQL receiving and discovery integration
+        run: |
+          cat > .ci-pg.env <<'ENV'
+          DB_HOST=127.0.0.1
+          DB_PORT=5432
+          DB_USERNAME=postgres
+          DB_PASSWORD=ci-disposable-password
+          DB_NAME=indnet_ci
+          ENV
+          chmod 600 .ci-pg.env
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/discovery.integration.cjs
+          rm .ci-pg.env
 
   frontend:
     name: Frontend typecheck and build
@@ -54,7 +81,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit
       - run: npx tsc --noEmit
-      - run: npm run build
+      - run: node scripts/with-heap.mjs opennextjs-cloudflare build --config worker.wrangler.jsonc
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_BUILD_MAX_OLD_SPACE_MB: "4096"
+          NODE_OPTIONS: --max-old-space-size=4096
       - run: npm run test:session

@@ -6,11 +6,11 @@ export class OperationsCenter20261113150000 implements MigrationInterface {
     if (runner.connection.options.type !== 'postgres') return;
     await runner.query(`CREATE TABLE IF NOT EXISTS operations_tasks (
       id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-      organization_id varchar NOT NULL, creator_id varchar NOT NULL,
+      organization_id varchar NOT NULL, creator_id uuid NOT NULL,
       title varchar(200) NOT NULL, description text NOT NULL DEFAULT '',
       status varchar(20) NOT NULL DEFAULT 'todo', priority varchar(20) NOT NULL DEFAULT 'normal',
-      assignee_id varchar, due_at timestamp, completed_at timestamp, overdue_notified_at timestamp, blocked_by_id varchar,
-      resource_type varchar(30), resource_id varchar, source_key varchar(100),
+      assignee_id uuid, due_at timestamp, completed_at timestamp, overdue_notified_at timestamp, blocked_by_id uuid,
+      resource_type varchar(30), resource_id uuid, source_key varchar(100),
       checklist text NOT NULL DEFAULT '[]', version integer NOT NULL DEFAULT 1,
       created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now()
     )`);
@@ -28,7 +28,7 @@ export class OperationsCenter20261113150000 implements MigrationInterface {
     );
     await runner.query(`CREATE TABLE IF NOT EXISTS operations_task_events (
       id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), organization_id varchar NOT NULL,
-      task_id varchar NOT NULL, actor_id varchar NOT NULL, actor_name varchar(200) NOT NULL,
+      task_id uuid NOT NULL, actor_id uuid NOT NULL, actor_name varchar(200) NOT NULL,
       kind varchar(30) NOT NULL, message text NOT NULL, changes text,
       created_at timestamp NOT NULL DEFAULT now()
     )`);

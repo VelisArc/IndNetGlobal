@@ -45,7 +45,7 @@ export class OperationsReminderService
           .andWhere('task.assignee_id IS NOT NULL')
           .andWhere(
             (q) =>
-              `EXISTS ${q.subQuery().select('1').from(User, 'member').where('member.id = task.assignee_id AND member.organization_id = task.organization_id AND member.status = :active').getQuery()}`,
+              `EXISTS ${q.subQuery().select('1').from(User, 'member').where('member.id = task.assignee_id AND CAST(member.organization_id AS text) = CAST(task.organization_id AS text) AND member.status = :active').getQuery()}`,
             { active: 'active' },
           )
           .orderBy('task.due_at', 'ASC')

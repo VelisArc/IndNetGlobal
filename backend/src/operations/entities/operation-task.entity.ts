@@ -43,18 +43,18 @@ export interface ChecklistItem {
 export class OperationTask {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() organization_id: string;
-  @Column() creator_id: string;
+  @Column('uuid') creator_id: string;
   @Column({ length: 200 }) title: string;
   @Column({ type: 'text', default: '' }) description: string;
   @Column({ length: 20, default: 'todo' }) status: TaskStatus;
   @Column({ length: 20, default: 'normal' }) priority: TaskPriority;
-  @Column({ nullable: true }) assignee_id: string;
+  @Column('uuid', { nullable: true }) assignee_id: string;
   @Column({ nullable: true }) due_at: Date;
   @Column({ nullable: true }) completed_at: Date;
   @Column({ nullable: true }) overdue_notified_at: Date;
-  @Column({ nullable: true }) blocked_by_id: string;
+  @Column('uuid', { nullable: true }) blocked_by_id: string;
   @Column({ length: 30, nullable: true }) resource_type: ResourceType;
-  @Column({ nullable: true }) resource_id: string;
+  @Column('uuid', { nullable: true }) resource_id: string;
   @Column({ length: 100, nullable: true }) source_key: string;
   @Column({ type: 'simple-json', default: '[]' }) checklist: ChecklistItem[];
   @Column({ default: 1 }) version: number;
@@ -71,8 +71,8 @@ export class OperationTask {
 export class OperationTaskEvent {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() organization_id: string;
-  @Column() task_id: string;
-  @Column() actor_id: string;
+  @Column('uuid') task_id: string;
+  @Column('uuid') actor_id: string;
   @Column({ length: 200 }) actor_name: string;
   @Column({ length: 30 }) kind: string;
   @Column({ type: 'text' }) message: string;

@@ -16,6 +16,7 @@
 #   SOURCE_DIR    git checkout used as the source (default /home/ubuntu/build)
 #   SERVICE       systemd unit                   (default indnet-backend)
 #   HEALTH_URL    readiness probe                (default http://127.0.0.1:3001/readyz)
+#   RELEASE_URL   exact commit probe             (default http://127.0.0.1:3001/healthz)
 #   BACKUP_DIR    rollback archives              (default /opt/indnetglobal/backups)
 #
 set -euo pipefail
@@ -24,6 +25,7 @@ APP_DIR="${APP_DIR:-/opt/indnetglobal/backend}"
 SOURCE_DIR="${SOURCE_DIR:-/home/ubuntu/build}"
 SERVICE="${SERVICE:-indnet-backend}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3001/readyz}"
+RELEASE_URL="${RELEASE_URL:-http://127.0.0.1:3001/healthz}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/indnetglobal/backups}"
 
 REF="origin/main"
@@ -69,6 +71,8 @@ if [ -d "$APP_DIR" ] && [ -f "$APP_DIR/package-lock.json" ]; then
     log "package-lock.json changed, installing dependencies"
     rm -rf "$SOURCE_DIR/backend/node_modules"
     ( cd "$SOURCE_DIR/backend" && npm ci --include=dev --no-audit --no-fund )
+  elif [ ! -x "$SOURCE_DIR/backend/node_modules/.bin/tsc" ]; then
+    ( cd "$SOURCE_DIR/backend" && npm ci --include=dev --no-audit --no-fund )
   else
     log "package-lock.json unchanged, reusing installed dependencies"
   fi
@@ -103,9 +107,30 @@ if [ -d "$APP_DIR/dist" ]; then
 fi
 [ -f "$APP_DIR/build-info.json" ] && cp "$APP_DIR/build-info.json" "$ROLLBACK/" || true
 [ -f "$APP_DIR/package-lock.json" ] && cp "$APP_DIR/package-lock.json" "$ROLLBACK/" || true
+# Preserve the complete runtime, including its dependency versions and templates.
+runtime_files=()
+for item in dist src templates build-info.json package.json package-lock.json tsconfig.json tsconfig.build.json nest-cli.json; do
+  [ ! -e "$APP_DIR/$item" ] || runtime_files+=("$item")
+done
+[ ${#runtime_files[@]} -eq 0 ] || tar -czf "$ROLLBACK/runtime.tar.gz" -C "$APP_DIR" "${runtime_files[@]}"
+runtime_changed=0
+rollback_on_error() {
+  status=$?
+  trap - ERR
+  if [ "$runtime_changed" -eq 1 ] && [ "$ALLOW_ROLLBACK" -eq 1 ] && [ -f "$ROLLBACK/runtime.tar.gz" ]; then
+    log "deployment failed; restoring $ROLLBACK"
+    rm -rf "$APP_DIR/dist" "$APP_DIR/src" "$APP_DIR/templates"
+    tar -xzf "$ROLLBACK/runtime.tar.gz" -C "$APP_DIR"
+    ( cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund ) || log "ERROR: rollback dependency restore failed"
+    sudo systemctl restart "$SERVICE" || log "ERROR: rollback restart failed"
+  fi
+  exit "$status"
+}
+trap rollback_on_error ERR
 
 # ---------------------------------------------------------------------- deploy
 log "installing new build into $APP_DIR"
+runtime_changed=1
 rm -rf "$APP_DIR/dist.new"
 cp -a "$SOURCE_DIR/backend/dist" "$APP_DIR/dist.new"
 # Keep the runtime tree readable by the service user but preserve the
@@ -123,6 +148,9 @@ rm -rf "$APP_DIR/src"
 cp -a "$SOURCE_DIR/backend/src" "$APP_DIR/src"
 rm -rf "$APP_DIR/templates"
 cp -a "$SOURCE_DIR/backend/templates" "$APP_DIR/templates" 2>/dev/null || true
+if [ ! -d "$APP_DIR/node_modules" ] || ! cmp -s "$ROLLBACK/package-lock.json" "$APP_DIR/package-lock.json"; then
+  ( cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund )
+fi
 
 log "restarting $SERVICE"
 sudo systemctl restart "$SERVICE"
@@ -134,24 +162,22 @@ for _ in $(seq 1 "$HEALTH_RETRIES"); do
   sleep "$HEALTH_DELAY"
   body="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null || true)"
   if [ -n "$body" ]; then
-    if printf '%s' "$body" | grep -q "\"$SHORT\"" || printf '%s' "$body" | grep -q "$VERSION"; then
+    release_body="$(curl -fsS --max-time 10 "$RELEASE_URL" 2>/dev/null || true)"
+    if printf '%s' "$release_body" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{process.exit(JSON.parse(s).commit===process.argv[1]?0:1)}catch{process.exit(1)}})' "$COMMIT"; then
       ok=1
       break
     fi
-    ok=1
-    break
   fi
 done
 
 if [ "$ok" -ne 1 ]; then
-  fail "$SERVICE did not become healthy after ${HEALTH_RETRIES} attempts"
+  log "ERROR: $SERVICE did not become healthy on commit $COMMIT after ${HEALTH_RETRIES} attempts"
+  false
 fi
 
 log "health probe: $body"
 
-if [ "$ALLOW_ROLLBACK" -eq 1 ] && ! printf '%s' "$body" | grep -q "\"$SHORT\""; then
-  log "WARNING: the running release does not report $SHORT"
-fi
+trap - ERR
 
 log "release $VERSION is live"
 log "rollback archive: $ROLLBACK"

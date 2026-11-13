@@ -1,6 +1,12 @@
-# Research-Grade B2B Business Ecosystem Platform
+# IndNetGlobal B2B Business Ecosystem
 
-This repository contains the architecture, design, and implementation roadmap for a comprehensive, research-grade B2B business ecosystem platform. This platform combines a marketplace, private workflow engine, procurement orchestration system, geo-commerce module, supplier discovery network, and an AI-driven business assistant.
+This repository contains the Next.js frontend and NestJS backend for the
+IndNetGlobal marketplace, company workspace, procurement, inventory, receiving,
+operations, company discovery and geo-commerce application.
+
+The current [production release contract](docs/production-release.md) describes
+configuration gates, deployment, recovery and known operational limits. Completed
+expansion stages are recorded in [project continuity](docs/expansion-progress.md).
 
 ## Core Goals
 
@@ -41,9 +47,9 @@ The documentation is organized into the following key deliverables, located in t
 
 ## Production database bootstrap
 
-The repository ships incremental migrations only. On a **completely empty**
-PostgreSQL database (no `iam_users` table) the backend creates the baseline
-schema from entity metadata after migrations run, so a first deploy works with:
+The repository ships a baseline plus incremental PostgreSQL migrations. On a
+new database the baseline builds mapped tables; an additive schema reconciler
+also protects deployments with missing tables/columns. A first deploy uses:
 
 ```env
 DB_MIGRATIONS_RUN=true
@@ -51,7 +57,9 @@ DB_SYNCHRONIZE=false
 ```
 
 Set `DB_BOOTSTRAP_SCHEMA=false` if you manage schema creation entirely by hand.
-Existing databases are never modified by this guard.
+On existing databases the reconciler can add missing schema objects. It does not
+drop, rename or retype existing objects. Production automatic synchronization is
+rejected; schema changes belong in reviewed migrations.
 
 ## Health and metrics
 
@@ -75,17 +83,17 @@ cd backend
 USE_SQLITE=true SQLITE_PATH=./data/dev.sqlite PORT=3101 node dist/main.js
 ```
 
-## Cloudflare Pages (frontend)
+## Cloudflare Worker (frontend)
 
 - **Root directory:** `frontend`
-- **Build command:** `npm run pages:build`
-- **Output directory:** `.vercel/output/static`
+- **Build and deploy command:** `npm run pages:deploy`
+- **Configuration:** `frontend/worker.wrangler.jsonc` (OpenNext Worker and assets)
 - **Node:** 20 or newer (Cloudflare's Node 22 image is supported)
 - **Toolchain:** Next.js `15.5.28`, `@opennextjs/cloudflare` `1.20.x`,
   `wrangler` `4.152.x`. OpenNext rejects older Next.js 15 patch releases
   (the 15.x support window has ended), so keep the lockfile in sync.
-- Set `NEXT_PUBLIC_API_URL=https://indnetglobal-backend.onrender.com/api/v1`
-  in the Pages build environment. Production builds fall back to that URL if
+- Set `NEXT_PUBLIC_API_URL=https://api.indnet.in/api/v1`
+  in the build environment. Production builds fall back to that URL if
   the variable is absent; development uses `http://localhost:3001/api/v1`.
 
 Always deploy a new build from the latest `main` commit — retrying an old

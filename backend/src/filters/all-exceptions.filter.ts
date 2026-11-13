@@ -52,6 +52,35 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const rawCode = String((exception as any).code || driverError.code || '');
     const detail = `${(exception as any).message || ''} ${driverError.message || ''}`;
 
+    if (['40001', '40P01'].includes(rawCode))
+      return {
+        status: HttpStatus.CONFLICT,
+        message:
+          'This operation conflicted with another update. Refresh before retrying.',
+        code: 'CONCURRENT_UPDATE',
+      };
+    if (
+      ['53300', '57P01', '57014', 'ECONNREFUSED', 'ETIMEDOUT'].includes(rawCode)
+    )
+      return {
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+        message:
+          'Database is temporarily unavailable. Check the operation status before retrying.',
+        code: 'DATABASE_UNAVAILABLE',
+      };
+    if (
+      rawCode === '23514' &&
+      /Open incoming commitments|On-order stock cannot|advanced inventory version|Inventory version cannot/.test(
+        detail,
+      )
+    )
+      return {
+        status: HttpStatus.CONFLICT,
+        message:
+          'Stock or purchase-order commitments changed. Refresh and resolve open incoming stock first.',
+        code: 'STOCK_COMMITMENT_CONFLICT',
+      };
+
     if (
       rawCode === '23505' ||
       /UNIQUE constraint failed|duplicate key value/i.test(detail)
@@ -103,6 +132,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+    const safePath = String(request.url || '').split('?')[0];
+    const databaseCode =
+      exception instanceof QueryFailedError
+        ? String((exception as any).driverError?.code || 'unknown')
+            .replace(/[^A-Za-z0-9_]/g, '')
+            .slice(0, 32)
+        : undefined;
 
     let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
@@ -128,7 +164,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // Log 5xx server errors even for HttpExceptions
       if (Number(status) >= 500) {
         this.logger.error(
-          `[${request.method}] ${request.url} -> ${status} (requestId=${(request as any).requestId || '-'}): ${message}`,
+          `[${request.method}] ${safePath} -> ${status} (requestId=${(request as any).requestId || '-'}): ${message}`,
           exception.stack,
         );
       }
@@ -144,7 +180,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = constraint.message;
         code = constraint.code;
         this.logger.warn(
-          `[${request.method}] ${request.url} -> ${status} ${code} (requestId=${(request as any).requestId || '-'}): ${exception.message}`,
+          `[${request.method}] ${safePath} -> ${status} ${code} (requestId=${(request as any).requestId || '-'}, databaseCode=${databaseCode})`,
         );
       } else {
         // body-parser / undici failures carry an HTTP status but are not
@@ -175,14 +211,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
           // the server log only.
           message = 'Internal server error';
           this.logger.error(
-            `[${request.method}] ${request.url} -> Unhandled exception (requestId=${(request as any).requestId || '-'}): ${exception.message}`,
-            exception.stack,
+            `[${request.method}] ${safePath} -> Unhandled exception (requestId=${(request as any).requestId || '-'}): ${databaseCode ? `databaseCode=${databaseCode}` : exception.message}`,
+            databaseCode ? undefined : exception.stack,
           );
         }
       }
     } else {
       this.logger.error(
-        `[${request.method}] ${request.url} → Unknown exception (requestId=${(request as any).requestId || '-'}): ${JSON.stringify(exception)}`,
+        `[${request.method}] ${safePath} → Unknown exception (requestId=${(request as any).requestId || '-'})`,
       );
     }
 
@@ -210,7 +246,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message,
       ...(code ? { code } : {}),
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: safePath,
       method: request.method,
       requestId: (request as any).requestId,
     });

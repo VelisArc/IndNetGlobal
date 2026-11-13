@@ -19,6 +19,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { IamService } from './iam.service';
+import { DirectoryQueryDto } from './dto/directory-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -56,7 +57,7 @@ export class IamController {
 
   @Get('public/organizations/directory')
   @Public()
-  async organizationDirectory(@Query() query: any) {
+  async organizationDirectory(@Query() query: DirectoryQueryDto) {
     const paging = parsePagination(query, { defaultLimit: 24, maxLimit: 60 });
     return this.iamService.findOrganizationDirectory(
       {
@@ -65,6 +66,7 @@ export class IamController {
         country: query.country,
         city: query.city,
         state: query.state,
+        sort: query.sort,
         verified:
           query.verified === 'true'
             ? true
@@ -75,6 +77,12 @@ export class IamController {
       paging.page,
       paging.limit,
     );
+  }
+
+  @Get('public/organizations/directory/filters')
+  @Public()
+  async organizationDirectoryFilters() {
+    return this.iamService.organizationDirectoryFilters();
   }
 
   @Get('public/organizations/:id')

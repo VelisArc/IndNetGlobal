@@ -212,6 +212,9 @@ export default function ConnectionsPage() {
   const [registryCity, setRegistryCity] = useState('');
   const [registryState, setRegistryState] = useState('');
   const [registryVerified, setRegistryVerified] = useState('all');
+  const [registrySort, setRegistrySort] = useState('verified');
+  const [registryCountries, setRegistryCountries] = useState<string[]>([]);
+  const appliedRegistryParams = useRef<Record<string, string>>({});
 
   // Search & Filters for Partner Directory tab
   const [directorySearchTerm, setDirectorySearchTerm] = useState('');
@@ -316,6 +319,7 @@ export default function ConnectionsPage() {
     typeOverride?: string,
     locOverride?: string,
     pageOverride?: number,
+    overrides?: { city?: string; state?: string; verified?: string; sort?: string },
   ) => {
     const term = searchTerm !== undefined ? searchTerm : registrySearchTerm;
     const type = typeOverride !== undefined ? typeOverride : registryTypeFilter;
@@ -323,13 +327,13 @@ export default function ConnectionsPage() {
     const pageToLoad = Math.max(pageOverride || 1, 1);
 
     const trimmed = (term || '').trim();
-    if (trimmed.length === 1) {
+    if (pageToLoad === 1 && trimmed.length === 1) {
       toast.error('Enter at least 2 characters to search the registry');
       return;
     }
 
     const seq = ++registryRequestSeq.current;
-    if (pageToLoad === 1) setRegistryLoading(true);
+    if (pageToLoad === 1) { setRegistryLoading(true); setRegistryLoadingMore(false); }
     else setRegistryLoadingMore(true);
     try {
       const params: Record<string, string> = {
@@ -339,18 +343,28 @@ export default function ConnectionsPage() {
       if (trimmed.length >= 2) params.q = trimmed;
       if (type && type !== 'all') params.type = type;
       if (loc && loc !== 'all') params.country = loc;
-      if (registryCity.trim()) params.city = registryCity.trim();
-      if (registryState.trim()) params.state = registryState.trim();
-      if (registryVerified !== 'all') params.verified = registryVerified;
+      const city = overrides?.city ?? registryCity;
+      const state = overrides?.state ?? registryState;
+      const verified = overrides?.verified ?? registryVerified;
+      if (city.trim()) params.city = city.trim();
+      if (state.trim()) params.state = state.trim();
+      if (verified !== 'all') params.verified = verified;
+      params.sort = overrides?.sort ?? registrySort;
+      // Subsequent pages belong to the last submitted search, even when the
+      // person has since edited a draft city/name without clicking Search.
+      const requestParams = pageToLoad > 1
+        ? { ...appliedRegistryParams.current, page: String(pageToLoad) }
+        : params;
       const data = await apiGet<{
         organizations: Organization[];
         total: number;
         page: number;
         totalPages: number;
-      }>('/public/organizations/directory', params);
+      }>('/public/organizations/directory', requestParams);
       // Ignore responses from superseded searches so a slow request cannot
       // overwrite newer results.
       if (seq === registryRequestSeq.current) {
+        if (pageToLoad === 1) appliedRegistryParams.current = requestParams;
         const organizations = data.organizations || [];
         setAllOrganizations((previous) => {
           if (pageToLoad === 1) return organizations;
@@ -387,6 +401,14 @@ export default function ConnectionsPage() {
   useEffect(() => {
     void fetchConnectionsAndRegistry();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void apiGet<{ countries: string[] }>('/public/organizations/directory/filters')
+      .then(data => { if (active) setRegistryCountries(data.countries || []); })
+      .catch(() => { /* Existing loaded country options remain available. */ });
+    return () => { active = false; };
   }, []);
 
   // A partner (or platform moderation) can change a connection without this
@@ -834,11 +856,11 @@ export default function ConnectionsPage() {
   const uniqueLocations = useMemo(() => {
     // The registry API filters on `country`; offering a city here sent a value
     // that could never match and produced an empty result list.
-    const locations = allOrganizations
+      const locations = allOrganizations
       .filter(org => org.id !== myOrgId && org.country)
       .map(org => org.country);
-    return Array.from(new Set(locations)).filter(Boolean) as string[];
-  }, [allOrganizations, myOrgId]);
+    return Array.from(new Set([...registryCountries, ...locations])).filter(Boolean).sort() as string[];
+  }, [allOrganizations, myOrgId, registryCountries]);
 
   return (
     <div className="space-y-3">
@@ -1847,8 +1869,9 @@ export default function ConnectionsPage() {
               </div>
               <input aria-label="Filter by city" value={registryCity} onChange={(e) => setRegistryCity(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void searchRegistry(undefined, undefined, undefined, 1); }} placeholder="City" className="h-8 w-28 border border-slate-300 bg-slate-100/60 px-2 text-xs" />
               <input aria-label="Filter by state or region" value={registryState} onChange={(e) => setRegistryState(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void searchRegistry(undefined, undefined, undefined, 1); }} placeholder="State / region" className="h-8 w-32 border border-slate-300 bg-slate-100/60 px-2 text-xs" />
-              <select aria-label="Verification filter" value={registryVerified} onChange={(e) => { setRegistryVerified(e.target.value); void searchRegistry(undefined, undefined, undefined, 1); }} className="h-8 border border-slate-300 bg-slate-100/60 px-2 text-xs"><option value="all">All trust statuses</option><option value="true">Verified</option><option value="false">Unverified</option></select>
-              <button type="button" onClick={() => { setRegistrySearchTerm(''); setRegistryTypeFilter('all'); setRegistryLocationFilter('all'); setRegistryCity(''); setRegistryState(''); setRegistryVerified('all'); void searchRegistry('', 'all', 'all', 1); }} className="h-8 px-2 text-xs text-slate-600 underline">Clear filters</button>
+              <select aria-label="Verification filter" value={registryVerified} onChange={(e) => { setRegistryVerified(e.target.value); void searchRegistry(undefined, undefined, undefined, 1, { verified: e.target.value }); }} className="h-8 border border-slate-300 bg-slate-100/60 px-2 text-xs"><option value="all">All trust statuses</option><option value="true">Verified</option><option value="false">Unverified</option></select>
+              <select aria-label="Sort companies" value={registrySort} onChange={(e) => { setRegistrySort(e.target.value); void searchRegistry(undefined, undefined, undefined, 1, { sort: e.target.value }); }} className="h-8 border border-slate-300 bg-slate-100/60 px-2 text-xs"><option value="verified">Verified first</option><option value="newest">Newest companies</option><option value="name">Company name</option></select>
+              <button type="button" onClick={() => { setRegistrySearchTerm(''); setRegistryTypeFilter('all'); setRegistryLocationFilter('all'); setRegistryCity(''); setRegistryState(''); setRegistryVerified('all'); setRegistrySort('verified'); void searchRegistry('', 'all', 'all', 1, { city: '', state: '', verified: 'all', sort: 'verified' }); }} className="h-8 px-2 text-xs text-slate-600 underline">Clear filters</button>
             </div>
           </div>
 

@@ -130,7 +130,15 @@ async function refreshAccessToken(): Promise<string> {
 
     const response = await axios.post(`${API_BASE_URL}${REFRESH_PATH}`, {
       refresh_token: refreshToken,
+    }, { timeout: 15000, withCredentials: true }).catch(error => {
+      if (localStorage.getItem('refresh_token') !== refreshToken)
+        throw new axios.CanceledError('Session changed during refresh');
+      throw error;
     });
+    // A logout or a new login can finish while the refresh request is pending.
+    // Never restore an obsolete session over that newer decision.
+    if (localStorage.getItem('refresh_token') !== refreshToken)
+      throw new axios.CanceledError('Session changed during refresh');
     const { access_token, refresh_token, sessionId, session_id } = response.data || {};
     if (!access_token) {
       throw new Error('Refresh response missing access_token');
@@ -161,6 +169,10 @@ async function refreshAccessToken(): Promise<string> {
   });
 
   return refreshPromise;
+}
+
+function refreshCredentialRejected(error: unknown): boolean {
+  return axios.isAxiosError(error) && [400, 401, 403].includes(error.response?.status || 0);
 }
 
 interface JwtPayload {
@@ -205,14 +217,21 @@ api.interceptors.request.use(
       } catch {
         token = null;
       }
+      if (isPublicAuthRequest(config.url)) token = null;
       if (token && isTokenExpiring(token)) {
         const refreshToken = localStorage.getItem('refresh_token');
         if (refreshToken) {
           try {
             token = await refreshAccessToken();
-          } catch {
-            clearSession();
-            token = null;
+          } catch (error) {
+            if (refreshCredentialRejected(error)) {
+              clearSession();
+              token = null;
+            } else {
+              // A provider outage or timeout is not evidence of an invalid
+              // session. Preserve credentials and let the person retry.
+              return Promise.reject(error);
+            }
           }
         } else {
           // No way to refresh: drop the expired credential so the UI does
@@ -245,6 +264,7 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
     const originalRequest = error.config as InternalAxiosRequestConfig & {
       _indnetRetry?: boolean;
       silentStatuses?: number[];
@@ -329,6 +349,7 @@ api.interceptors.response.use(
           return api(originalRequest);
         } catch (refreshErr) {
           logger.error('Token refresh failed:', refreshErr);
+          if (!refreshCredentialRejected(refreshErr)) return Promise.reject(refreshErr);
           clearSession();
           if (
             isProtectedPath(window.location.pathname) &&

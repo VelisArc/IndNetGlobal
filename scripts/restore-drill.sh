@@ -1,38 +1,42 @@
 #!/usr/bin/env bash
-#
-# Restore drill: restores the newest logical dump into a throwaway database,
-# verifies the expected table count and drops it again. Safe on the live host.
-#
-# Run on the VM:
-#   sudo bash /opt/indnetglobal/scripts/restore-drill.sh
+# Read-only against the source database; restores to a new, unique database.
 set -euo pipefail
-
+umask 077
+cd /
 DB="${DB_NAME:-indnetglobal}"
 DIR="${BACKUP_DIR:-/var/backups/indnet}"
-CHECK_DB="indnet_restore_check"
 MIN_TABLES="${MIN_TABLES:-50}"
-
-DUMP="$(ls -1t "$DIR"/"$DB"-*.dump 2>/dev/null | head -1 || true)"
-if [ -z "$DUMP" ]; then
-  echo "restore drill: no dump found in $DIR" >&2
-  exit 1
+[[ "$DB" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ && "$MIN_TABLES" =~ ^[0-9]+$ ]] || exit 1
+if [ "$(id -un)" = postgres ]; then
+  pgcmd() { "$@"; }
+elif [ "$EUID" -eq 0 ]; then
+  pgcmd() { sudo -u postgres -- "$@"; }
+else
+  echo 'Run restore-drill.sh as postgres or root' >&2; exit 1
 fi
-
-echo "restore drill: using $DUMP"
-sudo -u postgres dropdb --if-exists "$CHECK_DB"
-sudo -u postgres createdb "$CHECK_DB"
-trap 'sudo -u postgres dropdb --if-exists "$CHECK_DB" >/dev/null 2>&1 || true' EXIT
-
-sudo -u postgres pg_restore --no-owner --no-privileges -d "$CHECK_DB" "$DUMP"
-TABLES="$(sudo -u postgres psql -d "$CHECK_DB" -tAc \
-  "select count(*) from information_schema.tables where table_schema='public'")"
-echo "restore drill: restored $TABLES tables"
-
-if [ "$TABLES" -lt "$MIN_TABLES" ]; then
-  echo "restore drill: FAILED (expected >= $MIN_TABLES tables)" >&2
-  exit 1
-fi
-
-sudo -u postgres psql -d "$CHECK_DB" -tAc \
-  "select count(*) from information_schema.tables where table_schema='public'" >/dev/null
-echo "restore drill: OK"
+DIR="$(realpath "$DIR")"
+# Select completed snapshots only, ordered by their UTC names.
+MARKER="$(pgcmd find "$DIR" -maxdepth 1 -type f -name "$DB-*.dump.sha256" -printf '%f\n' | sort -r | sed -n '1p')"
+[ -n "$MARKER" ] || { echo 'No completed backup found' >&2; exit 1; }
+BASE="${MARKER%.sha256}"
+[[ "$BASE" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*-[0-9TZ]+\.dump$ ]] || { echo 'Invalid backup basename' >&2; exit 1; }
+# Verify the selected checksum without following arbitrary paths from its text.
+EXPECTED="$(pgcmd cut -d' ' -f1 "$DIR/$MARKER")"
+[[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]] || { echo 'Invalid checksum file' >&2; exit 1; }
+ACTUAL="$(pgcmd sha256sum "$DIR/$BASE" | cut -d' ' -f1)"
+[ "$EXPECTED" = "$ACTUAL" ] || { echo 'Backup checksum failed' >&2; exit 1; }
+CHECK_DB="indnet_restore_$(date -u +%s)_${RANDOM}_${RANDOM}"
+[[ "$CHECK_DB" =~ ^indnet_restore_[0-9_]+$ && "$CHECK_DB" != "$DB" ]] || exit 1
+created=0
+cleanup() {
+  if [ "$created" -eq 1 ]; then pgcmd dropdb --if-exists "$CHECK_DB"; fi
+}
+trap cleanup EXIT
+# Never drop a database before creating it. A name collision fails safely.
+pgcmd createdb --template=template0 "$CHECK_DB"
+created=1
+pgcmd pg_restore --exit-on-error --no-owner --no-privileges -d "$CHECK_DB" "$DIR/$BASE"
+TABLES="$(pgcmd psql -X -v ON_ERROR_STOP=1 -d "$CHECK_DB" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
+[ "$TABLES" -ge "$MIN_TABLES" ] || { echo "Restore rejected: $TABLES tables" >&2; exit 1; }
+pgcmd psql -X -v ON_ERROR_STOP=1 -d "$CHECK_DB" -tAc 'SELECT 1' >/dev/null
+echo "Restore drill passed: $BASE ($TABLES tables, checksum verified, isolated database)"

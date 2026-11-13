@@ -26,7 +26,7 @@ export async function verifyPassword(
 
 function verifyLegacySha256Password(password: string, stored: string): boolean {
   const [salt, digest] = stored.split(SEPARATOR);
-  if (!salt || !digest) return false;
+  if (!salt || !digest || !/^[a-f0-9]{64}$/.test(digest)) return false;
   const computed = crypto
     .createHash(ALGORITHM)
     .update(`${salt}${SEPARATOR}${password}`)

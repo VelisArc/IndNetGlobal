@@ -5,18 +5,20 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   Post,
   ServiceUnavailableException,
   UnauthorizedException,
+  NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from './auth/decorators/public.decorator';
 import { verifyPassword } from './utils/hash.util';
+import { RuntimeReadinessService } from './observability/runtime-readiness.service';
 
 @Controller()
-@SkipThrottle()
 export class HealthController {
   /**
    * Build metadata is written by the deploy pipeline next to `dist/main.js`.
@@ -48,7 +50,10 @@ export class HealthController {
     }
   })();
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly runtime: RuntimeReadinessService,
+  ) {}
 
   private nonPlaceholder(value: string | undefined): string | undefined {
     const trimmed = String(value || '').trim();
@@ -56,6 +61,8 @@ export class HealthController {
   }
 
   @Public()
+  @SkipThrottle()
+  @Header('Cache-Control', 'no-store')
   @Get(['healthz', 'health', 'api/v1/health', 'api/v1/healthz'])
   health() {
     const release = this.nonPlaceholder(process.env.RELEASE_VERSION);
@@ -79,33 +86,19 @@ export class HealthController {
   }
 
   @Public()
+  @SkipThrottle()
+  @Header('Cache-Control', 'no-store')
   @Get(['readyz', 'ready', 'api/v1/readyz', 'api/v1/ready'])
   async readiness() {
-    const startedAt = Date.now();
-    try {
-      // A readiness probe must fail fast. Waiting for a saturated pool for the
-      // full statement timeout turned /readyz into a 20s+ request during load.
-      let timer: NodeJS.Timeout | undefined;
-      try {
-        await Promise.race([
-          this.dataSource.query('SELECT 1'),
-          new Promise((_resolve, reject) => {
-            timer = setTimeout(
-              () => reject(new Error('readiness timeout')),
-              4000,
-            );
-          }),
-        ]);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    } catch (error: any) {
+    if (this.runtime.draining)
+      throw new ServiceUnavailableException('Service is restarting');
+    const probe = await this.runtime.database();
+    if (!probe.ok)
       throw new ServiceUnavailableException('Database is unavailable');
-    }
     return {
       status: 'ready',
       database: 'ok',
-      database_latency_ms: Date.now() - startedAt,
+      database_latency_ms: probe.latency,
       email_configured: Boolean(
         process.env.RESEND_API_KEY ||
         (process.env.SMTP_HOST &&
@@ -124,12 +117,16 @@ export class HealthController {
     @Headers('x-internal-api-key') apiKey: string | undefined,
     @Body() body: { email?: string; password?: string },
   ) {
+    if (process.env.INTERNAL_DIAGNOSTICS_ENABLED !== 'true')
+      throw new NotFoundException();
     const expectedKey = process.env.INTERNAL_API_KEY;
+    const supplied = Buffer.from(typeof apiKey === 'string' ? apiKey : '');
+    const expected = Buffer.from(expectedKey || '');
     if (
       !expectedKey ||
       !apiKey ||
-      apiKey.length !== expectedKey.length ||
-      !crypto.timingSafeEqual(Buffer.from(apiKey), Buffer.from(expectedKey))
+      supplied.length !== expected.length ||
+      !crypto.timingSafeEqual(supplied, expected)
     ) {
       throw new UnauthorizedException('Invalid internal API key');
     }

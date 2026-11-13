@@ -32,7 +32,7 @@ const getDatabaseConfig = (): TypeOrmModuleOptions => {
       logging: process.env.DB_LOGGING === 'true',
       ssl:
         process.env.DB_SSL === 'true'
-          ? { rejectUnauthorized: process.env.NODE_ENV !== 'production' }
+          ? { rejectUnauthorized: true }
           : undefined,
       connectTimeoutMS: parseInt(process.env.DB_CONNECT_TIMEOUT || '30000', 10),
       extra: {

@@ -1,39 +1,42 @@
 #!/usr/bin/env bash
-#
-# Nightly PostgreSQL backup with a sanity check and retention.
-#
-# Install on the VM as a systemd timer (User=postgres):
-#   sudo cp scripts/backup-db.sh /opt/indnetglobal/scripts/backup-db.sh
-#   sudo chmod 755 /opt/indnetglobal/scripts/backup-db.sh
-#   see docs/BACKUP.md for the unit files.
-#
-# A dump is only kept when it contains a plausible number of tables, so a
-# half-written or empty dump never silently replaces a good one.
+# Private, atomic PostgreSQL backups. Run as postgres (timer or deploy preflight).
 set -euo pipefail
-
+umask 077
 DB="${DB_NAME:-indnetglobal}"
 DIR="${BACKUP_DIR:-/var/backups/indnet}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 MIN_TABLES="${MIN_TABLES:-50}"
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-FILE="$DIR/${DB}-${STAMP}.dump"
-TOC="$DIR/${DB}-${STAMP}.toc"
-
-umask 077
+[[ "$DB" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] || { echo 'Invalid DB_NAME' >&2; exit 1; }
+[[ "$RETENTION_DAYS" =~ ^[0-9]+$ && "$MIN_TABLES" =~ ^[0-9]+$ ]] || { echo 'Invalid backup limits' >&2; exit 1; }
+[ "$RETENTION_DAYS" -ge 1 ] && [ "$MIN_TABLES" -ge 1 ] || exit 1
 mkdir -p "$DIR"
-
-pg_dump -Fc --no-owner --no-privileges "$DB" -f "$FILE"
-pg_restore --list "$FILE" > "$TOC"
-
-TABLES="$(grep -c 'TABLE DATA' "$TOC" || true)"
+DIR="$(realpath "$DIR")"
+[ "$DIR" != / ] || { echo 'Backup directory cannot be filesystem root' >&2; exit 1; }
+chmod 700 "$DIR"
+cd "$DIR"
+exec 9>"$DIR/.backup.lock"
+flock -w 60 9 || { echo 'Another backup is running' >&2; exit 1; }
+# Repair permissions on previous versions of our artifacts too.
+find "$DIR" -maxdepth 1 -type f \( -name "$DB-*.dump*" -o -name "$DB-*.toc" -o -name "$DB-*.json" \) -exec chmod 600 {} +
+STAMP="$(date -u +%Y%m%dT%H%M%S%NZ)"
+BASE="$DB-$STAMP.dump"
+WORK="$(mktemp -d "$DIR/.pending.XXXXXXXX")"
+trap 'rm -rf -- "$WORK"' EXIT
+pg_dump -Fc --no-owner --no-privileges --dbname="$DB" --file="$WORK/$BASE"
+pg_restore --list "$WORK/$BASE" > "$WORK/$DB-$STAMP.toc"
+TABLES="$(grep -c 'TABLE DATA' "$WORK/$DB-$STAMP.toc" || true)"
 if [ "$TABLES" -lt "$MIN_TABLES" ]; then
-  echo "backup sanity check failed: ${TABLES} tables (expected >= ${MIN_TABLES})" >&2
+  echo "Backup rejected: $TABLES tables (minimum $MIN_TABLES)" >&2
   exit 1
 fi
-
-sha256sum "$FILE" > "${FILE}.sha256"
-chmod 644 "$FILE" "${FILE}.sha256" "$TOC" || true
-find "$DIR" -type f -name "${DB}-*.dump*" -mtime +"$RETENTION_DAYS" -delete
-find "$DIR" -type f -name "${DB}-*.toc" -mtime +"$RETENTION_DAYS" -delete
-
-echo "backup ok: ${FILE} (${TABLES} tables, $(du -h "$FILE" | cut -f1))"
+(cd "$WORK" && sha256sum "$BASE" > "$BASE.sha256" && sha256sum -c "$BASE.sha256" >/dev/null)
+BYTES="$(stat -c %s "$WORK/$BASE")"
+HASH="$(cut -d' ' -f1 "$WORK/$BASE.sha256")"
+printf '{"database":"%s","file":"%s","sha256":"%s","bytes":%s,"tables":%s,"completed_at":"%s"}\n' "$DB" "$BASE" "$HASH" "$BYTES" "$TABLES" "$(date -u +%FT%TZ)" > "$WORK/$BASE.json"
+mv "$WORK/$DB-$STAMP.toc" "$DIR/"
+mv "$WORK/$BASE" "$DIR/"
+mv "$WORK/$BASE.json" "$DIR/"
+# Checksum is the final completion marker; readers never select pending dumps.
+mv "$WORK/$BASE.sha256" "$DIR/"
+find "$DIR" -maxdepth 1 -type f \( -name "$DB-*.dump" -o -name "$DB-*.dump.sha256" -o -name "$DB-*.dump.json" -o -name "$DB-*.toc" \) -mtime +"$RETENTION_DAYS" -delete
+echo "Backup complete: $BASE ($TABLES tables, $BYTES bytes, mode 600)"

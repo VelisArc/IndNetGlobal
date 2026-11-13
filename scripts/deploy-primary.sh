@@ -20,6 +20,7 @@
 #   BACKUP_DIR    rollback archives              (default /opt/indnetglobal/backups)
 #
 set -euo pipefail
+umask 077
 
 APP_DIR="${APP_DIR:-/opt/indnetglobal/backend}"
 SOURCE_DIR="${SOURCE_DIR:-/home/ubuntu/build}"
@@ -27,6 +28,7 @@ SERVICE="${SERVICE:-indnet-backend}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3001/readyz}"
 RELEASE_URL="${RELEASE_URL:-http://127.0.0.1:3001/healthz}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/indnetglobal/backups}"
+DB_BACKUP_DIR="${DB_BACKUP_DIR:-/var/backups/indnet}"
 
 REF="origin/main"
 ALLOW_ROLLBACK=1
@@ -48,6 +50,12 @@ done
 command -v node >/dev/null 2>&1 || fail "node is not installed"
 command -v npm >/dev/null 2>&1 || fail "npm is not installed"
 [ -d "$SOURCE_DIR/.git" ] || fail "$SOURCE_DIR is not a git checkout"
+SOURCE_DIR="$(realpath "$SOURCE_DIR")"
+APP_DIR="$(realpath -m "$APP_DIR")"
+BACKUP_DIR="$(realpath -m "$BACKUP_DIR")"
+[[ "$APP_DIR" != / && "$APP_DIR" != "$SOURCE_DIR" && "$APP_DIR" != "$SOURCE_DIR/backend" && "$BACKUP_DIR" != / ]] || fail 'unsafe deployment directory'
+exec 9>"$SOURCE_DIR/.git/indnet-deploy.lock"
+flock -n 9 || fail 'another deployment is already running'
 
 mkdir -p "$BACKUP_DIR"
 
@@ -86,6 +94,14 @@ log "compiling backend"
 ( cd "$SOURCE_DIR/backend" && npm run build )
 
 [ -f "$SOURCE_DIR/backend/dist/main.js" ] || fail "build produced no dist/main.js"
+log "checking runtime configuration before changing the live application"
+node "$SOURCE_DIR/scripts/check-production-config.cjs" "$APP_DIR/.env"
+backup_database="$(node "$SOURCE_DIR/scripts/check-production-config.cjs" "$APP_DIR/.env" --local-backup-target)"
+log "taking a verified private database snapshot before migrations/restart"
+# The postgres account may not traverse the deploy user's private home directory.
+sudo -n install -d -m 755 /opt/indnetglobal/scripts
+sudo -n install -m 755 "$SOURCE_DIR/scripts/backup-db.sh" /opt/indnetglobal/scripts/backup-db.sh
+sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" bash /opt/indnetglobal/scripts/backup-db.sh
 
 # --------------------------------------------------------------- write metadata
 cat > "$SOURCE_DIR/backend/build-info.json" <<JSON

@@ -49,6 +49,7 @@ import { DisputeModule } from './dispute/dispute.module';
 import { OperationsModule } from './operations/operations.module';
 import { StockControlModule } from './stock-control/stock-control.module';
 import { InboundModule } from './inbound/inbound.module';
+import { RuntimeReadinessService } from './observability/runtime-readiness.service';
 
 @Module({
   imports: [
@@ -99,6 +100,7 @@ import { InboundModule } from './inbound/inbound.module';
   ],
   controllers: [AppController, HealthController],
   providers: [
+    RuntimeReadinessService,
     AppService,
     SeederService,
     // Only one schema bootstrap may run: two independent OnApplicationBootstrap

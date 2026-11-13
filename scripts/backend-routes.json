@@ -1927,6 +1927,13 @@
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
+  "path": "/api/v1/public/organizations/directory/filters",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\iam\\iam.controller.ts",
+  "method": "GET",
   "path": "/api/v1/public/organizations/:id",
   "pub": true,
   "roles": ""

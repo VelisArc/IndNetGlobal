@@ -596,6 +596,7 @@ export class IamService {
       city?: string;
       state?: string;
       verified?: boolean;
+      sort?: string;
     },
   ) {
     const qb = this.orgRepository
@@ -684,9 +685,14 @@ export class IamService {
           ? `LOWER(COALESCE(org.verification_status, '')) = 'verified'`
           : `(org.verification_status IS NULL OR LOWER(org.verification_status) != 'verified')`,
       );
-    return qb
-      .orderBy('org.verification_status', 'DESC')
-      .addOrderBy('org.created_at', 'DESC');
+    if (filter?.sort === 'name') qb.orderBy('org.name', 'ASC');
+    else if (filter?.sort === 'newest') qb.orderBy('org.created_at', 'DESC');
+    else
+      qb.orderBy(
+        `CASE WHEN LOWER(COALESCE(org.verification_status, '')) = 'verified' THEN 0 ELSE 1 END`,
+        'ASC',
+      ).addOrderBy('org.created_at', 'DESC');
+    return qb.addOrderBy('org.id', 'ASC');
   }
 
   private async projectPublicOrganizations(
@@ -747,6 +753,7 @@ export class IamService {
       city?: string;
       state?: string;
       verified?: boolean;
+      sort?: string;
     },
     page = 1,
     limit = 24,
@@ -775,6 +782,26 @@ export class IamService {
       limit: safeLimit,
       totalPages: Math.max(Math.ceil(total / safeLimit), 1),
     };
+  }
+
+  private directoryFilterCache?: { expires: number; countries: string[] };
+
+  async organizationDirectoryFilters(): Promise<{ countries: string[] }> {
+    if (
+      this.directoryFilterCache &&
+      this.directoryFilterCache.expires > Date.now()
+    )
+      return { countries: this.directoryFilterCache.countries };
+    const rows = await this.buildPublicOrganizationQuery()
+      .select('TRIM(org.country)', 'country')
+      .andWhere("COALESCE(TRIM(org.country), '') != ''")
+      .orderBy('TRIM(org.country)', 'ASC')
+      .groupBy('TRIM(org.country)')
+      .limit(500)
+      .getRawMany<{ country: string }>();
+    const countries = rows.map((row) => row.country);
+    this.directoryFilterCache = { countries, expires: Date.now() + 30000 };
+    return { countries };
   }
 
   async updateOrganization(

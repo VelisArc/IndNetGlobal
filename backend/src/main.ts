@@ -15,9 +15,12 @@ import { randomUUID } from 'crypto';
 import helmet from 'helmet';
 import compression from 'compression';
 import { appConfig } from './config/app.config';
+import { assertProductionConfiguration } from './config/production-policy';
+import { RuntimeReadinessService } from './observability/runtime-readiness.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  assertProductionConfiguration(process.env);
 
   if (appConfig.maintenanceMode) {
     logger.warn('==================================================');
@@ -86,6 +89,30 @@ async function bootstrap() {
   // carries no body, which made destructuring handlers crash with a 500.
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   app.enableShutdownHooks();
+  const runtime = app.get(RuntimeReadinessService);
+  app.use((req: any, res: any, next: () => void) => {
+    // Authenticated and private API responses must never enter shared caches.
+    if (
+      req.headers.authorization ||
+      req.headers['x-api-key'] ||
+      /^\/api\/v1\/(?:private|auth|admin)(?:\/|$)/.test(req.path)
+    ) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Pragma', 'no-cache');
+    }
+    if (
+      runtime.draining &&
+      !['/health', '/healthz', '/api/v1/health', '/api/v1/healthz'].includes(
+        req.path,
+      )
+    ) {
+      res.setHeader('Retry-After', '5');
+      return res
+        .status(503)
+        .json({ statusCode: 503, message: 'Service is restarting' });
+    }
+    next();
+  });
 
   // Correlation id for logs and error payloads. Correlate every request
   // across logs, error payloads and downstream services. Reuse an upstream
@@ -93,8 +120,8 @@ async function bootstrap() {
   app.use((req: any, res: any, next: () => void) => {
     const incoming = req.headers['x-request-id'];
     const requestId =
-      typeof incoming === 'string' && incoming.trim().length > 0
-        ? incoming.trim().slice(0, 128)
+      typeof incoming === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(incoming)
+        ? incoming
         : randomUUID();
     req.requestId = requestId;
     res.setHeader('X-Request-Id', requestId);
@@ -182,7 +209,7 @@ async function bootstrap() {
         error: 'Bad Request',
         message: 'Malformed request body',
         timestamp: new Date().toISOString(),
-        path: req.originalUrl || req.url,
+        path: String(req.originalUrl || req.url || '').split('?')[0],
         method: req.method,
         requestId: req.requestId,
       });
@@ -193,7 +220,7 @@ async function bootstrap() {
         error: 'Payload Too Large',
         message: 'Request body is too large',
         timestamp: new Date().toISOString(),
-        path: req.originalUrl || req.url,
+        path: String(req.originalUrl || req.url || '').split('?')[0],
         method: req.method,
         requestId: req.requestId,
       });
@@ -247,8 +274,9 @@ async function bootstrap() {
     .filter(Boolean);
 
   const defaultOrigins = [
-    'http://localhost:3000',
-    'http://localhost:3001',
+    ...(process.env.NODE_ENV === 'production'
+      ? []
+      : ['http://localhost:3000', 'http://localhost:3001']),
     'https://indnetglobal.pages.dev',
     'https://indnet.in',
     'https://www.indnet.in',
@@ -276,6 +304,7 @@ async function bootstrap() {
       'Origin',
       'X-Requested-With',
     ],
+    exposedHeaders: ['X-Request-Id', 'Retry-After', 'Content-Disposition'],
   });
 
   // MAINTENANCE_MODE and the live `maintenance_mode` feature flag are enforced

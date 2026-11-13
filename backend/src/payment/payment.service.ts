@@ -509,11 +509,8 @@ export class PaymentService {
         line_items: data.line_items,
         reason: data.reason,
       } as any);
-      const saved = (await invoiceRepo.save(
-        creditNote,
-      )) as unknown as Invoice;
-      original.amount_paid =
-        (Number(original.amount_paid) || 0) + creditAmount;
+      const saved = (await invoiceRepo.save(creditNote)) as unknown as Invoice;
+      original.amount_paid = (Number(original.amount_paid) || 0) + creditAmount;
       original.amount_remaining = Math.max(
         0,
         (Number(original.total_amount) || 0) - original.amount_paid,
@@ -563,9 +560,7 @@ export class PaymentService {
       if (!original) throw new NotFoundException('Original invoice not found');
       const debitAmount = Number(data.amount);
       if (!Number.isFinite(debitAmount) || debitAmount <= 0) {
-        throw new BadRequestException(
-          'Debit amount must be greater than zero',
-        );
+        throw new BadRequestException('Debit amount must be greater than zero');
       }
       const debitNote = invoiceRepo.create({
         organization_id: orgId,
@@ -585,9 +580,7 @@ export class PaymentService {
         notes: data.notes,
         reason: data.reason,
       } as any);
-      const saved = (await invoiceRepo.save(
-        debitNote,
-      )) as unknown as Invoice;
+      const saved = (await invoiceRepo.save(debitNote)) as unknown as Invoice;
       // A debit note increases what the invoice owes. Raise the invoice total
       // (not just the remaining balance) so `recordPayment`'s
       // total_amount - amount_paid invariant does not erase it.

@@ -131,7 +131,9 @@ describe('PaymentGatewayService PayU webhook hardening', () => {
     expect(
       service.verifyPayUWebhookHash({ ...payload, amount: '1.00' }, hash, salt),
     ).toBe(false);
-    expect(service.verifyPayUWebhookHash(payload, 'deadbeef', salt)).toBe(false);
+    expect(service.verifyPayUWebhookHash(payload, 'deadbeef', salt)).toBe(
+      false,
+    );
   });
 
   it('refuses to cancel an order that a concurrent capture already claimed', async () => {

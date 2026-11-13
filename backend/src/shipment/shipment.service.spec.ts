@@ -26,7 +26,9 @@ describe('ShipmentService ordered status transitions', () => {
     repo.findOne.mockResolvedValue(makeShipment({ status: 'delivered' }));
     await expect(
       service.updateStatus('org_1', 'sh_1', 'pending', '', ''),
-    ).rejects.toThrow("Cannot transition shipment from 'delivered' to 'pending'");
+    ).rejects.toThrow(
+      "Cannot transition shipment from 'delivered' to 'pending'",
+    );
     expect(repo.save).not.toHaveBeenCalled();
   });
 

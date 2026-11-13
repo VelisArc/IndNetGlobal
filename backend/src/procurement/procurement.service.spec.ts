@@ -15,26 +15,26 @@ function buildService(overrides: Record<string, any> = {}) {
   const audit = { log: jest.fn() };
   const notification = { broadcast: jest.fn() };
   const service = new ProcurementService(
-    (overrides.dataSource || {}) as any,
+    overrides.dataSource || {},
     {} as any,
     {} as any,
     {} as any,
-    (overrides.quoteReqRepo || noopRepo) as any,
-    (overrides.quoteRepo || noopRepo) as any,
+    overrides.quoteReqRepo || noopRepo,
+    overrides.quoteRepo || noopRepo,
     {} as any,
     {} as any,
     {} as any,
     {} as any,
-    (overrides.poRepo || noopRepo) as any,
-    (overrides.orderItemRepo || noopRepo) as any,
-    (overrides.shipmentRepo || noopRepo) as any,
+    overrides.poRepo || noopRepo,
+    overrides.orderItemRepo || noopRepo,
+    overrides.shipmentRepo || noopRepo,
     {} as any,
-    (overrides.deliveryRepo || noopRepo) as any,
+    overrides.deliveryRepo || noopRepo,
     {} as any,
     {} as any,
-    (overrides.supplierProfileRepo || noopRepo) as any,
+    overrides.supplierProfileRepo || noopRepo,
     {} as any,
-    (overrides.inquiryRepo || noopRepo) as any,
+    overrides.inquiryRepo || noopRepo,
     {} as any,
     audit as any,
     notification as any,
@@ -100,9 +100,11 @@ describe('ProcurementService delivery approval guard', () => {
 describe('ProcurementService closePo guard', () => {
   it('refuses to close a draft purchase order', async () => {
     const poRepo = {
-      findOne: jest
-        .fn()
-        .mockResolvedValue({ id: 'po_1', status: 'draft', organization_id: 'org_1' }),
+      findOne: jest.fn().mockResolvedValue({
+        id: 'po_1',
+        status: 'draft',
+        organization_id: 'org_1',
+      }),
       save: jest.fn(),
     };
     const { service } = buildService({ poRepo });

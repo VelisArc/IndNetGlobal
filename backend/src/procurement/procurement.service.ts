@@ -1939,9 +1939,14 @@ export class ProcurementService {
     // Blocking pre-approval and terminal states here closes the side door
     // around the approval workflow.
     if (
-      ['draft', 'pending_approval', 'rejected', 'cancelled', 'closed', 'received'].includes(
-        po.status,
-      )
+      [
+        'draft',
+        'pending_approval',
+        'rejected',
+        'cancelled',
+        'closed',
+        'received',
+      ].includes(po.status)
     ) {
       throw new BadRequestException(
         `Cannot create a shipment for a purchase order in status '${po.status}'`,
@@ -2506,9 +2511,7 @@ export class ProcurementService {
   ): Promise<{ release_po: PurchaseOrder; remaining_committed: number }> {
     const releaseAmount = Number(data.release_amount);
     if (!Number.isFinite(releaseAmount) || releaseAmount <= 0) {
-      throw new BadRequestException(
-        'release_amount must be a positive number',
-      );
+      throw new BadRequestException('release_amount must be a positive number');
     }
     // Serialize releases against the same blanket PO: without a row lock two
     // concurrent releases could over-consume the committed value, and a
@@ -2585,8 +2588,7 @@ export class ProcurementService {
       const savedRelease = (await poRepo.save(
         releasePo,
       )) as unknown as PurchaseOrder;
-      blanket.consumed_value =
-        Number(blanket.consumed_value) + releaseAmount;
+      blanket.consumed_value = Number(blanket.consumed_value) + releaseAmount;
       if (Number(blanket.consumed_value) >= Number(blanket.committed_value))
         blanket.status = 'closed';
       await poRepo.save(blanket);

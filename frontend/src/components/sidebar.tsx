@@ -63,6 +63,7 @@ const navGroups = [
   {
     label: 'Discover',
     items: [
+      { href: '/find', label: 'Find Companies', icon: Building2 },
       { href: '/search', label: 'Find Products', icon: Search },
       { href: '/workspace/geo', label: 'Find Locations', icon: MapPin },
     ],

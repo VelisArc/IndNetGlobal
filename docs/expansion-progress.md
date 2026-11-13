@@ -8,6 +8,7 @@ implementation before adding overlapping features.
 | Operations Center (`bbb2586` / `8a7655f`) | Tasks, dependencies, checklists, history, exception triage, supplier delivery scorecards, overdue reminders |
 | Stock Control (`e330901` / `379a4b7`) | Blind stocktakes, independent review, atomic reconciliation, version protection, replenishment planner, shared safe CSV |
 | Current: Inbound Receiving | Expected-stock ledger, PO-line allocation, partial/quality receipts, request idempotency, linked receipt lots, incoming balance/planner integration, late/quality Operations tasks, supplier receipt-quality counts |
+| Company Finder | Public company browsing, combined business/location/category/quality/size filters, deterministic pagination, browser shortlist, four-company comparison, named searches, shared filter links, safe CSV and public-profile inquiry links |
 
 The current cycle also makes legacy procurement delivery recording transactional,
 guards terminal PO changes and item deactivation against open incoming commitments,

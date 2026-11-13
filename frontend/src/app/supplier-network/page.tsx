@@ -21,7 +21,7 @@ export default function SupplierNetworkPage() {
       eyebrow="Supplier Network"
       title="Find, verify, shortlist and collaborate with suppliers without middlemen"
       description="The supplier network combines verified public profiles, direct inquiries, certifications, capabilities and private supplier relationship management."
-      primaryHref="/search"
+      primaryHref="/find"
       primaryLabel="Browse Network"
       secondaryHref="/register"
       secondaryLabel="List Company"

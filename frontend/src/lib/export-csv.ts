@@ -4,6 +4,7 @@ export function exportCsv(filename: string, rows: unknown[][]) {
     .map((row) =>
       row
         .map((value) => {
+          if (typeof value === "number" && Number.isFinite(value)) return String(value);
           let text = String(value ?? "");
           if (/^[\s]*[=+@\-\t\r]/.test(text)) text = `'${text}`;
           return `"${text.replaceAll('"', '""')}"`;

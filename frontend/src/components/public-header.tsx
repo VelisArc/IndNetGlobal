@@ -16,7 +16,6 @@ import { useAuthStore } from '@/stores/auth-store';
 import { FeedbackReportModal } from './feedback-report-modal';
 
 const navLinks = [
-  { href: '/find', label: 'Find Companies' },
   { href: '/search', label: 'Marketplace' },
   { href: '/supplier-network', label: 'Suppliers' },
   { href: '/procurement', label: 'Procurement' },

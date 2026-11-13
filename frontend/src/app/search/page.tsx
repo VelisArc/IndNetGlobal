@@ -380,7 +380,6 @@ export default function SearchPage() {
 
           {/* ─── Main Content ─── */}
           <div className="flex-1 min-w-0">
-            <Link href="/find" className="mb-3 inline-flex border border-slate-300 bg-white px-4 py-2 text-sm font-medium">Find all companies · advanced filters & comparison →</Link>
             {/* Type switcher */}
             <div className="inline-flex border border-slate-200 bg-white mb-3">
               {(['products', 'suppliers'] as const).map((mode) => (

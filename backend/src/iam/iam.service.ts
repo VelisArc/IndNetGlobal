@@ -22,7 +22,6 @@ import { NotificationService } from '../notifications/services/notification.serv
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ROLE_PERMISSIONS } from '../constants/permissions.constants';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
-import { CompanyDirectoryDto } from './company-directory.dto';
 import { hashPassword, verifyPassword } from '../utils/hash.util';
 
 export interface CreateUserDto {
@@ -725,7 +724,7 @@ export class IamService {
    * without silently truncating the network at 50 rows.
    */
   async findOrganizationDirectory(
-    filter: CompanyDirectoryDto = {},
+    filter?: Partial<Organization> & { q?: string },
     page = 1,
     limit = 24,
   ): Promise<{
@@ -740,93 +739,14 @@ export class IamService {
       Math.max(Math.floor(Number(limit) || 24), 1),
       60,
     );
-    const query = this.buildPublicOrganizationQuery(filter).leftJoin(
-      CompanyProfile,
-      'company',
-      'company.org_id = org.id',
-    );
-    query.andWhere(
-      "(company.id IS NULL OR (company.is_active = true AND LOWER(company.status) NOT IN ('suspended', 'blocked', 'deactivated')))",
-    );
-    for (const field of ['state', 'city'] as const) {
-      if (filter[field]?.trim())
-        query.andWhere(`LOWER(org.${field}) = LOWER(:${field})`, {
-          [field]: filter[field].trim(),
-        });
-    }
-    if (filter.verification)
-      query.andWhere('LOWER(org.verification_status) = :verification', {
-        verification: filter.verification,
-      });
-    if (filter.min_rating !== undefined)
-      query.andWhere('company.rating >= :rating', {
-        rating: filter.min_rating,
-      });
-    if (filter.founded_before)
-      query.andWhere('company.founded_year <= :year', {
-        year: filter.founded_before,
-      });
-    if (filter.employees)
-      query.andWhere('company.employee_count_range = :employees', {
-        employees: filter.employees,
-      });
-    if (filter.revenue)
-      query.andWhere('company.revenue_range = :revenue', {
-        revenue: filter.revenue,
-      });
-    if (filter.offers_logistics)
-      query.andWhere('company.offers_logistics = :logistics', {
-        logistics: filter.offers_logistics === 'true',
-      });
-    if (filter.certification)
-      query.andWhere(
-        `EXISTS (SELECT 1 FROM company_certifications cert WHERE cert.company_id = company.id AND cert.is_active = true AND (cert.expiry_date IS NULL OR cert.expiry_date >= CURRENT_DATE) AND (:cert = 'any' OR LOWER(cert.certification_type) = LOWER(:cert)))`,
-        { cert: filter.certification },
-      );
-    const productExists = `EXISTS (SELECT 1 FROM catalog_products item WHERE item.organization_id = org.id AND item.is_active = true AND item.status = 'active' AND item.visibility = 'public' ${filter.category ? 'AND item.category_id = :category' : ''})`;
-    if (filter.category || filter.has_products)
-      query.andWhere(
-        `${filter.has_products === 'false' ? 'NOT ' : ''}${productExists}`,
-        { category: filter.category },
-      );
-    const sort = {
-      name: ['org.name', 'ASC'],
-      newest: ['org.created_at', 'DESC'],
-      oldest: ['org.created_at', 'ASC'],
-      rating: ['company.rating', 'DESC'],
-    }[filter.sort || 'name'];
-    query
-      .addSelect('company.rating')
-      .orderBy(sort[0], sort[1] as 'ASC' | 'DESC', 'NULLS LAST')
-      .addOrderBy('org.id', 'ASC');
-    const [organizations, total] = await query
+    const [organizations, total] = await this.buildPublicOrganizationQuery(
+      filter,
+    )
       .skip((safePage - 1) * safeLimit)
       .take(safeLimit)
       .getManyAndCount();
-    const profiles = organizations.length
-      ? await this.orgRepository.manager.getRepository(CompanyProfile).find({
-          where: { org_id: In(organizations.map((org) => org.id)) },
-          select: [
-            'org_id',
-            'company_name',
-            'rating',
-            'total_reviews',
-            'founded_year',
-            'employee_count_range',
-            'revenue_range',
-            'establishment_nature',
-            'key_products',
-            'offers_logistics',
-          ],
-        })
-      : [];
-    const profileMap = new Map(
-      profiles.map((profile) => [profile.org_id, profile]),
-    );
     return {
-      organizations: (await this.projectPublicOrganizations(organizations)).map(
-        (org) => ({ ...org, business: profileMap.get(org.id) || null }),
-      ),
+      organizations: await this.projectPublicOrganizations(organizations),
       total,
       page: safePage,
       limit: safeLimit,

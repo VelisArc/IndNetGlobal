@@ -54,14 +54,6 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
     db = await new DataSource({
       ...connection,
       schema,
-      ...(schema
-        ? {
-            extra: {
-              ...connection.extra,
-              options: `-c search_path=${schema},public`,
-            },
-          }
-        : {}),
       entities: [join(__dirname, '../../dist/**/entities/*.js')],
       synchronize: true,
     }).initialize();

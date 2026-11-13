@@ -7,6 +7,28 @@ import { ApiKeyService } from './api-key.service';
  * workspace key, and vice versa.
  */
 describe('ApiKeyService scope separation', () => {
+  it('separates operations read/write grants by workspace role', () => {
+    expect(
+      ApiKeyService.roleCanUseScope(
+        'workspace',
+        'procurement_manager',
+        'operations:write',
+      ),
+    ).toBe(true);
+    expect(
+      ApiKeyService.roleCanUseScope('workspace', 'viewer', 'operations:read'),
+    ).toBe(true);
+    expect(
+      ApiKeyService.roleCanUseScope('workspace', 'viewer', 'operations:write'),
+    ).toBe(false);
+    expect(
+      ApiKeyService.roleCanUseScope(
+        'workspace',
+        'finance_viewer',
+        'operations:write',
+      ),
+    ).toBe(false);
+  });
   it('grants the platform verification scopes to platform owners', () => {
     expect(
       ApiKeyService.roleCanUseScope('platform', 'owner', 'verifications:read'),

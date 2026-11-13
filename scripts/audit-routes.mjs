@@ -1,48 +1,55 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
-function walk(d, out = []) {
-  for (const f of fs.readdirSync(d)) {
-    const p = path.join(d, f);
-    const s = fs.statSync(p);
-    if (s.isDirectory()) walk(p, out);
-    else if (p.endsWith('.controller.ts')) out.push(p);
-  }
-  return out;
+const require = createRequire(path.resolve('backend/package.json'));
+const ts = require('typescript');
+const METHODS = new Map(['Get', 'Post', 'Put', 'Patch', 'Delete', 'Head', 'Options', 'All'].map(method => [method, method.toUpperCase()]));
+
+function walk(directory) {
+  return fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => {
+    const file = path.join(directory, entry.name);
+    return entry.isDirectory() ? walk(file) : file.endsWith('.controller.ts') ? [file] : [];
+  });
 }
-
+function decorators(node) {
+  if (!ts.canHaveDecorators(node)) return [];
+  return (ts.getDecorators(node) || []).flatMap(decorator => {
+    const call = decorator.expression;
+    return ts.isCallExpression(call) && ts.isIdentifier(call.expression)
+      ? [{ name: call.expression.text, args: call.arguments }]
+      : [];
+  });
+}
+function paths(expression) {
+  if (!expression) return [''];
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) return [expression.text];
+  if (ts.isArrayLiteralExpression(expression)) return expression.elements.flatMap(paths);
+  throw new Error(`Dynamic controller path needs explicit inventory support: ${expression.getText()}`);
+}
 const routes = [];
 for (const file of walk('backend/src')) {
-  const src = fs.readFileSync(file, 'utf8');
-  const lines = src.split(/\r?\n/);
-  let base = '';
-  for (let i = 0; i < lines.length; i++) {
-    const controllerMatch = lines[i].match(/@Controller\(([^)]*)\)/);
-    if (controllerMatch) {
-      base = controllerMatch[1].replace(/['"`]/g, '').trim();
-    }
-    const m = lines[i].match(/@(Get|Post|Put|Patch|Delete)\(\s*([^)]*)\)/);
-    if (!m) continue;
-    const args = m[2].trim();
-    const paths = args.startsWith('[')
-      ? [...args.matchAll(/['"`]([^'"`]*)['"`]/g)].map((match) => match[1])
-      : [args.replace(/^['"`]/, '').replace(/['"`]$/, '')];
-    let pub = false;
-    let roles = '';
-    for (let j = Math.max(0, i - 8); j < i; j++) {
-      if (/@Public\(/.test(lines[j])) pub = true;
-      const r = lines[j].match(/@Roles\(([^)]*)\)/);
-      if (r) roles = r[1];
-    }
-    for (const sub of paths) {
-      const full = '/' + [base, sub].filter(Boolean).join('/');
-      routes.push({ file, method: m[1].toUpperCase(), path: full.replace(/\/+/g, '/'), pub, roles });
+  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  for (const declaration of source.statements) {
+    if (!ts.isClassDeclaration(declaration)) continue;
+    const classDecorators = decorators(declaration);
+    const controller = classDecorators.find(d => d.name === 'Controller');
+    if (!controller) continue;
+    const inheritedRoles = classDecorators.find(d => d.name === 'Roles');
+    const inheritedPublic = classDecorators.some(d => d.name === 'Public');
+    for (const member of declaration.members) {
+      if (!ts.isMethodDeclaration(member)) continue;
+      const methodDecorators = decorators(member);
+      const roles = methodDecorators.find(d => d.name === 'Roles') || inheritedRoles;
+      const pub = inheritedPublic || methodDecorators.some(d => d.name === 'Public');
+      for (const decorator of methodDecorators.filter(d => METHODS.has(d.name))) {
+        for (const base of paths(controller.args[0])) for (const sub of paths(decorator.args[0])) {
+          routes.push({ file, method: METHODS.get(decorator.name), path: `/${[base, sub].filter(Boolean).join('/')}`.replace(/\/+/g, '/'), pub, roles: roles ? roles.args.map(arg => arg.getText(source)).join(', ') : '' });
+        }
+      }
     }
   }
 }
-
 fs.writeFileSync('scripts/backend-routes.json', JSON.stringify(routes, null, 1));
-console.log('routes', routes.length);
-for (const r of routes) {
-  console.log(r.method.padEnd(6), r.path.padEnd(70), r.pub ? 'PUBLIC' : '', r.roles ? 'roles=' + r.roles : '');
-}
+console.log(`Inventoried ${routes.length} routes from TypeScript decorators, including inherited and multiline permissions.`);
+if (process.argv.includes('--verbose')) for (const route of routes) console.log(`${route.method.padEnd(7)} ${route.path} ${route.pub ? 'PUBLIC' : route.roles}`);

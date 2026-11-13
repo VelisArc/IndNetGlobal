@@ -46,6 +46,7 @@ import { ActivityModule } from './activity/activity.module';
 import { ActivityInterceptor } from './activity/activity.interceptor';
 import { MarketplaceModule } from './marketplace/marketplace.module';
 import { DisputeModule } from './dispute/dispute.module';
+import { OperationsModule } from './operations/operations.module';
 
 @Module({
   imports: [
@@ -71,6 +72,7 @@ import { DisputeModule } from './dispute/dispute.module';
     ProcurementModule,
     MarketplaceModule,
     DisputeModule,
+    OperationsModule,
     ChatModule,
     GeoModule,
     InventoryModule,

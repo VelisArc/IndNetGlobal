@@ -272,6 +272,7 @@ export class JwtAuthGuard implements CanActivate {
       )
         return null;
       const mappings: Array<[RegExp, string]> = [
+        [/private\/operations(?:\/|$)/i, 'operations'],
         // Key management is a workspace-administration capability, covered by
         // the settings scopes that every owner/admin role already holds.
         [/api-keys/i, 'settings'],

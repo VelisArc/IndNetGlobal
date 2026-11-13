@@ -22,6 +22,7 @@ export const PERSONAL_NAV_HREFS = new Set<string>([
 
 /** Modules that only make sense once a company profile exists. */
 export const COMPANY_ONLY_PREFIXES: readonly string[] = [
+  '/workspace/operations',
   '/workspace/products',
   '/workspace/suppliers',
   '/workspace/quotes',
@@ -44,6 +45,7 @@ export const COMPANY_ONLY_PREFIXES: readonly string[] = [
 ];
 
 const MODULE_LABELS: Record<string, string> = {
+  '/workspace/operations': 'Operations Center',
   '/workspace/products': 'Products & BOM',
   '/workspace/suppliers': 'Supplier Network',
   '/workspace/connections': 'Ecosystem Connections',

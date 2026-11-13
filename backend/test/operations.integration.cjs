@@ -1,0 +1,211 @@
+/* Isolated integration smoke: real SQLite transactions; no production access. */
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { join } = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { DataSource } = require('typeorm');
+const { OperationsService } = require('../dist/operations/operations.service');
+const {
+  OperationsReminderService,
+} = require('../dist/operations/operations-reminder.service');
+const {
+  OperationTask,
+} = require('../dist/operations/entities/operation-task.entity');
+const { Organization } = require('../dist/iam/entities/organization.entity');
+const { User } = require('../dist/iam/entities/user.entity');
+const {
+  Notification,
+} = require('../dist/notifications/entities/notification.entity');
+const { Warehouse, InventoryItem } = require('../dist/inventory/entities');
+const {
+  PurchaseOrder,
+} = require('../dist/procurement/entities/purchase-order.entity');
+
+(async () => {
+  const db = new DataSource({
+    type: 'better-sqlite3',
+    database: ':memory:',
+    entities: [join(__dirname, '../dist/**/entities/*.js')],
+    synchronize: true,
+  });
+  await db.initialize();
+  try {
+    const orgs = db.getRepository(Organization);
+    const org = await orgs.save(
+      orgs.create({ name: 'Integration A', type: 'Buyer', status: 'active' }),
+    );
+    const otherOrg = await orgs.save(
+      orgs.create({ name: 'Integration B', type: 'Buyer', status: 'active' }),
+    );
+    const users = db.getRepository(User);
+    const actor = await users.save(
+      users.create({
+        organization_id: org.id,
+        email: 'a@example.test',
+        first_name: 'Owner',
+        last_name: 'A',
+        password_hash: 'test-only',
+        role: 'org_admin',
+      }),
+    );
+    const member = await users.save(
+      users.create({
+        organization_id: org.id,
+        email: 'b@example.test',
+        first_name: 'Member',
+        last_name: 'B',
+        password_hash: 'test-only',
+        role: 'procurement_manager',
+      }),
+    );
+    const outsider = await users.save(
+      users.create({
+        organization_id: otherOrg.id,
+        email: 'c@example.test',
+        first_name: 'Other',
+        last_name: 'C',
+        password_hash: 'test-only',
+        role: 'org_admin',
+      }),
+    );
+    const notifications = {
+      createNotification: (data) => db.getRepository(Notification).save(data),
+    };
+    const operations = new OperationsService(db, notifications);
+    const first = await operations.create(actor, {
+      title: 'Approve replenishment',
+    });
+    const child = await operations.create(actor, {
+      title: 'Place replenishment order',
+      assignee_id: member.id,
+      blocked_by_id: first.id,
+      checklist: [{ id: randomUUID(), text: 'Confirm quantity', done: false }],
+    });
+    await assert.rejects(
+      operations.detail(outsider, first.id),
+      /Task not found/,
+    );
+    await assert.rejects(
+      operations.create(actor, {
+        title: 'Invalid assignment',
+        assignee_id: outsider.id,
+      }),
+      /active member/,
+    );
+    await assert.rejects(
+      operations.update(actor, first.id, {
+        version: 1,
+        blocked_by_id: child.id,
+      }),
+      /cycle/,
+    );
+    await assert.rejects(
+      operations.update(actor, child.id, { version: 1, status: 'done' }),
+      /checklist/,
+    );
+    await assert.rejects(
+      operations.update(actor, child.id, {
+        version: 1,
+        status: 'done',
+        checklist: child.checklist.map((i) => ({ ...i, done: true })),
+      }),
+      /dependency/,
+    );
+    await operations.update(actor, first.id, { version: 1, status: 'done' });
+    const completed = await operations.update(actor, child.id, {
+      version: 1,
+      status: 'done',
+      checklist: child.checklist.map((i) => ({ ...i, done: true })),
+    });
+    assert.equal(completed.status, 'done');
+    await assert.rejects(
+      operations.update(actor, child.id, { version: 1, status: 'todo' }),
+      /task changed/,
+    );
+    await operations.comment(member, child.id, 'Order ready for release');
+    assert.equal((await operations.events(actor, child.id)).total, 3);
+    const warehouse = await db
+      .getRepository(Warehouse)
+      .save({ organization_id: org.id, name: 'Main', code: 'MAIN' });
+    const stock = await db
+      .getRepository(InventoryItem)
+      .save({
+        warehouse_id: warehouse.id,
+        name: 'Steel coils',
+        sku: 'STEEL',
+        quantity_available: 2,
+        reorder_point: 10,
+        reorder_quantity: 20,
+      });
+    const signals = await operations.signals(actor);
+    assert.equal(signals.totals.inventory, 1);
+    assert.equal((await operations.signals(outsider)).items.length, 0);
+    const followup = await operations.triage(actor, {
+      resource_type: 'inventory',
+      resource_id: stock.id,
+    });
+    const repeated = await operations.triage(actor, {
+      resource_type: 'inventory',
+      resource_id: stock.id,
+    });
+    assert.equal(followup.id, repeated.id);
+    const due = await operations.create(actor, {
+      title: 'Urgent deadline',
+      assignee_id: member.id,
+      due_at: new Date(Date.now() - 10000).toISOString(),
+    });
+    const reminders = new OperationsReminderService(db);
+    assert.equal((await reminders.run()).reminded, 1);
+    assert.equal((await reminders.run()).reminded, 0);
+    assert.ok(
+      (await db.getRepository(OperationTask).findOneBy({ id: due.id }))
+        .overdue_notified_at,
+    );
+    const pos = db.getRepository(PurchaseOrder);
+    const supplier = randomUUID();
+    await pos.save([
+      {
+        organization_id: org.id,
+        po_number: 'TEST-INR',
+        supplier_id: supplier,
+        supplier_name: 'Steel Works',
+        status: 'received',
+        currency: 'INR',
+        total_amount: 100,
+        delivery_date: '2026-01-01',
+        actual_delivery_date: new Date('2026-01-01'),
+      },
+      {
+        organization_id: org.id,
+        po_number: 'TEST-USD',
+        supplier_id: supplier,
+        supplier_name: 'Steel Works',
+        status: 'acknowledged',
+        currency: 'USD',
+        total_amount: 50,
+      },
+    ]);
+    const scorecards = await operations.scorecards(actor, '2020-01-01');
+    assert.equal(scorecards.items.length, 2);
+    assert.equal(
+      scorecards.items.find((s) => s.currency === 'INR').on_time_percent,
+      100,
+    );
+    assert.equal(
+      scorecards.items.find((s) => s.currency === 'USD').on_time_percent,
+      null,
+    );
+    assert.equal(
+      (await operations.scorecards(outsider, '2020-01-01')).items.length,
+      0,
+    );
+    console.log(
+      'PASS operations integration: tenant isolation, assignees, dependencies, checklist completion, version conflicts, history, stock signals, idempotent triage, reminder deduplication, supplier currency separation',
+    );
+  } finally {
+    await db.destroy();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

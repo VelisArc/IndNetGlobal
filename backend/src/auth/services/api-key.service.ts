@@ -15,6 +15,8 @@ import { Organization } from '../../iam/entities/organization.entity';
 import { CompanyProfile } from '../../public-profile/entities/company-profile.entity';
 
 const WORKSPACE_SCOPES = [
+  'operations:read',
+  'operations:write',
   'products:read',
   'products:write',
   'suppliers:read',
@@ -97,6 +99,8 @@ const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
   super_admin: WORKSPACE_SCOPES,
   org_admin: WORKSPACE_SCOPES,
   procurement_manager: [
+    'operations:read',
+    'operations:write',
     'products:read',
     'products:write',
     'suppliers:read',
@@ -134,6 +138,8 @@ const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
     'subscription:read',
   ],
   approver: [
+    'operations:read',
+    'operations:write',
     'products:read',
     'suppliers:read',
     'inquiries:read',
@@ -154,6 +160,8 @@ const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
     'assistant:read',
   ],
   product_designer: [
+    'operations:read',
+    'operations:write',
     'products:read',
     'products:write',
     'suppliers:read',
@@ -169,6 +177,7 @@ const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
     'assistant:read',
   ],
   finance_viewer: [
+    'operations:read',
     'orders:read',
     'payments:read',
     'analytics:read',

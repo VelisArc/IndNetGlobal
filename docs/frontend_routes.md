@@ -46,6 +46,7 @@ excluded from navigation.
 | Route | Personal | Company |
 | --- | --- | --- |
 | `/workspace` | yes | yes |
+| `/workspace/operations` | no | yes (tasks, exceptions, supplier performance) |
 | `/workspace/geo` | yes | yes |
 | `/workspace/connections` | yes | yes |
 | `/workspace/inquiries` | yes | yes |

@@ -3,6 +3,13 @@
 Authorisation is enforced server-side. The frontend mirrors the same rules only
 to hide modules; it is never the authority.
 
+Operations Center is company-only. Workspace members share task visibility;
+owners/admins/procurement managers manage all tasks and can read cross-module
+exceptions and supplier scorecards. Other writable members edit tasks they created
+or own as assignee. Viewers and finance viewers are read-only. Workspace API keys
+need explicit `operations:read` / `operations:write` grants; existing keys are not
+silently expanded. See [Operations Center](operations-center.md).
+
 ## Guard chain
 
 Private routes use a combination of:

@@ -4,35 +4,35 @@
   "method": "GET",
   "path": "/api/v1/private/admin/activity",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_AUDIT_ROLES"
  },
  {
   "file": "backend\\src\\activity\\activity-admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/activity/members",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_AUDIT_ROLES"
  },
  {
   "file": "backend\\src\\activity\\activity.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/activity",
   "pub": false,
-  "roles": ""
+  "roles": "...ACCOUNTABILITY_ROLES"
  },
  {
   "file": "backend\\src\\activity\\activity.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/activity/members",
   "pub": false,
-  "roles": ""
+  "roles": "...ACCOUNTABILITY_ROLES"
  },
  {
   "file": "backend\\src\\activity\\activity.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/activity/resource/:type/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...ACCOUNTABILITY_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
@@ -46,7 +46,7 @@
   "method": "GET",
   "path": "/api/v1/private/admin/overview",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
@@ -60,63 +60,63 @@
   "method": "PATCH",
   "path": "/api/v1/private/admin/organizations/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/organizations/:id/dossier",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/users/:id/dossier",
   "pub": false,
-  "roles": "...PLATFORM_READ_ROLES"
+  "roles": "...PLATFORM_USER_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/teams",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_TEAM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/admin/teams/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
-  "path": "/api/v1/private/admin/teams/:id/invitations",
-  "pub": false,
-  "roles": ""
- },
- {
-  "file": "backend\\src\\admin\\admin.controller.ts",
-  "method": "POST",
   "path": "/api/v1/private/admin/teams/:id/invitations",
   "pub": false,
   "roles": "...PLATFORM_TEAM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/admin/teams/:id/invitations",
+  "pub": false,
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
+ },
+ {
+  "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/admin/teams/:id/invitations/:invitationId",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/platform-team",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
@@ -130,42 +130,42 @@
   "method": "PATCH",
   "path": "/api/v1/private/admin/platform-team/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/admin/platform-team/invitations/:invitationId",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/connections",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_TEAM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/connections/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_TEAM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/admin/connections/:id",
   "pub": false,
-  "roles": "...PLATFORM_TEAM_READ_ROLES"
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/admin/connections/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
@@ -179,91 +179,91 @@
   "method": "GET",
   "path": "/api/v1/private/admin/payments",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_PAYMENT_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/catalog/products",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_USER_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/admin/catalog/products/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/users",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_USER_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/admin/users/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_SUPPORT_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/admin/users/:id/sessions/:sessionId",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_SUPPORT_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/synonyms",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_ADMIN_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/admin/synonyms/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_ADMIN_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/audit-logs",
   "pub": false,
-  "roles": "...PLATFORM_ADMIN_ROLES"
+  "roles": "...PLATFORM_AUDIT_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/feature-flags",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/admin/feature-flags/:key",
   "pub": false,
-  "roles": "...PLATFORM_READ_ROLES"
+  "roles": "...PLATFORM_ADMIN_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/admin/feature-flags/reset",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_ADMIN_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/broadcasts",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
@@ -284,28 +284,28 @@
   "method": "POST",
   "path": "/api/v1/private/admin/broadcasts",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/admin/organizations/:id/subscription-override",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_ADMIN_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/analytics/platform",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/chat-reports",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_SUPPORT_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
@@ -319,49 +319,49 @@
   "method": "GET",
   "path": "/api/v1/private/admin/monitoring/abuse-summary",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/notifications/delivery-history",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\admin\\admin.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/admin/payments/:id/refund",
   "pub": false,
-  "roles": "...PLATFORM_READ_ROLES"
+  "roles": "...PLATFORM_REFUND_ROLES"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/reports",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/analytics/reports",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/reports/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/analytics/reports/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
@@ -375,112 +375,112 @@
   "method": "GET",
   "path": "/api/v1/private/analytics/procurement",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/suppliers/performance",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/inventory",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/financial",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/dashboards",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/analytics/dashboards",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/analytics/dashboards/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/analytics/dashboards/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/kpis",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/summary",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/dashboard",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/cohort",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/funnel",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/spend-cube",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/savings",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/analytics/top-suppliers",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\analytics\\analytics.controller.ts",
@@ -494,7 +494,7 @@
   "method": "GET",
   "path": "/api/v1/private/analytics/export",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\app.controller.ts",
@@ -515,63 +515,63 @@
   "method": "GET",
   "path": "/api/v1/private/assistant/overview",
   "pub": false,
-  "roles": ""
+  "roles": "Role.SUPER_ADMIN, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
  },
  {
   "file": "backend\\src\\assistant\\assistant.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/assistant/recommendations",
   "pub": false,
-  "roles": ""
+  "roles": "Role.SUPER_ADMIN, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
  },
  {
   "file": "backend\\src\\assistant\\assistant.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/assistant/risk",
   "pub": false,
-  "roles": ""
+  "roles": "Role.SUPER_ADMIN, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER, Role.PRODUCT_DESIGNER, Role.VIEWER"
  },
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/logs",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/summary",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/report",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/resource/:type/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/export",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/audit/anomalies",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\audit\\audit.controller.ts",
@@ -585,14 +585,14 @@
   "method": "GET",
   "path": "/api/v1/private/audit/login-history",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/api-keys/templates",
   "pub": false,
-  "roles": ""
+  "roles": "...workspaceKeyRoles"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
@@ -627,21 +627,21 @@
   "method": "POST",
   "path": "/api/v1/private/api-keys/:id/enable",
   "pub": false,
-  "roles": ""
+  "roles": "...workspaceKeyRoles"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/api-keys/:id/rotate",
   "pub": false,
-  "roles": ""
+  "roles": "...workspaceKeyRoles"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/admin/api-keys/templates",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
@@ -676,14 +676,14 @@
   "method": "POST",
   "path": "/api/v1/private/admin/api-keys/:id/enable",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\auth\\api-keys.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/admin/api-keys/:id/rotate",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
@@ -837,21 +837,21 @@
   "method": "POST",
   "path": "/api/v1/auth/invite",
   "pub": false,
-  "roles": ""
+  "roles": "'super_admin', 'org_admin'"
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "GET",
   "path": "/api/v1/auth/invitations",
   "pub": false,
-  "roles": ""
+  "roles": "'super_admin', 'org_admin'"
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/auth/invitations/:id",
   "pub": false,
-  "roles": ""
+  "roles": "'super_admin', 'org_admin'"
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
@@ -900,14 +900,14 @@
   "method": "POST",
   "path": "/api/v1/auth/sso/providers",
   "pub": false,
-  "roles": ""
+  "roles": "'super_admin', 'org_admin'"
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "GET",
   "path": "/api/v1/auth/sso/providers",
   "pub": false,
-  "roles": ""
+  "roles": "'super_admin', 'org_admin'"
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
@@ -1053,8 +1053,8 @@
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "GET",
   "path": "/api/v1/public/catalog/admin/categories",
-  "pub": true,
-  "roles": ""
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
@@ -1068,21 +1068,21 @@
   "method": "PUT",
   "path": "/api/v1/public/catalog/admin/categories/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/public/catalog/admin/categories/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "GET",
   "path": "/api/v1/public/catalog/admin/products",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
@@ -1096,35 +1096,35 @@
   "method": "PUT",
   "path": "/api/v1/public/catalog/admin/products/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "POST",
   "path": "/api/v1/public/catalog/admin/products/:id/duplicate",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/public/catalog/admin/products/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "POST",
   "path": "/api/v1/public/catalog/admin/products/:productId/images/upload",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\catalog\\catalog.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/public/catalog/admin/products/:productId/images/:imageId",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\chat\\chat.controller.ts",
@@ -1425,7 +1425,7 @@
   "method": "POST",
   "path": "/api/v1/private/disputes",
   "pub": false,
-  "roles": ""
+  "roles": "...WORKSPACE_DISPUTE_ROLES"
  },
  {
   "file": "backend\\src\\dispute\\dispute.controller.ts",
@@ -1453,14 +1453,14 @@
   "method": "POST",
   "path": "/api/v1/private/disputes/:id/propose",
   "pub": false,
-  "roles": ""
+  "roles": "...WORKSPACE_DISPUTE_ROLES"
  },
  {
   "file": "backend\\src\\dispute\\dispute.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/disputes/:id/accept",
   "pub": false,
-  "roles": ""
+  "roles": "...WORKSPACE_DISPUTE_ROLES"
  },
  {
   "file": "backend\\src\\dispute\\dispute.controller.ts",
@@ -1474,7 +1474,7 @@
   "method": "GET",
   "path": "/api/v1/private/admin/disputes",
   "pub": false,
-  "roles": "...WORKSPACE_DISPUTE_ROLES"
+  "roles": "...PLATFORM_READ_ROLES"
  },
  {
   "file": "backend\\src\\dispute\\dispute.controller.ts",
@@ -1488,161 +1488,161 @@
   "method": "PATCH",
   "path": "/api/v1/private/admin/disputes/:id",
   "pub": false,
-  "roles": "...PLATFORM_READ_ROLES"
+  "roles": "...PLATFORM_OPERATIONS_ROLES"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/upload",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents/expiring",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents/:id",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/documents/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents/:id/download",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/share",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/compliance/checklists",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents/compliance/checklists",
-  "pub": false,
-  "roles": ""
- },
- {
-  "file": "backend\\src\\document\\document.controller.ts",
-  "method": "POST",
-  "path": "/api/v1/private/documents/compliance/checklists/:id/review",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
+  "path": "/api/v1/private/documents/compliance/checklists/:id/review",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.APPROVER"
+ },
+ {
+  "file": "backend\\src\\document\\document.controller.ts",
+  "method": "POST",
   "path": "/api/v1/private/documents/:id/versions",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents/:id/versions",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents/:id/versions/:version",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/:id/versions/:version/restore",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/:id/scan",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/scan-all",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/:id/ocr",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/:id/watermark",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/documents/:id/watermarked-url",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/:id/expiration",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/retention/apply",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/documents/:id/signature/request",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\document\\document.controller.ts",
@@ -1669,7 +1669,7 @@
   "file": "backend\\src\\feedback\\feedback.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/feedback",
-  "pub": false,
+  "pub": true,
   "roles": ""
  },
  {
@@ -1677,7 +1677,7 @@
   "method": "GET",
   "path": "/api/v1/private/admin/feedback",
   "pub": false,
-  "roles": ""
+  "roles": "...adminRoles"
  },
  {
   "file": "backend\\src\\feedback\\feedback.controller.ts",
@@ -1726,7 +1726,7 @@
   "method": "POST",
   "path": "/api/v1/geo/entities",
   "pub": false,
-  "roles": ""
+  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_OPERATIONS"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
@@ -1747,21 +1747,21 @@
   "method": "POST",
   "path": "/api/v1/geo/listings",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
   "method": "PUT",
   "path": "/api/v1/geo/listings/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/geo/listings/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
@@ -1803,14 +1803,14 @@
   "method": "POST",
   "path": "/api/v1/geo/leads/:id/qualify",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
   "method": "POST",
   "path": "/api/v1/geo/leads/:id/assign",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\geo\\geo.controller.ts",
@@ -1845,7 +1845,7 @@
   "method": "POST",
   "path": "/api/v1/geo/listings/:id/verify",
   "pub": false,
-  "roles": ""
+  "roles": "Role.SUPER_ADMIN, Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\health.controller.ts",
@@ -1914,21 +1914,21 @@
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/public/organizations",
-  "pub": false,
+  "pub": true,
   "roles": ""
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/public/organizations/directory",
-  "pub": false,
+  "pub": true,
   "roles": ""
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/public/organizations/:id",
-  "pub": false,
+  "pub": true,
   "roles": ""
  },
  {
@@ -1936,28 +1936,28 @@
   "method": "POST",
   "path": "/api/v1/private/iam/organizations",
   "pub": false,
-  "roles": ""
+  "roles": "Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "PUT",
   "path": "/api/v1/private/iam/organizations/:id",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN"
+  "roles": "Role.SUPER_ADMIN, Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/iam/organizations/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/iam/users",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
@@ -1971,49 +1971,49 @@
   "method": "GET",
   "path": "/api/v1/private/iam/users/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/iam/users",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "PUT",
   "path": "/api/v1/private/iam/users/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/iam/users/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/iam/teams",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/iam/teams/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/iam/teams",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
@@ -2027,21 +2027,21 @@
   "method": "DELETE",
   "path": "/api/v1/private/iam/teams/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/iam/users/:id/permissions",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/iam/users/:id/has-permission",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
@@ -2076,7 +2076,7 @@
   "method": "POST",
   "path": "/api/v1/private/iam/connections",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
@@ -2097,14 +2097,14 @@
   "method": "PUT",
   "path": "/api/v1/private/iam/connections/:id/accept",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "PUT",
   "path": "/api/v1/private/iam/connections/:id/reject",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
@@ -2125,7 +2125,7 @@
   "method": "DELETE",
   "path": "/api/v1/private/iam/connections/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
@@ -2153,14 +2153,14 @@
   "method": "PUT",
   "path": "/api/v1/private/iam/product-connections/:id/accept",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
   "method": "PUT",
   "path": "/api/v1/private/iam/product-connections/:id/reject",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.SUPER_ADMIN, Role.OWNER"
  },
  {
   "file": "backend\\src\\iam\\iam.controller.ts",
@@ -2202,14 +2202,14 @@
   "method": "POST",
   "path": "/api/v1/private/inventory/warehouses",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/inventory/warehouses",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+  "roles": ""
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
@@ -2223,14 +2223,14 @@
   "method": "PUT",
   "path": "/api/v1/private/inventory/warehouses/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/inventory/warehouses/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
@@ -2244,7 +2244,7 @@
   "method": "POST",
   "path": "/api/v1/private/inventory/items",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
@@ -2272,28 +2272,28 @@
   "method": "PUT",
   "path": "/api/v1/private/inventory/items/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/inventory/items/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/inventory/valuation/:warehouseId",
   "pub": false,
-  "roles": "Role.ORG_ADMIN"
+  "roles": ""
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/movements",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
@@ -2307,14 +2307,14 @@
   "method": "POST",
   "path": "/api/v1/private/inventory/adjustments",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/lots",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
@@ -2335,21 +2335,21 @@
   "method": "POST",
   "path": "/api/v1/private/inventory/items/:itemId/reserve",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/items/:itemId/release-reservation",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/cycle-counts",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
@@ -2384,28 +2384,28 @@
   "method": "POST",
   "path": "/api/v1/private/inventory/transfers",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/transfers/:transferId/receive",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/items/bulk-update",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/warehouses/:warehouseId/items/bulk",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
@@ -2440,7 +2440,7 @@
   "method": "POST",
   "path": "/api/v1/private/marketplace/orders/:id/mark-paid",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
@@ -2454,14 +2454,14 @@
   "method": "POST",
   "path": "/api/v1/private/marketplace/orders/:id/refund",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/marketplace/orders/:id/status",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
@@ -2482,42 +2482,42 @@
   "method": "POST",
   "path": "/api/v1/private/marketplace/orders/:id/shipping-requests",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "PATCH",
   "path": "/api/v1/private/marketplace/shipping-requests/:id/quote",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/marketplace/shipping-requests/:id/accept",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/marketplace/shipping-requests/:id/reject",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/marketplace/shipping-requests/:id/decline",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\marketplace\\marketplace.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/marketplace/shipping-requests/:id/cancel",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN"
  },
  {
   "file": "backend\\src\\notifications\\notification.controller.ts",
@@ -2615,14 +2615,14 @@
   "method": "POST",
   "path": "/api/v1/private/notifications/push/send",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\notifications\\notification.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/notifications/broadcast",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\notifications\\notification.controller.ts",
@@ -2639,11 +2639,88 @@
   "roles": ""
  },
  {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/operations/tasks",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/operations/summary",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/operations/members",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/operations/signals",
+  "pub": false,
+  "roles": "...MANAGE"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/operations/supplier-scorecards",
+  "pub": false,
+  "roles": "...MANAGE"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/operations/signals/task",
+  "pub": false,
+  "roles": "...MANAGE"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/operations/tasks",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/operations/tasks/:id",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/operations/tasks/:id",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/operations/tasks/:id/events",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\operations\\operations.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/operations/tasks/:id/comments",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/payment/gateway/providers",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_PAYMENT_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
@@ -2657,7 +2734,7 @@
   "method": "POST",
   "path": "/api/v1/private/payment/gateway/orders",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_PAYMENT_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
@@ -2671,21 +2748,21 @@
   "method": "POST",
   "path": "/api/v1/private/payment/gateway/orders/:orderId/capture",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_REFUND_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/gateway/orders/:orderId/cancel",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_PAYMENT_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/gateway/refunds",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_REFUND_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
@@ -2699,7 +2776,7 @@
   "method": "POST",
   "path": "/api/v1/private/payment/terms",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
@@ -2720,21 +2797,21 @@
   "method": "PUT",
   "path": "/api/v1/private/payment/terms/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/payment/terms/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/invoices",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
@@ -2755,21 +2832,21 @@
   "method": "PUT",
   "path": "/api/v1/private/payment/invoices/:id/status",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/invoices/:id/pay",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/payments",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
@@ -2790,28 +2867,28 @@
   "method": "POST",
   "path": "/api/v1/private/payment/invoices/credit-note",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/invoices/debit-note",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/payments/:id/refund",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/invoices/:id/tax-line",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
@@ -2825,7 +2902,7 @@
   "method": "POST",
   "path": "/api/v1/private/payment/dunning/run",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
@@ -2839,21 +2916,21 @@
   "method": "POST",
   "path": "/api/v1/private/payment/prepayments",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/reconcile",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/payment/invoices/recurring",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\payment\\payment.controller.ts",
@@ -2867,84 +2944,84 @@
   "method": "POST",
   "path": "/api/v1/private/procurement/blueprints",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PRODUCT_DESIGNER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/blueprints",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/blueprints/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "PUT",
   "path": "/api/v1/private/procurement/blueprints/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/procurement/blueprints/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/blueprints/:blueprintId/bom-items",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/blueprints/:blueprintId/bom-items",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
-  "path": "/api/v1/private/procurement/bom-items/:bomItemId",
-  "pub": false,
-  "roles": ""
- },
- {
-  "file": "backend\\src\\procurement\\procurement.controller.ts",
-  "method": "DELETE",
   "path": "/api/v1/private/procurement/bom-items/:bomItemId",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
+  "method": "DELETE",
+  "path": "/api/v1/private/procurement/bom-items/:bomItemId",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/bom-items/:bomItemId/supplier-matches",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/bom-items/:bomItemId/supplier-matches",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/supplier-profile",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
@@ -2958,63 +3035,63 @@
   "method": "GET",
   "path": "/api/v1/private/procurement/suppliers",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
-  "path": "/api/v1/private/procurement/quote-requests",
-  "pub": false,
-  "roles": ""
- },
- {
-  "file": "backend\\src\\procurement\\procurement.controller.ts",
-  "method": "GET",
   "path": "/api/v1/private/procurement/quote-requests",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/procurement/quote-requests",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
+ },
+ {
+  "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/quote-requests/:rfqId/send",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/quotes",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/quote-requests/:rfqId/quotes",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/quotes",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/quotes/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/quote-requests/:rfqId/compare",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
@@ -3028,119 +3105,119 @@
   "method": "POST",
   "path": "/api/v1/private/procurement/quotes/:id/reject",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "PUT",
   "path": "/api/v1/private/procurement/quotes/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/approvals",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/approvals",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/approvals/:id/decision",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
+  "roles": "Role.ORG_ADMIN, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/approval-policies",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/approval-policies",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/purchase-orders/from-quote",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/purchase-orders",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/purchase-orders/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "PUT",
   "path": "/api/v1/private/procurement/purchase-orders/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/shipments",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/shipments/:shipmentId/items",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/shipments",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/deliveries",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/budgets",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/budgets",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
@@ -3154,126 +3231,126 @@
   "method": "PUT",
   "path": "/api/v1/private/procurement/budgets/:id",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/budgets/check",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/cost-centers",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/cost-centers",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/purchase-orders/blanket",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/purchase-orders/:blanketPoId/release",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/purchase-orders/:id/acknowledge",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/purchase-orders/:id/cancel",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/purchase-orders/:id/close",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/purchase-orders/bulk-status",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/purchase-orders/:id/three-way-match",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/suppliers/:supplierId/scorecard",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/procurement/suppliers/blacklist",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/suppliers/:supplierId/blacklist",
   "pub": false,
-  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER"
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/procurement/suppliers/:supplierId/blacklist",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/approvals/:id/delegate",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/approvals/:id/escalate",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.APPROVER"
  },
  {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/quote-requests/bulk",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
@@ -3363,7 +3440,7 @@
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
   "method": "GET",
   "path": "/api/v1/public/organizations/:organizationId/logo",
-  "pub": false,
+  "pub": true,
   "roles": ""
  },
  {
@@ -3385,14 +3462,14 @@
   "method": "PUT",
   "path": "/api/v1/me/profile/status",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
   "method": "GET",
   "path": "/api/v1/me/profile/reviews",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
@@ -3406,7 +3483,7 @@
   "method": "PUT",
   "path": "/api/v1/me/profile/reviews/:reviewId/response",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
@@ -3588,21 +3665,21 @@
   "method": "GET",
   "path": "/api/v1/verifications",
   "pub": false,
-  "roles": ""
+  "roles": "...new Set([...PLATFORM_AUDIT_ROLES, ...PLATFORM_SUPPORT_ROLES])"
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
   "method": "GET",
   "path": "/api/v1/verifications/:id",
   "pub": false,
-  "roles": ""
+  "roles": "...new Set([...PLATFORM_AUDIT_ROLES, ...PLATFORM_SUPPORT_ROLES])"
  },
  {
   "file": "backend\\src\\public-profile\\public-profile.controller.ts",
   "method": "POST",
   "path": "/api/v1/verifications/:id/review",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_SUPPORT_ROLES"
  },
  {
   "file": "backend\\src\\search\\search.controller.ts",
@@ -3672,7 +3749,7 @@
   "method": "POST",
   "path": "/api/v1/private/shipments",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\shipment\\shipment.controller.ts",
@@ -3699,8 +3776,8 @@
   "file": "backend\\src\\shipment\\shipment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/shipments/:id/status",
-  "pub": true,
-  "roles": ""
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\shipment\\shipment.controller.ts",
@@ -3714,7 +3791,7 @@
   "method": "POST",
   "path": "/api/v1/private/shipments/:id/container",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\shipment\\shipment.controller.ts",
@@ -3728,14 +3805,14 @@
   "method": "POST",
   "path": "/api/v1/private/shipments/:id/freight",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\shipment\\shipment.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/shipments/:id/customs",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\shipment\\shipment.controller.ts",
@@ -3770,7 +3847,7 @@
   "method": "POST",
   "path": "/api/v1/private/shipments/:id/return",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
  },
  {
   "file": "backend\\src\\shipment\\shipment.controller.ts",
@@ -3791,7 +3868,7 @@
   "method": "POST",
   "path": "/api/v1/subscription/upgrade",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
@@ -3818,8 +3895,8 @@
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/subscription/switch-plan",
-  "pub": true,
-  "roles": ""
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
@@ -3833,14 +3910,21 @@
   "method": "POST",
   "path": "/api/v1/subscription/checkout/razorpay",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/subscription/checkout/razorpay/verify",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\subscription\\subscription.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/subscription/checkout/payu",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
@@ -3852,16 +3936,44 @@
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
-  "path": "/api/v1/subscription/cancel",
+  "path": "/api/v1/webhooks/payu",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\subscription\\subscription.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/payment/payu/return",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\subscription\\subscription.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/payment/payu/verify",
+  "pub": true,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\subscription\\subscription.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/subscription/payment-history",
   "pub": false,
   "roles": ""
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
+  "path": "/api/v1/subscription/cancel",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\subscription\\subscription.controller.ts",
+  "method": "POST",
   "path": "/api/v1/subscription/resume",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
@@ -3882,7 +3994,7 @@
   "method": "POST",
   "path": "/api/v1/subscription/usage/increment",
   "pub": false,
-  "roles": ""
+  "roles": "Role.ORG_ADMIN"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
@@ -3893,45 +4005,52 @@
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/admin/plans",
+  "pub": false,
+  "roles": "Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE, Role.PLATFORM_OPERATIONS"
+ },
+ {
+  "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/admin/plans",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "PUT",
   "path": "/api/v1/admin/plans/:id",
   "pub": false,
-  "roles": ""
+  "roles": "Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/admin/plans/:id/delete",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
+  "roles": "Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/admin/dunning/run",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
+  "roles": "Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/admin/trials/expire",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
+  "roles": "Role.OWNER, Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",
   "method": "POST",
   "path": "/api/v1/inquiries",
   "pub": false,
-  "roles": "Role.SUPER_ADMIN, Role.PLATFORM_ADMIN, Role.PLATFORM_FINANCE"
+  "roles": ""
  },
  {
   "file": "backend\\src\\subscription\\subscription.controller.ts",

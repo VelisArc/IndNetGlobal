@@ -26,6 +26,10 @@ import {
   Warehouse,
 } from '../inventory/entities';
 import { OperationsService } from '../operations/operations.service';
+import {
+  stockUnits as scaled,
+  stockQuantity as quantity,
+} from '../utils/quantity.util';
 
 interface Actor {
   id: string;
@@ -48,8 +52,6 @@ const REVIEW = new Set([
   'org_admin',
   'approver',
 ]);
-const scaled = (value: number | string) => Math.round(Number(value) * 10000);
-const quantity = (value: number) => value / 10000;
 const ceilQuantity = (value: number) =>
   Math.ceil(value * 10000 - 0.0000001) / 10000;
 

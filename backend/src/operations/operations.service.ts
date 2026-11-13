@@ -27,6 +27,12 @@ import { Shipment } from '../shipment/entities/shipment.entity';
 import { InventoryItem } from '../inventory/entities';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
+import { stockQuantity, stockUnits } from '../utils/quantity.util';
+import {
+  InboundPlan,
+  InboundReceipt,
+  OPEN_INBOUND_STATUSES,
+} from '../inbound/entities/inbound.entity';
 
 interface Actor {
   id: string;
@@ -308,6 +314,13 @@ export class OperationsService {
         .findOne({ where: { id, organization_id: this.org(actor) } });
       if (!shipment) throw new NotFoundException('Shipment not found');
       return shipment;
+    }
+    if (type === 'inbound_plan') {
+      const plan = await manager
+        .getRepository(InboundPlan)
+        .findOne({ where: { id, organization_id: this.org(actor) } });
+      if (!plan) throw new NotFoundException('Incoming stock plan not found');
+      return plan;
     }
     if (type === 'stocktake') {
       const count = await manager
@@ -606,6 +619,22 @@ export class OperationsService {
       href: '/workspace/orders',
     };
   }
+  private inboundSignal(plan: InboundPlan): Signal | null {
+    if (
+      !OPEN_INBOUND_STATUSES.includes(plan.status) ||
+      plan.expected_date >= new Date().toISOString().slice(0, 10)
+    )
+      return null;
+    return {
+      resource_type: 'inbound_plan',
+      resource_id: plan.id,
+      title: `Expedite incoming stock: ${plan.sku}`,
+      description: `${plan.reference}: ${stockQuantity(stockUnits(plan.expected_quantity) - stockUnits(plan.accepted_quantity))} ${plan.unit || 'units'} outstanding from ${plan.supplier_name || 'the supplier'}; expected ${plan.expected_date} at ${plan.warehouse_name}.`,
+      priority: 'high',
+      due_at: new Date(),
+      href: `/workspace/inbound?plan=${plan.id}`,
+    };
+  }
   async signals(actor: Actor) {
     const org = this.org(actor);
     const now = new Date();
@@ -644,19 +673,36 @@ export class OperationsService {
       .orderBy('po.delivery_date', 'ASC')
       .addOrderBy('po.id', 'ASC')
       .take(50);
+    const inbound = this.db
+      .getRepository(InboundPlan)
+      .createQueryBuilder('plan')
+      .where(
+        'plan.organization_id = :org AND plan.status IN (:...open) AND plan.expected_date < :today',
+        {
+          org,
+          open: OPEN_INBOUND_STATUSES,
+          today: now.toISOString().slice(0, 10),
+        },
+      )
+      .orderBy('plan.expected_date', 'ASC')
+      .addOrderBy('plan.id', 'ASC')
+      .take(50);
     const [
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
       [orderItems, orderTotal],
+      [incomingItems, incomingTotal],
     ] = await Promise.all([
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
       orders.getManyAndCount(),
+      inbound.getManyAndCount(),
     ]);
     const items = [
       ...inventoryItems.map((item) => this.inventorySignal(item)),
       ...shipmentItems.map((item) => this.shipmentSignal(item)),
       ...orderItems.map((item) => this.orderSignal(item)),
+      ...incomingItems.map((item) => this.inboundSignal(item)),
     ].filter((s): s is Signal => !!s);
     if (items.length) {
       const tasks = await this.base(actor)
@@ -679,6 +725,7 @@ export class OperationsService {
         inventory: stockTotal,
         shipment: shipmentTotal,
         purchase_order: orderTotal,
+        inbound_plan: incomingTotal,
       },
       limit_per_category: 50,
       evaluated_at: now.toISOString(),
@@ -691,7 +738,9 @@ export class OperationsService {
         ? this.inventorySignal(item as InventoryItem)
         : dto.resource_type === 'shipment'
           ? this.shipmentSignal(item as Shipment)
-          : this.orderSignal(item as PurchaseOrder);
+          : dto.resource_type === 'inbound_plan'
+            ? this.inboundSignal(item as InboundPlan)
+            : this.orderSignal(item as PurchaseOrder);
     if (!signal)
       throw new ConflictException(
         'This record no longer has an active exception. Refresh the exceptions list.',
@@ -758,11 +807,47 @@ export class OperationsService {
       .orderBy('COUNT(*)', 'DESC')
       .addOrderBy('po.supplier_id', 'ASC')
       .getRawMany();
+    const qualityRows = await this.db
+      .getRepository(InboundReceipt)
+      .createQueryBuilder('receipt')
+      .innerJoin(InboundPlan, 'incoming', 'incoming.id = receipt.plan_id')
+      .innerJoin(
+        PurchaseOrder,
+        'quality_po',
+        'quality_po.id = incoming.purchase_order_id',
+      )
+      .select('quality_po.supplier_id', 'supplier_id')
+      .addSelect('quality_po.currency', 'currency')
+      .addSelect('COUNT(receipt.id)', 'receipt_samples')
+      .addSelect(
+        'SUM(CASE WHEN receipt.rejected_quantity > 0 THEN 1 ELSE 0 END)',
+        'rejected_deliveries',
+      )
+      .where(
+        'CAST(quality_po.organization_id AS text) = :qualityOrg AND CAST(receipt.organization_id AS text) = :qualityOrg AND quality_po.created_at >= :qualityFrom AND quality_po.supplier_id IS NOT NULL',
+        { qualityOrg: this.org(actor), qualityFrom: from },
+      )
+      .groupBy('quality_po.supplier_id')
+      .addGroupBy('quality_po.currency')
+      .getRawMany();
+    const quality = new Map(
+      qualityRows.map((row) => [
+        JSON.stringify([row.supplier_id, row.currency]),
+        {
+          receipt_samples: Number(row.receipt_samples),
+          rejected_deliveries: Number(row.rejected_deliveries),
+        },
+      ]),
+    );
     return {
       since: from,
       evaluated_at: new Date().toISOString(),
       items: rows.map((row) => ({
         ...row,
+        ...(quality.get(JSON.stringify([row.supplier_id, row.currency])) || {
+          receipt_samples: 0,
+          rejected_deliveries: 0,
+        }),
         orders: Number(row.orders),
         received: Number(row.received),
         cancelled: Number(row.cancelled),

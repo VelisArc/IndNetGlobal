@@ -11,11 +11,23 @@ function buildService(overrides: Record<string, any> = {}) {
     find: jest.fn(),
     save: jest.fn(async (x: any) => x),
     create: jest.fn((x: any) => x),
+    count: jest.fn(async () => 0),
   };
   const audit = { log: jest.fn() };
   const notification = { broadcast: jest.fn() };
   const service = new ProcurementService(
-    overrides.dataSource || {},
+    overrides.dataSource || {
+      options: { type: 'better-sqlite3' },
+      transaction: async (work: any) =>
+        work({
+          getRepository: (entity: any) =>
+            ({
+              PurchaseOrder: overrides.poRepo,
+              Shipment: overrides.shipmentRepo,
+              Delivery: overrides.deliveryRepo,
+            })[entity.name] || noopRepo,
+        }),
+    },
     {} as any,
     {} as any,
     {} as any,

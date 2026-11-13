@@ -1,6 +1,10 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { DataSource, EntitySubscriberInterface, UpdateEvent } from 'typeorm';
 import { InventoryItem } from './entities';
+import {
+  InboundPlan,
+  OPEN_INBOUND_STATUSES,
+} from '../inbound/entities/inbound.entity';
 
 /** TypeORM's VersionColumn increments versions but save() does not compare them.
  * Lock and compare before entity saves, preventing stale movement/reservation
@@ -39,5 +43,23 @@ export class InventoryConsistencySubscriber implements EntitySubscriberInterface
       throw new ConflictException(
         'Stock changed concurrently. Refresh the item and retry.',
       );
+    if (
+      event.entity.is_active === false &&
+      current.is_active &&
+      this.db.hasMetadata(InboundPlan)
+    ) {
+      const open = await event.manager
+        .getRepository(InboundPlan)
+        .createQueryBuilder('plan')
+        .where('plan.item_id = :id AND plan.status IN (:...statuses)', {
+          id: current.id,
+          statuses: OPEN_INBOUND_STATUSES,
+        })
+        .getCount();
+      if (open)
+        throw new ConflictException(
+          'Cancel or receive open incoming stock plans before deactivating this item',
+        );
+    }
   }
 }

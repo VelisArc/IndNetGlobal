@@ -3,6 +3,12 @@
 Authorisation is enforced server-side. The frontend mirrors the same rules only
 to hide modules; it is never the authority.
 
+Inbound Receiving uses explicit `inbound:read` / `inbound:write` scopes. Owners,
+workspace admins and procurement managers record incoming commitments and receipts;
+other workspace roles are read-only. PO-source selectors are restricted to writers.
+Open incoming plans block item deactivation and incompatible terminal PO changes.
+See [Inbound Receiving](inbound-receiving.md).
+
 Stock Control is company-only. Keys have separate read/write/approve scopes.
 Procurement managers record counts; owners/admins and approvers independently
 review. A reviewer cannot approve counts they entered or submitted. See

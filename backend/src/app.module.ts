@@ -48,6 +48,7 @@ import { MarketplaceModule } from './marketplace/marketplace.module';
 import { DisputeModule } from './dispute/dispute.module';
 import { OperationsModule } from './operations/operations.module';
 import { StockControlModule } from './stock-control/stock-control.module';
+import { InboundModule } from './inbound/inbound.module';
 
 @Module({
   imports: [
@@ -75,6 +76,7 @@ import { StockControlModule } from './stock-control/stock-control.module';
     DisputeModule,
     OperationsModule,
     StockControlModule,
+    InboundModule,
     ChatModule,
     GeoModule,
     InventoryModule,

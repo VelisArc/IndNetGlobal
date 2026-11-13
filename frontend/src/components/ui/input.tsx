@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import React from 'react';
+import React from "react";
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -10,17 +10,29 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, leftIcon, className = '', ...props }, ref) => {
+  ({ label, error, helperText, leftIcon, className = "", ...props }, ref) => {
+    const generatedId = React.useId();
+    const inputId = props.id || generatedId;
+    const describedBy =
+      [
+        props["aria-describedby"],
+        error ? `${inputId}-error` : helperText ? `${inputId}-help` : null,
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined;
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-xs font-semibold text-text mb-1.5">
+          <label
+            htmlFor={inputId}
+            className="block text-xs font-semibold text-text mb-1.5"
+          >
             {label}
           </label>
         )}
         <div className="relative">
           {leftIcon && (
-              <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-text-light">
+            <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-text-light">
               {leftIcon}
             </div>
           )}
@@ -28,17 +40,32 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             ref={ref}
             className={`w-full rounded-lg border bg-white px-3.5 py-3 text-base transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:bg-surface-muted disabled:text-text-muted ${
               error
-                ? 'border-danger-300 focus-visible:outline-danger-500'
-                : 'border-border hover:border-border-dark focus:border-primary-400 focus:shadow-button'
-            } ${leftIcon ? 'pl-9' : ''} ${className}`}
+                ? "border-danger-300 focus-visible:outline-danger-500"
+                : "border-border hover:border-border-dark focus:border-primary-400 focus:shadow-button"
+            } ${leftIcon ? "pl-9" : ""} ${className}`}
             {...props}
+            id={inputId}
+            aria-invalid={error ? true : props["aria-invalid"]}
+            aria-describedby={describedBy}
           />
         </div>
-        {error && <p className="mt-1.5 text-sm text-danger-600">{error}</p>}
-        {helperText && !error && <p className="mt-1.5 text-sm text-text-muted">{helperText}</p>}
+        {error && (
+          <p
+            id={`${inputId}-error`}
+            role="alert"
+            className="mt-1.5 text-sm text-danger-600"
+          >
+            {error}
+          </p>
+        )}
+        {helperText && !error && (
+          <p id={`${inputId}-help`} className="mt-1.5 text-sm text-text-muted">
+            {helperText}
+          </p>
+        )}
       </div>
     );
-  }
+  },
 );
 
-Input.displayName = 'Input';
+Input.displayName = "Input";

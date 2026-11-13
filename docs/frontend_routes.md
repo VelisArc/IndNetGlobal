@@ -48,6 +48,7 @@ excluded from navigation.
 | `/workspace` | yes | yes |
 | `/workspace/operations` | no | yes (tasks, exceptions, supplier performance) |
 | `/workspace/stock-control` | no | yes (physical counts, review, replenishment) |
+| `/workspace/inbound` | no | yes (incoming commitments, PO mapping, receipts, lots) |
 | `/workspace/geo` | yes | yes |
 | `/workspace/connections` | yes | yes |
 | `/workspace/inquiries` | yes | yes |

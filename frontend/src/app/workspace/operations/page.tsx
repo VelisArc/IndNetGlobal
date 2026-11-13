@@ -90,6 +90,8 @@ type Scorecard = {
   committed_amount: string;
   delivery_samples: number;
   on_time_percent: number | null;
+  receipt_samples: number;
+  rejected_deliveries: number;
   overdue: number;
 };
 const STATUSES: Status[] = [
@@ -1008,6 +1010,8 @@ export default function OperationsPage() {
                     "Overdue",
                     "Delivery samples",
                     "On-time %",
+                    "Linked receipt count",
+                    "Deliveries with rejections",
                   ],
                   ...scorecards.map((s) => [
                     s.supplier_name || s.supplier_id,
@@ -1019,6 +1023,8 @@ export default function OperationsPage() {
                     s.overdue,
                     s.delivery_samples,
                     s.on_time_percent,
+                    s.receipt_samples,
+                    s.rejected_deliveries,
                   ]),
                 ])
               }
@@ -1030,6 +1036,8 @@ export default function OperationsPage() {
             Based on recorded purchase orders. On-time delivery uses actual
             versus expected delivery dates; no percentage is shown without
             recorded delivery samples. Spend stays separated by currency.
+            Quality counts use PO-linked inbound receipts; unlinked supplier
+            names are not matched or guessed.
           </p>
           {loading ? (
             <p role="status">Loading supplier performance…</p>
@@ -1046,6 +1054,7 @@ export default function OperationsPage() {
                       "Committed value",
                       "Overdue",
                       "On-time delivery",
+                      "Receipt quality",
                     ].map((h) => (
                       <th key={h} className="p-4 font-medium">
                         {h}
@@ -1076,6 +1085,11 @@ export default function OperationsPage() {
                         {s.on_time_percent === null
                           ? "No delivery samples"
                           : `${s.on_time_percent}% (${s.delivery_samples} samples)`}
+                      </td>
+                      <td className="p-4">
+                        {s.receipt_samples
+                          ? `${s.rejected_deliveries}/${s.receipt_samples} deliveries had rejections`
+                          : "No linked receipts"}
                       </td>
                     </tr>
                   ))}
@@ -1131,7 +1145,9 @@ export default function OperationsPage() {
                     href={
                       detail.resource_type === "stocktake"
                         ? `/workspace/stock-control?count=${detail.resource_id}`
-                        : resourceHref[detail.resource_type] || "/workspace"
+                        : detail.resource_type === "inbound_plan"
+                          ? `/workspace/inbound?plan=${detail.resource_id}`
+                          : resourceHref[detail.resource_type] || "/workspace"
                     }
                   >
                     Open linked {label(detail.resource_type)}

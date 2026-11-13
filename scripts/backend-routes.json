@@ -2198,6 +2198,111 @@
   "roles": ""
  },
  {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/warehouses",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/items",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/items/:id",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/purchase-orders",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/purchase-orders/:id/lines",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/summary",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/plans",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inbound/plans",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/plans/:id",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "PATCH",
+  "path": "/api/v1/private/inbound/plans/:id",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inbound/plans/:id/receive",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inbound/plans/:id/cancel",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/inbound/plans/:id/quality-task",
+  "pub": false,
+  "roles": "...WRITE"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/plans/:id/receipts",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
+  "file": "backend\\src\\inbound\\inbound.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/inbound/plans/:id/events",
+  "pub": false,
+  "roles": "...READ"
+ },
+ {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/inventory/warehouses",

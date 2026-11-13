@@ -20,6 +20,7 @@ export const RESOURCE_TYPES = [
   'shipment',
   'inventory',
   'stocktake',
+  'inbound_plan',
 ] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];

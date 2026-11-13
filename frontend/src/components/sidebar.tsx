@@ -93,6 +93,7 @@ const navGroups = [
       { href: '/workspace/operations', label: 'Operations Center', icon: ListChecks },
       { href: '/workspace/inventory', label: 'Inventory', icon: Warehouse },
       { href: '/workspace/stock-control', label: 'Stock Control', icon: ClipboardCheck },
+      { href: '/workspace/inbound', label: 'Inbound Receiving', icon: Truck },
       { href: '/workspace/shipments', label: 'Shipments', icon: Truck },
       { href: '/workspace/documents', label: 'Documents', icon: FolderOpen },
       { href: '/workspace/chat', label: 'Messages', icon: MessageSquare },

@@ -18,6 +18,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { WorkflowTimeline } from "@/components/workflow-timeline";
 
 type Status = "counting" | "submitted" | "applied" | "rejected" | "cancelled";
 type Warehouse = { id: string; name: string; code: string };
@@ -1003,33 +1004,43 @@ export default function StockControlPage() {
                           </td>
                           <td className="p-4">
                             {writable && item.needs_reorder ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={!!busy}
-                                onClick={async () => {
-                                  setBusy(item.id);
-                                  try {
-                                    const task = await apiPost<{ id: string }>(
-                                      `${BASE}/plan/${item.id}/follow-up?${new URLSearchParams(Object.fromEntries(Object.entries(assumptions).map(([key, value]) => [key, String(value)]))).toString()}`,
-                                    );
-                                    router.push(
-                                      `/workspace/operations?task=${task.id}`,
-                                    );
-                                  } catch (caught) {
-                                    toast.error(
-                                      apiErrorMessage(
-                                        caught,
-                                        "Could not create replenishment follow-up",
-                                      ),
-                                    );
-                                  } finally {
-                                    setBusy("");
-                                  }
-                                }}
-                              >
-                                Create follow-up
-                              </Button>
+                              <div className="flex flex-col items-start gap-2">
+                                <Link
+                                  className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+                                  href={`/workspace/inbound?item=${item.id}&quantity=${item.suggested_quantity}`}
+                                >
+                                  Plan incoming stock
+                                </Link>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={!!busy}
+                                  onClick={async () => {
+                                    setBusy(item.id);
+                                    try {
+                                      const task = await apiPost<{
+                                        id: string;
+                                      }>(
+                                        `${BASE}/plan/${item.id}/follow-up?${new URLSearchParams(Object.fromEntries(Object.entries(assumptions).map(([key, value]) => [key, String(value)]))).toString()}`,
+                                      );
+                                      router.push(
+                                        `/workspace/operations?task=${task.id}`,
+                                      );
+                                    } catch (caught) {
+                                      toast.error(
+                                        apiErrorMessage(
+                                          caught,
+                                          "Could not create replenishment follow-up",
+                                        ),
+                                      );
+                                    } finally {
+                                      setBusy("");
+                                    }
+                                  }}
+                                >
+                                  Create follow-up
+                                </Button>
+                              </div>
                             ) : (
                               <span className="text-xs text-text-muted">
                                 {item.needs_reorder
@@ -1452,42 +1463,12 @@ export default function StockControlPage() {
                   movements
                 </Link>
               )}
-              <section className="space-y-3 border-t border-border pt-4">
-                <h2 className="font-semibold">Count history</h2>
-                <ol className="space-y-2">
-                  {events.map((event) => (
-                    <li
-                      key={event.id}
-                      className="rounded-lg border border-border p-3"
-                    >
-                      <div className="flex flex-wrap justify-between gap-2 text-xs text-text-muted">
-                        <strong>{event.actor_name}</strong>
-                        <time dateTime={event.created_at}>
-                          {date(event.created_at)}
-                        </time>
-                      </div>
-                      <p className="mt-2 text-sm">{event.message}</p>
-                      {event.metadata && (
-                        <details className="mt-2 text-xs text-text-muted">
-                          <summary className="cursor-pointer">Details</summary>
-                          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all">
-                            {JSON.stringify(event.metadata, null, 2)}
-                          </pre>
-                        </details>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-                {eventPage < eventPages && (
-                  <Button
-                    variant="outline"
-                    disabled={eventsLoading}
-                    onClick={() => void moreEvents()}
-                  >
-                    {eventsLoading ? "Loading…" : "Earlier activity"}
-                  </Button>
-                )}
-              </section>
+              <WorkflowTimeline
+                entries={events}
+                hasMore={eventPage < eventPages}
+                loading={eventsLoading}
+                onMore={() => void moreEvents()}
+              />
             </div>
           )
         )}

@@ -9,6 +9,11 @@ import {
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Repository, DataSource, In, Not } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { AuditLog } from '../audit/entities/audit-log.entity';
+import {
+  InboundPlan,
+  OPEN_INBOUND_STATUSES,
+} from '../inbound/entities/inbound.entity';
 import { Blueprint } from './entities/blueprint.entity';
 import { BlueprintItem } from './entities/blueprint-item.entity';
 import { SupplierProductMatch } from './entities/supplier-product-match.entity';
@@ -2040,56 +2045,58 @@ export class ProcurementService {
     },
     actorId?: string,
   ): Promise<Delivery> {
-    // Cross-tenant guard: both the shipment and the purchase order must
-    // belong to the caller's organisation.
-    const shipment = await this.shipmentRepo.findOne({
-      where: { id: data.shipment_id, organization_id: orgId },
-    });
-    if (!shipment) throw new NotFoundException('Shipment not found');
-
-    const po = await this.poRepo.findOne({
-      where: { id: data.purchase_order_id, organization_id: orgId },
-    });
-    if (!po) throw new NotFoundException('Purchase order not found');
-    if (shipment.purchase_order_id !== po.id) {
-      throw new BadRequestException(
-        'Shipment does not belong to the supplied purchase order',
+    return this.dataSource.transaction(async (manager) => {
+      const shipment = await manager
+        .getRepository(Shipment)
+        .findOne({ where: { id: data.shipment_id, organization_id: orgId } });
+      if (!shipment) throw new NotFoundException('Shipment not found');
+      const poRepo = manager.getRepository(PurchaseOrder);
+      const po = await poRepo.findOne({
+        where: { id: data.purchase_order_id, organization_id: orgId },
+        ...(this.dataSource.options.type === 'postgres'
+          ? { lock: { mode: 'pessimistic_write' as const } }
+          : {}),
+      });
+      if (!po) throw new NotFoundException('Purchase order not found');
+      if (shipment.purchase_order_id !== po.id)
+        throw new BadRequestException(
+          'Shipment does not belong to the supplied purchase order',
+        );
+      if (!(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes('received'))
+        throw new BadRequestException(
+          `Cannot record a delivery for a purchase order in status '${po.status}'`,
+        );
+      const incoming = await manager.getRepository(InboundPlan).count({
+        where: {
+          purchase_order_id: po.id,
+          status: In(OPEN_INBOUND_STATUSES),
+        },
+      });
+      if (incoming)
+        throw new ConflictException(
+          'Use Inbound Receiving to receive this purchase order while incoming commitments are open',
+        );
+      const deliveryRepo = manager.getRepository(Delivery);
+      const saved = await deliveryRepo.save(
+        deliveryRepo.create({
+          ...data,
+          status: 'received',
+          received_at: new Date().toISOString().slice(0, 10),
+        }),
       );
-    }
-    // Recording a delivery marks the PO received. Without this guard a
-    // manager could skip the approval workflow entirely (or revive a
-    // cancelled/rejected PO) by creating a shipment and recording delivery.
-    const allowedNext = this.ALLOWED_PO_TRANSITIONS[po.status] || [];
-    if (!allowedNext.includes('received')) {
-      throw new BadRequestException(
-        `Cannot record a delivery for a purchase order in status '${po.status}'`,
-      );
-    }
-
-    const delivery = this.deliveryRepo.create({
-      ...data,
-      status: 'received',
-      received_at: new Date(),
-    } as any);
-    const saved = (await this.deliveryRepo.save(
-      delivery,
-    )) as unknown as Delivery;
-
-    po.status = 'received';
-    // Keep receipt dates on the order so supplier delivery performance remains
-    // available after the receiving workflow and after the PO is closed.
-    po.actual_delivery_date = po.actual_delivery_date || new Date();
-    await this.poRepo.save(po);
-
-    await this.audit(
-      orgId,
-      actorId,
-      'delivery.record',
-      'delivery',
-      saved.id,
-      data,
-    );
-    return saved;
+      po.status = 'received';
+      po.actual_delivery_date = po.actual_delivery_date || new Date();
+      await poRepo.save(po);
+      await manager.getRepository(AuditLog).save({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'delivery.record',
+        resource_type: 'delivery',
+        resource_id: saved.id,
+        metadata: data,
+      });
+      return saved;
+    });
   }
 
   // ============================================================
@@ -2984,34 +2991,64 @@ export class ProcurementService {
         'Purchase order acknowledgement is recorded by the supplier',
       );
     }
-    const pos = await this.poRepo.find({
-      where: { id: In(poIds), organization_id: orgId },
-    });
-    if (pos.length === 0) return { updated: 0 };
-    const invalidPos = pos.filter(
-      (po) => !(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(status),
-    );
-    if (invalidPos.length > 0) {
-      throw new BadRequestException(
-        `Cannot transition PO(s) ${invalidPos.map((p) => p.po_number).join(', ')} from status '${invalidPos[0].status}' to '${status}'`,
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(PurchaseOrder);
+      const query = repo
+        .createQueryBuilder('po')
+        .where('po.id IN (:...ids) AND po.organization_id = :org', {
+          ids: poIds,
+          org: orgId,
+        })
+        .orderBy('po.id', 'ASC');
+      if (this.dataSource.options.type === 'postgres')
+        query.setLock('pessimistic_write');
+      const pos = await query.getMany();
+      if (!pos.length) return { updated: 0 };
+      const invalid = pos.filter(
+        (po) =>
+          !(this.ALLOWED_PO_TRANSITIONS[po.status] || []).includes(status),
       );
-    }
-    const result = await this.poRepo
-      .createQueryBuilder()
-      .update()
-      .set({ status })
-      .where('id IN (:...poIds)', { poIds })
-      .andWhere('organization_id = :orgId', { orgId })
-      .execute();
-    await this.audit(
-      orgId,
-      actorId,
-      'po.bulk_status',
-      'purchase_order',
-      poIds.join(','),
-      { status },
-    );
-    return { updated: result.affected || 0 };
+      if (invalid.length)
+        throw new BadRequestException(
+          `Cannot transition PO(s) ${invalid.map((po) => po.po_number).join(', ')} to '${status}'`,
+        );
+      if (['cancelled', 'received', 'closed'].includes(status)) {
+        const incoming = await manager.getRepository(InboundPlan).count({
+          where: {
+            purchase_order_id: In(pos.map((po) => po.id)),
+            status: In(OPEN_INBOUND_STATUSES),
+          },
+        });
+        if (incoming)
+          throw new ConflictException(
+            'Receive or cancel open incoming commitments before changing purchase-order status',
+          );
+      }
+      const result = await repo.update(
+        { id: In(pos.map((po) => po.id)), organization_id: orgId },
+        {
+          status,
+          ...(status === 'received'
+            ? {
+                actual_delivery_date: () =>
+                  'COALESCE(actual_delivery_date, CURRENT_DATE)',
+              }
+            : {}),
+          ...(status === 'closed' ? { closed_at: new Date() } : {}),
+        },
+      );
+      await manager.getRepository(AuditLog).save(
+        pos.map((po) => ({
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'po.bulk_status',
+          resource_type: 'purchase_order',
+          resource_id: po.id,
+          metadata: { before: po.status, status },
+        })),
+      );
+      return { updated: result.affected || 0 };
+    });
   }
 
   async bulkCreateQuoteRequests(

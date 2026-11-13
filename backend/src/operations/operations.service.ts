@@ -717,7 +717,7 @@ export class OperationsService {
       .addSelect('po.currency', 'currency')
       .addSelect('COUNT(*)', 'orders')
       .addSelect(
-        "SUM(CASE WHEN po.status = 'received' THEN 1 ELSE 0 END)",
+        "SUM(CASE WHEN po.status = 'received' OR (po.status = 'closed' AND po.actual_delivery_date IS NOT NULL) THEN 1 ELSE 0 END)",
         'received',
       )
       .addSelect(

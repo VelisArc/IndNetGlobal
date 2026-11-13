@@ -92,7 +92,10 @@ describe('ProcurementService delivery approval guard', () => {
     });
 
     expect(poRepo.save).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'received' }),
+      expect.objectContaining({
+        status: 'received',
+        actual_delivery_date: expect.any(Date),
+      }),
     );
   });
 });

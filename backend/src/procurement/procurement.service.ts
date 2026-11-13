@@ -2076,6 +2076,9 @@ export class ProcurementService {
     )) as unknown as Delivery;
 
     po.status = 'received';
+    // Keep receipt dates on the order so supplier delivery performance remains
+    // available after the receiving workflow and after the PO is closed.
+    po.actual_delivery_date = po.actual_delivery_date || new Date();
     await this.poRepo.save(po);
 
     await this.audit(

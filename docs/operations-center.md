@@ -16,6 +16,8 @@ directly to assigned, overdue and critical task views.
 - View supplier performance from actual purchase orders, grouped by supplier and
   currency. On-time percentages include only orders with actual and expected dates.
   No currency conversion or predictive risk score is implied.
+  New receiving operations persist the actual delivery date on the PO; older
+  orders without recorded dates remain excluded from delivery percentages.
 - Export the current task page or displayed supplier scorecards to CSV.
 
 ## API

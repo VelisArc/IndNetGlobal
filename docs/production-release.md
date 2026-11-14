@@ -70,7 +70,10 @@ backup policy; the PostgreSQL snapshot does not contain their bytes.
 `.github/workflows/ci.yml` runs backend tests/build, disposable PostgreSQL
 receiving/discovery integration, frontend session regression checks and the
 OpenNext Worker build on pushes and pull requests. Its token has read-only
-repository permissions and its database contains disposable fixtures only.
+repository permissions and its database contains disposable fixtures only. The
+native PostgreSQL helper installs any UUID compatibility function inside its
+random test schema, which is dropped after each integration run; it never adds
+database-wide extensions to the production server.
 Full signed-in browser QA, representative
 load/failover tests, and an independent security review remain release assurance
 work beyond the focused checks recorded for this cycle.

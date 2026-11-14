@@ -45,11 +45,14 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
       }).initialize();
       schema = `${prefix}_${randomUUID().replaceAll('-', '')}`;
       await bootstrap.query(`CREATE SCHEMA "${schema}"`);
-      await bootstrap.transaction(async (manager) => {
-        await manager.query(`SET LOCAL search_path TO "${schema}", public`);
-        for (const Migration of migrations)
-          await new Migration().up(manager.queryRunner);
-      });
+      // uuid-ossp is normally installed by the production baseline, but a
+      // disposable CI database deliberately starts without global extensions.
+      // Provide the compatible UUID default only inside this random schema;
+      // dropping the schema removes the shim without changing database-wide
+      // extension state.
+      await bootstrap.query(
+        `CREATE FUNCTION "${schema}".uuid_generate_v4() RETURNS uuid LANGUAGE SQL VOLATILE AS $$ SELECT gen_random_uuid() $$`,
+      );
     }
     db = await new DataSource({
       ...connection,

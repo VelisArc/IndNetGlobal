@@ -54,8 +54,20 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
         `CREATE FUNCTION "${schema}".uuid_generate_v4() RETURNS uuid LANGUAGE SQL VOLATILE AS $$ SELECT gen_random_uuid() $$`,
       );
     }
+    const isolatedOptions = schema
+      ? {
+          // QueryBuilder subqueries use legacy unqualified table names, so a
+          // schema-qualified entity alone is not enough in PostgreSQL tests.
+          // Bind every connection to this disposable namespace plus public.
+          extra: {
+            ...(connection.extra || {}),
+            options: `-c search_path=${schema},public`,
+          },
+        }
+      : {};
     db = await new DataSource({
       ...connection,
+      ...isolatedOptions,
       schema,
       entities: [join(__dirname, '../../dist/**/entities/*.js')],
       synchronize: true,

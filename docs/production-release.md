@@ -73,7 +73,9 @@ OpenNext Worker build on pushes and pull requests. Its token has read-only
 repository permissions and its database contains disposable fixtures only. The
 native PostgreSQL helper installs any UUID compatibility function inside its
 random test schema, which is dropped after each integration run; it never adds
-database-wide extensions to the production server.
+database-wide extensions to the production server. It also sets every test
+connection's PostgreSQL `search_path` to that isolated namespace, so legacy
+unqualified discovery queries resolve test rows rather than production tables.
 Full signed-in browser QA, representative
 load/failover tests, and an independent security review remain release assurance
 work beyond the focused checks recorded for this cycle.

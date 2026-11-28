@@ -38,7 +38,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           )}
           <input
             ref={ref}
-            className={`w-full rounded-lg border bg-white px-3.5 py-3 text-base transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:bg-surface-muted disabled:text-text-muted ${
+            className={`w-full rounded-lg border bg-white px-3.5 py-3 text-base placeholder:text-slate-500 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:bg-surface-muted disabled:text-text-muted ${
               error
                 ? "border-danger-300 focus-visible:outline-danger-500"
                 : "border-border hover:border-border-dark focus:border-primary-400 focus:shadow-button"

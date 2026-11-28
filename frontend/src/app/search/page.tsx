@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { Search as SearchIcon, MapPin, BadgeCheck, Package, Building2, Star } from 'lucide-react';
+import { Search as SearchIcon, MapPin, BadgeCheck, Package, Building2, Star, SlidersHorizontal } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,6 +28,7 @@ export default function SearchPage() {
   const [suppliers, setSuppliers] = useState<SupplierProfile[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchType, setSearchType] = useState<'products' | 'suppliers'>('products');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -297,10 +298,22 @@ export default function SearchPage() {
       <Toaster position="top-right" />
       <PublicHeader />
       <div className="page-shell py-3 sm:py-4">
-        <div className="flex gap-4 sm:gap-5">
+        <div className="mb-3 lg:hidden">
+          <button
+            type="button"
+            aria-controls="marketplace-search-filters"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="inline-flex min-h-10 items-center gap-2 border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            {filtersOpen ? 'Hide filters' : 'Filters'}
+          </button>
+        </div>
+        <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row">
           {/* ─── Sidebar Filters ─── */}
-          <aside className="hidden lg:block w-56 xl:w-60 shrink-0">
-            <div className="sticky top-20 bg-white border border-slate-200 p-3.5">
+          <aside id="marketplace-search-filters" className={`${filtersOpen ? 'block' : 'hidden'} w-full shrink-0 lg:block lg:w-56 xl:w-60`}>
+            <div className="bg-white border border-slate-200 p-3.5 lg:sticky lg:top-20">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="sidebar-section-label">Filters</h2>
                 <button onClick={resetFilters} className="text-[10px] font-medium text-primary-600 hover:text-primary-700">Reset</button>

@@ -1,4 +1,4 @@
-const { DataSource } = require('typeorm');
+const { DataSource, DefaultNamingStrategy, getMetadataArgsStorage } = require('typeorm');
 const { readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -13,6 +13,29 @@ function loadEntityMetadata(directory) {
       continue;
     }
     loadEntityMetadata(child);
+  }
+}
+
+function namespaceDuplicateEntityTablesForIsolation() {
+  const storage = getMetadataArgsStorage();
+  const naming = new DefaultNamingStrategy();
+  const groups = new Map();
+
+  for (const table of storage.tables) {
+    const targetName =
+      typeof table.target === 'function' ? table.target.name : String(table.target);
+    const tableName = table.name || naming.tableName(targetName, undefined);
+    const group = groups.get(tableName) || [];
+    group.push(table);
+    groups.set(tableName, group);
+  }
+
+  for (const [tableName, group] of groups) {
+    if (group.length < 2) continue;
+    for (let index = 1; index < group.length; index += 1) {
+      const suffix = `__isolated_${index + 1}`;
+      group[index].name = `${tableName.slice(0, 63 - suffix.length)}${suffix}`;
+    }
   }
 }
 
@@ -84,6 +107,11 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
       normalizeEntityColumnTypesForSqlite,
       normalizeEntityIndexMetadata,
     } = require('../../dist/config/database.config');
+    // This harness registers every backend module, including legacy entity
+    // variants that map to the same physical table. Give those unrelated
+    // variants separate names in disposable PostgreSQL schemas so schema
+    // synchronization cannot drop another variant's index.
+    if (schema) namespaceDuplicateEntityTablesForIsolation();
     normalizeEntityColumnTypesForSqlite(connection.type === 'better-sqlite3');
     normalizeEntityIndexMetadata();
     db = await new DataSource({

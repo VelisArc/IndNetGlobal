@@ -116,12 +116,12 @@ export function PublicHeader() {
     >
       <div className="page-shell">
         <div className="flex h-16 sm:h-18 items-center justify-between gap-2 sm:gap-3">
-          <Link href="/" className="flex items-center gap-2.5 group min-w-0">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 group min-w-0">
             <img src="/brand-logo-256.png" alt="IndNetGlobal Logo" className="h-8 w-8 sm:h-9 sm:w-9 object-contain transition-transform duration-300 group-hover:scale-105 shrink-0" />
             <div className="leading-tight min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="block text-sm sm:text-base font-semibold text-slate-900 truncate">IndNetGlobal</span>
-                <span className="inline-flex items-center rounded-none bg-amber-100 border border-amber-300 px-1.5 py-px text-[8px] font-semibold uppercase text-amber-700 shrink-0">Beta</span>
+                <span className="hidden sm:inline-flex items-center rounded-none bg-amber-100 border border-amber-300 px-1.5 py-px text-[8px] font-semibold uppercase text-amber-700 shrink-0">Beta</span>
               </div>
               <span className="hidden text-[0.62rem] font-medium uppercase text-slate-500 sm:block">B2B operating network</span>
             </div>
@@ -175,14 +175,14 @@ export function PublicHeader() {
               <Search className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">Search</span>
             </Link>
-            <Button variant="ghost" size="sm" className="hidden md:inline-flex" onClick={() => setFeedbackOpen(true)} leftIcon={<MessageSquareText className="h-3.5 w-3.5" />}>
+            <Button variant="ghost" size="sm" className="hidden xl:inline-flex" onClick={() => setFeedbackOpen(true)} leftIcon={<MessageSquareText className="h-3.5 w-3.5" />}>
               Help
             </Button>
             <Link href={isAuthenticated ? '/workspace' : '/login'} className="hidden sm:block">
               <Button variant="ghost" size="sm" className="font-medium hover:text-slate-900">{isAuthenticated ? 'Workspace' : 'Sign In'}</Button>
             </Link>
-            <Link href={isAuthenticated ? '/workspace/products' : '/register'}>
-              <Button size="sm" className="font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-none" rightIcon={<ArrowRight className="h-4 w-4" />}>{isAuthenticated ? 'Manage Products' : 'Get Started'}</Button>
+            <Link href={isAuthenticated ? '/workspace/products' : '/register'} className="shrink-0">
+              <Button size="sm" className="whitespace-nowrap font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-none px-2.5 sm:px-3" rightIcon={<ArrowRight className="h-4 w-4 shrink-0" />}>{isAuthenticated ? 'Manage Products' : 'Get Started'}</Button>
             </Link>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}

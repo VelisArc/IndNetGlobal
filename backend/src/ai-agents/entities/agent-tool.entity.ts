@@ -37,6 +37,10 @@ export enum ToolCategory {
   COMMUNICATION = 'notification',
 }
 
+// Keep the legacy aliases above usable in code while giving TypeORM unique
+// values for PostgreSQL's enum type (duplicate labels make schema creation fail).
+const TOOL_CATEGORY_ENUM_VALUES = [...new Set(Object.values(ToolCategory))];
+
 export enum ToolRiskLevel {
   LOW = 1,
   MEDIUM = 2,
@@ -71,7 +75,7 @@ export class AgentTool {
   @Column('text', { nullable: true })
   description: string;
 
-  @Column({ type: 'enum', enum: ToolCategory })
+  @Column({ type: 'enum', enum: TOOL_CATEGORY_ENUM_VALUES })
   category: ToolCategory;
 
   @Column({ type: 'enum', enum: ToolStatus, default: ToolStatus.ACTIVE })

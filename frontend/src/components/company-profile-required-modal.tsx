@@ -32,7 +32,7 @@ export function CompanyProfileRequiredModal({
             Create Your Business Identity
           </h3>
           <p className="text-sm text-text-muted leading-relaxed max-w-sm mx-auto">
-            You need to create your company profile before connecting with companies or viewing your public company profile.
+            Register your business to unlock company actions. After registration, you can list a product or service with a guided form.
           </p>
           <p className="text-xs text-text-light">
             {missingRequired.length
@@ -46,11 +46,11 @@ export function CompanyProfileRequiredModal({
             size="lg"
             onClick={() => {
               onClose();
-              router.push('/workspace/account?tab=business');
+              router.push('/workspace/account?tab=business&next=listing');
             }}
             leftIcon={<ArrowRight className="w-4 h-4" />}
           >
-            Enter Business Identity
+            Register business
           </Button>
           <button
             type="button"

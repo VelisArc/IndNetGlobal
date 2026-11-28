@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useAccountKind } from '@/components/account-kind-provider';
 import { EmailVerificationBanner } from '@/components/email-verification-banner';
 import { OperationsOverview } from '@/components/operations-overview';
+import { SellerOnboardingNotice } from '@/components/seller-onboarding-notice';
 
 interface ActivityItem {
   id: string;
@@ -182,6 +183,11 @@ export default function WorkspaceOverviewPage() {
   return (
     <div className="space-y-6 pb-6">
       <EmailVerificationBanner />
+      <SellerOnboardingNotice
+        userId={user?.id}
+        isPersonal={isPersonal}
+        isAccountKindLoading={accountKindLoading}
+      />
       {!accountKindLoading && !isPersonal && <OperationsOverview />}
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50 border border-slate-200 p-6 rounded-none shadow-none text-slate-900 relative overflow-hidden">
         <div className="relative z-10">
@@ -194,7 +200,7 @@ export default function WorkspaceOverviewPage() {
         </div>
         <div className="relative z-10 shrink-0">
           {isPersonal ? (
-            <Link href="/workspace/account" prefetch={false}>
+            <Link href="/workspace/account?tab=business&next=listing" prefetch={false}>
               <Button size="sm" className="font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-none shadow-none" leftIcon={<Building2 className="w-4 h-4" />}>
                 Register your company
               </Button>
@@ -278,7 +284,7 @@ export default function WorkspaceOverviewPage() {
               ))}
             </ul>
             <Link
-              href="/workspace/account"
+              href="/workspace/account?tab=business&next=listing"
               prefetch={false}
               className="mt-5 inline-flex items-center gap-2 border border-slate-900 bg-slate-900 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-800"
             >

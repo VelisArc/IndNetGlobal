@@ -22,6 +22,10 @@ import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { notifyAccountKindChanged, useAccountKind } from '@/components/account-kind-provider';
 import { getAvatarGradient, getFullImageUrl } from '@/lib/utils';
+import {
+  markSellerOnboardingNotificationsRead,
+  SELLER_COMPANY_NOTIFICATION,
+} from '@/lib/seller-onboarding';
 import { useSearchParams, useRouter } from 'next/navigation';
 
 const accountTabs = [
@@ -36,6 +40,7 @@ const accountTabs = [
 
 const BUSINESS_IDENTITY_DRAFT_KEY = 'indnet_business_identity_draft';
 const COMPANY_INIT_DRAFT_KEY = 'indnet_company_init_draft';
+const CONTINUE_TO_LISTING_KEY = 'indnet_after_company_registration';
 
 /** Accept "company.com" and store a real URL; never duplicate a scheme. */
 function normalizeWebsite(value: string): string {
@@ -91,6 +96,27 @@ export default function AccountPage() {
   const [verificationSending, setVerificationSending] = useState(false);
   const profileRequired = searchParams.get('profile') === 'required';
   const profilePhone = splitPhone(profile?.phone || '');
+  const shouldContinueToListing = () => {
+    if (searchParams.get('next') === 'listing') return true;
+    try {
+      return sessionStorage.getItem(CONTINUE_TO_LISTING_KEY) === 'listing';
+    } catch {
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'business') {
+      setActiveTab('business');
+    }
+    if (searchParams.get('next') === 'listing') {
+      try {
+        sessionStorage.setItem(CONTINUE_TO_LISTING_KEY, 'listing');
+      } catch {
+        // Continue with the query parameter even when storage is unavailable.
+      }
+    }
+  }, [searchParams]);
 
   // Personal accounts only need their own profile and the registration tab.
   // Tax, locations, certifications, documents and team unlock with a company.
@@ -596,6 +622,13 @@ export default function AccountPage() {
   const [initLoading, setInitLoading] = useState(false);
 
   const handlePickInitCoordinates = () => {
+    if (searchParams.get('next') === 'listing') {
+      try {
+        sessionStorage.setItem(CONTINUE_TO_LISTING_KEY, 'listing');
+      } catch {
+        // The current URL still carries the registration intent.
+      }
+    }
     try {
       sessionStorage.setItem(
         COMPANY_INIT_DRAFT_KEY,
@@ -763,7 +796,8 @@ export default function AccountPage() {
         description: initDescription,
       });
       setProfile(data);
-      setProfileSetup(await apiGet<any>('/me/profile/setup-status'));
+      const setupStatus = await apiGet<any>('/me/profile/setup-status');
+      setProfileSetup(setupStatus);
       
       // Step 3: Refresh user object
       const updatedUser = await apiGet<any>('/private/iam/users/me');
@@ -779,7 +813,20 @@ export default function AccountPage() {
       // The account just became a company: unlock the company modules without
       // forcing a reload.
       notifyAccountKindChanged('company');
+      if (setupStatus?.is_complete) {
+        await markSellerOnboardingNotificationsRead([
+          SELLER_COMPANY_NOTIFICATION,
+        ]);
+      }
       toast.success('Company profile created successfully! You can now connect with other companies.');
+      if (setupStatus?.is_complete && shouldContinueToListing()) {
+        try {
+          sessionStorage.removeItem(CONTINUE_TO_LISTING_KEY);
+        } catch {
+          // Navigation can still continue without clearing the session marker.
+        }
+        router.replace('/workspace/products?onboarding=listing');
+      }
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to initialize business profile'));
     } finally {
@@ -850,11 +897,25 @@ export default function AccountPage() {
     try {
       const res = await apiPut<any>('/me/profile', data);
       setProfile(res);
-      setProfileSetup(await apiGet<any>('/me/profile/setup-status'));
+      const setupStatus = await apiGet<any>('/me/profile/setup-status');
+      setProfileSetup(setupStatus);
       setHasPickedFromUrl(false);
       // Re-resolve the account kind in case this save created the profile.
       notifyAccountKindChanged();
+      if (setupStatus?.is_complete) {
+        await markSellerOnboardingNotificationsRead([
+          SELLER_COMPANY_NOTIFICATION,
+        ]);
+      }
       toast.success('Business credentials updated successfully');
+      if (setupStatus?.is_complete && shouldContinueToListing()) {
+        try {
+          sessionStorage.removeItem(CONTINUE_TO_LISTING_KEY);
+        } catch {
+          // Navigation can still continue without clearing the session marker.
+        }
+        router.replace('/workspace/products?onboarding=listing');
+      }
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to update business details'));
     }

@@ -17,6 +17,9 @@ export function CompanyOnlyGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { kind, isPersonal, isLoading } = useAccountKind();
   const prefix = matchedCompanyOnlyPrefix(pathname);
+  const registrationHref = pathname.startsWith('/workspace/products')
+    ? '/workspace/account?tab=business&next=listing'
+    : '/workspace/account?tab=business';
 
   if (!prefix) return <>{children}</>;
 
@@ -50,11 +53,13 @@ export function CompanyOnlyGate({ children }: { children: React.ReactNode }) {
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Link
-            href="/workspace/account"
+            href={registrationHref}
             prefetch={false}
             className="inline-flex items-center gap-2 border border-slate-900 bg-slate-900 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-800"
           >
-            Complete company registration
+            {pathname.startsWith('/workspace/products')
+              ? 'Register business and list a product'
+              : 'Complete company registration'}
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
           <Link

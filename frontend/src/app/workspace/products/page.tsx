@@ -42,6 +42,11 @@ import { Toaster, toast } from 'sonner';
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, UNIT_OPTIONS } from '@/lib/catalog-options';
 import { formatProductPrice } from '@/lib/utils';
 import { ProductImage } from '@/components/product-image';
+import {
+  markSellerOnboardingNotificationsRead,
+  SELLER_LISTING_NOTIFICATION,
+} from '@/lib/seller-onboarding';
+import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
 
 interface CatalogProduct extends Product {
   base_price?: number;
@@ -112,6 +117,10 @@ export default function ProductsPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [showListing, setShowListing] = useState(false);
+  const [listingStep, setListingStep] = useState(0);
+  const [profileSetup, setProfileSetup] = useState<any>(null);
+  const [onboardingRequested, setOnboardingRequested] = useState(false);
+  const [companyProfileRequiredOpen, setCompanyProfileRequiredOpen] = useState(false);
   const [showBlueprint, setShowBlueprint] = useState(false);
   const [showCategory, setShowCategory] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -142,16 +151,26 @@ export default function ProductsPage() {
     if (tab && ['catalog', 'blueprints', 'categories'].includes(tab)) {
       setActiveTab(tab);
     }
+    if (new URLSearchParams(window.location.search).get('onboarding') === 'listing') {
+      setOnboardingRequested(true);
+    }
   }, []);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [catalogResult, bpResult, categoryTreeResult, profileResult] = await Promise.allSettled([
+      const [
+        catalogResult,
+        bpResult,
+        categoryTreeResult,
+        profileResult,
+        profileSetupResult,
+      ] = await Promise.allSettled([
         apiGet<any>('/public/catalog/admin/products'),
         apiGet<Blueprint[]>('/private/procurement/blueprints'),
         apiGet<Category[]>('/public/catalog/admin/categories'),
         apiGet<any>('/me/profile'),
+        apiGet<any>('/me/profile/setup-status'),
       ]);
 
       if (catalogResult.status === 'fulfilled') {
@@ -182,6 +201,13 @@ export default function ProductsPage() {
       } else {
         logger.error('Failed to load company profile:', profileResult.reason);
         setProfile(null);
+      }
+
+      if (profileSetupResult.status === 'fulfilled') {
+        setProfileSetup(profileSetupResult.value || null);
+      } else {
+        logger.error('Failed to load company profile setup status:', profileSetupResult.reason);
+        setProfileSetup(null);
       }
     } catch (err) {
       logger.error('Unexpected error loading product ecosystem:', err);
@@ -254,8 +280,58 @@ export default function ProductsPage() {
     setBlueprintForm((current) => ({ ...current, [key]: value }));
   };
 
+  const validateListingStep = (step: number): boolean => {
+    if (step === 0) {
+      if (!listingForm.name.trim()) {
+        toast.error('Add a name for your product or service.');
+        return false;
+      }
+      if (!listingForm.category_id) {
+        toast.error('Choose a category for your listing.');
+        return false;
+      }
+      if (!listingForm.description.trim()) {
+        toast.error('Add a short description for buyers.');
+        return false;
+      }
+    }
+
+    if (step === 1) {
+      const price = Number(listingForm.base_price);
+      if (
+        listingForm.base_price.trim() === '' ||
+        !Number.isFinite(price) ||
+        price < 0
+      ) {
+        toast.error('Enter a valid base price.');
+        return false;
+      }
+      if (!listingForm.origin_country) {
+        toast.error('Choose the country where this listing is offered.');
+        return false;
+      }
+    }
+
+    return true;
+  };
+
   const createListing = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (listingStep < 2) {
+      if (validateListingStep(listingStep)) {
+        setListingStep((current) => current + 1);
+      }
+      return;
+    }
+    if (!validateListingStep(0)) {
+      setListingStep(0);
+      return;
+    }
+    if (!validateListingStep(1)) {
+      setListingStep(1);
+      return;
+    }
+
     try {
       const payload = {
         name: listingForm.name,
@@ -290,11 +366,17 @@ export default function ProductsPage() {
         await apiUpload(`/public/catalog/admin/products/${product.id}/images/upload`, formData);
       }
       toast.success(editingProductId ? 'Product listing updated' : 'Marketplace product listed');
+      if (!editingProductId) {
+        void markSellerOnboardingNotificationsRead([
+          SELLER_LISTING_NOTIFICATION,
+        ]);
+      }
       setListingForm(emptyListing);
       setEditingProductId(null);
       setListingImage(null);
       setListingImagePreview('');
       setShowListing(false);
+      setListingStep(0);
       loadData();
     } catch (error) {
       toast.error(
@@ -307,15 +389,46 @@ export default function ProductsPage() {
   };
 
   const openNewListing = () => {
+    if (!profileSetup?.exists || !profileSetup?.is_complete) {
+      setCompanyProfileRequiredOpen(true);
+      return;
+    }
     setEditingProductId(null);
     setListingForm(emptyListing);
     setListingImage(null);
     setListingImagePreview('');
+    setListingStep(0);
     setShowListing(true);
   };
 
+  useEffect(() => {
+    if (!onboardingRequested || loading) return;
+    setOnboardingRequested(false);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('onboarding');
+    window.history.replaceState(
+      {},
+      '',
+      url.pathname + url.search + url.hash,
+    );
+
+    if (!profileSetup?.exists || !profileSetup?.is_complete) {
+      setCompanyProfileRequiredOpen(true);
+      return;
+    }
+
+    setEditingProductId(null);
+    setListingForm(emptyListing);
+    setListingImage(null);
+    setListingImagePreview('');
+    setListingStep(0);
+    setShowListing(true);
+    toast.info('Follow the steps to list your product or service.');
+  }, [onboardingRequested, loading, profileSetup]);
+
   const openEditListing = (product: CatalogProduct) => {
     setEditingProductId(product.id);
+    setListingStep(0);
     setListingForm({
       name: product.name || '',
       listing_type: product.listing_type === 'service' ? 'service' : 'product',
@@ -787,11 +900,54 @@ export default function ProductsPage() {
         )}
       </div>
 
-      <Modal isOpen={showListing} onClose={() => setShowListing(false)} title={editingProductId ? 'Edit Marketplace Listing' : 'Create Marketplace Listing'} size="lg" className="!rounded-none">
-        <form onSubmit={createListing} className="space-y-5">
+      <Modal
+        isOpen={showListing}
+        onClose={() => {
+          setShowListing(false);
+          setListingStep(0);
+        }}
+        title={editingProductId ? 'Edit Marketplace Listing' : 'Create Marketplace Listing'}
+        size="lg"
+        className="!rounded-none"
+      >
+        <form onSubmit={createListing} noValidate className="space-y-5">
+          <div className="grid grid-cols-3 gap-2" aria-label="Listing steps">
+            {['Describe', 'Pricing', 'Publish'].map((label, index) => (
+              <div
+                key={label}
+                className={
+                  listingStep === index
+                    ? 'border-b-2 border-slate-900 pb-2 text-xs font-bold text-slate-900'
+                    : listingStep > index
+                      ? 'border-b-2 border-emerald-600 pb-2 text-xs font-semibold text-emerald-700'
+                      : 'border-b-2 border-slate-200 pb-2 text-xs font-semibold text-slate-400'
+                }
+              >
+                {index + 1}. {label}
+              </div>
+            ))}
+          </div>
+          <p className="text-xs leading-relaxed text-slate-500">
+            Step {listingStep + 1} of 3 ·{' '}
+            {listingStep === 0
+              ? 'Tell buyers what you offer.'
+              : listingStep === 1
+                ? 'Set pricing and order expectations.'
+                : 'Choose how the listing appears and is fulfilled.'}
+          </p>
+
+          {listingStep === 0 && (
+            <>
           <div><p className="text-xs font-bold uppercase tracking-wider text-slate-700">Identity</p><p className="text-xs text-text-muted">What buyers will search and recognize.</p></div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Product Name" required value={listingForm.name} onChange={(e) => updateListing('name', e.target.value)} placeholder="Industrial Control Panel" className="!rounded-none" />
+            <Input
+              label={listingForm.listing_type === 'service' ? 'Service name' : 'Product name'}
+              required
+              value={listingForm.name}
+              onChange={(e) => updateListing('name', e.target.value)}
+              placeholder={listingForm.listing_type === 'service' ? 'Industrial equipment inspection' : 'Industrial Control Panel'}
+              className="!rounded-none"
+            />
             <Input label="SKU" value={listingForm.sku} onChange={(e) => updateListing('sku', e.target.value)} placeholder="ICP-2026-001" className="!rounded-none" />
             <Select
               label="Listing type"
@@ -808,7 +964,9 @@ export default function ProductsPage() {
               <button type="button" onClick={() => setShowCategory(true)} className="mt-1.5 text-xs font-semibold text-slate-700 hover:text-slate-800 cursor-pointer">+ Create custom category</button>
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-text">Primary Product Image</label>
+              <label className="mb-1.5 block text-sm font-medium text-text">
+                {listingForm.listing_type === 'service' ? 'Service cover image' : 'Primary product image'}
+              </label>
               <label className="flex cursor-pointer items-center gap-3 !rounded-none border border-dashed border-border bg-surface-muted px-3 py-3 transition hover:border-primary-400 select-none">
                 {listingImagePreview ? <img src={listingImagePreview} alt="Product preview" className="h-12 w-12 !rounded-none object-cover" /> : <ImageIcon className="h-6 w-6 text-text-light" />}
                 <span className="text-xs text-text-muted"><strong className="text-slate-900">Upload image</strong><br />JPG, PNG or WebP, maximum 10 MB</span>
@@ -817,26 +975,68 @@ export default function ProductsPage() {
               <p className="mt-1 text-[0.7rem] text-text-light">Stored in private product storage and removed when the product is deleted.</p>
             </div>
           </div>
-          <Textarea label="Description" required value={listingForm.description} onChange={(e) => updateListing('description', e.target.value)} placeholder="Explain product use, capability, material and buyer value." className="!rounded-none" />
+          <Textarea
+            label="Description"
+            required
+            value={listingForm.description}
+            onChange={(e) => updateListing('description', e.target.value)}
+            placeholder={
+              listingForm.listing_type === 'service'
+                ? 'Describe the service, expertise, coverage, and buyer outcome.'
+                : 'Explain product use, capability, material, and buyer value.'
+            }
+            className="!rounded-none"
+          />
+            </>
+          )}
 
+          {listingStep === 1 && (
+            <>
           <div><p className="text-xs font-bold uppercase tracking-wider text-slate-700">Commercial Terms</p><p className="text-xs text-text-muted">Pricing and order expectations shown to buyers.</p></div>
           <div className="grid gap-4 sm:grid-cols-3">
             <Input label="Base Price" type="number" required value={listingForm.base_price} onChange={(e) => updateListing('base_price', e.target.value)} placeholder="25000" className="!rounded-none" />
             <Select label="Currency" value={listingForm.currency} onChange={(e) => updateListing('currency', e.target.value)} options={CURRENCY_OPTIONS} className="!rounded-none" />
-            <Input label="Minimum Order Qty" type="number" value={listingForm.moq} onChange={(e) => updateListing('moq', e.target.value)} placeholder="10" className="!rounded-none" />
-            <Select label="MOQ Unit" value={listingForm.moq_unit} onChange={(e) => updateListing('moq_unit', e.target.value)} options={UNIT_OPTIONS} className="!rounded-none" />
-            <Input label="Lead Time (days)" type="number" value={listingForm.lead_time_days} onChange={(e) => updateListing('lead_time_days', e.target.value)} placeholder="14" className="!rounded-none" />
-            <Select label="Origin Country" required value={listingForm.origin_country} onChange={(e) => updateListing('origin_country', e.target.value)} placeholder="Select country" options={COUNTRY_OPTIONS} className="!rounded-none" />
+            {listingForm.listing_type === 'product' && (
+              <>
+                <Input label="Minimum Order Qty" type="number" value={listingForm.moq} onChange={(e) => updateListing('moq', e.target.value)} placeholder="10" className="!rounded-none" />
+                <Select label="MOQ Unit" value={listingForm.moq_unit} onChange={(e) => updateListing('moq_unit', e.target.value)} options={UNIT_OPTIONS} className="!rounded-none" />
+              </>
+            )}
+            <Input
+              label={listingForm.listing_type === 'service' ? 'Service lead time (days)' : 'Lead time (days)'}
+              type="number"
+              value={listingForm.lead_time_days}
+              onChange={(e) => updateListing('lead_time_days', e.target.value)}
+              placeholder="14"
+              className="!rounded-none"
+            />
+            <Select
+              label={listingForm.listing_type === 'service' ? 'Service country' : 'Origin country'}
+              required
+              value={listingForm.origin_country}
+              onChange={(e) => updateListing('origin_country', e.target.value)}
+              placeholder="Select country"
+              options={COUNTRY_OPTIONS}
+              className="!rounded-none"
+            />
           </div>
+            </>
+          )}
 
+          {listingStep === 2 && (
+            <>
           <div><p className="text-xs font-bold uppercase tracking-wider text-slate-700">Trade & Publishing</p><p className="text-xs text-text-muted">Control discoverability and export-ready metadata.</p></div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="HS Code" value={listingForm.hs_code} onChange={(e) => updateListing('hs_code', e.target.value)} placeholder="8537.10" className="!rounded-none" />
+            {listingForm.listing_type === 'product' && (
+              <Input label="HS Code" value={listingForm.hs_code} onChange={(e) => updateListing('hs_code', e.target.value)} placeholder="8537.10" className="!rounded-none" />
+            )}
             <Input label="Tags" value={listingForm.tags} onChange={(e) => updateListing('tags', e.target.value)} placeholder="electrical, control panel, OEM" className="!rounded-none" />
             <Select label="Visibility" value={listingForm.visibility} onChange={(e) => updateListing('visibility', e.target.value)} options={[{ value: 'public', label: 'Public marketplace' }, { value: 'restricted', label: 'Restricted' }, { value: 'private', label: 'Private' }]} className="!rounded-none" />
             <Select label="Status" value={listingForm.status} onChange={(e) => updateListing('status', e.target.value)} options={[{ value: 'active', label: 'Active' }, { value: 'draft', label: 'Draft' }]} className="!rounded-none" />
           </div>
 
+          {listingForm.listing_type === 'product' && (
+            <>
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-slate-700">Shipping &amp; Fulfilment</p>
             <p className="text-xs text-text-muted">Decide who dispatches this product. Buyers see the charge and the dispatch route before paying.</p>
@@ -906,10 +1106,18 @@ export default function ProductsPage() {
             placeholder="Dispatch days, packaging, pickup terms, freight inclusions…"
             className="!rounded-none"
           />
+            </>
+          )}
 
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-700">Branch Locations Availability</p>
-            <p className="text-xs text-text-muted">Select the offices, warehouses, or factories where this product is available for procurement/inspection.</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              {listingForm.listing_type === 'service' ? 'Service Locations' : 'Branch Locations Availability'}
+            </p>
+            <p className="text-xs text-text-muted">
+              {listingForm.listing_type === 'service'
+                ? 'Select the offices or regions where buyers can request this service.'
+                : 'Select the offices, warehouses, or factories where this product is available for procurement or inspection.'}
+            </p>
           </div>
           {locationOptions.length === 0 ? (
             <div className="!rounded-none border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
@@ -947,9 +1155,51 @@ export default function ProductsPage() {
             </div>
           )}
 
-          <div className="flex justify-end gap-3"><Button type="button" variant="outline" className="!rounded-none" onClick={() => setShowListing(false)}>Cancel</Button><Button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none">{editingProductId ? 'Save Changes' : 'Publish Product'}</Button></div>
+            </>
+          )}
+
+          <div className="flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="!rounded-none"
+              onClick={() => {
+                setShowListing(false);
+                setListingStep(0);
+              }}
+            >
+              Cancel
+            </Button>
+            {listingStep > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                className="!rounded-none"
+                onClick={() => setListingStep((current) => current - 1)}
+              >
+                Back
+              </Button>
+            )}
+            <Button
+              type="submit"
+              className="bg-slate-900 hover:bg-slate-800 text-white font-bold !rounded-none"
+            >
+              {listingStep < 2
+                ? 'Continue'
+                : editingProductId
+                  ? 'Save Changes'
+                  : 'Publish Listing'}
+            </Button>
+          </div>
         </form>
       </Modal>
+
+      <CompanyProfileRequiredModal
+        isOpen={companyProfileRequiredOpen}
+        onClose={() => setCompanyProfileRequiredOpen(false)}
+        title="Register your business to list"
+        missingRequired={['Business Identity']}
+      />
 
       <Modal isOpen={showCategory} onClose={() => { setShowCategory(false); setEditingCategoryId(null); }} title={editingCategoryId ? 'Edit Product Category' : 'Create Product Category'} size="sm" className="!rounded-none">
         <form onSubmit={createCategory} className="space-y-4">

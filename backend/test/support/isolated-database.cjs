@@ -56,6 +56,26 @@ function namespaceDuplicateTablesForIsolation() {
   }
 }
 
+async function dropIsolatedSchema(connection, schema) {
+  const tables = await connection.query(
+    'SELECT tablename FROM pg_tables WHERE schemaname = $1',
+    [schema],
+  );
+
+  // Dropping a schema with hundreds of synchronized entity tables in one
+  // CASCADE statement can exceed PostgreSQL's default lock table in CI. Drop
+  // each disposable table in its own statement so each operation releases its
+  // locks before the next one.
+  for (const { tablename } of tables) {
+    const quotedTable = tablename.replace(/"/g, '""');
+    await connection.query(
+      `DROP TABLE IF EXISTS "${schema}"."${quotedTable}" CASCADE`,
+    );
+  }
+
+  await connection.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+}
+
 /** Default: disposable SQLite. Optional PG: a generated, isolated schema only. */
 exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
   if (!/^[a-z][a-z0-9_]{0,20}$/.test(prefix))
@@ -68,8 +88,7 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
     if (db?.isInitialized) await db.destroy();
     if (bootstrap?.isInitialized) {
       try {
-        if (schema)
-          await bootstrap.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+        if (schema) await dropIsolatedSchema(bootstrap, schema);
       } finally {
         await bootstrap.destroy();
       }

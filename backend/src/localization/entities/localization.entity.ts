@@ -109,7 +109,10 @@ export class Locale {
   parent_code: string; // e.g., 'en' for 'en-US'
 
   @ManyToOne(() => Locale, { nullable: true })
-  @JoinColumn({ name: 'parent_code', referencedColumnName: 'code' })
+  @JoinColumn([
+    { name: 'organization_id', referencedColumnName: 'organization_id' },
+    { name: 'parent_code', referencedColumnName: 'code' },
+  ])
   parent: Locale;
 
   @Column({ type: 'text', nullable: true })

@@ -175,9 +175,11 @@ export function PublicHeader() {
               <Search className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">Search</span>
             </Link>
-            <Button variant="ghost" size="sm" className="hidden xl:inline-flex" onClick={() => setFeedbackOpen(true)} leftIcon={<MessageSquareText className="h-3.5 w-3.5" />}>
-              Help
-            </Button>
+            <div className="hidden xl:flex">
+              <Button variant="ghost" size="sm" className="font-medium" onClick={() => setFeedbackOpen(true)} leftIcon={<MessageSquareText className="h-3.5 w-3.5" />}>
+                Help
+              </Button>
+            </div>
             <Link href={isAuthenticated ? '/workspace' : '/login'} className="hidden sm:block">
               <Button variant="ghost" size="sm" className="font-medium hover:text-slate-900">{isAuthenticated ? 'Workspace' : 'Sign In'}</Button>
             </Link>

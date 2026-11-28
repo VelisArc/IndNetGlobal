@@ -355,7 +355,7 @@ export default function SearchPage() {
                         value={filters.company}
                         onChange={(e) => setFilters(f => ({ ...f, company: e.target.value }))}
                         placeholder="Company name..."
-                        className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       />
                     </div>
                     <div>
@@ -370,9 +370,9 @@ export default function SearchPage() {
                       <label className="block sidebar-item-text text-[11px] mb-1">Price Range</label>
                       <div className="flex gap-1.5">
                         <input type="number" value={filters.min_price} onChange={(e) => setFilters(f => ({ ...f, min_price: e.target.value }))}
-                          placeholder="Min" className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500" />
+                          placeholder="Min" className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-primary-500" />
                         <input type="number" value={filters.max_price} onChange={(e) => setFilters(f => ({ ...f, max_price: e.target.value }))}
-                          placeholder="Max" className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 outline-none focus:ring-1 focus:ring-primary-500" />
+                          placeholder="Max" className="w-full px-2 py-1.5 text-xs border border-slate-200 bg-white text-slate-700 placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-primary-500" />
                       </div>
                     </div>
                   </>
@@ -415,7 +415,7 @@ export default function SearchPage() {
             <div className="flex gap-2 mb-4">
               <div className="flex-1">
                 <div className="relative">
-                  <Input placeholder="Search products, suppliers, categories..." value={query}
+                  <Input placeholder="Search products" value={query}
                     onChange={(e) => setQuery(e.target.value)} leftIcon={<SearchIcon className="w-4 h-4" />}
                     role="combobox"
                     aria-autocomplete="list"

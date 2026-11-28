@@ -16,7 +16,7 @@ function loadEntityMetadata(directory) {
   }
 }
 
-function namespaceDuplicateEntityTablesForIsolation() {
+function namespaceDuplicateTablesForIsolation() {
   const storage = getMetadataArgsStorage();
   const naming = new DefaultNamingStrategy();
   const groups = new Map();
@@ -30,10 +30,27 @@ function namespaceDuplicateEntityTablesForIsolation() {
     groups.set(tableName, group);
   }
 
+  const originalEntityNames = new Set(groups.keys());
   for (const [tableName, group] of groups) {
     if (group.length < 2) continue;
     for (let index = 1; index < group.length; index += 1) {
       const suffix = `__isolated_${index + 1}`;
+      group[index].name = `${tableName.slice(0, 63 - suffix.length)}${suffix}`;
+    }
+  }
+
+  const joinGroups = new Map();
+  for (const joinTable of storage.joinTables) {
+    if (!joinTable.name) continue;
+    const group = joinGroups.get(joinTable.name) || [];
+    group.push(joinTable);
+    joinGroups.set(joinTable.name, group);
+  }
+
+  for (const [tableName, group] of joinGroups) {
+    if (group.length < 2 && !originalEntityNames.has(tableName)) continue;
+    for (let index = 0; index < group.length; index += 1) {
+      const suffix = `__isolated_join_${index + 1}`;
       group[index].name = `${tableName.slice(0, 63 - suffix.length)}${suffix}`;
     }
   }
@@ -108,10 +125,11 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
       normalizeEntityIndexMetadata,
     } = require('../../dist/config/database.config');
     // This harness registers every backend module, including legacy entity
-    // variants that map to the same physical table. Give those unrelated
-    // variants separate names in disposable PostgreSQL schemas so schema
-    // synchronization cannot drop another variant's index.
-    if (schema) namespaceDuplicateEntityTablesForIsolation();
+    // variants that map to the same physical table, plus join tables that
+    // collide with explicit entities. Separate those unrelated variants in
+    // this disposable schema so synchronization cannot drop another model's
+    // primary key or index.
+    if (schema) namespaceDuplicateTablesForIsolation();
     normalizeEntityColumnTypesForSqlite(connection.type === 'better-sqlite3');
     normalizeEntityIndexMetadata();
     db = await new DataSource({

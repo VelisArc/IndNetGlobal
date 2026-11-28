@@ -204,6 +204,14 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                       const isAnnouncement =
                         String(notification.type || '').toLowerCase() ===
                         'platform_broadcast';
+                      const notificationType = String(
+                        notification.type || '',
+                      ).toLowerCase();
+                      const isSellerAlert =
+                        notificationType.includes('seller_onboarding') ||
+                        notificationType.startsWith(
+                          'product_listing_campaign_',
+                        );
                       return (
                         <button
                           key={notification.id}
@@ -211,11 +219,21 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                           className={`block w-full px-4 py-3 text-left hover:bg-slate-50 ${
                             isAnnouncement
                               ? 'border-l-2 border-l-slate-900 bg-slate-50/70'
-                              : ''
+                              : isSellerAlert
+                                ? 'border-l-2 border-l-amber-500 bg-amber-50/70 hover:bg-amber-50'
+                                : ''
                           }`}
                         >
                           <div className="flex items-start gap-2">
-                            <span className={`mt-1 h-2 w-2 shrink-0 ${notification.is_read ? 'bg-slate-200' : 'bg-slate-900'}`} />
+                            <span
+                              className={`mt-1 h-2 w-2 shrink-0 ${
+                                isSellerAlert && !notification.is_read
+                                  ? 'bg-amber-600'
+                                  : notification.is_read
+                                    ? 'bg-slate-200'
+                                    : 'bg-slate-900'
+                              }`}
+                            />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <p className="truncate text-xs font-bold text-slate-900">
@@ -224,6 +242,11 @@ export function WorkspaceHeader({ variant = 'workspace' }: { variant?: 'workspac
                                 {isAnnouncement && (
                                   <span className="shrink-0 border border-slate-900 bg-slate-900 px-1 py-0 text-[8px] font-bold uppercase tracking-wider text-white">
                                     Platform
+                                  </span>
+                                )}
+                                {isSellerAlert && (
+                                  <span className="shrink-0 border border-amber-300 bg-amber-100 px-1 py-0 text-[8px] font-bold uppercase tracking-wider text-amber-800">
+                                    Action needed
                                   </span>
                                 )}
                               </div>

@@ -59,6 +59,12 @@ const humanize = (value?: string | null) =>
 
 const typeMeta = (type: string) => {
   const key = String(type || '').toLowerCase();
+  if (
+    key.includes('seller_onboarding') ||
+    key.startsWith('product_listing_campaign_')
+  ) {
+    return { icon: Package, label: 'Seller setup' };
+  }
   if (key.includes('platform') || key.includes('broadcast'))
     return { icon: Megaphone, label: 'Platform announcement' };
   if (key.includes('inquiry')) return { icon: MessageSquare, label: 'Inquiry' };
@@ -335,6 +341,12 @@ export default function NotificationsPage() {
             const isAnnouncement =
               String(notification.type || '').toLowerCase() ===
               'platform_broadcast';
+            const notificationType = String(
+              notification.type || '',
+            ).toLowerCase();
+            const isSellerAlert =
+              notificationType.includes('seller_onboarding') ||
+              notificationType.startsWith('product_listing_campaign_');
             const isUrgent = ['high', 'urgent'].includes(
               String(notification.priority || '').toLowerCase(),
             );
@@ -345,9 +357,13 @@ export default function NotificationsPage() {
                 className={
                   isAnnouncement
                     ? 'border border-slate-300 border-l-4 border-l-slate-900 bg-white transition-colors hover:border-slate-400 hover:border-l-slate-900'
-                    : `border border-slate-200 bg-white transition-colors hover:border-slate-300 ${
-                        notification.is_read ? '' : 'border-l-2 border-l-slate-900'
-                      }`
+                    : isSellerAlert
+                      ? 'border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50/70 transition-colors hover:border-amber-300'
+                      : `border border-slate-200 bg-white transition-colors hover:border-slate-300 ${
+                          notification.is_read
+                            ? ''
+                            : 'border-l-2 border-l-slate-900'
+                        }`
                 }
               >
                 <button
@@ -359,9 +375,11 @@ export default function NotificationsPage() {
                     className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center border ${
                       isAnnouncement
                         ? 'border-slate-900 bg-slate-900 text-white'
-                        : notification.is_read
-                          ? 'border-slate-200 bg-slate-50 text-slate-400'
-                          : 'border-slate-300 bg-white text-slate-700'
+                        : isSellerAlert
+                          ? 'border-amber-300 bg-amber-100 text-amber-800'
+                          : notification.is_read
+                            ? 'border-slate-200 bg-slate-50 text-slate-400'
+                            : 'border-slate-300 bg-white text-slate-700'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -371,7 +389,9 @@ export default function NotificationsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`text-xs ${
-                          notification.is_read && !isAnnouncement
+                          notification.is_read &&
+                          !isAnnouncement &&
+                          !isSellerAlert
                             ? 'font-semibold text-slate-700'
                             : 'font-bold text-slate-900'
                         }`}
@@ -382,6 +402,11 @@ export default function NotificationsPage() {
                         <span className="inline-flex items-center gap-1 border border-slate-900 bg-slate-900 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
                           <Megaphone className="h-2.5 w-2.5" />
                           Platform
+                        </span>
+                      )}
+                      {isSellerAlert && (
+                        <span className="inline-flex items-center gap-1 border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-800">
+                          Action needed
                         </span>
                       )}
                       {(isUrgent || isAnnouncement) && (
@@ -405,7 +430,9 @@ export default function NotificationsPage() {
                       className={`mt-0.5 text-[11px] leading-relaxed ${
                         isAnnouncement
                           ? 'text-slate-700'
-                          : 'text-slate-600'
+                          : isSellerAlert
+                            ? 'text-amber-950'
+                            : 'text-slate-600'
                       }`}
                     >
                       {notification.body}
@@ -416,7 +443,9 @@ export default function NotificationsPage() {
                         className={`px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
                           isAnnouncement
                             ? 'border border-slate-300 bg-slate-100 text-slate-700'
-                            : 'border border-slate-200 bg-slate-50 text-slate-500'
+                            : isSellerAlert
+                              ? 'border border-amber-200 bg-white/80 text-amber-800'
+                              : 'border border-slate-200 bg-slate-50 text-slate-500'
                         }`}
                       >
                         {meta.label}

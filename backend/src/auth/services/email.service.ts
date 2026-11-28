@@ -258,12 +258,13 @@ export class EmailService {
   async sendVerificationEmail(email: string, token: string): Promise<boolean> {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     const verifyUrl = `${frontendUrl}/verify-email?token=${token}`;
+    const logoUrl = `${frontendUrl.replace(/\/+$/, '')}/brand-logo-256.png`;
     return this.send({
       to: email,
       subject: 'Verify your email - IndNetGlobal',
       template: 'verify-email',
-      context: { verifyUrl, email },
-      html: this.fallbackVerifyEmail(verifyUrl, email),
+      context: { verifyUrl, email, logoUrl },
+      html: this.fallbackVerifyEmail(verifyUrl, email, logoUrl),
     });
   }
 
@@ -311,11 +312,21 @@ export class EmailService {
     });
   }
 
-  private fallbackVerifyEmail(verifyUrl: string, email: string): string {
+  private fallbackVerifyEmail(
+    verifyUrl: string,
+    email: string,
+    logoUrl: string,
+  ): string {
     const safeEmail = this.escapeHtml(email);
     const safeVerifyUrl = this.escapeAttribute(verifyUrl);
+    const safeLogoUrl = this.escapeAttribute(logoUrl);
 
     return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;">
+<div style="text-align:center;margin:0 0 28px;">
+<img src="${safeLogoUrl}" alt="IndNetGlobal" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:contain;margin:0 auto 10px;" />
+<strong style="display:block;color:#111827;font-size:22px;">IndNetGlobal</strong>
+<span style="display:block;color:#6b7280;font-size:14px;margin-top:4px;">India's Trusted B2B Platform</span>
+</div>
 <h2 style="color:#1f2937;">Verify your email</h2>
 <p>Hi,</p>
 <p>Please confirm your email address <strong>${safeEmail}</strong> by clicking the button below:</p>

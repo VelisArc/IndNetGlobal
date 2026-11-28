@@ -172,9 +172,9 @@ export enum PreferenceClaimStatus {
 }
 
 @Entity('hs_codes')
-@Index(['organizationId', 'code', 'version'])
+@Index(['organizationId', 'code', 'version'], { unique: true })
 @Index(['code', 'version'])
-@Index(['parentCode', 'version'])
+@Index(['organizationId', 'parentCode', 'version'])
 export class HSCodeEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -258,7 +258,11 @@ export class HSCodeEntity {
   updatedBy: User;
 
   @ManyToOne(() => HSCodeEntity)
-  @JoinColumn({ name: 'parent_code', referencedColumnName: 'code' })
+  @JoinColumn([
+    { name: 'organization_id', referencedColumnName: 'organizationId' },
+    { name: 'parent_code', referencedColumnName: 'code' },
+    { name: 'version', referencedColumnName: 'version' },
+  ])
   parent: HSCodeEntity;
 
   @OneToMany(() => HSCodeEntity, c => c.parent)

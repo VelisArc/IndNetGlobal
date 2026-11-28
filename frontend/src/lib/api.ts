@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import type { AxiosRequestConfig } from 'axios';
 import { logger } from './logger';
 
 function normalizeApiBaseUrl(raw: string | undefined): string {
@@ -69,6 +70,65 @@ const AUTH_PATHS = [
 ];
 
 const REFRESH_PATH = '/auth/refresh-token';
+
+function resolveCurrentContextValue(key: string, value: unknown, organizationId: string | null, userId: string | null): unknown {
+  if (typeof value !== 'string') return value;
+  const normalizedKey = key.toLowerCase();
+  if (['organization_id', 'organizationid', 'org_id', 'orgid'].includes(normalizedKey) && value === 'current') {
+    return organizationId || value;
+  }
+  if (['user_id', 'userid', 'created_by', 'createdby', 'updated_by', 'updatedby', 'actor_id', 'actorid'].includes(normalizedKey)) {
+    if (value === 'current' || value === 'current_user') return userId || value;
+  }
+  return value;
+}
+
+function resolveContextObject(value: unknown, organizationId: string | null, userId: string | null): unknown {
+  if (Array.isArray(value)) {
+    return value.map((child) => resolveContextObject(child, organizationId, userId));
+  }
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, child]) => [
+    key,
+    child && typeof child === 'object'
+      ? resolveContextObject(child, organizationId, userId)
+      : resolveCurrentContextValue(key, child, organizationId, userId),
+  ]));
+}
+
+function resolveCurrentContext(config: InternalAxiosRequestConfig): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const organizationId = localStorage.getItem('organization_id');
+    const storedUser = localStorage.getItem('user');
+    const user = storedUser ? JSON.parse(storedUser) : null;
+    const userId = user?.id || user?.user_id || user?.userId || null;
+
+    if (config.params) {
+      config.params = resolveContextObject(config.params, organizationId, userId) as InternalAxiosRequestConfig['params'];
+    }
+    if (typeof config.url === 'string' && config.url.includes('?')) {
+      const absolute = /^https?:\/\//i.test(config.url);
+      const parsed = new URL(config.url, 'http://indnet.local');
+      parsed.searchParams.forEach((value, key) => {
+        const resolved = resolveCurrentContextValue(key, value, organizationId, userId);
+        if (resolved !== value) parsed.searchParams.set(key, String(resolved));
+      });
+      config.url = absolute ? parsed.toString() : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+    if (config.data && typeof config.data === 'object' && !(config.data instanceof FormData)) {
+      config.data = resolveContextObject(config.data, organizationId, userId);
+    } else if (typeof config.data === 'string' && config.data.startsWith('{')) {
+      try {
+        config.data = JSON.stringify(resolveContextObject(JSON.parse(config.data), organizationId, userId));
+      } catch {
+        // Leave non-JSON request bodies untouched.
+      }
+    }
+  } catch (error) {
+    logger.error('Failed to resolve current API context:', error);
+  }
+}
 
 // Credential-establishing endpoints must never trigger the transparent token
 // refresh/retry flow: a wrong password would otherwise rotate the user's
@@ -199,7 +259,15 @@ function isTokenExpiring(token: string, thresholdSeconds = 30): boolean {
 
 api.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
+    // Call sites in older and generated pages sometimes include the full
+    // `/api/v1` prefix. The configured base URL already contains that prefix,
+    // so remove it here before Axios combines the URL with the base URL.
+    if (config.url && !/^https?:\/\//i.test(config.url)) {
+      config.url = config.url.replace(/^\/?api\/v\d+(?=\/|$)/i, '');
+      if (!config.url.startsWith('/')) config.url = `/${config.url}`;
+    }
     if (typeof window !== 'undefined') {
+      resolveCurrentContext(config);
       const method = (config.method || 'get').toLowerCase();
       const adminMutation = ['post', 'put', 'patch', 'delete'].includes(method)
         && window.location.pathname.startsWith('/admin')
@@ -366,8 +434,9 @@ api.interceptors.response.use(
 );
 
 export default api;
+export { api };
 
-export async function apiGet<T>(
+export async function apiGet<T = any>(
   url: string,
   params?: Record<string, any>,
   options?: { silentStatuses?: number[] },
@@ -381,27 +450,27 @@ export async function apiGet<T>(
   return response.data;
 }
 
-export async function apiPost<T>(url: string, data?: any): Promise<T> {
-  const response = await api.post<T>(url, data);
+export async function apiPost<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+  const response = await api.post<T>(url, data, config);
   return response.data;
 }
 
-export async function apiPut<T>(url: string, data?: any): Promise<T> {
+export async function apiPut<T = any>(url: string, data?: any): Promise<T> {
   const response = await api.put<T>(url, data);
   return response.data;
 }
 
-export async function apiPatch<T>(url: string, data?: any): Promise<T> {
+export async function apiPatch<T = any>(url: string, data?: any): Promise<T> {
   const response = await api.patch<T>(url, data);
   return response.data;
 }
 
-export async function apiDelete<T>(url: string, data?: any): Promise<T> {
+export async function apiDelete<T = any>(url: string, data?: any): Promise<T> {
   const response = await api.delete<T>(url, data === undefined ? undefined : { data });
   return response.data;
 }
 
-export async function apiUpload<T>(url: string, formData: FormData): Promise<T> {
+export async function apiUpload<T = any>(url: string, formData: FormData): Promise<T> {
   const response = await api.post<T>(url, formData);
   return response.data;
 }

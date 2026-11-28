@@ -30,11 +30,12 @@ for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts'))
   const lines = src.split(/\r?\n/);
   // One file may declare several controllers (e.g. orders + shipping desk),
   // so track the controller currently in scope instead of the first one only.
-  let base = '';
+  let bases = [''];
   for (let i = 0; i < lines.length; i++) {
-    const baseMatch = lines[i].match(/@Controller\(\s*['"`]([^'"`]*)['"`]\s*\)/);
+    const baseMatch = lines[i].match(/@Controller\(\s*(.*?)\s*\)/);
     if (baseMatch) {
-      base = baseMatch[1];
+      const declaredBases = [...baseMatch[1].matchAll(/['"`]([^'"`]*)['"`]/g)].map((x) => x[1]);
+      bases = declaredBases.length ? declaredBases : [''];
       continue;
     }
     const m = lines[i].match(/@(Get|Post|Put|Patch|Delete|All|Head|Options)\(\s*([^)]*)\)/);
@@ -51,9 +52,11 @@ for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts'))
       const r = lines[j].match(/@Roles\(([^)]*)\)/);
       if (r) roles = r[1].replace(/['"`]/g, '');
     }
-    for (const sub of subs) {
-      const full = `/${[base, sub].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
-      routes.push({ verb, full, segments: full.split('/').filter(Boolean), pub, roles, file, handler: (lines[i + 1] || '').trim().slice(0, 80) });
+    for (const base of bases) {
+      for (const sub of subs) {
+        const full = `/${[base, sub].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
+        routes.push({ verb, full, segments: full.split('/').filter(Boolean), pub, roles, file, handler: (lines[i + 1] || '').trim().slice(0, 80) });
+      }
     }
   }
 }
@@ -115,11 +118,15 @@ const mismatchedVerb = [];
 for (const call of calls.values()) {
   const segs = withPrefix(call.segs);
   const pathHits = routes.filter((r) => matches(segs, r));
-  if (pathHits.length === 0) {
-    // try to detect verb mismatch: same path, different verb
-    const anyVerb = routes.filter((r) => matchesPathOnly(segs, r));
-    if (anyVerb.length) mismatchedVerb.push({ ...call, candidates: anyVerb.map((r) => r.verb) });
-    else missing.push(call);
+  const methodHits = pathHits.filter((r) => r.verb === call.verb || r.verb === 'ALL');
+  if (methodHits.length === 0) {
+    // A matching URL is not enough: POST-to-GET and PUT-to-POST contracts
+    // fail at runtime just as surely as a missing route.
+    if (pathHits.length) {
+      mismatchedVerb.push({ ...call, candidates: pathHits.map((r) => r.verb) });
+    } else {
+      missing.push(call);
+    }
   }
 }
 
@@ -144,7 +151,7 @@ for (const m of mismatchedVerb) {
 
 const unused = routes.filter(
   (r) =>
-    !([...calls.values()].some((c) => matches(withPrefix(c.segs), r) && c.verb === r.verb)),
+    !([...calls.values()].some((c) => matches(withPrefix(c.segs), r) && (c.verb === r.verb || r.verb === 'ALL'))),
 );
 console.log(`\n### BACKEND ROUTES WITH NO FRONTEND CALL (${unused.length}) — informational`);
 if (!fs.existsSync(SRC('.audit'))) fs.mkdirSync(SRC('.audit'), { recursive: true });

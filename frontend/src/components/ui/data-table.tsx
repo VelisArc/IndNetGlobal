@@ -11,20 +11,27 @@ import {
   SortingState,
   ColumnFiltersState,
   PaginationState,
+  type CellContext,
+  type ColumnDef as TanStackColumnDef,
+  type Row,
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronUp, ChevronsUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
+type TableCellContext<TData extends Record<string, any>> = Omit<CellContext<TData, any>, 'row'> & {
+  row: Omit<Row<TData>, 'getValue'> & { getValue<TValue = any>(columnId: string): TValue };
+};
+
+type CompatibleColumnDef<TData extends Record<string, any>> = TanStackColumnDef<TData, any> extends infer TDef
+  ? TDef extends unknown
+    ? Omit<TDef, 'cell'> & { cell?: React.ReactNode | ((context: TableCellContext<TData>) => React.ReactNode) }
+    : never
+  : never;
+
+export type ColumnDef<TData extends Record<string, any>> = CompatibleColumnDef<TData>;
+
 interface DataTableProps<T extends Record<string, any>> {
   data: T[];
-  columns: {
-    id: string;
-    header: string;
-    accessorKey?: string;
-    accessorFn?: (row: T) => any;
-    cell?: (info: { getValue: () => any; row: { original: T } }) => React.ReactNode;
-    enableSorting?: boolean;
-    enableFiltering?: boolean;
-  }[];
+  columns: ColumnDef<T>[];
   searchable?: boolean;
   searchPlaceholder?: string;
   pageSize?: number;
@@ -55,23 +62,11 @@ export function DataTable<T extends Record<string, any>>({
     pageSize: defaultPageSize,
   });
 
-  const columns = useMemo(
-    () =>
-      columnDefs.map((col) => ({
-        id: col.id,
-        header: col.header,
-        accessorKey: col.accessorKey,
-        accessorFn: col.accessorFn,
-        cell: col.cell,
-        enableSorting: col.enableSorting ?? true,
-        enableColumnFilter: col.enableFiltering ?? false,
-      })),
-    [columnDefs]
-  );
+  const columns = useMemo(() => columnDefs, [columnDefs]);
 
   const table = useReactTable({
     data,
-    columns,
+    columns: columns as TanStackColumnDef<T, any>[],
     state: {
       sorting,
       columnFilters,

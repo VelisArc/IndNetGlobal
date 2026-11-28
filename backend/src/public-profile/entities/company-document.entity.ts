@@ -20,7 +20,7 @@ export class CompanyDocument {
   company_id: string;
 
   @Column({ length: 100 })
-  document_type: string; // gst_certificate, pan_card, cin, iec, msme, iso_certificate, bis_certificate, nda, mou, etc.
+  document_type: string; // gst_certificate, pan_card, cin, iec, msme, iso_certificate, bis_certificate, nda, mou, etc;
 
   @Column({ length: 300 })
   document_name: string;

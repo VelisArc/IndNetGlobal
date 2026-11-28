@@ -585,6 +585,23 @@ export class CatalogService {
     };
   }
 
+  async getOrganizationProducts(organizationId: string, query: any = {}): Promise<{ items: Product[]; total: number }> {
+    const page = Math.max(1, Math.floor(Number(query.page) || 1));
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(query.limit) || 50)));
+    const qb = this.productRepo.createQueryBuilder('product')
+      .where('product.organization_id = :organizationId', { organizationId });
+    if (query.status) qb.andWhere('product.status = :status', { status: String(query.status) });
+    if (query.search || query.q) {
+      const term = `%${String(query.search || query.q).trim().toLowerCase()}%`;
+      qb.andWhere('(LOWER(product.name) LIKE :term OR LOWER(product.sku) LIKE :term)', { term });
+    }
+    const [items, total] = await qb.orderBy('product.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { items, total };
+  }
+
   /**
    * Drop private organisation fields from public catalogue payloads.
    * Tax/registration identifiers, contact data and internal preferences must

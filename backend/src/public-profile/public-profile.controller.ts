@@ -641,7 +641,7 @@ export class PublicProfileController {
   })
   @ApiForbiddenResponse({
     description:
-      'A workspace-scoped key was supplied. Use a platform-scoped key with verifications:read.',
+      'A workspace-scoped key was supplied. Use a platform-scoped key with verifications: read;',
   })
   async listVerifications(
     @Query('status')
@@ -656,11 +656,11 @@ export class PublicProfileController {
   @ApiOperation({
     summary: 'Read one verification case (platform-scoped keys only)',
     description:
-      'Requires a platform-scoped API key with verifications:read. Workspace keys receive 403 by design; use GET /api/v1/me/profile/verification for the caller organisation.',
+      'Requires a platform-scoped API key with verifications: read; Workspace keys receive 403 by design; use GET /api/v1/me/profile/verification for the caller organisation.',
   })
   @ApiForbiddenResponse({
     description:
-      'A workspace-scoped key was supplied. Use a platform-scoped key with verifications:read.',
+      'A workspace-scoped key was supplied. Use a platform-scoped key with verifications: read;',
   })
   async getVerification(@Param('id', ParseUUIDPipe) id: string) {
     return this.publicProfileService.getVerificationCase(id);

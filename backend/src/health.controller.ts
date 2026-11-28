@@ -74,10 +74,8 @@ export class HealthController {
       timestamp: new Date().toISOString(),
       service: 'indnetglobal-backend',
       version,
-      release:
-        this.buildInfo.release || release || this.packageVersion || '0.0.0',
-      commit:
-        this.buildInfo.commit ||
+      release: this.buildInfo.release || release || this.packageVersion || '0.0.0',
+      commit: this.buildInfo.commit ||
         this.nonPlaceholder(process.env.GIT_COMMIT) ||
         this.nonPlaceholder(process.env.RENDER_GIT_COMMIT) ||
         null,
@@ -192,8 +190,7 @@ export class HealthController {
     return {
       ok: true,
       exists: true,
-      login_blocker:
-        user.status !== 'active'
+      login_blocker: user.status !== 'active'
           ? 'user_not_active'
           : user.locked_until && new Date(user.locked_until) > new Date()
             ? 'account_locked'

@@ -50,8 +50,7 @@ export class IamController {
       q: query.q,
       type: query.type,
       country: query.country,
-      is_active:
-        query.is_active !== undefined ? query.is_active === 'true' : undefined,
+      is_active: query.is_active !== undefined ? query.is_active === 'true' : undefined,
     });
   }
 
@@ -67,8 +66,7 @@ export class IamController {
         city: query.city,
         state: query.state,
         sort: query.sort,
-        verified:
-          query.verified === 'true'
+        verified: query.verified === 'true'
             ? true
             : query.verified === 'false'
               ? false

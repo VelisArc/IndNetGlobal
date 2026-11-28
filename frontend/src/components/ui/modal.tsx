@@ -3,18 +3,27 @@
 import React, { useEffect, useRef, useId } from 'react';
 import { X } from 'lucide-react';
 
-interface ModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+interface ModalCommonProps {
   title?: string;
   children: React.ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   className?: string;
   /** Padding for the title/close row (used by full-bleed dialogs). */
   headerClassName?: string;
+  disabled?: boolean;
 }
 
-export function Modal({ isOpen, onClose, title, children, size = 'md', className = '', headerClassName = '' }: ModalProps) {
+type ModalProps = ModalCommonProps & (
+  | { isOpen: boolean; onClose: () => void; open?: never; onOpenChange?: never }
+  | { open: boolean; onOpenChange: (open: boolean) => void; isOpen?: never; onClose?: never }
+);
+
+export function Modal(props: ModalProps) {
+  const { title, children, size = 'md', className = '', headerClassName = '', disabled = false } = props;
+  const isOpen = 'open' in props ? props.open : props.isOpen;
+  const onClose = 'onOpenChange' in props && props.onOpenChange
+    ? () => props.onOpenChange(false)
+    : props.onClose!;
   const overlayRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -29,7 +38,7 @@ export function Modal({ isOpen, onClose, title, children, size = 'md', className
     const prev = document.activeElement as HTMLElement;
     contentRef.current?.focus();
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key === 'Escape' && !disabled) onCloseRef.current();
       if (e.key === 'Tab' && contentRef.current) {
         const focusable = contentRef.current.querySelectorAll<HTMLElement>(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -60,6 +69,7 @@ export function Modal({ isOpen, onClose, title, children, size = 'md', className
     md: 'max-w-lg',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl',
+    full: 'max-w-7xl',
   };
 
   return (
@@ -68,7 +78,7 @@ export function Modal({ isOpen, onClose, title, children, size = 'md', className
         <div
           ref={overlayRef}
           className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
-          onClick={onClose}
+          onClick={() => { if (!disabled) onClose(); }}
         />
         <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
         <div
@@ -80,6 +90,7 @@ export function Modal({ isOpen, onClose, title, children, size = 'md', className
             {title && <h3 id={titleId} className="text-lg font-semibold text-text">{title}</h3>}
             <button
               onClick={onClose}
+              disabled={disabled}
               className="p-1.5 text-text-light hover:text-text hover:bg-surface-hover rounded-md transition-colors duration-200"
               aria-label="Close"
             >

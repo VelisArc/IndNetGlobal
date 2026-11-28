@@ -42,6 +42,10 @@ const WORKSPACE_SCOPES = [
   'documents:write',
   'analytics:read',
   'analytics:write',
+  // Workspace owners can deliberately issue keys for newly added private
+  // ecosystem modules without giving those keys unrelated module scopes.
+  'ecosystem:read',
+  'ecosystem:write',
   'payments:read',
   'payments:write',
   'feedback:write',
@@ -204,7 +208,9 @@ const WORKSPACE_ROLE_SCOPES: Record<string, string[]> = {
     'notifications:read',
     'subscription:read',
   ],
-  viewer: WORKSPACE_SCOPES.filter((scope) => scope.endsWith(':read')),
+  viewer: WORKSPACE_SCOPES.filter(
+    (scope) => scope.endsWith(':read') && scope !== 'ecosystem:read',
+  ),
 };
 
 const PLATFORM_ROLE_SCOPES: Record<string, string[]> = {

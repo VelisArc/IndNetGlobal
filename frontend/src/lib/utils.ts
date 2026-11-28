@@ -29,8 +29,28 @@ export function formatTime(date: string | Date): string {
   return new Date(date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
-export function cn(...classes: (string | undefined | false | null)[]): string {
-  return classes.filter(Boolean).join(' ');
+type ClassValue = string | number | false | null | undefined | ClassValue[] | Record<string, unknown>;
+
+export function cn(...classes: ClassValue[]): string {
+  const flattened: string[] = [];
+  const add = (value: ClassValue): void => {
+    if (!value) return;
+    if (typeof value === 'string' || typeof value === 'number') {
+      flattened.push(String(value));
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach(add);
+      return;
+    }
+    if (typeof value === 'object') {
+      for (const [name, enabled] of Object.entries(value)) {
+        if (enabled) flattened.push(name);
+      }
+    }
+  };
+  classes.forEach(add);
+  return flattened.join(' ');
 }
 
 export function getAvatarGradient(firstName?: string, lastName?: string): string {

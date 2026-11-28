@@ -109,7 +109,7 @@ export default function ApiIntegrationsPage() {
           <div className="mt-6 content-card rounded-2xl border border-slate-200 bg-slate-50 p-6">
             <h2 className="text-base font-bold text-slate-900">Example: public catalog request</h2>
             <p className="mt-2 text-sm text-slate-600">Public catalog discovery does not require a workspace key.</p>
-            <pre className="mt-4 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs leading-6 text-slate-100"><code>curl https://indnet.in/api/v1/public/catalog/categories</code></pre>
+            <pre className="mt-4 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs leading-6 text-slate-100"><code>curl https://indnet.in/public/catalog/categories</code></pre>
             <p className="mt-3 text-xs leading-relaxed text-slate-500">For private API routes, provision a scoped workspace key and send it in the <code>x-api-key</code> header. Consult the OpenAPI reference for supported operations and required inputs.</p>
           </div>
         </div>

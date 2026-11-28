@@ -34,6 +34,7 @@ import { JwtUtil } from '../utils/jwt.util';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { appConfig } from '../config/app.config';
+import { OrgScopeGuard, TenantBoundaryGuard } from '../guards/org-scope.guard';
 
 @Global()
 @Module({
@@ -74,7 +75,10 @@ import { appConfig } from '../config/app.config';
     TwoFactorGuard,
     SessionGuard,
     RolesGuard,
+    OrgScopeGuard,
+    TenantBoundaryGuard,
     { provide: APP_GUARD, useExisting: JwtAuthGuard },
+    { provide: APP_GUARD, useExisting: TenantBoundaryGuard },
   ],
   controllers: [AuthController],
   exports: [
@@ -87,6 +91,8 @@ import { appConfig } from '../config/app.config';
     JwtUtil,
     JwtModule,
     JwtAuthGuard,
+    OrgScopeGuard,
+    TenantBoundaryGuard,
     TypeOrmModule,
   ],
 })

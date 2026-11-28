@@ -1,0 +1,1063 @@
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
+import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
+import { Repository, DataSource, In, Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import {
+  ProcessMiningProject,
+  ProcessMiningStatus,
+  EventLog,
+  EventLogStatus,
+  ProcessEvent,
+  ProcessCase,
+  ProcessModel,
+  DiscoveryAlgorithm,
+  ConformanceCheck,
+  BottleneckAnalysis,
+  BottleneckType,
+  ProcessVariant,
+  ProcessSimulation,
+  ProcessKPI,
+  ProcessAlert,
+  VariantStatus,
+} from '../entities/process-mining.entity';
+import { AuditService } from '../../audit/audit.service';
+import { NotificationService } from '../../notifications/services/notification.service';
+
+@Injectable()
+export class ProcessMiningService {
+  private readonly logger = new Logger(ProcessMiningService.name);
+
+  constructor(
+    @InjectRepository(ProcessMiningProject)
+    private readonly projectRepo: Repository<ProcessMiningProject>,
+    @InjectRepository(EventLog)
+    private readonly eventLogRepo: Repository<EventLog>,
+    @InjectRepository(ProcessEvent)
+    private readonly eventRepo: Repository<ProcessEvent>,
+    @InjectRepository(ProcessCase)
+    private readonly caseRepo: Repository<ProcessCase>,
+    @InjectRepository(ProcessModel)
+    private readonly modelRepo: Repository<ProcessModel>,
+    @InjectRepository(ConformanceCheck)
+    private readonly conformanceRepo: Repository<ConformanceCheck>,
+    @InjectRepository(BottleneckAnalysis)
+    private readonly bottleneckRepo: Repository<BottleneckAnalysis>,
+    @InjectRepository(ProcessVariant)
+    private readonly variantRepo: Repository<ProcessVariant>,
+    @InjectRepository(ProcessSimulation)
+    private readonly simulationRepo: Repository<ProcessSimulation>,
+    @InjectRepository(ProcessKPI)
+    private readonly kpiRepo: Repository<ProcessKPI>,
+    @InjectRepository(ProcessAlert)
+    private readonly alertRepo: Repository<ProcessAlert>,
+    @InjectDataSource() private readonly ds: DataSource,
+    private readonly auditService: AuditService,
+    private readonly notificationService: NotificationService,
+  ) {}
+
+  // ============================================================
+  // Project Management
+  // ============================================================
+
+  async createProject(
+    dto: {
+      name: string;
+      description?: string;
+      configuration: {
+        case_id_field: string;
+        activity_field: string;
+        timestamp_field: string;
+        resource_field?: string;
+        lifecycle_field?: string;
+        timezone?: string;
+        filters?: Record<string, any>;
+      };
+      discoveryConfig?: {
+        algorithm: DiscoveryAlgorithm;
+        parameters: Record<string, any>;
+        noise_threshold?: number;
+        min_fitness?: number;
+        max_complexity?: number;
+      };
+      conformanceConfig?: {
+        metrics: string[];
+        alignment_algorithm?: string;
+        cost_model?: Record<string, number>;
+      };
+    },
+    actorId: string,
+    organizationId: string,
+  ): Promise<ProcessMiningProject> {
+    const project = this.projectRepo.create({
+      ...dto,
+      organization_id: organizationId,
+      created_by_id: actorId,
+      status: ProcessMiningStatus.DRAFT,
+      discovery_config: dto.discoveryConfig || {
+        algorithm: DiscoveryAlgorithm.INDUCTIVE,
+        parameters: {},
+        noise_threshold: 0.1,
+        min_fitness: 0.8,
+      },
+      conformance_config: dto.conformanceConfig || {
+        metrics: ['fitness', 'precision', 'generalization', 'simplicity'],
+      },
+    });
+
+    const saved = await this.projectRepo.save(project);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_id: actorId,
+      action: 'process_mining_project.create',
+      resource_type: 'process_mining_project',
+      resource_id: saved.id,
+      metadata: { name: saved.name },
+    });
+
+    return saved;
+  }
+
+  async getProject(organizationId: string, id: string): Promise<ProcessMiningProject> {
+    const project = await this.projectRepo.findOne({
+      where: { id, organization_id: organizationId },
+      relations: ['models', 'variants'],
+    });
+    if (!project) throw new NotFoundException('Process mining project not found');
+    return project;
+  }
+
+  async listProjects(
+    organizationId: string,
+    status?: ProcessMiningStatus,
+    page = 1,
+    limit = 20,
+  ): Promise<{ items: ProcessMiningProject[]; total: number }> {
+    const where: any = { organization_id: organizationId };
+    if (status) where.status = status;
+
+    const [items, total] = await this.projectRepo.findAndCount({
+      where,
+      order: { created_at: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    return { items, total };
+  }
+
+  async updateProject(
+    organizationId: string,
+    id: string,
+    dto: Partial<{
+      name: string;
+      description: string;
+      configuration: any;
+      discoveryConfig: any;
+      conformanceConfig: any;
+      status: ProcessMiningStatus;
+    }>,
+    actorId: string,
+  ): Promise<ProcessMiningProject> {
+    const project = await this.getProject(organizationId, id);
+
+    const allowedFields = ['name', 'description', 'configuration', 'discovery_config', 'conformance_config', 'status'];
+    for (const key of allowedFields) {
+      if (dto[key] !== undefined) (project as any)[key] = dto[key];
+    }
+
+    project.updated_at = new Date();
+    const saved = await this.projectRepo.save(project);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_id: actorId,
+      action: 'process_mining_project.update',
+      resource_type: 'process_mining_project',
+      resource_id: id,
+      metadata: dto,
+    });
+
+    return saved;
+  }
+
+  async deleteProject(organizationId: string, id: string, actorId: string): Promise<void> {
+    const project = await this.getProject(organizationId, id);
+    await this.projectRepo.remove(project);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_id: actorId,
+      action: 'process_mining_project.delete',
+      resource_type: 'process_mining_project',
+      resource_id: id,
+    });
+  }
+
+  // ============================================================
+  // Event Log Management
+  // ============================================================
+
+  async uploadEventLog(
+    dto: {
+      projectId?: string;
+      name: string;
+      description?: string;
+      filePath: string;
+      fileSizeBytes: number;
+      fileFormat: string;
+      columnMapping: Record<string, string>;
+    },
+    actorId: string,
+    organizationId: string,
+  ): Promise<EventLog> {
+    const eventLog = this.eventLogRepo.create({
+      ...dto,
+      project_id: dto.projectId,
+      organization_id: organizationId,
+      uploaded_by_id: actorId,
+      status: EventLogStatus.PROCESSING,
+    });
+
+    const saved = await this.eventLogRepo.save(eventLog);
+
+    // Process event log asynchronously
+    this.processEventLog(saved.id).catch((err) =>
+      this.logger.error(`Event log processing failed: ${err.message}`),
+    );
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_id: actorId,
+      action: 'event_log.upload',
+      resource_type: 'event_log',
+      resource_id: saved.id,
+      metadata: { name: saved.name, project_id: dto.projectId },
+    });
+
+    return saved;
+  }
+
+  private async processEventLog(eventLogId: string): Promise<void> {
+    const eventLog = await this.eventLogRepo.findOne({ where: { id: eventLogId } });
+    if (!eventLog) return;
+
+    try {
+      // In production, parse the file (XES, CSV, JSON, Parquet)
+      // For now, simulate processing
+      const events = await this.parseEventLogFile(eventLog);
+
+      // Save events
+      const eventEntities = events.map((e, i) =>
+        this.eventRepo.create({
+          ...e,
+          event_log_id: eventLogId,
+          event_index: i,
+          organization_id: eventLog.organization_id,
+        }),
+      );
+
+      await this.eventRepo.save(eventEntities);
+
+      // Extract cases
+      const cases = this.extractCases(events);
+      const caseEntities = cases.map(c =>
+        this.caseRepo.create({
+          ...c,
+          event_log_id: eventLogId,
+          organization_id: eventLog.organization_id,
+        }),
+      );
+      await this.caseRepo.save(caseEntities);
+
+      // Compute statistics
+      const stats = this.computeEventLogStatistics(events, cases);
+
+      eventLog.status = EventLogStatus.READY;
+      eventLog.total_events = events.length;
+      eventLog.total_cases = cases.length;
+      eventLog.total_activities = new Set(events.map(e => e.activity)).size;
+      eventLog.total_resources = new Set(events.map(e => e.resource).filter(Boolean)).size;
+      eventLog.start_timestamp = stats.startTime;
+      eventLog.end_timestamp = stats.endTime;
+      eventLog.statistics = stats;
+      await this.eventLogRepo.save(eventLog);
+
+      // If linked to project, trigger discovery
+      if (eventLog.project_id) {
+        await this.discoverProcessModel(eventLog.project_id);
+      }
+    } catch (error) {
+      eventLog.status = EventLogStatus.ERROR;
+      eventLog.processing_error = error.message;
+      await this.eventLogRepo.save(eventLog);
+      throw error;
+    }
+  }
+
+  private async parseEventLogFile(eventLog: EventLog): Promise<Partial<ProcessEvent>[]> {
+    // In production, implement actual file parsing based on format
+    // For now, return mock data
+    return [];
+  }
+
+  private extractCases(events: Partial<ProcessEvent>[]): Partial<ProcessCase>[] {
+    const caseMap = new Map<string, Partial<ProcessEvent>[]>();
+
+    for (const event of events) {
+      if (!caseMap.has(event.case_id!)) {
+        caseMap.set(event.case_id!, []);
+      }
+      caseMap.get(event.case_id!)!.push(event);
+    }
+
+    const cases: Partial<ProcessCase>[] = [];
+    for (const [caseId, caseEvents] of caseMap) {
+      caseEvents.sort((a, b) => new Date(a.timestamp!).getTime() - new Date(b.timestamp!).getTime());
+
+      cases.push({
+        case_id: caseId,
+        start_time: new Date(caseEvents[0].timestamp!),
+        end_time: new Date(caseEvents[caseEvents.length - 1].timestamp!),
+        event_count: caseEvents.length,
+        unique_activities: new Set(caseEvents.map(e => e.activity)).size,
+        unique_resources: new Set(caseEvents.map(e => e.resource).filter(Boolean)).size,
+        trace: caseEvents.map(e => e.activity),
+        is_complete: true,
+      });
+    }
+
+    return cases;
+  }
+
+  private computeEventLogStatistics(
+    events: Partial<ProcessEvent>[],
+    cases: Partial<ProcessCase>[],
+  ): any {
+    const durations = cases
+      .filter(c => c.duration_ms)
+      .map(c => c.duration_ms!);
+
+    const activityFreq: Record<string, number> = {};
+    const resourceFreq: Record<string, number> = {};
+
+    for (const event of events) {
+      activityFreq[event.activity!] = (activityFreq[event.activity!] || 0) + 1;
+      if (event.resource) {
+        resourceFreq[event.resource] = (resourceFreq[event.resource] || 0) + 1;
+      }
+    }
+
+    const startTime = new Date(Math.min(...events.map(e => new Date(e.timestamp!).getTime())));
+    const endTime = new Date(Math.max(...events.map(e => new Date(e.timestamp!).getTime())));
+
+    return {
+      avg_case_duration: durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0,
+      median_case_duration: durations.length > 0 ? durations.sort((a, b) => a - b)[Math.floor(durations.length / 2)] : 0,
+      min_case_duration: durations.length > 0 ? Math.min(...durations) : 0,
+      max_case_duration: durations.length > 0 ? Math.max(...durations) : 0,
+      avg_events_per_case: cases.length > 0 ? events.length / cases.length : 0,
+      variant_count: new Set(cases.map(c => c.trace?.join('->'))).size,
+      activity_frequency: activityFreq,
+      resource_frequency: resourceFreq,
+      startTime,
+      endTime,
+    };
+  }
+
+  async getEventLog(organizationId: string, id: string): Promise<EventLog> {
+    const eventLog = await this.eventLogRepo.findOne({
+      where: { id, organization_id: organizationId },
+    });
+    if (!eventLog) throw new NotFoundException('Event log not found');
+    return eventLog;
+  }
+
+  async listEventLogs(organizationId: string, projectId?: string, status?: EventLogStatus): Promise<EventLog[]> {
+    const where: any = { organization_id: organizationId };
+    if (projectId) where.project_id = projectId;
+    if (status) where.status = status;
+    return this.eventLogRepo.find({ where, order: { created_at: 'DESC' } });
+  }
+
+  // ============================================================
+  // Process Discovery
+  // ============================================================
+
+  async discoverProcessModel(projectId: string): Promise<ProcessModel> {
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    if (!project) throw new NotFoundException('Project not found');
+
+    project.status = ProcessMiningStatus.RUNNING;
+    await this.projectRepo.save(project);
+
+    try {
+      // Get event log
+      const eventLog = await this.eventLogRepo.findOne({ where: { project_id: projectId, status: EventLogStatus.READY } });
+      if (!eventLog) throw new BadRequestException('No ready event log found for project');
+
+      // Get cases
+      const cases = await this.caseRepo.find({ where: { event_log_id: eventLog.id } });
+
+      // Discover model using selected algorithm
+      const model = await this.runDiscoveryAlgorithm(project, eventLog, cases);
+
+      project.status = ProcessMiningStatus.COMPLETED;
+      await this.projectRepo.save(project);
+
+      await this.auditService.log({
+        organization_id: project.organization_id,
+        action: 'process_model.discover',
+        resource_type: 'process_model',
+        resource_id: model.id,
+        metadata: { project_id: projectId, algorithm: project.discovery_config?.algorithm },
+      });
+
+      return model;
+    } catch (error) {
+      project.status = ProcessMiningStatus.FAILED;
+      await this.projectRepo.save(project);
+      throw error;
+    }
+  }
+
+  private async runDiscoveryAlgorithm(
+    project: ProcessMiningProject,
+    eventLog: EventLog,
+    cases: ProcessCase[],
+  ): Promise<ProcessModel> {
+    const algorithm = project.discovery_config?.algorithm || DiscoveryAlgorithm.INDUCTIVE;
+
+    // In production, implement actual discovery algorithms
+    // For now, create a mock model
+    const model = this.modelRepo.create({
+      project_id: project.id,
+      version: 1,
+      type: 'discovered',
+      status: 'active',
+      description: `Discovered using ${algorithm} algorithm`,
+      petri_net: this.generateMockPetriNet(cases),
+      dfg: this.generateMockDFG(cases),
+      social_network: this.generateMockSocialNetwork(cases),
+      statistics: {
+        fitness: 0.95,
+        precision: 0.88,
+        generalization: 0.92,
+        simplicity: 0.85,
+      },
+      discovery_parameters: project.discovery_config,
+      discovered_at: new Date(),
+      organization_id: project.organization_id,
+    });
+
+    return this.modelRepo.save(model);
+  }
+
+  private generateMockPetriNet(cases: ProcessCase[]): any {
+    const activities = new Set<string>();
+    for (const c of cases) {
+      if (c.activities) {
+        for (const a of c.activities) activities.add(a);
+      }
+    }
+
+    const transitions = Array.from(activities).map((a, i) => ({
+      id: `t${i}`,
+      name: a,
+      activity: a,
+      is_invisible: false,
+    }));
+
+    const places = [
+      { id: 'p_source', name: 'source', is_source: true, is_sink: false },
+      { id: 'p_sink', name: 'sink', is_source: false, is_sink: true },
+    ];
+
+    const arcs: any[] = [];
+    // Simple sequential connections
+    for (let i = 0; i < transitions.length - 1; i++) {
+      const pId = `p${i}`;
+      places.push({ id: pId, name: `p_${transitions[i].name}_${transitions[i + 1].name}`, is_source: false, is_sink: false });
+      arcs.push({ source: transitions[i].id, target: pId, weight: 1 });
+      arcs.push({ source: pId, target: transitions[i + 1].id, weight: 1 });
+    }
+    if (transitions.length > 0) {
+      arcs.push({ source: 'p_source', target: transitions[0].id, weight: 1 });
+      arcs.push({ source: transitions[transitions.length - 1].id, target: 'p_sink', weight: 1 });
+    }
+
+    return { places, transitions, arcs };
+  }
+
+  private generateMockDFG(cases: ProcessCase[]): any {
+    const activityFreq: Record<string, number> = {};
+    const edgeFreq: Record<string, number> = {};
+    const edgeTime: Record<string, number[]> = {};
+
+    for (const c of cases) {
+      if (!c.activities || c.activities.length === 0) continue;
+
+      for (const a of c.activities) {
+        activityFreq[a] = (activityFreq[a] || 0) + 1;
+      }
+
+      for (let i = 0; i < c.activities.length - 1; i++) {
+        const edge = `${c.activities[i]}->${c.activities[i + 1]}`;
+        edgeFreq[edge] = (edgeFreq[edge] || 0) + 1;
+      }
+    }
+
+    return {
+      activities: Object.entries(activityFreq).map(([name, frequency]) => ({ name, frequency })),
+      edges: Object.entries(edgeFreq).map(([edge, frequency]) => {
+        const [source, target] = edge.split('->');
+        return { source, target, frequency, avg_time: 0 };
+      }),
+      start_activities: [],
+      end_activities: [],
+    };
+  }
+
+  private generateMockSocialNetwork(cases: ProcessCase[]): any {
+    const resources = new Set<string>();
+    const handover: Record<string, number> = {};
+
+    for (const c of cases) {
+      if (!c.activities) continue;
+      // In real implementation, extract resources from events
+    }
+
+    return {
+      resources: Array.from(resources).map(r => ({ id: r, name: r })),
+      handover_matrix: [],
+      subcontracting_matrix: [],
+      similar_activities_matrix: [],
+    };
+  }
+
+  async getModel(organizationId: string, id: string): Promise<ProcessModel> {
+    const model = await this.modelRepo.findOne({
+      where: { id, organization_id: organizationId },
+      relations: ['project', 'conformanceChecks'],
+    });
+    if (!model) throw new NotFoundException('Process model not found');
+    return model;
+  }
+
+  async listModels(organizationId: string, projectId?: string): Promise<ProcessModel[]> {
+    const where: any = { organization_id: organizationId };
+    if (projectId) where.project_id = projectId;
+    return this.modelRepo.find({ where, order: { created_at: 'DESC' } });
+  }
+
+  // ============================================================
+  // Conformance Checking
+  // ============================================================
+
+  async runConformanceCheck(
+    dto: {
+      projectId: string;
+      modelId: string;
+      eventLogId?: string;
+    },
+    actorId: string,
+    organizationId: string,
+  ): Promise<ConformanceCheck> {
+    const project = await this.getProject(organizationId, dto.projectId);
+    const model = await this.getModel(organizationId, dto.modelId);
+
+    const check = this.conformanceRepo.create({
+      project_id: dto.projectId,
+      model_id: dto.modelId,
+      event_log_id: dto.eventLogId || project.event_log_id,
+      organization_id: organizationId,
+      status: 'running',
+      started_at: new Date(),
+    });
+
+    const saved = await this.conformanceRepo.save(check);
+
+    // Run conformance checking asynchronously
+    this.executeConformanceCheck(saved.id).catch((err) =>
+      this.logger.error(`Conformance check failed: ${err.message}`),
+    );
+
+    return saved;
+  }
+
+  private async executeConformanceCheck(checkId: string): Promise<void> {
+    const check = await this.conformanceRepo.findOne({ where: { id: checkId } });
+    if (!check) return;
+
+    try {
+      // In production, implement actual conformance checking (token-based replay, alignments)
+      // For now, simulate results
+      check.status = 'completed';
+      check.completed_at = new Date();
+      check.results = {
+        fitness: 0.92,
+        precision: 0.88,
+        generalization: 0.9,
+        simplicity: 0.85,
+        overall: 0.89,
+        trace_fitness: [],
+        alignment_details: [],
+      };
+      check.deviations = [
+        { type: 'missing', activity: 'Approve', count: 5, percentage: 2.5, traces: [] },
+        { type: 'extra', activity: 'Manual Review', count: 3, percentage: 1.5, traces: [] },
+      ];
+      check.statistics = {
+        total_traces: 200,
+        fitting_traces: 184,
+        non_fitting_traces: 16,
+        avg_fitness: 0.92,
+        min_fitness: 0.65,
+        max_fitness: 1.0,
+      };
+      await this.conformanceRepo.save(check);
+    } catch (error) {
+      check.status = 'failed';
+      check.error_message = error.message;
+      await this.conformanceRepo.save(check);
+    }
+  }
+
+  async getConformanceCheck(organizationId: string, id: string): Promise<ConformanceCheck> {
+    const check = await this.conformanceRepo.findOne({
+      where: { id, organization_id: organizationId },
+      relations: ['project', 'model', 'eventLog'],
+    });
+    if (!check) throw new NotFoundException('Conformance check not found');
+    return check;
+  }
+
+  async listConformanceChecks(organizationId: string, projectId?: string): Promise<ConformanceCheck[]> {
+    const where: any = { organization_id: organizationId };
+    if (projectId) where.project_id = projectId;
+    return this.conformanceRepo.find({ where, order: { created_at: 'DESC' } });
+  }
+
+  // ============================================================
+  // Bottleneck Analysis
+  // ============================================================
+
+  async runBottleneckAnalysis(
+    dto: {
+      projectId: string;
+      analysisType: 'waiting_time' | 'processing_time' | 'queue' | 'resource' | 'rework' | 'loop' | 'decision' | 'comprehensive';
+      configuration?: {
+        timeWindow?: { start: Date; end: Date };
+        filters?: Record<string, any>;
+        thresholds?: Record<string, number>;
+      };
+    },
+    actorId: string,
+    organizationId: string,
+  ): Promise<BottleneckAnalysis> {
+    const project = await this.getProject(organizationId, dto.projectId);
+
+    const analysis = this.bottleneckRepo.create({
+      project_id: dto.projectId,
+      analysis_type: dto.analysisType,
+      configuration: dto.configuration,
+      organization_id: organizationId,
+      status: 'running',
+      started_at: new Date(),
+    });
+
+    const saved = await this.bottleneckRepo.save(analysis);
+
+    this.executeBottleneckAnalysis(saved.id).catch((err) =>
+      this.logger.error(`Bottleneck analysis failed: ${err.message}`),
+    );
+
+    return saved;
+  }
+
+  private async executeBottleneckAnalysis(analysisId: string): Promise<void> {
+    const analysis = await this.bottleneckRepo.findOne({ where: { id: analysisId } });
+    if (!analysis) return;
+
+    try {
+      const project = await this.getProject(analysis.organization_id, analysis.project_id);
+      const cases = await this.caseRepo.find({
+        where: { event_log_id: project.event_log_id },
+        take: 10000,
+      });
+
+      const bottlenecks = await this.detectBottlenecks(analysis.analysis_type, cases, analysis.configuration);
+
+      analysis.status = 'completed';
+      analysis.completed_at = new Date();
+      analysis.results = {
+        bottlenecks,
+        summary: {
+          total_bottlenecks: bottlenecks.length,
+          critical_count: bottlenecks.filter(b => b.severity === 'critical').length,
+          high_count: bottlenecks.filter(b => b.severity === 'high').length,
+          medium_count: bottlenecks.filter(b => b.severity === 'medium').length,
+          low_count: bottlenecks.filter(b => b.severity === 'low').length,
+          estimated_total_impact_ms: bottlenecks.reduce((sum, b) => sum + b.impact.total_delay_ms, 0),
+        },
+      };
+
+      await this.bottleneckRepo.save(analysis);
+
+      // Create alerts for critical/high bottlenecks
+      for (const b of bottlenecks.filter(b => ['critical', 'high'].includes(b.severity))) {
+        await this.createAlert(analysis.project_id, {
+          alert_type: 'bottleneck',
+          severity: b.severity,
+          title: `Bottleneck detected: ${b.element}`,
+          message: `${b.type} bottleneck at ${b.element} with ${b.severity} severity`,
+          details: b,
+        });
+      }
+    } catch (error) {
+      analysis.status = 'failed';
+      analysis.error_message = error.message;
+      await this.bottleneckRepo.save(analysis);
+    }
+  }
+
+  private async detectBottlenecks(
+    analysisType: string,
+    cases: ProcessCase[],
+    config?: any,
+  ): Promise<any[]> {
+    // In production, implement actual bottleneck detection algorithms
+    // For now, return mock bottlenecks
+    return [
+      {
+        type: BottleneckType.WAIT_TIME,
+        element: 'Manager Approval',
+        element_type: 'activity',
+        severity: 'high',
+        metric_value: 48,
+        threshold: 24,
+        impact: { affected_cases: 150, avg_delay_ms: 48 * 3600 * 1000, total_delay_ms: 150 * 48 * 3600 * 1000 },
+        root_causes: ['Single approver', 'No escalation policy'],
+        recommendations: ['Add backup approver', 'Implement auto-escalation after 24h'],
+      },
+    ];
+  }
+
+  async getBottleneckAnalysis(organizationId: string, id: string): Promise<BottleneckAnalysis> {
+    const analysis = await this.bottleneckRepo.findOne({
+      where: { id, organization_id: organizationId },
+      relations: ['project'],
+    });
+    if (!analysis) throw new NotFoundException('Bottleneck analysis not found');
+    return analysis;
+  }
+
+  async listBottleneckAnalyses(organizationId: string, projectId?: string): Promise<BottleneckAnalysis[]> {
+    const where: any = { organization_id: organizationId };
+    if (projectId) where.project_id = projectId;
+    return this.bottleneckRepo.find({ where, order: { created_at: 'DESC' } });
+  }
+
+  // ============================================================
+  // Variant Analysis
+  // ============================================================
+
+  async computeVariants(projectId: string): Promise<ProcessVariant[]> {
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    if (!project) throw new NotFoundException('Project not found');
+
+    const cases = await this.caseRepo.find({ where: { event_log_id: project.event_log_id } });
+
+    const variantMap = new Map<string, ProcessCase[]>();
+    for (const c of cases) {
+      const traceKey = c.trace?.join('->') || '';
+      if (!variantMap.has(traceKey)) variantMap.set(traceKey, []);
+      variantMap.get(traceKey)!.push(c);
+    }
+
+    const totalCases = cases.length;
+    const variants: ProcessVariant[] = [];
+
+    for (const [traceKey, variantCases] of variantMap) {
+      const firstCase = variantCases[0];
+      const durations = variantCases.map(c => c.duration_ms).filter((d): d is number => d !== null && d !== undefined);
+
+      const variant = this.variantRepo.create({
+        project_id: projectId,
+        variant_id: `v${variants.length + 1}`,
+        trace: traceKey,
+        activities: firstCase.activities || [],
+        frequency: variantCases.length,
+        percentage: (variantCases.length / totalCases) * 100,
+        avg_duration_ms: durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : null,
+        median_duration_ms: durations.length > 0 ? durations.sort((a, b) => a - b)[Math.floor(durations.length / 2)] : null,
+        min_duration_ms: durations.length > 0 ? Math.min(...durations) : null,
+        max_duration_ms: durations.length > 0 ? Math.max(...durations) : null,
+        organization_id: project.organization_id,
+      });
+
+      variants.push(variant);
+    }
+
+    // Sort by frequency descending
+    variants.sort((a, b) => b.frequency - a.frequency);
+
+    // Update variant IDs based on sorted order
+    for (let i = 0; i < variants.length; i++) {
+      variants[i].variant_code = `v${i + 1}`;
+    }
+
+    await this.variantRepo.save(variants);
+    return variants;
+  }
+
+  async getVariants(organizationId: string, projectId: string): Promise<ProcessVariant[]> {
+    return this.variantRepo.find({
+      where: { project_id: projectId, organization_id: organizationId },
+      order: { frequency: 'DESC' },
+    });
+  }
+
+  // ============================================================
+  // Simulation
+  // ============================================================
+
+  async runSimulation(
+    dto: {
+      projectId: string;
+      modelId: string;
+      name: string;
+      description?: string;
+      configuration: {
+        arrival_rate: number;
+        arrival_distribution: 'exponential' | 'poisson' | 'uniform' | 'custom';
+        resource_pools: { resource: string; count: number; schedule?: any }[];
+        processing_times: { activity: string; distribution: string; parameters: any }[];
+        decision_probabilities: { decision: string; probabilities: Record<string, number> }[];
+        simulation_duration_hours: number;
+        warmup_period_hours: number;
+        replications: number;
+      };
+    },
+    actorId: string,
+    organizationId: string,
+  ): Promise<ProcessSimulation> {
+    const simulation = this.simulationRepo.create({
+      ...dto,
+      project_id: dto.projectId,
+      model_id: dto.modelId,
+      organization_id: organizationId,
+      status: 'running',
+      started_at: new Date(),
+    });
+
+    const saved = await this.simulationRepo.save(simulation);
+
+    this.executeSimulation(saved.id).catch((err) =>
+      this.logger.error(`Simulation failed: ${err.message}`),
+    );
+
+    return saved;
+  }
+
+  private async executeSimulation(simulationId: string): Promise<void> {
+    const simulation = await this.simulationRepo.findOne({ where: { id: simulationId } });
+    if (!simulation) return;
+
+    try {
+      // In production, run discrete event simulation
+      // For now, simulate results
+      simulation.status = 'completed';
+      simulation.completed_at = new Date();
+      simulation.results = {
+        throughput: [{ avg_cases_per_hour: 10, min: 8, max: 12 }],
+        cycle_time: [{ avg: 4.5, median: 4.2, p95: 8.1, p99: 12.3 }],
+        resource_utilization: [{ resource: 'Analyst', utilization: 75, queue_length: 2 }],
+        queue_statistics: [{ activity: 'Review', avg_wait: 1.2, max_wait: 4.5, avg_queue: 1.5 }],
+        costs: [{ total: 50000, per_case: 50, breakdown: { labor: 40000, overhead: 10000 } }],
+        kpis: { sla_compliance: 0.85, automation_potential: 0.35 },
+      };
+      await this.simulationRepo.save(simulation);
+    } catch (error) {
+      simulation.status = 'failed';
+      simulation.error_message = error.message;
+      await this.simulationRepo.save(simulation);
+    }
+  }
+
+  async getSimulation(organizationId: string, id: string): Promise<ProcessSimulation> {
+    const simulation = await this.simulationRepo.findOne({
+      where: { id, organization_id: organizationId },
+      relations: ['project', 'model'],
+    });
+    if (!simulation) throw new NotFoundException('Simulation not found');
+    return simulation;
+  }
+
+  async listSimulations(organizationId: string, projectId?: string): Promise<ProcessSimulation[]> {
+    const where: any = { organization_id: organizationId };
+    if (projectId) where.project_id = projectId;
+    return this.simulationRepo.find({ where, order: { created_at: 'DESC' } });
+  }
+
+  // ============================================================
+  // KPIs & Monitoring
+  // ============================================================
+
+  async computeKPIs(projectId: string): Promise<ProcessKPI> {
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    if (!project) throw new NotFoundException('Project not found');
+
+    const cases = await this.caseRepo.find({ where: { event_log_id: project.event_log_id } });
+    const events = await this.eventRepo.find({ where: { event_log_id: project.event_log_id } });
+
+    const kpi = this.computeProcessKPIs(cases, events);
+
+    const kpiEntity = this.kpiRepo.create({
+      project_id: projectId,
+      timestamp: new Date(),
+      ...kpi,
+      organization_id: project.organization_id,
+    });
+
+    await this.kpiRepo.save(kpiEntity);
+    return kpiEntity;
+  }
+
+  private computeProcessKPIs(cases: ProcessCase[], events: ProcessEvent[]): any {
+    const completeCases = cases.filter(c => c.is_complete && c.duration_ms);
+    const durations = completeCases.map(c => c.duration_ms!);
+
+    // Activity KPIs
+    const activityKPIs: Record<string, any> = {};
+    for (const event of events) {
+      if (!activityKPIs[event.activity]) {
+        activityKPIs[event.activity] = { frequency: 0, durations: [], resources: new Set() };
+      }
+      activityKPIs[event.activity].frequency++;
+      activityKPIs[event.activity].resources.add(event.resource);
+    }
+
+    // Resource KPIs
+    const resourceKPIs: Record<string, any> = {};
+    for (const event of events) {
+      if (event.resource) {
+        if (!resourceKPIs[event.resource]) {
+          resourceKPIs[event.resource] = { workload: 0, handovers: new Set() };
+        }
+        resourceKPIs[event.resource].workload++;
+      }
+    }
+
+    return {
+      avg_case_duration_hours: durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length / 3600000 : null,
+      median_case_duration_hours: durations.length > 0 ? durations.sort((a, b) => a - b)[Math.floor(durations.length / 2)] / 3600000 : null,
+      throughput_cases_per_day: cases.length > 0 ? cases.length / 30 : null, // Approximate
+      rework_rate_percentage: 0, // Would compute from variants
+      first_pass_yield_percentage: 0,
+      sla_compliance_percentage: 0,
+      resource_utilization_percentage: 0,
+      process_complexity_score: 0,
+      automation_potential_percentage: 0,
+      activity_kpis: Object.fromEntries(
+        Object.entries(activityKPIs).map(([k, v]) => [k, {
+          frequency: v.frequency,
+          avg_duration: 0,
+          wait_time: 0,
+          resource_count: v.resources.size,
+        }]),
+      ),
+      resource_kpis: Object.fromEntries(
+        Object.entries(resourceKPIs).map(([k, v]) => [k, {
+          utilization: 0,
+          workload: v.workload,
+          handover_rate: 0,
+        }]),
+      ),
+    };
+  }
+
+  async getKPIs(organizationId: string, projectId: string, limit = 100): Promise<ProcessKPI[]> {
+    return this.kpiRepo.find({
+      where: { project_id: projectId, organization_id: organizationId },
+      order: { timestamp: 'DESC' },
+      take: limit,
+    });
+  }
+
+  // ============================================================
+  // Alerts
+  // ============================================================
+
+  async createAlert(
+    projectId: string,
+    dto: {
+      alert_type: 'sla_violation' | 'bottleneck' | 'anomaly' | 'conformance_drop' | 'resource_overload' | 'new_variant' | 'rework_spike';
+      severity: 'low' | 'medium' | 'high' | 'critical';
+      title: string;
+      message: string;
+      details?: Record<string, any>;
+    },
+  ): Promise<ProcessAlert> {
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    if (!project) throw new NotFoundException('Project not found');
+
+    const alert = this.alertRepo.create({
+      project_id: projectId,
+      ...dto,
+      organization_id: project.organization_id,
+    });
+
+    const saved = await this.alertRepo.save(alert);
+
+    // Send notification
+    await this.notificationService.sendNotification({
+      organization_id: project.organization_id,
+      type: 'process_alert',
+      title: dto.title,
+      message: dto.message,
+      priority: dto.severity === 'critical' ? 'critical' : 'high',
+      channels: ['in_app', 'email'],
+      metadata: { project_id: projectId, alert_id: saved.id, alert_type: dto.alert_type },
+    });
+
+    return saved;
+  }
+
+  async listAlerts(organizationId: string, projectId?: string, status?: string): Promise<ProcessAlert[]> {
+    const where: any = { organization_id: organizationId };
+    if (projectId) where.project_id = projectId;
+    if (status) where.status = status;
+    return this.alertRepo.find({ where, order: { created_at: 'DESC' } });
+  }
+
+  async acknowledgeAlert(organizationId: string, id: string, actorId: string): Promise<ProcessAlert> {
+    const alert = await this.alertRepo.findOne({
+      where: { id, organization_id: organizationId },
+    });
+    if (!alert) throw new NotFoundException('Alert not found');
+
+    alert.status = 'acknowledged';
+    alert.acknowledged_by_id = actorId;
+    alert.acknowledged_at = new Date();
+    return this.alertRepo.save(alert);
+  }
+
+  async resolveAlert(organizationId: string, id: string, actorId: string, notes?: string): Promise<ProcessAlert> {
+    const alert = await this.alertRepo.findOne({
+      where: { id, organization_id: organizationId },
+    });
+    if (!alert) throw new NotFoundException('Alert not found');
+
+    alert.status = 'resolved';
+    alert.resolved_by_id = actorId;
+    alert.resolved_at = new Date();
+    alert.resolution_notes = notes;
+    return this.alertRepo.save(alert);
+  }
+}

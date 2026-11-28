@@ -1,0 +1,764 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In } from 'typeorm';
+import { ProcessModel } from '../entities/process-model.entity';
+import { ProcessInstance } from '../entities/process-instance.entity';
+import { ProcessEvent } from '../entities/process-event.entity';
+import { ProcessVariant } from '../entities/process-variant.entity';
+import { ProcessMetric } from '../entities/process-metric.entity';
+import { ProcessInstanceStatus } from '../entities/process-instance.entity';
+import { ProcessEventType } from '../entities/process-event.entity';
+import { VariantStatus } from '../entities/process-variant.entity';
+import { ProcessMetricType, ProcessMetricGranularity, ProcessMetricAggregation } from '../entities/process-metric.entity';
+
+export interface BottleneckAnalysis {
+  activity_id: string;
+  activity_name: string;
+  avg_wait_time_ms: number;
+  max_wait_time_ms: number;
+  queue_length_avg: number;
+  utilization: number;
+  throughput: number; // instances per hour
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  root_causes: string[];
+  recommendations: string[];
+  affected_instances: number;
+  estimated_impact_ms: number;
+}
+
+export interface ReworkAnalysis {
+  activity_id: string;
+  activity_name: string;
+  rework_count: number;
+  rework_rate: number; // percentage of instances with rework
+  rework_types: Array<{ type: string; count: number; avg_loop_duration_ms: number }>;
+  root_causes: string[];
+  recommendations: string[];
+  estimated_waste_ms: number;
+  estimated_cost: number;
+}
+
+export interface AutomationOpportunity {
+  activity_id: string;
+  activity_name: string;
+  automation_potential: number; // 0-1
+  frequency: number;
+  avg_duration_ms: number;
+  complexity: 'low' | 'medium' | 'high';
+  estimated_annual_savings: number;
+  estimated_implementation_cost: number;
+  roi_months: number;
+  recommended_technologies: string[];
+  prerequisites: string[];
+  risk_factors: string[];
+}
+
+export interface ComplianceGap {
+  rule_id: string;
+  rule_name: string;
+  rule_category: string;
+  violation_count: number;
+  violation_rate: number;
+  severity: 'info' | 'warning' | 'critical';
+  affected_activities: string[];
+  description: string;
+  remediation_steps: string[];
+}
+
+export interface EnhancementReport {
+  bottlenecks: BottleneckAnalysis[];
+  rework: ReworkAnalysis[];
+  automation_opportunities: AutomationOpportunity[];
+  compliance_gaps: ComplianceGap[];
+  summary: {
+    total_bottlenecks: number;
+    critical_bottlenecks: number;
+    total_rework_activities: number;
+    total_rework_instances: number;
+    automation_potential_activities: number;
+    estimated_annual_savings: number;
+    compliance_violations: number;
+    critical_compliance_gaps: number;
+  };
+}
+
+export interface EnhancementOptions {
+  timeWindowDays?: number;
+  minFrequency?: number;
+  includeVariants?: string[];
+  excludeActivities?: string[];
+  costPerHour?: number;
+  automationCostMultiplier?: number;
+}
+
+@Injectable()
+export class ProcessEnhancementService {
+  private readonly logger = new Logger(ProcessEnhancementService.name);
+
+  constructor(
+    @InjectRepository(ProcessModel)
+    private readonly processModelRepo: Repository<ProcessModel>,
+    @InjectRepository(ProcessInstance)
+    private readonly processInstanceRepo: Repository<ProcessInstance>,
+    @InjectRepository(ProcessEvent)
+    private readonly processEventRepo: Repository<ProcessEvent>,
+    @InjectRepository(ProcessVariant)
+    private readonly processVariantRepo: Repository<ProcessVariant>,
+    @InjectRepository(ProcessMetric)
+    private readonly processMetricRepo: Repository<ProcessMetric>,
+  ) {}
+
+  async analyzeEnhancements(
+    organizationId: string,
+    processModelId: string,
+    options: EnhancementOptions = {},
+  ): Promise<EnhancementReport> {
+    const model = await this.processModelRepo.findOne({
+      where: { id: processModelId, organization_id: organizationId },
+    });
+    if (!model) {
+      throw new Error('Process model not found');
+    }
+
+    this.logger.log(`Analyzing enhancements for process model ${processModelId}`);
+
+    // Get relevant variants and instances
+    const variants = await this.getVariantsForAnalysis(organizationId, processModelId, options);
+    const instances = await this.getInstancesForAnalysis(organizationId, processModelId, variants, options);
+
+    // Run analyses in parallel
+    const [bottlenecks, rework, automation, compliance] = await Promise.all([
+      this.analyzeBottlenecks(organizationId, processModelId, variants, instances, options),
+      this.analyzeRework(organizationId, processModelId, variants, instances, options),
+      this.analyzeAutomationOpportunities(organizationId, processModelId, variants, instances, options),
+      this.analyzeComplianceGaps(organizationId, processModelId, variants, instances, options),
+    ]);
+
+    const summary = {
+      total_bottlenecks: bottlenecks.length,
+      critical_bottlenecks: bottlenecks.filter(b => b.severity === 'critical').length,
+      total_rework_activities: rework.length,
+      total_rework_instances: rework.reduce((sum, r) => sum + r.rework_count, 0),
+      automation_potential_activities: automation.filter(a => a.automation_potential > 0.5).length,
+      estimated_annual_savings: automation.reduce((sum, a) => sum + a.estimated_annual_savings, 0),
+      compliance_violations: compliance.reduce((sum, c) => sum + c.violation_count, 0),
+      critical_compliance_gaps: compliance.filter(c => c.severity === 'critical').length,
+    };
+
+    return { bottlenecks, rework, automation, compliance_gaps: compliance, summary };
+  }
+
+  private async getVariantsForAnalysis(
+    organizationId: string,
+    processModelId: string,
+    options: EnhancementOptions,
+  ): Promise<ProcessVariant[]> {
+    const qb = this.processVariantRepo.createQueryBuilder('variant')
+      .where('variant.organization_id = :organizationId', { organizationId })
+      .andWhere('variant.process_model_id = :processModelId', { processModelId })
+      .andWhere('variant.status = :status', { status: VariantStatus.ACTIVE });
+
+    if (options.includeVariants?.length) {
+      qb.andWhere('variant.id IN (:...includeVariants)', { includeVariants: options.includeVariants });
+    }
+    if (options.minFrequency) {
+      qb.andWhere('variant.frequency >= :minFrequency', { minFrequency: options.minFrequency });
+    }
+
+    return qb.getMany();
+  }
+
+  private async getInstancesForAnalysis(
+    organizationId: string,
+    processModelId: string,
+    variants: ProcessVariant[],
+    options: EnhancementOptions,
+  ): Promise<ProcessInstance[]> {
+    const variantIds = variants.map(v => v.id);
+    const qb = this.processInstanceRepo.createQueryBuilder('instance')
+      .where('instance.organization_id = :organizationId', { organizationId })
+      .andWhere('instance.process_model_id = :processModelId', { processModelId })
+      .andWhere('instance.status IN (:...status)', {
+        status: [ProcessInstanceStatus.COMPLETED, ProcessInstanceStatus.TERMINATED],
+      });
+
+    if (variantIds.length > 0) {
+      qb.andWhere('instance.variant_id IN (:...variantIds)', { variantIds });
+    }
+
+    if (options.timeWindowDays) {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - options.timeWindowDays);
+      qb.andWhere('instance.started_at >= :cutoff', { cutoff });
+    }
+
+    return qb.take(10000).getMany(); // Limit for performance
+  }
+
+  private async analyzeBottlenecks(
+    organizationId: string,
+    processModelId: string,
+    variants: ProcessVariant[],
+    instances: ProcessInstance[],
+    options: EnhancementOptions,
+  ): Promise<BottleneckAnalysis[]> {
+    const bottlenecks: BottleneckAnalysis[] = [];
+    const activityStats = new Map<string, {
+      name: string;
+      waitTimes: number[];
+      durations: number[];
+      queueLengths: number[];
+      instanceCount: number;
+      throughputPerHour: number;
+    }>();
+
+    // Collect stats from variants
+    for (const variant of variants) {
+      if (variant.bottlenecks) {
+        for (const bn of variant.bottlenecks) {
+          let stats = activityStats.get(bn.activity_id);
+          if (!stats) {
+            stats = { name: bn.activity_name, waitTimes: [], durations: [], queueLengths: [], instanceCount: 0, throughputPerHour: 0 };
+            activityStats.set(bn.activity_id, stats);
+          }
+          stats.waitTimes.push(bn.avg_wait_time_ms);
+          stats.queueLengths.push(bn.queue_length_avg);
+          stats.instanceCount += variant.frequency;
+        }
+      }
+    }
+
+    // Collect stats from instance events
+    const instanceIds = instances.map(i => i.id);
+    if (instanceIds.length > 0) {
+      const events = await this.processEventRepo.find({
+        where: { process_instance_id: In(instanceIds) },
+        order: { timestamp: 'ASC' },
+      });
+
+      const activityEvents = new Map<string, ProcessEvent[]>();
+      for (const event of events) {
+        if (options.excludeActivities?.includes(event.activity_id)) continue;
+        let arr = activityEvents.get(event.activity_id);
+        if (!arr) { arr = []; activityEvents.set(event.activity_id, arr); }
+        arr.push(event);
+      }
+
+      for (const [activityId, acts] of activityEvents) {
+        let stats = activityStats.get(activityId);
+        if (!stats) {
+          stats = { name: acts[0].activity_name, waitTimes: [], durations: [], queueLengths: [], instanceCount: 0, throughputPerHour: 0 };
+          activityStats.set(activityId, stats);
+        }
+        for (const act of acts) {
+          if (act.wait_time_ms) stats.waitTimes.push(act.wait_time_ms);
+          if (act.duration_ms) stats.durations.push(act.duration_ms);
+        }
+        stats.instanceCount = new Set(acts.map(a => a.process_instance_id)).size;
+      }
+    }
+
+    // Calculate bottlenecks
+    for (const [activityId, stats] of activityStats) {
+      if (stats.instanceCount < (options.minFrequency || 5)) continue;
+
+      const avgWaitTime = stats.waitTimes.length > 0
+        ? stats.waitTimes.reduce((a, b) => a + b, 0) / stats.waitTimes.length
+        : 0;
+      const maxWaitTime = stats.waitTimes.length > 0 ? Math.max(...stats.waitTimes) : 0;
+      const avgQueueLength = stats.queueLengths.length > 0
+        ? stats.queueLengths.reduce((a, b) => a + b, 0) / stats.queueLengths.length
+        : 0;
+      const avgDuration = stats.durations.length > 0
+        ? stats.durations.reduce((a, b) => a + b, 0) / stats.durations.length
+        : 0;
+      const utilization = avgDuration > 0 ? avgWaitTime / (avgWaitTime + avgDuration) : 0;
+
+      // Estimate throughput (instances per hour)
+      const totalTimeMs = stats.waitTimes.reduce((a, b) => a + b, 0) + stats.durations.reduce((a, b) => a + b, 0);
+      const throughput = totalTimeMs > 0 ? (stats.instanceCount * 3600000) / totalTimeMs : 0;
+
+      let severity: BottleneckAnalysis['severity'] = 'low';
+      if (avgWaitTime > 3600000) severity = 'critical'; // > 1 hour
+      else if (avgWaitTime > 1800000) severity = 'high'; // > 30 min
+      else if (avgWaitTime > 600000) severity = 'medium'; // > 10 min
+      else severity = 'low';
+
+      const rootCauses = this.identifyBottleneckRootCauses(stats, avgWaitTime, utilization);
+      const recommendations = this.generateBottleneckRecommendations(severity, rootCauses, stats);
+
+      bottlenecks.push({
+        activity_id: activityId,
+        activity_name: stats.name,
+        avg_wait_time_ms: avgWaitTime,
+        max_wait_time_ms: maxWaitTime,
+        queue_length_avg: avgQueueLength,
+        utilization,
+        throughput,
+        severity,
+        root_causes: rootCauses,
+        recommendations,
+        affected_instances: stats.instanceCount,
+        estimated_impact_ms: avgWaitTime * stats.instanceCount,
+      });
+    }
+
+    return bottlenecks.sort((a, b) => b.avg_wait_time_ms - a.avg_wait_time_ms);
+  }
+
+  private identifyBottleneckRootCauses(stats: any, avgWaitTime: number, utilization: number): string[] {
+    const causes = [];
+    if (utilization > 0.9) causes.push('Resource over-utilization (>90%)');
+    if (utilization > 0.7) causes.push('High resource utilization (>70%)');
+    if (stats.queueLengths.length > 0 && stats.queueLengths.reduce((a: number, b: number) => a + b, 0) / stats.queueLengths.length > 5) {
+      causes.push('Long queue buildup');
+    }
+    if (stats.durations.length > 0) {
+      const avgDuration = stats.durations.reduce((a: number, b: number) => a + b, 0) / stats.durations.length;
+      if (avgDuration > 1800000) causes.push('Long activity duration (>30 min)');
+    }
+    if (stats.instanceCount > 1000) causes.push('High volume causing congestion');
+    if (causes.length === 0) causes.push('Process design constraints');
+    return causes;
+  }
+
+  private generateBottleneckRecommendations(severity: string, rootCauses: string[], stats: any): string[] {
+    const recs = [];
+    if (rootCauses.includes('Resource over-utilization (>90%)')) {
+      recs.push('Add parallel resources or increase capacity');
+      recs.push('Implement load balancing across resources');
+    }
+    if (rootCauses.includes('Long queue buildup')) {
+      recs.push('Implement priority queuing for critical cases');
+      recs.push('Add buffer capacity before this activity');
+    }
+    if (rootCauses.includes('Long activity duration (>30 min)')) {
+      recs.push('Break down activity into smaller tasks');
+      recs.push('Automate sub-tasks within the activity');
+    }
+    if (rootCauses.includes('High volume causing congestion')) {
+      recs.push('Implement batch processing where applicable');
+      recs.push('Add asynchronous processing capabilities');
+    }
+    if (severity === 'critical') {
+      recs.push('URGENT: Immediate process redesign required');
+      recs.push('Escalate to process owner for emergency intervention');
+    }
+    return recs;
+  }
+
+  private async analyzeRework(
+    organizationId: string,
+    processModelId: string,
+    variants: ProcessVariant[],
+    instances: ProcessInstance[],
+    options: EnhancementOptions,
+  ): Promise<ReworkAnalysis[]> {
+    const reworkMap = new Map<string, {
+      name: string;
+      totalRework: number;
+      instancesWithRework: Set<string>;
+      loops: Map<string, { count: number; durations: number[] }>;
+    }>();
+
+    // From variant data
+    for (const variant of variants) {
+      if (variant.rework_patterns) {
+        for (const rw of variant.rework_patterns) {
+          let data = reworkMap.get(rw.activity_id);
+          if (!data) {
+            data = { name: rw.activity_name || rw.activity_id, totalRework: 0, instancesWithRework: new Set(), loops: new Map() };
+            reworkMap.set(rw.activity_id, data);
+          }
+          data.totalRework += rw.rework_count;
+          const key = `${rw.rework_type}_${rw.activity_id}`;
+          let loop = data.loops.get(key);
+          if (!loop) { loop = { count: 0, durations: [] }; data.loops.set(key, loop); }
+          loop.count += rw.rework_count;
+        }
+      }
+    }
+
+    // From instance events
+    const instanceIds = instances.map(i => i.id);
+    if (instanceIds.length > 0) {
+      const events = await this.processEventRepo.find({
+        where: { process_instance_id: In(instanceIds), event_type: ProcessEventType.ACTIVITY_REWORK },
+        order: { timestamp: 'ASC' },
+      });
+
+      for (const event of events) {
+        if (options.excludeActivities?.includes(event.activity_id)) continue;
+        let data = reworkMap.get(event.activity_id);
+        if (!data) {
+          data = { name: event.activity_name, totalRework: 0, instancesWithRework: new Set(), loops: new Map() };
+          reworkMap.set(event.activity_id, data);
+        }
+        data.totalRework++;
+        data.instancesWithRework.add(event.process_instance_id);
+      }
+    }
+
+    const totalInstances = new Set(instances.map(i => i.id)).size;
+
+    return Array.from(reworkMap.entries())
+      .filter(([, data]) => data.totalRework > 0)
+      .map(([activityId, data]) => {
+        const reworkRate = totalInstances > 0 ? (data.instancesWithRework.size / totalInstances) * 100 : 0;
+        const reworkTypes = Array.from(data.loops.entries()).map(([type, loop]) => ({
+          type,
+          count: loop.count,
+          avg_loop_duration_ms: loop.durations.length > 0
+            ? loop.durations.reduce((a, b) => a + b, 0) / loop.durations.length
+            : 0,
+        }));
+
+        const rootCauses = this.identifyReworkRootCauses(data, reworkRate);
+        const recommendations = this.generateReworkRecommendations(rootCauses, reworkRate);
+        const estimatedWasteMs = data.totalRework * (reworkTypes[0]?.avg_loop_duration_ms || 0);
+        const costPerHour = options.costPerHour || 50;
+        const estimatedCost = (estimatedWasteMs / 3600000) * costPerHour;
+
+        return {
+          activity_id: activityId,
+          activity_name: data.name,
+          rework_count: data.totalRework,
+          rework_rate: reworkRate,
+          rework_types: reworkTypes,
+          root_causes: rootCauses,
+          recommendations,
+          estimated_waste_ms: estimatedWasteMs,
+          estimated_cost: estimatedCost,
+        };
+      })
+      .sort((a, b) => b.rework_count - a.rework_count);
+  }
+
+  private identifyReworkRootCauses(data: any, reworkRate: number): string[] {
+    const causes = [];
+    if (reworkRate > 20) causes.push('Systemic quality issue affecting >20% of cases');
+    else if (reworkRate > 10) causes.push('Significant quality issue affecting >10% of cases');
+    else if (reworkRate > 5) causes.push('Moderate quality issue affecting >5% of cases');
+
+    const loopTypes = Array.from(data.loops.keys());
+    if (loopTypes.some(t => t.includes('self-loop'))) causes.push('Self-loop rework (activity repeated immediately)');
+    if (loopTypes.some(t => t.includes('backward'))) causes.push('Backward rework (returning to previous activity)');
+    if (loopTypes.some(t => t.includes('forward'))) causes.push('Forward rework (skipping ahead then returning)');
+
+    if (causes.length === 0) causes.push('Process design allows rework loops');
+    return causes;
+  }
+
+  private generateReworkRecommendations(rootCauses: string[], reworkRate: number): string[] {
+    const recs = [];
+    if (reworkRate > 10) {
+      recs.push('Implement quality gates before this activity');
+      recs.push('Add automated validation checks');
+      recs.push('Provide additional training for performers');
+    }
+    if (rootCauses.includes('Self-loop rework (activity repeated immediately)')) {
+      recs.push('Add real-time feedback to prevent immediate rework');
+      recs.push('Implement first-time-right checks');
+    }
+    if (rootCauses.includes('Backward rework (returning to previous activity)')) {
+      recs.push('Improve handoff quality between activities');
+      recs.push('Add pre-conditions validation before activity start');
+    }
+    if (rootCauses.includes('Forward rework (skipping ahead then returning)')) {
+      recs.push('Enforce strict process sequence compliance');
+      recs.push('Add process guidance for performers');
+    }
+    return recs;
+  }
+
+  private async analyzeAutomationOpportunities(
+    organizationId: string,
+    processModelId: string,
+    variants: ProcessVariant[],
+    instances: ProcessInstance[],
+    options: EnhancementOptions,
+  ): Promise<AutomationOpportunity[]> {
+    const opportunities: AutomationOpportunity[] = [];
+    const activityStats = new Map<string, {
+      name: string;
+      frequency: number;
+      durations: number[];
+      instanceCount: number;
+      automationScore: number;
+      technologies: string[];
+    }>();
+
+    // From variant data
+    for (const variant of variants) {
+      if (variant.automation_opportunities) {
+        for (const ao of variant.automation_opportunities) {
+          let stats = activityStats.get(ao.activity_id);
+          if (!stats) {
+            stats = { name: ao.activity_name, frequency: 0, durations: [], instanceCount: 0, automationScore: ao.automation_potential, technologies: ao.recommended_technology };
+            activityStats.set(ao.activity_id, stats);
+          }
+          stats.frequency += variant.frequency;
+          stats.instanceCount += variant.frequency;
+          stats.automationScore = Math.max(stats.automationScore, ao.automation_potential);
+          stats.technologies = [...new Set([...stats.technologies, ...ao.recommended_technology])];
+        }
+      }
+    }
+
+    // From events
+    const instanceIds = instances.map(i => i.id);
+    if (instanceIds.length > 0) {
+      const events = await this.processEventRepo.find({
+        where: { process_instance_id: In(instanceIds) },
+      });
+
+      for (const event of events) {
+        if (options.excludeActivities?.includes(event.activity_id)) continue;
+        let stats = activityStats.get(event.activity_id);
+        if (!stats) {
+          stats = { name: event.activity_name, frequency: 0, durations: [], instanceCount: 0, automationScore: 0, technologies: [] };
+          activityStats.set(event.activity_id, stats);
+        }
+        stats.frequency++;
+        if (event.duration_ms) stats.durations.push(event.duration_ms);
+        stats.instanceCount = new Set([...new Set(events.filter(e => e.activity_id === event.activity_id).map(e => e.process_instance_id))]).size;
+      }
+    }
+
+    const costPerHour = options.costPerHour || 50;
+    const automationCostMultiplier = options.automationCostMultiplier || 10;
+
+    for (const [activityId, stats] of activityStats) {
+      if (stats.instanceCount < (options.minFrequency || 10)) continue;
+
+      const avgDuration = stats.durations.length > 0
+        ? stats.durations.reduce((a, b) => a + b, 0) / stats.durations.length
+        : 0;
+
+      // Calculate automation potential based on multiple factors
+      let automationPotential = stats.automationScore;
+      if (automationPotential === 0) {
+        // Heuristic: repetitive, rule-based, high-volume activities are good candidates
+        const volumeScore = Math.min(stats.instanceCount / 1000, 1) * 0.3;
+        const repetitivenessScore = stats.frequency / Math.max(stats.instanceCount, 1) > 1.5 ? 0.3 : 0.1;
+        const durationScore = avgDuration > 300000 ? 0.2 : 0.1; // > 5 min
+        automationPotential = volumeScore + repetitivenessScore + durationScore;
+      }
+
+      if (automationPotential < 0.3) continue; // Only show promising opportunities
+
+      // Estimate complexity
+      let complexity: AutomationOpportunity['complexity'] = 'low';
+      if (automationPotential > 0.8) complexity = 'high';
+      else if (automationPotential > 0.5) complexity = 'medium';
+
+      // Estimate savings
+      const annualVolume = stats.instanceCount * (365 / (options.timeWindowDays || 30));
+      const hoursSavedPerYear = (annualVolume * avgDuration) / 3600000;
+      const estimatedAnnualSavings = hoursSavedPerYear * costPerHour * automationPotential;
+
+      // Estimate implementation cost
+      const baseCost = complexity === 'high' ? 100000 : complexity === 'medium' ? 50000 : 20000;
+      const estimatedImplementationCost = baseCost * automationCostMultiplier;
+
+      const roiMonths = estimatedAnnualSavings > 0 ? (estimatedImplementationCost / estimatedAnnualSavings) * 12 : 999;
+
+      // Determine recommended technologies
+      const technologies = stats.technologies.length > 0 ? stats.technologies : this.recommendTechnologies(automationPotential, complexity, avgDuration);
+
+      opportunities.push({
+        activity_id: activityId,
+        activity_name: stats.name,
+        automation_potential: automationPotential,
+        frequency: stats.frequency,
+        avg_duration_ms: avgDuration,
+        complexity,
+        estimated_annual_savings: estimatedAnnualSavings,
+        estimated_implementation_cost: estimatedImplementationCost,
+        roi_months: Math.round(roiMonths),
+        recommended_technologies: technologies,
+        prerequisites: this.getAutomationPrerequisites(complexity, technologies),
+        risk_factors: this.getAutomationRisks(complexity, automationPotential),
+      });
+    }
+
+    return opportunities.sort((a, b) => b.estimated_annual_savings - a.estimated_annual_savings);
+  }
+
+  private recommendTechnologies(potential: number, complexity: string, avgDuration: number): string[] {
+    const techs = [];
+    if (potential > 0.8 && complexity === 'high') {
+      techs.push('Intelligent Process Automation (IPA)');
+      techs.push('AI/ML-based Decision Making');
+      techs.push('Robotic Process Automation (RPA) with AI');
+    } else if (potential > 0.5) {
+      techs.push('Robotic Process Automation (RPA)');
+      techs.push('Business Rules Engine');
+      techs.push('Workflow Automation');
+    } else {
+      techs.push('Task Automation');
+      techs.push('Scripting/Macros');
+      techs.push('Low-code/No-code Automation');
+    }
+    if (avgDuration > 600000) techs.push('Process Orchestration');
+    return techs;
+  }
+
+  private getAutomationPrerequisites(complexity: string, technologies: string[]): string[] {
+    const prereqs = ['Process documentation', 'Stakeholder buy-in'];
+    if (complexity !== 'low') prereqs.push('Technical feasibility study', 'ROI validation');
+    if (technologies.some(t => t.includes('AI') || t.includes('ML'))) {
+      prereqs.push('Training data availability', 'Model validation framework');
+    }
+    if (technologies.some(t => t.includes('RPA'))) {
+      prereqs.push('Application accessibility for bots', 'Exception handling design');
+    }
+    return prereqs;
+  }
+
+  private getAutomationRisks(complexity: string, potential: number): string[] {
+    const risks = ['Change resistance', 'Maintenance overhead'];
+    if (complexity === 'high') risks.push('Integration complexity', 'Longer implementation timeline');
+    if (potential > 0.8) risks.push('Over-automation risk', 'Loss of human judgment');
+    return risks;
+  }
+
+  private async analyzeComplianceGaps(
+    organizationId: string,
+    processModelId: string,
+    variants: ProcessVariant[],
+    instances: ProcessInstance[],
+    options: EnhancementOptions,
+  ): Promise<ComplianceGap[]> {
+    const gaps: ComplianceGap[] = [];
+    const violationMap = new Map<string, {
+      rule_name: string;
+      category: string;
+      count: number;
+      severity: ComplianceGap['severity'];
+      activities: Set<string>;
+      instances: Set<string>;
+    }>();
+
+    // From variant compliance issues
+    for (const variant of variants) {
+      if (variant.compliance_issues) {
+        for (const issue of variant.compliance_issues) {
+          let data = violationMap.get(issue.rule_id);
+          if (!data) {
+            data = { rule_name: issue.rule_name, category: 'process', count: 0, severity: issue.severity, activities: new Set(), instances: new Set() };
+            violationMap.set(issue.rule_id, data);
+          }
+          data.count += issue.violation_count;
+          data.severity = this.escalateSeverity(data.severity, issue.severity);
+        }
+      }
+    }
+
+    // From instance compliance flags
+    const instanceIds = instances.map(i => i.id);
+    if (instanceIds.length > 0) {
+      const flaggedInstances = await this.processInstanceRepo.find({
+        where: { id: In(instanceIds) },
+        select: ['id', 'compliance_flags', 'correlation_id'],
+      });
+
+      for (const instance of flaggedInstances) {
+        if (instance.compliance_flags) {
+          for (const flag of instance.compliance_flags) {
+            let data = violationMap.get(flag.rule_id);
+            if (!data) {
+              data = { rule_name: flag.rule_name, category: 'instance', count: 0, severity: flag.severity, activities: new Set(), instances: new Set() };
+              violationMap.set(flag.rule_id, data);
+            }
+            data.count++;
+            data.instances.add(instance.id);
+            data.severity = this.escalateSeverity(data.severity, flag.severity);
+          }
+        }
+      }
+    }
+
+    const totalInstances = new Set(instances.map(i => i.id)).size;
+
+    for (const [ruleId, data] of violationMap) {
+      const violationRate = totalInstances > 0 ? (data.instances.size / totalInstances) * 100 : 0;
+
+      gaps.push({
+        rule_id: ruleId,
+        rule_name: data.rule_name,
+        rule_category: data.category,
+        violation_count: data.count,
+        violation_rate: violationRate,
+        severity: data.severity,
+        affected_activities: Array.from(data.activities),
+        description: `Rule '${data.rule_name}' violated ${data.count} times across ${data.instances.size} instances (${violationRate.toFixed(1)}%)`,
+        remediation_steps: this.generateRemediationSteps(data.category, data.severity, violationRate),
+      });
+    }
+
+    return gaps.sort((a, b) => {
+      const severityOrder = { critical: 0, warning: 1, info: 2 };
+      return severityOrder[a.severity] - severityOrder[b.severity];
+    });
+  }
+
+  private escalateSeverity(current: ComplianceGap['severity'], newSev: ComplianceGap['severity']): ComplianceGap['severity'] {
+    const order = { critical: 3, warning: 2, info: 1 };
+    return order[newSev] > order[current] ? newSev : current;
+  }
+
+  private generateRemediationSteps(category: string, severity: ComplianceGap['severity'], rate: number): string[] {
+    const steps = [];
+    if (severity === 'critical') {
+      steps.push('IMMEDIATE: Halt non-compliant process executions');
+      steps.push('Conduct root cause analysis within 24 hours');
+      steps.push('Implement emergency controls');
+    }
+    if (rate > 50) {
+      steps.push('Redesign process to eliminate violation pattern');
+      steps.push('Add automated compliance checks at each step');
+    } else if (rate > 10) {
+      steps.push('Add preventive controls at violation points');
+      steps.push('Enhance performer training on compliance requirements');
+    } else {
+      steps.push('Add detective controls for monitoring');
+      steps.push('Document exception handling procedures');
+    }
+    if (category === 'instance') {
+      steps.push('Review instance-level compliance flags');
+      steps.push('Correlate with performer and resource data');
+    }
+    return steps;
+  }
+
+  async saveEnhancementReport(
+    organizationId: string,
+    processModelId: string,
+    report: EnhancementReport,
+  ): Promise<void> {
+    const now = new Date();
+    const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+    const metrics: Partial<ProcessMetric>[] = [
+      {
+        organization_id: organizationId,
+        process_model_id: processModelId,
+        metric_type: ProcessMetricType.CUSTOM,
+        granularity: ProcessMetricGranularity.PROCESS_MODEL,
+        aggregation: ProcessMetricAggregation.AVG,
+        value: report.summary.estimated_annual_savings,
+        period_start: periodStart,
+        period_end: periodEnd,
+        period_type: 'month',
+        sample_count: report.summary.total_bottlenecks + report.summary.total_rework_activities,
+        metadata: { metric_subtype: 'enhancement_summary', ...report.summary },
+      },
+    ];
+
+    for (const metric of metrics) {
+      await this.processMetricRepo.save(this.processMetricRepo.create(metric));
+    }
+  }
+}

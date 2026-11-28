@@ -108,3 +108,93 @@ export function FileDropzone({
     </div>
   );
 }
+
+interface DropzoneRenderState {
+  isDragActive: boolean;
+  getRootProps: () => React.ComponentPropsWithoutRef<'div'>;
+  getInputProps: () => React.ComponentPropsWithoutRef<'input'> & { ref: React.Ref<HTMLInputElement> };
+}
+
+interface DropzoneProps {
+  onFilesSelected: (files: File[]) => void;
+  accept?: string;
+  multiple?: boolean;
+  maxSize?: number;
+  maxFiles?: number;
+  disabled?: boolean;
+  children: (state: DropzoneRenderState) => React.ReactNode;
+}
+
+/** Render-prop dropzone API used by document and IDP workflows. */
+export function Dropzone({
+  onFilesSelected,
+  accept,
+  multiple = true,
+  maxSize = 10 * 1024 * 1024,
+  maxFiles = 5,
+  disabled = false,
+  children,
+}: DropzoneProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [isDragActive, setIsDragActive] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleFiles = (fileList: FileList | null) => {
+    if (!fileList || disabled) return;
+    const incoming = Array.from(fileList);
+    const limit = multiple ? maxFiles : 1;
+    if (incoming.length > limit) {
+      setError(`Select up to ${limit} file${limit === 1 ? '' : 's'}.`);
+      return;
+    }
+    const selected = incoming;
+    const oversized = selected.find((file) => file.size > maxSize);
+    if (oversized) {
+      setError(`${oversized.name} exceeds the ${Math.round(maxSize / 1024 / 1024)}MB limit.`);
+      return;
+    }
+    setError('');
+    onFilesSelected(selected);
+    if (inputRef.current) inputRef.current.value = '';
+  };
+
+  const state: DropzoneRenderState = {
+    isDragActive,
+    getRootProps: () => ({
+      role: 'button',
+      tabIndex: disabled ? -1 : 0,
+      'aria-disabled': disabled,
+      onClick: () => !disabled && inputRef.current?.click(),
+      onKeyDown: (event) => {
+        if (!disabled && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          inputRef.current?.click();
+        }
+      },
+      onDragEnter: (event) => { event.preventDefault(); if (!disabled) setIsDragActive(true); },
+      onDragOver: (event) => { event.preventDefault(); if (!disabled) setIsDragActive(true); },
+      onDragLeave: (event) => { event.preventDefault(); setIsDragActive(false); },
+      onDrop: (event) => {
+        event.preventDefault();
+        setIsDragActive(false);
+        handleFiles(event.dataTransfer.files);
+      },
+    }),
+    getInputProps: () => ({
+      ref: inputRef,
+      type: 'file',
+      accept,
+      multiple: multiple && maxFiles > 1,
+      disabled,
+      className: 'hidden',
+      onChange: (event) => handleFiles(event.currentTarget.files),
+    }),
+  };
+
+  return (
+    <div>
+      {children(state)}
+      {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+    </div>
+  );
+}

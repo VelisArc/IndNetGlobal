@@ -98,6 +98,10 @@ Migrations run at boot when `DB_MIGRATIONS_RUN=true`. Never set
 - Both apexes and `www` variants must stay in `FRONTEND_URLS` and CORS.
 - OAuth client redirect URIs point at `https://api.indnet.in/api/v1/auth/oauth/<provider>/callback`;
   the frontend origin travels in the signed state.
+- Tenant custom domains are not routed until their ownership TXT record verifies.
+  Set `PLATFORM_CUSTOM_DOMAIN_TARGET` to the real DNS CNAME destination to include
+  a routing record in tenant setup; without it, the API returns only the TXT
+  ownership record and does not advertise a placeholder host.
 
 ## DNS and TLS
 

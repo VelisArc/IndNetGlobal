@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { createContext, useContext, useState } from 'react';
 
 interface AvatarProps {
+  children?: React.ReactNode;
   src?: string;
   alt?: string;
   initials?: string;
@@ -10,6 +11,8 @@ interface AvatarProps {
   status?: 'online' | 'away' | 'offline';
   className?: string;
 }
+
+const AvatarImageContext = createContext<{ loaded: boolean; setLoaded: (loaded: boolean) => void } | null>(null);
 
 const sizeMap: Record<string, string> = {
   sm: 'w-8 h-8 text-xs',
@@ -31,7 +34,17 @@ const statusColor: Record<string, string> = {
   offline: 'bg-text-light',
 };
 
-export function Avatar({ src, alt = '', initials, size = 'md', status, className = '' }: AvatarProps) {
+export function Avatar({ src, alt = '', initials, size = 'md', status, className = '', children }: AvatarProps) {
+  const [loaded, setLoaded] = useState(false);
+  if (children !== undefined) {
+    return (
+      <AvatarImageContext.Provider value={{ loaded, setLoaded }}>
+        <div className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
+          {children}
+        </div>
+      </AvatarImageContext.Provider>
+    );
+  }
   return (
     <div className={`relative inline-flex shrink-0 rounded-full overflow-hidden ${sizeMap[size]} ${className}`}>
       {src ? (
@@ -50,6 +63,34 @@ export function Avatar({ src, alt = '', initials, size = 'md', status, className
           className={`absolute ${statusSize[size]} ${statusColor[status]} ring-2 ring-white rounded-full`}
         />
       )}
+    </div>
+  );
+}
+
+export function AvatarImage({ className = '', onLoad, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) {
+  const avatar = useContext(AvatarImageContext);
+  return (
+    <img
+      {...props}
+      className={`h-full w-full object-cover ${className}`}
+      onLoad={(event) => {
+        avatar?.setLoaded(true);
+        onLoad?.(event);
+      }}
+      onError={(event) => {
+        avatar?.setLoaded(false);
+        props.onError?.(event);
+      }}
+    />
+  );
+}
+
+export function AvatarFallback({ className = '', children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  const avatar = useContext(AvatarImageContext);
+  if (avatar?.loaded) return null;
+  return (
+    <div {...props} className={`flex h-full w-full items-center justify-center rounded-full bg-slate-100 text-slate-700 ${className}`}>
+      {children}
     </div>
   );
 }

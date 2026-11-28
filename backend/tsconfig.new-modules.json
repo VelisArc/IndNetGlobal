@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/ai-ml/**/*",
+    "src/advanced-analytics/**/*",
+    "src/srm/**/*",
+    "src/webhooks/**/*",
+    "src/idp/**/*",
+    "src/esg/**/*",
+    "src/quality-management/**/*"
+  ],
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+}

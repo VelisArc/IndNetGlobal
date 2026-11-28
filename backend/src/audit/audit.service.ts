@@ -32,21 +32,41 @@ export class AuditService {
 
   async log(params: {
     organization_id: string;
+    userId?: string;
+    actorUserId?: string;
     actor_user_id?: string;
+    actor_id?: string;
+    user_id?: string;
     action: string;
-    resource_type: string;
-    resource_id: string;
+    resource_type?: string;
+    resource_id?: string;
+    resourceType?: string;
+    resourceId?: string;
+    entity_type?: string;
+    entity_id?: string;
+    entityType?: string;
+    entityId?: string;
+    old_values?: unknown;
+    new_values?: unknown;
     metadata?: Record<string, unknown>;
     ip_address?: string;
     user_agent?: string;
   }): Promise<AuditLog> {
+    const resourceType = params.resource_type || params.resourceType || params.entity_type || params.entityType || 'unknown';
+    const resourceId = params.resource_id || params.resourceId || params.entity_id || params.entityId || 'unknown';
+    const metadata = {
+      ...(params.metadata || {}),
+      ...(params.old_values !== undefined ? { old_values: params.old_values } : {}),
+      ...(params.new_values !== undefined ? { new_values: params.new_values } : {}),
+    };
     const entity = this.auditLogRepository.create({
       organization_id: params.organization_id,
-      actor_user_id: params.actor_user_id,
+      actor_user_id:
+        params.actor_user_id || params.actorUserId || params.userId || params.actor_id || params.user_id,
       action: params.action,
-      resource_type: params.resource_type,
-      resource_id: params.resource_id,
-      metadata: params.metadata || null,
+      resource_type: resourceType,
+      resource_id: resourceId,
+      metadata: Object.keys(metadata).length ? metadata : null,
       ip_address: params.ip_address || null,
       user_agent: params.user_agent || null,
     });

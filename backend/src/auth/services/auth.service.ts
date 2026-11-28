@@ -1904,7 +1904,7 @@ export class AuthService {
       ip_address: context.ipAddress,
       user_agent: context.userAgent,
       // The session lives as long as the refresh token; the access token has
-      // its own (shorter) expiry inside the JWT.
+      // its own (shorter) expiry inside the JWT;
       expires_at: this.getExpiryDate(refreshExpiresIn),
     });
     await this.sessionRepository.save(session);

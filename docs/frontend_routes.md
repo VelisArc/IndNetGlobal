@@ -77,6 +77,12 @@ excluded from navigation.
 | `/workspace/reviews` | no | yes |
 | `/workspace/subscriptions` | no | yes |
 | `/workspace/api-keys` | no | yes |
+| `/workspace/financial` | no | yes (invoices, payments, journal, budgets, accounts, banking, tax) |
+| `/workspace/advanced-analytics` | no | yes (forecasting, cohorts, segmentation, optimization, attribution, anomalies) |
+| `/workspace/srm` | no | yes (suppliers, scorecards, contracts, risks, qualifications, onboarding) |
+| `/workspace/idp` | no | yes (document processing, models, datasets) |
+| `/workspace/esg` | no | yes (assessments, carbon, credits, reports, benchmarking) |
+| `/workspace/integrations` | no | yes (ERP/CRM/WMS connectors, webhooks, sync jobs, credentials) |
 
 Notes:
 - `/workspace/connections` contains My Network, Invites, **Product Ecosystem** and

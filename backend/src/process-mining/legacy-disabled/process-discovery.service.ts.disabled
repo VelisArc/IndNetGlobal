@@ -1,0 +1,503 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In, Between } from 'typeorm';
+import { ProcessModel } from '../entities/process-model.entity';
+import { ProcessInstance } from '../entities/process-instance.entity';
+import { ProcessEvent } from '../entities/process-event.entity';
+import { ProcessVariant } from '../entities/process-variant.entity';
+import { ProcessMetric } from '../entities/process-metric.entity';
+import { ProcessModelStatus, ProcessModelType } from '../entities/process-model.entity';
+import { ProcessInstanceStatus } from '../entities/process-instance.entity';
+import { ProcessEventType } from '../entities/process-event.entity';
+import { VariantStatus } from '../entities/process-variant.entity';
+import { ProcessMetricType, ProcessMetricGranularity, ProcessMetricAggregation } from '../entities/process-metric.entity';
+
+export interface DiscoveryOptions {
+  minVariantFrequency?: number;
+  maxVariants?: number;
+  clusteringThreshold?: number;
+  noiseThreshold?: number;
+  timeWindowDays?: number;
+  includeIncompleteInstances?: boolean;
+  activityFilter?: string[];
+}
+
+export interface DiscoveredVariant {
+  variant_key: string;
+  activity_sequence: Array<{
+    activity_id: string;
+    activity_name: string;
+    activity_type: string;
+    optional: boolean;
+  }>;
+  frequency: number;
+  unique_cases: number;
+  avg_duration_ms: number;
+  median_duration_ms: number;
+  conformance_fitness: number;
+  is_happy_path: boolean;
+  is_fringe: boolean;
+}
+
+export interface DiscoveredModel {
+  activities: Array<{
+    id: string;
+    name: string;
+    type: string;
+    frequency: number;
+    avg_duration_ms: number;
+    resources: string[];
+  }>;
+  transitions: Array<{
+    source: string;
+    target: string;
+    frequency: number;
+    probability: number;
+    avg_wait_time_ms: number;
+  }>;
+  gateways: Array<{
+    id: string;
+    type: string;
+    branching_factor: number;
+  }>;
+  variants: DiscoveredVariant[];
+  start_activities: string[];
+  end_activities: string[];
+}
+
+@Injectable()
+export class ProcessDiscoveryService {
+  private readonly logger = new Logger(ProcessDiscoveryService.name);
+
+  constructor(
+    @InjectRepository(ProcessModel)
+    private readonly processModelRepo: Repository<ProcessModel>,
+    @InjectRepository(ProcessInstance)
+    private readonly processInstanceRepo: Repository<ProcessInstance>,
+    @InjectRepository(ProcessEvent)
+    private readonly processEventRepo: Repository<ProcessEvent>,
+    @InjectRepository(ProcessVariant)
+    private readonly processVariantRepo: Repository<ProcessVariant>,
+    @InjectRepository(ProcessMetric)
+    private readonly processMetricRepo: Repository<ProcessMetric>,
+  ) {}
+
+  async discoverProcessModel(
+    organizationId: string,
+    processModelId: string,
+    options: DiscoveryOptions = {},
+  ): Promise<DiscoveredModel> {
+    const model = await this.processModelRepo.findOne({
+      where: { id: processModelId, organization_id: organizationId },
+    });
+    if (!model) {
+      throw new Error('Process model not found');
+    }
+
+    // Get relevant instances
+    const instances = await this.getInstancesForDiscovery(organizationId, processModelId, options);
+    this.logger.log(`Discovering process model from ${instances.length} instances`);
+
+    // Extract event sequences
+    const sequences = await this.extractEventSequences(organizationId, instances.map(i => i.id), options);
+
+    // Discover variants
+    const variants = this.discoverVariants(sequences, options);
+
+    // Discover model structure
+    const activities = this.discoverActivities(sequences);
+    const transitions = this.discoverTransitions(sequences);
+    const gateways = this.discoverGateways(sequences, transitions);
+    const startActivities = this.discoverStartActivities(sequences);
+    const endActivities = this.discoverEndActivities(sequences);
+
+    return {
+      activities,
+      transitions,
+      gateways,
+      variants,
+      start_activities: startActivities,
+      end_activities: endActivities,
+    };
+  }
+
+  private async getInstancesForDiscovery(
+    organizationId: string,
+    processModelId: string,
+    options: DiscoveryOptions,
+  ): Promise<ProcessInstance[]> {
+    const qb = this.processInstanceRepo.createQueryBuilder('instance')
+      .where('instance.organization_id = :organizationId', { organizationId })
+      .andWhere('instance.process_model_id = :processModelId', { processModelId });
+
+    if (!options.includeIncompleteInstances) {
+      qb.andWhere('instance.status IN (:...status)', {
+        status: [ProcessInstanceStatus.COMPLETED, ProcessInstanceStatus.TERMINATED],
+      });
+    }
+
+    if (options.timeWindowDays) {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - options.timeWindowDays);
+      qb.andWhere('instance.started_at >= :cutoff', { cutoff });
+    }
+
+    return qb.getMany();
+  }
+
+  private async extractEventSequences(
+    organizationId: string,
+    instanceIds: string[],
+    options: DiscoveryOptions,
+  ): Promise<Map<string, Array<{ activity_id: string; activity_name: string; activity_type: string; timestamp: Date; duration_ms?: number }>>> {
+    const sequences = new Map();
+
+    // Process in batches to avoid memory issues
+    const batchSize = 100;
+    for (let i = 0; i < instanceIds.length; i += batchSize) {
+      const batch = instanceIds.slice(i, i + batchSize);
+      const events = await this.processEventRepo.find({
+        where: {
+          organization_id: organizationId,
+          process_instance_id: In(batch),
+        },
+        order: { timestamp: 'ASC', sequence_number: 'ASC' },
+      });
+
+      for (const event of events) {
+        if (options.activityFilter && !options.activityFilter.includes(event.activity_id)) {
+          continue;
+        }
+
+        let seq = sequences.get(event.process_instance_id);
+        if (!seq) {
+          seq = [];
+          sequences.set(event.process_instance_id, seq);
+        }
+        seq.push({
+          activity_id: event.activity_id,
+          activity_name: event.activity_name,
+          activity_type: this.inferActivityType(event.event_type),
+          timestamp: event.timestamp,
+          duration_ms: event.duration_ms,
+        });
+      }
+    }
+
+    return sequences;
+  }
+
+  private inferActivityType(eventType: ProcessEventType): string {
+    switch (eventType) {
+      case ProcessEventType.START:
+      case ProcessEventType.SUBPROCESS_START:
+        return 'start';
+      case ProcessEventType.COMPLETE:
+      case ProcessEventType.SUBPROCESS_COMPLETE:
+        return 'end';
+      case ProcessEventType.GATEWAY_ENTER:
+      case ProcessEventType.GATEWAY_EXIT:
+        return 'gateway';
+      case ProcessEventType.ACTIVITY_START:
+      case ProcessEventType.ACTIVITY_COMPLETE:
+      case ProcessEventType.ACTIVITY_REWORK:
+        return 'task';
+      case ProcessEventType.EVENT_RECEIVE:
+      case ProcessEventType.EVENT_SEND:
+        return 'event';
+      case ProcessEventType.TIMER_FIRE:
+        return 'timer';
+      default:
+        return 'task';
+    }
+  }
+
+  private discoverVariants(sequences: Map<string, any[]>, options: DiscoveryOptions): DiscoveredVariant[] {
+    const variantMap = new Map<string, {
+      sequence: string[];
+      instances: string[];
+      durations: number[];
+    }>();
+
+    for (const [instanceId, events] of sequences) {
+      const activitySeq = events.map(e => e.activity_id).join('>');
+      const totalDuration = events.reduce((sum, e) => sum + (e.duration_ms || 0), 0);
+
+      let variant = variantMap.get(activitySeq);
+      if (!variant) {
+        variant = { sequence: events.map(e => e.activity_id), instances: [], durations: [] };
+        variantMap.set(activitySeq, variant);
+      }
+      variant.instances.push(instanceId);
+      variant.durations.push(totalDuration);
+    }
+
+    // Filter by frequency
+    const minFreq = options.minVariantFrequency || 1;
+    const filteredVariants = Array.from(variantMap.entries())
+      .filter(([, v]) => v.instances.length >= minFreq)
+      .sort((a, b) => b[1].instances.length - a[1].instances.length);
+
+    // Limit variants
+    const maxVariants = options.maxVariants || 100;
+    const topVariants = filteredVariants.slice(0, maxVariants);
+
+    // Calculate statistics
+    const totalInstances = topVariants.reduce((sum, [, v]) => sum + v.instances.length, 0);
+    const happyPathVariant = topVariants[0]?.[0];
+
+    return topVariants.map(([seq, v], index) => {
+      const avgDuration = v.durations.reduce((a, b) => a + b, 0) / v.durations.length;
+      const sortedDurations = [...v.durations].sort((a, b) => a - b);
+      const medianDuration = sortedDurations[Math.floor(sortedDurations.length / 2)];
+      const frequency = v.instances.length;
+      const frequencyPct = (frequency / totalInstances) * 100;
+
+      return {
+        variant_key: seq,
+        activity_sequence: v.sequence.map((activity_id, idx) => {
+          const event = sequences.get(v.instances[0])?.[idx];
+          return {
+            activity_id,
+            activity_name: event?.activity_name || activity_id,
+            activity_type: event?.activity_type || 'task',
+            optional: frequencyPct < 100,
+          };
+        }),
+        frequency,
+        unique_cases: v.instances.length,
+        avg_duration_ms: avgDuration,
+        median_duration_ms: medianDuration,
+        conformance_fitness: 1.0, // Perfect fitness for discovered variant
+        is_happy_path: index === 0,
+        is_fringe: frequencyPct < 1,
+      };
+    });
+  }
+
+  private discoverActivities(sequences: Map<string, any[]>): DiscoveredModel['activities'] {
+    const activityMap = new Map<string, {
+      name: string;
+      type: string;
+      frequency: number;
+      durations: number[];
+      resources: Set<string>;
+    }>();
+
+    for (const events of sequences.values()) {
+      for (const event of events) {
+        let act = activityMap.get(event.activity_id);
+        if (!act) {
+          act = { name: event.activity_name, type: event.activity_type, frequency: 0, durations: [], resources: new Set() };
+          activityMap.set(event.activity_id, act);
+        }
+        act.frequency++;
+        if (event.duration_ms) act.durations.push(event.duration_ms);
+      }
+    }
+
+    return Array.from(activityMap.entries()).map(([id, act]) => ({
+      id,
+      name: act.name,
+      type: act.type,
+      frequency: act.frequency,
+      avg_duration_ms: act.durations.length > 0
+        ? act.durations.reduce((a, b) => a + b, 0) / act.durations.length
+        : 0,
+      resources: Array.from(act.resources),
+    }));
+  }
+
+  private discoverTransitions(sequences: Map<string, any[]>): DiscoveredModel['transitions'] {
+    const transitionMap = new Map<string, {
+      source: string;
+      target: string;
+      count: number;
+      waitTimes: number[];
+    }>();
+
+    for (const events of sequences.values()) {
+      for (let i = 0; i < events.length - 1; i++) {
+        const key = `${events[i].activity_id}>${events[i + 1].activity_id}`;
+        const waitTime = events[i + 1].timestamp.getTime() - events[i].timestamp.getTime();
+
+        let trans = transitionMap.get(key);
+        if (!trans) {
+          trans = { source: events[i].activity_id, target: events[i + 1].activity_id, count: 0, waitTimes: [] };
+          transitionMap.set(key, trans);
+        }
+        trans.count++;
+        if (waitTime > 0) trans.waitTimes.push(waitTime);
+      }
+    }
+
+    const totalTransitions = Array.from(transitionMap.values()).reduce((sum, t) => sum + t.count, 0);
+
+    return Array.from(transitionMap.entries()).map(([, trans]) => ({
+      source: trans.source,
+      target: trans.target,
+      frequency: trans.count,
+      probability: trans.count / totalTransitions,
+      avg_wait_time_ms: trans.waitTimes.length > 0
+        ? trans.waitTimes.reduce((a, b) => a + b, 0) / trans.waitTimes.length
+        : 0,
+    }));
+  }
+
+  private discoverGateways(
+    sequences: Map<string, any[]>,
+    transitions: DiscoveredModel['transitions'],
+  ): DiscoveredModel['gateways'] {
+    const gatewayMap = new Map<string, { type: string; branchingFactor: number }>();
+
+    // Analyze split points (one activity -> multiple next activities)
+    const splits = new Map<string, Map<string, number>>();
+    for (const trans of transitions) {
+      if (!splits.has(trans.source)) {
+        splits.set(trans.source, new Map());
+      }
+      splits.get(trans.source)!.set(trans.target, (splits.get(trans.source)!.get(trans.target) || 0) + trans.frequency);
+    }
+
+    // Analyze join points (multiple activities -> one activity)
+    const joins = new Map<string, Map<string, number>>();
+    for (const trans of transitions) {
+      if (!joins.has(trans.target)) {
+        joins.set(trans.target, new Map());
+      }
+      joins.get(trans.target)!.set(trans.source, (joins.get(trans.target)!.get(trans.source) || 0) + trans.frequency);
+    }
+
+    // Identify gateways
+    for (const [activityId, targets] of splits) {
+      if (targets.size > 1) {
+        const totalFreq = Array.from(targets.values()).reduce((a, b) => a + b, 0);
+        const probabilities = Array.from(targets.values()).map(v => v / totalFreq);
+        const entropy = -probabilities.reduce((sum, p) => sum + p * Math.log2(p), 0);
+
+        // Determine gateway type based on entropy and probability distribution
+        let type = 'exclusive';
+        if (entropy > 1.5) type = 'parallel';
+        else if (probabilities.some(p => p > 0.8)) type = 'exclusive';
+        else type = 'inclusive';
+
+        gatewayMap.set(`split_${activityId}`, { type, branchingFactor: targets.size });
+      }
+    }
+
+    for (const [activityId, sources] of joins) {
+      if (sources.size > 1) {
+        gatewayMap.set(`join_${activityId}`, { type: 'parallel', branchingFactor: sources.size });
+      }
+    }
+
+    return Array.from(gatewayMap.entries()).map(([id, gw]) => ({
+      id,
+      type: gw.type,
+      branching_factor: gw.branchingFactor,
+    }));
+  }
+
+  private discoverStartActivities(sequences: Map<string, any[]>): string[] {
+    const startCounts = new Map<string, number>();
+    for (const events of sequences.values()) {
+      if (events.length > 0) {
+        const startAct = events[0].activity_id;
+        startCounts.set(startAct, (startCounts.get(startAct) || 0) + 1);
+      }
+    }
+    return Array.from(startCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([id]) => id);
+  }
+
+  private discoverEndActivities(sequences: Map<string, any[]>): string[] {
+    const endCounts = new Map<string, number>();
+    for (const events of sequences.values()) {
+      if (events.length > 0) {
+        const endAct = events[events.length - 1].activity_id;
+        endCounts.set(endAct, (endCounts.get(endAct) || 0) + 1);
+      }
+    }
+    return Array.from(endCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([id]) => id);
+  }
+
+  async saveDiscoveredModel(
+    organizationId: string,
+    processModelId: string,
+    discovered: DiscoveredModel,
+  ): Promise<ProcessModel> {
+    const model = await this.processModelRepo.findOne({
+      where: { id: processModelId, organization_id: organizationId },
+    });
+    if (!model) {
+      throw new Error('Process model not found');
+    }
+
+    model.activities = discovered.activities;
+    model.transitions = discovered.transitions;
+    model.gateways = discovered.gateways;
+    model.discovery_config = {
+      ...model.discovery_config,
+      last_discovery: new Date().toISOString(),
+      variants_found: discovered.variants.length,
+    };
+
+    return this.processModelRepo.save(model);
+  }
+
+  async createVariantsFromDiscovery(
+    organizationId: string,
+    processModelId: string,
+    discoveredVariants: DiscoveredVariant[],
+  ): Promise<ProcessVariant[]> {
+    const savedVariants: ProcessVariant[] = [];
+
+    for (const dv of discoveredVariants) {
+      const variant = this.processVariantRepo.create({
+        organization_id: organizationId,
+        process_model_id: processModelId,
+        variant_key: dv.variant_key,
+        name: `Variant ${dv.variant_key.substring(0, 8)}`,
+        status: VariantStatus.ACTIVE,
+        frequency: dv.frequency,
+        frequency_percentage: 0, // Will be calculated
+        unique_cases: dv.unique_cases,
+        activity_sequence: dv.activity_sequence,
+        performance_profile: {
+          avg_duration_ms: dv.avg_duration_ms,
+          median_duration_ms: dv.median_duration_ms,
+          min_duration_ms: dv.avg_duration_ms,
+          max_duration_ms: dv.avg_duration_ms,
+          std_dev_duration_ms: 0,
+          avg_active_time_ms: dv.avg_duration_ms,
+          avg_wait_time_ms: 0,
+          avg_cost: 0,
+          avg_rework_count: 0,
+          automation_degree: 0,
+        },
+        conformance_fitness: dv.conformance_fitness,
+        conformance_precision: 1.0,
+        conformance_generalization: 1.0,
+        conformance_simplicity: 1.0,
+        is_happy_path: dv.is_happy_path,
+        is_fringe: dv.is_fringe,
+        discovered_at: new Date(),
+        last_seen_at: new Date(),
+      });
+
+      savedVariants.push(await this.processVariantRepo.save(variant));
+    }
+
+    // Update frequency percentages
+    const totalFreq = savedVariants.reduce((sum, v) => sum + v.frequency, 0);
+    for (const variant of savedVariants) {
+      variant.frequency_percentage = (variant.frequency / totalFreq) * 100;
+      await this.processVariantRepo.save(variant);
+    }
+
+    return savedVariants;
+  }
+}

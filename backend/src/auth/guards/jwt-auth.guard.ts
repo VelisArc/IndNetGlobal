@@ -134,6 +134,8 @@ export class JwtAuthGuard implements CanActivate {
         role: user.role,
         permissions: [],
       };
+      this.assertOrganizationContext(request, request.user);
+      this.normalizeCurrentUserReferences(request, request.user);
       request.apiKeyContext = {
         id: key.id,
         key_scope: key.key_scope,
@@ -214,6 +216,9 @@ export class JwtAuthGuard implements CanActivate {
         permissions: payload.permissions || [],
       } as any;
 
+      this.assertOrganizationContext(request, request.user);
+      this.normalizeCurrentUserReferences(request, request.user);
+
       await enforcePersonalAccess(
         this.organizationRepo,
         this.companyProfileRepo,
@@ -265,6 +270,9 @@ export class JwtAuthGuard implements CanActivate {
       const isWorkspaceRoute =
         /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso|2fa\/status)|public\/catalog\/admin(?:\/|$))/i.test(
           path,
+        ) ||
+        /\/api\/v1\/(?:advanced-search|bi|compliance-risk|contract-management|developer-platform|finops|notification-hub|notifications|projects|workflows)(?:\/|$)/i.test(
+          path,
         );
       if (
         (!path.includes('/private/') && !isWorkspaceRoute) ||
@@ -314,6 +322,10 @@ export class JwtAuthGuard implements CanActivate {
         [/\/geo\//i, 'geo'],
         [/\/chat\//i, 'chat'],
         [/\/notifications(?:\/|$)/i, 'notifications'],
+        [
+          /\/(?:advanced-search|bi|compliance-risk|contract-management|developer-platform|finops|notification-hub|projects|workflows)(?:\/|$)/i,
+          'ecosystem',
+        ],
         [/\/assistant\//i, 'assistant'],
         [/\/audit\//i, 'audit'],
         [/\/activity(?:\/|$)/i, 'audit'],
@@ -321,7 +333,10 @@ export class JwtAuthGuard implements CanActivate {
         [/analytics|dashboard|overview/i, 'analytics'],
       ];
       const mapping = mappings.find(([pattern]) => pattern.test(path));
-      if (!mapping) return null;
+      // New private ecosystem modules are deliberately covered by a distinct,
+      // admin-only scope. This keeps newly registered modules usable with
+      // workspace API keys without silently inheriting unrelated permissions.
+      if (!mapping) return `ecosystem:${verb}`;
       if (
         mapping[1] === 'stock-control' &&
         method.toUpperCase() === 'POST' &&
@@ -366,6 +381,148 @@ export class JwtAuthGuard implements CanActivate {
   ): boolean {
     if (keyScope !== 'platform' && keyScope !== 'workspace') return false;
     return ApiKeyService.roleCanUseScope(keyScope, role, scope);
+  }
+
+  /**
+   * Tenant IDs supplied by a client are never an authority source. The JWT or
+   * API key establishes the organization; reject attempts to override it in
+   * headers, route params, query strings, or top-level request fields.
+   */
+  private assertOrganizationContext(request: Request, user: any): void {
+    const ownOrganizationId = user?.organization_id;
+    if (!ownOrganizationId) return;
+
+    const mayCrossOrganizations =
+      user.role === 'owner' ||
+      user.role === 'super_admin' ||
+      String(user.role || '').startsWith('platform_');
+
+    const organizationKeys = [
+      'organization_id',
+      'organizationId',
+      'organization_ids',
+      'organizationIds',
+      'org_id',
+      'orgId',
+    ];
+    const assertMatches = (
+      value: unknown,
+      replace: (value: string) => void,
+    ): void => {
+      if (value === undefined || value === null || value === '') return;
+      const candidates = Array.isArray(value) ? value : [value];
+      for (let index = 0; index < candidates.length; index++) {
+        const candidate = candidates[index];
+        if (typeof candidate !== 'string' && typeof candidate !== 'number') {
+          throw new ForbiddenException('Organization context mismatch');
+        }
+        const requestedId = String(candidate);
+        if (/^(?:current|me|self)$/i.test(requestedId)) {
+          if (Array.isArray(value)) value[index] = String(ownOrganizationId);
+          else replace(String(ownOrganizationId));
+          continue;
+        }
+        if (
+          !mayCrossOrganizations &&
+          requestedId !== String(ownOrganizationId)
+        ) {
+          throw new ForbiddenException('Organization context mismatch');
+        }
+      }
+    };
+
+    assertMatches(request.headers['x-org-id'], (value) => {
+      request.headers['x-org-id'] = value;
+    });
+    for (const source of [
+      request.params as Record<string, unknown>,
+      request.query as Record<string, unknown>,
+      request.body as Record<string, unknown>,
+    ]) {
+      if (!source || typeof source !== 'object' || Array.isArray(source)) {
+        continue;
+      }
+      for (const key of organizationKeys) {
+        if (Object.prototype.hasOwnProperty.call(source, key)) {
+          assertMatches(source[key], (value) => {
+            source[key] = value;
+          });
+        }
+      }
+    }
+  }
+
+  /** Replace frontend identity sentinels with the authenticated actor. */
+  private normalizeCurrentUserReferences(request: Request, user: any): void {
+    if (!user?.id) return;
+
+    const sources = [
+      request.query as Record<string, unknown>,
+      request.body as Record<string, unknown>,
+    ];
+    const currentMarkers = /^(?:current|current_user|me|self)$/i;
+    const actorKeys = new Set([
+      'created_by',
+      'createdBy',
+      'created_by_id',
+      'createdById',
+      'updated_by',
+      'updatedBy',
+      'deleted_by',
+      'deletedBy',
+      'modified_by',
+      'modifiedBy',
+      'actor_user_id',
+      'actorUserId',
+      'approved_by',
+      'approvedBy',
+      'completed_by',
+      'completedBy',
+      'executed_by',
+      'executedBy',
+      'reviewed_by',
+      'reviewedBy',
+      'signed_by',
+      'signedBy',
+      'validated_by',
+      'validatedBy',
+    ]);
+    const userReferenceKeys = new Set([
+      ...actorKeys,
+      'user_id',
+      'userId',
+      'owner_id',
+      'ownerId',
+      'requested_by',
+      'requestedBy',
+      'assigned_to',
+      'assignedTo',
+      'assigned_user_id',
+      'assignedUserId',
+    ]);
+
+    for (const source of sources) {
+      if (!source || typeof source !== 'object' || Array.isArray(source)) {
+        continue;
+      }
+      for (const key of userReferenceKeys) {
+        if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
+        if (actorKeys.has(key)) {
+          source[key] = user.id;
+          continue;
+        }
+        const value = source[key];
+        if (typeof value === 'string' && currentMarkers.test(value)) {
+          source[key] = user.id;
+        } else if (Array.isArray(value)) {
+          source[key] = value.map((item) =>
+            typeof item === 'string' && currentMarkers.test(item)
+              ? user.id
+              : item,
+          );
+        }
+      }
+    }
   }
 
   private extractBearerToken(request: Request): string | null {

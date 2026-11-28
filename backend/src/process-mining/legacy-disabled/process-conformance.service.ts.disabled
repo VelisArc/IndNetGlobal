@@ -1,0 +1,518 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In } from 'typeorm';
+import { ProcessModel } from '../entities/process-model.entity';
+import { ProcessInstance } from '../entities/process-instance.entity';
+import { ProcessEvent } from '../entities/process-event.entity';
+import { ProcessVariant } from '../entities/process-variant.entity';
+import { ProcessMetric } from '../entities/process-metric.entity';
+import { ProcessInstanceStatus } from '../entities/process-instance.entity';
+import { ProcessEventType } from '../entities/process-event.entity';
+import { VariantStatus } from '../entities/process-variant.entity';
+import { ProcessMetricType, ProcessMetricGranularity, ProcessMetricAggregation } from '../entities/process-metric.entity';
+
+export interface ConformanceResult {
+  fitness: number;
+  precision: number;
+  generalization: number;
+  simplicity: number;
+  overall_score: number;
+  deviations: ConformanceDeviation[];
+  statistics: {
+    total_instances: number;
+    fitting_instances: number;
+    total_events: number;
+    fitting_events: number;
+    missing_events: number;
+    extra_events: number;
+  };
+}
+
+export interface ConformanceDeviation {
+  type: 'missing' | 'extra' | 'order' | 'attribute' | 'resource' | 'time';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  instance_id: string;
+  instance_correlation_id?: string;
+  activity_id?: string;
+  expected_activity_id?: string;
+  expected_activity_name?: string;
+  actual_activity_id?: string;
+  actual_activity_name?: string;
+  timestamp?: Date;
+  description: string;
+  details?: Record<string, any>;
+}
+
+export interface ConformanceOptions {
+  instanceIds?: string[];
+  variantIds?: string[];
+  timeWindowDays?: number;
+  includeIncomplete?: boolean;
+  alignmentAlgorithm?: 'token-replay' | 'alignments' | 'etconformance';
+  activityFilter?: string[];
+}
+
+@Injectable()
+export class ProcessConformanceService {
+  private readonly logger = new Logger(ProcessConformanceService.name);
+
+  constructor(
+    @InjectRepository(ProcessModel)
+    private readonly processModelRepo: Repository<ProcessModel>,
+    @InjectRepository(ProcessInstance)
+    private readonly processInstanceRepo: Repository<ProcessInstance>,
+    @InjectRepository(ProcessEvent)
+    private readonly processEventRepo: Repository<ProcessEvent>,
+    @InjectRepository(ProcessVariant)
+    private readonly processVariantRepo: Repository<ProcessVariant>,
+    @InjectRepository(ProcessMetric)
+    private readonly processMetricRepo: Repository<ProcessMetric>,
+  ) {}
+
+  async checkConformance(
+    organizationId: string,
+    processModelId: string,
+    options: ConformanceOptions = {},
+  ): Promise<ConformanceResult> {
+    const model = await this.processModelRepo.findOne({
+      where: { id: processModelId, organization_id: organizationId },
+      relations: ['variants'],
+    });
+    if (!model) {
+      throw new Error('Process model not found');
+    }
+
+    // Get instances to check
+    const instances = await this.getInstancesForConformance(organizationId, processModelId, options);
+    this.logger.log(`Checking conformance for ${instances.length} instances`);
+
+    // Get reference model (happy path variant or model definition)
+    const referenceModel = this.buildReferenceModel(model);
+
+    // Perform token-based replay conformance checking
+    const results = await this.tokenReplayConformance(instances, referenceModel, options);
+
+    // Calculate aggregate metrics
+    const aggregate = this.calculateAggregateConformance(results, instances.length);
+
+    // Save metrics
+    await this.saveConformanceMetrics(organizationId, processModelId, aggregate, options);
+
+    return aggregate;
+  }
+
+  private async getInstancesForConformance(
+    organizationId: string,
+    processModelId: string,
+    options: ConformanceOptions,
+  ): Promise<ProcessInstance[]> {
+    const qb = this.processInstanceRepo.createQueryBuilder('instance')
+      .where('instance.organization_id = :organizationId', { organizationId })
+      .andWhere('instance.process_model_id = :processModelId', { processModelId });
+
+    if (options.instanceIds?.length) {
+      qb.andWhere('instance.id IN (:...instanceIds)', { instanceIds: options.instanceIds });
+    }
+    if (options.variantIds?.length) {
+      qb.andWhere('instance.variant_id IN (:...variantIds)', { variantIds: options.variantIds });
+    }
+    if (!options.includeIncomplete) {
+      qb.andWhere('instance.status IN (:...status)', {
+        status: [ProcessInstanceStatus.COMPLETED, ProcessInstanceStatus.TERMINATED],
+      });
+    }
+    if (options.timeWindowDays) {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - options.timeWindowDays);
+      qb.andWhere('instance.started_at >= :cutoff', { cutoff });
+    }
+
+    return qb.getMany();
+  }
+
+  private buildReferenceModel(model: ProcessModel): {
+    activities: Map<string, { name: string; type: string; required: boolean }>;
+    transitions: Map<string, Set<string>>;
+    startActivities: Set<string>;
+    endActivities: Set<string>;
+    gateways: Map<string, { type: string; mergeBehavior?: string }>;
+  } {
+    const activities = new Map();
+    const transitions = new Map();
+    const startActivities = new Set<string>();
+    const endActivities = new Set<string>();
+    const gateways = new Map();
+
+    // From model definition
+    if (model.activities) {
+      for (const act of model.activities) {
+        activities.set(act.id, {
+          name: act.name,
+          type: act.type,
+          required: true, // Assume all model activities are required unless marked optional
+        });
+      }
+    }
+
+    if (model.transitions) {
+      for (const trans of model.transitions) {
+        if (!transitions.has(trans.source)) {
+          transitions.set(trans.source, new Set());
+        }
+        transitions.get(trans.source)!.add(trans.target);
+      }
+    }
+
+    if (model.gateways) {
+      for (const gw of model.gateways) {
+        gateways.set(gw.id, { type: gw.type, mergeBehavior: gw.merge_behavior });
+      }
+    }
+
+    // From happy path variant
+    const happyPath = model.variants?.find(v => v.is_happy_path && v.status === VariantStatus.ACTIVE);
+    if (happyPath?.activity_sequence) {
+      for (let i = 0; i < happyPath.activity_sequence.length; i++) {
+        const act = happyPath.activity_sequence[i];
+        activities.set(act.activity_id, {
+          name: act.activity_name,
+          type: act.activity_type,
+          required: !act.optional,
+        });
+
+        if (i === 0) startActivities.add(act.activity_id);
+        if (i === happyPath.activity_sequence.length - 1) endActivities.add(act.activity_id);
+
+        if (i < happyPath.activity_sequence.length - 1) {
+          const nextAct = happyPath.activity_sequence[i + 1];
+          if (!transitions.has(act.activity_id)) {
+            transitions.set(act.activity_id, new Set());
+          }
+          transitions.get(act.activity_id)!.add(nextAct.activity_id);
+        }
+      }
+    }
+
+    return { activities, transitions, startActivities, endActivities, gateways };
+  }
+
+  private async tokenReplayConformance(
+    instances: ProcessInstance[],
+    referenceModel: ReturnType<ProcessConformanceService['buildReferenceModel']>,
+    options: ConformanceOptions,
+  ): Promise<Array<{ instance: ProcessInstance; fitness: number; deviations: ConformanceDeviation[] }>> {
+    const results = [];
+
+    for (const instance of instances) {
+      const events = await this.processEventRepo.find({
+        where: { process_instance_id: instance.id },
+        order: { timestamp: 'ASC', sequence_number: 'ASC' },
+      });
+
+      if (options.activityFilter?.length) {
+        // Filter events
+      }
+
+      const { fitness, deviations } = this.replayTokens(events, referenceModel, instance);
+      results.push({ instance, fitness, deviations });
+    }
+
+    return results;
+  }
+
+  private replayTokens(
+    events: ProcessEvent[],
+    referenceModel: ReturnType<ProcessConformanceService['buildReferenceModel']>,
+    instance: ProcessInstance,
+  ): { fitness: number; deviations: ConformanceDeviation[] } {
+    const deviations: ConformanceDeviation[] = [];
+    const enabledActivities = new Set<string>(referenceModel.startActivities);
+    let consumedTokens = 0;
+    let producedTokens = 0;
+    let missingTokens = 0;
+    let remainingTokens = 0;
+
+    // Simplified token replay algorithm
+    for (let i = 0; i < events.length; i++) {
+      const event = events[i];
+      const activityId = event.activity_id;
+
+      // Check if activity is enabled
+      if (!enabledActivities.has(activityId)) {
+        // Check if it's a valid transition from any enabled activity
+        let validTransition = false;
+        for (const enabled of enabledActivities) {
+          const targets = referenceModel.transitions.get(enabled);
+          if (targets?.has(activityId)) {
+            validTransition = true;
+            break;
+          }
+        }
+
+        if (!validTransition) {
+          // Extra activity
+          deviations.push({
+            type: 'extra',
+            severity: 'medium',
+            instance_id: instance.id,
+            instance_correlation_id: instance.correlation_id,
+            activity_id: activityId,
+            actual_activity_name: event.activity_name,
+            timestamp: event.timestamp,
+            description: `Unexpected activity '${event.activity_name}' not enabled in model`,
+            details: { event_type: event.event_type, sequence_number: event.sequence_number },
+          });
+          producedTokens++;
+          continue;
+        }
+      }
+
+      // Consume token
+      enabledActivities.delete(activityId);
+      consumedTokens++;
+
+      // Handle gateways
+      const gateway = referenceModel.gateways.get(activityId);
+      if (gateway) {
+        if (gateway.type === 'parallel') {
+          // Enable all outgoing transitions
+          const targets = referenceModel.transitions.get(activityId);
+          if (targets) {
+            for (const target of targets) {
+              enabledActivities.add(target);
+              producedTokens++;
+            }
+          }
+        } else if (gateway.type === 'exclusive') {
+          // Enable based on condition (simplified: enable first)
+          const targets = referenceModel.transitions.get(activityId);
+          if (targets && targets.size > 0) {
+            const firstTarget = targets.values().next().value;
+            enabledActivities.add(firstTarget);
+            producedTokens++;
+          }
+        } else if (gateway.type === 'inclusive') {
+          // Enable all with true conditions (simplified: enable all)
+          const targets = referenceModel.transitions.get(activityId);
+          if (targets) {
+            for (const target of targets) {
+              enabledActivities.add(target);
+              producedTokens++;
+            }
+          }
+        }
+      } else {
+        // Regular activity - enable successors
+        const targets = referenceModel.transitions.get(activityId);
+        if (targets) {
+          for (const target of targets) {
+            enabledActivities.add(target);
+            producedTokens++;
+          }
+        }
+      }
+    }
+
+    // Check for missing activities (remaining tokens)
+    for (const remaining of enabledActivities) {
+      const act = referenceModel.activities.get(remaining);
+      if (act?.required) {
+        deviations.push({
+          type: 'missing',
+          severity: 'high',
+          instance_id: instance.id,
+          instance_correlation_id: instance.correlation_id,
+          expected_activity_id: remaining,
+          expected_activity_name: act.name,
+          description: `Required activity '${act.name}' was not executed`,
+          details: { activity_type: act.type },
+        });
+        missingTokens++;
+      }
+    }
+    remainingTokens = enabledActivities.size;
+
+    // Calculate fitness (simplified)
+    const totalExpected = consumedTokens + missingTokens;
+    const fitness = totalExpected > 0 ? (consumedTokens / totalExpected) : 1;
+
+    return { fitness, deviations };
+  }
+
+  private calculateAggregateConformance(
+    results: Array<{ instance: ProcessInstance; fitness: number; deviations: ConformanceDeviation[] }>,
+    totalInstances: number,
+  ): ConformanceResult {
+    const fittingInstances = results.filter(r => r.fitness === 1).length;
+    const totalEvents = results.reduce((sum, r) => sum + r.instance.event_count, 0);
+    const fittingEvents = results.reduce((sum, r) => sum + (r.instance.event_count - r.deviations.filter(d => d.type === 'extra').length), 0);
+    const missingEvents = results.reduce((sum, r) => sum + r.deviations.filter(d => d.type === 'missing').length, 0);
+    const extraEvents = results.reduce((sum, r) => sum + r.deviations.filter(d => d.type === 'extra').length, 0);
+
+    const avgFitness = results.length > 0
+      ? results.reduce((sum, r) => sum + r.fitness, 0) / results.length
+      : 1;
+
+    const allDeviations = results.flatMap(r => r.deviations);
+
+    // Simplified precision, generalization, simplicity
+    const precision = totalEvents > 0 ? 1 - (extraEvents / totalEvents) : 1;
+    const generalization = totalInstances > 0 ? fittingInstances / totalInstances : 1;
+    const simplicity = 1 - (allDeviations.length / Math.max(totalEvents, 1));
+
+    return {
+      fitness: avgFitness,
+      precision: Math.max(0, precision),
+      generalization: Math.max(0, generalization),
+      simplicity: Math.max(0, simplicity),
+      overall_score: (avgFitness + precision + generalization + simplicity) / 4,
+      deviations: allDeviations,
+      statistics: {
+        total_instances: totalInstances,
+        fitting_instances: fittingInstances,
+        total_events: totalEvents,
+        fitting_events: Math.max(0, fittingEvents),
+        missing_events: missingEvents,
+        extra_events: extraEvents,
+      },
+    };
+  }
+
+  private async saveConformanceMetrics(
+    organizationId: string,
+    processModelId: string,
+    result: ConformanceResult,
+    options: ConformanceOptions,
+  ): Promise<void> {
+    const now = new Date();
+    const periodStart = options.timeWindowDays
+      ? new Date(now.getTime() - options.timeWindowDays * 24 * 60 * 60 * 1000)
+      : new Date(now.getFullYear(), now.getMonth(), 1);
+    const periodEnd = now;
+
+    const metrics: Partial<ProcessMetric>[] = [
+      {
+        organization_id: organizationId,
+        process_model_id: processModelId,
+        metric_type: ProcessMetricType.FITNESS,
+        granularity: ProcessMetricGranularity.PROCESS_MODEL,
+        aggregation: ProcessMetricAggregation.AVG,
+        value: result.fitness,
+        period_start: periodStart,
+        period_end: periodEnd,
+        period_type: 'day',
+        sample_count: result.statistics.total_instances,
+      },
+      {
+        organization_id: organizationId,
+        process_model_id: processModelId,
+        metric_type: ProcessMetricType.PRECISION,
+        granularity: ProcessMetricGranularity.PROCESS_MODEL,
+        aggregation: ProcessMetricAggregation.AVG,
+        value: result.precision,
+        period_start: periodStart,
+        period_end: periodEnd,
+        period_type: 'day',
+        sample_count: result.statistics.total_instances,
+      },
+      {
+        organization_id: organizationId,
+        process_model_id: processModelId,
+        metric_type: ProcessMetricType.GENERALIZATION,
+        granularity: ProcessMetricGranularity.PROCESS_MODEL,
+        aggregation: ProcessMetricAggregation.AVG,
+        value: result.generalization,
+        period_start: periodStart,
+        period_end: periodEnd,
+        period_type: 'day',
+        sample_count: result.statistics.total_instances,
+      },
+    ];
+
+    for (const metric of metrics) {
+      await this.processMetricRepo.save(this.processMetricRepo.create(metric));
+    }
+  }
+
+  async getConformanceReport(
+    organizationId: string,
+    processModelId: string,
+    options: ConformanceOptions = {},
+  ): Promise<{
+    summary: ConformanceResult;
+    by_variant: Array<{ variant_id: string; variant_name: string; conformance: ConformanceResult }>;
+    by_activity: Array<{ activity_id: string; activity_name: string; deviation_count: number; deviation_types: Record<string, number> }>;
+    trend: Array<{ date: Date; fitness: number; precision: number }>;
+  }> {
+    const summary = await this.checkConformance(organizationId, processModelId, options);
+
+    // Get conformance by variant
+    const variants = await this.processVariantRepo.find({
+      where: { process_model_id: processModelId, organization_id: organizationId, status: VariantStatus.ACTIVE },
+    });
+
+    const byVariant = [];
+    for (const variant of variants) {
+      const variantResult = await this.checkConformance(organizationId, processModelId, {
+        ...options,
+        variantIds: [variant.id],
+      });
+      byVariant.push({
+        variant_id: variant.id,
+        variant_name: variant.name,
+        conformance: variantResult,
+      });
+    }
+
+    // Analyze deviations by activity
+    const activityDeviations = new Map<string, { name: string; count: number; types: Record<string, number> }>();
+    for (const dev of summary.deviations) {
+      const actId = dev.activity_id || dev.expected_activity_id;
+      if (actId) {
+        let ad = activityDeviations.get(actId);
+        if (!ad) {
+          ad = { name: dev.actual_activity_name || dev.expected_activity_name || actId, count: 0, types: {} };
+          activityDeviations.set(actId, ad);
+        }
+        ad.count++;
+        ad.types[dev.type] = (ad.types[dev.type] || 0) + 1;
+      }
+    }
+
+    const byActivity = Array.from(activityDeviations.entries()).map(([activity_id, data]) => ({
+      activity_id,
+      activity_name: data.name,
+      deviation_count: data.count,
+      deviation_types: data.types,
+    }));
+
+    // Get trend from metrics
+    const trendMetrics = await this.processMetricRepo.find({
+      where: {
+        organization_id: organizationId,
+        process_model_id: processModelId,
+        metric_type: In([ProcessMetricType.FITNESS, ProcessMetricType.PRECISION]),
+        granularity: ProcessMetricGranularity.PROCESS_MODEL,
+      },
+      order: { period_start: 'ASC' },
+    });
+
+    const trendMap = new Map<string, { fitness: number; precision: number }>();
+    for (const m of trendMetrics) {
+      const key = m.period_start.toISOString().split('T')[0];
+      if (!trendMap.has(key)) {
+        trendMap.set(key, { fitness: 0, precision: 0 });
+      }
+      const t = trendMap.get(key)!;
+      if (m.metric_type === ProcessMetricType.FITNESS) t.fitness = Number(m.value);
+      if (m.metric_type === ProcessMetricType.PRECISION) t.precision = Number(m.value);
+    }
+
+    const trend = Array.from(trendMap.entries()).map(([date, values]) => ({
+      date: new Date(date),
+      ...values,
+    }));
+
+    return { summary, by_variant: byVariant, by_activity: byActivity, trend };
+  }
+}

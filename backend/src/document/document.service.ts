@@ -21,6 +21,9 @@ import {
   DocumentSignatureRequest,
 } from './entities';
 import * as crypto from 'crypto';
+import { mkdir, readFile, writeFile } from 'fs/promises';
+import { basename, extname, isAbsolute, join, resolve } from 'path';
+import { appConfig } from '../config/app.config';
 import {
   requireFields,
   requireNumber,
@@ -105,6 +108,43 @@ export class DocumentService {
     return saved;
   }
 
+  /** Store file bytes for modules that maintain their own document metadata. */
+  async storeUploadedFile(
+    organizationId: string,
+    originalName: string,
+    buffer: Buffer,
+  ): Promise<{ path: string; checksum: string; fileSize: number }> {
+    requireString(organizationId, 'organizationId');
+    requireString(originalName, 'originalName');
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+      throw new BadRequestException('A non-empty file is required');
+    }
+
+    await this.entitlements.assertStorageAvailable(
+      organizationId,
+      buffer.length / (1024 * 1024),
+    );
+
+    const uploadDir = isAbsolute(appConfig.uploadDir)
+      ? join(appConfig.uploadDir, 'documents')
+      : join(process.cwd(), appConfig.uploadDir, 'documents');
+    await mkdir(uploadDir, { recursive: true });
+
+    const extension = extname(basename(originalName))
+      .toLowerCase()
+      .replace(/[^.a-z0-9]/g, '')
+      .slice(0, 16);
+    const storedName = `${crypto.randomUUID()}${extension}`;
+    const physicalPath = join(uploadDir, storedName);
+    await writeFile(physicalPath, buffer, { flag: 'wx' });
+
+    return {
+      path: `/uploads/documents/${storedName}`,
+      checksum: crypto.createHash('sha256').update(buffer).digest('hex'),
+      fileSize: buffer.length,
+    };
+  }
+
   async getDocuments(orgId: string, type?: string): Promise<Document[]> {
     const where: any = { organization_id: orgId, is_active: true };
     if (type) where.type = type;
@@ -143,6 +183,39 @@ export class DocumentService {
     });
     if (!doc) throw new NotFoundException('Document not found');
     return doc;
+  }
+
+  /** Return the bytes for a tenant-owned document stored by the upload endpoint. */
+  async getDocumentContent(orgId: string, docId: string): Promise<Buffer> {
+    const document = await this.getDocumentById(orgId, docId);
+    return this.readStoredUploadedFile(document.url);
+  }
+
+  /** Read only a generated file under the private documents upload directory. */
+  async readStoredUploadedFile(storedPath: string): Promise<Buffer> {
+    const match = /^\/uploads\/documents\/([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(
+      String(storedPath || ''),
+    );
+    if (!match || basename(match[1]) !== match[1]) {
+      throw new NotFoundException('Stored document file not found');
+    }
+
+    const uploadDir = isAbsolute(appConfig.uploadDir)
+      ? join(appConfig.uploadDir, 'documents')
+      : join(process.cwd(), appConfig.uploadDir, 'documents');
+    const physicalPath = resolve(uploadDir, match[1]);
+    if (!physicalPath.startsWith(`${resolve(uploadDir)}\\`) && !physicalPath.startsWith(`${resolve(uploadDir)}/`)) {
+      throw new NotFoundException('Stored document file not found');
+    }
+
+    try {
+      return await readFile(physicalPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new NotFoundException('Stored document file not found');
+      }
+      throw error;
+    }
   }
 
   /**

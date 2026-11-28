@@ -10,6 +10,7 @@ import {
   VersionColumn,
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
+import { Product } from '../../catalog/entities/product.entity';
 
 @Entity('inventory_warehouses')
 @Index(['organization_id'])
@@ -92,6 +93,10 @@ export class InventoryItem {
 
   @Column({ nullable: true })
   product_id: string;
+
+  @ManyToOne(() => Product, { nullable: true })
+  @JoinColumn({ name: 'product_id' })
+  product: Product;
 
   @Column({ length: 100 })
   sku: string;
@@ -195,7 +200,7 @@ export class InventoryMovement {
   quantity: number;
 
   @Column({ nullable: true, length: 300 })
-  reference: string; // PO number, SO number, etc.
+  reference: string; // PO number, SO number, etc;
 
   @Column({ length: 50, nullable: true })
   reference_type: string; // purchase_order, sales_order, transfer, adjustment

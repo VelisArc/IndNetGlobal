@@ -1,0 +1,9 @@
+export { EventTopic } from './event-topic.entity';
+export { EventStream } from './event-stream.entity';
+export { EventProcessingLog } from './event-processing-log.entity';
+export { EventSubscription } from './event-subscription.entity';
+export { EventMessage } from './event-message.entity';
+export { DeadLetterEntry } from './dead-letter-entry.entity';
+export { EventSchema } from './event-schema.entity';
+export { ConsumerGroup } from './consumer-group.entity';
+export { ProcessingMetrics } from './processing-metrics.entity';

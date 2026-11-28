@@ -218,3 +218,16 @@ export class CatalogController {
     return { success: true };
   }
 }
+
+@Controller('api/v1/private/catalog')
+@UseGuards(JwtAuthGuard)
+export class PrivateCatalogController {
+  constructor(private readonly catalogService: CatalogService) {}
+
+  @Get('products')
+  getOrganizationProducts(@Req() req: any, @Query() query: any) {
+    const organizationId = req.user?.organization_id;
+    if (!organizationId) throw new BadRequestException('Authenticated user has no organization');
+    return this.catalogService.getOrganizationProducts(organizationId, query);
+  }
+}

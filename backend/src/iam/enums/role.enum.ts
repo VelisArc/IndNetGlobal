@@ -1,0 +1,21 @@
+/** Role names used by existing controllers and the canonical IAM user role. */
+export enum Role {
+  OWNER = 'owner',
+  SUPER_ADMIN = 'super_admin',
+  PLATFORM_ADMIN = 'platform_admin',
+  PLATFORM_OPERATIONS = 'platform_operations',
+  PLATFORM_SUPPORT = 'platform_support',
+  PLATFORM_FINANCE = 'platform_finance',
+  PLATFORM_AUDITOR = 'platform_auditor',
+  PLATFORM_VIEWER = 'platform_viewer',
+  WORKSPACE_OWNER = 'workspace_owner',
+  ORG_ADMIN = 'org_admin',
+  PROCUREMENT_MANAGER = 'procurement_manager',
+  APPROVER = 'approver',
+  FINANCE_VIEWER = 'finance_viewer',
+  PRODUCT_DESIGNER = 'product_designer',
+  VIEWER = 'viewer',
+  INTEGRATION_ENGINEER = 'integration_engineer',
+  API_DEVELOPER = 'api_developer',
+  ANALYST = 'analyst',
+}

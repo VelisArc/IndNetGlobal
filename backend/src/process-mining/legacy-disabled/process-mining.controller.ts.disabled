@@ -1,0 +1,468 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Query,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+  Req,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { ProcessMiningService } from '../services/process-mining.service';
+import {
+  ProcessMiningStatus,
+  DiscoveryAlgorithm,
+  EventLogStatus,
+  BottleneckType,
+  VariantStatus,
+} from '../entities/process-mining.entity';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../auth/guards/org-scope.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { User } from '../../iam/entities/user.entity';
+
+@ApiTags('Process Mining')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+@Controller('api/v1/process-mining')
+export class ProcessMiningController {
+  constructor(private readonly processMiningService: ProcessMiningService) {}
+
+  // ============================================================
+  // Project Management
+  // ============================================================
+
+  @Post('projects')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Create a new process mining project' })
+  async createProject(
+    @Body() dto: {
+      name: string;
+      description?: string;
+      configuration: {
+        case_id_field: string;
+        activity_field: string;
+        timestamp_field: string;
+        resource_field?: string;
+        lifecycle_field?: string;
+        timezone?: string;
+        filters?: Record<string, any>;
+      };
+      discoveryConfig?: {
+        algorithm: DiscoveryAlgorithm;
+        parameters: Record<string, any>;
+        noise_threshold?: number;
+        min_fitness?: number;
+        max_complexity?: number;
+      };
+      conformanceConfig?: {
+        metrics: string[];
+        alignment_algorithm?: string;
+        cost_model?: Record<string, number>;
+      };
+    },
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.createProject(dto, user.id, req.organizationId);
+  }
+
+  @Get('projects')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'List process mining projects' })
+  @ApiQuery({ name: 'status', required: false, enum: ProcessMiningStatus })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async listProjects(
+    @Query('status') status: ProcessMiningStatus | undefined = undefined,
+    @Query('page') page = 1,
+    @Query('limit') limit = 20,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.listProjects(req.organizationId, status, Number(page), Number(limit));
+  }
+
+  @Get('projects/:id')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get project details' })
+  async getProject(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getProject(req.organizationId, id);
+  }
+
+  @Put('projects/:id')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Update project' })
+  async updateProject(
+    @Param('id') id: string,
+    @Body() dto: {
+      name?: string;
+      description?: string;
+      configuration?: any;
+      discoveryConfig?: any;
+      conformanceConfig?: any;
+      status?: ProcessMiningStatus;
+    },
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.updateProject(req.organizationId, id, dto, user.id);
+  }
+
+  @Delete('projects/:id')
+  @Roles('owner', 'admin')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete project' })
+  async deleteProject(
+    @Param('id') id: string,
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.deleteProject(req.organizationId, id, user.id);
+  }
+
+  // ============================================================
+  // Event Log Management
+  // ============================================================
+
+  @Post('event-logs')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Upload event log' })
+  async uploadEventLog(
+    @Body() dto: {
+      projectId?: string;
+      name: string;
+      description?: string;
+      filePath: string;
+      fileSizeBytes: number;
+      fileFormat: string;
+      columnMapping: Record<string, string>;
+    },
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.uploadEventLog(dto, user.id, req.organizationId);
+  }
+
+  @Get('event-logs')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'List event logs' })
+  @ApiQuery({ name: 'projectId', required: false })
+  @ApiQuery({ name: 'status', required: false, enum: EventLogStatus })
+  async listEventLogs(
+    @Query('projectId') projectId: string | undefined = undefined,
+    @Query('status') status: EventLogStatus | undefined = undefined,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.listEventLogs(req.organizationId, projectId, status);
+  }
+
+  @Get('event-logs/:id')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get event log details' })
+  async getEventLog(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getEventLog(req.organizationId, id);
+  }
+
+  // ============================================================
+  // Process Discovery
+  // ============================================================
+
+  @Post('projects/:id/discover')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Run process discovery' })
+  async discoverProcessModel(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.discoverProcessModel(id);
+  }
+
+  @Get('models')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'List process models' })
+  @ApiQuery({ name: 'projectId', required: false })
+  async listModels(
+    @Query('projectId') projectId: string | undefined = undefined,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.listModels(req.organizationId, projectId);
+  }
+
+  @Get('models/:id')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get process model details' })
+  async getModel(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getModel(req.organizationId, id);
+  }
+
+  // ============================================================
+  // Conformance Checking
+  // ============================================================
+
+  @Post('conformance-checks')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Run conformance check' })
+  async runConformanceCheck(
+    @Body() dto: {
+      projectId: string;
+      modelId: string;
+      eventLogId?: string;
+    },
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.runConformanceCheck(dto, user.id, req.organizationId);
+  }
+
+  @Get('conformance-checks')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'List conformance checks' })
+  @ApiQuery({ name: 'projectId', required: false })
+  async listConformanceChecks(
+    @Query('projectId') projectId: string | undefined = undefined,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.listConformanceChecks(req.organizationId, projectId);
+  }
+
+  @Get('conformance-checks/:id')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get conformance check details' })
+  async getConformanceCheck(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getConformanceCheck(req.organizationId, id);
+  }
+
+  // ============================================================
+  // Bottleneck Analysis
+  // ============================================================
+
+  @Post('bottleneck-analyses')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Run bottleneck analysis' })
+  async runBottleneckAnalysis(
+    @Body() dto: {
+      projectId: string;
+      analysisType: 'waiting_time' | 'processing_time' | 'queue' | 'resource' | 'rework' | 'loop' | 'decision' | 'comprehensive';
+      configuration?: {
+        timeWindow?: { start: string; end: string };
+        filters?: Record<string, any>;
+        thresholds?: Record<string, number>;
+      };
+    },
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.runBottleneckAnalysis(
+      {
+        ...dto,
+        configuration: dto.configuration ? {
+          ...dto.configuration,
+          timeWindow: dto.configuration.timeWindow ? {
+            start: new Date(dto.configuration.timeWindow.start),
+            end: new Date(dto.configuration.timeWindow.end),
+          } : undefined,
+        } : undefined,
+      },
+      user.id,
+      req.organizationId,
+    );
+  }
+
+  @Get('bottleneck-analyses')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'List bottleneck analyses' })
+  @ApiQuery({ name: 'projectId', required: false })
+  async listBottleneckAnalyses(
+    @Query('projectId') projectId: string | undefined = undefined,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.listBottleneckAnalyses(req.organizationId, projectId);
+  }
+
+  @Get('bottleneck-analyses/:id')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get bottleneck analysis details' })
+  async getBottleneckAnalysis(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getBottleneckAnalysis(req.organizationId, id);
+  }
+
+  // ============================================================
+  // Variant Analysis
+  // ============================================================
+
+  @Post('projects/:id/variants/compute')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Compute process variants' })
+  async computeVariants(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.computeVariants(id);
+  }
+
+  @Get('projects/:id/variants')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get process variants' })
+  async getVariants(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getVariants(req.organizationId, id);
+  }
+
+  // ============================================================
+  // Simulation
+  // ============================================================
+
+  @Post('simulations')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Run process simulation' })
+  async runSimulation(
+    @Body() dto: {
+      projectId: string;
+      modelId: string;
+      name: string;
+      description?: string;
+      configuration: {
+        arrival_rate: number;
+        arrival_distribution: 'exponential' | 'poisson' | 'uniform' | 'custom';
+        resource_pools: { resource: string; count: number; schedule?: any }[];
+        processing_times: { activity: string; distribution: string; parameters: any }[];
+        decision_probabilities: { decision: string; probabilities: Record<string, number> }[];
+        simulation_duration_hours: number;
+        warmup_period_hours: number;
+        replications: number;
+      };
+    },
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.runSimulation(dto, user.id, req.organizationId);
+  }
+
+  @Get('simulations')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'List simulations' })
+  @ApiQuery({ name: 'projectId', required: false })
+  async listSimulations(
+    @Query('projectId') projectId: string | undefined = undefined,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.listSimulations(req.organizationId, projectId);
+  }
+
+  @Get('simulations/:id')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get simulation details' })
+  async getSimulation(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getSimulation(req.organizationId, id);
+  }
+
+  // ============================================================
+  // KPIs & Monitoring
+  // ============================================================
+
+  @Post('projects/:id/kpis/compute')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Compute process KPIs' })
+  async computeKPIs(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.computeKPIs(id);
+  }
+
+  @Get('projects/:id/kpis')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Get process KPIs' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async getKPIs(
+    @Param('id') id: string,
+    @Query('limit') limit = 100,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.getKPIs(req.organizationId, id, Number(limit));
+  }
+
+  // ============================================================
+  // Alerts
+  // ============================================================
+
+  @Post('alerts')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Create process alert' })
+  async createAlert(
+    @Body() dto: {
+      projectId: string;
+      alert_type: 'sla_violation' | 'bottleneck' | 'anomaly' | 'conformance_drop' | 'resource_overload' | 'new_variant' | 'rework_spike';
+      severity: 'low' | 'medium' | 'high' | 'critical';
+      title: string;
+      message: string;
+      details?: Record<string, any>;
+    },
+    @Req() req: any,
+  ) {
+    return this.processMiningService.createAlert(dto.projectId, dto);
+  }
+
+  @Get('alerts')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'List process alerts' })
+  @ApiQuery({ name: 'projectId', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  async listAlerts(
+    @Query('projectId') projectId: string | undefined = undefined,
+    @Query('status') status: string | undefined = undefined,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.listAlerts(req.organizationId, projectId, status);
+  }
+
+  @Post('alerts/:id/acknowledge')
+  @Roles('owner', 'admin', 'process_analyst', 'process_viewer')
+  @ApiOperation({ summary: 'Acknowledge alert' })
+  async acknowledgeAlert(
+    @Param('id') id: string,
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.acknowledgeAlert(req.organizationId, id, user.id);
+  }
+
+  @Post('alerts/:id/resolve')
+  @Roles('owner', 'admin', 'process_analyst')
+  @ApiOperation({ summary: 'Resolve alert' })
+  async resolveAlert(
+    @Param('id') id: string,
+    @Body() dto: { notes?: string },
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.processMiningService.resolveAlert(req.organizationId, id, user.id, dto.notes);
+  }
+}

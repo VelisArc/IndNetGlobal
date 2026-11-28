@@ -1,0 +1,231 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Index,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+import { Organization } from '../../iam/entities/organization.entity';
+import { ProcessModel } from './process-model.entity';
+import { ProcessVariant } from './process-variant.entity';
+
+export enum ProcessMetricType {
+  // Time metrics
+  THROUGHPUT_TIME = 'throughput_time',
+  CYCLE_TIME = 'cycle_time',
+  LEAD_TIME = 'lead_time',
+  WAIT_TIME = 'wait_time',
+  WORK_TIME = 'work_time',
+  IDLE_TIME = 'idle_time',
+  TACT_TIME = 'tact_time',
+
+  // Count metrics
+  INSTANCE_COUNT = 'instance_count',
+  ACTIVITY_COUNT = 'activity_count',
+  REWORK_COUNT = 'rework_count',
+  HANDOVER_COUNT = 'handover_count',
+  ERROR_COUNT = 'error_count',
+  ESCALATION_COUNT = 'escalation_count',
+
+  // Rate metrics
+  THROUGHPUT_RATE = 'throughput_rate',
+  COMPLETION_RATE = 'completion_rate',
+  ERROR_RATE = 'error_rate',
+  REWORK_RATE = 'rework_rate',
+  AUTOMATION_RATE = 'automation_rate',
+  SLA_COMPLIANCE_RATE = 'sla_compliance_rate',
+
+  // Quality metrics
+  FIRST_PASS_YIELD = 'first_pass_yield',
+  DEFECT_RATE = 'defect_rate',
+  CUSTOMER_SATISFACTION = 'customer_satisfaction',
+  PROCESS_CAPABILITY = 'process_capability',
+
+  // Resource metrics
+  RESOURCE_UTILIZATION = 'resource_utilization',
+  RESOURCE_EFFICIENCY = 'resource_efficiency',
+  COST_PER_INSTANCE = 'cost_per_instance',
+  COST_PER_ACTIVITY = 'cost_per_activity',
+
+  // Conformance metrics
+  FITNESS = 'fitness',
+  PRECISION = 'precision',
+  GENERALIZATION = 'generalization',
+  SIMPLICITY = 'simplicity',
+
+  // Custom
+  CUSTOM = 'custom',
+}
+
+export enum ProcessMetricGranularity {
+  PROCESS_MODEL = 'process_model',
+  VARIANT = 'variant',
+  ACTIVITY = 'activity',
+  RESOURCE = 'resource',
+  TIME_PERIOD = 'time_period',
+  DIMENSION = 'dimension',
+}
+
+export enum ProcessMetricAggregation {
+  SUM = 'sum',
+  AVG = 'avg',
+  MIN = 'min',
+  MAX = 'max',
+  COUNT = 'count',
+  MEDIAN = 'median',
+  PERCENTILE_25 = 'percentile_25',
+  PERCENTILE_75 = 'percentile_75',
+  PERCENTILE_90 = 'percentile_90',
+  PERCENTILE_95 = 'percentile_95',
+  PERCENTILE_99 = 'percentile_99',
+  STD_DEV = 'std_dev',
+  VARIANCE = 'variance',
+}
+
+@Entity('process_metrics')
+@Index(['organization_id', 'process_model_id'])
+@Index(['organization_id', 'metric_type'])
+@Index(['organization_id', 'granularity'])
+@Index(['organization_id', 'period_start', 'period_end'])
+@Index(['organization_id', 'variant_id'])
+@Index(['organization_id', 'activity_id'])
+export class ProcessMetric {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  organization_id: string;
+
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @Column()
+  process_model_id: string;
+
+  @ManyToOne(() => ProcessModel)
+  @JoinColumn({ name: 'process_model_id' })
+  process_model: ProcessModel;
+
+  @Column({ nullable: true })
+  variant_id: string;
+
+  @ManyToOne(() => ProcessVariant, { nullable: true })
+  @JoinColumn({ name: 'variant_id' })
+  variant: ProcessVariant;
+
+  @Column({ length: 100, nullable: true })
+  activity_id: string;
+
+  @Column({ length: 255, nullable: true })
+  activity_name: string;
+
+  @Column({ length: 100, nullable: true })
+  resource_id: string;
+
+  @Column({ length: 255, nullable: true })
+  resource_name: string;
+
+  @Column({ length: 100, nullable: true })
+  dimension_key: string; // e.g., 'region', 'product_line', 'customer_tier'
+
+  @Column({ length: 255, nullable: true })
+  dimension_value: string;
+
+  @Column({
+    type: 'enum',
+    enum: ProcessMetricType,
+  })
+  metric_type: ProcessMetricType;
+
+  @Column({
+    type: 'enum',
+    enum: ProcessMetricGranularity,
+  })
+  granularity: ProcessMetricGranularity;
+
+  @Column({
+    type: 'enum',
+    enum: ProcessMetricAggregation,
+    default: ProcessMetricAggregation.AVG,
+  })
+  aggregation: ProcessMetricAggregation;
+
+  @Column({ type: 'decimal', precision: 18, scale: 6 })
+  value: number;
+
+  @Column({ type: 'decimal', precision: 18, scale: 6, nullable: true })
+  previous_value: number; // For trend comparison
+
+  @Column({ type: 'decimal', precision: 10, scale: 4, nullable: true })
+  change_percentage: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 4, nullable: true })
+  target_value: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 4, nullable: true })
+  threshold_warning: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 4, nullable: true })
+  threshold_critical: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 4, nullable: true })
+  threshold_target: number;
+
+  @Column({ nullable: true })
+  period_start: Date;
+
+  @Column({ nullable: true })
+  period_end: Date;
+
+  @Column({ length: 50, nullable: true })
+  period_type: string; // 'hour', 'day', 'week', 'month', 'quarter', 'year'
+
+  @Column({ type: 'int', default: 0 })
+  sample_count: number;
+
+  @Column('simple-json', { nullable: true })
+  distribution: {
+    buckets: Array<{ range: string; count: number }>;
+    histogram: Array<{ value: number; frequency: number }>;
+  };
+
+  @Column('simple-json', { nullable: true })
+  percentiles: Record<string, number>; // p25, p50, p75, p90, p95, p99
+
+  @Column('simple-json', { nullable: true })
+  breakdown: Record<string, number>; // Breakdown by sub-dimensions
+
+  @Column('simple-json', { nullable: true })
+  trend: Array<{ timestamp: Date; value: number }>;
+
+  @Column('simple-json', { nullable: true })
+  forecast: Array<{ timestamp: Date; value: number; confidence: number }>;
+
+  @Column('simple-json', { nullable: true })
+  anomalies: Array<{
+    timestamp: Date;
+    value: number;
+    expected_value: number;
+    deviation: number;
+    severity: 'low' | 'medium' | 'high';
+  }>;
+
+  @Column({ type: 'boolean', default: false })
+  is_anomalous: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  is_forecast: boolean;
+
+  @Column('simple-json', { nullable: true })
+  metadata: Record<string, any>;
+
+  @CreateDateColumn()
+  calculated_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}

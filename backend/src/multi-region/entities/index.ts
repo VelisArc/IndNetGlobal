@@ -1,0 +1,9 @@
+export { Region } from './region.entity';
+export { RegionConfiguration } from './region-configuration.entity';
+export { DataPartition } from './data-partition.entity';
+export { ReplicationRule } from './replication-rule.entity';
+export { FailoverPolicy } from './failover-policy.entity';
+export { FailoverEvent } from './failover-event.entity';
+export { LatencyMetrics } from './latency-metrics.entity';
+export { CrossRegionQuery } from './cross-region-query.entity';
+export { RegionSyncStatus } from './region-sync-status.entity';

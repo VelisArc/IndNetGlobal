@@ -1,21 +1,156 @@
 {
-  "name": "IndNetGlobal",
-  "short_name": "IndNet",
-  "description": "Verified B2B Supplier Network and Procurement OS",
-  "start_url": "/",
+  "name": "IndNetGlobal - B2B Procurement Platform",
+  "short_name": "IndNetGlobal",
+  "description": "Enterprise-grade B2B procurement, supplier management, and supply chain intelligence platform",
+  "start_url": "/workspace",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#0f172a",
+  "theme_color": "#6366f1",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["business", "productivity", "finance"],
   "icons": [
     {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
+      "src": "/icons/icon-72x72.png",
+      "sizes": "72x72",
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/icons/icon-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-128x128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-144x144.png",
+      "sizes": "144x144",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-152x152.png",
+      "sizes": "152x152",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-384x384.png",
+      "sizes": "384x384",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
-  ]
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/dashboard-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Dashboard Overview"
+    },
+    {
+      "src": "/screenshots/dashboard-narrow.png",
+      "sizes": "750x1334",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Mobile Dashboard"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Create RFQ",
+      "short_name": "RFQ",
+      "description": "Create a new Request for Quote",
+      "url": "/workspace/rfqs/new",
+      "icons": [{ "src": "/icons/rfq-shortcut.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "New Purchase Order",
+      "short_name": "PO",
+      "description": "Create a new Purchase Order",
+      "url": "/workspace/orders/new",
+      "icons": [{ "src": "/icons/po-shortcut.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "AI Assistant",
+      "short_name": "AI",
+      "description": "Open AI Assistant for procurement insights",
+      "url": "/workspace/ai-assistant",
+      "icons": [{ "src": "/icons/ai-shortcut.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Inventory",
+      "short_name": "Stock",
+      "description": "View inventory levels and stock status",
+      "url": "/workspace/inventory",
+      "icons": [{ "src": "/icons/inventory-shortcut.png", "sizes": "192x192" }]
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://indnet.in"
+    }
+  ],
+  "prefer_related_applications": false,
+  "edge_side_panel": {
+    "preferred_width": 400
+  },
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "protocol_handlers": [
+    {
+      "protocol": "web+indnetglobal",
+      "url": "/workspace/%s"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/workspace/documents/upload",
+      "accept": {
+        "application/pdf": [".pdf"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "text/csv": [".csv"],
+        "image/*": [".png", ".jpg", ".jpeg"]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "/workspace/inquiries/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "name",
+      "text": "description",
+      "url": "link",
+      "files": [
+        {
+          "name": "attachments",
+          "accept": ["application/pdf", "image/*", "text/csv"]
+        }
+      ]
+    }
+  }
 }

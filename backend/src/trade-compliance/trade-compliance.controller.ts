@@ -1,0 +1,1 @@
+export { TradeComplianceController } from './controllers/trade-compliance.controller';

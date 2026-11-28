@@ -35,7 +35,7 @@ export const COMPANY_ONLY_PREFIXES: readonly string[] = [
   '/workspace/inventory',
   '/workspace/shipments',
   '/workspace/documents',
-  '/workspace/assistant',
+  '/workspace/ai-assistant',
   '/workspace/analytics',
   '/workspace/audit',
   '/workspace/api-keys',
@@ -44,6 +44,13 @@ export const COMPANY_ONLY_PREFIXES: readonly string[] = [
   '/workspace/reviews',
   '/workspace/subscriptions',
   '/workspace/rfqs',
+  '/workspace/financial',
+  '/workspace/advanced-analytics',
+  '/workspace/srm',
+  '/workspace/idp',
+  '/workspace/esg',
+  '/workspace/integrations',
+  '/workspace/contracts',
 ];
 
 const MODULE_LABELS: Record<string, string> = {
@@ -60,7 +67,7 @@ const MODULE_LABELS: Record<string, string> = {
   '/workspace/inventory': 'Inventory',
   '/workspace/shipments': 'Shipments',
   '/workspace/documents': 'Documents',
-  '/workspace/assistant': 'AI Assistant',
+  '/workspace/ai-assistant': 'AI Assistant',
   '/workspace/analytics': 'Analytics',
   '/workspace/audit': 'Audit Log',
   '/workspace/api-keys': 'API Keys',
@@ -69,6 +76,13 @@ const MODULE_LABELS: Record<string, string> = {
   '/workspace/reviews': 'Customer Reviews',
   '/workspace/subscriptions': 'Subscription',
   '/workspace/rfqs': 'RFQs',
+  '/workspace/financial': 'Financial Management',
+  '/workspace/advanced-analytics': 'Advanced Analytics',
+  '/workspace/srm': 'Supplier Relationship Management',
+  '/workspace/idp': 'Intelligent Document Processing',
+  '/workspace/esg': 'ESG & Sustainability',
+  '/workspace/integrations': 'Integration Marketplace',
+  '/workspace/contracts': 'Contract Management',
 };
 
 export function matchedCompanyOnlyPrefix(pathname: string): string | null {

@@ -5,7 +5,7 @@ import type { NextRequest } from 'next/server';
  *
  * `next.config` used to express this as an external `afterFiles` rewrite.
  * On the Cloudflare/OpenNext runtime that rewrite followed backend redirects
- * server-side: `GET /api/v1/auth/oauth/:provider/callback` returned the login
+ * server-side: `GET /auth/oauth/:provider/callback` returned the login
  * page HTML with status 200 instead of passing the backend's 302 through.
  * Clients also received HTML (instead of the backend's JSON 404) for unknown
  * API paths.

@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { QuoteLineItem } from './quote-line-item.entity';
 import { QuoteRequest } from './quote-request.entity';
+import { SupplierProfile } from '../../public-profile/entities/supplier-profile.entity';
 
 @Entity('procurement_quotes')
 @Index(['quote_request_id'])
@@ -33,6 +34,19 @@ export class Quote {
 
   @Column()
   supplier_profile_id: string;
+
+  @ManyToOne(() => SupplierProfile, { nullable: true, createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'supplier_profile_id' })
+  supplier_profile: SupplierProfile;
+
+  @Column({ type: 'text', nullable: true })
+  payment_terms: string;
+
+  @Column({ type: 'text', nullable: true })
+  delivery_terms: string;
+
+  @Column({ length: 50, nullable: true })
+  incoterms: string;
 
   @Column({ nullable: true, length: 100 })
   supplier_reference: string;

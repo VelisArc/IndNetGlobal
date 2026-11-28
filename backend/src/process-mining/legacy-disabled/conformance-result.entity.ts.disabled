@@ -1,0 +1,115 @@
+import {
+  Entity,
+  Column,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+  Index,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+import { Organization } from '../../iam/entities/organization.entity';
+import { User } from '../../iam/entities/user.entity';
+import { ProcessModel } from './process-model.entity';
+import { EventLog } from './event-log.entity';
+
+export enum ConformanceType {
+  FITNESS = 'fitness',
+  PRECISION = 'precision',
+  GENERALIZATION = 'generalization',
+  SIMPLICITY = 'simplicity',
+  FULL = 'full',
+}
+
+export enum ConformanceAlgorithm {
+  TOKEN_REPLAY = 'token_replay',
+  ALIGNMENTS = 'alignments',
+  FOOTPRINT = 'footprint',
+  CUSTOM = 'custom',
+}
+
+@Entity('conformance_results')
+@Index(['organizationId', 'modelId', 'logId', 'createdAt'])
+@Index(['organizationId', 'type'])
+export class ConformanceResult {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ nullable: true })
+  modelId: string;
+
+  @ManyToOne(() => ProcessModel, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'model_id' })
+  model: ProcessModel;
+
+  @Column({ nullable: true })
+  logId: string;
+
+  @ManyToOne(() => EventLog, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'log_id' })
+  log: EventLog;
+
+  @Column({
+    type: 'enum',
+    enum: ConformanceType,
+  })
+  type: ConformanceType;
+
+  @Column({
+    type: 'enum',
+    enum: ConformanceAlgorithm,
+  })
+  algorithm: ConformanceAlgorithm;
+
+  @Column({ type: 'jsonb', default: {} })
+  parameters: Record<string, any>;
+
+  @Column({ type: 'decimal', precision: 5, scale: 4, default: 0 })
+  fitness: number;
+
+  @Column({ type: 'decimal', precision: 5, scale: 4, default: 0 })
+  precision: number;
+
+  @Column({ type: 'decimal', precision: 5, scale: 4, default: 0 })
+  generalization: number;
+
+  @Column({ type: 'decimal', precision: 5, scale: 4, default: 0 })
+  simplicity: number;
+
+  @Column({ type: 'jsonb', default: {} })
+  details: Record<string, any>;
+
+  @Column({ type: 'jsonb', default: [] })
+  deviations: Record<string, any>[];
+
+  @Column({ type: 'bigint', default: 0 })
+  totalCases: number;
+
+  @Column({ type: 'bigint', default: 0 })
+  fittingCases: number;
+
+  @Column({ type: 'bigint', default: 0 })
+  nonFittingCases: number;
+
+  @Column({ type: 'bigint', default: 0 })
+  processingTimeMs: number;
+
+  @Column({ type: 'jsonb', default: {} })
+  metadata: Record<string, any>;
+
+  @ManyToOne(() => Organization, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @Column()
+  organizationId: string;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'created_by' })
+  createdBy: User;
+
+  @Column()
+  createdById: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}

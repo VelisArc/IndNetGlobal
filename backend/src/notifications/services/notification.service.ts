@@ -6,7 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import * as nodemailer from 'nodemailer';
 import { Notification } from '../entities/notification.entity';
 import { NotificationDeliveryLog } from '../entities/notification-delivery-log.entity';
@@ -1089,6 +1089,70 @@ export class NotificationService {
     const saved = await this.notificationRepo.save(rows);
     saved.forEach((row) => this.emitToRecipient(row));
     return { sent: saved.length };
+  }
+
+  async sendNotification(request: {
+    organization_id?: string;
+    organizationId?: string;
+    user_ids?: string[];
+    userId?: string;
+    type: string;
+    title: string;
+    message: string;
+    priority?: string;
+    channels?: Array<'in_app' | 'email' | 'sms' | 'push'>;
+    metadata?: Record<string, any>;
+  }): Promise<{ sent: number }> {
+    const organizationId = request.organization_id ?? request.organizationId;
+    if (!organizationId) {
+      throw new BadRequestException('organization_id is required for notification delivery');
+    }
+    const requestedIds = [...new Set([...(request.user_ids ?? []), ...(request.userId ? [request.userId] : [])])];
+    const users = await this.userRepo.find({
+      where: {
+        organization_id: organizationId,
+        status: 'active',
+        ...(requestedIds.length ? { id: In(requestedIds) } : {}),
+      },
+    });
+    const channels = new Set(request.channels?.length ? request.channels : ['in_app']);
+    let sent = 0;
+
+    for (const user of users) {
+      const preferences = await this.getUserPreferences(user.id);
+      const perType = preferences.per_type?.[request.type];
+      const allowed = (channel: 'in_app' | 'email' | 'sms' | 'push') =>
+        preferences[`${channel}_enabled`] !== false && perType?.[channel] !== false;
+
+      if (channels.has('in_app') && allowed('in_app')) {
+        sent += Number(await this.sendInApp(user.id, {
+          title: request.title,
+          body: request.message,
+          type: request.type,
+          priority: request.priority,
+          metadata: request.metadata,
+        }));
+      }
+      if (channels.has('email') && allowed('email') && user.email) {
+        sent += Number(await this.sendEmail({
+          to: user.email,
+          subject: request.title,
+          text: request.message,
+        }));
+      }
+      if (channels.has('sms') && allowed('sms') && user.phone) {
+        sent += Number(await this.sendSms(user.phone, request.message));
+      }
+      if (channels.has('push') && allowed('push')) {
+        const result = await this.sendPush(user.id, {
+          title: request.title,
+          body: request.message,
+          data: request.metadata,
+        });
+        sent += Number(result.sent);
+      }
+    }
+    return { sent };
   }
 
   // ============================================================

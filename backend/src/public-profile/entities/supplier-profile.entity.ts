@@ -56,6 +56,9 @@ export class SupplierProfile {
   @Column({ default: 0 })
   quality_score: number;
 
+  @Column('decimal', { precision: 5, scale: 2, nullable: true })
+  financial_health_score: number;
+
   @Column('decimal', { precision: 3, scale: 2, nullable: true })
   trust_score: number;
 

@@ -46,3 +46,7 @@ export function CardDescription({ children, className = '' }: { children: React.
 export function CardContent({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return <div className={className}>{children}</div>;
 }
+
+export function CardFooter({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <div className={`mt-4 border-t border-slate-100 pt-3 ${className}`}>{children}</div>;
+}

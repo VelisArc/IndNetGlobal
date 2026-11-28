@@ -9,6 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { PurchaseOrder } from './purchase-order.entity';
+import { Product } from '../../catalog/entities/product.entity';
 
 @Entity('procurement_order_items')
 @Index(['purchase_order_id'])
@@ -23,6 +24,14 @@ export class OrderItem {
   @Index()
   @Column({ nullable: true })
   bom_item_id: string;
+
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  product_id: string;
+
+  @ManyToOne(() => Product, { nullable: true })
+  @JoinColumn({ name: 'product_id' })
+  product: Product;
 
   @Column({ length: 300 })
   component_name: string;

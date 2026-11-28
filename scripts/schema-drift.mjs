@@ -28,6 +28,8 @@ for (const file of walk(path.join(ROOT, 'backend/src'), (p) => p.endsWith('.enti
   const tableName = ent ? ent[1] : null;
   const cls = (src.match(/export class (\w+)/) || [])[1] || path.basename(file, '.entity.ts');
   if (!tableName) {
+    // Re-export barrels/compatibility shims are not TypeORM entities.
+    if (!/@Entity\s*\(/.test(src)) continue;
     entities.push({ file, cls, tableName: null, columns: new Set(), raw: src });
     continue;
   }
@@ -99,6 +101,23 @@ const missingTables = reconcilerBaseline
   ? []
   : entities.filter((e) => e.tableName && !createdTables.has(e.tableName.toLowerCase()));
 const noTableName = entities.filter((e) => !e.tableName);
+const entitiesByTable = new Map();
+for (const entity of entities) {
+  if (!entity.tableName) continue;
+  const key = entity.tableName.toLowerCase();
+  if (!entitiesByTable.has(key)) entitiesByTable.set(key, []);
+  entitiesByTable.get(key).push(entity);
+}
+const duplicateTables = [...entitiesByTable.entries()]
+  .filter(([, mappings]) => mappings.length > 1)
+  .map(([table, mappings]) => ({
+    table,
+    mappings: mappings.map((entity) => ({
+      cls: entity.cls,
+      file: path.relative(ROOT, entity.file),
+      columns: [...entity.columns].sort(),
+    })),
+  }));
 
 console.log(`entities: ${entities.length}, migrations: ${migFiles.length}, tables created by migrations: ${createdTables.size}`);
 if (reconcilerBaseline) {
@@ -130,6 +149,14 @@ if (riskyColumns.length > 60) console.log(`  ... ${riskyColumns.length - 60} mor
 console.log(`\n### ENTITIES WITHOUT AN EXPLICIT @Entity('name') (${noTableName.length})`);
 for (const e of noTableName) console.log(`  ${e.cls}  ${path.relative(ROOT, e.file)}`);
 
+console.log(`\n### TABLES MAPPED BY MULTIPLE ENTITY CLASSES (${duplicateTables.length})`);
+for (const duplicate of duplicateTables) {
+  console.log(`  ${duplicate.table}`);
+  for (const mapping of duplicate.mappings) {
+    console.log(`    ${mapping.cls}  ${mapping.file}`);
+  }
+}
+
 fs.mkdirSync(path.join(ROOT, '.audit'), { recursive: true });
 fs.writeFileSync(
   path.join(ROOT, '.audit/schema-drift.json'),
@@ -138,6 +165,7 @@ fs.writeFileSync(
       baselineReconciler: reconcilerBaseline,
       missingTables: missingTables.map((e) => ({ table: e.tableName, cls: e.cls, file: path.relative(ROOT, e.file) })),
       riskyColumns,
+      duplicateTables,
       migrations: migFiles,
     },
     null,

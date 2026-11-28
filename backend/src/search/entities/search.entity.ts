@@ -6,7 +6,7 @@ import {
   Index,
 } from 'typeorm';
 
-@Entity('search_synonyms')
+@Entity('global_search_synonyms')
 @Index(['term'])
 export class SearchSynonym {
   @PrimaryGeneratedColumn('uuid')

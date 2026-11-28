@@ -24,7 +24,7 @@ export async function proxyHealth(
   path: 'health' | 'healthz' | 'ready' | 'readyz',
 ): Promise<Response> {
   try {
-    const response = await fetch(`${apiOrigin()}/api/v1/${path}`, {
+    const response = await fetch(`${apiOrigin()}/${path}`, {
       cache: 'no-store',
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(4000),

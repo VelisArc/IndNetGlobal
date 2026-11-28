@@ -3,8 +3,8 @@
 import React from 'react';
 
 interface BadgeProps {
-  children: React.ReactNode;
-  variant?: 'default' | 'success' | 'warning' | 'danger' | 'info' | 'primary';
+  children?: React.ReactNode;
+  variant?: string;
   size?: 'sm' | 'md';
   className?: string;
 }
@@ -12,9 +12,12 @@ interface BadgeProps {
 export function Badge({ children, variant = 'default', size = 'sm', className = '' }: BadgeProps) {
   const variants: Record<string, string> = {
     default: 'bg-surface-muted text-text-muted',
+    secondary: 'bg-surface-muted text-text-muted border border-border',
+    outline: 'bg-transparent text-text border border-border',
     success: 'bg-success-50 text-success-700 border border-success-200',
     warning: 'bg-warning-50 text-warning-700 border border-warning-200',
     danger: 'bg-danger-50 text-danger-700 border border-danger-200',
+    destructive: 'bg-danger-50 text-danger-700 border border-danger-200',
     info: 'bg-primary-50 text-primary-700 border border-primary-200',
     primary: 'bg-primary-100 text-primary-700 border border-primary-200',
   };
@@ -25,7 +28,7 @@ export function Badge({ children, variant = 'default', size = 'sm', className = 
   };
 
   return (
-    <span className={`inline-flex items-center font-semibold  ${variants[variant]} ${sizes[size]} ${className}`}>
+    <span className={`inline-flex items-center font-semibold ${variants[variant] || variant} ${sizes[size]} ${className}`}>
       {children}
     </span>
   );

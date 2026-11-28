@@ -28,12 +28,14 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Missing authenticated user context');
     }
 
-    const canonicalRole = (role: string) =>
-      role === 'super_admin'
-        ? 'owner'
-        : role === 'workspace_owner'
-          ? 'org_admin'
-          : role;
+    const roleAliases: Record<string, string> = {
+      super_admin: 'owner',
+      workspace_owner: 'org_admin',
+      admin: 'org_admin',
+      viewer: 'finance_viewer',
+      auditor: 'finance_viewer',
+    };
+    const canonicalRole = (role: string) => roleAliases[role] || role;
     const userRole = canonicalRole(String(user.role || ''));
     // The platform owner holds every workspace capability as well as every
     // platform one. Without this, the owner account is locked out of ordinary

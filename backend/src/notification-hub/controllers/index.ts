@@ -1,0 +1,1 @@
+export { NotificationHubController } from './notification-hub.controller';

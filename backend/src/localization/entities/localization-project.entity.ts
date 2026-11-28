@@ -88,7 +88,7 @@ export class LocalizationProject {
   @JoinColumn({ name: 'target_locale_id' })
   target_locale: Locale;
 
-  @Column({ length: 100, nullable: true })
+  @Column({ type: 'uuid', nullable: true })
   owner_id: string;
 
   @ManyToOne(() => User, { nullable: true })

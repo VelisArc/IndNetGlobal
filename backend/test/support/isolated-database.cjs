@@ -1,6 +1,20 @@
 const { DataSource } = require('typeorm');
+const { readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
+
+function loadEntityMetadata(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const child = join(directory, entry.name);
+    if (entry.name === 'entities') {
+      for (const file of readdirSync(child))
+        if (file.endsWith('.js')) require(join(child, file));
+      continue;
+    }
+    loadEntityMetadata(child);
+  }
+}
 
 /** Default: disposable SQLite. Optional PG: a generated, isolated schema only. */
 exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
@@ -65,6 +79,13 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
           },
         }
       : {};
+    loadEntityMetadata(join(__dirname, '../../dist'));
+    const {
+      normalizeEntityColumnTypesForSqlite,
+      normalizeEntityIndexMetadata,
+    } = require('../../dist/config/database.config');
+    normalizeEntityColumnTypesForSqlite(connection.type === 'better-sqlite3');
+    normalizeEntityIndexMetadata();
     db = await new DataSource({
       ...connection,
       ...isolatedOptions,

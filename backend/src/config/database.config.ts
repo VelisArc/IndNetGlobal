@@ -6,8 +6,8 @@ import { join } from 'path';
 
 const useSqlite = process.env.USE_SQLITE === 'true';
 
-export function normalizeEntityColumnTypesForSqlite(): void {
-  if (!useSqlite) return;
+export function normalizeEntityColumnTypesForSqlite(enabled = useSqlite): void {
+  if (!enabled) return;
 
   const portableTypes: Record<string, string> = {
     enum: 'simple-enum',

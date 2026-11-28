@@ -43,12 +43,15 @@ gitignored as a safety net.
 
 ## Triggering a release
 
-- Every push to `main` deploys both targets.
+- Every push to `main` deploys both targets **that have credentials configured**.
 - Manual: **Actions → Production Deploy → Run workflow**, then choose
   `all`, `frontend` or `backend` and an optional ref.
 
-`concurrency.production-deploy` with `cancel-in-progress: false` ensures
-releases are serialized and are never cancelled halfway through a VM swap.
+The `preflight` job checks for the required secrets and skips a target with an
+explanatory log line instead of failing the workflow when its secrets are not
+yet installed. `concurrency.production-deploy` with
+`cancel-in-progress: false` ensures releases are serialized and are never
+cancelled halfway through a VM swap.
 
 ## Backend release contract
 

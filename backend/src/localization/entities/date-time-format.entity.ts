@@ -5,10 +5,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   Index,
-  ManyToOne,
-  JoinColumn,
 } from 'typeorm';
-import { Locale } from './locale.entity';
 
 @Entity('date_time_formats')
 @Index(['localeCode', 'type'], { unique: true })
@@ -19,10 +16,6 @@ export class DateTimeFormat {
 
   @Column('varchar', { length: 10 })
   localeCode: string;
-
-  @ManyToOne(() => Locale)
-  @JoinColumn({ name: 'localeCode' })
-  locale: Locale;
 
   @Column('varchar', { length: 50 })
   type: string;

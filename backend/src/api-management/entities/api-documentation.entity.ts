@@ -67,7 +67,7 @@ export class ApiDocumentation {
   })
   status: ApiDocumentationStatus;
 
-  @Column('longtext')
+  @Column('text')
   content: string; // Raw specification (OpenAPI JSON/YAML, AsyncAPI, etc.)
 
   @Column('simple-json', { nullable: true })

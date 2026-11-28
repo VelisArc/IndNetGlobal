@@ -1,0 +1,361 @@
+# IndNetGlobal — production release pipeline
+#
+# Builds and validates a release once, then deploys the OpenNext Worker to
+# Cloudflare and the NestJS API to the primary VM. Both targets are gated by
+# the `production` GitHub environment and share a single concurrency group so
+# two releases can never interleave.
+#
+# Required repository secrets:
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   SSH_PRIVATE_KEY, VM_HOST, VM_USER, APP_DIR, SOURCE_DIR, SERVICE,
+#   HEALTH_URL, RELEASE_URL, BACKUP_DIR, DB_BACKUP_DIR
+
+name: Production Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        type: choice
+        options:
+          - all
+          - frontend
+          - backend
+        default: all
+      ref:
+        description: Git ref to release (branch, tag or SHA)
+        type: string
+        default: main
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  NEXT_PUBLIC_API_URL: https://api.indnet.in/api/v1
+  NEXT_PUBLIC_APP_URL: https://indnet.in
+  FRONTEND_URL: https://indnet.in
+  API_URL: https://api.indnet.in
+
+jobs:
+  build:
+    name: Build and validate release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      commit: ${{ steps.meta.outputs.commit }}
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Backend — install, test and build
+        working-directory: backend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Frontend — install, typecheck and build Worker
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx tsc --noEmit
+          node scripts/with-heap.mjs opennextjs-cloudflare build --config worker.wrangler.jsonc
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Stamp release metadata
+        id: meta
+        run: |
+          COMMIT="$(git rev-parse HEAD)"
+          SHORT="${COMMIT:0:7}"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          mkdir -p backend
+          cat > backend/build-info.json <<JSON
+          {
+            "version": "$(date -u +%Y.%m.%d)-$SHORT",
+            "release": "ci@$SHORT",
+            "commit": "$COMMIT",
+            "built_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          }
+          JSON
+
+      - name: Stage backend release
+        # The VM needs the operational scripts from the repository root at
+        # <stage>/scripts. They are checked on the VM before the swap.
+        run: |
+          rm -rf release-stage backend-release.tar.gz
+          mkdir -p release-stage
+          cp -a backend/. release-stage/
+          mkdir -p release-stage/scripts
+          cp -a scripts/. release-stage/scripts/
+          tar -czf backend-release.tar.gz \
+            --exclude='node_modules' \
+            --exclude='data' \
+            --exclude='uploads' \
+            --exclude='coverage' \
+            -C release-stage .
+
+      - name: Upload backend release
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-release
+          path: backend-release.tar.gz
+          retention-days: 7
+
+      - name: Upload frontend release
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-release
+          path: |
+            frontend/.open-next
+            frontend/.next
+            frontend/package.json
+            frontend/package-lock.json
+            frontend/worker.wrangler.jsonc
+            frontend/next.config.ts
+            frontend/scripts
+            frontend/public
+          retention-days: 7
+
+  deploy-frontend:
+    name: Deploy Worker to Cloudflare
+    needs: build
+    if: >-
+      github.event_name == 'push' ||
+      inputs.target == 'frontend' ||
+      inputs.target == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Download frontend release
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-release
+          path: frontend
+
+      - name: Install deploy toolchain
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Deploy OpenNext Worker
+        # `pages deploy` would create a static Pages project and drop the
+        # Worker that currently serves indnet.in. This deploys the Worker
+        # defined in worker.wrangler.jsonc, including .open-next/worker.js.
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx opennextjs-cloudflare deploy --config worker.wrangler.jsonc
+
+      - name: Verify public site
+        run: |
+          for attempt in 1 2 3 4 5; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$FRONTEND_URL/" || true)"
+            [ "$code" = "200" ] && exit 0
+            echo "Frontend returned $code (attempt $attempt/5)"
+            sleep 10
+          done
+          echo "Frontend verification failed"
+          exit 1
+
+  deploy-backend:
+    name: Deploy API to primary VM
+    needs: build
+    if: >-
+      github.event_name == 'push' ||
+      inputs.target == 'backend' ||
+      inputs.target == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Download backend release
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-release
+          path: .
+
+      - name: Setup SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Trust VM host key
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy to VM
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          APP_DIR: ${{ secrets.APP_DIR }}
+          SOURCE_DIR: ${{ secrets.SOURCE_DIR }}
+          SERVICE: ${{ secrets.SERVICE }}
+          HEALTH_URL: ${{ secrets.HEALTH_URL }}
+          RELEASE_URL: ${{ secrets.RELEASE_URL }}
+          BACKUP_DIR: ${{ secrets.BACKUP_DIR }}
+          DB_BACKUP_DIR: ${{ secrets.DB_BACKUP_DIR }}
+        run: |
+          : "${VM_HOST:?VM_HOST is required}"
+          : "${VM_USER:?VM_USER is required}"
+          scp backend-release.tar.gz "$VM_USER@$VM_HOST:/tmp/indnet-backend-release.tar.gz"
+          {
+            printf 'export APP_DIR=%q\n' "${APP_DIR:-/opt/indnetglobal/backend}"
+            printf 'export SOURCE_DIR=%q\n' "${SOURCE_DIR:-/home/ubuntu/build}"
+            printf 'export SERVICE=%q\n' "${SERVICE:-indnet-backend}"
+            printf 'export HEALTH_URL=%q\n' "${HEALTH_URL:-http://127.0.0.1:3001/readyz}"
+            printf 'export RELEASE_URL=%q\n' "${RELEASE_URL:-http://127.0.0.1:3001/healthz}"
+            printf 'export BACKUP_DIR=%q\n' "${BACKUP_DIR:-/opt/indnetglobal/backups}"
+            printf 'export DB_BACKUP_DIR=%q\n' "${DB_BACKUP_DIR:-/var/backups/indnet}"
+            cat <<'REMOTE_SCRIPT'
+          set -euo pipefail
+
+          TARBALL=/tmp/indnet-backend-release.tar.gz
+          [ -f "$TARBALL" ] || { echo "Release tarball is missing"; exit 1; }
+
+          STAGE="$(mktemp -d)"
+          trap 'rm -rf "$STAGE"' EXIT
+          tar -xzf "$TARBALL" -C "$STAGE"
+
+          # There is no .git directory in the release, so the commit is read
+          # from the metadata stamped during the build job.
+          [ -f "$STAGE/build-info.json" ] || { echo "build-info.json is missing"; exit 1; }
+          COMMIT="$(node -p "require('$STAGE/build-info.json').commit")"
+          SHORT="${COMMIT:0:7}"
+          VERSION="$(date -u +%Y.%m.%d)-$SHORT"
+          echo "Deploying commit $COMMIT ($VERSION)"
+
+          [ -f "$STAGE/scripts/check-production-config.cjs" ] || {
+            echo "Operational scripts are missing from the release"; exit 1;
+          }
+          [ -f "$STAGE/scripts/backup-db.sh" ] || {
+            echo "backup-db.sh is missing from the release"; exit 1;
+          }
+
+          mkdir -p "$BACKUP_DIR"
+          node "$STAGE/scripts/check-production-config.cjs" "$APP_DIR/.env"
+          backup_database="$(node "$STAGE/scripts/check-production-config.cjs" "$APP_DIR/.env" --local-backup-target)"
+
+          echo "Taking a database snapshot before migration/restart"
+          sudo -n install -d -m 755 /opt/indnetglobal/scripts
+          sudo -n install -m 755 "$STAGE/scripts/backup-db.sh" /opt/indnetglobal/scripts/backup-db.sh
+          sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
+            bash /opt/indnetglobal/scripts/backup-db.sh
+
+          echo "Preparing source tree"
+          rm -rf "$SOURCE_DIR"
+          mkdir -p "$SOURCE_DIR"
+          cp -a "$STAGE/." "$SOURCE_DIR/"
+
+          if [ ! -d "$SOURCE_DIR/node_modules" ] || [ ! -x "$SOURCE_DIR/node_modules/.bin/tsc" ]; then
+            (cd "$SOURCE_DIR" && npm ci --include=dev --no-audit --no-fund)
+          fi
+          (cd "$SOURCE_DIR" && npm run build)
+          [ -f "$SOURCE_DIR/dist/main.js" ] || { echo "Build failed: no dist/main.js"; exit 1; }
+
+          STAMP="$(date -u +%Y%m%d%H%M%S)"
+          ROLLBACK="$BACKUP_DIR/rollback-$STAMP"
+          mkdir -p "$ROLLBACK"
+          if [ -d "$APP_DIR/dist" ]; then
+            tar -czf "$ROLLBACK/dist.tar.gz" -C "$APP_DIR" dist
+          fi
+          [ -f "$APP_DIR/build-info.json" ] && cp "$APP_DIR/build-info.json" "$ROLLBACK/" || true
+
+          echo "Installing release into $APP_DIR"
+          rm -rf "$APP_DIR/dist.new"
+          cp -a "$SOURCE_DIR/dist" "$APP_DIR/dist.new"
+          rm -rf "$APP_DIR/dist"
+          mv "$APP_DIR/dist.new" "$APP_DIR/dist"
+          cp -f "$SOURCE_DIR/build-info.json" "$APP_DIR/build-info.json"
+          cp -f "$SOURCE_DIR/package.json" "$APP_DIR/package.json"
+          cp -f "$SOURCE_DIR/package-lock.json" "$APP_DIR/package-lock.json"
+          rm -rf "$APP_DIR/src"
+          cp -a "$SOURCE_DIR/src" "$APP_DIR/src"
+          rm -rf "$APP_DIR/templates"
+          cp -a "$SOURCE_DIR/templates" "$APP_DIR/templates" 2>/dev/null || true
+
+          echo "Restarting $SERVICE"
+          sudo systemctl restart "$SERVICE"
+
+          echo "Waiting for $HEALTH_URL to report commit $COMMIT"
+          ok=0
+          for _ in $(seq 1 20); do
+            sleep 3
+            body="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null || true)"
+            [ -n "$body" ] || continue
+            release_body="$(curl -fsS --max-time 10 "$RELEASE_URL" 2>/dev/null || true)"
+            if printf '%s' "$release_body" | node -e \
+              'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{process.exit(JSON.parse(s).commit===process.argv[1]?0:1)}catch{process.exit(1)}})' \
+              "$COMMIT"; then
+              ok=1
+              break
+            fi
+          done
+
+          if [ "$ok" -ne 1 ]; then
+            echo "ERROR: $SERVICE did not become healthy on commit $COMMIT"
+            echo "Rollback archive: $ROLLBACK"
+            exit 1
+          fi
+
+          echo "Health probe: $body"
+          echo "Release $VERSION is live"
+          echo "Rollback archive: $ROLLBACK"
+          REMOTE_SCRIPT
+          } | ssh "$VM_USER@$VM_HOST" 'bash -s'
+
+      - name: Verify public API
+        run: |
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$API_URL/healthz" || true)"
+          [ "$code" = "200" ] || { echo "API health check returned $code"; exit 1; }
+
+  verify:
+    name: Release summary
+    needs: [build, deploy-frontend, deploy-backend]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Summarize
+        run: |
+          echo "Commit: ${{ needs.build.outputs.commit }}"
+          echo "Frontend: ${{ needs.deploy-frontend.result }}"
+          echo "Backend: ${{ needs.deploy-backend.result }}"
+          if [ "${{ needs.build.result }}" != "success" ]; then
+            echo "Release failed during build"
+            exit 1
+          fi
+          echo "Frontend URL: ${{ env.FRONTEND_URL }}"
+          echo "API URL: ${{ env.API_URL }}"

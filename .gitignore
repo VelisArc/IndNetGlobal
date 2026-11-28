@@ -19,6 +19,8 @@ frontend/.wrangler/
 .env.local
 .env.production
 .env.*.local
+.env.deploy
+.env.deploy.*
 .qa.env
 qa/.env
 qa/reports/

@@ -48,6 +48,11 @@ export class PaymentTerm {
 // note, recurring). Uniqueness belongs to the invoice number, not the PO.
 @Index(['po_id'])
 @Index(['organization_id', 'invoice_number'], { unique: true })
+@Index('IDX_payment_invoices_recurring_period', [
+  'organization_id',
+  'recurring_schedule_id',
+  'recurring_period',
+], { unique: true })
 @Index(['status'])
 export class Invoice {
   @PrimaryGeneratedColumn('uuid')
@@ -67,6 +72,12 @@ export class Invoice {
 
   @Column({ nullable: true })
   original_invoice_id: string;
+
+  @Column({ nullable: true, type: 'uuid' })
+  recurring_schedule_id: string | null;
+
+  @Column({ nullable: true, type: 'date' })
+  recurring_period: string | null;
 
   @Column({ length: 300, nullable: true })
   supplier_name: string;
@@ -274,6 +285,9 @@ export class RecurringInvoiceSchedule {
   @Column()
   start_date: string;
 
+  @Column({ type: 'date', nullable: true })
+  anchor_date: string | null;
+
   @Column({ nullable: true })
   end_date: string;
 
@@ -288,6 +302,12 @@ export class RecurringInvoiceSchedule {
 
   @Column({ nullable: true })
   last_run: string;
+
+  @Column({ type: 'text', nullable: true })
+  last_error: string | null;
+
+  @Column({ nullable: true, type: 'timestamp' })
+  last_failure_at: Date | null;
 
   @Column({ type: 'int', default: 0 })
   runs_count: number;

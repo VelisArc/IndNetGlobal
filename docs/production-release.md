@@ -18,6 +18,23 @@ draining; liveness remains available. Database readiness shares one in-flight
 probe, returns failure after four seconds, and does not repeatedly enqueue new
 queries while the original remains blocked.
 
+Outbound webhook deliveries are persisted before domain handlers return, then
+sent by a database-backed worker. The worker claims rows with PostgreSQL
+`SKIP LOCKED` and a two-minute recovery lease, so multiple API instances can
+share the queue. Failed deliveries retry after 30 seconds, 2 minutes, 10
+minutes, and 1 hour before entering the dead-letter queue. The default poll
+interval is 15 seconds; `WEBHOOK_RETRY_INTERVAL_MS` accepts 5000–300000 and
+`WEBHOOK_RETRY_ENABLED=false` pauses processing without deleting queued work.
+Transient network errors and HTTP 408, 425, 429, or 5xx responses retry; a
+`Retry-After` response header is honored up to one hour. Other 4xx/redirect
+responses stop in the failed state for operator review. Replaying dead letters
+queues a fresh retry cycle without waiting on receiver network calls. Delivery
+is at least once, so receivers should deduplicate on `X-IndNet-Delivery`.
+Webhook DNS answers are all checked against private and reserved address ranges,
+then the selected public address is pinned to the request socket to prevent DNS
+rebinding. Redirects are not followed, requests time out after eight seconds,
+and only the first 500 response bytes are retained in the delivery ledger.
+
 Authenticated, auth, admin and private API responses use `private, no-store`.
 `X-Request-Id` and `Retry-After` are exposed to browser clients. Request IDs accept
 only bounded printable identifier characters. Error responses omit query strings;
@@ -51,6 +68,13 @@ Session refresh times out after 15 seconds. Temporary network/provider failures
 preserve stored credentials; only rejected refresh credentials clear a session.
 Refresh completion after logout or another login cannot restore the old session.
 
+Recurring billing is safe across multiple PostgreSQL API instances: each schedule
+is locked while its due invoice and next occurrence are committed together, with a
+unique organization/schedule/period key as a second duplicate guard. Monthly and
+quarterly billing days are anchored across short months; yearly runs retain their
+original month and day. User-triggered sweeps are organization-scoped. Failed
+schedules retain a safe failure summary for the hourly retry runner.
+
 The company registry submits explicit filter snapshots. Loading more uses the
 last successful search, even if draft text has changed. Clear resets all filters;
 verification changes submit their new value immediately. Country options come
@@ -69,7 +93,9 @@ backup policy; the PostgreSQL snapshot does not contain their bytes.
 
 `.github/workflows/ci.yml` runs backend tests/build, disposable PostgreSQL
 receiving/discovery integration, frontend session regression checks and the
-OpenNext Worker build on pushes and pull requests. Its token has read-only
+OpenNext Worker build on pushes and pull requests. A successful frontend build
+publishes a one-day `cloudflare-worker-<commit>` artifact for authenticated
+Wrangler release from the verified Linux bundle. Its token has read-only
 repository permissions and its database contains disposable fixtures only. The
 native PostgreSQL helper installs any UUID compatibility function inside its
 random test schema, which is dropped after each integration run; it never adds

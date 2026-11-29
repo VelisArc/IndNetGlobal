@@ -87,3 +87,11 @@ jobs:
           NEXT_BUILD_MAX_OLD_SPACE_MB: "4096"
           NODE_OPTIONS: --max-old-space-size=4096
       - run: npm run test:session
+      - name: Upload deployable Cloudflare Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-worker-${{ github.sha }}
+          path: frontend/.open-next
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1

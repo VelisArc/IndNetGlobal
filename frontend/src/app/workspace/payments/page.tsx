@@ -77,7 +77,14 @@ export default function PaymentsPage() {
   const [refundTxn, setRefundTxn] = useState<any | null>(null);
   const [refundForm, setRefundForm] = useState({ amount: '', reason: '' });
   const [termForm, setTermForm] = useState({ name: '', type: 'net_30', days: '30', is_default: false });
-  const [recurringForm, setRecurringForm] = useState({ template_invoice_id: '', frequency: 'monthly', start_date: today(), supplier_name: '' });
+  const [recurringForm, setRecurringForm] = useState({
+    template_invoice_id: '',
+    frequency: 'monthly',
+    start_date: today(),
+    day_of_month: String(new Date().getUTCDate()),
+    end_date: '',
+    supplier_name: '',
+  });
   const [fxForm, setFxForm] = useState({ from_currency: 'USD', to_currency: 'INR', rate: '84.50', convert_amount: '1000' });
   const [fxResult, setFxResult] = useState<any | null>(null);
   const [reconcileInput, setReconcileInput] = useState('');
@@ -363,6 +370,10 @@ export default function PaymentsPage() {
         template_invoice_id: recurringForm.template_invoice_id,
         frequency: recurringForm.frequency,
         start_date: recurringForm.start_date,
+        ...(recurringForm.frequency === 'monthly' || recurringForm.frequency === 'quarterly'
+          ? { day_of_month: Number(recurringForm.day_of_month) }
+          : {}),
+        end_date: recurringForm.end_date || undefined,
         supplier_name: recurringForm.supplier_name.trim() || undefined,
       });
       toast.success('Recurring schedule created');
@@ -811,7 +822,7 @@ export default function PaymentsPage() {
                 required
                 placeholder="Select invoice"
                 value={recurringForm.template_invoice_id}
-                options={invoices.filter((i) => i.type !== 'credit_note').map((i) => ({ value: i.id, label: `${i.invoice_number} (${money(i.total_amount, i.currency)})` }))}
+                options={invoices.filter((i) => !['credit_note', 'debit_note', 'recurring'].includes(i.type)).map((i) => ({ value: i.id, label: `${i.invoice_number} (${money(i.total_amount, i.currency)})` }))}
                 onChange={(e) => setRecurringForm({ ...recurringForm, template_invoice_id: e.target.value })}
               />
               <Select
@@ -825,7 +836,36 @@ export default function PaymentsPage() {
                 ]}
                 onChange={(e) => setRecurringForm({ ...recurringForm, frequency: e.target.value })}
               />
-              <Input label="Start date" type="date" required value={recurringForm.start_date} onChange={(e) => setRecurringForm({ ...recurringForm, start_date: e.target.value })} />
+              <Input
+                label="Start date"
+                type="date"
+                required
+                value={recurringForm.start_date}
+                onChange={(e) => setRecurringForm({
+                  ...recurringForm,
+                  start_date: e.target.value,
+                  day_of_month: e.target.value ? String(Number(e.target.value.slice(-2))) : recurringForm.day_of_month,
+                })}
+              />
+              {(recurringForm.frequency === 'monthly' || recurringForm.frequency === 'quarterly') && (
+                <Input
+                  label="Billing day"
+                  type="number"
+                  min={1}
+                  max={31}
+                  required
+                  value={recurringForm.day_of_month}
+                  helperText="Shorter months use their final calendar day."
+                  onChange={(e) => setRecurringForm({ ...recurringForm, day_of_month: e.target.value })}
+                />
+              )}
+              <Input
+                label="End date (optional)"
+                type="date"
+                min={recurringForm.start_date}
+                value={recurringForm.end_date}
+                onChange={(e) => setRecurringForm({ ...recurringForm, end_date: e.target.value })}
+              />
               <div className="sm:col-span-3 flex justify-end">
                 <Button type="submit" size="sm" isLoading={saving}>Schedule recurring</Button>
               </div>
@@ -835,7 +875,14 @@ export default function PaymentsPage() {
                 <div key={r.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
                   <div>
                     <p className="font-medium capitalize">{r.frequency} · {r.supplier_name || 'Supplier'}</p>
-                    <p className="text-xs text-text-muted">Runs: {r.runs_count} · Next: {dateLabel(r.next_run)}</p>
+                    <p className="text-xs text-text-muted">
+                      Runs: {r.runs_count} · Next: {r.is_active ? dateLabel(r.next_run) : 'Schedule complete'} · Last issued: {dateLabel(r.last_run)}
+                    </p>
+                    {r.last_error && (
+                      <p role="status" className="mt-1 text-xs text-amber-700">
+                        {r.last_error} {r.last_failure_at ? `Last attempt: ${dateLabel(r.last_failure_at)}` : ''}
+                      </p>
+                    )}
                   </div>
                   <Button size="sm" variant="outline" onClick={() => void toggleRecurring(r.id)}>
                     {r.is_active ? 'Pause' : 'Resume'}

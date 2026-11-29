@@ -13,6 +13,7 @@ implementation before adding overlapping features.
 | Current: Production release safety | Shared startup/deploy configuration policy, verified TLS, coalesced readiness and draining, private response caching, safer error diagnostics, atomic private backups, unique checksum-verified restore drills, deployment lock and mandatory predeployment backup, resilient session refresh, consistent directory filters/pagination |
 | Supply-chain settlement, landed costs & line-level 3-way match (latest) | Supplier RMA acknowledgement, replacement inbound plan auto-settlement, credit-note reconciliation & dispute escalation, idempotent landed-cost allocation with moving-average inventory valuation, structured PO-to-invoice generation & line-level 3-way match, replenishment-to-PO creation, executive supply-chain health telemetry |
 | Enterprise Operations, Quality, Webhooks & Rate Contracts (2026-11-29 expansion) | Standing Supplier Rate Contracts & compliant PO generation, Multi-Warehouse Command Center (transfers register, lot/expiry traceability, stock reservations, ABC/valuation/alerts, bulk CSV), Enterprise Treasury Hub (credit/debit notes, payment terms, recurring billing sweeps, bank reconciliation, dunning, FX rates, printable receipts), Quality Management (IQC inspections, NCRs & CAPA lifecycle, COPQ), Outbound Webhooks (HMAC-SHA256 signed endpoints, topic subscriptions, delivery ledger & dead-letter replay) |
+| Durable Webhook Delivery (2026-11-29 follow-up) | Persisted delivery queue, multi-instance-safe PostgreSQL claims, asynchronous HTTP delivery, four bounded exponential retry delays, crash-recovery leases, accurate queue/latency summaries, next-attempt visibility, DNS-rebinding-resistant pinned targets, no redirects, and bounded response excerpts |
 
 The current cycle also makes legacy procurement delivery recording transactional,
 guards terminal PO changes and item deactivation against open incoming commitments,
@@ -28,9 +29,9 @@ incoming plans are explicitly created, not inferred from all historical orders.
 Supplier names without a PO/profile link are not guessed. Lot tracking is optional
 at receipt time; retroactive lot allocation and purchase-order un-receipt reversals
 are not implemented. Supplier returns are separate receipt-backed claims and do not
-rewrite PO received counters. Invoice matching is document-level because invoice
-line items are free-form. No certification, load-test coverage or signed-in browser
-QA is claimed.
+rewrite PO received counters. PO invoice matching uses line-level quantities when
+structured order-line IDs are present, and document totals for legacy invoices.
+No certification, load-test coverage or signed-in browser QA is claimed.
 
 Current production contract: [release and recovery procedures](production-release.md).
 Offsite backup transfer needs the secondary SSH key and trusted host provisioning;
@@ -40,9 +41,10 @@ certification is claimed.
 
 Next valuable frontier: supplier-side return acknowledgement and credit-note
 reconciliation, receipt-level invoice line matching, landed-cost allocation, and
-bulk import/export contracts where actual customer workflows justify them. Preserve
-receiving idempotency, return reservation safety and tenant boundaries throughout
-those extensions.
+bulk import/export contracts where actual customer workflows justify them. These
+settlement features are now implemented below; the next cycle should reassess gaps
+against the latest schema and customer workflows. Preserve receiving idempotency,
+return reservation safety and tenant boundaries throughout those extensions.
 
 ## Cycle: 2026-11-29 deployment & massive ecosystem expansion
 - Re-verified backend build, Jest (156 tests / 28 suites) and frontend Next.js build.
@@ -53,3 +55,12 @@ those extensions.
 - **Competitive e-Sourcing RFx & Tender Award (`/workspace/sourcing`)**: Added `SourcingRfx` & `SourcingBid` (`20261129220000`), configurable TCO evaluation weights (price, lead time, quality, payment/warranty terms), multi-bid comparison matrix, shortlist workflow, and transactional one-click Award-to-PO conversion.
 - **Stock Control Replenishment-to-PO**: Added multi-item selection in `/workspace/stock-control` Replenishment Planner to generate consolidated Purchase Orders via `POST /private/procurement/purchase-orders/from-replenishment`.
 - **AI Supply-Chain Copilot (`/workspace/assistant`)**: Integrated open NCRs, expiring rate contracts, active RFx tenders, and dead-letter webhook signals, one-click Operations playbook execution (`POST /private/assistant/actions`), interactive natural-language Supply Chain Copilot (`POST /private/assistant/ask`), and Reorder Budget Simulator (`POST /private/assistant/simulate-reorder`).
+- **Durable Webhook Delivery**: Domain events are saved to the delivery ledger before returning to business workflows. A database-backed worker sends batches asynchronously and retries failures after 30 seconds, 2 minutes, 10 minutes, and 1 hour before dead-lettering. PostgreSQL row locks with `SKIP LOCKED` coordinate multiple API instances; two-minute leases recover work after a process crash. Receivers should deduplicate using `X-IndNet-Delivery` because delivery is at least once.
+
+## Cycle: 2026-11-29 recurring billing reliability
+- Recurring invoice runs lock each due schedule inside a database transaction and commit the invoice, period key, and next occurrence atomically. A unique organization/schedule/period index provides a second idempotency guard across backend replicas.
+- Monthly and quarterly runs retain their configured billing day through short months; yearly schedules retain their original month/day. Schedule creation validates calendar dates, frequency, billing day, and end-date order.
+- Generated invoices use the scheduled period as their invoice date, publish the standard `invoice.created` webhook, and write an audit event. Failures remain visible on the schedule and are retried by the hourly runner.
+- The interactive sweep is scoped to the requesting organization; only the internal maintenance runner processes all organizations.
+
+Known boundaries: each schedule emits at most one overdue period per sweep, so long outages catch up over successive hourly runs. Failed runs store a safe summary rather than database error details. Recurring invoices copy the selected template's current line items and totals; usage-based proration and automatic tax recalculation are not included.

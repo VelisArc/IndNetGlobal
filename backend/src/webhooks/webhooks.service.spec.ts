@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { WebhooksService } from './webhooks.service';
 import { decryptWebhookSecret, encryptWebhookSecret } from './webhook-security.util';
 
@@ -6,6 +10,8 @@ describe('WebhooksService', () => {
   const makeRepo = () => ({
     find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn().mockResolvedValue(null),
+    count: jest.fn().mockResolvedValue(0),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
     create: jest.fn((v) => ({ id: 'ep-1', ...v })),
     save: jest.fn(async (v) => ({ id: v.id || 'ep-1', ...v })),
     remove: jest.fn(async (v) => v),
@@ -101,22 +107,47 @@ describe('WebhooksService', () => {
     );
   });
 
+  it('atomically claims manual retries before performing network delivery', async () => {
+    const endpointRepo = makeRepo();
+    const deliveryRepo = makeRepo();
+    deliveryRepo.findOne.mockResolvedValue({
+      id: 'delivery-1',
+      organization_id: 'org-1',
+      endpoint_id: 'endpoint-1',
+      status: 'dead_letter',
+      attempt_count: 5,
+    });
+    deliveryRepo.update.mockResolvedValue({ affected: 0 });
+    const service = new WebhooksService(
+      endpointRepo as any,
+      deliveryRepo as any,
+      makeAudit() as any,
+    );
+
+    await expect(
+      service.retryDelivery('org-1', 'delivery-1', 'user-1'),
+    ).rejects.toThrow(ConflictException);
+    expect(endpointRepo.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
   it('computes 24h webhook delivery summary metrics', async () => {
     const endpointRepo = makeRepo();
-    endpointRepo.find.mockResolvedValue([
-      { id: '1', is_active: true },
-      { id: '2', is_active: false },
-    ]);
+    endpointRepo.count.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.is_active === true ? 1 : 2),
+    );
     const deliveryRepo = makeRepo();
-    const now = new Date();
+    deliveryRepo.count.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.status === 'dead_letter' ? 1 : 0),
+    );
     deliveryRepo.createQueryBuilder.mockReturnValue({
       where: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      take: jest.fn().mockReturnThis(),
-      getMany: jest.fn().mockResolvedValue([
-        { status: 'delivered', duration_ms: 120, created_at: now },
-        { status: 'delivered', duration_ms: 180, created_at: now },
-        { status: 'dead_letter', duration_ms: 400, created_at: now },
+      andWhere: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([
+        { status: 'delivered', count: '2', avg_latency: '150', latency_count: '2' },
+        { status: 'dead_letter', count: '1', avg_latency: '400', latency_count: '1' },
       ]),
     });
 
@@ -129,6 +160,7 @@ describe('WebhooksService', () => {
     expect(summary).toEqual({
       total_endpoints: 2,
       active_endpoints: 1,
+      pending_count: 0,
       delivered_24h: 2,
       failed_24h: 1,
       dead_letter_count: 1,

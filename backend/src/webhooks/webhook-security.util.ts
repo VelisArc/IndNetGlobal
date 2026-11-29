@@ -32,8 +32,12 @@ function isPrivateOrReservedIpv4(ip: string): boolean {
   if (a === 100 && b >= 64 && b <= 127) return true;
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && (b === 0 || b === 2)) return true;
   if (a === 192 && b === 168) return true;
+  if (a === 192 && b === 88 && parts[2] === 99) return true;
   if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a === 198 && b === 51 && parts[2] === 100) return true;
+  if (a === 203 && b === 0 && parts[2] === 113) return true;
   if (a >= 224) return true;
   return false;
 }
@@ -47,6 +51,17 @@ function isPrivateOrReservedIpv6(ip: string): boolean {
     const mapped = lower.slice(7);
     if (isIP(mapped) === 4) return isPrivateOrReservedIpv4(mapped);
   }
+
+  // Webhook targets must use globally routable unicast IPv6. This blocks
+  // unique-local, link-local, transition/tunnel, and documentation ranges.
+  if (!lower.startsWith('2') && !lower.startsWith('3')) return true;
+  const first = Number.parseInt(lower.split(':', 1)[0], 16);
+  if (!Number.isFinite(first) || first < 0x2000 || first > 0x3fff) return true;
+  const segments = lower.split(':');
+  const second = Number.parseInt(segments[1] || '0', 16);
+  if (first === 0x2001 && second <= 0x01ff) return true;
+  if (first === 0x2001 && second === 0x0db8) return true;
+  if (first === 0x2002 || first === 0x3fff) return true;
   return false;
 }
 

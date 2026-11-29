@@ -1,13 +1,18 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { requireFields, requireString } from '../utils/validation.util';
@@ -20,15 +25,24 @@ import {
   decryptWebhookSecret,
   encryptWebhookSecret,
   generateWebhookSecret,
+  isBlockedIpAddress,
   signWebhookPayload,
   validateWebhookUrl,
 } from './webhook-security.util';
+import {
+  isRetryableWebhookStatus,
+  planWebhookRetry,
+} from './webhook-retry.util';
 
 const VALID_TOPICS = new Set<string>(WEBHOOK_EVENT_TOPICS);
+const DELIVERY_LEASE_MS = 120_000;
+const DELIVERY_BATCH_SIZE = 10;
 
 @Injectable()
-export class WebhooksService {
+export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(WebhooksService.name);
+  private retryTimer?: NodeJS.Timeout;
+  private processingRetries = false;
 
   constructor(
     @InjectRepository(WebhookEndpoint)
@@ -37,6 +51,23 @@ export class WebhooksService {
     private readonly deliveryRepo: Repository<WebhookDelivery>,
     private readonly auditService: AuditService,
   ) {}
+
+  onModuleInit(): void {
+    if (process.env.WEBHOOK_RETRY_ENABLED === 'false') return;
+    const configured = Number(process.env.WEBHOOK_RETRY_INTERVAL_MS || 15_000);
+    const intervalMs = Math.min(
+      300_000,
+      Math.max(5_000, Number.isFinite(configured) ? configured : 15_000),
+    );
+    this.retryTimer = setInterval(() => {
+      void this.processDueDeliveries();
+    }, intervalMs);
+    this.retryTimer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.retryTimer) clearInterval(this.retryTimer);
+  }
 
   private sanitizeEvents(events: unknown): string[] {
     if (!Array.isArray(events) || events.length === 0) {
@@ -176,6 +207,18 @@ export class WebhooksService {
     }
     endpoint.version += 1;
     const saved = await this.endpointRepo.save(endpoint);
+    if (body.is_active === true) {
+      await this.deliveryRepo.update(
+        {
+          organization_id: orgId,
+          endpoint_id: saved.id,
+          status: 'failed',
+          error_message: 'Endpoint is disabled',
+        } as any,
+        { status: 'pending', next_attempt_at: new Date(), error_message: null },
+      );
+      this.triggerDeliveryWorker();
+    }
     await this.auditService.log({
       organization_id: orgId,
       actor_user_id: actorId,
@@ -239,43 +282,58 @@ export class WebhooksService {
   async getSummary(orgId: string): Promise<{
     total_endpoints: number;
     active_endpoints: number;
+    pending_count: number;
     delivered_24h: number;
     failed_24h: number;
     dead_letter_count: number;
     avg_latency_ms: number | null;
   }> {
-    const endpoints = await this.endpointRepo.find({
-      where: { organization_id: orgId },
-    });
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const deliveries = await this.deliveryRepo
+    const [totalEndpoints, activeEndpoints, grouped, deadLetterCount, pendingCount] =
+      await Promise.all([
+        this.endpointRepo.count({ where: { organization_id: orgId } }),
+        this.endpointRepo.count({
+          where: { organization_id: orgId, is_active: true },
+        }),
+        this.deliveryRepo
       .createQueryBuilder('d')
       .where('d.organization_id = :orgId', { orgId })
-      .orderBy('d.created_at', 'DESC')
-      .take(500)
-      .getMany();
+      .andWhere('d.created_at >= :since', { since })
+      .select('d.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('AVG(d.duration_ms)', 'avg_latency')
+      .addSelect('COUNT(d.duration_ms)', 'latency_count')
+      .groupBy('d.status')
+      .getRawMany(),
+        this.deliveryRepo.count({
+          where: { organization_id: orgId, status: 'dead_letter' },
+        }),
+        this.deliveryRepo.count({
+          where: { organization_id: orgId, status: 'pending' },
+        }),
+      ]);
 
-    const recent = deliveries.filter(
-      (d) => new Date(d.created_at).getTime() >= since.getTime(),
-    );
-    const delivered24h = recent.filter((d) => d.status === 'delivered').length;
-    const failed24h = recent.filter(
-      (d) => d.status === 'failed' || d.status === 'dead_letter',
-    ).length;
-    const deadLetterCount = deliveries.filter(
-      (d) => d.status === 'dead_letter',
-    ).length;
-    const durations = recent
-      .map((d) => d.duration_ms)
-      .filter((v): v is number => typeof v === 'number' && v > 0);
-    const avgLatency = durations.length
-      ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+    const counts = new Map<string, number>();
+    let weightedLatency = 0;
+    let latencyCount = 0;
+    for (const row of grouped) {
+      const count = Number(row.count || 0);
+      counts.set(String(row.status), count);
+      const rowLatencyCount = Number(row.latency_count || 0);
+      const rowAverage = Number(row.avg_latency || 0);
+      weightedLatency += rowAverage * rowLatencyCount;
+      latencyCount += rowLatencyCount;
+    }
+    const avgLatency = latencyCount
+      ? Math.round(weightedLatency / latencyCount)
       : null;
+    const failed24h = (counts.get('failed') || 0) + (counts.get('dead_letter') || 0);
 
     return {
-      total_endpoints: endpoints.length,
-      active_endpoints: endpoints.filter((e) => e.is_active).length,
-      delivered_24h: delivered24h,
+      total_endpoints: totalEndpoints,
+      active_endpoints: activeEndpoints,
+      pending_count: pendingCount,
+      delivered_24h: counts.get('delivered') || 0,
       failed_24h: failed24h,
       dead_letter_count: deadLetterCount,
       avg_latency_ms: avgLatency,
@@ -285,27 +343,46 @@ export class WebhooksService {
   async replayDeadLetters(
     orgId: string,
     actorId?: string,
-  ): Promise<{ attempted: number; delivered: number; still_failing: number }> {
+  ): Promise<{ attempted: number; queued: number; delivered: 0; still_failing: number }> {
     const deadLetters = await this.deliveryRepo.find({
       where: { organization_id: orgId, status: 'dead_letter' },
       order: { created_at: 'DESC' },
       take: 25,
     });
-    let delivered = 0;
-    let stillFailing = 0;
+    let queued = 0;
     for (const item of deadLetters) {
-      try {
-        const res = await this.retryDelivery(orgId, item.id, actorId);
-        if (res.status === 'delivered') delivered += 1;
-        else stillFailing += 1;
-      } catch {
-        stillFailing += 1;
-      }
+      const result = await this.deliveryRepo.update(
+        { id: item.id, organization_id: orgId, status: 'dead_letter' },
+        {
+          status: 'pending',
+          attempt_count: 0,
+          next_attempt_at: new Date(),
+          http_status: null,
+          duration_ms: null,
+          response_excerpt: null,
+          error_message: null,
+          delivered_at: null,
+        },
+      );
+      if (!result.affected) continue;
+      queued += 1;
+      await this.auditService
+        .log({
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'webhook.dead_letter_replay',
+          resource_type: 'webhook_delivery',
+          resource_id: item.id,
+          metadata: { event_type: item.event_type },
+        })
+        .catch(() => undefined);
     }
+    if (queued) this.triggerDeliveryWorker();
     return {
       attempted: deadLetters.length,
-      delivered,
-      still_failing: stillFailing,
+      queued,
+      delivered: 0,
+      still_failing: deadLetters.length - queued,
     };
   }
 
@@ -370,6 +447,47 @@ export class WebhooksService {
       where: { id: deliveryId, organization_id: orgId },
     });
     if (!existing) throw new NotFoundException('Webhook delivery not found');
+    if (existing.status === 'delivered') {
+      throw new BadRequestException('A delivered webhook cannot be retried');
+    }
+    if (existing.status === 'pending') {
+      throw new BadRequestException('This webhook delivery is already queued');
+    }
+
+    if (existing.status !== 'failed' && existing.status !== 'dead_letter') {
+      throw new BadRequestException('Only failed deliveries can be retried');
+    }
+    // Compare-and-set prevents two operators and the worker from sending the
+    // same row concurrently. The lease recovers it if this process stops.
+    const leaseUntil = new Date(Date.now() + DELIVERY_LEASE_MS);
+    const claimed = await this.deliveryRepo.update(
+      {
+        id: existing.id,
+        organization_id: orgId,
+        status: existing.status,
+      },
+      {
+        status: 'pending',
+        attempt_count: 0,
+        next_attempt_at: leaseUntil,
+        http_status: null,
+        duration_ms: null,
+        response_excerpt: null,
+        error_message: null,
+        delivered_at: null,
+      },
+    );
+    if (!claimed.affected) {
+      throw new ConflictException('This webhook delivery was claimed by another retry');
+    }
+    existing.status = 'pending';
+    existing.attempt_count = 0;
+    existing.next_attempt_at = leaseUntil;
+    existing.http_status = null;
+    existing.duration_ms = null;
+    existing.response_excerpt = null;
+    existing.error_message = null;
+    existing.delivered_at = null;
     const endpoint = await this.endpointRepo
       .createQueryBuilder('ep')
       .addSelect('ep.signing_secret')
@@ -378,7 +496,19 @@ export class WebhooksService {
         orgId,
       })
       .getOne();
-    if (!endpoint) throw new NotFoundException('Webhook endpoint not found');
+    if (!endpoint) {
+      existing.status = 'failed';
+      existing.next_attempt_at = null;
+      await this.deliveryRepo.save(existing);
+      throw new NotFoundException('Webhook endpoint not found');
+    }
+    if (!endpoint.is_active) {
+      existing.status = 'failed';
+      existing.next_attempt_at = null;
+      existing.error_message = 'Endpoint is disabled';
+      await this.deliveryRepo.save(existing);
+      throw new BadRequestException('Enable the webhook endpoint before retrying');
+    }
 
     let parsedPayload: Record<string, any> = {};
     try {
@@ -417,7 +547,6 @@ export class WebhooksService {
     try {
       const endpoints = await this.endpointRepo
         .createQueryBuilder('ep')
-        .addSelect('ep.signing_secret')
         .where('ep.organization_id = :orgId', { orgId })
         .andWhere('ep.is_active = :active', { active: true })
         .getMany();
@@ -429,9 +558,31 @@ export class WebhooksService {
       );
       if (!subscribed.length) return;
 
-      await Promise.allSettled(
-        subscribed.map((ep) => this.deliverToEndpoint(ep, eventType, data)),
-      );
+      const now = new Date();
+      const deliveries = subscribed.map((endpoint) => {
+        const eventId = randomUUID();
+        return this.deliveryRepo.create({
+          organization_id: endpoint.organization_id,
+          endpoint_id: endpoint.id,
+          event_type: eventType,
+          event_id: eventId,
+          payload: JSON.stringify({
+            id: eventId,
+            event: eventType,
+            organization_id: endpoint.organization_id,
+            created_at: now.toISOString(),
+            data,
+          }),
+          status: 'pending',
+          attempt_count: 0,
+          next_attempt_at: now,
+        });
+      });
+      // Persist the delivery intent before returning to the domain service.
+      // Network I/O runs from the background worker, so a slow receiver cannot
+      // hold up purchase, receiving, payment, or quality operations.
+      await this.deliveryRepo.save(deliveries);
+      this.triggerDeliveryWorker();
     } catch (error: any) {
       this.logger.warn(
         `Webhook dispatch skipped for ${eventType} (${orgId}): ${error?.message || error}`,
@@ -439,26 +590,211 @@ export class WebhooksService {
     }
   }
 
-  private async ensureSafeResolvedTarget(urlStr: string): Promise<void> {
+  private async processDueDeliveries(): Promise<void> {
+    if (this.processingRetries) return;
+    this.processingRetries = true;
+    try {
+      const claimed = await this.claimDueDeliveries();
+      await Promise.allSettled(
+        claimed.map(async (delivery) => {
+          const endpoint = await this.endpointRepo
+            .createQueryBuilder('ep')
+            .addSelect('ep.signing_secret')
+            .where(
+              'ep.id = :id AND ep.organization_id = :orgId',
+              { id: delivery.endpoint_id, orgId: delivery.organization_id },
+            )
+            .getOne();
+          if (!endpoint) {
+            delivery.status = 'dead_letter';
+            delivery.error_message = 'Webhook endpoint no longer exists';
+            delivery.next_attempt_at = null;
+            await this.deliveryRepo.save(delivery);
+            return;
+          }
+          if (!endpoint.is_active) {
+            delivery.status = 'failed';
+            delivery.error_message = 'Endpoint is disabled';
+            delivery.next_attempt_at = null;
+            await this.deliveryRepo.save(delivery);
+            return;
+          }
+          await this.deliverToEndpoint(
+            endpoint,
+            delivery.event_type,
+            {},
+            delivery,
+          );
+        }),
+      );
+    } catch (error: any) {
+      this.logger.warn(
+        `Webhook retry worker pass failed: ${String(error?.message || error).slice(0, 300)}`,
+      );
+    } finally {
+      this.processingRetries = false;
+    }
+  }
+
+  private triggerDeliveryWorker(): void {
+    if (process.env.WEBHOOK_RETRY_ENABLED === 'false') return;
+    void this.processDueDeliveries();
+  }
+
+  private async claimDueDeliveries(): Promise<WebhookDelivery[]> {
+    const now = new Date();
+    const leaseUntil = new Date(now.getTime() + DELIVERY_LEASE_MS);
+    const isPostgres = this.deliveryRepo.manager.connection.options.type === 'postgres';
+
+    const claim = async (repo: Repository<WebhookDelivery>) => {
+      const query = repo
+        .createQueryBuilder('d')
+        .where(
+          `((d.status = 'pending' AND (d.next_attempt_at IS NULL OR d.next_attempt_at <= :now))
+          OR (d.status = 'failed' AND d.next_attempt_at IS NOT NULL AND d.next_attempt_at <= :now))`,
+          { now },
+        )
+        .orderBy('d.created_at', 'ASC')
+        .take(DELIVERY_BATCH_SIZE);
+      if (isPostgres) {
+        query.setLock('pessimistic_write').setOnLocked('skip_locked');
+      }
+      const due = await query.getMany();
+      for (const delivery of due) {
+        delivery.status = 'pending';
+        delivery.next_attempt_at = leaseUntil;
+      }
+      return due.length ? repo.save(due) : due;
+    };
+
+    if (isPostgres) {
+      return this.deliveryRepo.manager.transaction((manager) =>
+        claim(manager.getRepository(WebhookDelivery)),
+      );
+    }
+    return claim(this.deliveryRepo);
+  }
+
+  private async resolveSafeTarget(
+    urlStr: string,
+  ): Promise<Array<{ address: string; family: 4 | 6 }>> {
     const parsed = new URL(urlStr);
     const host = parsed.hostname.replace(/^\[|\]$/g, '');
-    if (isIP(host)) {
-      validateWebhookUrl(urlStr);
-      return;
-    }
-    try {
-      const resolved = await lookup(host, { all: true });
-      for (const entry of resolved) {
-        const checkUrl =
-          entry.family === 6
-            ? `${parsed.protocol}//[${entry.address}]`
-            : `${parsed.protocol}//${entry.address}`;
-        validateWebhookUrl(checkUrl);
+    const ipVersion = isIP(host);
+    let resolved: Array<{ address: string; family: 4 | 6 }>;
+    if (ipVersion === 4 || ipVersion === 6) {
+      resolved = [{ address: host, family: ipVersion }];
+    } else {
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        const addresses = await Promise.race([
+          lookup(host, { all: true, verbatim: true }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error('Webhook DNS lookup timed out')),
+              5000,
+            );
+            timer.unref?.();
+          }),
+        ]);
+        resolved = addresses
+          .filter((entry) => entry.family === 4 || entry.family === 6)
+          .map((entry) => ({
+            address: entry.address,
+            family: entry.family as 4 | 6,
+          }));
+      } finally {
+        if (timer) clearTimeout(timer);
       }
-    } catch (err) {
-      if (err instanceof BadRequestException) throw err;
-      // Let actual network fetch surface DNS lookup error if transient.
     }
+
+    if (
+      !resolved.length ||
+      resolved.some((entry) => isBlockedIpAddress(entry.address))
+    ) {
+      throw new BadRequestException(
+        'Webhook host resolves to a private or reserved IP address',
+      );
+    }
+    return resolved;
+  }
+
+  private postToPinnedTarget(
+    urlStr: string,
+    addresses: Array<{ address: string; family: 4 | 6 }>,
+    headers: Record<string, string>,
+    body: string,
+  ): Promise<{ status: number; excerpt: string | null; retryAfter: string | null }> {
+    const parsed = new URL(urlStr);
+    const target = addresses[0];
+    const transport = parsed.protocol === 'https:' ? httpsRequest : httpRequest;
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let request: ReturnType<typeof httpsRequest>;
+      let timeout: NodeJS.Timeout;
+      const finishWithError = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        reject(error);
+      };
+
+      timeout = setTimeout(
+        () => request.destroy(new Error('Webhook request timed out')),
+        8000,
+      );
+      timeout.unref?.();
+
+      request = transport(
+        {
+          hostname: parsed.hostname.replace(/^\[|\]$/g, ''),
+          port: parsed.port ? Number(parsed.port) : undefined,
+          path: `${parsed.pathname}${parsed.search}`,
+          method: 'POST',
+          headers,
+          // Resolve once, validate every answer, then pin the socket to an
+          // approved address. TLS still verifies the original hostname.
+          lookup: ((_hostname: string, options: any, callback: any) => {
+            if (options?.all) callback(null, [target]);
+            else callback(null, target.address, target.family);
+          }) as any,
+        },
+        (response) => {
+          const chunks: Buffer[] = [];
+          let storedBytes = 0;
+          response.on('data', (value: Buffer | string) => {
+            if (storedBytes >= 500) return;
+            const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
+            const excerpt = chunk.subarray(0, 500 - storedBytes);
+            chunks.push(excerpt);
+            storedBytes += excerpt.length;
+          });
+          response.on('error', finishWithError);
+          response.on('aborted', () =>
+            finishWithError(
+              new Error('Webhook response ended before completion'),
+            ),
+          );
+          response.on('end', () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            const excerpt = Buffer.concat(chunks).toString('utf8');
+            const retryAfterHeader = response.headers['retry-after'];
+            resolve({
+              status: response.statusCode || 0,
+              excerpt: excerpt || null,
+              retryAfter: Array.isArray(retryAfterHeader)
+                ? retryAfterHeader[0] || null
+                : retryAfterHeader || null,
+            });
+          });
+        },
+      );
+      request.on('error', finishWithError);
+      request.end(body);
+    });
   }
 
   private async deliverToEndpoint(
@@ -476,7 +812,7 @@ export class WebhooksService {
       created_at: new Date(timestampSeconds * 1000).toISOString(),
       data,
     };
-    const bodyString = JSON.stringify(bodyObject);
+    const bodyString = retryRow?.payload || JSON.stringify(bodyObject);
 
     const delivery =
       retryRow ||
@@ -488,6 +824,7 @@ export class WebhooksService {
         payload: bodyString,
         status: 'pending',
         attempt_count: 0,
+        next_attempt_at: null,
       });
 
     delivery.attempt_count = Number(delivery.attempt_count || 0) + 1;
@@ -495,18 +832,17 @@ export class WebhooksService {
 
     try {
       validateWebhookUrl(endpoint.url);
-      await this.ensureSafeResolvedTarget(endpoint.url);
+      const safeAddresses = await this.resolveSafeTarget(endpoint.url);
       const plaintextSecret = decryptWebhookSecret(endpoint.signing_secret || '');
       const signature = signWebhookPayload(
         bodyString,
         plaintextSecret,
         timestampSeconds,
       ).header;
-      const response = await fetch(endpoint.url, {
-        method: 'POST',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(8000),
-        headers: {
+      const response = await this.postToPinnedTarget(
+        endpoint.url,
+        safeAddresses,
+        {
           'Content-Type': 'application/json',
           'User-Agent': 'IndNetGlobal-Webhooks/1.0',
           'X-IndNet-Event': eventType,
@@ -515,16 +851,16 @@ export class WebhooksService {
           'X-IndNet-Signature-256': signature,
           ...(endpoint.custom_headers || {}),
         },
-        body: bodyString,
-      });
+        bodyString,
+      );
       const durationMs = Math.max(1, Date.now() - started);
-      const text = await response.text().catch(() => '');
       delivery.http_status = response.status;
       delivery.duration_ms = durationMs;
-      delivery.response_excerpt = text ? text.slice(0, 500) : null;
+      delivery.response_excerpt = response.excerpt;
 
       if (response.status >= 200 && response.status < 300) {
         delivery.status = 'delivered';
+        delivery.next_attempt_at = null;
         delivery.error_message = null;
         delivery.delivered_at = new Date();
         endpoint.failure_count = 0;
@@ -532,8 +868,18 @@ export class WebhooksService {
         endpoint.last_delivered_at = delivery.delivered_at;
         endpoint.last_error = null;
       } else {
-        delivery.status =
-          delivery.attempt_count >= 5 ? 'dead_letter' : 'failed';
+        const retryable = isRetryableWebhookStatus(response.status);
+        const retryPlan = planWebhookRetry(
+          delivery.attempt_count,
+          retryable,
+          response.retryAfter,
+        );
+        delivery.status = retryPlan.retry
+          ? 'failed'
+          : retryable
+            ? 'dead_letter'
+            : 'failed';
+        delivery.next_attempt_at = retryPlan.nextAttemptAt;
         delivery.error_message = `HTTP ${response.status}`;
         endpoint.failure_count = Number(endpoint.failure_count || 0) + 1;
         endpoint.last_status_code = response.status;
@@ -541,7 +887,14 @@ export class WebhooksService {
       }
     } catch (error: any) {
       delivery.duration_ms = Math.max(1, Date.now() - started);
-      delivery.status = delivery.attempt_count >= 5 ? 'dead_letter' : 'failed';
+      const retryable = !(error instanceof BadRequestException);
+      const retryPlan = planWebhookRetry(delivery.attempt_count, retryable);
+      delivery.status = retryPlan.retry
+        ? 'failed'
+        : retryable
+          ? 'dead_letter'
+          : 'failed';
+      delivery.next_attempt_at = retryPlan.nextAttemptAt;
       delivery.error_message = String(error?.message || 'Delivery failed').slice(
         0,
         500,

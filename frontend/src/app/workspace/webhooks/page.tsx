@@ -149,7 +149,7 @@ export default function WebhooksPage() {
     setSaving(true);
     try {
       const res = await apiPost<any>('/private/webhooks/deliveries/replay-dead-letters', {});
-      toast.success(`Replayed ${res.replayed || 0} dead-letter deliveries`);
+      toast.success(`Queued ${res.queued || 0} dead-letter deliveries for replay`);
       await fetchAll();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Replay failed');
@@ -179,22 +179,30 @@ export default function WebhooksPage() {
       </div>
 
       {summary && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <Card className="p-5">
             <p className="text-xs font-semibold uppercase text-text-muted">Active Endpoints</p>
-            <p className="mt-1 text-2xl font-bold text-text">{summary.endpoints?.active || 0} / {summary.endpoints?.total || 0}</p>
+            <p className="mt-1 text-2xl font-bold text-text">{summary.active_endpoints || 0} / {summary.total_endpoints || 0}</p>
           </Card>
           <Card className="p-5">
             <p className="text-xs font-semibold uppercase text-text-muted">Delivered</p>
-            <p className="mt-1 text-2xl font-bold text-success-700">{summary.deliveries?.delivered || 0}</p>
+            <p className="mt-1 text-2xl font-bold text-success-700">{summary.delivered_24h || 0}</p>
           </Card>
           <Card className="p-5">
             <p className="text-xs font-semibold uppercase text-text-muted">Failed / Retrying</p>
-            <p className="mt-1 text-2xl font-bold text-amber-600">{summary.deliveries?.failed || 0}</p>
+            <p className="mt-1 text-2xl font-bold text-amber-600">{summary.failed_24h || 0}</p>
+          </Card>
+          <Card className="p-5">
+            <p className="text-xs font-semibold uppercase text-text-muted">Queued</p>
+            <p className="mt-1 text-2xl font-bold text-primary-700">{summary.pending_count || 0}</p>
           </Card>
           <Card className="p-5">
             <p className="text-xs font-semibold uppercase text-text-muted">Dead-Letter Queue</p>
-            <p className="mt-1 text-2xl font-bold text-danger-600">{summary.deliveries?.dead_letter || 0}</p>
+            <p className="mt-1 text-2xl font-bold text-danger-600">{summary.dead_letter_count || 0}</p>
+          </Card>
+          <Card className="p-5">
+            <p className="text-xs font-semibold uppercase text-text-muted">Avg. Latency (24h)</p>
+            <p className="mt-1 text-2xl font-bold text-text">{summary.avg_latency_ms == null ? '—' : `${summary.avg_latency_ms}ms`}</p>
           </Card>
         </div>
       )}
@@ -283,7 +291,7 @@ export default function WebhooksPage() {
         />
       ) : (
         <Card padding={false} className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-sm">
+          <table className="w-full min-w-[900px] text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-muted text-left text-xs uppercase text-text-muted">
                 <th className="px-4 py-3">Event</th>
@@ -291,6 +299,7 @@ export default function WebhooksPage() {
                 <th className="px-4 py-3 text-right">HTTP</th>
                 <th className="px-4 py-3 text-right">Latency</th>
                 <th className="px-4 py-3 text-right">Attempts</th>
+                <th className="px-4 py-3">Next attempt</th>
                 <th className="px-4 py-3">Details</th>
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
@@ -299,13 +308,24 @@ export default function WebhooksPage() {
               {deliveries.map((d) => (
                 <tr key={d.id} className="border-b border-border last:border-0">
                   <td className="px-4 py-3 font-mono text-xs font-semibold">{d.event_type}</td>
-                  <td className="px-4 py-3">{getStatusBadge(d.status)}</td>
+                  <td className="px-4 py-3">
+                    {d.status === 'pending' ? <Badge variant="info">Queued</Badge> : getStatusBadge(d.status)}
+                  </td>
                   <td className="px-4 py-3 text-right font-mono text-xs">{d.http_status ?? '—'}</td>
                   <td className="px-4 py-3 text-right text-xs">{d.duration_ms != null ? `${d.duration_ms}ms` : '—'}</td>
                   <td className="px-4 py-3 text-right">{d.attempt_count}</td>
+                  <td className="px-4 py-3 text-xs text-text-muted">
+                    {d.status === 'pending'
+                      ? d.attempt_count > 0
+                        ? 'In progress'
+                        : 'Queued'
+                      : d.next_attempt_at
+                        ? new Date(d.next_attempt_at).toLocaleString()
+                        : '—'}
+                  </td>
                   <td className="px-4 py-3 text-xs text-text-muted max-w-xs truncate">{d.error_message || d.response_excerpt || 'OK'}</td>
                   <td className="px-4 py-3 text-right">
-                    {d.status !== 'delivered' && (
+                    {(d.status === 'failed' || d.status === 'dead_letter') && (
                       <Button size="sm" variant="ghost" onClick={() => void retryDelivery(d.id)}>
                         Retry
                       </Button>
@@ -356,7 +376,7 @@ export default function WebhooksPage() {
         <div className="space-y-4">
           <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <p>This HMAC-SHA256 signing secret is shown only once. Verify incoming requests using the `X-IndNet-Signature` header.</p>
+            <p>This HMAC-SHA256 signing secret is shown only once. Verify incoming requests using the `X-IndNet-Signature-256` header.</p>
           </div>
           <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-slate-50 p-3 font-mono text-xs break-all">
             <span>{revealedSecret}</span>

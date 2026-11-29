@@ -24,6 +24,7 @@ export type WebhookDeliveryStatus =
 )
 @Index('IDX_webhook_deliveries_org_created', ['organization_id', 'created_at'])
 @Index('IDX_webhook_deliveries_endpoint', ['endpoint_id', 'created_at'])
+@Index('IDX_webhook_deliveries_retry', ['status', 'next_attempt_at'])
 export class WebhookDelivery {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -48,6 +49,9 @@ export class WebhookDelivery {
 
   @Column({ default: 0 })
   attempt_count: number;
+
+  @Column({ type: 'timestamp', nullable: true })
+  next_attempt_at: Date | null;
 
   @Column({ type: 'int', nullable: true })
   http_status: number | null;

@@ -460,8 +460,10 @@ export class PaymentController {
 
   @Post('invoices/recurring/run')
   @Roles(Role.ORG_ADMIN)
-  async runRecurringSweep() {
-    return this.paymentService.processRecurringInvoices();
+  async runRecurringSweep(@Req() req: any) {
+    return this.paymentService.processRecurringInvoices(
+      req.user.organization_id,
+    );
   }
 
   // ============================================================

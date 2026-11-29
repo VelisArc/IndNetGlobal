@@ -306,7 +306,7 @@ export class RecurringInvoiceSchedule {
   @Column({ type: 'text', nullable: true })
   last_error: string | null;
 
-  @Column({ nullable: true, type: 'timestamp' })
+  @Column({ nullable: true })
   last_failure_at: Date | null;
 
   @Column({ type: 'int', default: 0 })

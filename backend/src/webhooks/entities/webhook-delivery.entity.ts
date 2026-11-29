@@ -50,7 +50,7 @@ export class WebhookDelivery {
   @Column({ default: 0 })
   attempt_count: number;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ nullable: true })
   next_attempt_at: Date | null;
 
   @Column({ type: 'int', nullable: true })

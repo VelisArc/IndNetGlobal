@@ -17,9 +17,14 @@ import { Role } from '../auth/dto/login.dto';
 import { PageDto } from '../stock-control/dto';
 import { InboundService } from './inbound.service';
 import {
+  ApproveInboundReturnDto,
   CancelInboundDto,
+  CancelInboundReturnDto,
+  CompleteInboundReturnDto,
   CreateInboundDto,
+  CreateInboundReturnDto,
   InboundQueryDto,
+  InboundReturnQueryDto,
   ItemQueryDto,
   ReceiveInboundDto,
   SourceQueryDto,
@@ -130,5 +135,49 @@ export class InboundController {
     @Query() q: PageDto,
   ) {
     return this.inbound.events(req.user, id, q.page);
+  }
+  @Get('returns/summary') returnSummary(@Req() req: any) {
+    return this.inbound.returnSummary(req.user);
+  }
+  @Get('returns') returns(@Req() req: any, @Query() q: InboundReturnQueryDto) {
+    return this.inbound.allReturns(req.user, q);
+  }
+  @Get('plans/:id/returns') planReturns(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() q: PageDto,
+  ) {
+    return this.inbound.returns(req.user, id, q.page);
+  }
+  @Post('plans/:id/returns') @Roles(...WRITE) createReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateInboundReturnDto,
+  ) {
+    return this.inbound.createReturn(req.user, id, dto);
+  }
+  @Post('plans/:id/returns/:returnId/approve') @Roles(...WRITE) approveReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @Body() dto: ApproveInboundReturnDto,
+  ) {
+    return this.inbound.approveReturn(req.user, id, returnId, dto);
+  }
+  @Post('plans/:id/returns/:returnId/complete') @Roles(...WRITE) completeReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @Body() dto: CompleteInboundReturnDto,
+  ) {
+    return this.inbound.completeReturn(req.user, id, returnId, dto);
+  }
+  @Post('plans/:id/returns/:returnId/cancel') @Roles(...WRITE) cancelReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @Body() dto: CancelInboundReturnDto,
+  ) {
+    return this.inbound.cancelReturn(req.user, id, returnId, dto);
   }
 }

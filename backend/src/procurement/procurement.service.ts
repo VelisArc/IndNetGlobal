@@ -12,8 +12,13 @@ import { AuditService } from '../audit/audit.service';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import {
   InboundPlan,
+  InboundReceipt,
   OPEN_INBOUND_STATUSES,
 } from '../inbound/entities/inbound.entity';
+import { InboundReturn } from '../inbound/entities/supplier-return.entity';
+import { netReceivedUnits } from '../inbound/supplier-return.util';
+import { Invoice } from '../payment/entities';
+import { stockQuantity, stockUnits } from '../utils/quantity.util';
 import { Blueprint } from './entities/blueprint.entity';
 import { BlueprintItem } from './entities/blueprint-item.entity';
 import { SupplierProductMatch } from './entities/supplier-product-match.entity';
@@ -2630,41 +2635,203 @@ export class ProcurementService {
     discrepancies: any[];
     po: PurchaseOrder;
     receipt: any;
-    invoice?: any;
+    receipts: InboundReceipt[];
+    invoices: Invoice[];
+    summary: Record<string, number>;
   }> {
     const po = await this.getPoDetails(orgId, poId);
-    const deliveries = await this.deliveryRepo.find({
-      where: { purchase_order_id: poId },
-    });
+    const [deliveries, plans, invoices] = await Promise.all([
+      this.deliveryRepo.find({ where: { purchase_order_id: poId } }),
+      this.dataSource.getRepository(InboundPlan).find({
+        where: { purchase_order_id: poId, organization_id: orgId },
+        select: ['id', 'order_line_id'],
+      }),
+      this.dataSource.getRepository(Invoice).find({
+        where: { organization_id: orgId, po_id: poId },
+        order: { invoice_date: 'DESC' },
+      }),
+    ]);
+    const planIds = plans.map((plan) => plan.id);
+    const [inboundReceipts, completedReturns] = planIds.length
+      ? await Promise.all([
+          this.dataSource.getRepository(InboundReceipt).find({
+            where: { organization_id: orgId, plan_id: In(planIds) },
+            select: ['id', 'plan_id', 'accepted_quantity', 'created_at'],
+          }),
+          this.dataSource.getRepository(InboundReturn).find({
+            where: {
+              organization_id: orgId,
+              plan_id: In(planIds),
+              status: 'completed',
+            },
+            select: [
+              'id',
+              'plan_id',
+              'order_line_id',
+              'quantity',
+              'reason',
+              'disposition',
+            ],
+          }),
+        ])
+      : [[], []];
+
+    const planById = new Map(plans.map((plan) => [plan.id, plan]));
+    const legacyByLine = new Map<string, number>();
+    for (const delivery of deliveries) {
+      if (!Array.isArray(delivery.items_received)) continue;
+      for (const row of delivery.items_received) {
+        const lineId = String(row?.order_item_id || '');
+        if (!lineId) continue;
+        legacyByLine.set(
+          lineId,
+          (legacyByLine.get(lineId) || 0) +
+            stockUnits(Number(row?.quantity_received || 0)),
+        );
+      }
+    }
+    const inboundByLine = new Map<string, number>();
+    for (const receipt of inboundReceipts) {
+      const lineId = planById.get(receipt.plan_id)?.order_line_id;
+      if (!lineId) continue;
+      inboundByLine.set(
+        lineId,
+        (inboundByLine.get(lineId) || 0) +
+          stockUnits(receipt.accepted_quantity),
+      );
+    }
+    const returnsByLine = new Map<string, number>();
+    for (const row of completedReturns) {
+      if (!row.order_line_id) continue;
+      returnsByLine.set(
+        row.order_line_id,
+        (returnsByLine.get(row.order_line_id) || 0) + stockUnits(row.quantity),
+      );
+    }
+
     const discrepancies: any[] = [];
     let matched = true;
-    for (const item of po.order_items) {
-      const totalReceived = deliveries.reduce((sum, d) => {
-        const items = d.items_received;
-        if (!Array.isArray(items)) return sum;
-        const r = items.find((i: any) => i.order_item_id === item.id);
-        return sum + (r ? Number(r.quantity_received) : 0);
-      }, 0);
-      if (totalReceived < Number(item.quantity)) {
+    let orderedUnits = 0;
+    let receivedUnits = 0;
+    let returnedUnits = 0;
+    let netReceived = 0;
+    for (const item of po.order_items || []) {
+      const ordered = stockUnits(item.quantity);
+      const legacy = legacyByLine.get(item.id) || 0;
+      const inbound = inboundByLine.get(item.id) || 0;
+      const returned = returnsByLine.get(item.id) || 0;
+      const net = netReceivedUnits(legacy, inbound, returned);
+      orderedUnits += ordered;
+      receivedUnits += legacy + inbound;
+      returnedUnits += returned;
+      netReceived += net;
+      if (net < ordered) {
         matched = false;
         discrepancies.push({
           type: 'UNDER_RECEIPT',
           order_item_id: item.id,
-          ordered: item.quantity,
-          received: totalReceived,
-          variance: Number(item.quantity) - totalReceived,
+          component_name: item.component_name,
+          ordered: stockQuantity(ordered),
+          received: stockQuantity(net),
+          variance: stockQuantity(ordered - net),
+          legacy_received: stockQuantity(legacy),
+          inbound_received: stockQuantity(inbound),
+          returned: stockQuantity(returned),
+        });
+      } else if (net > ordered) {
+        matched = false;
+        discrepancies.push({
+          type: 'OVER_RECEIPT',
+          order_item_id: item.id,
+          component_name: item.component_name,
+          ordered: stockQuantity(ordered),
+          received: stockQuantity(net),
+          variance: stockQuantity(net - ordered),
+          legacy_received: stockQuantity(legacy),
+          inbound_received: stockQuantity(inbound),
+          returned: stockQuantity(returned),
         });
       }
     }
+
+    // Invoice side of the match. Invoice line items are free-form, so the
+    // document-level pre-tax goods value is compared with the PO value.
+    // Draft and cancelled invoices do not count; credit notes reduce the
+    // supplier balance and debit notes increase it.
+    const countedInvoices = invoices.filter(
+      (invoice) => !['draft', 'cancelled'].includes(invoice.status),
+    );
+    let invoiceTotal = 0;
+    let creditTotal = 0;
+    let debitTotal = 0;
+    for (const invoice of countedInvoices) {
+      const goodsValue =
+        Number(invoice.subtotal || 0) - Number(invoice.discount_amount || 0);
+      if (invoice.type === 'credit_note') creditTotal += goodsValue;
+      else if (invoice.type === 'debit_note') debitTotal += goodsValue;
+      else invoiceTotal += goodsValue;
+    }
+    const netInvoiceTotal = invoiceTotal + debitTotal - creditTotal;
+    const poTotal = Number(po.total_amount || 0);
+    const tolerance = Math.max(1, poTotal * 0.005);
+    if (poTotal > 0) {
+      if (!countedInvoices.length) {
+        matched = false;
+        discrepancies.push({
+          type: 'MISSING_INVOICE',
+          ordered: poTotal,
+          invoiced: 0,
+          variance: poTotal,
+          message:
+            'No supplier invoice has been recorded for this purchase order',
+        });
+      } else if (Math.abs(netInvoiceTotal - poTotal) > tolerance) {
+        matched = false;
+        discrepancies.push({
+          type: 'PRICE_VARIANCE',
+          ordered: poTotal,
+          invoiced: netInvoiceTotal,
+          variance: netInvoiceTotal - poTotal,
+          tolerance,
+        });
+      }
+    }
+
     await this.audit(
       orgId,
       actorId,
       'po.three_way_match',
       'purchase_order',
       poId,
-      { matched, discrepancy_count: discrepancies.length },
+      {
+        matched,
+        discrepancy_count: discrepancies.length,
+        invoice_count: countedInvoices.length,
+        completed_returns: completedReturns.length,
+        inbound_receipts: inboundReceipts.length,
+      },
     );
-    return { matched, discrepancies, po, receipt: deliveries };
+    return {
+      matched,
+      discrepancies,
+      po,
+      receipt: deliveries,
+      receipts: inboundReceipts,
+      invoices: countedInvoices,
+      summary: {
+        ordered_quantity: stockQuantity(orderedUnits),
+        received_quantity: stockQuantity(receivedUnits),
+        returned_quantity: stockQuantity(returnedUnits),
+        net_received_quantity: stockQuantity(netReceived),
+        po_total: poTotal,
+        invoice_total: invoiceTotal,
+        credit_total: creditTotal,
+        debit_total: debitTotal,
+        net_invoice_total: netInvoiceTotal,
+        invoice_count: countedInvoices.length,
+        tolerance,
+      },
+    };
   }
 
   // ============================================================

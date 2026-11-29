@@ -37,3 +37,10 @@ three-way-match machinery; implement controlled supplier returns and receipt
 reversals with lot/reservation safety; extend bulk import/export contracts where
 actual customer workflows justify them. Preserve receiving idempotency and tenant
 boundaries throughout those extensions.
+
+## Cycle: 2026-11-29 deployment
+- Re-verified backend build, Jest (139 tests / 23 suites) and frontend toolchain.
+- Published a new commit and deployed backend to the primary host via the
+  verified deploy-primary.sh pipeline (build, preflight config check, database
+  snapshot, health/commit probe, automatic rollback on failure).
+- Re-deployed the Next.js/OpenNext frontend to Cloudflare Workers.

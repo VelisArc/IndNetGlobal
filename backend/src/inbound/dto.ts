@@ -15,6 +15,16 @@ import {
 } from 'class-validator';
 import { INBOUND_STATUSES } from './entities/inbound.entity';
 import type { InboundStatus } from './entities/inbound.entity';
+import {
+  INBOUND_RETURN_DISPOSITIONS,
+  INBOUND_RETURN_REASONS,
+  INBOUND_RETURN_STATUSES,
+} from './entities/supplier-return.entity';
+import type {
+  InboundReturnDisposition,
+  InboundReturnReason,
+  InboundReturnStatus,
+} from './entities/supplier-return.entity';
 import { MAX_STOCK_QUANTITY } from '../utils/quantity.util';
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -120,4 +130,37 @@ export class ItemQueryDto {
 export class SourceQueryDto {
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page = 1;
+}
+export class CreateInboundReturnDto {
+  @IsUUID() receipt_id: string;
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0.0001)
+  @Max(MAX_STOCK_QUANTITY)
+  quantity: number;
+  @IsIn(INBOUND_RETURN_REASONS) reason: InboundReturnReason;
+  @IsIn(INBOUND_RETURN_DISPOSITIONS)
+  disposition: InboundReturnDisposition;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) notes: string;
+  @IsUUID() client_request_id: string;
+}
+export class ApproveInboundReturnDto {
+  @IsInt() @Min(1) version: number;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) notes?: string;
+}
+export class CompleteInboundReturnDto {
+  @IsInt() @Min(1) version: number;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) notes?: string;
+}
+export class CancelInboundReturnDto {
+  @IsInt() @Min(1) version: number;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
+}
+export class InboundReturnQueryDto {
+  @IsOptional() @IsIn(INBOUND_RETURN_STATUSES) status?: InboundReturnStatus;
+  @IsOptional()
+  @IsIn(INBOUND_RETURN_DISPOSITIONS)
+  disposition?: InboundReturnDisposition;
+  @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page = 1;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit = 25;
 }

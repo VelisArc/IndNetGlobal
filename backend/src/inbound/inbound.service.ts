@@ -1,26 +1,36 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Brackets, DataSource, EntityManager, In } from 'typeorm';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import {
   InboundEvent,
   InboundPlan,
   InboundReceipt,
   OPEN_INBOUND_STATUSES,
 } from './entities/inbound.entity';
+import { InboundReturn } from './entities/supplier-return.entity';
+import type { InboundReturnStatus } from './entities/supplier-return.entity';
 import {
+  ApproveInboundReturnDto,
   CancelInboundDto,
+  CancelInboundReturnDto,
+  CompleteInboundReturnDto,
   CreateInboundDto,
+  CreateInboundReturnDto,
   InboundQueryDto,
+  InboundReturnQueryDto,
   ItemQueryDto,
   ReceiveInboundDto,
   SourceQueryDto,
   UpdateInboundDto,
 } from './dto';
+import { canTransitionReturn, returnableUnits } from './supplier-return.util';
 import {
   InventoryItem,
   InventoryLot,
@@ -48,6 +58,8 @@ const RECEIVABLE_PO = ['acknowledged', 'in_transit', 'released'];
 
 @Injectable()
 export class InboundService {
+  private readonly logger = new Logger(InboundService.name);
+
   constructor(
     private readonly db: DataSource,
     private readonly operations: OperationsService,
@@ -170,6 +182,128 @@ export class InboundService {
         'This incoming plan changed. No changes were applied.',
       );
   }
+  private async returnRow(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    manager = this.db.manager,
+    lock = false,
+  ) {
+    const query = manager
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .where(
+        'ret.id = :id AND ret.plan_id = :plan AND ret.organization_id = :org',
+        { id: returnId, plan: planId, org: this.org(actor) },
+      );
+    if (lock && this.db.options.type === 'postgres')
+      query.setLock('pessimistic_write');
+    const row = await query.getOne();
+    if (!row) throw new NotFoundException('Supplier return not found');
+    return row;
+  }
+  private returnVersion(row: InboundReturn, version: number) {
+    if (row.version !== version)
+      throw new ConflictException(
+        'This supplier return changed. Refresh it before saving.',
+      );
+  }
+  private returnTransition(row: InboundReturn, to: InboundReturnStatus) {
+    if (!canTransitionReturn(row.status, to))
+      throw new ConflictException(
+        `A ${row.status} return cannot move to ${to}`,
+      );
+  }
+  private async receiptRow(
+    plan: InboundPlan,
+    receiptId: string,
+    manager: EntityManager,
+    lock = false,
+  ) {
+    const query = manager
+      .getRepository(InboundReceipt)
+      .createQueryBuilder('receipt')
+      .where(
+        'receipt.id = :id AND receipt.plan_id = :plan AND receipt.organization_id = :org',
+        { id: receiptId, plan: plan.id, org: plan.organization_id },
+      );
+    if (lock && this.db.options.type === 'postgres')
+      query.setLock('pessimistic_write');
+    const receipt = await query.getOne();
+    if (!receipt)
+      throw new NotFoundException('Receipt not found for this incoming plan');
+    return receipt;
+  }
+  private async committedReturnUnits(
+    manager: EntityManager,
+    organizationId: string,
+    receiptId: string,
+    excludeId?: string,
+  ) {
+    const query = manager
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .select('COALESCE(SUM(ret.quantity), 0)', 'committed')
+      .where(
+        'ret.organization_id = :org AND ret.receipt_id = :receipt AND ret.status != :cancelled',
+        {
+          org: organizationId,
+          receipt: receiptId,
+          cancelled: 'cancelled',
+        },
+      );
+    if (excludeId) query.andWhere('ret.id != :exclude', { exclude: excludeId });
+    return stockUnits((await query.getRawOne())?.committed);
+  }
+  private async saveReturn(
+    manager: EntityManager,
+    row: InboundReturn,
+    fields: Partial<InboundReturn>,
+  ) {
+    const result = await manager.getRepository(InboundReturn).update(
+      {
+        id: row.id,
+        organization_id: row.organization_id,
+        version: row.version,
+      },
+      { ...fields, version: row.version + 1 },
+    );
+    if (result.affected !== 1)
+      throw new ConflictException(
+        'This supplier return changed. No changes were applied.',
+      );
+  }
+  private async returnAudit(
+    manager: EntityManager,
+    actor: Actor,
+    plan: InboundPlan,
+    row: InboundReturn,
+    action: string,
+    metadata?: Record<string, unknown>,
+  ) {
+    await manager.getRepository(AuditLog).save({
+      organization_id: plan.organization_id,
+      actor_user_id: actor.id,
+      action,
+      resource_type: 'inbound_return',
+      resource_id: row.id,
+      metadata: {
+        plan_id: plan.id,
+        receipt_id: row.receipt_id,
+        quantity: row.quantity,
+        reason: row.reason,
+        disposition: row.disposition,
+        ...(metadata || {}),
+      },
+    });
+  }
+  private returnReference(plan: InboundPlan) {
+    const stem = (plan.reference || 'return')
+      .replace(/[^A-Za-z0-9_-]+/g, '')
+      .slice(0, 40);
+    return `RET-${stem || 'STOCK'}-${randomBytes(3).toString('hex').toUpperCase()}`;
+  }
+
   private async onOrder(
     manager: EntityManager,
     item: InventoryItem,
@@ -567,6 +701,24 @@ export class InboundService {
       ),
       overdue,
       rejected_deliveries: rejectedDeliveries,
+      returns: await this.returnSummary(actor),
+    };
+  }
+  async returnSummary(actor: Actor) {
+    const counts = await this.db
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .select('ret.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .where('ret.organization_id = :org', { org: this.org(actor) })
+      .groupBy('ret.status')
+      .getRawMany();
+    const statuses: Record<string, number> = {};
+    for (const row of counts) statuses[row.status] = Number(row.count);
+    return {
+      statuses,
+      open: (statuses.pending || 0) + (statuses.approved || 0),
+      total: Object.values(statuses).reduce((sum, value) => sum + value, 0),
     };
   }
   async update(actor: Actor, id: string, dto: UpdateInboundDto) {
@@ -960,7 +1112,47 @@ export class InboundService {
         take: 25,
         skip: (page - 1) * 25,
       });
-    return { items, total, page, pages: Math.ceil(total / 25) };
+    // Pending and approved returns already reserve their units; only cancelled
+    // returns release a receipt's returnable balance.
+    const committed = await this.db
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .select('ret.receipt_id', 'receipt_id')
+      .addSelect('SUM(ret.quantity)', 'quantity')
+      .where(
+        'ret.plan_id = :plan AND ret.organization_id = :org AND ret.status != :cancelled',
+        {
+          plan: plan.id,
+          org: this.org(actor),
+          cancelled: 'cancelled',
+        },
+      )
+      .groupBy('ret.receipt_id')
+      .getRawMany();
+    const committedByReceipt = new Map(
+      committed.map((row) => [
+        String(row.receipt_id),
+        stockUnits(row.quantity),
+      ]),
+    );
+    return {
+      items: items.map((receipt) => {
+        const committedUnits = committedByReceipt.get(receipt.id) || 0;
+        return {
+          ...receipt,
+          returned_quantity: stockQuantity(committedUnits),
+          returnable_quantity: stockQuantity(
+            returnableUnits(
+              stockUnits(receipt.accepted_quantity),
+              committedUnits,
+            ),
+          ),
+        };
+      }),
+      total,
+      page,
+      pages: Math.ceil(total / 25),
+    };
   }
   async events(actor: Actor, id: string, page = 1) {
     const plan = await this.plan(actor, id);
@@ -991,5 +1183,394 @@ export class InboundService {
       },
       `inbound_quality:${plan.id}`,
     );
+  }
+  async returns(actor: Actor, planId: string, page = 1) {
+    const plan = await this.plan(actor, planId);
+    const [items, total] = await this.db
+      .getRepository(InboundReturn)
+      .findAndCount({
+        where: { plan_id: plan.id, organization_id: this.org(actor) },
+        order: { created_at: 'DESC', id: 'DESC' },
+        take: 25,
+        skip: (page - 1) * 25,
+      });
+    return { items, total, page, pages: Math.ceil(total / 25) };
+  }
+  async allReturns(actor: Actor, q: InboundReturnQueryDto) {
+    const query = this.db
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .where('ret.organization_id = :org', { org: this.org(actor) });
+    if (q.status) query.andWhere('ret.status = :status', { status: q.status });
+    if (q.disposition)
+      query.andWhere('ret.disposition = :disposition', {
+        disposition: q.disposition,
+      });
+    if (q.q?.trim())
+      query.andWhere(
+        new Brackets((builder) =>
+          builder
+            .where('LOWER(ret.reference) LIKE :search')
+            .orWhere('LOWER(ret.sku) LIKE :search')
+            .orWhere('LOWER(ret.item_name) LIKE :search')
+            .orWhere('LOWER(ret.requester_name) LIKE :search'),
+        ),
+        { search: `%${q.q.trim().toLowerCase()}%` },
+      );
+    const [items, total] = await query
+      .orderBy('ret.created_at', 'DESC')
+      .addOrderBy('ret.id', 'DESC')
+      .skip((q.page - 1) * q.limit)
+      .take(q.limit)
+      .getManyAndCount();
+    return { items, total, page: q.page, pages: Math.ceil(total / q.limit) };
+  }
+  async createReturn(
+    actor: Actor,
+    planId: string,
+    dto: CreateInboundReturnDto,
+  ) {
+    const units = stockUnits(dto.quantity);
+    if (!Number.isSafeInteger(units) || units <= 0)
+      throw new BadRequestException(
+        'Return quantity must be a positive supported value',
+      );
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify({
+          plan_id: planId,
+          receipt_id: dto.receipt_id,
+          units,
+          reason: dto.reason,
+          disposition: dto.disposition,
+          notes: dto.notes,
+        }),
+      )
+      .digest('hex');
+    let created: InboundReturn;
+    let replayed = false;
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const existing = await manager.getRepository(InboundReturn).findOne({
+        where: {
+          organization_id: this.org(actor),
+          client_request_id: dto.client_request_id,
+        },
+      });
+      if (existing) {
+        if (
+          existing.plan_id !== plan.id ||
+          existing.request_fingerprint !== fingerprint
+        )
+          throw new ConflictException(
+            'Request id was already used for a different supplier return',
+          );
+        created = existing;
+        replayed = true;
+        return;
+      }
+      const receipt = await this.receiptRow(
+        plan,
+        dto.receipt_id,
+        manager,
+        true,
+      );
+      if (plan.order_line_id && !Number.isInteger(dto.quantity))
+        throw new BadRequestException(
+          'Linked PO receipts use whole units. Quantity conversion is not automatic.',
+        );
+      const committed = await this.committedReturnUnits(
+        manager,
+        plan.organization_id,
+        receipt.id,
+      );
+      const available = returnableUnits(
+        stockUnits(receipt.accepted_quantity),
+        committed,
+      );
+      if (units > available)
+        throw new ConflictException(
+          `This receipt has only ${stockQuantity(available)} ${plan.unit || 'units'} available to return`,
+        );
+      if (receipt.lot_id) {
+        const lot = await manager
+          .getRepository(InventoryLot)
+          .findOne({ where: { id: receipt.lot_id, item_id: plan.item_id } });
+        if (!lot)
+          throw new ConflictException(
+            'The receipt lot no longer exists for this inventory item',
+          );
+      }
+      const repo = manager.getRepository(InboundReturn);
+      created = await repo.save(
+        repo.create({
+          organization_id: plan.organization_id,
+          plan_id: plan.id,
+          receipt_id: receipt.id,
+          purchase_order_id: plan.purchase_order_id,
+          order_line_id: plan.order_line_id,
+          item_id: plan.item_id,
+          warehouse_id: plan.warehouse_id,
+          lot_id: receipt.lot_id,
+          sku: plan.sku,
+          item_name: plan.item_name,
+          unit: plan.unit,
+          reference: this.returnReference(plan),
+          quantity: dto.quantity,
+          reason: dto.reason,
+          disposition: dto.disposition,
+          notes: dto.notes,
+          requested_by: actor.id,
+          requester_name: this.actorName(actor),
+          client_request_id: dto.client_request_id,
+          request_fingerprint: fingerprint,
+        }),
+      );
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_requested',
+        `Return requested for ${dto.quantity} ${plan.unit || 'units'} (${dto.reason}); stock has not moved yet`,
+        {
+          return_id: created.id,
+          receipt_id: receipt.id,
+          reason: dto.reason,
+          disposition: dto.disposition,
+        },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        created,
+        'inbound.return.requested',
+      );
+    });
+    return {
+      return: await this.returnRow(actor, planId, created.id),
+      idempotent_replay: replayed,
+    };
+  }
+  async approveReturn(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    dto: ApproveInboundReturnDto,
+  ) {
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const row = await this.returnRow(actor, planId, returnId, manager, true);
+      this.returnVersion(row, dto.version);
+      this.returnTransition(row, 'approved');
+      if (row.requested_by === actor.id)
+        throw new ForbiddenException(
+          'A different workspace member must approve this supplier return',
+        );
+      await this.saveReturn(manager, row, {
+        status: 'approved',
+        approved_by: actor.id,
+        approver_name: this.actorName(actor),
+        approved_at: new Date(),
+        resolution_notes: dto.notes || row.resolution_notes || '',
+      });
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_approved',
+        `Return approved for ${row.quantity} ${row.unit || 'units'} (${row.disposition}); stock still unchanged`,
+        { return_id: row.id },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        row,
+        'inbound.return.approved',
+      );
+    });
+    return this.returnRow(actor, planId, returnId);
+  }
+  async completeReturn(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    dto: CompleteInboundReturnDto,
+  ) {
+    const completed = await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const row = await this.returnRow(actor, planId, returnId, manager, true);
+      this.returnVersion(row, dto.version);
+      this.returnTransition(row, 'completed');
+      await this.receiptRow(plan, row.receipt_id, manager, true);
+      const item = await this.item(
+        actor,
+        row.item_id,
+        row.warehouse_id,
+        manager,
+        true,
+      );
+      const units = stockUnits(row.quantity);
+      const onHand = stockUnits(item.quantity_on_hand);
+      const reserved = stockUnits(item.quantity_reserved);
+      if (units > onHand)
+        throw new ConflictException(
+          'Return quantity exceeds on-hand stock. Reconcile inventory before completing this return.',
+        );
+      if (units > onHand - reserved)
+        throw new ConflictException(
+          'This return would consume reserved stock. Release the reservation or reduce the return quantity.',
+        );
+      const onHandAfter = onHand - units;
+      const availableAfter = onHandAfter - reserved;
+      if (row.lot_id) {
+        const lot = await manager
+          .getRepository(InventoryLot)
+          .findOne({ where: { id: row.lot_id, item_id: item.id } });
+        if (!lot)
+          throw new ConflictException(
+            'The linked lot no longer exists for this inventory item',
+          );
+        const lotUnits = stockUnits(lot.quantity);
+        if (lotUnits < units)
+          throw new ConflictException(
+            'Return quantity exceeds the linked lot balance',
+          );
+        await manager
+          .getRepository(InventoryLot)
+          .update(lot.id, { quantity: stockQuantity(lotUnits - units) });
+      }
+      const result = await manager.getRepository(InventoryItem).update(
+        { id: item.id, warehouse_id: item.warehouse_id, version: item.version },
+        {
+          quantity_on_hand: stockQuantity(onHandAfter),
+          quantity_available: stockQuantity(availableAfter),
+          status:
+            onHandAfter <= 0
+              ? 'out_of_stock'
+              : availableAfter <= stockUnits(item.reorder_point)
+                ? 'low_stock'
+                : 'in_stock',
+        },
+      );
+      if (result.affected !== 1)
+        throw new ConflictException(
+          'Inventory changed concurrently. Retry with a refreshed return.',
+        );
+      const movement = await manager.getRepository(InventoryMovement).save({
+        item_id: item.id,
+        warehouse_id: item.warehouse_id,
+        movement_type: 'out',
+        quantity: row.quantity,
+        reference: row.id,
+        reference_type: 'supplier_return',
+        notes:
+          `Supplier return (${row.reason}/${row.disposition}): ${row.notes}`.slice(
+            0,
+            2000,
+          ),
+        performed_by: actor.id,
+        status: 'completed',
+      });
+      await this.saveReturn(manager, row, {
+        status: 'completed',
+        completed_by: actor.id,
+        completer_name: this.actorName(actor),
+        completed_at: new Date(),
+        movement_id: movement.id,
+        resolution_notes: dto.notes
+          ? [row.resolution_notes, dto.notes]
+              .filter(Boolean)
+              .join('\n')
+              .slice(0, 2000)
+          : row.resolution_notes || '',
+      });
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_completed',
+        `Returned ${row.quantity} ${row.unit || 'units'} to the supplier (${row.disposition}); stock reduced by ${row.quantity}`,
+        {
+          return_id: row.id,
+          movement_id: movement.id,
+          lot_id: row.lot_id,
+        },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        row,
+        'inbound.return.completed',
+        { movement_id: movement.id },
+      );
+      return { row, plan };
+    });
+    if (completed.row.disposition !== 'scrap') {
+      const recovery =
+        completed.row.disposition === 'replacement'
+          ? 'replacement'
+          : 'credit note';
+      try {
+        await this.operations.create(
+          actor,
+          {
+            title: `Recover supplier ${recovery}: ${completed.row.sku}`.slice(
+              0,
+              200,
+            ),
+            description: `${completed.row.reference}: ${completed.row.quantity} ${completed.row.unit || 'units'} returned from ${completed.plan.supplier_name || 'the supplier'} (${completed.row.reason}). Confirm the supplier ${recovery} against receipt ${completed.row.receipt_id}.`,
+            priority: 'high',
+            resource_type: 'inbound_plan',
+            resource_id: completed.plan.id,
+          },
+          `inbound_return:${completed.row.id}`,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Supplier recovery task failed for return ${completed.row.id}: ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
+      }
+    }
+    return this.returnRow(actor, planId, returnId);
+  }
+  async cancelReturn(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    dto: CancelInboundReturnDto,
+  ) {
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const row = await this.returnRow(actor, planId, returnId, manager, true);
+      this.returnVersion(row, dto.version);
+      this.returnTransition(row, 'cancelled');
+      await this.saveReturn(manager, row, {
+        status: 'cancelled',
+        cancelled_by: actor.id,
+        canceller_name: this.actorName(actor),
+        cancelled_at: new Date(),
+        resolution_notes: dto.reason,
+      });
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_cancelled',
+        `Return cancelled; ${row.quantity} ${row.unit || 'units'} released back to returnable stock`,
+        { return_id: row.id, reason: dto.reason },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        row,
+        'inbound.return.cancelled',
+        { reason: dto.reason },
+      );
+    });
+    return this.returnRow(actor, planId, returnId);
   }
 }

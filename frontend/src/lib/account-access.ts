@@ -48,6 +48,9 @@ export const COMPANY_ONLY_PREFIXES: readonly string[] = [
   '/workspace/reviews',
   '/workspace/subscriptions',
   '/workspace/rfqs',
+  '/workspace/integrations',
+  '/workspace/portal',
+  '/workspace/warranty',
 ];
 
 const MODULE_LABELS: Record<string, string> = {
@@ -77,6 +80,9 @@ const MODULE_LABELS: Record<string, string> = {
   '/workspace/reviews': 'Customer Reviews',
   '/workspace/subscriptions': 'Subscription',
   '/workspace/rfqs': 'RFQs',
+  '/workspace/integrations': 'Integrations Hub',
+  '/workspace/portal': 'Supplier Portal',
+  '/workspace/warranty': 'Warranty & Field Service',
 };
 
 export function matchedCompanyOnlyPrefix(pathname: string): string | null {

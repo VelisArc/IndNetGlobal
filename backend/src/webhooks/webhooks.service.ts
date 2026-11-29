@@ -15,6 +15,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { DomainEventsService } from '../events/domain-events.service';
 import { requireFields, requireString } from '../utils/validation.util';
 import { WebhookDelivery } from './entities/webhook-delivery.entity';
 import {
@@ -50,6 +51,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     @InjectRepository(WebhookDelivery)
     private readonly deliveryRepo: Repository<WebhookDelivery>,
     private readonly auditService: AuditService,
+    private readonly domainEvents: DomainEventsService,
   ) {}
 
   onModuleInit(): void {
@@ -544,6 +546,12 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     data: Record<string, any>,
   ): Promise<void> {
     if (!orgId || !eventType) return;
+    // Mirror the event onto the in-process bus first. Internal consumers (the
+    // automation engine) must observe webhook-topic events they do not
+    // subscribe to over HTTP; failures are isolated inside the bus.
+    void this.domainEvents
+      ?.emit({ organization_id: orgId, event_type: eventType, data })
+      .catch(() => undefined);
     try {
       const endpoints = await this.endpointRepo
         .createQueryBuilder('ep')

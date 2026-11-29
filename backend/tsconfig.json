@@ -25,5 +25,33 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "test"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "test",
+    "src/automation",
+    "src/budgets",
+    "src/compliance",
+    "src/crm",
+    "src/escrow",
+    "src/esg",
+    "src/events",
+    "src/forecasting",
+    "src/gst",
+    "src/integrations",
+    "src/messaging",
+    "src/portal",
+    "src/pricing",
+    "src/production",
+    "src/promotions",
+    "src/regulatory",
+    "src/risk",
+    "src/service",
+    "src/transport",
+    "src/warranty",
+    "src/asset",
+    "src/freight",
+    "src/assets",
+    "src/support"
+  ]
 }

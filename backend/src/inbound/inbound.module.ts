@@ -24,5 +24,8 @@ import { PoInboundSubscriber } from './po-inbound.subscriber';
   ],
   controllers: [InboundController],
   providers: [InboundService, PoInboundSubscriber],
+  // Logistics allocates delivered freight into landed costs through the
+  // receiving service so the moving-average valuation stays single-sourced.
+  exports: [InboundService],
 })
 export class InboundModule {}

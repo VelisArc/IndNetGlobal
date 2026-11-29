@@ -1,0 +1,6 @@
+# The admin console moved out of the business workspace.
+/workspace/admin /admin 308
+/workspace/admin/* /admin/:splat 308
+# `/product/:id` and `/supplier/:id` are real Next routes on the Worker
+# deployment. Redirecting supplier URLs to the query-string shell stripped
+# their generated metadata and made sitemap entries redirect instead of load.

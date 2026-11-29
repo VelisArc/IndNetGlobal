@@ -35,6 +35,51 @@ export const WEBHOOK_EVENT_TOPICS = [
   'quality.ncr_updated',
   'quality.ncr_closed',
   'dispute.escalated',
+  'gst.einvoice_generated',
+  'gst.einvoice_cancelled',
+  'gst.eway_generated',
+  'freight.booked',
+  'freight.dispatched',
+  'freight.in_transit',
+  'freight.delivered',
+  'freight.cancelled',
+  'price.campaign_published',
+  'price.book_activated',
+  // Sales CRM (leads / opportunities / activities)
+  'crm.lead_created',
+  'crm.lead_status_changed',
+  'crm.lead_converted',
+  'crm.lead_lost',
+  'crm.opportunity_stage_changed',
+  'crm.opportunity_won',
+  'crm.opportunity_lost',
+  // Workspace automation engine
+  'automation.rule_triggered',
+  // Integrations hub
+  'integration.connection_created',
+  'integration.sync_succeeded',
+  'integration.sync_failed',
+  // Supplier portal
+  'portal.invite_created',
+  'portal.invite_revoked',
+  'portal.po_acknowledged',
+  'portal.asn_submitted',
+  'portal.invoice_submitted',
+  'portal.bid_submitted',
+  // Warranty & field service
+  'warranty.registered',
+  'warranty.ticket_created',
+  'warranty.ticket_escalated',
+  'warranty.ticket_closed',
+  // Asset serial lifecycle
+  'asset.serial_registered',
+  'asset.status_changed',
+  // Manufacturing production orders
+  'production.order_created',
+  'production.order_released',
+  'production.component_issued',
+  'production.order_completed',
+  'production.order_cancelled',
 ] as const;
 
 export type WebhookEventTopic = (typeof WEBHOOK_EVENT_TOPICS)[number];

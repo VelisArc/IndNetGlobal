@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
+  Bell,
   CheckCircle,
   Clock,
   Crown,
@@ -47,6 +48,16 @@ import {
   Webhook,
   FileSpreadsheet,
   Gavel,
+  TrendingUp,
+  AlertTriangle,
+  Plug,
+  Link2,
+  Shield,
+  Factory,
+  ScanBarcode,
+  Wrench,
+  Lock,
+  Smartphone,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -90,6 +101,7 @@ const navGroups = [
       { href: '/workspace/contracts', label: 'Contracts & Budgets', icon: FileSpreadsheet },
       { href: '/workspace/payments', label: 'Payments', icon: CreditCard },
       { href: '/workspace/disputes', label: 'Order Disputes', icon: Scale },
+      { href: '/workspace/gst', label: 'GST & e-Invoicing', icon: FileSpreadsheet },
     ],
   },
   {
@@ -98,10 +110,19 @@ const navGroups = [
       { href: '/workspace/operations', label: 'Operations Center', icon: ListChecks },
       { href: '/workspace/inventory', label: 'Inventory', icon: Warehouse },
       { href: '/workspace/stock-control', label: 'Stock Control', icon: ClipboardCheck },
+      { href: '/workspace/forecasting', label: 'Demand Forecasting', icon: TrendingUp },
+      { href: '/workspace/risk', label: 'Supplier Risk', icon: AlertTriangle },
       { href: '/workspace/inbound', label: 'Inbound Receiving', icon: Truck },
       { href: '/workspace/quality', label: 'Quality & NCR', icon: ShieldCheck },
+      { href: '/workspace/production', label: 'Production Planning', icon: Factory },
+      { href: '/workspace/asset-serials', label: 'Serial & Asset Tracking', icon: ScanBarcode },
+      { href: '/workspace/service', label: 'Warranty & Service Desk', icon: Wrench },
+      { href: '/workspace/escrow', label: 'Buyer Protection', icon: Lock },
       { href: '/workspace/shipments', label: 'Shipments', icon: Truck },
+      { href: '/workspace/transport', label: 'Transport & Freight', icon: Truck },
+      { href: '/workspace/pricing', label: 'Price Intelligence', icon: Tag },
       { href: '/workspace/documents', label: 'Documents', icon: FolderOpen },
+      { href: '/workspace/messaging', label: 'WhatsApp & SMS', icon: Smartphone },
       { href: '/workspace/chat', label: 'Messages', icon: MessageSquare },
     ],
   },
@@ -110,6 +131,7 @@ const navGroups = [
     items: [
       { href: '/workspace/assistant', label: 'AI Assistant', icon: Sparkles },
       { href: '/workspace/analytics', label: 'Analytics', icon: BarChart3 },
+      { href: '/workspace/notifications', label: 'Notifications', icon: Bell },
       { href: '/workspace/audit', label: 'Audit Log', icon: Clock },
     ],
   },
@@ -122,8 +144,12 @@ const navGroups = [
       { href: '/workspace/reviews', label: 'Customer Reviews', icon: Star },
       { href: '/workspace/subscriptions', label: 'Subscription', icon: Crown },
       { href: '/workspace/settings', label: 'Settings', icon: Settings },
+      { href: '/workspace/favorites', label: 'Saved Products', icon: Heart },
       { href: '/workspace/api-keys', label: 'API Keys', icon: KeyRound },
       { href: '/workspace/webhooks', label: 'Webhooks', icon: Webhook },
+      { href: '/workspace/integrations', label: 'Integrations', icon: Plug },
+      { href: '/workspace/portal', label: 'Supplier Portal', icon: Link2 },
+      { href: '/workspace/warranty', label: 'Warranty & Field Service', icon: Shield },
     ],
   },
 ];
@@ -140,6 +166,11 @@ const featureFlagMap: Record<string, boolean> = {
   '/workspace/chat': appConfig.features.enableChat,
   '/workspace/analytics': appConfig.features.enableAnalytics,
   '/workspace/assistant': appConfig.features.enableAnalytics,
+  '/workspace/forecasting': appConfig.features.enableProcurement,
+  '/workspace/risk': appConfig.features.enableProcurement,
+  '/workspace/integrations': appConfig.features.enableProcurement,
+  '/workspace/portal': appConfig.features.enableProcurement,
+  '/workspace/warranty': appConfig.features.enableProcurement,
 };
 
 // The platform console is its own surface. It reuses the workspace sidebar

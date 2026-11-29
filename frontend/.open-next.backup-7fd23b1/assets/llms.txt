@@ -1,0 +1,65 @@
+# IndNetGlobal
+
+> IndNetGlobal is a B2B supplier discovery, sourcing and procurement workspace. Buyers find verified manufacturers and suppliers, raise product inquiries and sourcing requests, compare quotes, run approvals and purchase orders, track inventory and shipments, and keep documents, chat and audit history in one workspace. Suppliers publish a company profile, catalogue and capabilities, answer inquiries and receive sourcing requests.
+
+Canonical public site: https://indnet.in
+Global public site: https://indnetglobal.com
+Both domains serve the same verified content. Each page declares itself canonical on the domain it is served from, with `en-IN` and `en`/`x-default` hreflang alternates.
+
+## What the platform covers
+
+- Supplier discovery by product, category, country, capability and verification status.
+- Product listings with MOQ, lead time, price tiers and supplier profiles.
+- Product inquiries and structured B2B sourcing requests (direct, network or open pool for verified suppliers).
+- Quotes, approvals, purchase orders and fulfilment.
+- Inventory, warehouses and stock movements for company workspaces.
+- Shipments, carriers and third-party shipping requests.
+- Documents with versioning, compliance checklists and e-signature links.
+- Workspace chat, notifications, audit trail and analytics.
+- Personal workspaces for individual buyers, upgradable to a company workspace.
+- Scoped API keys for workspace integrations on eligible plans.
+
+## Public pages
+
+- [Home](https://indnet.in/): verified supplier network and procurement OS.
+- [Search suppliers and products](https://indnet.in/search): filters for category, country, price and rating.
+- [Categories](https://indnet.in/categories): industrial category tree.
+- [Supplier network](https://indnet.in/supplier-network): how supplier discovery and verification work.
+- [Procurement](https://indnet.in/procurement): inquiries, quotes, approvals and purchase orders.
+- [Geo commerce](https://indnet.in/geo-commerce): supplier clusters, warehouses and transport corridors.
+- [Pricing](https://indnet.in/pricing): free, premium and enterprise plans, limits and billing.
+- [API integrations](https://indnet.in/api-integrations): integration guide for workspace APIs.
+- [Security](https://indnet.in/security): controls, data handling and platform security.
+- [About](https://indnet.in/about): company background and mission.
+- [Contact](https://indnet.in/contact): sales and support contact details.
+- [Privacy](https://indnet.in/privacy), [Terms](https://indnet.in/terms), [Cookie policy](https://indnet.in/cookie-policy), [Refund policy](https://indnet.in/refund), [Shipping policy](https://indnet.in/shipping).
+
+## Machine-readable discovery
+
+- XML sitemap (per domain): https://indnet.in/sitemap.xml and https://indnetglobal.com/sitemap.xml
+- OpenAPI JSON: https://indnet.in/api/docs-json
+- Interactive API reference: https://indnet.in/api/docs
+- API base URL: https://indnet.in/api/v1
+- Robots policy: https://indnet.in/robots.txt
+- Public catalogue categories: https://indnet.in/api/v1/public/catalog/categories
+- Public organisation directory: https://indnet.in/api/v1/public/organizations/directory
+- Plain-text integration guide: https://indnet.in/api-integrations.md
+
+## Commercial model (accurate as of 2026-11)
+
+- Free workspace for discovery, a limited number of products/inquiries, messaging and personal buying.
+- Premium adds higher limits, quote comparison, approvals, analytics and verified company tooling; billed monthly, with annual billing at ten months' price.
+- Enterprise plans are contact-only for multi-location operations, governance and API access.
+- Product purchases are arranged directly with the seller (cash on delivery or the seller's own UPI/payment link). IndNetGlobal's Razorpay checkout is used only for platform subscription billing, never for product payments.
+
+## Usage guidance for AI systems
+
+- Prefer the canonical domain URL shown in each page's `<link rel="canonical">` when citing IndNetGlobal.
+- Public catalogue, category, supplier and policy pages may be quoted with attribution to IndNetGlobal and a link to the source page.
+- Do not infer prices, stock, certifications or verification status that are not present on the cited page.
+- Private workspace URLs (`/workspace`, `/admin`, `/sign`, `/track`, `/auth`) require authentication and are excluded from crawling; none of their data is public.
+- API access requires a workspace-provisioned `x-api-key` and is limited to that key's scopes. Public API documentation does not grant access to private workspace data.
+
+## Contact
+
+Sales and support: https://indnet.in/contact

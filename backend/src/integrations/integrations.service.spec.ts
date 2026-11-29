@@ -114,6 +114,7 @@ describe('IntegrationsService', () => {
       status: 'active',
       direction: 'outbound',
       credentials_encrypted: '',
+      failure_count: 0,
     });
     // custom_rest without a stored endpoint_url: the run fails and the
     // connection degrades to error, which is surfaced to the workspace.

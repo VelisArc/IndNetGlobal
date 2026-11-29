@@ -381,22 +381,26 @@ export class IntegrationsService {
     let httpStatus: number | null = null;
     let errorSummary: string | null = null;
 
-    if (definition.endpoint_based && credentials.endpoint_url) {
-      const digest = await this.buildDigest(actor.organization_id);
-      recordsProcessed = digest.record_count;
-      try {
-        const target = await assertPublicHttpTarget(credentials.endpoint_url);
-        const outcome = await postIntegrationPayload(
-          { url: target.toString(), bearerToken: credentials.bearer_token },
-          JSON.stringify(digest),
-          connection.credentials_encrypted,
-        );
-        httpStatus = outcome.httpStatus;
-        if (!outcome.ok) {
-          errorSummary = outcome.error || `endpoint answered HTTP ${outcome.httpStatus}`;
+    if (definition.endpoint_based) {
+      if (!credentials.endpoint_url) {
+        errorSummary = 'Endpoint-based connection requires an endpoint URL';
+      } else {
+        const digest = await this.buildDigest(actor.organization_id);
+        recordsProcessed = digest.record_count;
+        try {
+          const target = await assertPublicHttpTarget(credentials.endpoint_url);
+          const outcome = await postIntegrationPayload(
+            { url: target.toString(), bearerToken: credentials.bearer_token },
+            JSON.stringify(digest),
+            connection.credentials_encrypted,
+          );
+          httpStatus = outcome.httpStatus;
+          if (!outcome.ok) {
+            errorSummary = outcome.error || `endpoint answered HTTP ${outcome.httpStatus}`;
+          }
+        } catch (err: any) {
+          errorSummary = String(err?.message || err).slice(0, 500);
         }
-      } catch (err: any) {
-        errorSummary = String(err?.message || err).slice(0, 500);
       }
     }
 

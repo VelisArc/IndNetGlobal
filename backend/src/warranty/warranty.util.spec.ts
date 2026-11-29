@@ -50,7 +50,7 @@ describe('warranty SLA and coverage math', () => {
     ).toBe('breached');
     expect(
       ticketSlaState(
-        { ...base, resolution_due_at: new Date('2026-11-30T11:00:00Z'), resolved_at: new Date('2026-11-30T11:30:00Z') },
+        { ...base, resolution_due_at: new Date('2026-11-30T11:00:00Z'), resolved_at: new Date('2026-11-30T10:30:00Z') },
         now,
       ).resolution,
     ).toBe('met');

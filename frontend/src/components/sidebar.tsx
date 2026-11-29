@@ -171,6 +171,9 @@ const featureFlagMap: Record<string, boolean> = {
   '/workspace/integrations': appConfig.features.enableProcurement,
   '/workspace/portal': appConfig.features.enableProcurement,
   '/workspace/warranty': appConfig.features.enableProcurement,
+  '/workspace/gst': appConfig.features.enableProcurement,
+  '/workspace/transport': appConfig.features.enableProcurement,
+  '/workspace/pricing': appConfig.features.enableProcurement,
 };
 
 // The platform console is its own surface. It reuses the workspace sidebar

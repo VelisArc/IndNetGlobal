@@ -504,7 +504,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     }
     if (!endpoint.is_active) {
       existing.status = 'failed';
-      existing.next_attempt_at = null;
+      existing.next_attempt_at = new Date(Date.now() + 300_000);
       existing.error_message = 'Endpoint is disabled';
       await this.deliveryRepo.save(existing);
       throw new BadRequestException('Enable the webhook endpoint before retrying');
@@ -615,7 +615,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
           if (!endpoint.is_active) {
             delivery.status = 'failed';
             delivery.error_message = 'Endpoint is disabled';
-            delivery.next_attempt_at = null;
+            delivery.next_attempt_at = new Date(Date.now() + 300_000);
             await this.deliveryRepo.save(delivery);
             return;
           }
@@ -874,11 +874,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
           retryable,
           response.retryAfter,
         );
-        delivery.status = retryPlan.retry
-          ? 'failed'
-          : retryable
-            ? 'dead_letter'
-            : 'failed';
+        delivery.status = retryPlan.retry ? 'failed' : 'dead_letter';
         delivery.next_attempt_at = retryPlan.nextAttemptAt;
         delivery.error_message = `HTTP ${response.status}`;
         endpoint.failure_count = Number(endpoint.failure_count || 0) + 1;
@@ -889,11 +885,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
       delivery.duration_ms = Math.max(1, Date.now() - started);
       const retryable = !(error instanceof BadRequestException);
       const retryPlan = planWebhookRetry(delivery.attempt_count, retryable);
-      delivery.status = retryPlan.retry
-        ? 'failed'
-        : retryable
-          ? 'dead_letter'
-          : 'failed';
+      delivery.status = retryPlan.retry ? 'failed' : 'dead_letter';
       delivery.next_attempt_at = retryPlan.nextAttemptAt;
       delivery.error_message = String(error?.message || 'Delivery failed').slice(
         0,

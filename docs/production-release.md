@@ -27,9 +27,11 @@ interval is 15 seconds; `WEBHOOK_RETRY_INTERVAL_MS` accepts 5000–300000 and
 `WEBHOOK_RETRY_ENABLED=false` pauses processing without deleting queued work.
 Transient network errors and HTTP 408, 425, 429, or 5xx responses retry; a
 `Retry-After` response header is honored up to one hour. Other 4xx/redirect
-responses stop in the failed state for operator review. Replaying dead letters
-queues a fresh retry cycle without waiting on receiver network calls. Delivery
-is at least once, so receivers should deduplicate on `X-IndNet-Delivery`.
+responses enter the dead-letter queue for operator review. Disabled endpoints
+pause retries and resume queued deliveries when re-enabled. Replaying dead
+letters queues a fresh retry cycle without waiting on receiver network calls.
+Delivery is at least once, so receivers should deduplicate on
+`X-IndNet-Delivery`.
 Webhook DNS answers are all checked against private and reserved address ranges,
 then the selected public address is pinned to the request socket to prevent DNS
 rebinding. Redirects are not followed, requests time out after eight seconds,

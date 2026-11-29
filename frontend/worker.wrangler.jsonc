@@ -4,6 +4,12 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-06-17",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "routes": [
+    { "pattern": "indnet.in/*", "zone_name": "indnet.in" },
+    { "pattern": "www.indnet.in/*", "zone_name": "indnet.in" },
+    { "pattern": "indnetglobal.com/*", "zone_name": "indnetglobal.com" },
+    { "pattern": "www.indnetglobal.com/*", "zone_name": "indnetglobal.com" }
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

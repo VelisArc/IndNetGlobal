@@ -3,10 +3,12 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, MoreThan, DataSource, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import {
   Invoice,
   PaymentTransaction,
@@ -79,6 +81,7 @@ export class PaymentService {
     private readonly recurringRepo: Repository<RecurringInvoiceSchedule>,
     private readonly auditService: AuditService,
     private readonly dataSource: DataSource,
+    @Optional() private readonly webhooks?: WebhooksService,
   ) {}
 
   // ============================================================
@@ -260,6 +263,14 @@ export class PaymentService {
       resource_id: saved.id,
       metadata: { po_id: dto.po_id, total: dto.total_amount },
     });
+    await this.webhooks?.dispatchEvent(dto.organization_id, 'invoice.created', {
+      invoice_id: saved.id,
+      invoice_number: saved.invoice_number,
+      po_id: saved.po_id,
+      total_amount: saved.total_amount,
+      currency: saved.currency,
+      status: saved.status,
+    });
     return saved;
   }
 
@@ -321,6 +332,20 @@ export class PaymentService {
       resource_type: 'invoice',
       resource_id: id,
     });
+    if (status === 'paid') {
+      await this.webhooks?.dispatchEvent(
+        invoice.organization_id,
+        'invoice.paid',
+        {
+          invoice_id: saved.id,
+          invoice_number: saved.invoice_number,
+          po_id: saved.po_id,
+          total_amount: saved.total_amount,
+          currency: saved.currency,
+          status: saved.status,
+        },
+      );
+    }
     return saved;
   }
 
@@ -425,6 +450,14 @@ export class PaymentService {
           method: dto.payment_method,
           invoice_id: dto.invoice_id,
         },
+      });
+
+      await this.webhooks?.dispatchEvent(dto.organization_id, 'invoice.paid', {
+        transaction_id: saved.id,
+        invoice_id: dto.invoice_id || null,
+        amount: saved.amount,
+        currency: saved.currency,
+        payment_method: saved.payment_method,
       });
 
       return saved;
@@ -534,6 +567,14 @@ export class PaymentService {
           reason: data.reason,
         },
       });
+      await this.webhooks?.dispatchEvent(orgId, 'adjustment_note.issued', {
+        invoice_id: saved.id,
+        invoice_number: saved.invoice_number,
+        type: 'credit_note',
+        original_invoice_id: original.id,
+        amount: creditAmount,
+      });
+
       return saved;
     });
   }
@@ -606,6 +647,14 @@ export class PaymentService {
           reason: data.reason,
         },
       });
+      await this.webhooks?.dispatchEvent(orgId, 'adjustment_note.issued', {
+        invoice_id: saved.id,
+        invoice_number: saved.invoice_number,
+        type: 'debit_note',
+        original_invoice_id: original.id,
+        amount: debitAmount,
+      });
+
       return saved;
     });
   }
@@ -1212,5 +1261,470 @@ export class PaymentService {
       })),
       notes: invoice.notes,
     };
+  }
+
+  async createInvoiceFromPo(
+    orgId: string,
+    poId: string,
+    options: {
+      basis?: 'ordered' | 'net_received';
+      issue?: boolean;
+      due_days?: number;
+      tax_amount?: number;
+      shipping_amount?: number;
+      discount_amount?: number;
+      invoice_number?: string;
+      notes?: string;
+    } = {},
+    actorId?: string,
+  ): Promise<Invoice> {
+    const po = await this.dataSource
+      .getRepository('procurement_purchase_orders')
+      .findOne({ where: { id: poId, organization_id: orgId } }) as any;
+    if (!po) throw new NotFoundException('Purchase order not found');
+
+    const orderItems = (await this.dataSource
+      .getRepository('procurement_order_items')
+      .find({ where: { purchase_order_id: poId } })) as any[];
+    if (!orderItems.length) {
+      throw new BadRequestException(
+        'Purchase order has no line items to invoice',
+      );
+    }
+
+    const basis = options.basis === 'net_received' ? 'net_received' : 'ordered';
+    const netByLine = new Map<string, number>();
+    if (basis === 'net_received') {
+      const plans = (await this.dataSource
+        .getRepository('inventory_inbound_plans')
+        .find({
+          where: { purchase_order_id: poId, organization_id: orgId },
+        })) as any[];
+      const planLine = new Map<string, string>(
+        plans
+          .filter((p) => p.order_line_id)
+          .map((p) => [p.id, p.order_line_id]),
+      );
+      if (plans.length) {
+        const receipts = (await this.dataSource
+          .getRepository('inventory_inbound_receipts')
+          .find({
+            where: { organization_id: orgId, plan_id: In(plans.map((p) => p.id)) },
+          })) as any[];
+        for (const r of receipts) {
+          const lineId = planLine.get(r.plan_id);
+          if (!lineId) continue;
+          netByLine.set(
+            lineId,
+            (netByLine.get(lineId) || 0) + Number(r.accepted_quantity || 0),
+          );
+        }
+        const returns = (await this.dataSource
+          .getRepository('inventory_inbound_returns')
+          .find({
+            where: {
+              organization_id: orgId,
+              plan_id: In(plans.map((p) => p.id)),
+              status: 'completed',
+            },
+          })) as any[];
+        for (const ret of returns) {
+          if (!ret.order_line_id) continue;
+          netByLine.set(
+            ret.order_line_id,
+            Math.max(
+              0,
+              (netByLine.get(ret.order_line_id) || 0) -
+                Number(ret.quantity || 0),
+            ),
+          );
+        }
+      }
+    }
+
+    const lineItems = orderItems
+      .map((item) => {
+        const qty =
+          basis === 'net_received'
+            ? (netByLine.get(item.id) ?? Number(item.received_quantity || 0))
+            : Number(item.quantity || 0);
+        const unitPrice = Number(item.unit_price || 0);
+        const total = Number((qty * unitPrice).toFixed(2));
+        return {
+          order_item_id: item.id,
+          component_name: item.component_name,
+          description: item.component_name,
+          quantity: qty,
+          unit_price: unitPrice,
+          total,
+        };
+      })
+      .filter((line) => line.quantity > 0);
+
+    if (!lineItems.length) {
+      throw new BadRequestException(
+        basis === 'net_received'
+          ? 'No net received quantities exist to invoice for this purchase order'
+          : 'No positive line quantities exist on this purchase order',
+      );
+    }
+
+    const subtotal = Number(
+      lineItems.reduce((sum, l) => sum + l.total, 0).toFixed(2),
+    );
+    const taxAmount = Number(
+      options.tax_amount ?? po.tax_details?.tax_amount ?? 0,
+    );
+    const shippingAmount = Number(
+      options.shipping_amount ?? po.tax_details?.shipping_cost ?? 0,
+    );
+    const discountAmount = Number(
+      options.discount_amount ?? po.tax_details?.discounts ?? 0,
+    );
+    const totalAmount = Math.max(
+      0,
+      Number((subtotal + taxAmount + shippingAmount - discountAmount).toFixed(2)),
+    );
+    const invoiceDate = new Date();
+    const dueDays = Math.max(0, Math.min(365, Number(options.due_days ?? 30)));
+    const dueDate = new Date(
+      invoiceDate.getTime() + dueDays * 24 * 60 * 60 * 1000,
+    );
+
+    const invoice = this.invoiceRepo.create({
+      organization_id: orgId,
+      po_id: po.id,
+      invoice_number:
+        options.invoice_number ||
+        `INV-${po.po_number}-${Date.now().toString().slice(-4)}`,
+      type: 'standard',
+      supplier_name: po.supplier_name || null,
+      invoice_date: invoiceDate.toISOString().slice(0, 10),
+      due_date: dueDate.toISOString().slice(0, 10),
+      subtotal,
+      tax_amount: taxAmount,
+      shipping_amount: shippingAmount,
+      discount_amount: discountAmount,
+      total_amount: totalAmount,
+      currency: po.currency || 'INR',
+      status: options.issue ? 'issued' : 'draft',
+      line_items: lineItems,
+      amount_paid: 0,
+      amount_remaining: totalAmount,
+      notes:
+        options.notes ||
+        `Generated from ${po.po_number} (${basis === 'net_received' ? 'net received' : 'ordered'} quantities)`,
+    } as any);
+    const saved = (await this.invoiceRepo.save(invoice)) as unknown as Invoice;
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'invoice.create_from_po',
+      resource_type: 'invoice',
+      resource_id: saved.id,
+      metadata: {
+        po_id: po.id,
+        po_number: po.po_number,
+        basis,
+        line_count: lineItems.length,
+        total_amount: totalAmount,
+      },
+    });
+    return saved;
+  }
+
+  async getRecurringInvoices(orgId: string): Promise<RecurringInvoiceSchedule[]> {
+    return this.recurringRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async toggleRecurringInvoice(
+    orgId: string,
+    id: string,
+    actorId?: string,
+  ): Promise<RecurringInvoiceSchedule> {
+    const schedule = await this.recurringRepo.findOne({
+      where: { id, organization_id: orgId },
+    });
+    if (!schedule) {
+      throw new NotFoundException('Recurring invoice schedule not found');
+    }
+    schedule.is_active = !schedule.is_active;
+    const saved = await this.recurringRepo.save(schedule);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'invoice.recurring_toggle',
+      resource_type: 'recurring_invoice',
+      resource_id: saved.id,
+      metadata: { is_active: saved.is_active },
+    });
+    return saved;
+  }
+
+  async getExchangeRates(): Promise<CurrencyExchangeRate[]> {
+    return this.exchangeRateRepo.find({
+      order: { from_currency: 'ASC', to_currency: 'ASC' },
+    });
+  }
+
+  async upsertExchangeRate(
+    from: string,
+    to: string,
+    rate: number,
+    orgId?: string,
+    actorId?: string,
+  ): Promise<CurrencyExchangeRate> {
+    const fromCode = requireString(from, 'from_currency', { min: 3, max: 10 }).toUpperCase();
+    const toCode = requireString(to, 'to_currency', { min: 3, max: 10 }).toUpperCase();
+    if (fromCode === toCode) {
+      throw new BadRequestException('Source and target currencies must differ');
+    }
+    const cleanRate = requireNumber(rate, 'rate', {
+      required: true,
+      min: 0.000001,
+      max: 1_000_000,
+    });
+    let record = await this.exchangeRateRepo.findOne({
+      where: { from_currency: fromCode, to_currency: toCode },
+    });
+    if (record) {
+      record.rate = cleanRate;
+    } else {
+      record = this.exchangeRateRepo.create({
+        from_currency: fromCode,
+        to_currency: toCode,
+        rate: cleanRate,
+      });
+    }
+    const saved = await this.exchangeRateRepo.save(record);
+    if (orgId) {
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'payment.exchange_rate_upsert',
+        resource_type: 'currency_exchange_rate',
+        resource_id: saved.id,
+        metadata: { from: fromCode, to: toCode, rate: cleanRate },
+      });
+    }
+    return saved;
+  }
+
+  async getTaxSummary(orgId: string) {
+    const invoices = await this.invoiceRepo.find({
+      where: { organization_id: orgId },
+    });
+    const active = invoices.filter(
+      (i) => !['draft', 'cancelled'].includes(i.status),
+    );
+    let taxableSubtotal = 0;
+    let standardTaxTotal = 0;
+    let creditTaxAdjustment = 0;
+    let debitTaxAdjustment = 0;
+    const byTaxType = new Map<
+      string,
+      {
+        tax_type: string;
+        taxable_amount: number;
+        tax_amount: number;
+        count: number;
+      }
+    >();
+
+    for (const inv of active) {
+      const sub = Number(inv.subtotal || 0) - Number(inv.discount_amount || 0);
+      const tax = Number(inv.tax_amount || 0);
+      if (inv.type === 'credit_note') {
+        creditTaxAdjustment += Math.abs(tax);
+      } else if (inv.type === 'debit_note') {
+        debitTaxAdjustment += Math.abs(tax);
+      } else {
+        taxableSubtotal += sub;
+        standardTaxTotal += tax;
+      }
+
+      if (Array.isArray(inv.line_items)) {
+        for (const line of inv.line_items) {
+          if (line?.type !== 'tax') continue;
+          const label = String(line.tax_type || 'GST').toUpperCase();
+          const cur = byTaxType.get(label) || {
+            tax_type: label,
+            taxable_amount: 0,
+            tax_amount: 0,
+            count: 0,
+          };
+          cur.taxable_amount = Number(
+            (cur.taxable_amount + Number(line.taxable_amount || 0)).toFixed(2),
+          );
+          cur.tax_amount = Number(
+            (cur.tax_amount + Number(line.tax_amount || 0)).toFixed(2),
+          );
+          cur.count += 1;
+          byTaxType.set(label, cur);
+        }
+      }
+    }
+
+    const netTax = Number(
+      (standardTaxTotal + debitTaxAdjustment - creditTaxAdjustment).toFixed(2),
+    );
+
+    return {
+      invoice_count: active.length,
+      taxable_subtotal: Number(taxableSubtotal.toFixed(2)),
+      standard_tax_total: Number(standardTaxTotal.toFixed(2)),
+      debit_tax_adjustment: Number(debitTaxAdjustment.toFixed(2)),
+      credit_tax_adjustment: Number(creditTaxAdjustment.toFixed(2)),
+      net_tax_liability: netTax,
+      effective_tax_rate_pct:
+        taxableSubtotal > 0
+          ? Number(((netTax / taxableSubtotal) * 100).toFixed(2))
+          : 0,
+      breakdown: Array.from(byTaxType.values()),
+    };
+  }
+
+  async processBatchPayment(
+    orgId: string,
+    body: {
+      invoice_ids: string[];
+      payment_method: string;
+      reference_prefix?: string;
+      notes?: string;
+    },
+    actorId?: string,
+  ): Promise<{
+    settled_count: number;
+    total_settled: number;
+    transactions: PaymentTransaction[];
+  }> {
+    if (!Array.isArray(body?.invoice_ids) || body.invoice_ids.length === 0) {
+      throw new BadRequestException('Select at least one invoice to pay');
+    }
+    if (body.invoice_ids.length > 50) {
+      throw new BadRequestException(
+        'Maximum 50 invoices per batch payment run',
+      );
+    }
+    const uniqueIds = Array.from(new Set(body.invoice_ids));
+    for (const id of uniqueIds) {
+      requireUuid(id, 'invoice_ids');
+    }
+    const method = requireString(
+      body.payment_method || 'wire_transfer',
+      'payment_method',
+      { min: 2, max: 50 },
+    );
+    const refPrefix =
+      String(body.reference_prefix || 'BATCH')
+        .trim()
+        .replace(/[^A-Za-z0-9-_]/g, '')
+        .slice(0, 24) || 'BATCH';
+
+    const useLock = this.dataSource.options.type === 'postgres';
+    const result = await this.dataSource.transaction(async (manager) => {
+      const invRepo = manager.getRepository(Invoice);
+      const txnRepo = manager.getRepository(PaymentTransaction);
+      const qb = invRepo
+        .createQueryBuilder('inv')
+        .where('inv.organization_id = :orgId AND inv.id IN (:...ids)', {
+          orgId,
+          ids: uniqueIds,
+        })
+        .orderBy('inv.id', 'ASC');
+      if (useLock) qb.setLock('pessimistic_write');
+      const invoices = await qb.getMany();
+      if (invoices.length !== uniqueIds.length) {
+        throw new NotFoundException(
+          'One or more selected invoices were not found',
+        );
+      }
+
+      const transactions: PaymentTransaction[] = [];
+      let totalSettled = 0;
+
+      for (const inv of invoices) {
+        if ((inv.type || 'standard') === 'credit_note') {
+          throw new BadRequestException(
+            `Credit note ${inv.invoice_number} cannot be settled in a payment batch`,
+          );
+        }
+        if (['cancelled', 'refunded', 'paid'].includes(inv.status)) {
+          throw new BadRequestException(
+            `Invoice ${inv.invoice_number} is already ${inv.status}`,
+          );
+        }
+        const remaining = Number(
+          (
+            Number(inv.total_amount || 0) - Number(inv.amount_paid || 0)
+          ).toFixed(2),
+        );
+        if (remaining <= 0) {
+          throw new BadRequestException(
+            `Invoice ${inv.invoice_number} has no remaining balance`,
+          );
+        }
+        const ref = `${refPrefix}-${inv.invoice_number}`.slice(0, 80);
+        const txn = txnRepo.create({
+          organization_id: orgId,
+          invoice_id: inv.id,
+          po_id: inv.po_id || null,
+          amount: remaining,
+          currency: inv.currency || 'INR',
+          payment_method: method,
+          transaction_type: 'payment',
+          reference: ref,
+          transaction_reference: `${ref}-${Date.now().toString().slice(-4)}`,
+          status: 'completed',
+          payment_date: new Date(),
+          notes: body.notes?.trim() || `Batch payment run (${refPrefix})`,
+        } as any) as unknown as PaymentTransaction;
+        const savedTxn = await txnRepo.save(txn);
+        transactions.push(savedTxn);
+
+        inv.amount_paid = Number(
+          ((Number(inv.amount_paid) || 0) + remaining).toFixed(2),
+        );
+        inv.amount_remaining = 0;
+        inv.status = 'paid';
+        inv.paid_at = new Date();
+        await invRepo.save(inv);
+        totalSettled += remaining;
+      }
+
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'payment.batch_settle',
+        resource_type: 'payment_transaction',
+        resource_id: transactions[0]?.id || uniqueIds[0],
+        metadata: {
+          settled_count: transactions.length,
+          total_settled: Number(totalSettled.toFixed(2)),
+          method,
+        },
+      });
+
+      return {
+        settled_count: transactions.length,
+        total_settled: Number(totalSettled.toFixed(2)),
+        transactions,
+      };
+    });
+
+    for (const txn of result.transactions) {
+      void this.webhooks?.dispatchEvent(orgId, 'invoice.paid', {
+        invoice_id: txn.invoice_id,
+        amount: txn.amount,
+        currency: txn.currency,
+        payment_id: txn.id,
+        batch: true,
+      });
+    }
+
+    return result;
   }
 }

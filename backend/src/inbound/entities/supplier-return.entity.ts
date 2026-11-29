@@ -34,6 +34,18 @@ export const INBOUND_RETURN_DISPOSITIONS = [
 export type InboundReturnDisposition =
   (typeof INBOUND_RETURN_DISPOSITIONS)[number];
 
+export const INBOUND_RETURN_RECOVERY_STATUSES = [
+  'not_required',
+  'awaiting_supplier',
+  'acknowledged',
+  'in_replacement',
+  'credited',
+  'settled',
+  'disputed',
+] as const;
+export type InboundReturnRecoveryStatus =
+  (typeof INBOUND_RETURN_RECOVERY_STATUSES)[number];
+
 /**
  * A supplier return is a controlled, reversible claim against goods that were
  * previously accepted into stock. It is deliberately separate from the
@@ -44,6 +56,9 @@ export type InboundReturnDisposition =
  * Stock only moves when the return is completed. Pending and approved returns
  * reserve returnable quantity on their receipt so the same units cannot be
  * claimed twice.
+ *
+ * Recovery lifecycle (after completion for replacement/credit dispositions):
+ * awaiting_supplier -> acknowledged -> in_replacement / credited -> settled (or disputed).
  */
 @Entity('inventory_inbound_returns')
 @Check('CHK_inbound_return_quantity', 'quantity > 0')
@@ -59,6 +74,10 @@ export type InboundReturnDisposition =
   'CHK_inbound_return_disposition',
   "disposition IN ('replacement','credit','scrap')",
 )
+@Check(
+  'CHK_inbound_return_recovery_status',
+  "recovery_status IN ('not_required','awaiting_supplier','acknowledged','in_replacement','credited','settled','disputed')",
+)
 @Index('UQ_inbound_return_request', ['organization_id', 'client_request_id'], {
   unique: true,
 })
@@ -72,6 +91,11 @@ export type InboundReturnDisposition =
   'organization_id',
   'status',
   'created_at',
+])
+@Index('IDX_inbound_return_recovery', [
+  'organization_id',
+  'recovery_status',
+  'status',
 ])
 export class InboundReturn {
   @PrimaryGeneratedColumn('uuid') id: string;
@@ -91,6 +115,20 @@ export class InboundReturn {
   @Column({ length: 30 }) reason: InboundReturnReason;
   @Column({ length: 20 }) disposition: InboundReturnDisposition;
   @Column({ length: 20, default: 'pending' }) status: InboundReturnStatus;
+  @Column({ length: 30, default: 'not_required' })
+  recovery_status: InboundReturnRecoveryStatus;
+  @Column({ nullable: true, length: 120 })
+  supplier_rma_number: string | null;
+  @Column({ nullable: true }) supplier_acknowledged_at: Date | null;
+  @Column({ type: 'text', default: '' }) supplier_reference_notes: string;
+  @Column('uuid', { nullable: true }) replacement_plan_id: string | null;
+  @Column('uuid', { nullable: true }) credit_note_invoice_id: string | null;
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  credit_amount: number | null;
+  @Column({ nullable: true, length: 10 }) credit_currency: string | null;
+  @Column('uuid', { nullable: true }) settled_by: string | null;
+  @Column({ nullable: true, length: 200 }) settler_name: string | null;
+  @Column({ nullable: true }) settled_at: Date | null;
   @Column({ type: 'text', default: '' }) notes: string;
   @Column({ type: 'text', default: '' }) resolution_notes: string;
   @Column('uuid') requested_by: string;

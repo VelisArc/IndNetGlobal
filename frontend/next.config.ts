@@ -44,7 +44,7 @@ const nextConfig: NextConfig = {
       : undefined,
   },
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
   eslint: {
     ignoreDuringBuilds: true,

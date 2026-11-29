@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Param,
   Body,
@@ -646,6 +647,108 @@ export class ProcurementController {
   }
 
   // ============================================================
+  // Standing Supplier Rate Contracts
+  // ============================================================
+
+  @Get('contracts')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async listRateContracts(
+    @Query('status') status: string,
+    @Query('q') q: string,
+    @Req() req: any,
+  ) {
+    return this.procurementService.listRateContracts(this.getOrgId(req), {
+      status,
+      q,
+    });
+  }
+
+  @Post('contracts')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createRateContract(@Body() body: any, @Req() req: any) {
+    return this.procurementService.createRateContract(
+      this.getOrgId(req),
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  @Get('contracts/summary')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async rateContractSummary(@Req() req: any) {
+    return this.procurementService.getRateContractSummary(this.getOrgId(req));
+  }
+
+  @Get('contracts/:id')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async getRateContract(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.procurementService.getRateContract(this.getOrgId(req), id);
+  }
+
+  @Patch('contracts/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updateRateContract(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.updateRateContract(
+      this.getOrgId(req),
+      id,
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('contracts/:id/status')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updateRateContractStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { status: any },
+    @Req() req: any,
+  ) {
+    return this.procurementService.updateRateContractStatus(
+      this.getOrgId(req),
+      id,
+      body?.status,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('contracts/:id/create-po')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createPoFromRateContract(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.procurementService.createPoFromRateContract(
+      this.getOrgId(req),
+      id,
+      body,
+      this.getActorId(req),
+    );
+  }
+
+  // ============================================================
   // PO Lifecycle
   // ============================================================
 
@@ -722,6 +825,16 @@ export class ProcurementController {
     return this.procurementService.performThreeWayMatch(
       this.getOrgId(req),
       id,
+      this.getActorId(req),
+    );
+  }
+
+  @Post('purchase-orders/from-replenishment')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createPoFromReplenishment(@Body() body: any, @Req() req: any) {
+    return this.procurementService.createPoFromReplenishment(
+      this.getOrgId(req),
+      body,
       this.getActorId(req),
     );
   }

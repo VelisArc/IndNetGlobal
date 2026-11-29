@@ -285,6 +285,17 @@ export class AnalyticsController {
     );
   }
 
+  @Get('supply-chain-health')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async getSupplyChainHealth(@Req() req: any) {
+    return this.analyticsService.getSupplyChainHealth(req.user.organization_id);
+  }
+
   @Get('export')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
   async exportCSV(

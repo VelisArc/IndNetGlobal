@@ -1,5 +1,10 @@
 import {
+  allocateLandedCostPerUnit,
+  canAcknowledgeReturnRecovery,
+  canCreateReplacementPlan,
+  canReconcileReturnCredit,
   canTransitionReturn,
+  computeMovingAverageCost,
   netReceivedUnits,
   returnableUnits,
 } from './supplier-return.util';
@@ -32,5 +37,38 @@ describe('supplier return arithmetic', () => {
     expect(canTransitionReturn('pending', 'completed')).toBe(false);
     expect(canTransitionReturn('completed', 'cancelled')).toBe(false);
     expect(canTransitionReturn('cancelled', 'approved')).toBe(false);
+  });
+
+  it('computes weighted moving-average cost and landed cost per unit', () => {
+    expect(computeMovingAverageCost(10, 100, 10, 140)).toBe(120);
+    expect(computeMovingAverageCost(0, null, 5, 80)).toBe(80);
+    expect(allocateLandedCostPerUnit(250, 50)).toBe(5);
+    expect(() => allocateLandedCostPerUnit(0, 10)).toThrow();
+  });
+
+  it('enforces recovery transitions for supplier acknowledgement, replacement, and credit', () => {
+    expect(
+      canAcknowledgeReturnRecovery('completed', 'credit', 'awaiting_supplier'),
+    ).toBe(true);
+    expect(
+      canAcknowledgeReturnRecovery('completed', 'scrap', 'awaiting_supplier'),
+    ).toBe(false);
+    expect(
+      canCreateReplacementPlan('completed', 'replacement', 'acknowledged', null),
+    ).toBe(true);
+    expect(
+      canCreateReplacementPlan(
+        'completed',
+        'replacement',
+        'acknowledged',
+        'plan-1',
+      ),
+    ).toBe(false);
+    expect(
+      canReconcileReturnCredit('completed', 'credit', 'acknowledged', null),
+    ).toBe(true);
+    expect(
+      canReconcileReturnCredit('completed', 'credit', 'credited', 'inv-1'),
+    ).toBe(false);
   });
 });

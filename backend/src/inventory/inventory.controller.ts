@@ -175,6 +175,11 @@ export class InventoryController {
     return { message: 'Inventory item deleted successfully' };
   }
 
+  @Get('valuation-report')
+  async getValuationReport(@Req() req: any) {
+    return this.inventoryService.getValuationReport(this.getOrgId(req));
+  }
+
   @Get('valuation/:warehouseId')
   async getValuation(
     @Param('warehouseId', ParseUUIDPipe) warehouseId: string,
@@ -233,6 +238,11 @@ export class InventoryController {
   // Lot/Batch Tracking
   // ============================================================
 
+  @Get('lots')
+  async listAllLots(@Req() req: any) {
+    return this.inventoryService.listAllLots(this.getOrgId(req));
+  }
+
   @Post('lots')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async createLot(@Body() body: any, @Req() req: any) {
@@ -262,6 +272,11 @@ export class InventoryController {
   // ============================================================
   // Stock Reservation
   // ============================================================
+
+  @Get('reservations')
+  async listReservations(@Req() req: any) {
+    return this.inventoryService.listReservedItems(this.getOrgId(req));
+  }
 
   @Post('items/:itemId/reserve')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
@@ -363,6 +378,11 @@ export class InventoryController {
   // ============================================================
   // Multi-warehouse Transfer
   // ============================================================
+
+  @Get('transfers')
+  async listTransfers(@Req() req: any) {
+    return this.inventoryService.listTransferOrders(this.getOrgId(req));
+  }
 
   @Post('transfers')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)

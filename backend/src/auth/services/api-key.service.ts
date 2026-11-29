@@ -63,6 +63,10 @@ const WORKSPACE_SCOPES = [
   'notifications:write',
   'assistant:read',
   'audit:read',
+  'quality:read',
+  'quality:write',
+  'webhooks:read',
+  'webhooks:write',
   'subscription:read',
   'subscription:write',
 ];

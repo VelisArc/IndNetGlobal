@@ -10,9 +10,11 @@ import { SupplierProductMatch } from '../procurement/entities/supplier-product-m
 import { InventoryItem, Warehouse } from '../inventory/entities';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
+import { OperationsModule } from '../operations/operations.module';
 
 @Module({
   imports: [
+    OperationsModule,
     TypeOrmModule.forFeature([
       Quote,
       PurchaseOrder,

@@ -20,6 +20,7 @@ import { ApprovalStep } from './entities/approval-step.entity';
 import { Budget } from './entities/budget.entity';
 import { CostCenter } from './entities/cost-center.entity';
 import { SupplierBlacklist } from './entities/supplier-blacklist.entity';
+import { RateContract } from './entities/rate-contract.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { Organization } from '../iam/entities/organization.entity';
@@ -52,6 +53,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
       CostCenter,
       SupplierProfile,
       SupplierBlacklist,
+      RateContract,
       Inquiry,
       Organization,
     ]),

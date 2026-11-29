@@ -1519,4 +1519,279 @@ export class InventoryService {
     ]);
     return { low_stock: lowStock, overstock, expiring_lots: expiringLots };
   }
+
+  // ============================================================
+  // Inventory Valuation & Landed Cost Summary
+  // ============================================================
+
+  async getValuationReport(orgId: string): Promise<{
+    total_on_hand_value: number;
+    total_available_value: number;
+    total_reserved_value: number;
+    total_landed_costs_allocated: number;
+    valued_items: number;
+    unvalued_items: number;
+    warehouses: Array<{
+      warehouse_id: string;
+      warehouse_name: string;
+      warehouse_code: string;
+      item_count: number;
+      total_units: number;
+      on_hand_value: number;
+    }>;
+    top_items: Array<{
+      id: string;
+      sku: string;
+      name: string;
+      warehouse_name: string;
+      quantity_on_hand: number;
+      unit_cost: number | null;
+      average_cost: number | null;
+      valuation_unit_cost: number;
+      total_value: number;
+    }>;
+  }> {
+    const warehouses = await this.warehouseRepo.find({
+      where: { organization_id: orgId },
+    });
+    const whIds = warehouses.map((w) => w.id);
+    const whMap = new Map(warehouses.map((w) => [w.id, w]));
+    if (!whIds.length) {
+      return {
+        total_on_hand_value: 0,
+        total_available_value: 0,
+        total_reserved_value: 0,
+        total_landed_costs_allocated: 0,
+        valued_items: 0,
+        unvalued_items: 0,
+        warehouses: [],
+        top_items: [],
+      };
+    }
+
+    const items = await this.itemRepo.find({
+      where: { warehouse_id: In(whIds), is_active: true },
+    });
+
+    let landedTotal = 0;
+    try {
+      const landedRow = await this.dataSource
+        .createQueryBuilder()
+        .select('COALESCE(SUM(lc.amount), 0)', 'total')
+        .from('inventory_inbound_landed_costs', 'lc')
+        .where('lc.organization_id = :orgId', { orgId })
+        .getRawOne();
+      landedTotal = Number(landedRow?.total || 0);
+    } catch {
+      landedTotal = 0;
+    }
+
+    let totalOnHandValue = 0;
+    let totalAvailableValue = 0;
+    let totalReservedValue = 0;
+    let valuedItems = 0;
+    let unvaluedItems = 0;
+
+    const byWarehouse = new Map<
+      string,
+      {
+        warehouse_id: string;
+        warehouse_name: string;
+        warehouse_code: string;
+        item_count: number;
+        total_units: number;
+        on_hand_value: number;
+      }
+    >();
+    for (const wh of warehouses) {
+      byWarehouse.set(wh.id, {
+        warehouse_id: wh.id,
+        warehouse_name: wh.name,
+        warehouse_code: wh.code,
+        item_count: 0,
+        total_units: 0,
+        on_hand_value: 0,
+      });
+    }
+
+    const scoredItems: Array<{
+      id: string;
+      sku: string;
+      name: string;
+      warehouse_name: string;
+      quantity_on_hand: number;
+      unit_cost: number | null;
+      average_cost: number | null;
+      valuation_unit_cost: number;
+      total_value: number;
+    }> = [];
+
+    for (const item of items) {
+      const onHand = Number(item.quantity_on_hand || 0);
+      const available = Number(item.quantity_available || 0);
+      const reserved = Number(item.quantity_reserved || 0);
+      const valCost =
+        item.average_cost != null && Number(item.average_cost) > 0
+          ? Number(item.average_cost)
+          : item.unit_cost != null && Number(item.unit_cost) > 0
+            ? Number(item.unit_cost)
+            : 0;
+      if (valCost > 0) valuedItems++;
+      else unvaluedItems++;
+
+      const onHandVal = Number((onHand * valCost).toFixed(2));
+      totalOnHandValue += onHandVal;
+      totalAvailableValue += Number((available * valCost).toFixed(2));
+      totalReservedValue += Number((reserved * valCost).toFixed(2));
+
+      const bucket = byWarehouse.get(item.warehouse_id);
+      if (bucket) {
+        bucket.item_count += 1;
+        bucket.total_units = Number((bucket.total_units + onHand).toFixed(4));
+        bucket.on_hand_value = Number((bucket.on_hand_value + onHandVal).toFixed(2));
+      }
+
+      if (onHandVal > 0) {
+        scoredItems.push({
+          id: item.id,
+          sku: item.sku,
+          name: item.name,
+          warehouse_name: whMap.get(item.warehouse_id)?.name || 'Warehouse',
+          quantity_on_hand: onHand,
+          unit_cost: item.unit_cost != null ? Number(item.unit_cost) : null,
+          average_cost: item.average_cost != null ? Number(item.average_cost) : null,
+          valuation_unit_cost: valCost,
+          total_value: onHandVal,
+        });
+      }
+    }
+
+    scoredItems.sort((a, b) => b.total_value - a.total_value);
+    return {
+      total_on_hand_value: Number(totalOnHandValue.toFixed(2)),
+      total_available_value: Number(totalAvailableValue.toFixed(2)),
+      total_reserved_value: Number(totalReservedValue.toFixed(2)),
+      total_landed_costs_allocated: Number(landedTotal.toFixed(2)),
+      valued_items: valuedItems,
+      unvalued_items: unvaluedItems,
+      warehouses: Array.from(byWarehouse.values()),
+      top_items: scoredItems.slice(0, 10),
+    };
+  }
+
+  async listTransferOrders(orgId: string): Promise<any[]> {
+    const warehouses = await this.warehouseRepo.find({
+      where: { organization_id: orgId },
+    });
+    const whIds = warehouses.map((w) => w.id);
+    if (!whIds.length) return [];
+    const whMap = new Map(warehouses.map((w) => [w.id, w.name]));
+    const movements = await this.movementRepo.find({
+      where: {
+        warehouse_id: In(whIds),
+        reference_type: 'transfer_order',
+      },
+      order: { created_at: 'DESC' },
+      take: 250,
+    });
+    if (!movements.length) return [];
+    const itemIds = Array.from(new Set(movements.map((m) => m.item_id)));
+    const items = await this.itemRepo.find({ where: { id: In(itemIds) } });
+    const itemMap = new Map(items.map((i) => [i.id, i]));
+
+    const grouped = new Map<string, any>();
+    for (const m of movements) {
+      const key = m.reference || m.id;
+      let order = grouped.get(key);
+      if (!order) {
+        order = {
+          transfer_id: key,
+          from_warehouse_id: m.source_warehouse_id || m.warehouse_id,
+          from_warehouse_name:
+            whMap.get(m.source_warehouse_id || m.warehouse_id) || 'Warehouse',
+          to_warehouse_id: m.destination_warehouse_id,
+          to_warehouse_name: m.destination_warehouse_id
+            ? whMap.get(m.destination_warehouse_id) || 'Warehouse'
+            : 'Unknown',
+          status: m.status === 'completed' ? 'completed' : 'in_transit',
+          total_quantity: 0,
+          items: [],
+          created_at: m.created_at,
+        };
+        grouped.set(key, order);
+      }
+      if (m.status !== 'completed') order.status = 'in_transit';
+      const item = itemMap.get(m.item_id);
+      order.total_quantity = Number(
+        (order.total_quantity + Number(m.quantity || 0)).toFixed(4),
+      );
+      order.items.push({
+        movement_id: m.id,
+        item_id: m.item_id,
+        sku: item?.sku || 'SKU',
+        name: item?.name || 'Item',
+        quantity: Number(m.quantity || 0),
+        status: m.status,
+      });
+    }
+    return Array.from(grouped.values());
+  }
+
+  async listAllLots(orgId: string): Promise<any[]> {
+    const warehouses = await this.warehouseRepo.find({
+      where: { organization_id: orgId },
+    });
+    const whIds = warehouses.map((w) => w.id);
+    if (!whIds.length) return [];
+    const whMap = new Map(warehouses.map((w) => [w.id, w.name]));
+    const items = await this.itemRepo.find({
+      where: { warehouse_id: In(whIds) },
+    });
+    if (!items.length) return [];
+    const itemMap = new Map(items.map((i) => [i.id, i]));
+    const lots = await this.lotRepo.find({
+      where: { item_id: In(items.map((i) => i.id)) },
+      order: { created_at: 'DESC' },
+      take: 300,
+    });
+    const now = Date.now();
+    const soon = now + 30 * 24 * 60 * 60 * 1000;
+    return lots.map((lot) => {
+      const item = itemMap.get(lot.item_id);
+      const exp = lot.expiry_date ? new Date(lot.expiry_date).getTime() : null;
+      const expiry_status =
+        exp == null
+          ? 'no_expiry'
+          : exp < now
+            ? 'expired'
+            : exp <= soon
+              ? 'expiring_soon'
+              : 'healthy';
+      return {
+        ...lot,
+        sku: item?.sku || 'SKU',
+        item_name: item?.name || 'Item',
+        warehouse_id: item?.warehouse_id || null,
+        warehouse_name: item?.warehouse_id
+          ? whMap.get(item.warehouse_id) || 'Warehouse'
+          : 'Warehouse',
+        expiry_status,
+      };
+    });
+  }
+
+  async listReservedItems(orgId: string): Promise<InventoryItem[]> {
+    const warehouses = await this.warehouseRepo.find({
+      where: { organization_id: orgId },
+    });
+    const whIds = warehouses.map((w) => w.id);
+    if (!whIds.length) return [];
+    return this.itemRepo
+      .createQueryBuilder('item')
+      .leftJoinAndSelect('item.warehouse', 'wh')
+      .where('item.warehouse_id IN (:...whIds)', { whIds })
+      .andWhere('item.quantity_reserved > 0')
+      .orderBy('item.quantity_reserved', 'DESC')
+      .getMany();
+  }
 }

@@ -5,10 +5,12 @@ import {
   ConflictException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Repository, DataSource, In, Not } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import {
   InboundPlan,
@@ -16,6 +18,8 @@ import {
   OPEN_INBOUND_STATUSES,
 } from '../inbound/entities/inbound.entity';
 import { InboundReturn } from '../inbound/entities/supplier-return.entity';
+import { InboundLandedCost } from '../inbound/entities/landed-cost.entity';
+import { OperationTask } from '../operations/entities/operation-task.entity';
 import { netReceivedUnits } from '../inbound/supplier-return.util';
 import { Invoice } from '../payment/entities';
 import { stockQuantity, stockUnits } from '../utils/quantity.util';
@@ -37,6 +41,12 @@ import { Budget } from './entities/budget.entity';
 import { CostCenter } from './entities/cost-center.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { SupplierBlacklist } from './entities/supplier-blacklist.entity';
+import {
+  RATE_CONTRACT_STATUSES,
+  RateContract,
+  type RateContractLine,
+  type RateContractStatus,
+} from './entities/rate-contract.entity';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { Organization } from '../iam/entities/organization.entity';
@@ -240,6 +250,7 @@ export class ProcurementService {
     private readonly organizationRepo: Repository<Organization>,
     private readonly auditService: AuditService,
     private readonly notificationService: NotificationService,
+    @Optional() private readonly webhooks?: WebhooksService,
   ) {}
 
   // ============================================================
@@ -1698,6 +1709,14 @@ export class ProcurementService {
       quote_id: dto.quote_id,
       requires_approval: requiresApproval,
     });
+    void this.webhooks?.dispatchEvent(orgId, 'po.created', {
+      po_id: saved.id,
+      po_number: saved.po_number,
+      supplier_name: saved.supplier_name,
+      total_amount: saved.total_amount,
+      currency: saved.currency,
+      status: saved.status,
+    });
 
     if (requiresApproval && matchingPolicy) {
       // Create approval request automatically
@@ -1851,7 +1870,10 @@ export class ProcurementService {
   ): Promise<PurchaseOrder> {
     const where: any[] = [{ id: poId, organization_id: orgId }];
     if (allowSupplierView) {
-      const supplierProfile = await this.supplierProfileRepo.findOne({
+      const supplierProfileRepo =
+        this.supplierProfileRepo ||
+        this.dataSource.getRepository(SupplierProfile);
+      const supplierProfile = await supplierProfileRepo.findOne({
         where: { org_id: orgId },
         select: ['id'],
       });
@@ -1859,7 +1881,8 @@ export class ProcurementService {
         where.push({ id: poId, supplier_id: supplierProfile.id });
       }
     }
-    const po = await this.poRepo.findOne({
+    const poRepo = this.poRepo || this.dataSource.getRepository(PurchaseOrder);
+    const po = await poRepo.findOne({
       where,
       relations: ['order_items'],
     });
@@ -2637,11 +2660,15 @@ export class ProcurementService {
     receipt: any;
     receipts: InboundReceipt[];
     invoices: Invoice[];
+    line_matches: any[];
+    unreconciled_returns: any[];
     summary: Record<string, number>;
   }> {
     const po = await this.getPoDetails(orgId, poId);
+    const deliveryRepo =
+      this.deliveryRepo || this.dataSource.getRepository(Delivery);
     const [deliveries, plans, invoices] = await Promise.all([
-      this.deliveryRepo.find({ where: { purchase_order_id: poId } }),
+      deliveryRepo.find({ where: { purchase_order_id: poId } }),
       this.dataSource.getRepository(InboundPlan).find({
         where: { purchase_order_id: poId, organization_id: orgId },
         select: ['id', 'order_line_id'],
@@ -2668,9 +2695,13 @@ export class ProcurementService {
               'id',
               'plan_id',
               'order_line_id',
+              'reference',
+              'sku',
+              'item_name',
               'quantity',
               'reason',
               'disposition',
+              'recovery_status',
             ],
           }),
         ])
@@ -2754,23 +2785,141 @@ export class ProcurementService {
       }
     }
 
-    // Invoice side of the match. Invoice line items are free-form, so the
-    // document-level pre-tax goods value is compared with the PO value.
-    // Draft and cancelled invoices do not count; credit notes reduce the
-    // supplier balance and debit notes increase it.
+    // Invoice side of the match. Supports both document-level totals and
+    // structured line_items referencing `order_item_id` (plus credit/debit
+    // notes and unreconciled supplier credit returns).
     const countedInvoices = invoices.filter(
       (invoice) => !['draft', 'cancelled'].includes(invoice.status),
     );
     let invoiceTotal = 0;
     let creditTotal = 0;
     let debitTotal = 0;
+    const invoicedUnitsByLine = new Map<string, number>();
+    const invoicedValueByLine = new Map<string, number>();
+    const hasStructuredLineForLine = new Set<string>();
     for (const invoice of countedInvoices) {
       const goodsValue =
         Number(invoice.subtotal || 0) - Number(invoice.discount_amount || 0);
       if (invoice.type === 'credit_note') creditTotal += goodsValue;
       else if (invoice.type === 'debit_note') debitTotal += goodsValue;
       else invoiceTotal += goodsValue;
+
+      if (Array.isArray(invoice.line_items)) {
+        const sign = invoice.type === 'credit_note' ? -1 : 1;
+        for (const line of invoice.line_items) {
+          const lineId = String(line?.order_item_id || '');
+          if (!lineId) continue;
+          hasStructuredLineForLine.add(lineId);
+          const rawQty = Number(line?.quantity || 0);
+          const qtyUnits =
+            sign < 0 && rawQty < 0
+              ? stockUnits(rawQty)
+              : sign * stockUnits(Math.abs(rawQty));
+          invoicedUnitsByLine.set(
+            lineId,
+            (invoicedUnitsByLine.get(lineId) || 0) + qtyUnits,
+          );
+          const lineVal =
+            line?.total != null
+              ? sign < 0 && Number(line.total) < 0
+                ? Number(line.total)
+                : sign * Math.abs(Number(line.total))
+              : sign * Math.abs(rawQty) * Number(line?.unit_price || 0);
+          invoicedValueByLine.set(
+            lineId,
+            (invoicedValueByLine.get(lineId) || 0) + lineVal,
+          );
+        }
+      }
     }
+
+    const lineMatches: any[] = [];
+    for (const item of po.order_items || []) {
+      const ordered = stockUnits(item.quantity);
+      const legacy = legacyByLine.get(item.id) || 0;
+      const inbound = inboundByLine.get(item.id) || 0;
+      const returned = returnsByLine.get(item.id) || 0;
+      const net = netReceivedUnits(legacy, inbound, returned);
+      const hasLineInvoice = hasStructuredLineForLine.has(item.id);
+      const invoicedQtyUnits = invoicedUnitsByLine.get(item.id) || 0;
+      const invoicedQty = stockQuantity(invoicedQtyUnits);
+      const invoicedVal = Number((invoicedValueByLine.get(item.id) || 0).toFixed(2));
+      const poUnitPrice = Number(item.unit_price || 0);
+      const invoicedUnitPrice =
+        hasLineInvoice && invoicedQty > 0
+          ? Number((invoicedVal / invoicedQty).toFixed(4))
+          : null;
+
+      let lineStatus = net === ordered ? 'matched' : 'receipt_variance';
+      if (hasLineInvoice) {
+        if (invoicedQtyUnits !== net) {
+          matched = false;
+          lineStatus = 'qty_variance';
+          discrepancies.push({
+            type: 'LINE_QTY_VARIANCE',
+            order_item_id: item.id,
+            component_name: item.component_name,
+            ordered: stockQuantity(ordered),
+            received: stockQuantity(net),
+            invoiced: invoicedQty,
+            variance: stockQuantity(invoicedQtyUnits - net),
+          });
+        }
+        if (
+          invoicedUnitPrice != null &&
+          Math.abs(invoicedUnitPrice - poUnitPrice) >
+            Math.max(0.01, poUnitPrice * 0.005)
+        ) {
+          matched = false;
+          lineStatus = 'price_variance';
+          discrepancies.push({
+            type: 'LINE_PRICE_VARIANCE',
+            order_item_id: item.id,
+            component_name: item.component_name,
+            po_unit_price: poUnitPrice,
+            invoiced_unit_price: invoicedUnitPrice,
+            variance: Number((invoicedUnitPrice - poUnitPrice).toFixed(4)),
+          });
+        }
+      } else if (countedInvoices.length === 0 && po.total_amount > 0) {
+        lineStatus = 'uninvoiced';
+      }
+
+      lineMatches.push({
+        order_item_id: item.id,
+        component_name: item.component_name,
+        ordered: stockQuantity(ordered),
+        legacy_received: stockQuantity(legacy),
+        inbound_received: stockQuantity(inbound),
+        returned: stockQuantity(returned),
+        net_received: stockQuantity(net),
+        invoiced_quantity: hasLineInvoice ? invoicedQty : null,
+        po_unit_price: poUnitPrice,
+        invoiced_unit_price: invoicedUnitPrice,
+        line_status: lineStatus,
+      });
+    }
+
+    const unreconciledReturns = completedReturns.filter(
+      (ret) =>
+        ret.disposition === 'credit' &&
+        !['credited', 'settled'].includes(String(ret.recovery_status || '')),
+    );
+    if (unreconciledReturns.length > 0) {
+      matched = false;
+      for (const ret of unreconciledReturns) {
+        discrepancies.push({
+          type: 'RETURN_CREDIT_PENDING',
+          return_id: ret.id,
+          reference: ret.reference,
+          component_name: ret.item_name,
+          quantity: Number(ret.quantity),
+          recovery_status: ret.recovery_status,
+          message: `Completed credit return ${ret.reference} (${ret.quantity} units) is not yet reconciled with a supplier credit note`,
+        });
+      }
+    }
+
     const netInvoiceTotal = invoiceTotal + debitTotal - creditTotal;
     const poTotal = Number(po.total_amount || 0);
     const tolerance = Math.max(1, poTotal * 0.005);
@@ -2808,6 +2957,7 @@ export class ProcurementService {
         discrepancy_count: discrepancies.length,
         invoice_count: countedInvoices.length,
         completed_returns: completedReturns.length,
+        unreconciled_credit_returns: unreconciledReturns.length,
         inbound_receipts: inboundReceipts.length,
       },
     );
@@ -2818,6 +2968,8 @@ export class ProcurementService {
       receipt: deliveries,
       receipts: inboundReceipts,
       invoices: countedInvoices,
+      line_matches: lineMatches,
+      unreconciled_returns: unreconciledReturns,
       summary: {
         ordered_quantity: stockQuantity(orderedUnits),
         received_quantity: stockQuantity(receivedUnits),
@@ -2829,6 +2981,7 @@ export class ProcurementService {
         debit_total: debitTotal,
         net_invoice_total: netInvoiceTotal,
         invoice_count: countedInvoices.length,
+        unreconciled_credit_returns: unreconciledReturns.length,
         tolerance,
       },
     };
@@ -3079,6 +3232,16 @@ export class ProcurementService {
       poId,
       data,
     );
+    await this.webhooks?.dispatchEvent(
+      po.organization_id,
+      data.acknowledged ? 'po.acknowledged' : 'po.rejected',
+      {
+        po_id: saved.id,
+        po_number: saved.po_number,
+        status: saved.status,
+        supplier_name: saved.supplier_name,
+      },
+    );
     return saved;
   }
 
@@ -3100,6 +3263,11 @@ export class ProcurementService {
     po.cancellation_reason = reason;
     const saved = await this.poRepo.save(po);
     await this.audit(orgId, actorId, 'po.cancel', 'purchase_order', poId, {
+      reason,
+    });
+    await this.webhooks?.dispatchEvent(orgId, 'po.cancelled', {
+      po_id: saved.id,
+      po_number: saved.po_number,
       reason,
     });
     return saved;
@@ -3342,6 +3510,684 @@ export class ProcurementService {
       throw new NotFoundException(
         'Sourcing request not found for this organization',
       );
+  }
+
+  async createPoFromReplenishment(
+    orgId: string,
+    body: {
+      supplier_name?: string;
+      supplier_id?: string;
+      currency?: string;
+      delivery_date?: string;
+      notes?: string;
+      items: Array<{
+        component_name: string;
+        sku?: string;
+        quantity: number;
+        unit_price: number;
+      }>;
+    },
+    actorId?: string,
+  ): Promise<PurchaseOrder> {
+    if (!Array.isArray(body?.items) || body.items.length === 0) {
+      throw new BadRequestException('items must be a non-empty array');
+    }
+    if (body.items.length > 100) {
+      throw new BadRequestException('Maximum 100 items per replenishment PO');
+    }
+    const cleanItems = body.items.map((row, idx) => {
+      const name = requireString(
+        row?.component_name || row?.sku || `Item ${idx + 1}`,
+        `items[${idx}].component_name`,
+        { min: 1, max: 300 },
+      );
+      const quantity = Math.max(
+        1,
+        Math.round(
+          requireNumber(row?.quantity, `items[${idx}].quantity`, {
+            required: true,
+            min: 1,
+            max: 1_000_000,
+          }),
+        ),
+      );
+      const unitPrice = requireNumber(
+        row?.unit_price ?? 0,
+        `items[${idx}].unit_price`,
+        { min: 0, max: 1_000_000_000 },
+      );
+      return {
+        component_name: row?.sku ? `${row.sku} — ${name}`.slice(0, 300) : name,
+        quantity,
+        unit_price: unitPrice,
+        total_price: Number((quantity * unitPrice).toFixed(2)),
+      };
+    });
+    const subtotal = Number(
+      cleanItems.reduce((sum, i) => sum + i.total_price, 0).toFixed(2),
+    );
+    const poNumber = `PO-REP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-5)}`;
+    const deliveryDate = optionalDate(body?.delivery_date, 'delivery_date');
+
+    return this.dataSource.transaction(async (manager) => {
+      const poRepo = manager.getRepository(PurchaseOrder);
+      const itemRepo = manager.getRepository(OrderItem);
+      const draftPo = poRepo.create({
+        organization_id: orgId,
+        po_number: poNumber,
+        status: 'acknowledged',
+        total_amount: subtotal,
+        currency: (body?.currency || 'INR').slice(0, 10),
+        supplier_name: body?.supplier_name?.trim() || 'Replenishment Supplier',
+        supplier_id: body?.supplier_id || null,
+        po_type: 'standard',
+        delivery_date: deliveryDate
+          ? deliveryDate.toISOString().slice(0, 10)
+          : undefined,
+        notes:
+          body?.notes ||
+          'Generated from Stock Control replenishment recommendations',
+        tax_details: {
+          subtotal,
+          shipping_cost: 0,
+          tax_amount: 0,
+          discounts: 0,
+        },
+      } as any) as unknown as PurchaseOrder;
+      const savedPo = await poRepo.save(draftPo);
+      const orderItems = await itemRepo.save(
+        cleanItems.map((line) =>
+          itemRepo.create({
+            purchase_order_id: savedPo.id,
+            component_name: line.component_name,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            total_price: line.total_price,
+            status: 'pending',
+          }),
+        ),
+      );
+      savedPo.order_items = orderItems;
+      await this.audit(
+        orgId,
+        actorId,
+        'po.create_from_replenishment',
+        'purchase_order',
+        savedPo.id,
+        { po_number: savedPo.po_number, item_count: orderItems.length, subtotal },
+      );
+      return savedPo;
+    });
+  }
+
+  // ============================================================
+  // Standing Supplier Rate Contracts & Compliant PO Generation
+  // ============================================================
+
+  async listRateContracts(
+    orgId: string,
+    filters: { status?: string; q?: string } = {},
+  ): Promise<RateContract[]> {
+    const repo = this.dataSource.getRepository(RateContract);
+    const qb = repo
+      .createQueryBuilder('rc')
+      .where('rc.organization_id = :orgId', { orgId });
+    if (filters.status) {
+      qb.andWhere('rc.status = :status', { status: filters.status });
+    }
+    if (filters.q?.trim()) {
+      const term = `%${filters.q.trim().toLowerCase()}%`;
+      qb.andWhere(
+        '(LOWER(rc.contract_number) LIKE :term OR LOWER(rc.title) LIKE :term OR LOWER(rc.supplier_name) LIKE :term)',
+        { term },
+      );
+    }
+    return qb.orderBy('rc.created_at', 'DESC').getMany();
+  }
+
+  async getRateContractSummary(orgId: string) {
+    const contracts = await this.listRateContracts(orgId);
+    const today = new Date();
+    const soon = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const todayStr = today.toISOString().slice(0, 10);
+    const active = contracts.filter((c) => c.status === 'active');
+    const expiringSoon = active.filter(
+      (c) => c.end_date >= todayStr && c.end_date <= soon,
+    );
+    const committedTotal = Number(
+      contracts
+        .filter((c) => ['active', 'draft', 'suspended'].includes(c.status))
+        .reduce((s, c) => s + Number(c.committed_amount || 0), 0)
+        .toFixed(2),
+    );
+    const consumedTotal = Number(
+      contracts
+        .reduce((s, c) => s + Number(c.consumed_amount || 0), 0)
+        .toFixed(2),
+    );
+    const contractPos = await this.poRepo.count({
+      where: { organization_id: orgId, po_type: 'contract' },
+    });
+    return {
+      total_contracts: contracts.length,
+      active_contracts: active.length,
+      expiring_soon_30d: expiringSoon.length,
+      committed_amount: committedTotal,
+      consumed_amount: consumedTotal,
+      utilization_pct:
+        committedTotal > 0
+          ? Number(((consumedTotal / committedTotal) * 100).toFixed(1))
+          : 0,
+      contract_pos_issued: contractPos,
+    };
+  }
+
+  async createRateContract(
+    orgId: string,
+    body: {
+      contract_number?: string;
+      title: string;
+      supplier_id?: string;
+      supplier_name: string;
+      currency?: string;
+      status?: RateContractStatus;
+      start_date: string;
+      end_date: string;
+      committed_amount: number;
+      payment_terms?: string;
+      incoterms?: string;
+      notes?: string;
+      items: RateContractLine[];
+    },
+    actorId?: string,
+  ): Promise<RateContract> {
+    requireFields(body, ['title', 'supplier_name', 'start_date', 'end_date']);
+    const title = requireString(body.title, 'title', { min: 2, max: 250 });
+    const supplierName = requireString(body.supplier_name, 'supplier_name', {
+      min: 2,
+      max: 300,
+    });
+    const startDate = requireDate(body.start_date, 'start_date')
+      .toISOString()
+      .slice(0, 10);
+    const endDate = requireDate(body.end_date, 'end_date')
+      .toISOString()
+      .slice(0, 10);
+    if (endDate <= startDate) {
+      throw new BadRequestException('end_date must be after start_date');
+    }
+    const committedAmount = requireNumber(
+      body.committed_amount,
+      'committed_amount',
+      { required: true, min: 0.01, max: 1_000_000_000 },
+    );
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      throw new BadRequestException(
+        'Contract must contain at least one contracted item',
+      );
+    }
+    if (body.items.length > 200) {
+      throw new BadRequestException('Maximum 200 line items per rate contract');
+    }
+    const cleanItems: RateContractLine[] = body.items.map((line, index) => {
+      const sku = requireString(line?.sku, `items[${index}].sku`, {
+        min: 1,
+        max: 100,
+      });
+      const componentName = requireString(
+        line?.component_name,
+        `items[${index}].component_name`,
+        { min: 1, max: 300 },
+      );
+      const unit = String(line?.unit || 'units').trim().slice(0, 40) || 'units';
+      const unitPrice = requireNumber(
+        line?.contracted_unit_price,
+        `items[${index}].contracted_unit_price`,
+        { required: true, min: 0.01, max: 1_000_000_000 },
+      );
+      const minQty =
+        line?.min_order_qty !== undefined
+          ? requireNumber(line.min_order_qty, `items[${index}].min_order_qty`, {
+              min: 1,
+            })
+          : undefined;
+      const maxQty =
+        line?.max_order_qty !== undefined
+          ? requireNumber(line.max_order_qty, `items[${index}].max_order_qty`, {
+              min: 1,
+            })
+          : undefined;
+      if (minQty !== undefined && maxQty !== undefined && minQty > maxQty) {
+        throw new BadRequestException(
+          `items[${index}].min_order_qty cannot exceed max_order_qty`,
+        );
+      }
+      return {
+        sku,
+        component_name: componentName,
+        unit,
+        contracted_unit_price: Number(unitPrice.toFixed(2)),
+        ...(minQty !== undefined ? { min_order_qty: Math.round(minQty) } : {}),
+        ...(maxQty !== undefined ? { max_order_qty: Math.round(maxQty) } : {}),
+        ...(line?.lead_time_days !== undefined
+          ? { lead_time_days: Math.max(0, Math.round(Number(line.lead_time_days))) }
+          : {}),
+      };
+    });
+    const status: RateContractStatus =
+      body.status && RATE_CONTRACT_STATUSES.includes(body.status)
+        ? body.status
+        : 'active';
+    const contractNumber =
+      body.contract_number?.trim() ||
+      `RC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-4)}`;
+    const repo = this.dataSource.getRepository(RateContract);
+    try {
+      const saved = await repo.save(
+        repo.create({
+          organization_id: orgId,
+          contract_number: contractNumber.slice(0, 100),
+          title,
+          supplier_id: body.supplier_id || null,
+          supplier_name: supplierName,
+          currency: (body.currency || 'INR').trim().toUpperCase().slice(0, 10),
+          status,
+          start_date: startDate,
+          end_date: endDate,
+          committed_amount: Number(committedAmount.toFixed(2)),
+          consumed_amount: 0,
+          payment_terms: body.payment_terms?.trim()?.slice(0, 120) || null,
+          incoterms: body.incoterms?.trim()?.slice(0, 50) || null,
+          items: cleanItems,
+          notes: body.notes?.trim() || '',
+          created_by: actorId || null,
+        }),
+      );
+      await this.audit(
+        orgId,
+        actorId,
+        'rate_contract.create',
+        'rate_contract',
+        saved.id,
+        {
+          contract_number: saved.contract_number,
+          committed_amount: saved.committed_amount,
+          items_count: cleanItems.length,
+        },
+      );
+      await this.webhooks?.dispatchEvent(orgId, 'rate_contract.created', {
+        contract_id: saved.id,
+        contract_number: saved.contract_number,
+        supplier_name: saved.supplier_name,
+        committed_amount: saved.committed_amount,
+        currency: saved.currency,
+      });
+      return saved;
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(
+          `Rate contract number ${contractNumber} already exists`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  async getRateContract(
+    orgId: string,
+    id: string,
+  ): Promise<{ contract: RateContract; released_orders: PurchaseOrder[] }> {
+    const repo = this.dataSource.getRepository(RateContract);
+    const contract = await repo.findOne({
+      where: { id, organization_id: orgId },
+    });
+    if (!contract) throw new NotFoundException('Rate contract not found');
+    const poRepo = this.poRepo || this.dataSource.getRepository(PurchaseOrder);
+    const allContractPos = await poRepo.find({
+      where: { organization_id: orgId, po_type: 'contract' },
+      order: { created_at: 'DESC' },
+      take: 100,
+    });
+    const releasedOrders = allContractPos.filter(
+      (po) => po.tax_details?.contract_number === contract.contract_number,
+    );
+    return { contract, released_orders: releasedOrders };
+  }
+
+  async updateRateContract(
+    orgId: string,
+    id: string,
+    body: {
+      title?: string;
+      end_date?: string;
+      committed_amount?: number;
+      payment_terms?: string;
+      incoterms?: string;
+      notes?: string;
+      items?: RateContractLine[];
+      version?: number;
+    },
+    actorId?: string,
+  ): Promise<RateContract> {
+    const repo = this.dataSource.getRepository(RateContract);
+    const contract = await repo.findOne({
+      where: { id, organization_id: orgId },
+    });
+    if (!contract) throw new NotFoundException('Rate contract not found');
+    if (contract.status === 'terminated') {
+      throw new ConflictException('Terminated contracts cannot be edited');
+    }
+    if (body.version !== undefined && Number(body.version) !== contract.version) {
+      throw new ConflictException(
+        'Rate contract changed concurrently; refresh before saving',
+      );
+    }
+    if (body.title !== undefined) {
+      contract.title = requireString(body.title, 'title', { min: 2, max: 250 });
+    }
+    if (body.end_date !== undefined) {
+      const nextEnd = requireDate(body.end_date, 'end_date')
+        .toISOString()
+        .slice(0, 10);
+      if (nextEnd <= contract.start_date) {
+        throw new BadRequestException('end_date must be after start_date');
+      }
+      contract.end_date = nextEnd;
+    }
+    if (body.committed_amount !== undefined) {
+      const ceiling = requireNumber(body.committed_amount, 'committed_amount', {
+        required: true,
+        min: 0.01,
+        max: 1_000_000_000,
+      })!;
+      if (ceiling + 0.005 < Number(contract.consumed_amount || 0)) {
+        throw new ConflictException(
+          `committed_amount cannot be below consumed amount (${contract.consumed_amount})`,
+        );
+      }
+      contract.committed_amount = Number(ceiling.toFixed(2));
+    }
+    if (body.payment_terms !== undefined) {
+      contract.payment_terms = body.payment_terms?.trim()?.slice(0, 120) || null;
+    }
+    if (body.incoterms !== undefined) {
+      contract.incoterms = body.incoterms?.trim()?.slice(0, 50) || null;
+    }
+    if (body.notes !== undefined) {
+      contract.notes = String(body.notes || '').trim();
+    }
+    if (Array.isArray(body.items) && body.items.length > 0) {
+      contract.items = body.items.slice(0, 200).map((line, index) => ({
+        sku: requireString(line?.sku, `items[${index}].sku`, {
+          min: 1,
+          max: 100,
+        }),
+        component_name: requireString(
+          line?.component_name,
+          `items[${index}].component_name`,
+          { min: 1, max: 300 },
+        ),
+        unit: String(line?.unit || 'units').trim().slice(0, 40) || 'units',
+        contracted_unit_price: Number(
+          requireNumber(
+            line?.contracted_unit_price,
+            `items[${index}].contracted_unit_price`,
+            { required: true, min: 0.01, max: 1_000_000_000 },
+          )!.toFixed(2),
+        ),
+        ...(line?.min_order_qty !== undefined
+          ? {
+              min_order_qty: Math.round(
+                requireNumber(
+                  line.min_order_qty,
+                  `items[${index}].min_order_qty`,
+                  { min: 1 },
+                )!,
+              ),
+            }
+          : {}),
+        ...(line?.max_order_qty !== undefined
+          ? {
+              max_order_qty: Math.round(
+                requireNumber(
+                  line.max_order_qty,
+                  `items[${index}].max_order_qty`,
+                  { min: 1 },
+                )!,
+              ),
+            }
+          : {}),
+        ...(line?.lead_time_days !== undefined
+          ? {
+              lead_time_days: Math.max(
+                0,
+                Math.round(Number(line.lead_time_days)),
+              ),
+            }
+          : {}),
+      }));
+    }
+    contract.version += 1;
+    const saved = await repo.save(contract);
+    await this.audit(
+      orgId,
+      actorId,
+      'rate_contract.update',
+      'rate_contract',
+      saved.id,
+      { version: saved.version },
+    );
+    return saved;
+  }
+
+  async updateRateContractStatus(
+    orgId: string,
+    id: string,
+    status: RateContractStatus,
+    actorId?: string,
+  ): Promise<RateContract> {
+    if (!RATE_CONTRACT_STATUSES.includes(status)) {
+      throw new BadRequestException(`Invalid rate contract status: ${status}`);
+    }
+    const repo = this.dataSource.getRepository(RateContract);
+    const contract = await repo.findOne({
+      where: { id, organization_id: orgId },
+    });
+    if (!contract) throw new NotFoundException('Rate contract not found');
+    if (contract.status === 'terminated' && status !== 'terminated') {
+      throw new ConflictException('Terminated contracts cannot be reopened');
+    }
+    contract.status = status;
+    contract.version += 1;
+    const saved = await repo.save(contract);
+    await this.audit(
+      orgId,
+      actorId,
+      'rate_contract.status_update',
+      'rate_contract',
+      saved.id,
+      { status },
+    );
+    return saved;
+  }
+
+  async createPoFromRateContract(
+    orgId: string,
+    contractId: string,
+    body: {
+      delivery_date?: string;
+      notes?: string;
+      lines: Array<{ sku: string; quantity: number }>;
+    },
+    actorId?: string,
+  ): Promise<{ contract: RateContract; purchase_order: PurchaseOrder }> {
+    if (!Array.isArray(body?.lines) || body.lines.length === 0) {
+      throw new BadRequestException('Select at least one contracted item');
+    }
+    const useLock = this.dataSource.options.type === 'postgres';
+    return this.dataSource.transaction(async (manager) => {
+      const contractRepo = manager.getRepository(RateContract);
+      const poRepo = manager.getRepository(PurchaseOrder);
+      const itemRepo = manager.getRepository(OrderItem);
+      const contract = await contractRepo.findOne({
+        where: { id: contractId, organization_id: orgId },
+        ...(useLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!contract) throw new NotFoundException('Rate contract not found');
+      if (contract.status !== 'active') {
+        throw new ConflictException(
+          `Only active rate contracts can issue purchase orders (current status: ${contract.status})`,
+        );
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      if (today < contract.start_date || today > contract.end_date) {
+        throw new ConflictException(
+          `Rate contract is only valid from ${contract.start_date} to ${contract.end_date}`,
+        );
+      }
+      const lineMap = new Map(
+        (contract.items || []).map((item) => [item.sku.toLowerCase(), item]),
+      );
+      const orderLines: Array<{
+        component_name: string;
+        quantity: number;
+        unit_price: number;
+        total_price: number;
+        lead_time_days?: number;
+      }> = [];
+      let orderTotal = 0;
+
+      for (const reqLine of body.lines) {
+        const sku = String(reqLine?.sku || '').trim();
+        const contracted = lineMap.get(sku.toLowerCase());
+        if (!contracted) {
+          throw new BadRequestException(
+            `SKU ${sku || '(blank)'} is not covered by contract ${contract.contract_number}`,
+          );
+        }
+        const qty = Math.round(
+          requireNumber(reqLine?.quantity, `quantity for ${sku}`, {
+            required: true,
+            min: 1,
+            max: 1_000_000,
+          }),
+        );
+        if (
+          contracted.min_order_qty !== undefined &&
+          qty < contracted.min_order_qty
+        ) {
+          throw new BadRequestException(
+            `Quantity for ${contracted.sku} must be at least ${contracted.min_order_qty}`,
+          );
+        }
+        if (
+          contracted.max_order_qty !== undefined &&
+          qty > contracted.max_order_qty
+        ) {
+          throw new BadRequestException(
+            `Quantity for ${contracted.sku} cannot exceed ${contracted.max_order_qty}`,
+          );
+        }
+        const lineTotal = Number(
+          (qty * Number(contracted.contracted_unit_price)).toFixed(2),
+        );
+        orderTotal += lineTotal;
+        orderLines.push({
+          component_name: `${contracted.sku} — ${contracted.component_name}`.slice(
+            0,
+            300,
+          ),
+          quantity: qty,
+          unit_price: Number(contracted.contracted_unit_price),
+          total_price: lineTotal,
+          lead_time_days: contracted.lead_time_days,
+        });
+      }
+
+      orderTotal = Number(orderTotal.toFixed(2));
+      const committed = Number(contract.committed_amount || 0);
+      const consumed = Number(contract.consumed_amount || 0);
+      if (consumed + orderTotal > committed + 0.005) {
+        throw new ConflictException(
+          `Order total (${contract.currency} ${orderTotal.toFixed(2)}) exceeds remaining contract ceiling (${contract.currency} ${Math.max(0, committed - consumed).toFixed(2)})`,
+        );
+      }
+
+      const deliveryDate = optionalDate(body?.delivery_date, 'delivery_date');
+      const poNumber = `PO-RC-${contract.contract_number.replace(/[^A-Za-z0-9]/g, '').slice(-6)}-${Date.now().toString().slice(-4)}`;
+      const savedPo = (await poRepo.save(
+        poRepo.create({
+          organization_id: orgId,
+          po_number: poNumber,
+          status: 'acknowledged',
+          total_amount: orderTotal,
+          currency: contract.currency || 'INR',
+          supplier_id: contract.supplier_id || null,
+          supplier_name: contract.supplier_name,
+          payment_terms: contract.payment_terms || undefined,
+          incoterms: contract.incoterms || undefined,
+          po_type: 'contract',
+          delivery_date: deliveryDate
+            ? deliveryDate.toISOString().slice(0, 10)
+            : undefined,
+          notes:
+            body?.notes?.trim() ||
+            `Issued against Rate Contract ${contract.contract_number} (${contract.title})`,
+          tax_details: {
+            subtotal: orderTotal,
+            shipping_cost: 0,
+            tax_amount: 0,
+            discounts: 0,
+            contract_number: contract.contract_number,
+          },
+        } as any),
+      )) as unknown as PurchaseOrder;
+      const savedItems = await itemRepo.save(
+        orderLines.map((line) =>
+          itemRepo.create({
+            purchase_order_id: savedPo.id,
+            component_name: line.component_name,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            total_price: line.total_price,
+            lead_time_days: line.lead_time_days,
+            status: 'pending',
+          }),
+        ),
+      );
+      savedPo.order_items = savedItems;
+
+      contract.consumed_amount = Number((consumed + orderTotal).toFixed(2));
+      contract.version += 1;
+      const savedContract = await contractRepo.save(contract);
+
+      await this.audit(
+        orgId,
+        actorId,
+        'rate_contract.release_po',
+        'rate_contract',
+        contract.id,
+        {
+          contract_number: contract.contract_number,
+          po_id: savedPo.id,
+          po_number: savedPo.po_number,
+          amount: orderTotal,
+        },
+      );
+
+      await this.webhooks?.dispatchEvent(orgId, 'rate_contract.released', {
+        contract_id: savedContract.id,
+        contract_number: savedContract.contract_number,
+        po_id: savedPo.id,
+        po_number: savedPo.po_number,
+        amount: orderTotal,
+        currency: savedPo.currency,
+      });
+
+      return { contract: savedContract, purchase_order: savedPo };
+    });
   }
 
   private async audit(

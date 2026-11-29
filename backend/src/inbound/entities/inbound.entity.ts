@@ -41,6 +41,7 @@ export class InboundPlan {
   @Column({ length: 300, default: '' }) supplier_name: string;
   @Column('uuid', { nullable: true }) purchase_order_id: string;
   @Column('uuid', { nullable: true }) order_line_id: string;
+  @Column('uuid', { nullable: true }) replacement_for_return_id: string | null;
   @Column({ length: 100, nullable: true }) po_number: string;
   @Column('decimal', { precision: 12, scale: 4 }) expected_quantity: number;
   @Column('decimal', { precision: 12, scale: 4, default: 0 })
@@ -75,6 +76,12 @@ export class InboundReceipt {
   @Column({ length: 64 }) request_fingerprint: string;
   @Column('decimal', { precision: 12, scale: 4 }) accepted_quantity: number;
   @Column('decimal', { precision: 12, scale: 4 }) rejected_quantity: number;
+  @Column('decimal', { precision: 15, scale: 4, nullable: true })
+  unit_purchase_cost: number | null;
+  @Column('decimal', { precision: 15, scale: 4, default: 0 })
+  landed_cost_per_unit: number;
+  @Column('decimal', { precision: 15, scale: 4, nullable: true })
+  effective_unit_cost: number | null;
   @Column({ length: 200, default: '' }) delivery_reference: string;
   @Column({ type: 'text', default: '' }) notes: string;
   @Column('uuid') received_by: string;

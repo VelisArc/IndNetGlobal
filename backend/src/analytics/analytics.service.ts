@@ -1175,4 +1175,122 @@ export class AnalyticsService {
 
     return this.reportRepo.manager.query(sql, boundParams);
   }
+
+  async getSupplyChainHealth(orgId: string): Promise<{
+    generated_at: string;
+    inbound: {
+      open_plans: number;
+      overdue_plans: number;
+      outstanding_units: number;
+      landed_costs_allocated: number;
+    };
+    returns: {
+      open_claims: number;
+      awaiting_recovery: number;
+      disputed_recovery: number;
+      credited_total: number;
+    };
+    inventory: {
+      active_items: number;
+      low_stock_items: number;
+      total_on_hand_value: number;
+    };
+    financial: {
+      open_invoices: number;
+      overdue_invoices: number;
+      outstanding_balance: number;
+      credit_notes_issued: number;
+    };
+  }> {
+    const today = new Date().toISOString().slice(0, 10);
+    const safeQuery = async (sql: string, params: any[]) => {
+      try {
+        return await this.runRawQuery(sql, params);
+      } catch {
+        return [];
+      }
+    };
+
+    const [inboundRows, landedRows, returnRows, invRows, invoiceRows] =
+      await Promise.all([
+        safeQuery(
+          `SELECT
+            SUM(CASE WHEN status IN ('expected','partial') THEN 1 ELSE 0 END) AS open_plans,
+            SUM(CASE WHEN status IN ('expected','partial') AND expected_date < $2 THEN 1 ELSE 0 END) AS overdue_plans,
+            COALESCE(SUM(CASE WHEN status IN ('expected','partial') THEN expected_quantity - accepted_quantity ELSE 0 END), 0) AS outstanding_units
+           FROM inventory_inbound_plans
+           WHERE organization_id = $1`,
+          [orgId, today],
+        ),
+        safeQuery(
+          `SELECT COALESCE(SUM(amount), 0) AS total_landed
+           FROM inventory_inbound_landed_costs
+           WHERE organization_id = $1`,
+          [orgId],
+        ),
+        safeQuery(
+          `SELECT
+            SUM(CASE WHEN status IN ('pending','approved') THEN 1 ELSE 0 END) AS open_claims,
+            SUM(CASE WHEN status = 'completed' AND recovery_status IN ('awaiting_supplier','acknowledged','in_replacement') THEN 1 ELSE 0 END) AS awaiting_recovery,
+            SUM(CASE WHEN status = 'completed' AND recovery_status = 'disputed' THEN 1 ELSE 0 END) AS disputed_recovery,
+            COALESCE(SUM(CASE WHEN recovery_status IN ('credited','settled') THEN COALESCE(credit_amount, 0) ELSE 0 END), 0) AS credited_total
+           FROM inventory_inbound_returns
+           WHERE organization_id = $1`,
+          [orgId],
+        ),
+        safeQuery(
+          `SELECT
+            COUNT(i.id) AS active_items,
+            SUM(CASE WHEN i.quantity_available <= i.reorder_point AND i.reorder_point > 0 THEN 1 ELSE 0 END) AS low_stock_items,
+            COALESCE(SUM(i.quantity_on_hand * COALESCE(NULLIF(i.average_cost, 0), NULLIF(i.unit_cost, 0), 0)), 0) AS total_value
+           FROM inventory_items i
+           INNER JOIN inventory_warehouses w ON w.id = i.warehouse_id
+           WHERE w.organization_id = $1 AND i.is_active = true`,
+          [orgId],
+        ),
+        safeQuery(
+          `SELECT
+            SUM(CASE WHEN type = 'standard' AND status NOT IN ('paid','cancelled','draft') AND amount_remaining > 0 THEN 1 ELSE 0 END) AS open_invoices,
+            SUM(CASE WHEN type = 'standard' AND status NOT IN ('paid','cancelled','draft') AND amount_remaining > 0 AND due_date IS NOT NULL AND due_date < $2 THEN 1 ELSE 0 END) AS overdue_invoices,
+            COALESCE(SUM(CASE WHEN type = 'standard' AND status NOT IN ('paid','cancelled','draft') THEN amount_remaining ELSE 0 END), 0) AS outstanding_balance,
+            SUM(CASE WHEN type = 'credit_note' AND status <> 'cancelled' THEN 1 ELSE 0 END) AS credit_notes_issued
+           FROM payment_invoices
+           WHERE organization_id = $1`,
+          [orgId, today],
+        ),
+      ]);
+
+    const ib = inboundRows[0] || {};
+    const lc = landedRows[0] || {};
+    const rt = returnRows[0] || {};
+    const inv = invRows[0] || {};
+    const fn = invoiceRows[0] || {};
+
+    return {
+      generated_at: new Date().toISOString(),
+      inbound: {
+        open_plans: Number(ib.open_plans || 0),
+        overdue_plans: Number(ib.overdue_plans || 0),
+        outstanding_units: Number(Number(ib.outstanding_units || 0).toFixed(4)),
+        landed_costs_allocated: Number(Number(lc.total_landed || 0).toFixed(2)),
+      },
+      returns: {
+        open_claims: Number(rt.open_claims || 0),
+        awaiting_recovery: Number(rt.awaiting_recovery || 0),
+        disputed_recovery: Number(rt.disputed_recovery || 0),
+        credited_total: Number(Number(rt.credited_total || 0).toFixed(2)),
+      },
+      inventory: {
+        active_items: Number(inv.active_items || 0),
+        low_stock_items: Number(inv.low_stock_items || 0),
+        total_on_hand_value: Number(Number(inv.total_value || 0).toFixed(2)),
+      },
+      financial: {
+        open_invoices: Number(fn.open_invoices || 0),
+        overdue_invoices: Number(fn.overdue_invoices || 0),
+        outstanding_balance: Number(Number(fn.outstanding_balance || 0).toFixed(2)),
+        credit_notes_issued: Number(fn.credit_notes_issued || 0),
+      },
+    };
+  }
 }

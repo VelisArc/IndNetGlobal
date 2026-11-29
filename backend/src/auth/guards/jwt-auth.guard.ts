@@ -275,6 +275,8 @@ export class JwtAuthGuard implements CanActivate {
         [/private\/inbound(?:\/|$)/i, 'inbound'],
         [/private\/inventory-control(?:\/|$)/i, 'stock-control'],
         [/private\/operations(?:\/|$)/i, 'operations'],
+        [/private\/quality(?:\/|$)/i, 'quality'],
+        [/private\/webhooks(?:\/|$)/i, 'webhooks'],
         // Key management is a workspace-administration capability, covered by
         // the settings scopes that every owner/admin role already holds.
         [/api-keys/i, 'settings'],

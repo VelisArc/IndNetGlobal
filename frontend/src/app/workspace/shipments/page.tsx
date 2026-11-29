@@ -9,6 +9,10 @@ import {
   Plus,
   MapPin,
   ExternalLink,
+  Container,
+  FileText,
+  Anchor,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
@@ -74,6 +78,23 @@ export default function ShipmentsPage() {
   const [createModal, setCreateModal] = useState(false);
   const [statusShipment, setStatusShipment] = useState<any | null>(null);
   const [trackShipment, setTrackShipment] = useState<any | null>(null);
+  const [logisticsShipment, setLogisticsShipment] = useState<any | null>(null);
+  const [manifestData, setManifestData] = useState<any | null>(null);
+  const [containerForm, setContainerForm] = useState({
+    container_type: '40ft_std',
+    container_number: '',
+    seal_number: '',
+  });
+  const [freightForm, setFreightForm] = useState({
+    incoterm: 'FOB',
+    bl_number: '',
+  });
+  const [customsForm, setCustomsForm] = useState({
+    hs_code: '',
+    declared_value: '',
+    duty_paid: '',
+    cleared_at: '',
+  });
   const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
@@ -191,6 +212,84 @@ export default function ShipmentsPage() {
     }
   };
 
+  const openLogistics = (shipment: any) => {
+    setLogisticsShipment(shipment);
+    setContainerForm({
+      container_type: shipment.container_type || '40ft_std',
+      container_number: shipment.container_number || '',
+      seal_number: shipment.seal_number || '',
+    });
+    setFreightForm({
+      incoterm: shipment.incoterm || 'FOB',
+      bl_number: shipment.bl_number || '',
+    });
+    setCustomsForm({
+      hs_code: shipment.hs_code || '',
+      declared_value: shipment.declared_value ? String(shipment.declared_value) : '',
+      duty_paid: shipment.duty_paid ? String(shipment.duty_paid) : '',
+      cleared_at: shipment.customs_cleared_at ? String(shipment.customs_cleared_at).slice(0, 10) : '',
+    });
+  };
+
+  const saveContainer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!logisticsShipment) return;
+    setSaving(true);
+    try {
+      await apiPost(`/private/shipments/${logisticsShipment.id}/container`, containerForm);
+      toast.success('Container details saved');
+      await fetchAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save container');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveFreight = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!logisticsShipment) return;
+    setSaving(true);
+    try {
+      await apiPost(`/private/shipments/${logisticsShipment.id}/freight`, freightForm);
+      toast.success('Freight & B/L saved');
+      await fetchAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save freight');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveCustoms = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!logisticsShipment) return;
+    setSaving(true);
+    try {
+      await apiPost(`/private/shipments/${logisticsShipment.id}/customs`, {
+        hs_code: customsForm.hs_code,
+        declared_value: Number(customsForm.declared_value || 0),
+        duty_paid: Number(customsForm.duty_paid || 0),
+        cleared_at: customsForm.cleared_at || undefined,
+      });
+      toast.success('Customs clearance saved');
+      await fetchAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save customs info');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openManifest = async (shipment: any) => {
+    try {
+      const manifest = await apiGet<any>(`/private/shipments/${shipment.id}/manifest`);
+      setManifestData(manifest);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not load manifest');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <Toaster position="top-right" />
@@ -273,6 +372,12 @@ export default function ShipmentsPage() {
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Button variant="ghost" size="sm" onClick={() => openTrack(shipment)} leftIcon={<ExternalLink className="h-3 w-3" />}>
                       Track
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => void openManifest(shipment)} leftIcon={<FileText className="h-3 w-3" />}>
+                      Manifest
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => openLogistics(shipment)} leftIcon={<Container className="h-3 w-3" />}>
+                      Freight &amp; Customs
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => openStatus(shipment)}>
                       Update status
@@ -425,6 +530,112 @@ export default function ShipmentsPage() {
                 Add status event
               </Button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal isOpen={!!logisticsShipment} onClose={() => setLogisticsShipment(null)} title={`Container, Freight & Customs — ${logisticsShipment?.tracking_number || ''}`} size="lg">
+        {logisticsShipment && (
+          <div className="space-y-6">
+            <form onSubmit={saveContainer} className="space-y-3 rounded-lg border border-border p-4">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-text">
+                <Container className="h-4 w-4 text-primary-600" /> Container Assignment
+              </h4>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Select
+                  label="Container Type"
+                  options={[
+                    { value: '20ft_std', label: '20ft Standard' },
+                    { value: '40ft_std', label: '40ft Standard' },
+                    { value: '40ft_hc', label: '40ft High Cube' },
+                    { value: '20ft_refrigerated', label: '20ft Reefer' },
+                    { value: '40ft_refrigerated', label: '40ft Reefer' },
+                  ]}
+                  value={containerForm.container_type}
+                  onChange={(e) => setContainerForm({ ...containerForm, container_type: e.target.value })}
+                />
+                <Input label="Container Number" value={containerForm.container_number} onChange={(e) => setContainerForm({ ...containerForm, container_number: e.target.value })} placeholder="MSCU1234567" />
+                <Input label="Seal Number" value={containerForm.seal_number} onChange={(e) => setContainerForm({ ...containerForm, seal_number: e.target.value })} placeholder="SEAL-9910" />
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" isLoading={saving}>Save Container</Button>
+              </div>
+            </form>
+
+            <form onSubmit={saveFreight} className="space-y-3 rounded-lg border border-border p-4">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-text">
+                <Anchor className="h-4 w-4 text-primary-600" /> Freight &amp; Bill of Lading
+              </h4>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  label="Incoterm"
+                  options={[
+                    { value: 'EXW', label: 'EXW' },
+                    { value: 'FOB', label: 'FOB' },
+                    { value: 'CIF', label: 'CIF' },
+                    { value: 'CFR', label: 'CFR' },
+                    { value: 'DAP', label: 'DAP' },
+                    { value: 'DDP', label: 'DDP' },
+                  ]}
+                  value={freightForm.incoterm}
+                  onChange={(e) => setFreightForm({ ...freightForm, incoterm: e.target.value })}
+                />
+                <Input label="Bill of Lading / AWB #" required value={freightForm.bl_number} onChange={(e) => setFreightForm({ ...freightForm, bl_number: e.target.value })} placeholder="BL-2026-8812" />
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" isLoading={saving}>Save Freight</Button>
+              </div>
+            </form>
+
+            <form onSubmit={saveCustoms} className="space-y-3 rounded-lg border border-border p-4">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-text">
+                <ShieldCheck className="h-4 w-4 text-primary-600" /> Customs Clearance
+              </h4>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Input label="HS Code" required value={customsForm.hs_code} onChange={(e) => setCustomsForm({ ...customsForm, hs_code: e.target.value })} placeholder="7318.15" />
+                <Input label="Declared Value" type="number" min={0} step="0.01" required value={customsForm.declared_value} onChange={(e) => setCustomsForm({ ...customsForm, declared_value: e.target.value })} />
+                <Input label="Duty Paid" type="number" min={0} step="0.01" required value={customsForm.duty_paid} onChange={(e) => setCustomsForm({ ...customsForm, duty_paid: e.target.value })} />
+                <Input label="Cleared Date" type="date" value={customsForm.cleared_at} onChange={(e) => setCustomsForm({ ...customsForm, cleared_at: e.target.value })} />
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" isLoading={saving}>Save Customs</Button>
+              </div>
+            </form>
+          </div>
+        )}
+      </Modal>
+
+      <Modal isOpen={!!manifestData} onClose={() => setManifestData(null)} title={`Shipping Manifest — ${manifestData?.tracking_number || ''}`} size="lg">
+        {manifestData && (
+          <div className="space-y-4 text-sm">
+            <div className="grid gap-3 rounded-lg border border-border bg-slate-50 p-4 sm:grid-cols-3 text-xs">
+              <div><p className="text-text-muted">Carrier / Mode</p><p className="font-semibold text-text">{manifestData.carrier} ({manifestData.transport_mode || 'road'})</p></div>
+              <div><p className="text-text-muted">Container</p><p className="font-semibold text-text">{manifestData.container_number || 'Unassigned'}</p></div>
+              <div><p className="text-text-muted">B/L &amp; Incoterm</p><p className="font-semibold text-text">{manifestData.bl_number || '—'} · {manifestData.incoterm || '—'}</p></div>
+              <div><p className="text-text-muted">Origin</p><p className="font-semibold text-text">{manifestData.origin_country} · {manifestData.origin_address || '—'}</p></div>
+              <div><p className="text-text-muted">Destination</p><p className="font-semibold text-text">{manifestData.destination_country} · {manifestData.destination_address || '—'}</p></div>
+              <div><p className="text-text-muted">Customs HS / Duty</p><p className="font-semibold text-text">{manifestData.hs_code || '—'} · {money(manifestData.duty_paid, manifestData.currency)}</p></div>
+            </div>
+            {Array.isArray(manifestData.items) && manifestData.items.length > 0 && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border text-left text-text-muted">
+                    <th className="py-2">Item</th>
+                    <th className="py-2 text-right">Qty</th>
+                    <th className="py-2 text-right">Unit Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {manifestData.items.map((item: any, i: number) => (
+                    <tr key={item.id || i} className="border-b border-border">
+                      <td className="py-2 font-medium">{item.component_name || item.description || `Line ${i + 1}`}</td>
+                      <td className="py-2 text-right">{item.quantity}</td>
+                      <td className="py-2 text-right">{money(item.unit_price, manifestData.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
       </Modal>

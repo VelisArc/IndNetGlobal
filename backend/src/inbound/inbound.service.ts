@@ -5,8 +5,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Brackets, DataSource, EntityManager, In } from 'typeorm';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { createHash, randomBytes } from 'crypto';
 import {
   InboundEvent,
@@ -16,21 +18,36 @@ import {
 } from './entities/inbound.entity';
 import { InboundReturn } from './entities/supplier-return.entity';
 import type { InboundReturnStatus } from './entities/supplier-return.entity';
+import { InboundLandedCost } from './entities/landed-cost.entity';
 import {
+  AcknowledgeSupplierReturnDto,
   ApproveInboundReturnDto,
   CancelInboundDto,
   CancelInboundReturnDto,
   CompleteInboundReturnDto,
   CreateInboundDto,
   CreateInboundReturnDto,
+  CreateLandedCostDto,
+  CreateReturnReplacementPlanDto,
+  DisputeSupplierReturnDto,
   InboundQueryDto,
   InboundReturnQueryDto,
   ItemQueryDto,
+  LandedCostQueryDto,
   ReceiveInboundDto,
+  ReconcileReturnCreditDto,
   SourceQueryDto,
   UpdateInboundDto,
 } from './dto';
-import { canTransitionReturn, returnableUnits } from './supplier-return.util';
+import {
+  allocateLandedCostPerUnit,
+  canAcknowledgeReturnRecovery,
+  canCreateReplacementPlan,
+  canReconcileReturnCredit,
+  canTransitionReturn,
+  computeMovingAverageCost,
+  returnableUnits,
+} from './supplier-return.util';
 import {
   InventoryItem,
   InventoryLot,
@@ -39,6 +56,8 @@ import {
 } from '../inventory/entities';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { OrderItem } from '../procurement/entities/order-item.entity';
+import { Invoice } from '../payment/entities';
+import { OperationTask } from '../operations/entities/operation-task.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { OperationsService } from '../operations/operations.service';
 import {
@@ -63,6 +82,7 @@ export class InboundService {
   constructor(
     private readonly db: DataSource,
     private readonly operations: OperationsService,
+    @Optional() private readonly webhooks?: WebhooksService,
   ) {}
   private org(actor: Actor) {
     if (!actor.organization_id)
@@ -309,8 +329,12 @@ export class InboundService {
     item: InventoryItem,
     deltaUnits: number,
     acceptedUnits = 0,
+    costUpdate?: {
+      unitCost?: number | null;
+      averageCost?: number | null;
+    },
   ) {
-    if (!deltaUnits && !acceptedUnits) return;
+    if (!deltaUnits && !acceptedUnits && !costUpdate) return;
     const onOrder = stockUnits(item.quantity_on_order) + deltaUnits;
     const onHand = stockUnits(item.quantity_on_hand) + acceptedUnits;
     if (
@@ -345,6 +369,15 @@ export class InboundService {
               ? 'low_stock'
               : 'in_stock',
       });
+    }
+    if (costUpdate?.averageCost != null) {
+      fields.average_cost = Number(costUpdate.averageCost.toFixed(2));
+    }
+    if (
+      costUpdate?.unitCost != null &&
+      (item.unit_cost == null || Number(item.unit_cost) <= 0)
+    ) {
+      fields.unit_cost = Number(costUpdate.unitCost.toFixed(2));
     }
     const result = await manager
       .getRepository(InventoryItem)
@@ -713,11 +746,31 @@ export class InboundService {
       .where('ret.organization_id = :org', { org: this.org(actor) })
       .groupBy('ret.status')
       .getRawMany();
+    const recoveryCounts = await this.db
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .select('ret.recovery_status', 'recovery_status')
+      .addSelect('COUNT(*)', 'count')
+      .where('ret.organization_id = :org AND ret.status = :completed', {
+        org: this.org(actor),
+        completed: 'completed',
+      })
+      .groupBy('ret.recovery_status')
+      .getRawMany();
     const statuses: Record<string, number> = {};
     for (const row of counts) statuses[row.status] = Number(row.count);
+    const recovery_statuses: Record<string, number> = {};
+    for (const row of recoveryCounts)
+      recovery_statuses[row.recovery_status] = Number(row.count);
     return {
       statuses,
+      recovery_statuses,
       open: (statuses.pending || 0) + (statuses.approved || 0),
+      awaiting_recovery:
+        (recovery_statuses.awaiting_supplier || 0) +
+        (recovery_statuses.acknowledged || 0) +
+        (recovery_statuses.in_replacement || 0) +
+        (recovery_statuses.disputed || 0),
       total: Object.values(statuses).reduce((sum, value) => sum + value, 0),
     };
   }
@@ -834,6 +887,7 @@ export class InboundService {
           delivery_reference: dto.delivery_reference || '',
           notes: dto.notes || '',
           lot: lotInput,
+          ...(dto.unit_cost !== undefined ? { unit_cost: dto.unit_cost } : {}),
         }),
       )
       .digest('hex');
@@ -931,6 +985,23 @@ export class InboundService {
           manager,
           true,
         );
+        const resolvedUnitCost =
+          dto.unit_cost !== undefined
+            ? Number(dto.unit_cost)
+            : line?.unit_price != null
+              ? Number(line.unit_price)
+              : item.unit_cost != null
+                ? Number(item.unit_cost)
+                : null;
+        const nextAverageCost =
+          accepted && resolvedUnitCost != null
+            ? computeMovingAverageCost(
+                Number(item.quantity_on_hand),
+                item.average_cost ?? item.unit_cost,
+                dto.accepted_quantity,
+                resolvedUnitCost,
+              )
+            : null;
         const totalAccepted = stockUnits(plan.accepted_quantity) + accepted;
         await this.save(manager, plan, {
           accepted_quantity: stockQuantity(totalAccepted),
@@ -948,7 +1019,18 @@ export class InboundService {
               ? new Date()
               : null,
         });
-        await this.onOrder(manager, item, -accepted, accepted);
+        await this.onOrder(
+          manager,
+          item,
+          -accepted,
+          accepted,
+          accepted && resolvedUnitCost != null
+            ? {
+                unitCost: resolvedUnitCost,
+                averageCost: nextAverageCost,
+              }
+            : undefined,
+        );
         let movementId: string = null;
         if (accepted) {
           const movement = await manager.getRepository(InventoryMovement).save({
@@ -989,6 +1071,9 @@ export class InboundService {
             request_fingerprint: fingerprint,
             accepted_quantity: dto.accepted_quantity,
             rejected_quantity: dto.rejected_quantity,
+            unit_purchase_cost: resolvedUnitCost,
+            landed_cost_per_unit: 0,
+            effective_unit_cost: resolvedUnitCost,
             delivery_reference: dto.delivery_reference || '',
             notes: dto.notes || '',
             received_by: actor.id,
@@ -1047,8 +1132,53 @@ export class InboundService {
             rejected_quantity: dto.rejected_quantity,
             movement_id: movementId,
             lot_id: lotId,
+            unit_purchase_cost: resolvedUnitCost,
           },
         );
+        if (
+          plan.replacement_for_return_id &&
+          totalAccepted === stockUnits(plan.expected_quantity)
+        ) {
+          const linkedReturn = await manager
+            .getRepository(InboundReturn)
+            .findOne({
+              where: {
+                id: plan.replacement_for_return_id,
+                organization_id: plan.organization_id,
+              },
+            });
+          if (linkedReturn && linkedReturn.status === 'completed') {
+            await manager.getRepository(InboundReturn).update(
+              {
+                id: linkedReturn.id,
+                organization_id: plan.organization_id,
+                version: linkedReturn.version,
+              },
+              {
+                recovery_status: 'settled',
+                settled_by: actor.id,
+                settler_name: this.actorName(actor),
+                settled_at: new Date(),
+                version: linkedReturn.version + 1,
+              },
+            );
+            await this.resolveReturnRecoveryTask(
+              manager,
+              plan.organization_id,
+              linkedReturn.id,
+              'done',
+              `Replacement delivery ${plan.reference} received in full.`,
+            );
+            await this.returnAudit(
+              manager,
+              actor,
+              plan,
+              linkedReturn,
+              'inbound.return.replacement_settled',
+              { replacement_plan_id: plan.id, receipt_id: receipt.id },
+            );
+          }
+        }
       });
     } catch (error) {
       if (
@@ -1059,6 +1189,18 @@ export class InboundService {
           'Receipt request id already used. Reload before retrying.',
         );
       throw error;
+    }
+    if (!replayed && receipt) {
+      await this.webhooks?.dispatchEvent(
+        this.org(actor),
+        'inbound.received',
+        {
+          plan_id: id,
+          receipt_id: receipt.id,
+          accepted_quantity: receipt.accepted_quantity,
+          rejected_quantity: receipt.rejected_quantity,
+        },
+      );
     }
     return {
       plan: await this.detail(actor, id),
@@ -1102,19 +1244,14 @@ export class InboundService {
     });
     return this.detail(actor, id);
   }
-  async receipts(actor: Actor, id: string, page = 1) {
-    const plan = await this.plan(actor, id);
-    const [items, total] = await this.db
-      .getRepository(InboundReceipt)
-      .findAndCount({
-        where: { plan_id: plan.id, organization_id: this.org(actor) },
-        order: { created_at: 'DESC', id: 'DESC' },
-        take: 25,
-        skip: (page - 1) * 25,
-      });
-    // Pending and approved returns already reserve their units; only cancelled
-    // returns release a receipt's returnable balance.
-    const committed = await this.db
+  // Pending and approved returns already reserve their units; only cancelled
+  // returns release a receipt's returnable balance.
+  private async committedReturnsByReceipt(
+    organizationId: string,
+    planId: string,
+    receiptIds?: string[],
+  ) {
+    const query = this.db
       .getRepository(InboundReturn)
       .createQueryBuilder('ret')
       .select('ret.receipt_id', 'receipt_id')
@@ -1122,37 +1259,70 @@ export class InboundService {
       .where(
         'ret.plan_id = :plan AND ret.organization_id = :org AND ret.status != :cancelled',
         {
-          plan: plan.id,
-          org: this.org(actor),
+          plan: planId,
+          org: organizationId,
           cancelled: 'cancelled',
         },
       )
-      .groupBy('ret.receipt_id')
-      .getRawMany();
-    const committedByReceipt = new Map(
-      committed.map((row) => [
-        String(row.receipt_id),
-        stockUnits(row.quantity),
-      ]),
+      .groupBy('ret.receipt_id');
+    if (receiptIds?.length)
+      query.andWhere('ret.receipt_id IN (:...receiptIds)', { receiptIds });
+    const rows = await query.getRawMany();
+    return new Map(
+      rows.map((row) => [String(row.receipt_id), stockUnits(row.quantity)]),
+    );
+  }
+  private decorateReceipt(
+    receipt: InboundReceipt,
+    committedByReceipt: Map<string, number>,
+  ) {
+    const committedUnits = committedByReceipt.get(receipt.id) || 0;
+    return {
+      ...receipt,
+      returned_quantity: stockQuantity(committedUnits),
+      returnable_quantity: stockQuantity(
+        returnableUnits(stockUnits(receipt.accepted_quantity), committedUnits),
+      ),
+    };
+  }
+  async receipts(actor: Actor, id: string, page = 1, limit = 25) {
+    const plan = await this.plan(actor, id);
+    const [items, total] = await this.db
+      .getRepository(InboundReceipt)
+      .findAndCount({
+        where: { plan_id: plan.id, organization_id: this.org(actor) },
+        order: { created_at: 'DESC', id: 'DESC' },
+        take: limit,
+        skip: (page - 1) * limit,
+      });
+    const committedByReceipt = await this.committedReturnsByReceipt(
+      plan.organization_id,
+      plan.id,
     );
     return {
-      items: items.map((receipt) => {
-        const committedUnits = committedByReceipt.get(receipt.id) || 0;
-        return {
-          ...receipt,
-          returned_quantity: stockQuantity(committedUnits),
-          returnable_quantity: stockQuantity(
-            returnableUnits(
-              stockUnits(receipt.accepted_quantity),
-              committedUnits,
-            ),
-          ),
-        };
-      }),
+      items: items.map((receipt) =>
+        this.decorateReceipt(receipt, committedByReceipt),
+      ),
       total,
       page,
-      pages: Math.ceil(total / 25),
+      pages: Math.ceil(total / limit),
     };
+  }
+  /** Every receipt on a plan that still has unreserved accepted units. */
+  async returnableReceipts(actor: Actor, id: string) {
+    const plan = await this.plan(actor, id);
+    const items = await this.db.getRepository(InboundReceipt).find({
+      where: { plan_id: plan.id, organization_id: this.org(actor) },
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    const committedByReceipt = await this.committedReturnsByReceipt(
+      plan.organization_id,
+      plan.id,
+      items.map((receipt) => receipt.id),
+    );
+    return items
+      .map((receipt) => this.decorateReceipt(receipt, committedByReceipt))
+      .filter((receipt) => stockUnits(receipt.returnable_quantity) > 0);
   }
   async events(actor: Actor, id: string, page = 1) {
     const plan = await this.plan(actor, id);
@@ -1205,6 +1375,10 @@ export class InboundService {
     if (q.disposition)
       query.andWhere('ret.disposition = :disposition', {
         disposition: q.disposition,
+      });
+    if (q.recovery_status)
+      query.andWhere('ret.recovery_status = :recoveryStatus', {
+        recoveryStatus: q.recovery_status,
       });
     if (q.q?.trim())
       query.andWhere(
@@ -1275,10 +1449,6 @@ export class InboundService {
         manager,
         true,
       );
-      if (plan.order_line_id && !Number.isInteger(dto.quantity))
-        throw new BadRequestException(
-          'Linked PO receipts use whole units. Quantity conversion is not automatic.',
-        );
       const committed = await this.committedReturnUnits(
         manager,
         plan.organization_id,
@@ -1347,8 +1517,19 @@ export class InboundService {
         'inbound.return.requested',
       );
     });
+    const returnDetail = await this.returnRow(actor, planId, created.id);
+    if (!replayed) {
+      void this.webhooks?.dispatchEvent(this.org(actor), 'return.requested', {
+        plan_id: planId,
+        return_id: returnDetail.id,
+        reference: returnDetail.reference,
+        sku: returnDetail.sku,
+        quantity: returnDetail.quantity,
+        disposition: returnDetail.disposition,
+      });
+    }
     return {
-      return: await this.returnRow(actor, planId, created.id),
+      return: returnDetail,
       idempotent_replay: replayed,
     };
   }
@@ -1390,7 +1571,15 @@ export class InboundService {
         'inbound.return.approved',
       );
     });
-    return this.returnRow(actor, planId, returnId);
+    const approvedReturn = await this.returnRow(actor, planId, returnId);
+    await this.webhooks?.dispatchEvent(this.org(actor), 'return.approved', {
+      plan_id: planId,
+      return_id: approvedReturn.id,
+      reference: approvedReturn.reference,
+      sku: approvedReturn.sku,
+      quantity: approvedReturn.quantity,
+    });
+    return approvedReturn;
   }
   async completeReturn(
     actor: Actor,
@@ -1475,6 +1664,8 @@ export class InboundService {
       });
       await this.saveReturn(manager, row, {
         status: 'completed',
+        recovery_status:
+          row.disposition === 'scrap' ? 'not_required' : 'awaiting_supplier',
         completed_by: actor.id,
         completer_name: this.actorName(actor),
         completed_at: new Date(),
@@ -1534,6 +1725,14 @@ export class InboundService {
         );
       }
     }
+    await this.webhooks?.dispatchEvent(this.org(actor), 'return.completed', {
+      plan_id: planId,
+      return_id: completed.row.id,
+      reference: completed.row.reference,
+      sku: completed.row.sku,
+      quantity: completed.row.quantity,
+      disposition: completed.row.disposition,
+    });
     return this.returnRow(actor, planId, returnId);
   }
   async cancelReturn(
@@ -1572,5 +1771,713 @@ export class InboundService {
       );
     });
     return this.returnRow(actor, planId, returnId);
+  }
+
+  private async resolveReturnRecoveryTask(
+    manager: EntityManager,
+    organizationId: string,
+    returnId: string,
+    status: 'done' | 'critical',
+    note: string,
+  ) {
+    const task = await manager.getRepository(OperationTask).findOne({
+      where: {
+        organization_id: organizationId,
+        source_key: `inbound_return:${returnId}`,
+      },
+    });
+    if (!task) return;
+    if (status === 'done' && task.status !== 'done' && task.status !== 'cancelled') {
+      await manager.getRepository(OperationTask).update(task.id, {
+        status: 'done',
+        completed_at: new Date(),
+        description: `${task.description}\n${note}`.slice(0, 4000),
+      });
+    } else if (status === 'critical' && task.status !== 'done' && task.status !== 'cancelled') {
+      await manager.getRepository(OperationTask).update(task.id, {
+        priority: 'critical',
+        description: `${task.description}\nDisputed: ${note}`.slice(0, 4000),
+      });
+    }
+  }
+
+  async acknowledgeReturnSupplier(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    dto: AcknowledgeSupplierReturnDto,
+  ) {
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const row = await this.returnRow(actor, planId, returnId, manager, true);
+      this.returnVersion(row, dto.version);
+      if (
+        !canAcknowledgeReturnRecovery(
+          row.status,
+          row.disposition,
+          row.recovery_status,
+        )
+      ) {
+        throw new ConflictException(
+          'Supplier acknowledgement applies only to completed replacement or credit returns awaiting recovery',
+        );
+      }
+      await this.saveReturn(manager, row, {
+        recovery_status: 'acknowledged',
+        supplier_rma_number: dto.supplier_rma_number,
+        supplier_acknowledged_at: new Date(),
+        supplier_reference_notes: dto.notes || row.supplier_reference_notes || '',
+      });
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_supplier_acknowledged',
+        `Supplier acknowledged return ${row.reference} with RMA ${dto.supplier_rma_number}`,
+        {
+          return_id: row.id,
+          supplier_rma_number: dto.supplier_rma_number,
+        },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        row,
+        'inbound.return.supplier_acknowledged',
+        { supplier_rma_number: dto.supplier_rma_number },
+      );
+    });
+    return this.returnRow(actor, planId, returnId);
+  }
+
+  async createReplacementPlanForReturn(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    dto: CreateReturnReplacementPlanDto,
+  ) {
+    let createdPlanId = '';
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const row = await this.returnRow(actor, planId, returnId, manager, true);
+      this.returnVersion(row, dto.version);
+      if (
+        !canCreateReplacementPlan(
+          row.status,
+          row.disposition,
+          row.recovery_status,
+          row.replacement_plan_id,
+        )
+      ) {
+        throw new ConflictException(
+          'Replacement plan can only be created once for a completed replacement return',
+        );
+      }
+      const warehouse = await this.warehouse(actor, row.warehouse_id, manager);
+      const item = await this.item(
+        actor,
+        row.item_id,
+        row.warehouse_id,
+        manager,
+        true,
+      );
+      const replacementRepo = manager.getRepository(InboundPlan);
+      const replacementPlan = await replacementRepo.save(
+        replacementRepo.create({
+          organization_id: plan.organization_id,
+          warehouse_id: warehouse.id,
+          warehouse_name: warehouse.name,
+          item_id: item.id,
+          sku: item.sku,
+          item_name: item.name,
+          unit: item.unit_of_measure || plan.unit || null,
+          reference: `RMA Replacement: ${row.reference}`.slice(0, 200),
+          supplier_name: plan.supplier_name || '',
+          purchase_order_id: null,
+          order_line_id: null,
+          replacement_for_return_id: row.id,
+          po_number: plan.po_number || null,
+          expected_quantity: Number(row.quantity),
+          expected_date: dto.expected_date,
+          notes:
+            dto.notes ||
+            `Replacement expected for return ${row.reference}${row.supplier_rma_number ? ` (RMA ${row.supplier_rma_number})` : ''}`,
+          created_by: actor.id,
+        }),
+      );
+      createdPlanId = replacementPlan.id;
+      await this.onOrder(manager, item, stockUnits(row.quantity));
+      await this.saveReturn(manager, row, {
+        recovery_status: 'in_replacement',
+        replacement_plan_id: replacementPlan.id,
+        supplier_reference_notes: dto.notes
+          ? [row.supplier_reference_notes, dto.notes]
+              .filter(Boolean)
+              .join('\n')
+              .slice(0, 2000)
+          : row.supplier_reference_notes || '',
+      });
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_replacement_planned',
+        `Scheduled replacement inbound plan (${replacementPlan.reference}) for ${row.quantity} ${row.unit || 'units'}`,
+        {
+          return_id: row.id,
+          replacement_plan_id: replacementPlan.id,
+        },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        row,
+        'inbound.return.replacement_planned',
+        { replacement_plan_id: replacementPlan.id },
+      );
+    });
+    return {
+      return: await this.returnRow(actor, planId, returnId),
+      replacement_plan: await this.detail(actor, createdPlanId),
+    };
+  }
+
+  async reconcileReturnCredit(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    dto: ReconcileReturnCreditDto,
+  ) {
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const row = await this.returnRow(actor, planId, returnId, manager, true);
+      this.returnVersion(row, dto.version);
+      if (
+        !canReconcileReturnCredit(
+          row.status,
+          row.disposition,
+          row.recovery_status,
+          row.credit_note_invoice_id,
+        )
+      ) {
+        throw new ConflictException(
+          'Credit reconciliation applies only once to a completed credit return',
+        );
+      }
+      const invoiceRepo = manager.getRepository(Invoice);
+      const receipt = await this.receiptRow(plan, row.receipt_id, manager, false);
+      let creditInvoice: Invoice | null = null;
+      let creditAmount = dto.credit_amount != null ? Number(dto.credit_amount) : 0;
+      let creditCurrency = dto.currency || 'INR';
+
+      if (dto.credit_note_invoice_id) {
+        creditInvoice = await invoiceRepo.findOne({
+          where: {
+            id: dto.credit_note_invoice_id,
+            organization_id: plan.organization_id,
+          },
+        });
+        if (!creditInvoice || creditInvoice.type !== 'credit_note') {
+          throw new NotFoundException(
+            'Credit note invoice not found in this workspace',
+          );
+        }
+        if (creditAmount <= 0) {
+          creditAmount = Math.abs(Number(creditInvoice.total_amount || 0));
+        }
+        creditCurrency = creditInvoice.currency || creditCurrency;
+      } else {
+        if (creditAmount <= 0) {
+          const unitCost =
+            receipt.unit_purchase_cost != null
+              ? Number(receipt.unit_purchase_cost)
+              : 0;
+          if (unitCost > 0) {
+            creditAmount = Number((unitCost * Number(row.quantity)).toFixed(2));
+          }
+        }
+        if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
+          throw new BadRequestException(
+            'Specify a positive credit amount when creating a supplier credit note',
+          );
+        }
+        let originalInvoice: Invoice | null = null;
+        if (plan.purchase_order_id) {
+          const poInvoices = await invoiceRepo.find({
+            where: {
+              organization_id: plan.organization_id,
+              po_id: plan.purchase_order_id,
+            },
+            order: { created_at: 'DESC' },
+          });
+          originalInvoice =
+            poInvoices.find(
+              (inv) =>
+                inv.type === 'standard' &&
+                !['cancelled', 'draft'].includes(inv.status),
+            ) ||
+            poInvoices.find((inv) => inv.type === 'standard') ||
+            null;
+          if (originalInvoice?.currency) {
+            creditCurrency = originalInvoice.currency;
+          }
+        }
+        const invoiceNumber = `CN-RET-${row.id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-5)}`;
+        const draftCreditInvoice = invoiceRepo.create({
+          organization_id: plan.organization_id,
+          po_id: plan.purchase_order_id || null,
+          invoice_number: invoiceNumber,
+          type: 'credit_note',
+          original_invoice_id: originalInvoice?.id || null,
+          supplier_name:
+            plan.supplier_name || originalInvoice?.supplier_name || null,
+          subtotal: -Math.abs(creditAmount),
+          tax_amount: 0,
+          shipping_amount: 0,
+          discount_amount: 0,
+          total_amount: -Math.abs(creditAmount),
+          amount_paid: 0,
+          amount_remaining: -Math.abs(creditAmount),
+          currency: creditCurrency,
+          status: 'issued',
+          invoice_date: new Date().toISOString().slice(0, 10),
+          due_date: new Date().toISOString().slice(0, 10),
+          reason:
+            dto.reason ||
+            `Supplier return credit (${row.reference}: ${row.quantity} ${row.unit || 'units'})`,
+          notes: dto.notes || row.notes,
+          line_items: [
+            {
+              order_item_id: row.order_line_id || undefined,
+              sku: row.sku,
+              description: `Return credit: ${row.item_name} (${row.reference})`,
+              quantity: -Number(row.quantity),
+              unit_price: Number(
+                (
+                  creditAmount / Math.max(Number(row.quantity), 0.0001)
+                ).toFixed(4),
+              ),
+              total: -Math.abs(creditAmount),
+            },
+          ],
+        } as any) as unknown as Invoice;
+        creditInvoice = await invoiceRepo.save(draftCreditInvoice);
+        if (originalInvoice && !['cancelled'].includes(originalInvoice.status)) {
+          const nextPaid =
+            (Number(originalInvoice.amount_paid) || 0) + creditAmount;
+          const nextRemaining = Math.max(
+            0,
+            (Number(originalInvoice.total_amount) || 0) - nextPaid,
+          );
+          await invoiceRepo.update(originalInvoice.id, {
+            amount_paid: nextPaid,
+            amount_remaining: nextRemaining,
+            status: nextRemaining <= 0 ? 'paid' : 'partial',
+            paid_at:
+              nextRemaining <= 0
+                ? originalInvoice.paid_at || new Date()
+                : originalInvoice.paid_at,
+          });
+        }
+      }
+
+      await this.saveReturn(manager, row, {
+        recovery_status: 'credited',
+        credit_note_invoice_id: creditInvoice.id,
+        credit_amount: creditAmount,
+        credit_currency: creditCurrency,
+        settled_by: actor.id,
+        settler_name: this.actorName(actor),
+        settled_at: new Date(),
+        supplier_reference_notes: dto.notes
+          ? [row.supplier_reference_notes, dto.notes]
+              .filter(Boolean)
+              .join('\n')
+              .slice(0, 2000)
+          : row.supplier_reference_notes || '',
+      });
+      await this.resolveReturnRecoveryTask(
+        manager,
+        plan.organization_id,
+        row.id,
+        'done',
+        `Reconciled with supplier credit note ${creditInvoice.invoice_number} (${creditCurrency} ${creditAmount.toFixed(2)}).`,
+      );
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_credit_reconciled',
+        `Reconciled return ${row.reference} with credit note ${creditInvoice.invoice_number} (${creditCurrency} ${creditAmount.toFixed(2)})`,
+        {
+          return_id: row.id,
+          credit_note_invoice_id: creditInvoice.id,
+          credit_amount: creditAmount,
+          credit_currency: creditCurrency,
+        },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        row,
+        'inbound.return.credit_reconciled',
+        {
+          credit_note_invoice_id: creditInvoice.id,
+          credit_amount: creditAmount,
+        },
+      );
+    });
+    const updatedReturn = await this.returnRow(actor, planId, returnId);
+    void this.webhooks?.dispatchEvent(
+      this.org(actor),
+      'return.credit_reconciled',
+      {
+        plan_id: planId,
+        return_id: updatedReturn.id,
+        reference: updatedReturn.reference,
+        credit_amount: updatedReturn.credit_amount,
+        credit_currency: updatedReturn.credit_currency,
+        credit_note_invoice_id: updatedReturn.credit_note_invoice_id,
+      },
+    );
+    return updatedReturn;
+  }
+
+  async disputeReturnRecovery(
+    actor: Actor,
+    planId: string,
+    returnId: string,
+    dto: DisputeSupplierReturnDto,
+  ) {
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const row = await this.returnRow(actor, planId, returnId, manager, true);
+      this.returnVersion(row, dto.version);
+      if (
+        row.status !== 'completed' ||
+        row.disposition === 'scrap' ||
+        ['credited', 'settled'].includes(row.recovery_status)
+      ) {
+        throw new ConflictException(
+          'Only open completed supplier recovery claims can be disputed',
+        );
+      }
+      await this.saveReturn(manager, row, {
+        recovery_status: 'disputed',
+        supplier_reference_notes: [row.supplier_reference_notes, `Dispute: ${dto.reason}`]
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 2000),
+      });
+      await this.resolveReturnRecoveryTask(
+        manager,
+        plan.organization_id,
+        row.id,
+        'critical',
+        dto.reason,
+      );
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'return_disputed',
+        `Marked supplier recovery for ${row.reference} as disputed: ${dto.reason}`,
+        { return_id: row.id, reason: dto.reason },
+      );
+      await this.returnAudit(
+        manager,
+        actor,
+        plan,
+        row,
+        'inbound.return.disputed',
+        { reason: dto.reason },
+      );
+    });
+    return this.returnRow(actor, planId, returnId);
+  }
+
+  async landedCosts(actor: Actor, planId: string) {
+    const plan = await this.plan(actor, planId);
+    const items = await this.db.getRepository(InboundLandedCost).find({
+      where: { organization_id: plan.organization_id, plan_id: plan.id },
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    const totalAmount = Number(
+      items.reduce((sum, entry) => sum + Number(entry.amount || 0), 0).toFixed(2),
+    );
+    return { items, total_amount: totalAmount };
+  }
+
+  async addLandedCost(
+    actor: Actor,
+    planId: string,
+    dto: CreateLandedCostDto,
+  ) {
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify({
+          plan_id: planId,
+          receipt_id: dto.receipt_id,
+          cost_type: dto.cost_type,
+          description: dto.description,
+          amount: Number(dto.amount),
+          currency: dto.currency || 'INR',
+          invoice_id: dto.invoice_id || null,
+        }),
+      )
+      .digest('hex');
+
+    let entry: InboundLandedCost;
+    let replayed = false;
+    await this.db.transaction(async (manager) => {
+      const plan = await this.plan(actor, planId, manager, true);
+      const repo = manager.getRepository(InboundLandedCost);
+      const existing = await repo.findOne({
+        where: {
+          organization_id: plan.organization_id,
+          client_request_id: dto.client_request_id,
+        },
+      });
+      if (existing) {
+        if (
+          existing.plan_id !== plan.id ||
+          existing.request_fingerprint !== fingerprint
+        ) {
+          throw new ConflictException(
+            'Request id was already used for a different landed cost charge',
+          );
+        }
+        entry = existing;
+        replayed = true;
+        return;
+      }
+
+      const receipt = await this.receiptRow(plan, dto.receipt_id, manager, true);
+      const acceptedQty = Number(receipt.accepted_quantity || 0);
+      if (acceptedQty <= 0) {
+        throw new BadRequestException(
+          'Landed cost can only be allocated to receipts with accepted stock',
+        );
+      }
+      if (dto.invoice_id) {
+        const inv = await manager.getRepository(Invoice).findOne({
+          where: { id: dto.invoice_id, organization_id: plan.organization_id },
+        });
+        if (!inv) {
+          throw new NotFoundException('Linked invoice not found');
+        }
+      }
+
+      const unitDelta = allocateLandedCostPerUnit(dto.amount, acceptedQty);
+      const prevLanded = Number(receipt.landed_cost_per_unit || 0);
+      const nextLanded = Number((prevLanded + unitDelta).toFixed(4));
+      const baseCost =
+        receipt.unit_purchase_cost != null
+          ? Number(receipt.unit_purchase_cost)
+          : 0;
+      const nextEffective = Number((baseCost + nextLanded).toFixed(4));
+
+      await manager.getRepository(InboundReceipt).update(receipt.id, {
+        landed_cost_per_unit: nextLanded,
+        effective_unit_cost: nextEffective,
+      });
+
+      const item = await this.item(
+        actor,
+        plan.item_id,
+        plan.warehouse_id,
+        manager,
+        true,
+      );
+      const onHand = Math.max(Number(item.quantity_on_hand || 0), acceptedQty);
+      const currentAvg = Number(item.average_cost ?? item.unit_cost ?? baseCost);
+      const avgDelta = (Number(dto.amount) || 0) / Math.max(onHand, 0.0001);
+      const nextAvg = Number((currentAvg + avgDelta).toFixed(2));
+      await manager.getRepository(InventoryItem).update(
+        { id: item.id, warehouse_id: item.warehouse_id, version: item.version },
+        {
+          average_cost: nextAvg,
+          version: item.version + 1,
+          ...(item.unit_cost == null && baseCost > 0
+            ? { unit_cost: Number(baseCost.toFixed(2)) }
+            : {}),
+        },
+      );
+
+      entry = await repo.save(
+        repo.create({
+          organization_id: plan.organization_id,
+          plan_id: plan.id,
+          receipt_id: receipt.id,
+          purchase_order_id: plan.purchase_order_id || null,
+          invoice_id: dto.invoice_id || null,
+          cost_type: dto.cost_type,
+          description: dto.description,
+          amount: Number(dto.amount),
+          currency: dto.currency || 'INR',
+          allocated_unit_cost: unitDelta,
+          applied_to_inventory: true,
+          created_by: actor.id,
+          creator_name: this.actorName(actor),
+          client_request_id: dto.client_request_id,
+          request_fingerprint: fingerprint,
+        }),
+      );
+
+      await this.event(
+        manager,
+        actor,
+        plan,
+        'landed_cost_allocated',
+        `Allocated ${dto.cost_type.replace('_', ' ')} (${entry.currency} ${Number(dto.amount).toFixed(2)}) onto receipt (${unitDelta}/unit)`,
+        {
+          landed_cost_id: entry.id,
+          receipt_id: receipt.id,
+          allocated_unit_cost: unitDelta,
+          new_average_cost: nextAvg,
+        },
+      );
+      await manager.getRepository(AuditLog).save({
+        organization_id: plan.organization_id,
+        actor_user_id: actor.id,
+        action: 'inbound.landed_cost.allocated',
+        resource_type: 'inbound_plan',
+        resource_id: plan.id,
+        metadata: {
+          landed_cost_id: entry.id,
+          receipt_id: receipt.id,
+          cost_type: dto.cost_type,
+          amount: dto.amount,
+          allocated_unit_cost: unitDelta,
+        },
+      });
+    });
+    if (!replayed && entry) {
+      await this.webhooks?.dispatchEvent(
+        this.org(actor),
+        'inbound.landed_cost_allocated',
+        {
+          plan_id: planId,
+          landed_cost_id: entry.id,
+          receipt_id: entry.receipt_id,
+          cost_type: entry.cost_type,
+          amount: entry.amount,
+          currency: entry.currency,
+        },
+      );
+    }
+    return { landed_cost: entry!, idempotent_replay: replayed };
+  }
+
+  async availableCreditNotes(actor: Actor) {
+    const orgId = this.org(actor);
+    const notes = await this.db.getRepository(Invoice).find({
+      where: { organization_id: orgId, type: 'credit_note' },
+      order: { created_at: 'DESC' },
+      take: 100,
+    });
+    return notes
+      .filter((inv) => inv.status !== 'cancelled')
+      .map((inv) => ({
+        id: inv.id,
+        invoice_number: inv.invoice_number,
+        po_id: inv.po_id,
+        supplier_name: inv.supplier_name,
+        total_amount: Math.abs(Number(inv.total_amount || 0)),
+        currency: inv.currency || 'INR',
+        invoice_date: inv.invoice_date,
+        status: inv.status,
+      }));
+  }
+
+  async landedCostSummary(actor: Actor) {
+    const orgId = this.org(actor);
+    const rows = await this.db
+      .getRepository(InboundLandedCost)
+      .createQueryBuilder('lc')
+      .select('lc.cost_type', 'cost_type')
+      .addSelect('lc.currency', 'currency')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(lc.amount), 0)', 'total_amount')
+      .where('lc.organization_id = :org', { org: orgId })
+      .groupBy('lc.cost_type')
+      .addGroupBy('lc.currency')
+      .getRawMany();
+    const by_type: Record<string, number> = {};
+    const by_currency: Record<string, number> = {};
+    let total_entries = 0;
+    let total_amount = 0;
+    for (const row of rows) {
+      const count = Number(row.count || 0);
+      const amt = Number(row.total_amount || 0);
+      total_entries += count;
+      total_amount += amt;
+      by_type[row.cost_type] = Number(
+        ((by_type[row.cost_type] || 0) + amt).toFixed(2),
+      );
+      by_currency[row.currency || 'INR'] = Number(
+        ((by_currency[row.currency || 'INR'] || 0) + amt).toFixed(2),
+      );
+    }
+    return {
+      total_entries,
+      total_amount: Number(total_amount.toFixed(2)),
+      by_type,
+      by_currency,
+    };
+  }
+
+  async allLandedCosts(actor: Actor, q: LandedCostQueryDto) {
+    const orgId = this.org(actor);
+    const query = this.db
+      .getRepository(InboundLandedCost)
+      .createQueryBuilder('lc')
+      .where('lc.organization_id = :org', { org: orgId });
+    if (q.cost_type) {
+      query.andWhere('lc.cost_type = :costType', { costType: q.cost_type });
+    }
+    if (q.q?.trim()) {
+      query.andWhere(
+        new Brackets((builder) =>
+          builder
+            .where('LOWER(lc.description) LIKE :search')
+            .orWhere('LOWER(lc.creator_name) LIKE :search'),
+        ),
+        { search: `%${q.q.trim().toLowerCase()}%` },
+      );
+    }
+    const [items, total] = await query
+      .orderBy('lc.created_at', 'DESC')
+      .addOrderBy('lc.id', 'DESC')
+      .skip((q.page - 1) * q.limit)
+      .take(q.limit)
+      .getManyAndCount();
+    const planIds = Array.from(new Set(items.map((item) => item.plan_id)));
+    const plans = planIds.length
+      ? await this.db.getRepository(InboundPlan).find({
+          where: { id: In(planIds), organization_id: orgId },
+          select: ['id', 'reference', 'sku', 'item_name', 'supplier_name', 'po_number'],
+        })
+      : [];
+    const planById = new Map(plans.map((p) => [p.id, p]));
+    return {
+      items: items.map((entry) => {
+        const plan = planById.get(entry.plan_id);
+        return {
+          ...entry,
+          plan_reference: plan?.reference || null,
+          sku: plan?.sku || null,
+          item_name: plan?.item_name || null,
+          supplier_name: plan?.supplier_name || null,
+          po_number: plan?.po_number || null,
+        };
+      }),
+      total,
+      page: q.page,
+      pages: Math.ceil(total / q.limit),
+    };
   }
 }

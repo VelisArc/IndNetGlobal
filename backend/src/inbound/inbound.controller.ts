@@ -17,16 +17,23 @@ import { Role } from '../auth/dto/login.dto';
 import { PageDto } from '../stock-control/dto';
 import { InboundService } from './inbound.service';
 import {
+  AcknowledgeSupplierReturnDto,
   ApproveInboundReturnDto,
   CancelInboundDto,
   CancelInboundReturnDto,
   CompleteInboundReturnDto,
   CreateInboundDto,
   CreateInboundReturnDto,
+  CreateLandedCostDto,
+  CreateReturnReplacementPlanDto,
+  DisputeSupplierReturnDto,
   InboundQueryDto,
   InboundReturnQueryDto,
   ItemQueryDto,
+  LandedCostQueryDto,
   ReceiveInboundDto,
+  ReceiptQueryDto,
+  ReconcileReturnCreditDto,
   SourceQueryDto,
   UpdateInboundDto,
 } from './dto';
@@ -125,9 +132,15 @@ export class InboundController {
   @Get('plans/:id/receipts') receipts(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query() q: PageDto,
+    @Query() q: ReceiptQueryDto,
   ) {
-    return this.inbound.receipts(req.user, id, q.page);
+    return this.inbound.receipts(req.user, id, q.page, q.limit);
+  }
+  @Get('plans/:id/returnable-receipts') returnableReceipts(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.inbound.returnableReceipts(req.user, id);
   }
   @Get('plans/:id/events') events(
     @Req() req: any,
@@ -179,5 +192,75 @@ export class InboundController {
     @Body() dto: CancelInboundReturnDto,
   ) {
     return this.inbound.cancelReturn(req.user, id, returnId, dto);
+  }
+  @Post('plans/:id/returns/:returnId/acknowledge-supplier')
+  @Roles(...WRITE)
+  acknowledgeReturnSupplier(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @Body() dto: AcknowledgeSupplierReturnDto,
+  ) {
+    return this.inbound.acknowledgeReturnSupplier(req.user, id, returnId, dto);
+  }
+  @Post('plans/:id/returns/:returnId/create-replacement-plan')
+  @Roles(...WRITE)
+  createReplacementPlanForReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @Body() dto: CreateReturnReplacementPlanDto,
+  ) {
+    return this.inbound.createReplacementPlanForReturn(
+      req.user,
+      id,
+      returnId,
+      dto,
+    );
+  }
+  @Post('plans/:id/returns/:returnId/reconcile-credit')
+  @Roles(...WRITE)
+  reconcileReturnCredit(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @Body() dto: ReconcileReturnCreditDto,
+  ) {
+    return this.inbound.reconcileReturnCredit(req.user, id, returnId, dto);
+  }
+  @Post('plans/:id/returns/:returnId/dispute')
+  @Roles(...WRITE)
+  disputeReturnRecovery(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @Body() dto: DisputeSupplierReturnDto,
+  ) {
+    return this.inbound.disputeReturnRecovery(req.user, id, returnId, dto);
+  }
+  @Get('credit-notes') creditNotes(@Req() req: any) {
+    return this.inbound.availableCreditNotes(req.user);
+  }
+  @Get('landed-costs/summary') landedCostSummary(@Req() req: any) {
+    return this.inbound.landedCostSummary(req.user);
+  }
+  @Get('landed-costs') allLandedCosts(
+    @Req() req: any,
+    @Query() q: LandedCostQueryDto,
+  ) {
+    return this.inbound.allLandedCosts(req.user, q);
+  }
+  @Get('plans/:id/landed-costs') landedCosts(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.inbound.landedCosts(req.user, id);
+  }
+  @Post('plans/:id/landed-costs') @Roles(...WRITE) addLandedCost(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateLandedCostDto,
+  ) {
+    return this.inbound.addLandedCost(req.user, id, dto);
   }
 }

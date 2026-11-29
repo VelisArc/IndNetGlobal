@@ -1,4 +1,8 @@
-import { InboundReturnStatus } from './entities/supplier-return.entity';
+import {
+  InboundReturnDisposition,
+  InboundReturnRecoveryStatus,
+  InboundReturnStatus,
+} from './entities/supplier-return.entity';
 
 /**
  * A return may only reserve what a receipt actually accepted and no other
@@ -44,4 +48,90 @@ export function canTransitionReturn(
   to: InboundReturnStatus,
 ): boolean {
   return (INBOUND_RETURN_TRANSITIONS[from] || []).includes(to);
+}
+
+/**
+ * Weighted moving-average cost calculation rounded to 4 decimal places.
+ * Preserves existing cost when incoming cost is absent or non-positive.
+ */
+export function computeMovingAverageCost(
+  priorOnHand: number,
+  priorAvgCost: number | null | undefined,
+  addedQty: number,
+  addedUnitCost: number | null | undefined,
+): number | null {
+  const unitCost = Number(addedUnitCost);
+  if (!Number.isFinite(unitCost) || unitCost < 0) {
+    return priorAvgCost != null && Number.isFinite(Number(priorAvgCost))
+      ? Number(Number(priorAvgCost).toFixed(4))
+      : null;
+  }
+  const qty = Number(addedQty);
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return priorAvgCost != null && Number.isFinite(Number(priorAvgCost))
+      ? Number(Number(priorAvgCost).toFixed(4))
+      : null;
+  }
+  const existingQty = Math.max(0, Number(priorOnHand) || 0);
+  const existingCost =
+    priorAvgCost != null && Number.isFinite(Number(priorAvgCost))
+      ? Math.max(0, Number(priorAvgCost))
+      : unitCost;
+  const totalQty = existingQty + qty;
+  if (totalQty <= 0) return Number(unitCost.toFixed(4));
+  const avg = (existingQty * existingCost + qty * unitCost) / totalQty;
+  return Number(avg.toFixed(4));
+}
+
+export function allocateLandedCostPerUnit(
+  amount: number,
+  acceptedQty: number,
+): number {
+  const charge = Number(amount);
+  const qty = Number(acceptedQty);
+  if (!Number.isFinite(charge) || charge <= 0)
+    throw new Error('Landed cost amount must be positive');
+  if (!Number.isFinite(qty) || qty <= 0)
+    throw new Error('Receipt accepted quantity must be positive');
+  return Number((charge / qty).toFixed(4));
+}
+
+export function canAcknowledgeReturnRecovery(
+  status: InboundReturnStatus,
+  disposition: InboundReturnDisposition,
+  recoveryStatus: InboundReturnRecoveryStatus,
+): boolean {
+  return (
+    status === 'completed' &&
+    disposition !== 'scrap' &&
+    (recoveryStatus === 'awaiting_supplier' || recoveryStatus === 'disputed')
+  );
+}
+
+export function canCreateReplacementPlan(
+  status: InboundReturnStatus,
+  disposition: InboundReturnDisposition,
+  recoveryStatus: InboundReturnRecoveryStatus,
+  replacementPlanId: string | null | undefined,
+): boolean {
+  return (
+    status === 'completed' &&
+    disposition === 'replacement' &&
+    !replacementPlanId &&
+    ['awaiting_supplier', 'acknowledged', 'disputed'].includes(recoveryStatus)
+  );
+}
+
+export function canReconcileReturnCredit(
+  status: InboundReturnStatus,
+  disposition: InboundReturnDisposition,
+  recoveryStatus: InboundReturnRecoveryStatus,
+  creditNoteInvoiceId: string | null | undefined,
+): boolean {
+  return (
+    status === 'completed' &&
+    disposition === 'credit' &&
+    !creditNoteInvoiceId &&
+    ['awaiting_supplier', 'acknowledged', 'disputed'].includes(recoveryStatus)
+  );
 }

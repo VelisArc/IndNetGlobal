@@ -385,6 +385,14 @@ export default function StockControlPage() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState("");
   const [eventsLoading, setEventsLoading] = useState(false);
+  const [selectedReplenish, setSelectedReplenish] = useState<
+    Record<string, { sku: string; component_name: string; quantity: string; unit_price: string }>
+  >({});
+  const [poOpen, setPoOpen] = useState(false);
+  const [poSupplierName, setPoSupplierName] = useState("");
+  const [poCurrency, setPoCurrency] = useState("INR");
+  const [poDeliveryDate, setPoDeliveryDate] = useState("");
+  const [poNotes, setPoNotes] = useState("");
   const sequence = useRef(0);
   const detailSequence = useRef(0);
   useEffect(() => {
@@ -893,11 +901,19 @@ export default function StockControlPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <Button
-              variant="outline"
-              disabled={loading || !plan?.items.length}
-              onClick={() =>
-                exportCsv("replenishment-page.csv", [
+            <div className="flex flex-wrap items-center gap-2">
+              {writable && Object.keys(selectedReplenish).length > 0 && (
+                <Button
+                  onClick={() => setPoOpen(true)}
+                >
+                  Generate Replenishment PO ({Object.keys(selectedReplenish).length})
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                disabled={loading || !plan?.items.length}
+                onClick={() =>
+                  exportCsv("replenishment-page.csv", [
                   [
                     "SKU",
                     "Item",
@@ -929,6 +945,7 @@ export default function StockControlPage() {
             >
               <Download size={14} /> Export this page
             </Button>
+            </div>
           </div>
           {loading ? (
             <p role="status">Calculating replenishment…</p>
@@ -1005,6 +1022,29 @@ export default function StockControlPage() {
                           <td className="p-4">
                             {writable && item.needs_reorder ? (
                               <div className="flex flex-col items-start gap-2">
+                                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-text">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(selectedReplenish[item.id])}
+                                    onChange={(e) => {
+                                      setSelectedReplenish((prev) => {
+                                        const next = { ...prev };
+                                        if (e.target.checked) {
+                                          next[item.id] = {
+                                            sku: item.sku,
+                                            component_name: item.name,
+                                            quantity: String(Math.max(1, Math.ceil(item.suggested_quantity || 1))),
+                                            unit_price: "0",
+                                          };
+                                        } else {
+                                          delete next[item.id];
+                                        }
+                                        return next;
+                                      });
+                                    }}
+                                  />
+                                  Select for PO
+                                </label>
                                 <Link
                                   className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
                                   href={`/workspace/inbound?item=${item.id}&quantity=${item.suggested_quantity}`}
@@ -1472,6 +1512,125 @@ export default function StockControlPage() {
             </div>
           )
         )}
+      </Modal>
+      <Modal
+        isOpen={poOpen}
+        onClose={() => setPoOpen(false)}
+        title="Generate Consolidated Replenishment Purchase Order"
+        size="lg"
+      >
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const entries = Object.entries(selectedReplenish);
+            if (!entries.length) return;
+            setBusy("replenish-po");
+            try {
+              const created = await apiPost<{ id: string; po_number: string }>(
+                "/private/procurement/purchase-orders/from-replenishment",
+                {
+                  supplier_name: poSupplierName.trim() || "Replenishment Supplier",
+                  currency: poCurrency.trim() || "INR",
+                  delivery_date: poDeliveryDate || undefined,
+                  notes: poNotes.trim() || undefined,
+                  items: entries.map(([, v]) => ({
+                    sku: v.sku,
+                    component_name: v.component_name,
+                    quantity: Math.max(1, Math.round(Number(v.quantity) || 1)),
+                    unit_price: Math.max(0, Number(v.unit_price) || 0),
+                  })),
+                },
+              );
+              toast.success(`Purchase Order ${created.po_number} created`);
+              setPoOpen(false);
+              setSelectedReplenish({});
+              router.push("/workspace/orders");
+            } catch (caught) {
+              toast.error(
+                apiErrorMessage(caught, "Could not create replenishment purchase order"),
+              );
+            } finally {
+              setBusy("");
+            }
+          }}
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Input
+              label="Supplier name"
+              required
+              value={poSupplierName}
+              onChange={(e) => setPoSupplierName(e.target.value)}
+              placeholder="Primary vendor name"
+            />
+            <Input
+              label="Currency"
+              maxLength={10}
+              value={poCurrency}
+              onChange={(e) => setPoCurrency(e.target.value.toUpperCase())}
+            />
+            <Input
+              label="Expected delivery"
+              type="date"
+              value={poDeliveryDate}
+              onChange={(e) => setPoDeliveryDate(e.target.value)}
+            />
+          </div>
+          <div className="max-h-60 space-y-2 overflow-y-auto">
+            {Object.entries(selectedReplenish).map(([id, row]) => (
+              <div key={id} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-12">
+                <div className="sm:col-span-6">
+                  <p className="text-xs font-semibold text-text">{row.sku}</p>
+                  <p className="text-xs text-text-muted">{row.component_name}</p>
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    label="Qty"
+                    type="number"
+                    min={1}
+                    required
+                    value={row.quantity}
+                    onChange={(e) =>
+                      setSelectedReplenish((prev) => ({
+                        ...prev,
+                        [id]: { ...prev[id], quantity: e.target.value },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    label="Unit price"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={row.unit_price}
+                    onChange={(e) =>
+                      setSelectedReplenish((prev) => ({
+                        ...prev,
+                        [id]: { ...prev[id], unit_price: e.target.value },
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <Input
+            label="PO Notes (optional)"
+            value={poNotes}
+            onChange={(e) => setPoNotes(e.target.value)}
+            placeholder="Consolidated reorder from Stock Control planner"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPoOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy === "replenish-po"}>
+              {busy === "replenish-po" ? "Creating PO…" : "Create Replenishment PO"}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

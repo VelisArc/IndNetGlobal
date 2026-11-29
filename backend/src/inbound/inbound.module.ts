@@ -7,6 +7,7 @@ import {
   InboundReceipt,
 } from './entities/inbound.entity';
 import { InboundReturn } from './entities/supplier-return.entity';
+import { InboundLandedCost } from './entities/landed-cost.entity';
 import { InboundController } from './inbound.controller';
 import { InboundService } from './inbound.service';
 import { PoInboundSubscriber } from './po-inbound.subscriber';
@@ -18,6 +19,7 @@ import { PoInboundSubscriber } from './po-inbound.subscriber';
       InboundReceipt,
       InboundEvent,
       InboundReturn,
+      InboundLandedCost,
     ]),
   ],
   controllers: [InboundController],

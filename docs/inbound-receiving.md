@@ -46,9 +46,35 @@ only deliveries can retain supplier lot metadata without creating owned inventor
 Expired stock and future manufacturing dates cannot be accepted. Receipt-specific
 lot rows remain separate even when supplier lot references repeat.
 
-Receipt rows are immutable. This release does not provide retroactive lot
-allocation or supplier-return stock reversals. Do not use the existing standalone
-lot-create stock-in API merely to annotate stock that was already received.
+Receipt rows are immutable. Supplier returns are recorded as separate claims and
+never rewrite receipt evidence or historical stock movements. The standalone
+lot-create stock-in API must not be used merely to annotate stock that was already
+received.
+
+## Supplier returns
+
+Accepted receipt stock can be returned to a supplier through a controlled claim:
+
+- Request a return against one receipt with quantity, reason (`quality`, `damaged`,
+  `wrong_item`, `expired`, `over_delivery`, `other`) and disposition (`replacement`,
+  `credit`, `scrap`). Pending and approved claims reserve the receipt's returnable
+  quantity immediately, so the same units cannot be claimed twice.
+- A different workspace member must approve the claim. The requester cannot approve
+  their own return.
+- Stock moves only on completion. Completion re-checks on-hand stock, protects
+  quantities reserved for customer orders, reduces the linked lot when one exists,
+  writes an outbound `supplier_return` movement and marks the claim completed.
+- Replacement and credit dispositions open one linked Operations recovery task.
+  Scrap dispositions close without a supplier recovery task.
+- Cancelling a pending or approved claim releases its reserved returnable quantity.
+  Completed returns are terminal and cannot be cancelled.
+- Completed returns reduce net received evidence for the purchase-order three-way
+  match. They do not rewrite PO `received_quantity` or the original receipt.
+
+Return quantities use the same fixed-point arithmetic as receiving. The receipt
+response exposes `returned_quantity` (committed claims) and `returnable_quantity`
+(accepted minus non-cancelled claims). A PostgreSQL trigger also rejects any writer
+that tries to commit more returned units than the receipt accepted.
 
 Quality rejections can create one linked Operations investigation per incoming
 plan. Overdue incoming plans appear in live Operations exceptions. Supplier
@@ -71,6 +97,12 @@ Base: `/api/v1/private/inbound`.
 | POST | `/plans/:id/cancel` | Release the unreceived commitment |
 | POST | `/plans/:id/quality-task` | Linked quality investigation |
 | GET | `/plans/:id/receipts`, `/plans/:id/events` | Paginated receipt/history records |
+| GET | `/plans/:id/returnable-receipts` | Receipts with unreserved accepted stock |
+| GET / POST | `/plans/:id/returns` | Return history / request a supplier return |
+| POST | `/plans/:id/returns/:returnId/approve` | Independent approval (no stock move) |
+| POST | `/plans/:id/returns/:returnId/complete` | Atomic stock reduction and movement |
+| POST | `/plans/:id/returns/:returnId/cancel` | Release reserved returnable quantity |
+| GET | `/returns`, `/returns/summary` | Workspace return register and counts |
 
 Company-only access is enforced server-side. Explicit `inbound:read` and
 `inbound:write` scopes are available; existing API keys retain their original grants.
@@ -80,12 +112,14 @@ workspace. Stock-changing receiving mutations lock their plan, optional PO and i
 Quantities use shared fixed-point arithmetic at four decimal places.
 
 `InboundReceiving20261113180000` adds three tables, receipt idempotency and lookup
-indexes. No historical receipts or incoming commitments are inferred/backfilled.
-PostgreSQL guards also prevent unversioned stock changes, incoming-balance
-undercutting, item deactivation and terminal PO transitions while commitments
-remain open. Upgrade every application writer to this release for the complete
-workflow and friendly conflict responses. Runtime application rollback does not
-remove these additive database guards; database rollback is a separate operation.
+indexes. `SupplierReturns20261129120000` adds `inventory_inbound_returns`, its
+lookup/idempotency indexes and a quantity guard trigger. No historical receipts,
+returns or incoming commitments are inferred/backfilled. PostgreSQL guards also
+prevent unversioned stock changes, incoming-balance undercutting, over-returning a
+receipt, item deactivation and terminal PO transitions while commitments remain
+open. Upgrade every application writer to this release for the complete workflow
+and friendly conflict responses. Runtime application rollback does not remove
+these additive database guards; database rollback is a separate operation.
 The UI exports the displayed plan page or loaded receipt records with safe CSV
 handling. Stocktaking and receiving share a reusable activity timeline.
 
@@ -93,9 +127,11 @@ handling. Stocktaking and receiving share a reusable activity timeline.
 
 `npm run test:inbound` in `backend` uses an in-memory database. Native PostgreSQL
 mode uses `INTEGRATION_POSTGRES=true` plus an explicit `INTEGRATION_ENV_FILE`; the
-helper applies this migration and exercises the workflow inside a randomly named
-isolated schema, then drops it. Application tenant rows are not used.
+helper applies these migrations and exercises the workflow inside a randomly named
+isolated schema, then drops it. Application tenant rows are not used. The focused
+integration covers return reservation, independent approval, stock/lot reduction,
+idempotent requests and net-receipt three-way matching.
 
 Full signed-in browser workflows, concurrency/load stress, retrospective stock
-reconciliation and receipt-backed invoice matching remain outside this release's
-verification scope.
+reconciliation and supplier-side claim acknowledgement remain outside this
+release's verification scope.

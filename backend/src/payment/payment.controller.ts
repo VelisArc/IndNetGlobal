@@ -90,6 +90,21 @@ export class PaymentController {
     );
   }
 
+  @Post('invoices/from-po/:poId')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async createInvoiceFromPo(
+    @Param('poId', ParseUUIDPipe) poId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.paymentService.createInvoiceFromPo(
+      req.user.organization_id,
+      poId,
+      body || {},
+      req.user.id,
+    );
+  }
+
   @Get('invoices')
   async getInvoices(
     @Query('status') status: string,
@@ -100,6 +115,11 @@ export class PaymentController {
       status,
       poId,
     });
+  }
+
+  @Get('invoices/recurring')
+  async getRecurringInvoices(@Req() req: any) {
+    return this.paymentService.getRecurringInvoices(req.user.organization_id);
   }
 
   @Get('invoices/:id')
@@ -259,6 +279,30 @@ export class PaymentController {
     );
   }
 
+  @Post('payments/batch')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async processBatchPayment(
+    @Body()
+    body: {
+      invoice_ids: string[];
+      payment_method: string;
+      reference_prefix?: string;
+      notes?: string;
+    },
+    @Req() req: any,
+  ) {
+    return this.paymentService.processBatchPayment(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Get('tax-summary')
+  async getTaxSummary(@Req() req: any) {
+    return this.paymentService.getTaxSummary(req.user.organization_id);
+  }
+
   // ============================================================
   // Aging Report
   // ============================================================
@@ -287,6 +331,27 @@ export class PaymentController {
   // ============================================================
   // Currency Conversion
   // ============================================================
+
+  @Get('currency/rates')
+  async getExchangeRates() {
+    return this.paymentService.getExchangeRates();
+  }
+
+  @Post('currency/rates')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async upsertExchangeRate(
+    @Body()
+    body: { from_currency: string; to_currency: string; rate: number },
+    @Req() req: any,
+  ) {
+    return this.paymentService.upsertExchangeRate(
+      body.from_currency,
+      body.to_currency,
+      body.rate,
+      req.user.organization_id,
+      req.user.id,
+    );
+  }
 
   @Post('currency/convert')
   async convertCurrency(
@@ -378,6 +443,25 @@ export class PaymentController {
       body,
       req.user.id,
     );
+  }
+
+  @Post('invoices/recurring/:id/toggle')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async toggleRecurringInvoice(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.paymentService.toggleRecurringInvoice(
+      req.user.organization_id,
+      id,
+      req.user.id,
+    );
+  }
+
+  @Post('invoices/recurring/run')
+  @Roles(Role.ORG_ADMIN)
+  async runRecurringSweep() {
+    return this.paymentService.processRecurringInvoices();
   }
 
   // ============================================================

@@ -16,8 +16,10 @@ import {
   MessageSquare,
   CircleDollarSign,
   ArrowRight,
+  Send,
+  Calculator,
 } from 'lucide-react';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiPost, apiErrorMessage } from '@/lib/api';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -150,9 +152,72 @@ export default function AssistantPage() {
     load();
   }, [load]);
 
+  const [runningPlaybook, setRunningPlaybook] = useState<string | null>(null);
+  const [copilotPrompt, setCopilotPrompt] = useState('');
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotReply, setCopilotReply] = useState<{
+    question: string;
+    intent: string;
+    answer: string;
+    highlights: Array<{ label: string; value: string }>;
+    records: Array<{ title: string; subtitle: string; badge: string; route: string }>;
+    suggested_actions: Array<{ label: string; route: string }>;
+  } | null>(null);
+  const [simBudget, setSimBudget] = useState('');
+  const [simMultiplier, setSimMultiplier] = useState('2');
+  const [simLoading, setSimLoading] = useState(false);
+  const [simResult, setSimResult] = useState<any>(null);
+
+  const askCopilot = async (questionOverride?: string) => {
+    const q = (questionOverride ?? copilotPrompt).trim();
+    if (!q) return;
+    if (questionOverride) setCopilotPrompt(questionOverride);
+    setCopilotLoading(true);
+    try {
+      const res = await apiPost<any>('/private/assistant/ask', { question: q });
+      setCopilotReply(res);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Copilot query failed'));
+    } finally {
+      setCopilotLoading(false);
+    }
+  };
+
+  const runSimulation = async () => {
+    setSimLoading(true);
+    try {
+      const res = await apiPost<any>('/private/assistant/simulate-reorder', {
+        budget_cap: simBudget ? Number(simBudget) : undefined,
+        safety_multiplier: Number(simMultiplier) || 2,
+      });
+      setSimResult(res);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to simulate reorder budget'));
+    } finally {
+      setSimLoading(false);
+    }
+  };
+
   const onRefresh = () => {
     setRefreshing(true);
     load();
+  };
+
+  const runPlaybook = async (action: string) => {
+    setRunningPlaybook(action);
+    try {
+      const res = await apiPost<{
+        summary: string;
+        affected_count: number;
+        route: string;
+      }>('/private/assistant/actions', { action });
+      toast.success(res.summary);
+      load();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to run playbook'));
+    } finally {
+      setRunningPlaybook(null);
+    }
   };
 
   const m = data?.metrics;
@@ -244,7 +309,209 @@ export default function AssistantPage() {
               <MetricTile icon={Warehouse} label="Low stock" value={String(m.low_stock_items)} tone={m.low_stock_items > 0 ? 'warn' : 'default'} />
               <MetricTile icon={Package} label="Unmatched BOM" value={String(m.unmatched_bom_items)} tone={m.unmatched_bom_items > 0 ? 'warn' : 'default'} />
               <MetricTile icon={CircleDollarSign} label="30d PO value" value={inr(m.po_value_30d)} tone="default" />
+              <MetricTile icon={ShieldAlert} label="Open NCRs" value={String(m.open_ncrs ?? 0)} tone={(m.open_ncrs ?? 0) > 0 ? 'danger' : 'default'} />
+              <MetricTile icon={Sparkles} label="Active RFx" value={String(m.active_sourcing_rfx ?? 0)} tone="default" />
+              <MetricTile icon={AlertTriangle} label="Expiring contracts" value={String(m.expiring_rate_contracts ?? 0)} tone={(m.expiring_rate_contracts ?? 0) > 0 ? 'warn' : 'default'} />
             </div>
+          </div>
+
+          <Card className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-slate-900">Automated Operations Playbooks</p>
+                <p className="text-xs text-slate-500">
+                  Convert detected risks into idempotent Operations tasks or replay failed webhooks in one click.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={runningPlaybook !== null}
+                  onClick={() => void runPlaybook('triage_overdue_pos')}
+                  className="inline-flex items-center gap-1.5 rounded-none border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {runningPlaybook === 'triage_overdue_pos' ? 'Syncing...' : 'Triage Overdue POs'}
+                </button>
+                <button
+                  type="button"
+                  disabled={runningPlaybook !== null}
+                  onClick={() => void runPlaybook('triage_low_stock')}
+                  className="inline-flex items-center gap-1.5 rounded-none border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {runningPlaybook === 'triage_low_stock' ? 'Creating...' : 'Triage Low Stock'}
+                </button>
+                <button
+                  type="button"
+                  disabled={runningPlaybook !== null}
+                  onClick={() => void runPlaybook('replay_dead_webhooks')}
+                  className="inline-flex items-center gap-1.5 rounded-none border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {runningPlaybook === 'replay_dead_webhooks' ? 'Replaying...' : 'Replay Dead Webhooks'}
+                </button>
+              </div>
+            </div>
+          </Card>
+
+          {/* Interactive Supply Chain Copilot + Reorder Budget Simulator */}
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Card className="p-4">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-violet-600" />
+                <p className="text-sm font-bold text-slate-900">Ask Supply Chain Copilot</p>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Query live POs, low stock, rate contracts, quality NCRs, or payables in plain English.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void askCopilot();
+                }}
+                className="mt-3 flex gap-2"
+              >
+                <input
+                  value={copilotPrompt}
+                  onChange={(e) => setCopilotPrompt(e.target.value)}
+                  placeholder="e.g. Which POs are overdue? or Show open quality NCRs"
+                  className="flex-1 rounded-none border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-600"
+                />
+                <button
+                  type="submit"
+                  disabled={copilotLoading || !copilotPrompt.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-none bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Send className="h-3 w-3" /> {copilotLoading ? 'Analyzing...' : 'Ask'}
+                </button>
+              </form>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[
+                  'Executive health briefing',
+                  'Which POs are overdue?',
+                  'Low stock items needing reorder',
+                  'Open quality NCRs & COPQ',
+                  'Active rate contracts',
+                  'Overdue payable invoices',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => void askCopilot(chip)}
+                    className="rounded-none border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+              {copilotReply && (
+                <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+                  <p className="text-xs font-medium text-slate-800">{copilotReply.answer}</p>
+                  {copilotReply.highlights?.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {copilotReply.highlights.map((h) => (
+                        <div key={h.label} className="border border-slate-200 bg-slate-50 p-2">
+                          <p className="text-[10px] uppercase text-slate-500">{h.label}</p>
+                          <p className="text-xs font-bold text-slate-900">{h.value}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {copilotReply.records?.length > 0 && (
+                    <div className="space-y-1">
+                      {copilotReply.records.map((rec, idx) => (
+                        <Link
+                          key={idx}
+                          href={safeWorkspaceRoute(rec.route)}
+                          className="flex items-center justify-between border border-slate-200 px-2.5 py-1.5 text-xs hover:bg-slate-50"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold text-slate-900">{rec.title}</span>
+                            <span className="block truncate text-[11px] text-slate-500">{rec.subtitle}</span>
+                          </span>
+                          <span className="ml-2 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700">
+                            {rec.badge}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </Card>
+
+            <Card className="p-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-emerald-600" />
+                  <p className="text-sm font-bold text-slate-900">Reorder Budget Simulator</p>
+                </div>
+                <Link href="/workspace/stock-control" className="text-xs font-bold text-primary-600 hover:underline">
+                  Open Stock Control
+                </Link>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Simulate replenishment quantities &amp; spend across low-stock SKUs under a target working-capital cap.
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  value={simBudget}
+                  onChange={(e) => setSimBudget(e.target.value)}
+                  placeholder="Budget cap (INR)"
+                  className="rounded-none border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                />
+                <select
+                  value={simMultiplier}
+                  onChange={(e) => setSimMultiplier(e.target.value)}
+                  className="rounded-none border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                >
+                  <option value="1.5">1.5x Reorder Point</option>
+                  <option value="2">2x Reorder Point</option>
+                  <option value="3">3x Reorder Point</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={simLoading}
+                  onClick={() => void runSimulation()}
+                  className="rounded-none bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  {simLoading ? 'Simulating...' : 'Run Simulation'}
+                </button>
+              </div>
+              {simResult && (
+                <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 text-xs">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span>
+                      Funded SKUs: <strong>{simResult.included_count}/{simResult.total_candidates}</strong>
+                    </span>
+                    <span>
+                      Funded Spend: <strong>{inr(simResult.funded_estimated_cost)}</strong>
+                      {simResult.total_estimated_cost > simResult.funded_estimated_cost &&
+                        ` (of ${inr(simResult.total_estimated_cost)} full)`}
+                    </span>
+                  </div>
+                  {simResult.items?.length > 0 ? (
+                    <div className="max-h-44 space-y-1 overflow-y-auto">
+                      {simResult.items.slice(0, 8).map((it: any) => (
+                        <div
+                          key={it.item_id}
+                          className={`flex items-center justify-between border px-2.5 py-1 ${it.included ? 'border-slate-200 bg-white' : 'border-amber-200 bg-amber-50/50 opacity-75'}`}
+                        >
+                          <span className="truncate font-medium text-slate-800">
+                            {it.sku} · +{it.recommended_quantity} units
+                          </span>
+                          <span className="ml-2 shrink-0 font-bold text-slate-900">
+                            {inr(it.estimated_cost)} {!it.included && '(Deferred)'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-500">All SKUs are adequately stocked right now.</p>
+                  )}
+                </div>
+              )}
+            </Card>
           </div>
 
           {/* Recommendations + attention */}

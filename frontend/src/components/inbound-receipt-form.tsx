@@ -16,6 +16,7 @@ export function InboundReceiptForm({
   const [accepted, setAccepted] = useState("");
   const [rejected, setRejected] = useState("0");
   const [reference, setReference] = useState("");
+  const [unitCost, setUnitCost] = useState("");
   const [notes, setNotes] = useState("");
   const [trackLot, setTrackLot] = useState(false);
   const [lot, setLot] = useState("");
@@ -35,6 +36,9 @@ export function InboundReceiptForm({
           rejected_quantity: Number(rejected || 0),
           delivery_reference: reference.trim(),
           notes: notes.trim(),
+          ...(unitCost.trim() !== "" && Number(unitCost) >= 0
+            ? { unit_cost: Number(unitCost) }
+            : {}),
           ...(trackLot
             ? {
                 lot_number: lot.trim(),
@@ -134,13 +138,28 @@ export function InboundReceiptForm({
           </p>
         </div>
       )}
-      <Input
-        label="Packing slip / delivery reference"
-        value={reference}
-        maxLength={200}
-        disabled={saving}
-        onChange={(e) => setReference(e.target.value)}
-      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          label="Packing slip / delivery reference"
+          value={reference}
+          maxLength={200}
+          disabled={saving}
+          onChange={(e) => setReference(e.target.value)}
+        />
+        <Input
+          label={
+            plan.order_line_id
+              ? "Unit cost override (optional, defaults to PO)"
+              : "Unit purchase cost (optional)"
+          }
+          type="number"
+          min="0"
+          step="0.0001"
+          value={unitCost}
+          disabled={saving}
+          onChange={(e) => setUnitCost(e.target.value)}
+        />
+      </div>
       <label className="block text-sm font-medium">
         Quality / receiving notes
         {Number(rejected) > 0 ? " (required for rejections)" : ""}

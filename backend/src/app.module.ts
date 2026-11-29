@@ -49,6 +49,9 @@ import { DisputeModule } from './dispute/dispute.module';
 import { OperationsModule } from './operations/operations.module';
 import { StockControlModule } from './stock-control/stock-control.module';
 import { InboundModule } from './inbound/inbound.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
+import { QualityModule } from './quality/quality.module';
+import { SourcingModule } from './sourcing/sourcing.module';
 import { RuntimeReadinessService } from './observability/runtime-readiness.service';
 
 @Module({
@@ -97,6 +100,9 @@ import { RuntimeReadinessService } from './observability/runtime-readiness.servi
     ApiKeysModule,
     MaintenanceModule,
     ActivityModule,
+    WebhooksModule,
+    QualityModule,
+    SourcingModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

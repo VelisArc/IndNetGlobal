@@ -44,6 +44,9 @@ import {
   Star,
   Scale,
   ClipboardCheck,
+  Webhook,
+  FileSpreadsheet,
+  Gavel,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from './ui/button';
@@ -83,6 +86,8 @@ const navGroups = [
       { href: '/workspace/inquiries', label: 'Product Inquiries', icon: Inbox },
       { href: '/workspace/approvals', label: 'Approvals', icon: CheckCircle },
       { href: '/workspace/orders', label: 'Purchase Orders', icon: ShoppingCart },
+      { href: '/workspace/sourcing', label: 'e-Sourcing RFx', icon: Gavel },
+      { href: '/workspace/contracts', label: 'Contracts & Budgets', icon: FileSpreadsheet },
       { href: '/workspace/payments', label: 'Payments', icon: CreditCard },
       { href: '/workspace/disputes', label: 'Order Disputes', icon: Scale },
     ],
@@ -94,6 +99,7 @@ const navGroups = [
       { href: '/workspace/inventory', label: 'Inventory', icon: Warehouse },
       { href: '/workspace/stock-control', label: 'Stock Control', icon: ClipboardCheck },
       { href: '/workspace/inbound', label: 'Inbound Receiving', icon: Truck },
+      { href: '/workspace/quality', label: 'Quality & NCR', icon: ShieldCheck },
       { href: '/workspace/shipments', label: 'Shipments', icon: Truck },
       { href: '/workspace/documents', label: 'Documents', icon: FolderOpen },
       { href: '/workspace/chat', label: 'Messages', icon: MessageSquare },
@@ -117,6 +123,7 @@ const navGroups = [
       { href: '/workspace/subscriptions', label: 'Subscription', icon: Crown },
       { href: '/workspace/settings', label: 'Settings', icon: Settings },
       { href: '/workspace/api-keys', label: 'API Keys', icon: KeyRound },
+      { href: '/workspace/webhooks', label: 'Webhooks', icon: Webhook },
     ],
   },
 ];
@@ -125,6 +132,8 @@ const featureFlagMap: Record<string, boolean> = {
   '/workspace/geo': appConfig.features.enableGeoCommerce,
   '/workspace/suppliers': appConfig.features.enableSupplierNetwork,
   '/workspace/quotes': appConfig.features.enableProcurement,
+  '/workspace/sourcing': appConfig.features.enableProcurement,
+  '/workspace/contracts': appConfig.features.enableProcurement,
   '/workspace/inquiries': appConfig.features.enableProcurement,
   '/workspace/approvals': appConfig.features.enableProcurement,
   '/workspace/orders': appConfig.features.enableProcurement,

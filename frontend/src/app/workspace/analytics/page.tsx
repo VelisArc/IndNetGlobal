@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { TrendingUp, Users, Package, DollarSign, ShoppingCart, Activity, Download, BarChart3 } from 'lucide-react';
-import api, { apiGet } from '@/lib/api';
+import { TrendingUp, Users, Package, DollarSign, ShoppingCart, Activity, Download, BarChart3, FileSpreadsheet, Trash2, Clock } from 'lucide-react';
+import api, { apiDelete, apiGet, apiPost } from '@/lib/api';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -36,6 +36,11 @@ const COLORS = ['#0f172a', '#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed'
 
 export default function AnalyticsPage() {
   const [dashboard, setDashboard] = useState<AnalyticsDashboard | null>(null);
+  const [health, setHealth] = useState<any>(null);
+  const [otd, setOtd] = useState<any>(null);
+  const [reports, setReports] = useState<any[]>([]);
+  const [reportType, setReportType] = useState('procurement');
+  const [generatingReport, setGeneratingReport] = useState(false);
   const [loading, setLoading] = useState(true);
   const [dateRange, setDateRange] = useState('year');
   const [isMounted, setIsMounted] = useState(false);
@@ -47,12 +52,46 @@ export default function AnalyticsPage() {
   const loadDashboard = async (range = dateRange) => {
     setLoading(true);
     try {
-      const data = await apiGet<AnalyticsDashboard>('/private/analytics/dashboard', { range });
+      const [data, supplyHealth, otdData, savedReports] = await Promise.all([
+        apiGet<AnalyticsDashboard>('/private/analytics/dashboard', { range }),
+        apiGet<any>('/private/analytics/supply-chain-health').catch(() => null),
+        apiGet<any>('/private/analytics/on-time-delivery').catch(() => null),
+        apiGet<any[]>('/private/analytics/reports').catch(() => []),
+      ]);
       setDashboard(data);
+      if (supplyHealth) setHealth(supplyHealth);
+      if (otdData) setOtd(otdData);
+      if (Array.isArray(savedReports)) setReports(savedReports);
     } catch {
       toast.error('Failed to load analytics dashboard');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const generateSnapshot = async () => {
+    setGeneratingReport(true);
+    try {
+      await apiPost(`/private/analytics/reports/generate?type=${encodeURIComponent(reportType)}`, {
+        parameters: { range: dateRange },
+      });
+      toast.success('Analytics snapshot generated');
+      const savedReports = await apiGet<any[]>('/private/analytics/reports').catch(() => []);
+      if (Array.isArray(savedReports)) setReports(savedReports);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to generate report');
+    } finally {
+      setGeneratingReport(false);
+    }
+  };
+
+  const deleteSnapshot = async (id: string) => {
+    try {
+      await apiDelete(`/private/analytics/reports/${id}`);
+      setReports((prev) => prev.filter((r) => r.id !== id));
+      toast.success('Report deleted');
+    } catch {
+      toast.error('Could not delete report');
     }
   };
 
@@ -149,6 +188,45 @@ export default function AnalyticsPage() {
         </div>
       )}
 
+      {!loading && health && (
+        <Card className="p-5">
+          <CardHeader className="px-0 pt-0">
+            <CardTitle>Supply-Chain Health &amp; Working Capital</CardTitle>
+            <CardDescription>Live cross-module telemetry across inbound receiving, supplier return recovery, inventory valuation and open payables.</CardDescription>
+          </CardHeader>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-border bg-slate-50 p-4">
+              <p className="text-xs font-semibold uppercase text-text-muted">Inbound Pipeline</p>
+              <p className="mt-1 text-xl font-bold text-text">{health.inbound?.open_plans ?? 0} open plans</p>
+              <p className="mt-1 text-xs text-text-muted">
+                {health.inbound?.overdue_plans ?? 0} overdue · {Number(health.inbound?.outstanding_units ?? 0).toLocaleString()} units pending
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-slate-50 p-4">
+              <p className="text-xs font-semibold uppercase text-text-muted">Return Recovery</p>
+              <p className="mt-1 text-xl font-bold text-text">{health.returns?.awaiting_recovery ?? 0} awaiting supplier</p>
+              <p className="mt-1 text-xs text-text-muted">
+                {health.returns?.disputed_recovery ?? 0} disputed · INR {Number(health.returns?.credited_total ?? 0).toLocaleString()} credited
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-slate-50 p-4">
+              <p className="text-xs font-semibold uppercase text-text-muted">Inventory Valuation</p>
+              <p className="mt-1 text-xl font-bold text-text">INR {Number(health.inventory?.total_on_hand_value ?? 0).toLocaleString()}</p>
+              <p className="mt-1 text-xs text-text-muted">
+                {health.inventory?.low_stock_items ?? 0} low stock · INR {Number(health.inbound?.landed_costs_allocated ?? 0).toLocaleString()} landed
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-slate-50 p-4">
+              <p className="text-xs font-semibold uppercase text-text-muted">Open Payables</p>
+              <p className="mt-1 text-xl font-bold text-text">INR {Number(health.financial?.outstanding_balance ?? 0).toLocaleString()}</p>
+              <p className="mt-1 text-xs text-text-muted">
+                {health.financial?.open_invoices ?? 0} open · {health.financial?.overdue_invoices ?? 0} overdue · {health.financial?.credit_notes_issued ?? 0} credits
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {!loading && !dashboard ? (
         <EmptyState icon={<BarChart3 className="h-8 w-8 text-text-light" />} title="Analytics unavailable" description="Refresh once procurement records are available." />
       ) : (
@@ -239,6 +317,53 @@ export default function AnalyticsPage() {
                 </ResponsiveContainer>
               )}
             </div>
+          </Card>
+
+          <Card className="lg:col-span-2 p-5 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-bold text-text">
+                  <FileSpreadsheet className="h-4 w-4 text-primary-600" />
+                  Saved Intelligence Snapshots {otd?.on_time_rate !== undefined ? `· On-Time Delivery ${otd.on_time_rate}%` : ''}
+                </h3>
+                <p className="text-xs text-text-muted">Generate and archive point-in-time procurement, inventory, financial, and supplier scorecards.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={reportType}
+                  onChange={(e) => setReportType(e.target.value)}
+                  className="rounded-lg border border-border bg-white px-3 py-1.5 text-sm text-text"
+                >
+                  <option value="procurement">Procurement Spend</option>
+                  <option value="supplier_performance">Supplier Performance</option>
+                  <option value="inventory">Inventory Valuation</option>
+                  <option value="financial">Financial &amp; AP</option>
+                </select>
+                <Button size="sm" isLoading={generatingReport} onClick={() => void generateSnapshot()}>
+                  Generate snapshot
+                </Button>
+              </div>
+            </div>
+
+            {reports.length === 0 ? (
+              <p className="text-xs text-text-muted">No saved snapshots yet. Generate one above to archive a report.</p>
+            ) : (
+              <div className="space-y-2">
+                {reports.slice(0, 8).map((r) => (
+                  <div key={r.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-xs">
+                    <div>
+                      <p className="font-semibold text-text">{r.name || r.type}</p>
+                      <p className="flex items-center gap-1 text-text-muted">
+                        <Clock className="h-3 w-3" /> {new Date(r.created_at).toLocaleString()} · Type: {r.type}
+                      </p>
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={() => void deleteSnapshot(r.id)} leftIcon={<Trash2 className="h-3.5 w-3.5 text-danger-500" />}>
+                      Delete
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
       )}

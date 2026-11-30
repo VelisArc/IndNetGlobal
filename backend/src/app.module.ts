@@ -50,24 +50,18 @@ import { OperationsModule } from './operations/operations.module';
 import { StockControlModule } from './stock-control/stock-control.module';
 import { InboundModule } from './inbound/inbound.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
+import { DomainEventsModule } from './events/domain-events.module';
 import { QualityModule } from './quality/quality.module';
 import { SourcingModule } from './sourcing/sourcing.module';
-import { FavoritesModule } from './favorites/favorites.module';
-import { FxManagementModule } from './fx-management/module';
-import { FeatureExperimentsModule } from './feature-experiments/module';
 import { RuntimeReadinessService } from './observability/runtime-readiness.service';
 import { WarehouseExecutionModule } from './warehouse-execution/warehouse-execution.module';
 import { RecallTraceabilityModule } from './recall-traceability/recall-traceability.module';
 import { SalesOperationsPlanningModule } from './sales-operations-planning/sales-operations-planning.module';
-import { SupplierDiversityModule } from './supplier-diversity/supplier-diversity.module';
-import { VectorSearchModule } from './vector-search/vector-search.module';
-import { KnowledgeGraphModule } from './knowledge-graph/knowledge-graph.module';
-import { ProcessMiningModule } from './process-mining/process-mining.module';
 import { ReturnManagementModule } from './return-management/return-management.module';
-import { RealtimeAnalyticsModule } from './realtime-analytics/realtime-analytics.module';
-import { RequisitionModule } from './requisition/requisition.module';
-import { SalesOrderModule } from './sales-order/sales-order.module';
-import { BarcodeModule } from './barcode/barcode.module';
+import { ComplaintManagementModule } from './complaint-management/complaint-management.module';
+import { ContractManagementModule } from './contract-management/contract-management.module';
+import { InventoryOptimizationModule } from './inventory-optimization/inventory-optimization.module';
+import { OrderManagementModule } from './order-management/order-management.module';
 
 @Module({
   imports: [
@@ -116,23 +110,17 @@ import { BarcodeModule } from './barcode/barcode.module';
     MaintenanceModule,
     ActivityModule,
     WebhooksModule,
+    DomainEventsModule,
     QualityModule,
     SourcingModule,
-    FavoritesModule,
-    FxManagementModule,
-    FeatureExperimentsModule,
     WarehouseExecutionModule,
     RecallTraceabilityModule,
     SalesOperationsPlanningModule,
-    SupplierDiversityModule,
-    VectorSearchModule,
-    KnowledgeGraphModule,
-    ProcessMiningModule,
-    RealtimeAnalyticsModule,
     ReturnManagementModule,
-    RequisitionModule,
-    SalesOrderModule,
-    BarcodeModule,
+    ComplaintManagementModule,
+    ContractManagementModule,
+    InventoryOptimizationModule,
+    OrderManagementModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

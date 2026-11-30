@@ -59,10 +59,15 @@ import { RuntimeReadinessService } from './observability/runtime-readiness.servi
 import { WarehouseExecutionModule } from './warehouse-execution/warehouse-execution.module';
 import { RecallTraceabilityModule } from './recall-traceability/recall-traceability.module';
 import { SalesOperationsPlanningModule } from './sales-operations-planning/sales-operations-planning.module';
+import { SupplierDiversityModule } from './supplier-diversity/supplier-diversity.module';
 import { VectorSearchModule } from './vector-search/vector-search.module';
 import { KnowledgeGraphModule } from './knowledge-graph/knowledge-graph.module';
 import { ProcessMiningModule } from './process-mining/process-mining.module';
+import { ReturnManagementModule } from './return-management/return-management.module';
 import { RealtimeAnalyticsModule } from './realtime-analytics/realtime-analytics.module';
+import { RequisitionModule } from './requisition/requisition.module';
+import { SalesOrderModule } from './sales-order/sales-order.module';
+import { BarcodeModule } from './barcode/barcode.module';
 
 @Module({
   imports: [
@@ -119,6 +124,15 @@ import { RealtimeAnalyticsModule } from './realtime-analytics/realtime-analytics
     WarehouseExecutionModule,
     RecallTraceabilityModule,
     SalesOperationsPlanningModule,
+    SupplierDiversityModule,
+    VectorSearchModule,
+    KnowledgeGraphModule,
+    ProcessMiningModule,
+    RealtimeAnalyticsModule,
+    ReturnManagementModule,
+    RequisitionModule,
+    SalesOrderModule,
+    BarcodeModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

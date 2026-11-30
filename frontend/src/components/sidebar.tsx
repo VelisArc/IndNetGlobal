@@ -149,6 +149,7 @@ const navGroups = [
       { href: '/workspace/agreements', label: 'Agreements & Obligations', icon: FileSignature },
       { href: '/workspace/payments', label: 'Payments', icon: CreditCard },
       { href: '/workspace/ar-collections', label: 'AR Collections', icon: Clock },
+      { href: '/workspace/financial-management', label: 'Financial Mgmt', icon: DollarSign },
       { href: '/workspace/wallet', label: 'Store Credit Wallet', icon: Wallet },
       { href: '/workspace/disputes', label: 'Order Disputes', icon: Scale },
       { href: '/workspace/gst', label: 'GST & e-Invoicing', icon: FileSpreadsheet },

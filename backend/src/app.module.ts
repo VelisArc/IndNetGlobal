@@ -52,7 +52,17 @@ import { InboundModule } from './inbound/inbound.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { QualityModule } from './quality/quality.module';
 import { SourcingModule } from './sourcing/sourcing.module';
+import { FavoritesModule } from './favorites/favorites.module';
+import { FxManagementModule } from './fx-management/module';
+import { FeatureExperimentsModule } from './feature-experiments/module';
 import { RuntimeReadinessService } from './observability/runtime-readiness.service';
+import { WarehouseExecutionModule } from './warehouse-execution/warehouse-execution.module';
+import { RecallTraceabilityModule } from './recall-traceability/recall-traceability.module';
+import { SalesOperationsPlanningModule } from './sales-operations-planning/sales-operations-planning.module';
+import { VectorSearchModule } from './vector-search/vector-search.module';
+import { KnowledgeGraphModule } from './knowledge-graph/knowledge-graph.module';
+import { ProcessMiningModule } from './process-mining/process-mining.module';
+import { RealtimeAnalyticsModule } from './realtime-analytics/realtime-analytics.module';
 
 @Module({
   imports: [
@@ -103,6 +113,12 @@ import { RuntimeReadinessService } from './observability/runtime-readiness.servi
     WebhooksModule,
     QualityModule,
     SourcingModule,
+    FavoritesModule,
+    FxManagementModule,
+    FeatureExperimentsModule,
+    WarehouseExecutionModule,
+    RecallTraceabilityModule,
+    SalesOperationsPlanningModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

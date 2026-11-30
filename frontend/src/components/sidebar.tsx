@@ -156,6 +156,7 @@ const navGroups = [
       { href: '/workspace/financial-management', label: 'Financial Mgmt', icon: DollarSign },
       { href: '/workspace/cost-allocation', label: 'Cost Allocation', icon: DollarSign },
       { href: '/workspace/sla', label: 'SLA Management', icon: Clock },
+      { href: '/workspace/knowledge-base', label: 'Knowledge Base', icon: FileText },
       { href: '/workspace/wallet', label: 'Store Credit Wallet', icon: Wallet },
       { href: '/workspace/disputes', label: 'Order Disputes', icon: Scale },
       { href: '/workspace/gst', label: 'GST & e-Invoicing', icon: FileSpreadsheet },
@@ -353,6 +354,8 @@ const featureFlagMap: Record<string, boolean> = {
   '/workspace/llm-orchestration': appConfig.features.enableProcurement,
   '/workspace/generative-contract-intelligence': appConfig.features.enableProcurement,
   '/workspace/business-network': appConfig.features.enableProcurement,
+  '/workspace/category-management': appConfig.features.enableProcurement,
+  '/workspace/supplier-lifecycle-management': appConfig.features.enableProcurement,
 };
 
 // The platform console is its own surface. It reuses the workspace sidebar

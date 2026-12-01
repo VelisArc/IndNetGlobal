@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+﻿import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
@@ -6,6 +6,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { IamModule } from './iam/iam.module';
 import { AuditModule } from './audit/audit.module';
+import { IdempotencyModule } from './idempotency/idempotency.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { PublicProfileModule } from './public-profile/public-profile.module';
 import { ProcurementModule } from './procurement/procurement.module';
@@ -56,31 +57,40 @@ import { SourcingModule } from './sourcing/sourcing.module';
 import { SpcModule } from './spc/spc.module';
 import { RuntimeReadinessService } from './observability/runtime-readiness.service';
 import { ReturnManagementModule } from './return-management/return-management.module';
+import { PrmModule } from './prm/prm.module';
+import { AtpModule } from './atp/atp.module';
 
-// Expansion cycle 2026-12-18 — workforce, customs and BOM ecosystems
+// Advanced IAM Module - Permission Templates, Access Requests, JIT Access, Session Analytics
+import { AdvancedIamModule } from './advanced-iam/advanced-iam.module';
+
+// Expansion cycle 2026-12-18 Ã¢â‚¬â€ workforce, customs and BOM ecosystems
+import { TreasuryPaymentFactoryModule } from './treasury-payment-factory/treasury-payment-factory.module';
 import { WorkforceModule } from './workforce-management/workforce.module';
 import { CustomsModule } from './customs-trade/customs.module';
 import { BomModule } from './bill-of-materials/bom.module';
+import { TrainingModule } from './training/training.module';
+import { LeaseModule } from './lease-accounting/lease.module';
+import { IndirectTaxModule } from './indirect-tax/indirect-tax.module';
+import { CashPoolingModule } from './cash-pooling/cash-pooling.module';
+import { FxHedgingModule } from './fx-hedging/fx-hedging.module';
+import { BankPaymentHubModule } from './bank-payment-hub/bank-payment-hub.module';
+
+// Expansion cycle 2026-12-19 Ã¢â‚¬â€ talent acquisition, labs, IP portfolio
+import { RecruitingModule } from './recruiting/recruiting.module';
+import { LimsModule } from './lims/lims.module';
 
 // New Expansion Modules
-import { LLMOrchestrationModule } from './llm-orchestration/llm-orchestration.module';
-import { GenerativeContractIntelligenceModule } from './generative-contract-intelligence/generative-contract-intelligence.module';
-import { BusinessNetworkModule } from './business-network/business-network.module';
-import { CircularEconomyModule } from './circular-economy/circular-economy.module';
 import { AdvancedQualityModule } from './advanced-quality/advanced-quality.module';
-import { DeveloperExperienceModule } from './developer-experience-platform/developer-experience.module';
-import { PredictiveSupplyChainModule } from './predictive-supply-chain/predictive-supply-chain.module';
+import { MLFeatureStoreModule } from './ml-feature-store/ml-feature-store.module';
+import { CpqModule } from './cpq/cpq.module';
 
 // Ecosystem Expansion - Core Business Modules
 import { CrmModule } from './crm/crm.module';
 import { CommissionModule } from './commission/commission.module';
-import { LoyaltyModule } from './loyalty/loyalty.module';
 import { FavoritesModule } from './favorites/favorites.module';
 import { ContractsModule } from './contracts/contracts.module';
 import { ClmModule } from './clm/clm.module';
-import { ComplianceModule } from './compliance/compliance.module';
-import { ComplianceAdvancedModule } from './compliance-advanced/compliance-advanced.module';
-import { EinvoicingModule } from './e-invoicing/e-invoicing.module';
+import { AdvancedComplianceModule } from './compliance-advanced/compliance-advanced.module';
 import { GdprModule } from './gdpr/gdpr.module';
 import { DataGovernanceModule } from './data-governance/data-governance.module';
 import { LeadScoringModule } from './lead-scoring/lead-scoring.module';
@@ -91,6 +101,7 @@ import { CollaborationModule } from './collaboration/collaboration.module';
 import { PortalModule } from './portal/portal.module';
 import { ServiceModule } from './service/service.module';
 import { RealtimeCollaborationModule } from './realtime-collaboration/realtime-collaboration.module';
+import { RealtimeCollaborationEngineModule } from './realtime-collaboration-engine/realtime-collaboration-engine.module';
 import { PmModule } from './project-management/project-management.module';
 
 // Ecosystem Expansion - Financial Modules
@@ -98,9 +109,29 @@ import { FinancialAnalyticsModule } from './financial-analytics/financial-analyt
 import { DepreciationModule } from './depreciation/depreciation.module';
 import { BudgetsModule } from './budgets/budgets.module';
 import { WalletModule } from './wallet/wallet.module';
+import { TreasuryCashManagementModule } from './treasury-cash-management/treasury-cash-management.module';
 import { CashFlowOptimizationModule } from './cash-flow-optimization/cash-flow-optimization.module';
 import { CollectionsModule } from './ar-collections/collections.module';
-import { TradeFinanceModule } from './trade-finance/trade-finance.module';
+// Expansion cycle 2026-12-01 — yard & dock, freight claims, permit-to-work,
+// FTZ/drawback, supplier corrective action, packaging compliance
+import { YardDockModule } from './yard-dock/yard-dock.module';
+import { FreightClaimsModule } from './freight-claims/freight-claims.module';
+import { IndustrialHygieneModule } from './industrial-hygiene/industrial-hygiene.module';
+import { PermitToWorkModule } from './permit-to-work/permit-to-work.module';
+import { FtzDrawbackModule } from './ftz-drawback/ftz-drawback.module';
+import { SupplierCorrectiveActionModule } from './supplier-corrective-action/supplier-corrective-action.module';
+import { PackagingComplianceModule } from './packaging-compliance/packaging-compliance.module';
+import { KittingModule } from './kitting/kitting.module';
+import { RetentionModule } from './records-retention/retention.module';
+// Expansion cycle — credit control, marketing automation, lot genealogy, usage billing
+import { CreditManagementModule } from './credit-management/credit.module';
+import { PcardModule } from './pcard/pcard.module';
+import { IntercompanyBillingModule } from './intercompany-billing/ic.module';
+import { PunchoutModule } from './punchout/punchout.module';
+import { ConsolidationModule } from './consolidation/consolidation.module';
+import { TransferPricingModule } from './transfer-pricing/transfer-pricing.module';
+import { JointVentureModule } from './joint-venture/joint-venture.module';
+import { JobCostingModule } from './job-costing/job-costing.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { ReviewsModule } from './reviews/reviews.module';
 
@@ -118,6 +149,7 @@ import { UnitsModule } from './units/units.module';
 // Ecosystem Expansion - AI & Intelligence
 import { AiModule } from './ai/ai.module';
 import { AiIntelligenceModule } from './ai-intelligence/ai-intelligence.module';
+import { CrossModuleIntelligenceModule } from './cross-module-intelligence/cross-module-intelligence.module';
 import { AdvancedAnalyticsModule } from './advanced-analytics/advanced-analytics.module';
 import { AnalyticsReportsModule } from './analytics-reports/analytics-reports.module';
 import { PlmModule } from './plm/plm.module';
@@ -128,14 +160,36 @@ import { SupplierIntelligenceModule } from './supplier-intelligence/supplier-int
 import { SpendAnalyticsModule } from './spend-analytics/spend-analytics.module';
 import { IntelligentDocumentProcessingModule } from './intelligent-document-processing/intelligent-document-processing.module';
 import { PredictiveMaintenanceModule } from './predictive-maintenance/predictive-maintenance.module';
+import { PredictiveAnalyticsPlatformModule } from './predictive-analytics-platform/predictive-analytics-platform.module';
 import { AdvancedReportingModule } from './advanced-reporting/advanced-reporting.module';
 
 // New AI Agent Orchestration & Content Generation
 import { AiAgentOrchestrationModule } from './ai-agent-orchestration/ai-agent-orchestration.module';
-import { AiContentGenerationModule } from './ai-content-generation/ai-content-generation.module';
+
+// AI Multi-Agent Orchestration Platform
+import { AIAgentOrchestrationModule } from './ai-multi-agent-orchestration/ai-multi-agent-orchestration.module';
+
+// Workflow Template Marketplace
+import { WorkflowTemplateModule } from './workflow-engine/workflow-template.module';
+
+// Integration Marketplace
+import { IntegrationMarketplaceModule } from './integration-marketplace/integration-marketplace.module';
+
+// Advanced Analytics Platform
+import { AdvancedAnalyticsPlatformModule } from './advanced-analytics-platform/advanced-analytics-platform.module';
+
+// AI Governance
+import { AiGovernanceModule } from './ai-governance/ai-governance.module';
+
+// Cycle 2026-11-30 — AI procurement negotiation agent ecosystem
+import { AiProcurementNegotiationModule } from './ai-procurement-negotiation/ai-procurement-negotiation.module';
+
+// AI Model Registry — Model lifecycle management, governance, monitoring
+import { AiModelRegistryModule } from './ai-model-registry/ai-model-registry.module';
 
 // Ecosystem Expansion - Automation & Integration
 import { AutomationModule } from './automation/automation.module';
+import { WorkflowEngineModule } from './workflow-engine/workflow-engine.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { ApiGatewayModule } from './api-gateway/api-gateway.module';
 import { ApiManagementModule } from './api-management/api-management.module';
@@ -143,10 +197,8 @@ import { MessagingModule } from './messaging/messaging.module';
 import { PushNotificationsModule } from './push-notifications/module';
 
 // New Advanced Platform Modules
-import { AdvancedAnalyticsPlatformModule } from './advanced-analytics-platform/advanced-analytics-platform.module';
-import { AdvancedClmModule } from './advanced-clm/advanced-clm.module';
-import { AdvancedDocumentIntelligenceModule } from './advanced-document-intelligence/advanced-document-intelligence.module';
 import { IntegrationHubModule } from './integration-hub/integration-hub.module';
+import { IntegrationConnectorsModule } from './integration-connectors/module';
 
 // Ecosystem Expansion - Admin & Platform
 import { EntitlementsModule } from './entitlements/entitlements.module';
@@ -160,7 +212,7 @@ import { DataExportModule } from './data-export/data-export.module';
 import { TraceErrorsModule } from './trace-errors/module';
 
 // Ecosystem Expansion - Backup & Recovery
-import { BackupRecoveryModule } from './backup-recovery/module';
+import { BackupRecoveryModule } from './backup-recovery/backup-recovery.module';
 
 // Ecosystem Expansion - White Label
 import { WhitelabelModule } from './whitelabel/whitelabel.module';
@@ -171,66 +223,312 @@ import { FraudDetectionModule } from './fraud-detection/fraud-detection.module';
 
 // Ecosystem Expansion - Category Management
 import { CategoryManagementModule } from './category-management/category-management.module';
+import { SupplyChainFinanceModule } from './supply-chain-finance/supply-chain-finance.module';
+import { ProcurementPerformanceModule } from './procurement-performance/procurement-performance.module';
+
+// Ecosystem Expansion - Ethics & Sourcing (continued)
 import { ItsmModule } from './itsm/itsm.module';
 import { BarcodeModule } from './barcode/barcode.module';
 import { AssetModule } from './asset/asset.module';
 import { AssetsModule } from './assets/assets.module';
+import { TravelModule } from './travel-management/travel.module';
 import { AuctionModule } from './auction/auction.module';
 import { BankReconciliationModule } from './bank-reconciliation/bank-reconciliation.module';
-import { BlockchainProvenanceModule } from './blockchain-provenance/blockchain-provenance.module';
-import { BusinessIntelligenceModule } from './business-intelligence/business-intelligence.module';
 import { CalendarModule } from './calendar/calendar.module';
-import { DeveloperPlatformModule } from './developer-platform/developer-platform.module';
 import { DeveloperPortalModule } from './developer-portal/developer-portal.module';
-import { DigitalAssetsModule } from './digital-assets/digital-assets.module';
-import { DocumentIntelligenceModule } from './document-intelligence/document-intelligence.module';
+import { DigitalAssetsModule } from './digital-assets/module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FeatureExperimentsModule } from './feature-experiments/feature-experiments.module';
 import { FieldServiceModule } from './field-service/field-service.module';
-import { FinancialManagementModule } from './financial-management/financial-management.module';
 import { FreightModule } from './freight/freight.module';
 import { FxManagementModule } from './fx-management/fx-management.module';
-import { GenerativeAiModule } from './generative-ai/generative-ai.module';
-import { GeoCommerceModule } from './geo-commerce/geo-commerce.module';
 import { GroupBuyingModule } from './group-buying/group-buying.module';
-import { IntegrationConnectorsModule } from './integration-connectors/integration-connectors.module';
-import { IntegrationHubModule } from './integration-hub/integration-hub.module';
-import { IotEdgeModule } from './iot-edge/iot-edge.module';
 import { MarketplaceAdvancedModule } from './marketplace-advanced/marketplace-advanced.module';
 import { MarketplaceNetworkModule } from './marketplace-network/marketplace-network.module';
 import { MesModule } from './mes/mes.module';
-import { MlAnalyticsModule } from './ml-analytics/ml-analytics.module';
-import { MobileApiModule } from './mobile-api/mobile-api.module';
+import { MLAnalyticsModule } from './ml-analytics/ml-analytics.module';
 import { OidcModule } from './oidc/oidc.module';
 import { ProcurementIntelligenceModule } from './procurement-intelligence/procurement-intelligence.module';
 import { PricingModule } from './pricing/pricing.module';
-import { PublicMarketplaceModule } from './public-marketplace/public-marketplace.module';
 import { PushNotificationModule } from './push-notification/push-notification.module';
 import { RiskModule } from './risk/risk.module';
 import { SecurityCenterModule } from './security-center/security-center.module';
 import { SsoSamlModule } from './sso-saml/sso-saml.module';
 import { StorageModule } from './storage/storage.module';
 import { StripeConnectModule } from './stripe-connect/stripe-connect.module';
-import { VectorSearchModule } from './vector-search/vector-search.module';
-import { WorkflowEngineModule } from './workflow-engine/workflow-engine.module';
 import { ZeroTrustSecurityModule } from './zero-trust-security/zero-trust-security.module';
 import { CostAllocationModule } from './cost-allocation/cost-allocation.module';
+import { InsuranceManagementModule } from './insurance-management/insurance-management.module';
+import { DataProtectionModule } from './data-protection/data-protection.module';
+import { BlockchainTraceabilityModule } from './blockchain-traceability/blockchain-traceability.module';
+import { CustomerSuccessModule } from './customer-success/customer-success.module';
+import { CustomerDataPlatformModule } from './customer-data-platform/customer-data-platform.module';
+import { ProductBundlesModule } from './product-bundles/product-bundles.module';
+import { CommunicationHubModule } from './communication-hub/module';
+import { ReturnsModule } from './returns/returns.module';
+import { IncidentManagementModule } from './incident-management/incident-management.module';
+import { DynamicDiscountingModule } from './dynamic-discounting/dynamic-discounting.module';
+import { DataGovernancePlatformModule } from './data-governance-platform/data-governance-platform.module';
 
+import { RealtimeAnalyticsEngineModule } from './realtime-analytics-engine/realtime-analytics-engine.module';
+import { SecuritySiemModule } from './security-siem/security-siem.module';
+import { WhiteLabelPlatformModule } from './white-label-platform/white-label-platform.module';
+import { AdvancedContractIntelligenceModule } from './advanced-contract-intelligence/advanced-contract-intelligence.module';
+import { AISupplierRiskIntelligenceModule } from './ai-supplier-risk-intelligence/ai-supplier-risk-intelligence.module';
+import { SupplyChainDigitalTwinModule } from './supply-chain-digital-twin/supply-chain-digital-twin.module';
+import { CampaignsModule } from './campaigns/campaigns.module';
+import { LoyaltyModule } from './loyalty/loyalty.module';
+
+// Cycle 2026-12-19 — General Ledger, Recruitment, Performance & Vulnerability Management
+import { GeneralLedgerModule } from './general-ledger/general-ledger.module';
+import { RecruitmentModule } from './recruitment/recruitment.module';
+import { PerformanceModule } from './performance/performance.module';
+import { VulnerabilityModule } from './vulnerability/vulnerability.module';
+import { EmployeeOnboardingModule } from './employee-onboarding/employee-onboarding.module';
+import { CompensationModule } from './compensation-benefits/compensation.module';
+import { EinvoicingModule } from './e-invoicing/e-invoicing.module';
+import { TradeFinanceModule } from './trade-finance/trade-finance.module';
+import { CircularEconomyModule } from './circular-economy/circular-economy.module';
+import { GenerativeAiModule } from './generative-ai/generative-ai.module';
+import { GenerativeContractIntelligenceModule } from './generative-contract-intelligence/generative-contract-intelligence.module';
+import { LotTraceabilityModule } from './lot-traceability/lot-traceability.module';
+import { UsageBillingModule } from './usage-billing/usage-billing.module';
+import { SupplierLifecycleManagementModule } from './supplier-lifecycle-management/supplier-lifecycle-management.module';
+import { CustomerPortalModule } from './customer-portal/customer-portal.module';
+import { EsgModule } from './esg/esg.module';
+import { EsignatureModule } from './esignature/esignature.module';
+import { GstModule } from './gst/gst.module';
+import { OrderCollaborationModule } from './order-collaboration/order-collaboration.module';
+import { OrderManagementModule } from './order-management/order-management.module';
+import { PimModule } from './product-information/pim.module';
+import { RecallTraceabilityModule } from './recall-traceability/recall-traceability.module';
+import { RequisitionModule } from './requisition/requisition.module';
+import { ResilienceModule } from './resilience/resilience.module';
+import { RevenueRecognitionModule } from './revenue-recognition/revenue-recognition.module';
+import { SalesOperationsPlanningModule } from './sales-operations-planning/sales-operations-planning.module';
+import { SalesOrderModule } from './sales-order/sales-order.module';
+import { SupplierDiversityModule } from './supplier-diversity/supplier-diversity.module';
+import { VmiModule } from './vendor-managed-inventory/vmi.module';
+import { VendorPortalModule } from './vendor-portal/vendor-portal.module';
+import { WarehouseExecutionModule } from './warehouse-execution/warehouse-execution.module';
+import { EhsModule } from './ehs/ehs.module';
+import { RebateManagementModule } from './rebate-management/rebate-management.module';
+import { IotMonitoringModule } from './iot-monitoring/iot-monitoring.module';
+import { AdvancedDocumentIntelligenceModule } from './advanced-document-intelligence/advanced-document-intelligence.module';
+import { BusinessNetworkModule } from './business-network/business-network.module';
+import { AiContentGenerationModule } from './ai-content-generation/ai-content-generation.module';
+import { LLMOrchestrationModule } from './llm-orchestration/llm-orchestration.module';
+import { VectorSearchModule } from './vector-search/vector-search.module';
+import { ColdChainModule } from './cold-chain-management/cold-chain.module';
+import { FacilityManagementModule } from './facility-management/facility-management.module';
+import { FacilityModule } from './facility-management/facility.module';
+import { EventStoreModule } from './event-store/event-store.module';
+import { EnergyManagementModule } from './energy-management/energy-management.module';
+import { MdmModule } from './mdm/mdm.module';
+
+// New Expansion Cycle 2026 — API Governance, SDK Generation & Webhook Reliability
+import { ApiGovernanceModule } from './api-governance/api-governance.module';
+import { SdkGenerationModule } from './sdk-generation/sdk-generation.module';
+import { WebhookReliabilityModule } from './webhook-reliability/webhook-reliability.module';
+import { EdiModule } from './edi/edi.module';
+import { PredictiveAnalyticsModule } from './predictive-analytics/predictive-analytics.module';
+import { ScimModule } from './scim/scim.module';
+import { KeyVaultModule } from './key-vault/key-vault.module';
+import { ChannelPartnerModule } from './channel-partner/channel-partner.module';
+import { PointOfSaleModule } from './point-of-sale/point-of-sale.module';
+import { TimeTrackingModule } from './time-tracking/time-tracking.module';
+
+// Ecosystem Expansion — Distributed Saga Orchestration Engine
+import { SagaOrchestrationModule } from './saga-orchestration/saga-orchestration.module';
+// Ecosystem Expansion — API Monetization & Developer Portal
+import { ApiMonetizationModule } from './api-monetization/api-monetization.module';
+// Ecosystem Expansion — Embedded Report Builder
+import { EmbeddedReportingModule } from './embedded-reporting/embedded-reporting.module';
+// Ecosystem Expansion — Event Sourcing & Temporal Replay
+import { EventSourcingModule } from './event-sourcing/event-sourcing.module';
+// Ecosystem Expansion — Master Data Golden Record & Data Quality
+import { GoldenRecordModule } from './golden-record/golden-record.module';
+
+// Ecosystem Wiring — previously unregistered business modules now integrated
+import { MLOpsPlatformModule } from './mlops-platform/mlops-platform.module';
+import { FeatureFlaggingModule } from './feature-flagging/feature-flagging.module';
+import { RegulatoryModule } from './regulatory/regulatory.module';
+import { GrantsModule } from './grants-management/grants.module';
+import { KnowledgeGraphModule } from './knowledge-graph/knowledge-graph.module';
+import { CarbonAccountingModule } from './carbon-accounting/carbon-accounting.module';
+import { ProcessMiningModule } from './process-mining/process-mining.module';
+import { IoTDigitalTwinModule } from './iot-digital-twin/iot-digital-twin.module';
+import { RiskManagementModule } from './risk-management/risk-management.module';
+import { RoyaltyModule } from './royalty-management/royalty.module';
+import { SupplierPortalModule } from './supplier-portal/supplier-portal.module';
+import { WarehouseManagementModule } from './warehouse-management/warehouse-management.module';
+import { FinancialManagementModule } from './financial-management/financial-management.module';
+import { ContractManagementModule } from './contract-management/contract-management.module';
+import { ApiGatewayAdvancedModule } from './api-gateway-advanced/api-gateway-advanced.module';
+// excluded: advanced-analytics-platform (broken orphan module)
+import { BiModule } from './business-intelligence/bi.module';
+
+// Expansion cycle 2026-12-21 — accounts payable & invoice automation
+import { AccountsPayableModule } from './accounts-payable/accounts-payable.module';
+
+// Expansion cycle 2026-12-31 — procurement savings & cost avoidance
+import { ProcurementSavingsModule } from './procurement-savings/procurement-savings.module';
+
+// Expansion cycle 2026-12-31 — procurement policy & approval matrix
+import { ProcurementPolicyModule } from './procurement-policy/procurement-policy.module';
+
+// New Expansion Modules (built this cycle)
+import { FeatureTargetingModule } from './feature-targeting/feature-targeting.module';
+import { FinancialCloseModule } from './financial-close/financial-close.module';
+import { EdiGatewayModule } from './edi-gateway/edi-gateway.module';
+import { MftModule } from './managed-file-transfer/mft.module';
+import { CustomerHealthScoringModule } from './customer-health-scoring/customer-health-scoring.module';
+
+// Expansion cycle 2026-12-21 — financial crime & equity
+import { AmlModule } from './aml-screening/aml.module';
+import { EquityModule } from './equity-management/equity.module';
+import { SoxModule } from './sox-compliance/sox.module';
+
+// Expansion cycle 2026-12-22 — fleet, lending & franchise ecosystems
+import { FleetModule } from './fleet-management/fleet.module';
+import { LendingModule } from './lending/lending.module';
+import { FranchiseModule } from './franchise/franchise.module';
+import { IotEdgeComputingModule } from './iot-edge-computing/iot-edge-computing.module';
+import { SmartContractManagementModule } from './smart-contract-management/smart-contract-management.module';
+import { FederatedLearningModule } from './federated-learning/federated-learning.module';
+import { DataLineageModule } from './data-lineage/data-lineage.module';
+
+// Expansion cycle 2027-01 — orphaned subsystems now wired into the platform
+import { ContainerDemurrageModule } from './container-demurrage/container-demurrage.module';
+import { WithholdingTaxModule } from './withholding-tax/withholding-tax.module';
+import { TaxEngineModule } from './tax-engine/tax-engine.module';
+import { SettlementModule } from './settlement/settlement.module';
+import { ReferralModule } from './referral/referral.module';
+import { RebatesModule } from './rebates/rebates.module';
+import { IncomingInspectionModule } from './incoming-inspection/incoming-inspection.module';
+import { ExperimentationPlatformModule } from './experimentation-platform/experimentation-platform.module';
+import { GovernanceRiskComplianceModule } from './governance-risk-compliance/governance-risk-compliance.module';
+import { EhsManagementModule } from './ehs-management/ehs-management.module';
+import { MobileApiModule } from './mobile-api/mobile-api.module';
+import { DocumentIntelligenceModule } from './document-intelligence/document-intelligence.module';
+import { DeveloperExperienceModule } from './developer-experience-platform/developer-experience.module';
+import { PredictiveSupplyChainModule } from './predictive-supply-chain/predictive-supply-chain.module';
+import { InventoryOptimizationModule } from './inventory-optimization/inventory-optimization.module';
+import { PublicMarketplaceModule } from './public-marketplace/public-marketplace.module';
+import { IoTEdgeModule } from './iot-edge/iot-edge.module';
+import { BlockchainProvenanceModule } from './blockchain-provenance/blockchain-provenance.module';
+import { GeoCommerceModule } from './geo-commerce/geo-commerce.module';
+import { RealtimeAnalyticsModule } from './realtime-analytics/realtime-analytics.module';
+import { GiftCardModule } from './gift-card/gift-card.module';
+
+// Expansion cycle — AI anomaly & fraud detection engine
+import { AnomalyDetectionModule } from './ai-anomaly-detection/anomaly-detection.module';
+
+// Expansion cycle — Multi-Tier Supply Chain Mapping (tier-n visibility)
+import { SupplyChainMappingModule } from './supply-chain-mapping/supply-chain-mapping.module';
+
+// Expansion cycle — Contract Clause Intelligence (NLP extraction & risk scoring)
+import { ContractClauseIntelligenceModule } from './contract-clause-intelligence/contract-clause-intelligence.module';
+
+// Expansion cycle — Dynamic Pricing Engine (market/demand-based pricing)
+import { DynamicPricingModule } from './dynamic-pricing-engine/dynamic-pricing.module';
+
+// New Ecosystem Expansion Cycle — Autonomous Procurement & Intelligence Platform
+import { AutonomousProcurementModule } from './autonomous-procurement/autonomous-procurement.module';
+import { SupplyChainControlTowerModule } from './supply-chain-control-tower/supply-chain-control-tower.module';
+import { AdvancedSpendIntelligenceModule } from './advanced-spend-intelligence/advanced-spend-intelligence.module';
+import { ContractIntelligencePlatformModule } from './contract-intelligence-platform/contract-intelligence-platform.module';
+import { SupplierCollaborationNetworkModule } from './supplier-collaboration-network/supplier-collaboration-network.module';
+import { PredictiveRiskIntelligenceModule } from './predictive-risk-intelligence/predictive-risk-intelligence.module';
+
+// New Advanced Expansion Modules
+import { RevenueForecastingModule } from './revenue-forecasting/revenue-forecasting.module';
+import { CashFlowForecastingModule } from './cash-flow-forecasting/cash-flow-forecasting.module';
+import { SupplierRiskIntelligenceModule } from './supplier-risk-intelligence/supplier-risk-intelligence.module';
+import { AutomatedReconciliationModule } from './automated-reconciliation/automated-reconciliation.module';
+import { BlockchainSmartContractsModule } from './blockchain-smart-contracts/blockchain-smart-contracts.module';
+import { DigitalTwinModule } from './digital-twin/digital-twin.module';
+import { WarehouseAutomationModule } from './warehouse-automation/warehouse-automation.module';
+
+// AI Decision Intelligence Hub
+import { AiDecisionIntelligenceModule } from './ai-decision-intelligence/ai-decision-intelligence.module';
+
+// Unified Risk Radar & Early Warning System
+import { RiskRadarModule } from './risk-radar/risk-radar.module';
+
+// Expansion cycle — dormant subsystems completed into running verticals
+import { IPPortfolioModule } from './ip-portfolio/ip-portfolio.module';
+import { FreightAuditModule } from './freight-audit/freight-audit.module';
+import { DocumentGenerationModule } from './document-generation/document-generation.module';
+
+// ============================================================
+// MASSIVE ECOSYSTEM EXPANSION CYCLE 2026-12 (Industry-Grade)
+// AI/ML Platform · Event Streaming · SaaS Multi-Tenancy ·
+// Healthcare Compliance · Manufacturing Execution ·
+// Retail Commerce · Advanced Security & Compliance
+// ============================================================
+import { SecurityAuditModule } from './security-audit/security-audit.module';
+import { OrganizationRoleRequestModule } from './iam/organization-role-request.module';
+import { OrganizationSecuritySettingsModule } from './iam/organization-security-settings.module';
+import { AiMlPlatformModule } from './ai-ml-platform/ai-ml-platform.module';
+import { EventStreamingPlatformModule } from './event-streaming-platform/event-streaming-platform.module';
+import { SaasPlatformModule } from './saas-platform/saas-platform.module';
+import { HealthcareComplianceModule } from './healthcare-compliance/healthcare-compliance.module';
+import { ManufacturingExecutionModule } from './manufacturing-execution/manufacturing-execution.module';
+import { RetailCommerceModule } from './retail-commerce/retail-commerce.module';
+import { AdvancedSecurityComplianceModule } from './advanced-security-compliance/advanced-security-compliance.module';
+
+// ============================================================
+// NEW CYCLE — Enterprise Intelligence & Autonomous Operations
+// Enterprise Integration Bus · Master Data Management ·
+// Process Mining · Blockchain Escrow Payments ·
+// Carbon Accounting & Science-Based Targets
+// ============================================================
+import { EnterpriseIntegrationBusModule } from './enterprise-integration-bus/enterprise-integration-bus.module';
+import { MasterDataManagementModule } from './master-data-management/master-data-management.module';
+import { ProcessMiningModule } from './process-mining/process-mining.module';
+import { BlockchainEscrowPaymentsModule } from './blockchain-escrow-payments/blockchain-escrow-payments.module';
+import { CarbonScienceTargetsModule } from './carbon-science-targets/carbon-science-targets.module';
+
+// New cycle — Supply Chain Orchestration & Control Tower
+import { SupplyChainOrchestrationModule } from './supply-chain-orchestration/supply-chain-orchestration.module';
+
+// CPM Advanced Planning — MRP, Scheduling, Capacity, Demand Planning
+import { CPMAdvancedPlanningModule } from './cpm-advanced-planning/cpm-advanced-planning.module';
+
+// Expansion cycle 2027-01-02 — hazardous materials, ePOD and consignment inventory
+import { HazmatModule } from './hazardous-materials/hazardous-materials.module';
+import { EpodModule } from './electronic-proof-of-delivery/electronic-proof-of-delivery.module';
+import { ConsignmentModule } from './consignment-inventory/consignment.module';
 @Module({
   imports: [
     ReturnManagementModule,
+    PrmModule,
+    AtpModule,
     // Expansion cycle 2026-12-18
     WorkforceModule,
     CustomsModule,
     BomModule,
+    TrainingModule,
+    LeaseModule,
+    FleetModule,
+    LendingModule,
+    FranchiseModule,
+    IotEdgeComputingModule,
+    SmartContractManagementModule,
+    FederatedLearningModule,
+    DataLineageModule,
+    IndirectTaxModule,
+    RecruitingModule,
+    LimsModule,
+    // Expansion cycle 2026-12-20 — finance & operations
+    TransferPricingModule,
+    JointVentureModule,
+    JobCostingModule,
     // New Expansion Modules
-    LLMOrchestrationModule,
-    GenerativeContractIntelligenceModule,
-    BusinessNetworkModule,
-    CircularEconomyModule,
     AdvancedQualityModule,
-    DeveloperExperienceModule,
-    PredictiveSupplyChainModule,
+    MLFeatureStoreModule,
+    CpqModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
@@ -247,6 +545,7 @@ import { CostAllocationModule } from './cost-allocation/cost-allocation.module';
     AuthModule,
     IamModule,
     AuditModule,
+    IdempotencyModule,
     // Business Modules
     CatalogModule,
     PublicProfileModule,
@@ -280,16 +579,15 @@ import { CostAllocationModule } from './cost-allocation/cost-allocation.module';
     QualityModule,
     SourcingModule,
     SpcModule,
+    // Extended IAM Capabilities
+    AdvancedIamModule,
     // Ecosystem Expansion - Core Business Modules
     CrmModule,
     CommissionModule,
-    LoyaltyModule,
     FavoritesModule,
     ContractsModule,
     ClmModule,
-    ComplianceModule,
-    ComplianceAdvancedModule,
-    EinvoicingModule,
+    AdvancedComplianceModule,
     GdprModule,
     DataGovernanceModule,
     LeadScoringModule,
@@ -300,15 +598,34 @@ import { CostAllocationModule } from './cost-allocation/cost-allocation.module';
     PortalModule,
     ServiceModule,
     RealtimeCollaborationModule,
+    RealtimeCollaborationEngineModule,
     PmModule,
     // Ecosystem Expansion - Financial Modules
     FinancialAnalyticsModule,
     DepreciationModule,
     BudgetsModule,
     WalletModule,
+    TreasuryCashManagementModule,
     CashFlowOptimizationModule,
+    TreasuryPaymentFactoryModule,
     CollectionsModule,
-    TradeFinanceModule,
+    YardDockModule,
+    FreightClaimsModule,
+    IndustrialHygieneModule,
+    PermitToWorkModule,
+    FtzDrawbackModule,
+    SupplierCorrectiveActionModule,
+    PackagingComplianceModule,
+    KittingModule,
+    RetentionModule,
+    PcardModule,
+    DynamicDiscountingModule,
+    IntercompanyBillingModule,
+    PunchoutModule,
+    ConsolidationModule,
+    CashPoolingModule,
+    FxHedgingModule,
+    BankPaymentHubModule,
     PromotionsModule,
     ReviewsModule,
     // Ecosystem Expansion - Operations & Supply Chain
@@ -324,6 +641,7 @@ import { CostAllocationModule } from './cost-allocation/cost-allocation.module';
     // Ecosystem Expansion - AI & Intelligence
     AiModule,
     AiIntelligenceModule,
+    CrossModuleIntelligenceModule,
     AdvancedAnalyticsModule,
     AnalyticsReportsModule,
     PlmModule,
@@ -334,22 +652,33 @@ import { CostAllocationModule } from './cost-allocation/cost-allocation.module';
     SpendAnalyticsModule,
     IntelligentDocumentProcessingModule,
     PredictiveMaintenanceModule,
+    PredictiveAnalyticsPlatformModule,
     AdvancedReportingModule,
     // New AI Agent Orchestration & Content Generation
     AiAgentOrchestrationModule,
-    AiContentGenerationModule,
+    AIAgentOrchestrationModule,
+    AiProcurementNegotiationModule,
+    // AI Model Registry
+    AiModelRegistryModule,
+    // Workflow Template Marketplace
+    WorkflowTemplateModule,
+    // Integration Marketplace
+    IntegrationMarketplaceModule,
+    // Advanced Analytics Platform
+    AdvancedAnalyticsPlatformModule,
+    // AI Governance
+    AiGovernanceModule,
     // Ecosystem Expansion - Automation & Integration
     AutomationModule,
+    WorkflowEngineModule,
     IntegrationsModule,
     ApiGatewayModule,
     ApiManagementModule,
     MessagingModule,
     PushNotificationsModule,
     // New Advanced Platform Modules
-    AdvancedAnalyticsPlatformModule,
-    AdvancedClmModule,
-    AdvancedDocumentIntelligenceModule,
     IntegrationHubModule,
+    IntegrationConnectorsModule,
     // Ecosystem Expansion - Admin & Platform
     EntitlementsModule,
     AdvancedNotificationsModule,
@@ -367,69 +696,260 @@ import { CostAllocationModule } from './cost-allocation/cost-allocation.module';
     FraudDetectionModule,
     // Ecosystem Expansion - Category Management
     CategoryManagementModule,
+    // Ecosystem Expansion - Supplier Lifecycle Management
+    // Ecosystem Expansion - Supply Chain Finance
+    SupplyChainFinanceModule,
+    // Ecosystem Expansion - Procurement Performance
+    ProcurementPerformanceModule,
     ItsmModule,
     BarcodeModule,
     AssetModule,
     AssetsModule,
     AuctionModule,
     BankReconciliationModule,
-    BlockchainProvenanceModule,
-    BusinessIntelligenceModule,
     CalendarModule,
-    DeveloperPlatformModule,
     DeveloperPortalModule,
     DigitalAssetsModule,
-    DocumentIntelligenceModule,
     ExpensesModule,
     FeatureExperimentsModule,
     FieldServiceModule,
-    FinancialManagementModule,
     FreightModule,
     FxManagementModule,
-    GenerativeAiModule,
-    GeoCommerceModule,
     GroupBuyingModule,
-    IntegrationConnectorsModule,
-    IntegrationHubModule,
-    IotEdgeModule,
     MarketplaceAdvancedModule,
     MarketplaceNetworkModule,
     MesModule,
-    MlAnalyticsModule,
-    MobileApiModule,
+    MLAnalyticsModule,
     OidcModule,
     ProcurementIntelligenceModule,
     PricingModule,
-    PublicMarketplaceModule,
     PushNotificationModule,
     RiskModule,
     SecurityCenterModule,
     SsoSamlModule,
     StorageModule,
     StripeConnectModule,
-    VectorSearchModule,
-    WorkflowEngineModule,
     ZeroTrustSecurityModule,
     CostAllocationModule,
+    InsuranceManagementModule,
+    DataProtectionModule,
+    BlockchainTraceabilityModule,
+    CustomerSuccessModule,
+    CustomerDataPlatformModule,
+    ProductBundlesModule,
+    ReturnsModule,
+    CommunicationHubModule,
+    IncidentManagementModule,
+    DataGovernancePlatformModule,
+    // Expansion cycle — analytics engine, SIEM, white-label and integrations
+    RealtimeAnalyticsEngineModule,
+    SecuritySiemModule,
+    WhiteLabelPlatformModule,
+    // Expansion cycle — credit control, marketing automation, lot genealogy, usage billing
+    CreditManagementModule,
+    // Wired Ecosystem Intelligence Modules
+    AdvancedContractIntelligenceModule,
+    AISupplierRiskIntelligenceModule,
+    SupplyChainDigitalTwinModule,
+    CampaignsModule,
+    LoyaltyModule,
+    // Cycle 2026-12-19 — General Ledger, Recruitment, Performance & Vulnerability Management
+    GeneralLedgerModule,
+    RecruitmentModule,
+    PerformanceModule,
+    VulnerabilityModule,
+    EmployeeOnboardingModule,
+    CompensationModule,
+    EinvoicingModule,
+    TradeFinanceModule,
+    CircularEconomyModule,
+    GenerativeAiModule,
+    GenerativeContractIntelligenceModule,
+    LotTraceabilityModule,
+    UsageBillingModule,
+    SupplierLifecycleManagementModule,
+    CustomerPortalModule,
+    EsgModule,
+    EsignatureModule,
+    GstModule,
+    OrderCollaborationModule,
+    OrderManagementModule,
+    PimModule,
+    RecallTraceabilityModule,
+    RequisitionModule,
+    ResilienceModule,
+    RevenueRecognitionModule,
+    SalesOperationsPlanningModule,
+    SalesOrderModule,
+    SupplierDiversityModule,
+    VmiModule,
+    VendorPortalModule,
+    WarehouseExecutionModule,
+    EhsModule,
+    RebateManagementModule,
+    IotMonitoringModule,
+    AdvancedDocumentIntelligenceModule,
+    BusinessNetworkModule,
+    AiContentGenerationModule,
+    LLMOrchestrationModule,
+    VectorSearchModule,
+    EventStoreModule,
+    FacilityManagementModule,
+    FacilityModule,
+    ColdChainModule,
+    EdiModule,
+    PredictiveAnalyticsModule,
+    ScimModule,
+    KeyVaultModule,
+    ChannelPartnerModule,
+    PointOfSaleModule,
+    TimeTrackingModule,
+    // Ecosystem Wiring — previously unregistered business modules now integrated
+    MLOpsPlatformModule,
+    FeatureFlaggingModule,
+    RegulatoryModule,
+    GrantsModule,
+    KnowledgeGraphModule,
+    CarbonAccountingModule,
+    EnergyManagementModule,
+    ProcessMiningModule,
+    IoTDigitalTwinModule,
+    RiskManagementModule,
+    RoyaltyModule,
+    SupplierPortalModule,
+    WarehouseManagementModule,
+    FinancialManagementModule,
+    ContractManagementModule,
+    ApiGatewayAdvancedModule,
+    // AdvancedAnalyticsPlatformModule,
+    BiModule,
+    // New Expansion Modules (built this cycle)
+    FeatureTargetingModule,
+    FinancialCloseModule,
+    EdiGatewayModule,
+    MftModule,
+    CustomerHealthScoringModule,
+    MdmModule,
+    SoxModule,
+    // New Expansion Cycle 2026 — API Governance, SDK Generation & Webhook Reliability
+    ApiGovernanceModule,
+    SdkGenerationModule,
+    WebhookReliabilityModule,
+    // Travel & Expense Management
+    TravelModule,
+    // Expansion cycle 2026-12-21 — accounts payable & invoice automation
+    AccountsPayableModule,
+    // Expansion cycle 2026-12-21 — AML, transfer pricing & equity
+    AmlModule,
+    EquityModule,
+    // Expansion cycle — AI anomaly & fraud detection engine
+    AnomalyDetectionModule,
+    // Expansion cycle — Multi-Tier Supply Chain Mapping (tier-n visibility)
+    SupplyChainMappingModule,
+    // Expansion cycle — Contract Clause Intelligence (NLP extraction & risk scoring)
+    ContractClauseIntelligenceModule,
+    // Expansion cycle — Dynamic Pricing Engine (market/demand-based pricing)
+    DynamicPricingModule,
+    // Expansion cycle 2026-12-31 — procurement savings & cost avoidance
+    ProcurementSavingsModule,
+    // Expansion cycle 2026-12-31 — procurement policy & approval matrix
+    ProcurementPolicyModule,
+    // New Ecosystem Expansion Cycle — Autonomous Procurement & Intelligence Platform
+    AutonomousProcurementModule,
+    SupplyChainControlTowerModule,
+    AdvancedSpendIntelligenceModule,
+    ContractIntelligencePlatformModule,
+    SupplierCollaborationNetworkModule,
+    PredictiveRiskIntelligenceModule,
+
+    // ---------------------------------------------------------------- CYCLE 2027-01
+    // Orphaned subsystems (implemented but never registered) now wired in.
+    ContainerDemurrageModule,
+    WithholdingTaxModule,
+    TaxEngineModule,
+    SettlementModule,
+    ReferralModule,
+    RebatesModule,
+    IncomingInspectionModule,
+    ExperimentationPlatformModule,
+    GovernanceRiskComplianceModule,
+    EhsManagementModule,
+    MobileApiModule,
+    DocumentIntelligenceModule,
+    DeveloperExperienceModule,
+    PredictiveSupplyChainModule,
+    InventoryOptimizationModule,
+    PublicMarketplaceModule,
+    IoTEdgeModule,
+    BlockchainProvenanceModule,
+    GeoCommerceModule,
+    RealtimeAnalyticsModule,
+    GiftCardModule,
+    // New Advanced Expansion Modules
+    RevenueForecastingModule,
+    CashFlowForecastingModule,
+    SupplierRiskIntelligenceModule,
+    AutomatedReconciliationModule,
+    BlockchainSmartContractsModule,
+    DigitalTwinModule,
+    WarehouseAutomationModule,
+    // AI Decision Intelligence Hub
+    AiDecisionIntelligenceModule,
+    // Unified Risk Radar & Early Warning System
+    RiskRadarModule,
+    // Dormant subsystems completed into running verticals
+    IPPortfolioModule,
+    FreightAuditModule,
+    DocumentGenerationModule,
+    // ============================================================
+    // MASSIVE ECOSYSTEM EXPANSION CYCLE 2026-12 (Industry-Grade)
+    // ============================================================
+    AiMlPlatformModule,
+    EventStreamingPlatformModule,
+    SaasPlatformModule,
+    HealthcareComplianceModule,
+    ManufacturingExecutionModule,
+    RetailCommerceModule,
+    AdvancedSecurityComplianceModule,
+    // New Security & Organization Modules
+    SecurityAuditModule,
+    OrganizationRoleRequestModule,
+    OrganizationSecuritySettingsModule,
+    // New Security Audit Module
+    SecurityAuditModule,
+    // New cycle — Supply Chain Orchestration & Control Tower
+    SupplyChainOrchestrationModule,
+    
+    // New cycle — Enterprise Intelligence & Autonomous Operations
+    EnterpriseIntegrationBusModule,
+    MasterDataManagementModule,
+    ProcessMiningModule,
+    BlockchainEscrowPaymentsModule,
+    CarbonScienceTargetsModule,
+    // CPM Advanced Planning Ecosystem
+    CPMAdvancedPlanningModule,
+    SagaOrchestrationModule,
+    EventSourcingModule,
+    GoldenRecordModule,
+    ApiMonetizationModule,
+    EmbeddedReportingModule,
+    // Expansion cycle 2027-01-02 — hazardous materials, ePOD and consignment inventory
+    HazmatModule,
+    EpodModule,
+    ConsignmentModule,
+    
+    // AI Agent Execution Engine - Full orchestration, worker pools, monitoring
+    AiAgentExecutionEngineModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
     RuntimeReadinessService,
     AppService,
     SeederService,
-    // Only one schema bootstrap may run: two independent OnApplicationBootstrap
-    // services used to race on an empty database and both call synchronize().
     SchemaBootstrapService,
-    // Maintenance first, so a paused platform answers 503 before throttling or
-    // authentication work is done. Auth/admin/health/webhooks stay exempt.
     { provide: APP_GUARD, useClass: MaintenanceGuard },
     { provide: APP_GUARD, useClass: ClientThrottlerGuard },
-    // Metrics interceptor collects request counts, latency and error rates.
-    // Registered here (not in MetricsModule) to avoid a double-registration
-    // that would double-count every request.
     { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
-    // Every authenticated write is attributed to a named member, so owners and
-    // admins can reconstruct who changed what without gaps in coverage.
     { provide: APP_INTERCEPTOR, useClass: ActivityInterceptor },
   ],
 })

@@ -5,6 +5,7 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-06-17",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "upload_source_maps": false,
   "routes": [
     { "pattern": "indnet.in/*", "zone_name": "indnet.in" },
     { "pattern": "www.indnet.in/*", "zone_name": "indnet.in" },

@@ -59,7 +59,7 @@ export class JwtAuthGuard implements CanActivate {
 
     const request = context
       .switchToHttp()
-      .getRequest<Request & { user?: any; apiKeyContext?: any }>();
+      .getRequest<Request & { user?: any; apiKeyContext?: any; orgId?: string }>();
     const apiKeyHeader = request.headers['x-api-key'];
     if (apiKeyHeader) {
       if (Array.isArray(apiKeyHeader) || request.headers.authorization) {
@@ -125,15 +125,30 @@ export class JwtAuthGuard implements CanActivate {
             : 'This API key does not include permission for this operation',
         );
       }
+      // `organization_id` and the `organization` relation share one column in
+      // the entity map; read the relation id when hydration replaced the
+      // scalar, otherwise the tenant of the principal would be an object.
+      const apiKeyOrganizationId =
+        (user.organization as any)?.id || user.organization_id;
       request.user = {
         id: user.id,
         email: user.email,
         first_name: user.first_name,
         last_name: user.last_name,
-        organization_id: user.organization_id,
+        organization_id: apiKeyOrganizationId,
+        // camelCase alias. A large part of the domain reads the tenant as
+        // `req.user.organizationId`; without the alias that read yields
+        // `undefined`, and an `undefined` tenant filter is dropped by the
+        // query builder rather than rejected — which would expose one
+        // tenant's rows to another.
+        organizationId: apiKeyOrganizationId,
         role: user.role,
         permissions: [],
       };
+      // `req.orgId` is the third spelling of the tenant used by the domain
+      // controllers. It is published here so that every spelling resolves to
+      // the same authoritative organization.
+      request.orgId = apiKeyOrganizationId;
       request.apiKeyContext = {
         id: key.id,
         key_scope: key.key_scope,
@@ -210,9 +225,17 @@ export class JwtAuthGuard implements CanActivate {
         first_name: user.first_name,
         last_name: user.last_name,
         organization_id: organizationId,
+        // camelCase alias of the tenant. See the note in the API key branch
+        // above: a domain module that reads `req.user.organizationId` must
+        // receive the tenant, not `undefined`.
+        organizationId,
         role: user.role,
         permissions: payload.permissions || [],
       } as any;
+      // `req.orgId` is the third spelling of the tenant used by the domain
+      // controllers. It is published here so that every spelling resolves to
+      // the same authoritative organization.
+      request.orgId = organizationId;
 
       await enforcePersonalAccess(
         this.organizationRepo,
@@ -271,7 +294,11 @@ export class JwtAuthGuard implements CanActivate {
         path.includes('/private/admin/')
       )
         return null;
+      if (/private\/advanced-reporting\/(?:reports\/[^/]+\/(?:execute|export)|scheduled-reports\/[^/]+\/run|dashboards\/[^/]+\/favorite)\/?$/i.test(path)) {
+        return 'analytics:read';
+      }
       const mappings: Array<[RegExp, string]> = [
+        [/private\/advanced-reporting(?:\/|$)/i, 'analytics'],
         [/private\/inbound(?:\/|$)/i, 'inbound'],
         [/private\/inventory-control(?:\/|$)/i, 'stock-control'],
         [/private\/operations(?:\/|$)/i, 'operations'],

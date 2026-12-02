@@ -50,15 +50,15 @@ export type InboundReturnRecoveryStatus =
  * A supplier return is a controlled, reversible claim against goods that were
  * previously accepted into stock. It is deliberately separate from the
  * immutable receipt ledger: receipts record what physically arrived, while
- * returns record what was subsequently sent back and why.
+ * returns record what was subsequently sent back and why;
  *
- * Lifecycle: pending -> approved -> completed, or pending/approved -> cancelled.
+ * Lifecycle: pending -> approved -> completed, or pending/approved -> cancelled;
  * Stock only moves when the return is completed. Pending and approved returns
  * reserve returnable quantity on their receipt so the same units cannot be
- * claimed twice.
+ * claimed twice;
  *
  * Recovery lifecycle (after completion for replacement/credit dispositions):
- * awaiting_supplier -> acknowledged -> in_replacement / credited -> settled (or disputed).
+ * awaiting_supplier -> acknowledged -> in_replacement / credited -> settled (or disputed);
  */
 @Entity('inventory_inbound_returns')
 @Check('CHK_inbound_return_quantity', 'quantity > 0')
@@ -112,10 +112,10 @@ export class InboundReturn {
   @Column({ nullable: true, length: 50 }) unit: string;
   @Column({ length: 200 }) reference: string;
   @Column('decimal', { precision: 12, scale: 4 }) quantity: number;
-  @Column({ length: 30 }) reason: InboundReturnReason;
-  @Column({ length: 20 }) disposition: InboundReturnDisposition;
-  @Column({ length: 20, default: 'pending' }) status: InboundReturnStatus;
-  @Column({ length: 30, default: 'not_required' })
+  @Column({ type: 'varchar', length: 30 }) reason: InboundReturnReason;
+  @Column({ type: 'varchar', length: 20 }) disposition: InboundReturnDisposition;
+  @Column({ type: 'varchar', length: 20, default: 'pending' }) status: InboundReturnStatus;
+  @Column({ type: 'varchar', length: 30, default: 'not_required' })
   recovery_status: InboundReturnRecoveryStatus;
   @Column({ nullable: true, length: 120 })
   supplier_rma_number: string | null;
@@ -149,3 +149,4 @@ export class InboundReturn {
   @CreateDateColumn() created_at: Date;
   @UpdateDateColumn() updated_at: Date;
 }
+

@@ -56,3 +56,6 @@ export function SkeletonList({ count = 3 }: { count?: number }) {
     </div>
   );
 }
+
+export const LoadingSkeleton = Skeleton;
+export type { SkeletonProps };

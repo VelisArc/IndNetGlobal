@@ -76,8 +76,8 @@ export default function KnowledgeBasePage() {
         apiGet<KbArticle[]>('/private/knowledge-base/articles?limit=50'),
         apiGet<DashboardStats>('/private/knowledge-base/stats'),
       ]);
-      setCategories(Array.isArray(catsRes) ? catsRes : []);
-      setArticles(Array.isArray(artsRes) ? artsRes : []);
+      setCategories(Array.isArray(catsRes) ? catsRes : ((catsRes as any)?.items ?? []));
+      setArticles(Array.isArray(artsRes) ? artsRes : ((artsRes as any)?.items ?? []));
       setStats(statsRes);
     } catch (caught) {
       setError(apiErrorMessage(caught, 'Could not load knowledge base.'));

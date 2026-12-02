@@ -19,15 +19,7 @@ import {
   inviteIsUsable,
   sanitizePermissions,
 } from './portal.util';
-import {
-  PORTAL_INVOICE_STATUSES,
-  type PortalAsnLine,
-  PortalAccessLog,
-  PortalAsn,
-  PortalInvite,
-  PortalInvoiceSubmission,
-  PortalMessage,
-} from './entities/portal.entity';
+import { PORTAL_INVOICE_STATUSES, PortalAsnLine, PortalAccessLog, PortalAsn, PortalInvite, PortalInvoiceSubmission, PortalMessage } from './entities/portal.entity';
 
 interface Actor {
   id: string;
@@ -205,11 +197,11 @@ export class PortalService {
     return { invite: saved, token };
   }
 
-  async listInviteLogs(actor: Actor, inviteId: string, limit = 100) {
+  async listInviteLogs(actor: Actor, invite_id: string, limit = 100) {
     return this.logRepo
       .createQueryBuilder('log')
       .where('log.organization_id = :orgId', { orgId: actor.organization_id })
-      .andWhere('log.invite_id = :inviteId', { inviteId })
+      .andWhere('log.invite_id = :invite_id', { invite_id })
       .orderBy('log.created_at', 'DESC')
       .take(Math.min(300, Math.max(1, limit)))
       .getMany();
@@ -342,14 +334,14 @@ export class PortalService {
     return saved;
   }
 
-  async markMessagesRead(actor: Actor, inviteId: string) {
-    optionalUuid(inviteId, 'invite_id');
+  async markMessagesRead(actor: Actor, invite_id: string) {
+    optionalUuid(invite_id, 'invite_id');
     const result = await this.messageRepo
       .createQueryBuilder()
       .update(PortalMessage)
       .set({ read_by_buyer: true })
       .where('organization_id = :orgId', { orgId: actor.organization_id })
-      .andWhere('invite_id = :inviteId', { inviteId })
+      .andWhere('invite_id = :invite_id', { invite_id })
       .andWhere('read_by_buyer = false')
       .execute();
     return { updated: result.affected || 0 };
@@ -394,8 +386,8 @@ export class PortalService {
         .createQueryBuilder('po')
         .where('po.organization_id = :orgId', { orgId: invite.organization_id })
         .andWhere('(po.supplier_id = :supplierId OR lower(po.supplier_name) = lower(:supplierName))', {
-          supplierId: invite.supplier_id || null,
-          supplierName: invite.supplier_name,
+          supplier_id: invite.supplier_id || null,
+          supplier_name: invite.supplier_name,
         })
         .orderBy('po.created_at', 'DESC')
         .getMany(),

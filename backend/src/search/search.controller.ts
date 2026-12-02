@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
+  Param,
   Post,
   Query,
   Body,
@@ -146,6 +148,42 @@ export class SearchController {
         parseBoundedInt(limit, 10, 1, 100),
       ),
     };
+  }
+
+  @Get('private/search/saved')
+  async listSaved(@Req() req: any) {
+    return this.searchService.getSavedSearches(
+      req.user.organization_id,
+      req.user.id,
+    );
+  }
+
+  @Post('private/search/saved')
+  async createSaved(@Req() req: any, @Body() body: { name: string; query?: Record<string, any> }) {
+    return this.searchService.saveSearch(
+      req.user.organization_id,
+      req.user.id,
+      body?.name,
+      body?.query || {},
+    );
+  }
+
+  @Delete('private/search/saved')
+  async deleteSaved(@Req() req: any, @Query('id') queryId?: string, @Body() body?: { id?: string }) {
+    return this.searchService.deleteSavedSearch(
+      req.user.organization_id,
+      req.user.id,
+      queryId || body?.id,
+    );
+  }
+
+  @Delete('private/search/saved/:id')
+  async deleteSavedById(@Req() req: any, @Param('id') id: string) {
+    return this.searchService.deleteSavedSearch(
+      req.user.organization_id,
+      req.user.id,
+      id,
+    );
   }
 
   @Public()

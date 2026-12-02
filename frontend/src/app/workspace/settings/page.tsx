@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Bell, Shield, Sliders, Eye, Volume2, RotateCcw, Compass, Map, ShieldAlert, Globe, Activity, Truck, Coins, LayoutGrid, Users } from 'lucide-react';
+import { Bell, Shield, Sliders, Eye, Volume2, RotateCcw, Compass, Map, ShieldAlert, Globe, Activity, Truck, Coins, LayoutGrid, Users } from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiPut, apiDelete } from '@/lib/api';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

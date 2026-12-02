@@ -162,4 +162,44 @@ export class FreightController {
       months: months === undefined ? undefined : Number(months),
     });
   }
+
+  @Get('carriers')
+  @Roles(...READ_ROLES)
+  listCarriers(@Req() req: any) {
+    return this.freightService.listCarriers(req.user.organization_id);
+  }
+
+  @Post('carriers')
+  @Roles(...WRITE_ROLES)
+  createCarrier(@Req() req: any, @Body() body: any) {
+    return this.freightService.createCarrier(req.user, body);
+  }
+
+  @Get('rate-cards')
+  @Roles(...READ_ROLES)
+  listRateCards(@Req() req: any) {
+    return this.freightService.listRateCards(req.user.organization_id);
+  }
+
+  @Post('rate-cards')
+  @Roles(...WRITE_ROLES)
+  createRateCard(@Req() req: any, @Body() body: any) {
+    return this.freightService.createRateCard(req.user, body);
+  }
+
+  @Post('quote')
+  @Roles(...READ_ROLES)
+  quoteSingle(@Req() req: any, @Body() body: any) {
+    return this.freightService.quoteFreight(req.user.organization_id, body);
+  }
+
+  @Post('bookings/:id/transition')
+  @Roles(...WRITE_ROLES)
+  transitionBooking(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
+    return this.freightService.updateBookingStatus(req.user, id, body);
+  }
 }

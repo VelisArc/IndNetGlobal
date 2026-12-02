@@ -68,7 +68,7 @@ export class Shipment {
   @Column({ type: 'simple-json', nullable: true })
   carrier_data: Record<string, any>;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   expected_delivery_date: string;
 
   @Column({ nullable: true })

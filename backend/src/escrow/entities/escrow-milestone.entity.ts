@@ -9,13 +9,13 @@ import {
 } from 'typeorm';
 
 /**
- * How a milestone tranche is unlocked.
+ * How a milestone tranche is unlocked;
  *
  * - `percent`      — released once the configured percentage of the PO value is
- *                    accredited (schedule-driven, finance controlled).
- * - `on_receipt`   — released against a goods receipt (GRN) reference.
- * - `on_invoice`   — released against a supplier invoice reference.
- * - `manual`       — released only by an explicit action.
+ *                    accredited (schedule-driven, finance controlled);
+ * - `on_receipt`   — released against a goods receipt (GRN) reference;
+ * - `on_invoice`   — released against a supplier invoice reference;
+ * - `manual`       — released only by an explicit action;
  */
 export const ESCROW_RELEASE_RULES = [
   'percent',
@@ -46,7 +46,7 @@ export const OPEN_ESCROW_MILESTONE_STATUSES = [
 /**
  * Purchase-order statuses (from `procurement_purchase_orders.status`) that can
  * never take new escrow money: `rejected`, `cancelled` and `closed` have no
- * outgoing transition in the procurement state machine.
+ * outgoing transition in the procurement state machine;
  */
 export const TERMINAL_PO_STATUSES_FOR_ESCROW = [
   'cancelled',
@@ -83,7 +83,7 @@ export class EscrowMilestone {
   /**
    * Plain column on purpose: the procurement module owns the purchase order and
    * this module must stay readable-only against it (no cross-module FK, no
-   * cascade into another domain's aggregate).
+   * cascade into another domain's aggregate);
    */
   @Column('uuid')
   purchase_order_id: string;
@@ -105,7 +105,7 @@ export class EscrowMilestone {
   @Column({ length: 500, default: '' })
   description: string;
 
-  @Column({ length: 20, default: 'percent' })
+  @Column({ type: 'varchar', length: 20, default: 'percent' })
   release_rule: EscrowReleaseRule;
 
   @Column('decimal', { precision: 15, scale: 2 })
@@ -117,7 +117,7 @@ export class EscrowMilestone {
   @Column('date', { nullable: true })
   due_date: string | null;
 
-  @Column({ length: 20, default: 'pending' })
+  @Column({ type: 'varchar', length: 20, default: 'pending' })
   status: EscrowMilestoneStatus;
 
   /** GRN / invoice reference captured at release time. */

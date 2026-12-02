@@ -31,7 +31,7 @@ export class ProductSpecialization {
   @Column({ length: 50, default: 'manufacturing' })
   specialization_type: string; // manufacturing, trading, oem, odm, design
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   since_year: string;
 
   @CreateDateColumn()

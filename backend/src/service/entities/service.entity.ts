@@ -58,9 +58,9 @@ export type ServicePriority = (typeof SERVICE_PRIORITIES)[number];
 /**
  * Warranty / AMC contract for one serialised unit or product sale. The
  * registration is the authority for whether a service ticket is a covered
- * claim; without an active registration a ticket is a paid repair.
+ * claim; without an active registration a ticket is a paid repair;
  */
-@Entity('warranty_registrations')
+@Entity('service_warranty_registrations')
 @Check(
   'CHK_warranty_type',
   "warranty_type IN ('standard','extended','amc','amc_premium')",
@@ -88,10 +88,10 @@ export class WarrantyRegistration {
   @Column({ length: 80 })
   registration_number: string;
 
-  @Column({ length: 20, default: 'standard' })
+  @Column({ type: 'varchar', length: 20, default: 'standard' })
   warranty_type: WarrantyType;
 
-  @Column({ length: 20, default: 'active' })
+  @Column({ type: 'varchar', length: 20, default: 'active' })
   status: WarrantyStatus;
 
   @Column({ nullable: true })
@@ -124,10 +124,10 @@ export class WarrantyRegistration {
   @Column({ length: 40, default: '' })
   customer_phone: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   start_date: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   end_date: string;
 
   /** Response SLA in hours committed by this contract. */
@@ -182,7 +182,7 @@ export class WarrantyRegistration {
 /**
  * A field-service or warranty request. Covered claims are limited by the
  * linked registration's validity and included visits; repairs outside cover
- * are billed with a resolution cost.
+ * are billed with a resolution cost;
  */
 @Entity('service_tickets')
 @Check(
@@ -231,13 +231,13 @@ export class ServiceTicket {
   @Column({ length: 300, default: '' })
   item_name: string;
 
-  @Column({ length: 20, default: 'repair' })
+  @Column({ type: 'varchar', length: 20, default: 'repair' })
   issue_type: ServiceIssueType;
 
-  @Column({ length: 20, default: 'open' })
+  @Column({ type: 'varchar', length: 20, default: 'open' })
   status: ServiceTicketStatus;
 
-  @Column({ length: 20, default: 'normal' })
+  @Column({ type: 'varchar', length: 20, default: 'normal' })
   priority: ServicePriority;
 
   @Column({ length: 300 })
@@ -305,7 +305,7 @@ export class ServiceTicket {
 /**
  * Ticket timeline: assignment, site visits, parts, hold reasons and the
  * closing resolution — the evidence trail a customer escalation is settled
- * against.
+ * against;
  */
 @Entity('service_ticket_events')
 @Index('IDX_service_ticket_events', ['ticket_id', 'created_at'])

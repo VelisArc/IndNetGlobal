@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Brackets } from 'typeorm';
-import { SearchSynonym, SearchHistory } from './entities/search.entity';
+import { SearchSynonym, SearchHistory, SavedSearch } from './entities/search.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 
@@ -66,6 +66,8 @@ export class GlobalSearchService {
     private readonly synonymRepo: Repository<SearchSynonym>,
     @InjectRepository(SearchHistory)
     private readonly historyRepo: Repository<SearchHistory>,
+    @InjectRepository(SavedSearch)
+    private readonly savedSearchRepo: Repository<SavedSearch>,
     @InjectRepository(Product)
     private readonly productRepo: Repository<Product>,
     @InjectRepository(SupplierProfile)
@@ -505,5 +507,43 @@ export class GlobalSearchService {
       order: { created_at: 'DESC' },
       take: limit,
     });
+  }
+
+  async getSavedSearches(orgId: string, userId: string): Promise<SavedSearch[]> {
+    return this.savedSearchRepo.find({
+      where: { organization_id: orgId, user_id: userId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async saveSearch(
+    orgId: string,
+    userId: string,
+    name: string,
+    query: Record<string, any>,
+  ): Promise<SavedSearch> {
+    if (!name || !name.trim()) {
+      throw new BadRequestException('name is required');
+    }
+    const entity = this.savedSearchRepo.create({
+      organization_id: orgId,
+      user_id: userId,
+      name: name.trim().slice(0, 200),
+      query: query || {},
+    });
+    return this.savedSearchRepo.save(entity);
+  }
+
+  async deleteSavedSearch(
+    orgId: string,
+    userId: string,
+    id?: string,
+  ): Promise<{ deleted: boolean }> {
+    if (id) {
+      await this.savedSearchRepo.delete({ id, organization_id: orgId, user_id: userId });
+    } else {
+      await this.savedSearchRepo.delete({ organization_id: orgId, user_id: userId });
+    }
+    return { deleted: true };
   }
 }

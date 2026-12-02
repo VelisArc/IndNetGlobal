@@ -2,13 +2,14 @@
 
 import React from 'react';
 
-interface AvatarProps {
+interface AvatarProps extends React.HTMLAttributes<HTMLDivElement> {
   src?: string;
   alt?: string;
   initials?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   status?: 'online' | 'away' | 'offline';
   className?: string;
+  children?: React.ReactNode;
 }
 
 const sizeMap: Record<string, string> = {
@@ -31,10 +32,12 @@ const statusColor: Record<string, string> = {
   offline: 'bg-text-light',
 };
 
-export function Avatar({ src, alt = '', initials, size = 'md', status, className = '' }: AvatarProps) {
+export function Avatar({ src, alt = '', initials, size = 'md', status, className = '', children, ...props }: AvatarProps) {
   return (
-    <div className={`relative inline-flex shrink-0 rounded-full overflow-hidden ${sizeMap[size]} ${className}`}>
-      {src ? (
+    <div className={`relative inline-flex shrink-0 rounded-full overflow-hidden ${sizeMap[size]} ${className}`} {...props}>
+      {children ? (
+        children
+      ) : src ? (
         <img
           src={src}
           alt={alt}
@@ -50,6 +53,19 @@ export function Avatar({ src, alt = '', initials, size = 'md', status, className
           className={`absolute ${statusSize[size]} ${statusColor[status]} ring-2 ring-white rounded-full`}
         />
       )}
+    </div>
+  );
+}
+
+export function AvatarImage({ src, alt = '', className = '', ...props }: React.ImgHTMLAttributes<HTMLImageElement>) {
+  if (!src) return null;
+  return <img src={src} alt={alt} className={`w-full h-full object-cover bg-surface-muted rounded-full ${className}`} {...props} />;
+}
+
+export function AvatarFallback({ children, className = '', ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={`w-full h-full bg-gradient-brand flex items-center justify-center text-white font-semibold rounded-full ${className}`} {...props}>
+      {children}
     </div>
   );
 }

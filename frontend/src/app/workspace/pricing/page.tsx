@@ -14,7 +14,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   History,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiPatch } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api';
 import { exportCsv } from '@/lib/export-csv';

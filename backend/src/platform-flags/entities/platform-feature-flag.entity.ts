@@ -8,7 +8,7 @@ import {
 
 /**
  * Durable feature-flag record. Flags are read through PlatformFlagsService,
- * which caches values briefly so guards do not add a query to every request.
+ * which caches values briefly so guards do not add a query to every request;
  */
 @Entity('platform_feature_flags')
 export class PlatformFeatureFlag {
@@ -40,3 +40,4 @@ export class PlatformFeatureFlag {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

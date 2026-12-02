@@ -7,10 +7,15 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   error?: string;
   helperText?: string;
   leftIcon?: React.ReactNode;
+  leftComponent?: React.ReactNode;
+  rightIcon?: React.ReactNode;
+  rightComponent?: React.ReactNode;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, leftIcon, className = "", ...props }, ref) => {
+  ({ label, error, helperText, leftIcon, leftComponent, rightIcon, rightComponent, className = "", ...props }, ref) => {
+    const resolvedLeft = leftIcon ?? leftComponent;
+    const resolvedRight = rightIcon ?? rightComponent;
     const generatedId = React.useId();
     const inputId = props.id || generatedId;
     const describedBy =
@@ -31,9 +36,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </label>
         )}
         <div className="relative">
-          {leftIcon && (
+          {resolvedLeft && (
             <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-text-light">
-              {leftIcon}
+              {resolvedLeft}
             </div>
           )}
           <input
@@ -42,12 +47,17 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               error
                 ? "border-danger-300 focus-visible:outline-danger-500"
                 : "border-border hover:border-border-dark focus:border-primary-400 focus:shadow-button"
-            } ${leftIcon ? "pl-9" : ""} ${className}`}
+            } ${resolvedLeft ? "pl-9" : ""} ${resolvedRight ? "pr-9" : ""} ${className}`}
             {...props}
             id={inputId}
             aria-invalid={error ? true : props["aria-invalid"]}
             aria-describedby={describedBy}
           />
+          {resolvedRight && (
+            <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-text-light">
+              {resolvedRight}
+            </div>
+          )}
         </div>
         {error && (
           <p

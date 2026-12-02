@@ -21,7 +21,7 @@ export type RedemptionReferenceType =
  * Append-only ledger of coupon usages. It is the source of truth for the
  * per-organisation usage limit (there is deliberately no counter column that a
  * concurrent redemption could read stale) and the denominator of every
- * discount summary on the promotions dashboard.
+ * discount summary on the promotions dashboard;
  */
 @Entity('coupon_redemptions')
 @Check(
@@ -35,12 +35,10 @@ export type RedemptionReferenceType =
 @Index('IDX_coupon_redemption_org_created', [
   'organization_id',
   'created_at',
-  'DESC',
 ])
 @Index('IDX_coupon_redemption_coupon_created', [
   'coupon_id',
   'created_at',
-  'DESC',
 ])
 export class CouponRedemption {
   @PrimaryGeneratedColumn('uuid')
@@ -57,7 +55,7 @@ export class CouponRedemption {
   @Column('uuid', { nullable: true })
   redeemed_by_user_id: string | null;
 
-  @Column({ length: 20, default: 'manual' })
+  @Column({ type: 'varchar', length: 20, default: 'manual' })
   reference_type: RedemptionReferenceType;
 
   @Column({ length: 120, nullable: true })

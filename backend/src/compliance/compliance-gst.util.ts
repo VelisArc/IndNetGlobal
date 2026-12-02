@@ -479,7 +479,7 @@ export function generateAckNumber(seed: string): string {
 export function generateEwbNumber(seed: string): string {
   const digest = createHash('sha256').update(String(seed || ''), 'utf8')
     .digest('hex');
-  const value = BigInt(`0x${digest}`) % 10_000_000_000_000n;
+  const value = BigInt(`0x${digest}`) % 1_000_000_000_000n;
   return String(value).padStart(12, '0');
 }
 

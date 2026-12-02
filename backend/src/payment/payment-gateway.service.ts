@@ -1,4 +1,4 @@
-import {
+﻿import {
   Injectable,
   Logger,
   BadRequestException,
@@ -31,7 +31,7 @@ export interface PaymentProvider {
 }
 
 export interface GatewayOrder {
-  order_id: string;
+  orderId: string;
   provider: string;
   amount: number;
   currency: string;
@@ -330,7 +330,7 @@ export class PaymentGatewayService {
       },
     });
     return {
-      order_id: saved.order_id,
+      orderId: saved.order_id,
       provider: saved.provider,
       amount: Number(saved.amount),
       currency: saved.currency,
@@ -402,7 +402,7 @@ export class PaymentGatewayService {
         },
       });
       return {
-        order_id: saved.order_id,
+        orderId: saved.order_id,
         provider: saved.provider,
         amount: Number(saved.amount),
         currency: saved.currency,
@@ -528,7 +528,7 @@ export class PaymentGatewayService {
     });
 
     return {
-      order_id: saved.order_id,
+      orderId: saved.order_id,
       provider: 'payu',
       amount: Number(saved.amount),
       currency: saved.currency,
@@ -829,11 +829,11 @@ export class PaymentGatewayService {
     };
   }
 
-  async getOrder(orgId: string, orderId: string): Promise<any> {
+  async getOrder(orgId: string, order_id: string): Promise<any> {
     const order = await this.gatewayOrderRepo.findOne({
-      where: { order_id: orderId, organization_id: orgId },
+      where: { order_id: order_id, organization_id: orgId },
     });
-    if (!order) throw new NotFoundException(`Order ${orderId} not found`);
+    if (!order) throw new NotFoundException(`Order ${order_id} not found`);
     return {
       order_id: order.order_id,
       provider: order.provider,

@@ -11,6 +11,7 @@ import {
   Req,
   UseGuards,
   UsePipes,
+  UseInterceptors,
   ValidationPipe,
   ParseUUIDPipe,
   HttpException,
@@ -25,6 +26,8 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role, SearchQueryDto } from '../auth/dto/login.dto';
 import { FeatureFlagGuard } from '../platform-flags/feature-flag.guard';
 import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
+import { Idempotent } from '../idempotency/idempotent.decorator';
+import { IdempotencyInterceptor } from '../idempotency/interceptors/idempotency.interceptor';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import {
   requireFields,
@@ -442,8 +445,18 @@ export class ProcurementController {
   // Purchase Orders
   // ============================================================
 
+  /**
+   * Raises a purchase order from an accepted quote.
+   *
+   * The route is idempotent: raising a PO twice from the same quote is a
+   * duplicate commitment to a supplier, so a retried request with the same
+   * `Idempotency-Key` replays the original order instead of raising a
+   * second one.
+   */
   @Post('purchase-orders/from-quote')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  @Idempotent({ resourceType: 'purchase_order' })
+  @UseInterceptors(IdempotencyInterceptor)
   async createPoFromQuote(@Body() dto: any, @Req() req: any) {
     return this.procurementService.createPoFromQuote(
       this.getOrgId(req),

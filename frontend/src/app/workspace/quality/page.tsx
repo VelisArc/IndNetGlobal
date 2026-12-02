@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPatch, apiPost } from '@/lib/api';
 import { exportCsv } from '@/lib/export-csv';
 import { Card } from '@/components/ui/card';

@@ -55,10 +55,10 @@ export class MaintenancePlan {
   @Column({ length: 300 })
   title: string;
 
-  @Column({ length: 20, default: 'calendar' })
+  @Column({ type: 'varchar', length: 20, default: 'calendar' })
   plan_type: MaintenancePlanType;
 
-  @Column({ length: 20, default: 'monthly' })
+  @Column({ type: 'varchar', length: 20, default: 'monthly' })
   frequency: PlanFrequency;
 
   @Column({ type: 'int', default: 30 })
@@ -76,13 +76,13 @@ export class MaintenancePlan {
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
   estimated_cost: number;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   last_performed_on: Date | null;
 
   @Column({ type: 'int', default: 0 })
   last_performed_meter: number;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   next_due_on: Date | null;
 
   @Column({ type: 'int', default: 0 })

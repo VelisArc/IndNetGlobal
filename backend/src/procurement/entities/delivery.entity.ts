@@ -33,7 +33,7 @@ export class Delivery {
   @Column({ nullable: true })
   received_by: string;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   received_at: string;
 
   @Column({ nullable: true, type: 'simple-json' })

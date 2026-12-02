@@ -17,22 +17,7 @@ import {
   requireNumber,
   requireUuid,
 } from '../utils/validation.util';
-import {
-  FREIGHT_TRANSITIONS,
-  FREIGHT_VEHICLES,
-  VEHICLE_PROFILE,
-  computeFreightCharges,
-  expectedDeliveryDate,
-  freightGstPercent,
-  pincodeZone,
-  type FreightBookingStatus,
-  type FreightMode,
-  type FreightRateBasis,
-  type FreightVehicle,
-  type TransportBooking,
-  type TransportCarrier,
-  type TransportRateCard,
-} from './entities/transport.entity';
+import { FREIGHT_TRANSITIONS, FREIGHT_VEHICLES, VEHICLE_PROFILE, computeFreightCharges, expectedDeliveryDate, freightGstPercent, pincodeZone, FreightBookingStatus, FreightMode, FreightRateBasis, FreightVehicle, TransportBooking, TransportCarrier, TransportRateCard } from './entities/transport.entity';
 
 interface Actor {
   id: string;
@@ -608,7 +593,10 @@ export class TransportService {
     if (!booking.linked_inbound_plan_id || !booking.linked_inbound_receipt_id) return;
     if (!this.inboundService) return;
     try {
-      await this.inboundService.addLandedCost(actor, booking.linked_inbound_plan_id, {
+      await this.inboundService.addLandedCost(
+        { ...actor, role: actor.role || 'operations' } as any,
+        booking.linked_inbound_plan_id,
+        {
         receipt_id: booking.linked_inbound_receipt_id,
         cost_type: 'freight',
         description: `Freight ${booking.booking_number} (${booking.carrier_name})`,
@@ -644,9 +632,9 @@ export class TransportService {
   }
 
   /** Zone-distance heuristic used for e-way bill distance declarations. */
-  estimateDistance(fromPincode: string, toPincode: string): number {
+  estimateDistance(fromPincode: string, to_pincode: string): number {
     const from = String(fromPincode).replace(/[^0-9]/g, '');
-    const to = String(toPincode).replace(/[^0-9]/g, '');
+    const to = String(to_pincode).replace(/[^0-9]/g, '');
     if (from.length < 6 || to.length < 6) {
       throw new BadRequestException('Both pincodes must be six digits');
     }

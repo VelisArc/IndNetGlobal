@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
@@ -50,17 +51,17 @@ export class ComplianceFiling {
   @Column()
   organization_id: string;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   form: ComplianceForm;
 
   /** YYYY-MM tax period. */
   @Column({ length: 7 })
   period: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   due_date: string;
 
-  @Column({ length: 20, default: 'not_started' })
+  @Column({ type: 'varchar', length: 20, default: 'not_started' })
   status: FilingStatus;
 
   @Column({ type: 'text', default: '' })
@@ -72,7 +73,7 @@ export class ComplianceFiling {
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
   total_tax_paid: number;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   filed_at: Date | null;
 
   @Column({ length: 100, default: '' })

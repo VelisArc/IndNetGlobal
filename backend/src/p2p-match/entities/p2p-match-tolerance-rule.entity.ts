@@ -8,8 +8,8 @@ import {
 } from 'typeorm';
 
 @Entity('p2p_match_tolerance_rules')
-@Index(['organization_id'])
-@Index(['is_default'])
+@Index(['organizationId'])
+@Index(['isDefault'])
 export class P2PMatchToleranceRule {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

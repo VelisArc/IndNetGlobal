@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, MoreThan } from 'typeorm';
 import * as crypto from 'crypto';
@@ -6,7 +6,7 @@ import { AuditLog } from './entities/audit-log.entity';
 import { AuditIntegrityCheckpoint } from './entities/audit-integrity-checkpoint.entity';
 
 export interface AuditLogQuery {
-  organizationId: string;
+  organization_id: string;
   actorUserId?: string;
   action?: string;
   resourceType?: string;
@@ -30,25 +30,61 @@ export class AuditService {
     private readonly checkpointRepository: Repository<AuditIntegrityCheckpoint>,
   ) {}
 
+  /**
+   * Write one audit event.
+   *
+   * The canonical shape is snake_case (`organization_id`). Several domain
+   * modules were authored against the camelCase spelling used by the
+   * read-side query helpers, so both are accepted and normalised here. That
+   * keeps every call site tenant-scoped without forcing a rewrite of code
+   * that is otherwise correct, and a caller can never silently omit the
+   * tenant: if neither spelling carries a value the write is rejected.
+   *
+   * `entityType`/`entityId`/`userId` are accepted as aliases of
+   * `resource_type`/`resource_id`/`actor_user_id` for the same reason.
+   */
   async log(params: {
-    organization_id: string;
+    organization_id?: string;
+    organizationId?: string;
     actor_user_id?: string;
+    actorUserId?: string;
+    userId?: string;
     action: string;
-    resource_type: string;
-    resource_id: string;
+    resource_type?: string;
+    resourceType?: string;
+    entityType?: string;
+    resource_id?: string;
+    resourceId?: string;
+    entityId?: string;
     metadata?: Record<string, unknown>;
     ip_address?: string;
+    ipAddress?: string;
     user_agent?: string;
+    userAgent?: string;
   }): Promise<AuditLog> {
+    const organizationId = params.organization_id ?? params.organizationId;
+    if (!organizationId) {
+      throw new BadRequestException(
+        'organization_id is required to write an audit event',
+      );
+    }
+    const resourceType = params.resource_type ?? params.resourceType ?? params.entityType;
+    const resourceId = params.resource_id ?? params.resourceId ?? params.entityId;
+    if (!resourceType || !resourceId) {
+      throw new BadRequestException(
+        'resource_type and resource_id are required to write an audit event',
+      );
+    }
     const entity = this.auditLogRepository.create({
-      organization_id: params.organization_id,
-      actor_user_id: params.actor_user_id,
+      organization_id: organizationId,
+      actor_user_id:
+        params.actor_user_id ?? params.actorUserId ?? params.userId ?? null,
       action: params.action,
-      resource_type: params.resource_type,
-      resource_id: params.resource_id,
+      resource_type: resourceType,
+      resource_id: resourceId,
       metadata: params.metadata || null,
-      ip_address: params.ip_address || null,
-      user_agent: params.user_agent || null,
+      ip_address: params.ip_address ?? params.ipAddress ?? null,
+      user_agent: params.user_agent ?? params.userAgent ?? null,
     });
 
     const saved = await this.auditLogRepository.save(entity);
@@ -63,7 +99,7 @@ export class AuditService {
     totalPages: number;
   }> {
     const {
-      organizationId,
+      organization_id,
       actorUserId,
       action,
       resourceType,
@@ -77,7 +113,9 @@ export class AuditService {
 
     const qb = this.auditLogRepository
       .createQueryBuilder('log')
-      .where('log.organization_id = :organizationId', { organizationId });
+      .where('log.organization_id = :organizationId', {
+        organizationId: organization_id,
+      });
 
     if (actorUserId)
       qb.andWhere('log.actor_user_id = :actorUserId', { actorUserId });
@@ -139,7 +177,7 @@ export class AuditService {
   }
 
   async getActionSummary(params: {
-    organizationId: string;
+    organization_id: string;
     startDate?: Date;
     endDate?: Date;
   }): Promise<{
@@ -148,8 +186,8 @@ export class AuditService {
     actionsByUser: Record<string, number>;
     actionsByResource: Record<string, number>;
   }> {
-    const { organizationId, startDate, endDate } = params;
-    const where: any = { organization_id: organizationId };
+    const { organization_id, startDate, endDate } = params;
+    const where: any = { organization_id };
     if (startDate && endDate) where.created_at = Between(startDate, endDate);
 
     const logs = await this.auditLogRepository.find({ where, take: 5000 });
@@ -177,7 +215,7 @@ export class AuditService {
   }
 
   async generateReport(params: {
-    organizationId: string;
+    organization_id: string;
     startDate?: Date;
     endDate?: Date;
   }): Promise<{
@@ -190,8 +228,8 @@ export class AuditService {
     top_resources: { resource_type: string; count: number }[];
     activity_timeline: { date: string; count: number }[];
   }> {
-    const { organizationId, startDate, endDate } = params;
-    const where: any = { organization_id: organizationId };
+    const { organization_id, startDate, endDate } = params;
+    const where: any = { organization_id };
     if (startDate && endDate) where.created_at = Between(startDate, endDate);
 
     const logs = await this.auditLogRepository.find({

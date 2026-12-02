@@ -7,9 +7,9 @@ import {
 } from 'typeorm';
 
 @Entity('signature_audit_log')
-@Index(['signature_request_id'])
-@Index(['actor_id'])
-@Index(['created_at'])
+@Index(['signatureRequestId'])
+@Index(['actorId'])
+@Index(['createdAt'])
 export class SignatureAuditLog {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -23,7 +23,7 @@ export class SignatureAuditLog {
   @Column()
   action!: string;
 
-  @Column('jsonb', { nullable: true })
+  @Column('simple-json', { nullable: true })
   metadata?: Record<string, unknown> | null;
 
   @Column({ name: 'ip_address', nullable: true })

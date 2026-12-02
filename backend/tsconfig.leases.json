@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "src/lease-accounting/**/*.ts",
+    "src/migrations/20261219030000-LeaseAccounting.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test"]
+}

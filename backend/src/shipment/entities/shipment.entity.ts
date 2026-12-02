@@ -28,7 +28,7 @@ export class Shipment {
   status: string; // pending, picked_up, in_transit, customs, out_for_delivery, delivered, returned, lost
 
   @Column({ length: 100 })
-  carrier: string; // DHL, FedEx, BlueDart, Delhivery, etc.
+  carrier: string; // DHL, FedEx, BlueDart, Delhivery, etc;
 
   @Column({ length: 50, default: 'standard' })
   service_level: string; // standard, express, overnight, economy, freight
@@ -110,3 +110,4 @@ export class Shipment {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

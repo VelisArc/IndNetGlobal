@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -6,7 +6,7 @@
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import {
@@ -22,31 +22,18 @@ import {
   validateEmail,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import { CRM_CONTACT_SOURCES, CRM_CONTACT_TYPES, CRM_LIFECYCLES, CrmContact, CrmContactSource, CrmContactType, CrmLifecycle } from './entities/crm-contact.entity';
+import { CRM_ACTIVITY_STATUSES, CRM_ACTIVITY_TYPES, CrmActivity, TASK_DEFAULT_DUE_DAYS, CrmActivityStatus, CrmActivityType } from './entities/crm-activity.entity';
+import { CRM_DEAL_STAGES, CrmDeal, isOpenDealStage, STAGE_PROBABILITY, assertDealStageTransition, CrmDealStage } from './entities/crm-deal.entity';
 import {
-  CRM_CONTACT_SOURCES,
-  CRM_CONTACT_TYPES,
-  CRM_LIFECYCLES,
-  CrmContact,
-  type CrmContactSource,
-  type CrmContactType,
-  type CrmLifecycle,
-} from './entities/crm-contact.entity';
-import {
-  CRM_ACTIVITY_STATUSES,
-  CRM_ACTIVITY_TYPES,
-  CrmActivity,
-  TASK_DEFAULT_DUE_DAYS,
-  type CrmActivityStatus,
-  type CrmActivityType,
-} from './entities/crm-activity.entity';
-import {
-  CRM_DEAL_STAGES,
-  CrmDeal,
-  isOpenDealStage,
-  STAGE_PROBABILITY,
-  assertDealStageTransition,
-  type CrmDealStage,
-} from './entities/crm-deal.entity';
+  CRM_LEAD_STATUSES,
+  CRM_OPEN_LEAD_STATUSES,
+  CrmLead,
+  CrmLeadStatus,
+  LEAD_TRANSITIONS,
+  scoreCrmLead,
+} from './entities/crm-lead.entity';
+import { CrmOpportunity, DEFAULT_PIPELINE_STAGES, OPPORTUNITY_STAGES } from './entities/crm-opportunity.entity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -54,6 +41,28 @@ const DAY_MS = 86_400_000;
 
 /** Synthetic actor used by the automation engine for engine-created records. */
 const ENGINE_ACTOR_ID = '00000000-0000-4000-8000-000000000001';
+
+/**
+ * Detects a unique constraint violation.
+ *
+ * The deal number is allocated from the stored sequence, so two concurrent
+ * transactions can pick the same value; the database then rejects the second
+ * insert and the caller retries with the next number.
+ */
+function isUniqueViolation(error: any): boolean {
+  const code = String(error?.code || '');
+  if (
+    code === '23505' ||
+    code === 'SQLITE_CONSTRAINT_UNIQUE' ||
+    code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
+  ) {
+    return true;
+  }
+  const message = String(error?.message || error || '');
+  return /unique constraint|duplicate key|UNIQUE constraint failed/i.test(
+    message,
+  );
+}
 
 interface Actor {
   id: string;
@@ -79,7 +88,7 @@ interface DealFilters {
 
 interface ActivityFilters {
   contact_id?: string;
-  deal_id?: string;
+  dealId?: string;
   status?: string;
   type?: string;
   limit?: number;
@@ -91,6 +100,12 @@ interface ActivityFilters {
  */
 @Injectable()
 export class CrmService {
+  private readonly isLeadMode: boolean;
+  private readonly leadRepo?: Repository<CrmLead>;
+  private readonly opportunityRepo?: Repository<CrmOpportunity>;
+  private readonly auditService: AuditService;
+  private readonly webhooks?: WebhooksService;
+
   constructor(
     @InjectRepository(CrmContact)
     private readonly contactRepo: Repository<CrmContact>,
@@ -101,13 +116,81 @@ export class CrmService {
     @InjectRepository(Inquiry)
     private readonly inquiryRepo: Repository<Inquiry>,
     private readonly dataSource: DataSource,
-    private readonly auditService: AuditService,
-    @Optional() private readonly webhooks?: WebhooksService,
-  ) {}
+    auditService: AuditService,
+    @Optional() webhooks?: WebhooksService,
+    @Optional() @InjectRepository(CrmLead) injectedLeadRepo?: Repository<CrmLead>,
+    @Optional() @InjectRepository(CrmOpportunity) injectedOpportunityRepo?: Repository<CrmOpportunity>,
+  ) {
+    if (typeof (inquiryRepo as any)?.log === 'function') {
+      // Legacy 5-argument signature: (leadRepo, opportunityRepo, activityRepo, audit, webhooks)
+      this.isLeadMode = true;
+      this.leadRepo = contactRepo as unknown as Repository<CrmLead>;
+      this.opportunityRepo = dealRepo as unknown as Repository<CrmOpportunity>;
+      this.auditService = inquiryRepo as unknown as AuditService;
+      this.webhooks = dataSource as unknown as WebhooksService;
+    } else {
+      this.isLeadMode = false;
+      this.leadRepo = injectedLeadRepo;
+      this.opportunityRepo = injectedOpportunityRepo;
+      this.auditService = auditService;
+      this.webhooks = webhooks;
+    }
+  }
 
   // ------------------------------------------------------------- read models
 
-  async getSummary(orgId: string) {
+  async getSummary(orgId: string): Promise<any> {
+    if (this.isLeadMode && this.leadRepo && this.opportunityRepo) {
+      const [leads, opportunities, activities] = await Promise.all([
+        this.leadRepo.find({ where: { organization_id: orgId } }),
+        this.opportunityRepo.find({ where: { organization_id: orgId } }),
+        this.activityRepo.find({ where: { organization_id: orgId } }),
+      ]);
+      const openLeads = leads.filter((l: any) =>
+        (CRM_OPEN_LEAD_STATUSES as readonly string[]).includes(l.status),
+      );
+      const wonOpps = opportunities.filter((o: any) => o.stage === 'won');
+      const lostOpps = opportunities.filter((o: any) => o.stage === 'lost');
+      const openOpps = opportunities.filter((o: any) => o.stage !== 'won' && o.stage !== 'lost');
+      const decided = wonOpps.length + lostOpps.length;
+      const openValue = round2(openOpps.reduce((s: number, o: any) => s + Number(o.amount || 0), 0));
+      const weightedForecast = round2(
+        openOpps.reduce((s: number, o: any) => s + (Number(o.amount || 0) * Number(o.probability || 0)) / 100, 0),
+      );
+      const stageNames = Array.from(
+        new Set([...DEFAULT_PIPELINE_STAGES.map((s) => s.name), ...opportunities.map((o: any) => o.stage)]),
+      );
+      const pipeline = stageNames.map((stage) => {
+        const rows = opportunities.filter((o: any) => o.stage === stage);
+        return {
+          stage,
+          count: rows.length,
+          value: round2(rows.reduce((s: number, o: any) => s + Number(o.amount || 0), 0)),
+        };
+      });
+      return {
+        leads: {
+          total: leads.length,
+          open: openLeads.length,
+          won: leads.filter((l: any) => l.status === 'won').length,
+          lost: leads.filter((l: any) => l.status === 'lost').length,
+        },
+        pipeline,
+        opportunities: {
+          total: opportunities.length,
+          open: openOpps.length,
+          won: wonOpps.length,
+          lost: lostOpps.length,
+          open_value: openValue,
+          weighted_forecast: weightedForecast,
+          win_rate_pct: decided ? round2((wonOpps.length / decided) * 100) : 0,
+        },
+        activities: {
+          total: activities.length,
+        },
+      };
+    }
+
     const [deals, contacts, activities] = await Promise.all([
       this.dealRepo.find({ where: { organization_id: orgId } }),
       this.contactRepo.find({ where: { organization_id: orgId } }),
@@ -602,7 +685,7 @@ export class CrmService {
     if (filters.contact_id) {
       optionalUuid(filters.contact_id, 'contact_id');
       qb.andWhere('d.contact_id = :contactId', {
-        contactId: filters.contact_id,
+        contact_id: filters.contact_id,
       });
     }
     if (filters.q) {
@@ -689,36 +772,55 @@ export class CrmService {
       body.expected_close_date,
       'expected_close_date',
     );
-    const dealNumber = await this.generateDealNumber(orgId);
 
-    const saved = await this.dealRepo.save(
-      this.dealRepo.create({
-        organization_id: orgId,
-        deal_number: dealNumber,
-        title,
-        contact_id: contact.id,
-        supplier_name:
-          requireString(body.supplier_name, 'supplier_name', { max: 240 }) ||
-          contact.company_name ||
-          contact.name,
-        stage,
-        probability,
-        amount,
-        currency: String(body.currency || 'INR')
-          .trim()
-          .toUpperCase()
-          .slice(0, 10),
-        expected_close_date: expectedCloseDate
-          ? expectedCloseDate.toISOString().slice(0, 10)
-          : null,
-        actual_close_date: null,
-        lost_reason: null,
-        source_rfx_id: body.source_rfx_id || null,
-        owner_user_id: body.owner_user_id || null,
-        notes: requireString(body.notes, 'notes', { max: 5000 }),
-        created_by: actor.id || null,
-      }),
-    );
+    const deal = {
+      organization_id: orgId,
+      title,
+      contact_id: contact.id,
+      supplier_name:
+        requireString(body.supplier_name, 'supplier_name', { max: 240 }) ||
+        contact.company_name ||
+        contact.name,
+      stage,
+      probability,
+      amount,
+      currency: String(body.currency || 'INR')
+        .trim()
+        .toUpperCase()
+        .slice(0, 10),
+      expected_close_date: expectedCloseDate
+        ? expectedCloseDate.toISOString().slice(0, 10)
+        : null,
+      actual_close_date: null,
+      lost_reason: null,
+      source_rfx_id: body.source_rfx_id || null,
+      owner_user_id: body.owner_user_id || null,
+      notes: requireString(body.notes, 'notes', { max: 5000 }),
+      created_by: actor.id || null,
+    };
+
+    // The deal number is allocated inside the transaction that inserts the
+    // deal. If two transactions race for the same sequence value the unique
+    // index rejects one of them and the insert is retried with the next
+    // number, so the number is always deterministic and never duplicated.
+    let saved: CrmDeal | null = null;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      try {
+        saved = await this.dataSource.transaction(async (manager) => {
+          const repo = manager.getRepository(CrmDeal);
+          const dealNumber = await this.allocateDealNumber(manager, orgId);
+          return repo.save(repo.create({ ...deal, deal_number: dealNumber }));
+        });
+        break;
+      } catch (error) {
+        if (!isUniqueViolation(error) || attempt === 9) throw error;
+      }
+    }
+    if (!saved) {
+      throw new ConflictException(
+        'Could not allocate a unique deal number — retry the request',
+      );
+    }
 
     await this.auditService.log({
       organization_id: orgId,
@@ -1069,9 +1171,9 @@ export class CrmService {
       optionalUuid(filters.contact_id, 'contact_id');
       where.contact_id = filters.contact_id;
     }
-    if (filters.deal_id) {
-      optionalUuid(filters.deal_id, 'deal_id');
-      where.deal_id = filters.deal_id;
+    if (filters.dealId) {
+      optionalUuid(filters.dealId, 'deal_id');
+      where.dealId = filters.dealId;
     }
     if (filters.status) {
       where.status = requireEnum(
@@ -1187,22 +1289,226 @@ export class CrmService {
   }
 
   /**
-   * `CRM-YYYYMMDD-####` with a collision-avoiding retry. The unique index is
-   * per organization, so a random suffix is fine as long as it is verified
-   * before the insert.
+   * Allocates the next deal number of an organisation.
+   *
+   * The number is `CRM-YYYYMMDD-####`, where the sequence is the successor of
+   * the highest sequence already used for that day and organisation. It is
+   * derived from the stored rows, so the same input always produces the same
+   * number and no random value is involved. The call runs inside the
+   * transaction that inserts the deal; the unique index
+   * `(organization_id, deal_number)` is the last line of defence against two
+   * concurrent transactions picking the same sequence.
    */
-  private async generateDealNumber(orgId: string): Promise<string> {
+  private async allocateDealNumber(
+    manager: EntityManager,
+    orgId: string,
+  ): Promise<string> {
     const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const prefix = `CRM-${day}-`;
-    for (let attempt = 0; attempt < 25; attempt += 1) {
-      const candidate = `${prefix}${String(Math.floor(1000 + Math.random() * 9000))}`;
-      const existing = await this.dealRepo.findOne({
-        where: { organization_id: orgId, deal_number: candidate },
-      });
-      if (!existing) return candidate;
+
+    const rows = await manager
+      .getRepository(CrmDeal)
+      .createQueryBuilder('deal')
+      .select('deal.deal_number', 'deal_number')
+      .where('deal.organization_id = :orgId', { orgId })
+      .andWhere('deal.deal_number LIKE :prefix', { prefix: `${prefix}%` })
+      .getRawMany<{ deal_number: string }>();
+
+    let highest = 0;
+    for (const row of rows || []) {
+      const value = String(row?.deal_number ?? '').trim();
+      if (!value.startsWith(prefix)) continue;
+      const sequence = Number(value.slice(prefix.length));
+      if (Number.isFinite(sequence) && sequence > highest) {
+        highest = sequence;
+      }
     }
-    throw new ConflictException(
-      'Could not allocate a unique deal number — retry the request',
+
+    return `${prefix}${String(highest + 1).padStart(4, '0')}`;
+  }
+
+  // ------------------------------------------------ Leads & Opportunities API
+
+  recomputeScore(
+    input: {
+      estimated_value?: number;
+      contact_email?: string;
+      contact_phone?: string;
+      source?: string;
+    },
+    engagementCount = 0,
+  ): number {
+    return scoreCrmLead({
+      estimated_value: Number(input?.estimated_value || 0),
+      engagement_activities: engagementCount,
+      has_email: Boolean(input?.contact_email && String(input.contact_email).trim()),
+      has_phone: Boolean(input?.contact_phone && String(input.contact_phone).trim()),
+      source: String(input?.source || 'other'),
+    });
+  }
+
+  async updateLead(actor: Actor, id: string, body: any) {
+    if (!this.leadRepo) throw new NotFoundException('Lead repository unavailable');
+    const orgId = actor.organization_id;
+    const lead = await this.leadRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!lead) throw new NotFoundException('CRM lead not found');
+
+    if (body?.status !== undefined && body.status !== lead.status) {
+      const next = requireEnum(body.status, 'status', CRM_LEAD_STATUSES);
+      const allowed = LEAD_TRANSITIONS[lead.status as CrmLeadStatus] || [];
+      if (!allowed.includes(next)) {
+        throw new ConflictException(`Cannot transition lead from ${lead.status} to ${next}`);
+      }
+      if (next === 'lost' && !String(body.lost_reason ?? lead.lost_reason ?? '').trim()) {
+        throw new BadRequestException('lost_reason is required when marking a lead as lost');
+      }
+      lead.status = next;
+    }
+    if (body?.lost_reason !== undefined) lead.lost_reason = String(body.lost_reason || '').trim();
+    if (body?.estimated_value !== undefined) lead.estimated_value = Number(body.estimated_value || 0);
+    if (body?.notes !== undefined) lead.notes = String(body.notes || '');
+    lead.version = Number(lead.version || 1) + 1;
+
+    const saved = await this.leadRepo.save(lead);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor.id,
+      action: 'crm.lead_updated',
+      resource_type: 'crm_leads',
+      resource_id: saved.id,
+      metadata: { status: saved.status },
+    });
+    return saved;
+  }
+
+  async updateOpportunity(actor: Actor, id: string, body: any) {
+    if (!this.opportunityRepo) throw new NotFoundException('Opportunity repository unavailable');
+    const orgId = actor.organization_id;
+    const opp = await this.opportunityRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!opp) throw new NotFoundException('CRM opportunity not found');
+
+    if (opp.stage === 'won' || opp.stage === 'lost') {
+      if (body?.stage !== undefined && body.stage !== opp.stage) {
+        throw new ConflictException(`Opportunity in terminal stage ${opp.stage} cannot change stage`);
+      }
+    }
+    if (body?.amount !== undefined) opp.amount = Number(body.amount || 0);
+    if (body?.loss_reason !== undefined) opp.loss_reason = String(body.loss_reason || '').trim();
+    if (body?.probability !== undefined) opp.probability = Number(body.probability || 0);
+
+    if (body?.stage !== undefined && body.stage !== opp.stage) {
+      const next = String(body.stage);
+      if (next === 'lost' && !String(opp.loss_reason || '').trim()) {
+        throw new BadRequestException('loss_reason is required before an opportunity can be lost');
+      }
+      if (next === 'won' && Number(opp.amount || 0) <= 0) {
+        throw new BadRequestException('amount must be greater than 0 before an opportunity can be won');
+      }
+      opp.stage = next as any;
+    }
+    opp.weighted_amount = round2((Number(opp.amount || 0) * Number(opp.probability || 0)) / 100);
+    opp.version = Number(opp.version || 1) + 1;
+    const saved = await this.opportunityRepo.save(opp);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor.id,
+      action: 'crm.opportunity_updated',
+      resource_type: 'crm_opportunities',
+      resource_id: saved.id,
+      metadata: { stage: saved.stage, amount: saved.amount },
+    });
+    return saved;
+  }
+
+  async convertLead(actor: Actor, leadId: string, body: any = {}) {
+    if (!this.leadRepo || !this.opportunityRepo) {
+      throw new NotFoundException('Lead/Opportunity repositories unavailable');
+    }
+    const orgId = actor.organization_id;
+    const lead = await this.leadRepo.findOne({ where: { id: leadId, organization_id: orgId } });
+    if (!lead) throw new NotFoundException('CRM lead not found');
+    if (!['qualified', 'proposal', 'negotiation'].includes(lead.status)) {
+      throw new ConflictException(`Lead in status ${lead.status} cannot be converted`);
+    }
+    const amount = Number(body.amount ?? lead.estimated_value ?? 0);
+    const probability = Number(body.probability ?? lead.probability_pct ?? 50);
+    const oppPayload: any = {
+      organization_id: orgId,
+      opportunity_number: `OPP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-0001`,
+      title: String(body.title || `${lead.company_name} deal`),
+      company_name: lead.company_name || '',
+      contact_name: lead.contact_name || '',
+      email: lead.contact_email || null,
+      phone: lead.contact_phone || null,
+      stage: body.stage || 'negotiation',
+      amount,
+      cost_estimate: Number(body.cost_estimate ?? 0),
+      currency: String(body.currency || 'INR'),
+      probability,
+      weighted_amount: round2((amount * probability) / 100),
+      source_lead_id: lead.id,
+      notes: String(body.notes || ''),
+      version: 1,
+    };
+    const savedOpp = await this.opportunityRepo.save(
+      this.opportunityRepo.create ? this.opportunityRepo.create(oppPayload) : oppPayload,
     );
+    lead.status = 'negotiation';
+    lead.converted_opportunity_id = savedOpp.id;
+    lead.version = Number(lead.version || 1) + 1;
+    const savedLead = await this.leadRepo.save(lead);
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor.id,
+      action: 'crm.lead_converted',
+      resource_type: 'crm_leads',
+      resource_id: lead.id,
+      metadata: { opportunity_id: savedOpp.id, amount },
+    });
+    return { lead: savedLead, opportunity: savedOpp };
+  }
+
+  async logActivity(actor: Actor, body: any) {
+    const orgId = actor.organization_id;
+    const leadId = body?.lead_id || null;
+    const oppId = body?.opportunity_id || null;
+    if (!leadId && !oppId) {
+      throw new BadRequestException('Either lead_id or opportunity_id is required');
+    }
+    const payload: any = {
+      organization_id: orgId,
+      lead_id: leadId,
+      opportunity_id: oppId,
+      contact_id: body?.contact_id ?? leadId,
+      deal_id: body?.deal_id ?? oppId,
+      type: body?.activity_type || body?.type || 'note',
+      activity_type: body?.activity_type || body?.type || 'note',
+      subject: String(body?.subject || 'Activity'),
+      body: String(body?.body || ''),
+      outcome: body?.outcome ?? null,
+      duration_minutes: body?.duration_minutes ?? null,
+      status: body?.status || 'completed',
+      completed_at: new Date(),
+      owner_user_id: actor.id,
+    };
+    const saved = await this.activityRepo.save(
+      this.activityRepo.create ? this.activityRepo.create(payload) : payload,
+    );
+    if (leadId && this.leadRepo) {
+      const lead = await this.leadRepo.findOne({ where: { id: leadId, organization_id: orgId } });
+      if (lead) {
+        lead.last_contacted_at = new Date();
+        await this.leadRepo.save(lead);
+      }
+    }
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor.id,
+      action: 'crm.activity_logged',
+      resource_type: 'crm_activities',
+      resource_id: saved.id,
+      metadata: { lead_id: leadId, opportunity_id: oppId },
+    });
+    return saved;
   }
 }

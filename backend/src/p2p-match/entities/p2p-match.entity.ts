@@ -9,8 +9,8 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { SupplierInvoice } from './supplier-invoice.entity';
-import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
-import { InboundPlan } from '../inbound/entities/inbound.entity';
+import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
+import { InboundPlan } from '../../inbound/entities/inbound.entity';
 
 export type MatchStatus = 'matched' | 'exception';
 export type ExceptionReason =
@@ -23,11 +23,11 @@ export type ExceptionReason =
   | 'duplicate_invoice_number';
 
 @Entity('p2p_three_way_matches')
-@Index(['organization_id'])
-@Index(['invoice_id'])
-@Index(['po_id'])
-@Index(['receipt_id'])
-@Index(['match_status'])
+@Index(['organizationId'])
+@Index(['invoiceId'])
+@Index(['poId'])
+@Index(['receiptId'])
+@Index(['matchStatus'])
 export class P2PMatch {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -87,7 +87,7 @@ export class P2PMatch {
   amountVariance!: number;
 
   @Column({
-    type: 'enum',
+    type: 'simple-enum',
     enum: ['matched', 'exception'],
   })
   matchStatus!: MatchStatus;
@@ -105,7 +105,7 @@ export class P2PMatch {
   @Column({ name: 'resolved_by', length: 100, nullable: true })
   resolvedBy?: string | null;
 
-  @Column({ name: 'resolved_at', type: 'timestamptz', nullable: true })
+  @Column({ name: 'resolved_at', type: Date, nullable: true })
   resolvedAt?: Date | null;
 
   @Column({ name: 'resolution_notes', type: 'text', nullable: true })

@@ -21,9 +21,9 @@ export type SignatureType =
 export type SignatureVerificationLevel = 'none' | 'email' | 'sms' | 'id' | 'certificate';
 
 @Entity('signed_documents')
-@Index(['signature_request_id'])
-@Index(['document_hash'])
-@Index(['created_at'])
+@Index(['signatureRequestId'])
+@Index(['documentHash'])
+@Index(['createdAt'])
 export class SignedDocument {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -44,7 +44,7 @@ export class SignedDocument {
   @Column('text', { nullable: true })
   sealAlgorithm?: string | null;
 
-  @Column('jsonb')
+  @Column('simple-json')
   signatures: Array<{
     id: string;
     signer_email: string;
@@ -54,7 +54,7 @@ export class SignedDocument {
     verification_level: SignatureVerificationLevel;
   }>;
 
-  @Column({ name: 'sealed_at', type: 'timestamptz' })
+  @Column({ name: 'sealed_at', type: Date })
   sealedAt!: Date;
 
   @Column({ name: 'sealed_by' })

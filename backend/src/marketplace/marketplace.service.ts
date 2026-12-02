@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -701,8 +701,8 @@ export class MarketplaceService {
     });
   }
 
-  async requestShipping(user: any, orderId: string, dto: any): Promise<any> {
-    const order = await this.orderRepo.findOne({ where: { id: orderId } });
+  async requestShipping(user: any, order_id: string, dto: any): Promise<any> {
+    const order = await this.orderRepo.findOne({ where: { id: order_id } });
     if (!order || order.seller_org_id !== user?.organization_id) {
       throw new NotFoundException('Order not found');
     }
@@ -1203,7 +1203,7 @@ export class MarketplaceService {
       for (const member of members) {
         if (!MANAGER_ROLES.has(String(member.role || ''))) continue;
         await this.notifications.createNotification({
-          user_id: member.id,
+          userId: member.id,
           type: 'marketplace_shipping',
           title,
           body,
@@ -1334,7 +1334,7 @@ export class MarketplaceService {
           : `/workspace/purchases?order=${encodeURIComponent(order.id)}`;
       if (audience === 'buyer') {
         await this.notifications.createNotification({
-          user_id: order.buyer_user_id,
+          userId: order.buyer_user_id,
           type: 'marketplace_order',
           title,
           body,
@@ -1350,7 +1350,7 @@ export class MarketplaceService {
       for (const member of members) {
         if (!MANAGER_ROLES.has(String(member.role || ''))) continue;
         await this.notifications.createNotification({
-          user_id: member.id,
+          userId: member.id,
           type: 'marketplace_order',
           title,
           body,

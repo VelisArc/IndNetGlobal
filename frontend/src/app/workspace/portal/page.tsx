@@ -12,7 +12,7 @@ import {
   Truck,
   FileText,
   History,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiErrorMessage } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

@@ -16,11 +16,11 @@ export type SupportMessageAuthorType =
   (typeof SUPPORT_MESSAGE_AUTHOR_TYPES)[number];
 
 /**
- * A single message in a ticket thread.
+ * A single message in a ticket thread;
  *
  * `is_internal_note` records are agent-only collaboration notes. They are
- * returned to platform callers and hidden from organization members.
- * `author_user_id` is NULL for system-generated entries.
+ * returned to platform callers and hidden from organization members;
+ * `author_user_id` is NULL for system-generated entries;
  */
 @Entity('support_messages')
 @Check(
@@ -41,7 +41,7 @@ export class SupportMessage {
   @Column('uuid', { nullable: true })
   author_user_id: string | null;
 
-  @Column({ length: 20, default: 'customer' })
+  @Column({ type: 'varchar', length: 20, default: 'customer' })
   author_type: SupportMessageAuthorType;
 
   @Column({ type: 'text' })

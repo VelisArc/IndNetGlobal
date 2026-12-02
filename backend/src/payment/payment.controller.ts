@@ -9,6 +9,7 @@ import {
   Query,
   Req,
   UseGuards,
+  UseInterceptors,
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { PaymentService } from './payment.service';
@@ -16,6 +17,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { Idempotent } from '../idempotency/idempotent.decorator';
+import { IdempotencyInterceptor } from '../idempotency/interceptors/idempotency.interceptor';
 
 @Controller('api/v1/private/payment')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -160,8 +163,17 @@ export class PaymentController {
   // Payment Transaction CRUD
   // ============================================================
 
+  /**
+   * Records a payment against an invoice.
+   *
+   * The route is idempotent: a client that retries after a network timeout
+   * sends the same `Idempotency-Key` and receives the original receipt
+   * instead of posting the payment twice.
+   */
   @Post('payments')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  @Idempotent({ resourceType: 'payment' })
+  @UseInterceptors(IdempotencyInterceptor)
   async recordPayment(@Body() body: any, @Req() req: any) {
     return this.paymentService.recordPayment(
       {
@@ -239,8 +251,16 @@ export class PaymentController {
   // Refunds
   // ============================================================
 
+  /**
+   * Refunds a recorded payment.
+   *
+   * A refund is money moving backwards, so a retried request must not issue
+   * it twice. The key makes the second attempt replay the first receipt.
+   */
   @Post('payments/:id/refund')
   @Roles(Role.ORG_ADMIN)
+  @Idempotent({ resourceType: 'payment_refund' })
+  @UseInterceptors(IdempotencyInterceptor)
   async refundPayment(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { amount: number; reason: string },
@@ -390,7 +410,13 @@ export class PaymentController {
   ) {
     return this.paymentService.createPrepayment(
       req.user.organization_id,
-      body,
+      {
+        poId: body.po_id,
+        supplier_name: body.supplier_name,
+        amount: body.amount,
+        currency: body.currency,
+        notes: body.notes,
+      },
       req.user.id,
     );
   }

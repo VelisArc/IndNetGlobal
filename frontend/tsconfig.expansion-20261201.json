@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/app/workspace/permit-to-work/page.tsx",
+    "src/app/workspace/yard-dock/page.tsx",
+    "src/app/workspace/supplier-corrective-action/page.tsx",
+    "src/app/workspace/packaging-compliance/page.tsx",
+    "src/app/workspace/ftz-drawback/page.tsx",
+    "src/app/workspace/freight-claims/page.tsx",
+    "src/app/workspace/industrial-hygiene/page.tsx",
+    "src/lib/freight-claims.ts",
+    "src/lib/industrial-hygiene.ts",
+    "src/lib/packaging-compliance.ts",
+    "src/lib/supplier-corrective-action.ts",
+    "src/lib/yard-dock.ts",
+    "src/lib/ftz-drawback.ts",
+    "src/components/sidebar.tsx"
+  ],
+  "exclude": ["node_modules", ".next", "out", "build"]
+}

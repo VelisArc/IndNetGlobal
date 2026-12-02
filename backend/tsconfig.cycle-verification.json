@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "declaration": false,
+    "sourceMap": false,
+    "skipLibCheck": true
+  },
+  "include": [
+    "src/trade-compliance/**/*.ts",
+    "src/mrp/**/*.ts",
+    "src/complaint-management/**/*.ts",
+    "src/fleet-management/**/*.ts",
+    "src/iot/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test", "**/*.spec.ts"]
+}

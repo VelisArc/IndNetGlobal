@@ -13,7 +13,7 @@ import {
   Trash2,
   TrendingDown,
   XCircle,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { Toaster, toast } from 'sonner';
 import { apiGet, apiPost } from '@/lib/api';
 import { Badge, getStatusBadge } from '@/components/ui/badge';

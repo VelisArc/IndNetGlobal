@@ -18,7 +18,7 @@ export type AssetStatus = (typeof ASSET_STATUSES)[number];
 
 // A unit committed to a customer/order (allocated) is first returned to stock
 // or placed into service; scrapping committed stock directly is not allowed, so
-// a deallocation decision is always explicit.
+// a deallocation decision is always explicit;
 export const ASSET_STATUS_TRANSITIONS: Record<AssetStatus, AssetStatus[]> = {
   in_stock: ['allocated', 'scrapped'],
   allocated: ['in_stock', 'in_service'],
@@ -33,7 +33,7 @@ export type AssetSource = (typeof ASSET_SOURCES)[number];
  * A serialised unit of a finished good. Serials are the join point between
  * production output, stock, warranty registration and field service: the same
  * row is referenced by a production order, a warranty registration and every
- * service ticket raised against the unit.
+ * service ticket raised against the unit;
  */
 @Entity('asset_serials')
 @Check(
@@ -82,10 +82,10 @@ export class AssetSerial {
   @Column({ length: 80, default: '' })
   production_order_number: string;
 
-  @Column({ length: 20, default: 'manual' })
+  @Column({ type: 'varchar', length: 20, default: 'manual' })
   source: AssetSource;
 
-  @Column({ length: 20, default: 'in_stock' })
+  @Column({ type: 'varchar', length: 20, default: 'in_stock' })
   status: AssetStatus;
 
   @Column({ nullable: true })
@@ -101,13 +101,13 @@ export class AssetSerial {
   @Column({ length: 120, default: '' })
   customer_reference: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   manufactured_date: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   warranty_expiry: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   scrapped_at: string | null;
 
   @Column({ length: 300, default: '' })
@@ -125,7 +125,7 @@ export class AssetSerial {
 
 /**
  * Lifecycle ledger for one serial: creation transitions, allocation to customer
- * or order, warranty claims and scrapping.
+ * or order, warranty claims and scrapping;
  */
 @Entity('asset_serial_events')
 @Index('IDX_asset_serial_events', ['serial_id', 'created_at'])

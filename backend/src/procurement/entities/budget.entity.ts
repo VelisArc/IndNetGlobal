@@ -29,10 +29,10 @@ export class Budget {
   @Column({ nullable: true })
   cost_center_id: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   start_date: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   end_date: string;
 
   @Column({ default: 'active', length: 20 })

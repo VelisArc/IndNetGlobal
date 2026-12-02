@@ -15,18 +15,7 @@ import {
   sanitizeInput,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import {
-  MESSAGE_CHANNELS,
-  MESSAGE_PROVIDERS,
-  MESSAGE_SEND_STATUSES,
-  MESSAGE_TEMPLATE_CATEGORIES,
-  type MessageChannel,
-  type MessageProvider,
-  type MessageSendStatus,
-  MessageChannelConfig,
-  MessageSend,
-  MessageTemplate,
-} from './entities/messaging.entity';
+import { MESSAGE_CHANNELS, MESSAGE_PROVIDERS, MESSAGE_SEND_STATUSES, MESSAGE_TEMPLATE_CATEGORIES, MessageChannel, MessageProvider, MessageSendStatus, MessageChannelConfig, MessageSend, MessageTemplate } from './entities/messaging.entity';
 
 interface Actor {
   id: string;
@@ -380,7 +369,7 @@ export class MessagingService {
         const form = new URLSearchParams({
           To: recipient,
           From: credentials.sender_id || credentials.from || '',
-          Body: body,
+          body: body,
         });
         const auth = Buffer.from(
           `${account}:${credentials.auth_token || ''}`,
@@ -487,8 +476,8 @@ export class MessagingService {
     });
     const saved = await this.sendRepo.save(record);
 
-    await this.attemptDelivery(saved, channelConfig?.provider || undefined, channelConfig);
-    const fresh = await this.sendRepo.findOne({ where: { id: saved.id } });
+    const delivered = await this.attemptDelivery(saved, channelConfig?.provider || undefined, channelConfig);
+    const fresh = (await this.sendRepo.findOne({ where: { id: saved.id } })) ?? delivered;
 
     await this.auditService.log({
       organization_id: orgId,

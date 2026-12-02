@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -68,7 +68,7 @@ import {
 
 interface Actor {
   id: string;
-  organization_id: string;
+  organizationId: string;
   first_name?: string;
   last_name?: string;
   role: string;
@@ -85,9 +85,9 @@ export class InboundService {
     @Optional() private readonly webhooks?: WebhooksService,
   ) {}
   private org(actor: Actor) {
-    if (!actor.organization_id)
+    if (!actor.organizationId)
       throw new BadRequestException('Workspace required');
-    return actor.organization_id;
+    return actor.organizationId;
   }
   private actorName(actor: Actor) {
     return (
@@ -1343,7 +1343,7 @@ export class InboundService {
         'No rejected deliveries recorded for this plan',
       );
     return this.operations.create(
-      actor,
+      actor as any,
       {
         title: `Investigate rejected incoming stock: ${plan.sku}`.slice(0, 200),
         description: `${plan.reference}: ${plan.rejected_quantity} ${plan.unit || 'units'} rejected across recorded deliveries from ${plan.supplier_name || 'the supplier'}. Review receipt notes and agree a replacement or cancellation. Accepted stock is unchanged by this task.`,
@@ -1378,7 +1378,7 @@ export class InboundService {
       });
     if (q.recovery_status)
       query.andWhere('ret.recovery_status = :recoveryStatus', {
-        recoveryStatus: q.recovery_status,
+        recovery_status: q.recovery_status,
       });
     if (q.q?.trim())
       query.andWhere(
@@ -1706,7 +1706,7 @@ export class InboundService {
           : 'credit note';
       try {
         await this.operations.create(
-          actor,
+          actor as any,
           {
             title: `Recover supplier ${recovery}: ${completed.row.sku}`.slice(
               0,

@@ -1,0 +1,28 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "src/accounts-payable/**/*",
+    "src/audit/**/*",
+    "src/webhooks/**/*",
+    "src/events/**/*",
+    "src/auth/**/*",
+    "src/notifications/**/*",
+    "src/shared/**/*",
+    "src/config/**/*",
+    "src/constants/**/*",
+    "src/guards/**/*",
+    "src/middleware/**/*",
+    "src/pipes/**/*",
+    "src/utils/**/*",
+    "src/interfaces/**/*",
+    "src/types/**/*",
+    "src/database/**/*",
+    "src/observability/**/*",
+    "src/migrations/20261221000000-AccountsPayable.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test", "**/*.spec.ts"]
+}

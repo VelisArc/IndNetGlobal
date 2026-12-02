@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false
+  },
+  "include": [
+    "src/app/workspace/yard-dock/**/*",
+    "src/app/workspace/supplier-corrective-action/**/*",
+    "src/app/workspace/ftz-drawback/**/*",
+    "src/app/workspace/packaging-compliance/**/*",
+    "src/app/workspace/freight-claims/**/*",
+    "src/app/workspace/industrial-hygiene/**/*",
+    "src/lib/yard-dock.ts",
+    "src/lib/supplier-corrective-action.ts",
+    "src/lib/ftz-drawback.ts",
+    "src/lib/packaging-compliance.ts",
+    "src/lib/freight-claims.ts",
+    "src/lib/industrial-hygiene.ts",
+    "next-env.d.ts"
+  ]
+}

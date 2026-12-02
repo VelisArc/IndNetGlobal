@@ -18,18 +18,7 @@ import {
   requireString,
 } from '../utils/validation.util';
 import { CouponRedemption } from './entities/coupon-redemption.entity';
-import {
-  COUPON_CODE_ALPHABET,
-  COUPON_CODE_PATTERN,
-  COUPON_SCOPE_TYPES,
-  COUPON_STATUS_TRANSITIONS,
-  COUPON_STATUSES,
-  DISCOUNT_TYPES,
-  PromotionCoupon,
-  type CouponScopeType,
-  type CouponStatus,
-  type DiscountType,
-} from './entities/promotion-coupon.entity';
+import { COUPON_CODE_ALPHABET, COUPON_CODE_PATTERN, COUPON_SCOPE_TYPES, COUPON_STATUS_TRANSITIONS, COUPON_STATUSES, DISCOUNT_TYPES, PromotionCoupon, CouponScopeType, CouponStatus, DiscountType } from './entities/promotion-coupon.entity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -617,7 +606,7 @@ export class PromotionsService {
       .where('r.organization_id = :orgId', { orgId });
     if (filters.coupon_id) {
       optionalUuid(filters.coupon_id, 'coupon_id');
-      qb.andWhere('r.coupon_id = :couponId', { couponId: filters.coupon_id });
+      qb.andWhere('r.coupon_id = :couponId', { coupon_id: filters.coupon_id });
     }
 
     const [items, total] = await qb

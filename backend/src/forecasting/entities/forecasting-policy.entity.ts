@@ -24,7 +24,7 @@ export interface ItemPolicyOverride {
 /**
  * Organization-level forecasting policy. One row per organization; it is
  * created lazily with safe defaults the first time a workspace touches the
- * forecasting module.
+ * forecasting module;
  */
 @Entity('forecasting_policies')
 @Index('UQ_forecasting_policy_org', ['organization_id'], { unique: true })

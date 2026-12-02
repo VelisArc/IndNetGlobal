@@ -12,7 +12,7 @@ import {
   FileText,
   UserPlus,
   MoreVertical,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiPatch, apiErrorMessage } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -614,7 +614,7 @@ export default function WarrantyPage() {
                                       toast.success('Warranty voided');
                                       fetchAll();
                                     })
-                                    .catch((err) => toast.error(apiErrorMessage(err)));
+                                    .catch((err) => toast.error(apiErrorMessage(err, 'Failed to void warranty')));
                                 }
                               }}
                             >
@@ -674,9 +674,7 @@ export default function WarrantyPage() {
                           <Badge variant="secondary">{ticket.priority}</Badge>
                         </td>
                         <td className="px-3 py-2">
-                          <Badge variant={getStatusBadge(ticket.status)}>
-                            {ticket.status}
-                          </Badge>
+                          {getStatusBadge(ticket.status)}
                         </td>
                         <td className="px-3 py-2">
                           {ticket.sla?.response ? (

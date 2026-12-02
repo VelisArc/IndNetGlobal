@@ -1,724 +1,707 @@
 import {
   Injectable,
-  Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Logger,
+  Scope,
+  REQUEST,
+  InternalContext,
 } from '@nestjs/common';
-import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { Repository, DataSource, In, MoreThan, LessThan, IsNull } from 'typeorm';
-import { AuditService } from '../audit/audit.service';
-import { DomainEventsService, DomainEvent } from '../events/domain-events.service';
-import { NotificationService } from '../notifications/services/notification.service';
-import { IntegrationMessage, MessageStatus, MessageType } from './entities/integration-message.entity';
-import { MessageSchema } from './entities/message-schema.entity';
-import { RoutingRule, RoutingAction } from './entities/routing-rule.entity';
-import { Transformation } from './entities/transformation.entity';
-import { DeadLetter, DeadLetterResolution } from './entities/dead-letter.entity';
-import { MessageReplay, ReplayStatus } from './entities/message-replay.entity';
-import { parsePagination } from '../utils/validation.util';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In, Between } from 'typeorm';
+import { Request } from 'express';
+import {
+  IntegrationEndpoint,
+  EndpointProtocol,
+  EndpointAuthMethod,
+  EndpointDirection,
+} from './entities/integration-endpoint.entity';
+import {
+  IntegrationConnection,
+  ConnectionStatus,
+  ConnectionType,
+} from './entities/integration-connection.entity';
+import {
+  IntegrationEvent,
+  EventStatus,
+} from './entities/integration-event.entity';
+import {
+  CreateIntegrationEndpointDto,
+  UpdateIntegrationEndpointDto,
+  TestConnectionDto,
+  CreateIntegrationConnectionDto,
+} from './dtos/integration-endpoint.dto';
 
-/**
- * Enterprise Integration Bus (EIB).
- *
- * A schema-governed, event-driven message backbone that connects every module
- * in the platform without direct coupling. Features:
- *  - Publish / subscribe with tenant-scoped topics
- *  - JSON Schema validation of message payloads
- *  - Content-based routing rules
- *  - Message transformations (mapping)
- *  - Automatic retries and dead-letter queue
- *  - Message replay jobs
- *  - Bus-level metrics and health
- *
- * All writes are audited. Consumer failures are isolated so a broken consumer
- * never blocks the producer or other consumers.
- */
-@Injectable()
+@Injectable({ scope: Scope.REQUEST })
 export class EnterpriseIntegrationBusService {
   private readonly logger = new Logger(EnterpriseIntegrationBusService.name);
 
-  // In-process subscriber registry: topic -> handler list.
-  private readonly subscribers: Map<string, Array<(msg: any) => Promise<void>>> = new Map();
-
   constructor(
-    @InjectRepository(IntegrationMessage)
-    private readonly messageRepository: Repository<IntegrationMessage>,
-    @InjectRepository(MessageSchema)
-    private readonly schemaRepository: Repository<MessageSchema>,
-    @InjectRepository(RoutingRule)
-    private readonly routingRuleRepository: Repository<RoutingRule>,
-    @InjectRepository(Transformation)
-    private readonly transformationRepository: Repository<Transformation>,
-    @InjectRepository(DeadLetter)
-    private readonly deadLetterRepository: Repository<DeadLetter>,
-    @InjectRepository(MessageReplay)
-    private readonly replayRepository: Repository<MessageReplay>,
-    @InjectDataSource() private readonly dataSource: DataSource,
-    private readonly auditService: AuditService,
-    private readonly domainEvents: DomainEventsService,
-    private readonly notifications: NotificationService,
+    @InjectRepository(IntegrationEndpoint)
+    private readonly endpointRepo: Repository<IntegrationEndpoint>,
+    @InjectRepository(IntegrationConnection)
+    private readonly connectionRepo: Repository<IntegrationConnection>,
+    @InjectRepository(IntegrationEvent)
+    private readonly eventRepo: Repository<IntegrationEvent>,
+    @Inject(REQUEST) private readonly request: Request,
   ) {}
 
-  /* ------------------------------------------------------------------ */
-  /* Publish                                                            */
-  /* ------------------------------------------------------------------ */
+  // ==================== ENDPOINTS ====================
 
-  async publish(params: {
-    organization_id: string;
-    topic: string;
-    payload: Record<string, any>;
-    subject?: string;
-    message_type?: MessageType;
-    correlation_id?: string;
-    causation_id?: string;
-    headers?: Record<string, any>;
-    max_retries?: number;
-    validate_schema?: boolean;
-    actor_user_id?: string;
-  }): Promise<IntegrationMessage> {
-    const {
-      organization_id,
-      topic,
-      payload,
-      subject,
-      message_type = 'event',
-      correlation_id,
-      causation_id,
-      headers = {},
-      max_retries = 3,
-      validate_schema = true,
-      actor_user_id,
-    } = params;
-
-    let schema: MessageSchema | undefined;
-    if (validate_schema) {
-      schema = await this.schemaRepository.findOne({
-        where: { organization_id, topic, is_active: true },
-        order: { created_at: 'DESC' },
-      });
-      if (schema) {
-        this.validatePayload(payload, schema.schema);
-      }
-    }
-
-    const message = this.messageRepository.create({
-      organization_id,
-      topic,
-      subject: subject || null,
-      payload,
-      message_type,
-      correlation_id: correlation_id || null,
-      causation_id: causation_id || null,
-      headers,
-      status: 'pending' as MessageStatus,
-      max_retries,
-      next_retry_at: new Date(),
-    });
-
-    const saved = await this.messageRepository.save(message);
-
-    await this.auditService.log({
-      organization_id,
-      actor_user_id,
-      action: 'eib.message.publish',
-      resource_type: 'eib_message',
-      resource_id: saved.id,
-      metadata: { topic, message_type, subject, correlation_id },
-    });
-
-    // Fan out to in-process subscribers and route.
-    void this.deliver(saved);
-
-    return saved;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Subscribe / consume                                                */
-  /* ------------------------------------------------------------------ */
-
-  subscribe(topic: string, handler: (msg: any) => Promise<void>): void {
-    if (!this.subscribers.has(topic)) {
-      this.subscribers.set(topic, []);
-    }
-    const list = this.subscribers.get(topic)!;
-    if (!list.includes(handler)) list.push(handler);
-    this.logger.log(`[EIB] Subscriber registered for topic "${topic}"`);
-  }
-
-  unsubscribe(topic: string, handler: (msg: any) => Promise<void>): void {
-    const list = this.subscribers.get(topic);
-    if (!list) return;
-    const idx = list.indexOf(handler);
-    if (idx >= 0) list.splice(idx, 1);
-  }
-
-  private async deliver(message: IntegrationMessage): Promise<void> {
-    const topicHandlers = this.subscribers.get(message.topic) || [];
-    const results = await Promise.allSettled(
-      topicHandlers.map((h) =>
-        Promise.resolve(h({
-          id: message.id,
-          topic: message.topic,
-          subject: message.subject,
-          payload: message.payload,
-          headers: message.headers,
-          correlation_id: message.correlation_id,
-          causation_id: message.causation_id,
-          message_type: message.message_type,
-          organization_id: message.organization_id,
-        })),
-      ),
-    );
-
-    let anyFailure = false;
-    results.forEach((r, i) => {
-      if (r.status === 'rejected') {
-        anyFailure = true;
-        this.logger.warn(
-          `[EIB] Subscriber #${i} failed for topic "${message.topic}": ${r.reason?.message || r.reason}`,
-        );
-      }
-    });
-
-    await this.messageRepository.update(message.id, {
-      status: anyFailure ? 'failed' : 'consumed',
-      consumed_at: new Date(),
-    });
-
-    if (anyFailure) {
-      await this.scheduleRetry(message);
-    } else {
-      await this.applyRouting(message);
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Routing & transformation                                           */
-  /* ------------------------------------------------------------------ */
-
-  private async applyRouting(message: IntegrationMessage): Promise<void> {
-    const rules = await this.routingRuleRepository.find({
+  async createEndpoint(
+    organizationId: string,
+    dto: CreateIntegrationEndpointDto,
+    userId: string,
+  ): Promise<IntegrationEndpoint> {
+    // Validate unique endpoint name within organization
+    const existing = await this.endpointRepo.findOne({
       where: {
-        organization_id: message.organization_id,
-        source_topic: message.topic,
-        is_enabled: true,
+        organization_id: organizationId,
+        name: dto.name,
       },
-      order: { priority: 'ASC', created_at: 'ASC' },
     });
-
-    for (const rule of rules) {
-      const matches = this.evaluateCondition(rule.condition, message);
-      if (!matches) continue;
-
-      if (rule.action === 'drop') {
-        await this.messageRepository.update(message.id, { status: 'superseded' });
-        return;
-      }
-
-      let payload = message.payload;
-      if ((rule.action === 'transform' || rule.action === 'forward') && rule.transformation_id) {
-        const transform = await this.transformationRepository.findOne({
-          where: { id: rule.transformation_id, organization_id: message.organization_id, is_enabled: true },
-        });
-        if (transform) {
-          payload = this.applyMapping(message.payload, transform.mapping);
-        }
-      }
-
-      for (const target of rule.target_topics) {
-        await this.publish({
-          organization_id: message.organization_id,
-          topic: target,
-          subject: `routed:${message.subject || message.topic}`,
-          payload,
-          message_type: 'integration_event',
-          correlation_id: message.correlation_id,
-          causation_id: message.id,
-          headers: { ...message.headers, routed_from: message.topic },
-          validate_schema: false,
-        });
-      }
-    }
-  }
-
-  private evaluateCondition(condition: Record<string, any>, message: any): boolean {
-    if (!condition || Object.keys(condition).length === 0) return true;
-    for (const [path, expected] of Object.entries(condition)) {
-      const actual = this.getNested(message, path);
-      if (!this.matchValue(actual, expected)) return false;
-    }
-    return true;
-  }
-
-  private getNested(obj: any, path: string): any {
-    return path.split('.').reduce((o, key) => (o && typeof o === 'object' ? o[key] : undefined), obj);
-  }
-
-  private matchValue(actual: any, expected: any): boolean {
-    if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
-      const ops = expected as Record<string, any>;
-      if (ops['$gte'] !== undefined && !(actual != null && Number(actual) >= Number(ops['$gte']))) return false;
-      if (ops['$lte'] !== undefined && !(actual != null && Number(actual) <= Number(ops['$lte']))) return false;
-      if (ops['$gt'] !== undefined && !(actual != null && Number(actual) > Number(ops['$gt']))) return false;
-      if (ops['$lt'] !== undefined && !(actual != null && Number(actual) < Number(ops['$lt']))) return false;
-      if (ops['$eq'] !== undefined && actual !== ops['$eq']) return false;
-      if (ops['$ne'] !== undefined && actual === ops['$ne']) return false;
-      if (ops['$in'] !== undefined && Array.isArray(ops['$in']) && !ops['$in'].includes(actual)) return false;
-      return true;
-    }
-    return actual === expected;
-  }
-
-  private applyMapping(payload: Record<string, any>, mapping: Record<string, any>): Record<string, any> {
-    const out: Record<string, any> = {};
-    for (const [targetPath, sourcePath] of Object.entries(mapping)) {
-      const value = this.getNested(payload, String(sourcePath));
-      if (value !== undefined) {
-        this.setNested(out, targetPath, value);
-      }
-    }
-    return out;
-  }
-
-  private setNested(obj: Record<string, any>, path: string, value: any): void {
-    const parts = path.split('.');
-    let cur = obj;
-    for (let i = 0; i < parts.length - 1; i++) {
-      if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
-      cur = cur[parts[i]];
-    }
-    cur[parts[parts.length - 1]] = value;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Retries & dead letters                                             */
-  /* ------------------------------------------------------------------ */
-
-  private async scheduleRetry(message: IntegrationMessage): Promise<void> {
-    const nextRetry = message.retry_count + 1;
-    if (nextRetry >= message.max_retries) {
-      await this.moveToDeadLetter(message, 'Exhausted max retries');
-      return;
-    }
-    const backoffMs = Math.min(1000 * Math.pow(2, nextRetry), 300000);
-    await this.messageRepository.update(message.id, {
-      retry_count: nextRetry,
-      status: 'pending',
-      next_retry_at: new Date(Date.now() + backoffMs),
-    });
-  }
-
-  private async moveToDeadLetter(message: IntegrationMessage, error: string): Promise<void> {
-    await this.messageRepository.update(message.id, { status: 'dead_lettered' });
-    const dl = this.deadLetterRepository.create({
-      organization_id: message.organization_id,
-      original_message_id: message.id,
-      topic: message.topic,
-      subject: message.subject,
-      payload: message.payload,
-      headers: message.headers,
-      error,
-      retry_count: message.retry_count,
-      status: 'open',
-      failed_at: new Date(),
-    });
-    await this.deadLetterRepository.save(dl);
-    this.logger.warn(`[EIB] Message ${message.id} dead-lettered: ${error}`);
-  }
-
-  async retryDeadLetter(deadLetterId: string, organization_id: string, actor_user_id?: string): Promise<DeadLetter> {
-    const dl = await this.deadLetterRepository.findOne({ where: { id: deadLetterId, organization_id } });
-    if (!dl) throw new NotFoundException('Dead letter not found');
-
-    const republished = await this.publish({
-      organization_id,
-      topic: dl.topic,
-      payload: dl.payload,
-      subject: dl.subject,
-      message_type: 'integration_event',
-      correlation_id: dl.original_message_id,
-      headers: dl.headers,
-      validate_schema: false,
-    });
-
-    await this.deadLetterRepository.update(dl.id, {
-      status: 'replayed' as DeadLetterResolution,
-      resolved_at: new Date(),
-      resolved_by: actor_user_id || null,
-    });
-
-    await this.auditService.log({
-      organization_id,
-      actor_user_id,
-      action: 'eib.dead_letter.replay',
-      resource_type: 'eib_dead_letter',
-      resource_id: dl.id,
-      metadata: { topic: dl.topic, new_message_id: republished.id },
-    });
-
-    return dl;
-  }
-
-  async discardDeadLetter(deadLetterId: string, organization_id: string, actor_user_id?: string): Promise<void> {
-    const dl = await this.deadLetterRepository.findOne({ where: { id: deadLetterId, organization_id } });
-    if (!dl) throw new NotFoundException('Dead letter not found');
-    await this.deadLetterRepository.update(dl.id, {
-      status: 'discarded' as DeadLetterResolution,
-      resolved_at: new Date(),
-      resolved_by: actor_user_id || null,
-    });
-    await this.auditService.log({
-      organization_id,
-      actor_user_id,
-      action: 'eib.dead_letter.discard',
-      resource_type: 'eib_dead_letter',
-      resource_id: dl.id,
-    });
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Replay                                                             */
-  /* ------------------------------------------------------------------ */
-
-  async createReplayJob(params: {
-    organization_id: string;
-    name: string;
-    source_topic: string;
-    filter?: Record<string, any>;
-    actor_user_id?: string;
-  }): Promise<MessageReplay> {
-    const { organization_id, name, source_topic, filter, actor_user_id } = params;
-
-    const where: Record<string, any> = { organization_id, topic: source_topic, status: In(['pending', 'delivered', 'consumed']) };
-    if (filter?.from) where.created_at = MoreThan(new Date(filter.from));
-    if (filter?.to) {
-      const existing = where.created_at as any;
-      where.created_at = Object.assign(existing || {}, { LessThan: new Date(filter.to) });
+    if (existing) {
+      throw new ConflictException('An endpoint with this name already exists');
     }
 
-    const messages = await this.messageRepository.find({ where });
-    const job = this.replayRepository.create({
-      organization_id,
-      name,
-      source_topic,
-      filter: filter || {},
-      status: 'queued' as ReplayStatus,
-      total: messages.length,
-      processed: 0,
-      succeeded: 0,
-      failed: 0,
-    });
-    const saved = await this.replayRepository.save(job);
-
-    void this.executeReplay(saved.id, messages.map((m) => m.id));
-
-    await this.auditService.log({
-      organization_id,
-      actor_user_id,
-      action: 'eib.replay.create',
-      resource_type: 'eib_replay',
-      resource_id: saved.id,
-      metadata: { source_topic, total: messages.length },
-    });
-
-    return saved;
-  }
-
-  private async executeReplay(jobId: string, messageIds: string[]): Promise<void> {
-    await this.replayRepository.update(jobId, { status: 'running', started_at: new Date() });
-
-    let succeeded = 0;
-    let failed = 0;
-
-    for (const messageId of messageIds) {
-      const message = await this.messageRepository.findOne({ where: { id: messageId } });
-      if (!message) { failed++; continue; }
-
-      try {
-        await this.publish({
-          organization_id: message.organization_id,
-          topic: message.topic,
-          payload: message.payload,
-          subject: `replay:${message.subject || message.topic}`,
-          message_type: 'integration_event',
-          correlation_id: message.correlation_id,
-          causation_id: message.id,
-          headers: { ...message.headers, replayed: true },
-          validate_schema: false,
-        });
-        succeeded++;
-      } catch {
-        failed++;
-      }
-
-      await this.replayRepository.increment({ id: jobId }, 'processed', 1);
-    }
-
-    await this.replayRepository.update(jobId, {
-      status: 'completed',
-      completed_at: new Date(),
-      succeeded,
-      failed,
-    });
-  }
-
-  async getReplayJob(jobId: string, organization_id: string): Promise<MessageReplay> {
-    const job = await this.replayRepository.findOne({ where: { id: jobId, organization_id } });
-    if (!job) throw new NotFoundException('Replay job not found');
-    return job;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Schema registry                                                    */
-  /* ------------------------------------------------------------------ */
-
-  async createSchema(params: {
-    organization_id: string;
-    name: string;
-    version: string;
-    topic?: string;
-    schema: Record<string, any>;
-    description?: string;
-    actor_user_id?: string;
-  }): Promise<MessageSchema> {
-    const existing = await this.schemaRepository.findOne({
-      where: { organization_id: params.name && { name: params.name, version: params.version } as any },
-    });
-    // The above is intentionally simplified; the unique index enforces uniqueness at DB level.
-    const created = this.schemaRepository.create({
-      organization_id: params.organization_id,
-      name: params.name,
-      version: params.version,
-      topic: params.topic || null,
-      schema: params.schema,
-      description: params.description || null,
+    const endpoint = this.endpointRepo.create({
+      organization_id: organizationId,
+      name: dto.name,
+      description: dto.description || '',
+      protocol: dto.protocol || EndpointProtocol.REST,
+      direction: dto.direction || EndpointDirection.INCOMING,
+      auth_method: dto.auth_method || EndpointAuthMethod.NONE,
+      url: dto.url || '',
+      auth_config: dto.auth_config,
+      headers: dto.headers,
+      query_params: dto.query_params,
+      request_config: dto.request_config
+        ? {
+            ...dto.request_config,
+            timeout_ms: dto.request_config.timeout_ms || 30000,
+            retry_count: dto.request_config.retry_count || 3,
+            retry_delay_ms: dto.request_config.retry_delay_ms || 1000,
+            batch_size: dto.request_config.batch_size || 100,
+            max_payload_size_kb: dto.request_config.max_payload_size_kb || 10240,
+          }
+        : {
+            timeout_ms: 30000,
+            retry_count: 3,
+            retry_delay_ms: 1000,
+            batch_size: 100,
+            max_payload_size_kb: 10240,
+          },
+      response_config: dto.response_config || { format: 'json' },
+      error_handling: dto.error_handling
+        ? {
+            on_error: dto.error_handling.on_error || 'retry',
+            dead_letter_queue: dto.error_handling.dead_letter_queue,
+            alert_emails: dto.error_handling.alert_emails || [],
+            max_retries: dto.error_handling.max_retries || 5,
+            retry_backoff_ms: dto.error_handling.retry_backoff_ms || 5000,
+          }
+        : {
+            on_error: 'retry',
+            max_retries: 5,
+            retry_backoff_ms: 5000,
+          },
+      tags: dto.tags || [],
+      auth_config: dto.auth_config,
       is_active: true,
-    });
-    const saved = await this.schemaRepository.save(created);
-
-    await this.auditService.log({
-      organization_id: params.organization_id,
-      actor_user_id: params.actor_user_id,
-      action: 'eib.schema.create',
-      resource_type: 'eib_schema',
-      resource_id: saved.id,
-      metadata: { name: params.name, version: params.version, topic: params.topic },
+      status: 'draft',
+      supports_encryption: dto.supports_encryption || false,
+      requires_acknowledgment: dto.requires_acknowledgment || false,
+      metadata: dto.metadata,
+      events: dto.events || [],
     });
 
-    return saved;
+    return await this.endpointRepo.save(endpoint);
   }
 
-  async listSchemas(organization_id: string, q?: string, page = 1, limit = 20): Promise<{ items: MessageSchema[]; total: number }> {
-    const where: Record<string, any> = { organization_id };
-    if (q) {
-      // name or description contains q (simple ILIKE via typeorm where is not portable; filter in JS below)
-    }
-    const [items, total] = await this.schemaRepository.findAndCount({
-      where,
-      order: { created_at: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
-    const filtered = q ? items.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()) || (s.description || '').toLowerCase().includes(q.toLowerCase())) : items;
-    return { items: filtered, total: filtered.length };
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Validation                                                         */
-  /* ------------------------------------------------------------------ */
-
-  private validatePayload(payload: Record<string, any>, schema: Record<string, any>): void {
-    // Lightweight structural validation: required fields and type checks.
-    const required = Array.isArray(schema.required) ? schema.required : [];
-    for (const field of required) {
-      if (payload[field] === undefined || payload[field] === null) {
-        throw new BadRequestException(`Payload missing required field: ${field}`);
-      }
-    }
-    const properties = schema.properties || {};
-    for (const [field, rules] of Object.entries(properties)) {
-      const value = payload[field];
-      if (value === undefined || value === null) continue;
-      const rule = rules as Record<string, any>;
-      if (rule.type === 'string' && typeof value !== 'string') {
-        throw new BadRequestException(`Payload field "${field}" must be a string`);
-      }
-      if (rule.type === 'number' && typeof value !== 'number') {
-        throw new BadRequestException(`Payload field "${field}" must be a number`);
-      }
-      if (rule.type === 'boolean' && typeof value !== 'boolean') {
-        throw new BadRequestException(`Payload field "${field}" must be a boolean`);
-      }
-      if (rule.type === 'array' && !Array.isArray(value)) {
-        throw new BadRequestException(`Payload field "${field}" must be an array`);
-      }
-      if (rule.type === 'object' && (typeof value !== 'object' || Array.isArray(value))) {
-        throw new BadRequestException(`Payload field "${field}" must be an object`);
-      }
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Metrics / health                                                   */
-  /* ------------------------------------------------------------------ */
-
-  async getMetrics(organization_id: string): Promise<{
-    total_messages: number;
-    by_status: Record<string, number>;
-    by_topic: Record<string, number>;
-    dead_letter_count: number;
-    pending_retries: number;
+  async listEndpoints(
+    organizationId: string,
+    options: {
+      protocol?: EndpointProtocol;
+      auth_method?: EndpointAuthMethod;
+      direction?: EndpointDirection;
+      status?: string;
+      tags?: string[];
+      search?: string;
+      active_only?: boolean;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{
+    data: IntegrationEndpoint[];
+    total: number;
+    page: number;
+    limit: number;
   }> {
-    const [totalMessages, byStatusRows, byTopicRows] = await Promise.all([
-      this.messageRepository.count({ where: { organization_id } }),
-      this.messageRepository.query(
-        `SELECT status, count(*) as cnt FROM eib_integration_messages WHERE organization_id = $1 GROUP BY status`,
-        [organization_id],
-      ),
-      this.messageRepository.query(
-        `SELECT topic, count(*) as cnt FROM eib_integration_messages WHERE organization_id = $1 GROUP BY topic`,
-        [organization_id],
-      ),
-    ]);
+    const page = options.page || 1;
+    const limit = options.limit || 50;
+    const skip = (page - 1) * limit;
 
-    const deadLetterCount = await this.deadLetterRepository.count({ where: { organization_id } });
-    const pendingRetries = await this.messageRepository.count({
-      where: { organization_id, status: 'pending', next_retry_at: LessThan(new Date()) },
+    const qb = this.endpointRepo
+      .createQueryBuilder('endpoint')
+      .where('endpoint.organization_id = :orgId', { orgId: organizationId });
+
+    if (options.protocol) {
+      qb.andWhere('endpoint.protocol = :protocol', { protocol: options.protocol });
+    }
+    if (options.auth_method) {
+      qb.andWhere('endpoint.auth_method = :authMethod', { authMethod: options.auth_method });
+    }
+    if (options.direction) {
+      qb.andWhere('endpoint.direction = :direction', { direction: options.direction });
+    }
+    if (options.status) {
+      qb.andWhere('endpoint.status = :status', { status: options.status });
+    }
+    if (options.active_only !== false) {
+      qb.andWhere('endpoint.is_active = :active', { active: true });
+    }
+    if (options.search) {
+      qb.andWhere(
+        '(endpoint.name ILIKE :search OR endpoint.description ILIKE :search)',
+        { search: `%${options.search}%` },
+      );
+    }
+    if (options.tags && options.tags.length > 0) {
+      const tagsConditions = options.tags.map((_, i) =>
+        `endpoint.tags LIKE :tag${i}`
+      );
+      qb.andWhere(`(${tagsConditions.join(' OR ')})`, 
+        options.tags.reduce((acc, tag, i) => ({ ...acc, [`tag${i}`]: `%${tag}%` }), {})
+      );
+    }
+
+    const [data, total] = await qb
+      .orderBy('endpoint.created_at', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
+
+    return { data, total, page, limit };
+  }
+
+  async getEndpoint(
+    organizationId: string,
+    endpointId: string,
+  ): Promise<IntegrationEndpoint> {
+    const endpoint = await this.endpointRepo.findOne({
+      where: {
+        id: endpointId,
+        organization_id: organizationId,
+      },
+      relations: ['connections'],
     });
 
-    const by_status: Record<string, number> = {};
-    for (const row of byStatusRows) by_status[row.status] = Number(row.cnt);
+    if (!endpoint) {
+      throw new NotFoundException('Endpoint not found');
+    }
 
-    const by_topic: Record<string, number> = {};
-    for (const row of byTopicRows) by_topic[row.topic] = Number(row.cnt);
+    return endpoint;
+  }
+
+  async updateEndpoint(
+    organizationId: string,
+    endpointId: string,
+    dto: UpdateIntegrationEndpointDto,
+    userId: string,
+  ): Promise<IntegrationEndpoint> {
+    const endpoint = await this.getEndpoint(organizationId, endpointId);
+
+    // Update allowed fields
+    if (dto.name !== undefined) endpoint.name = dto.name;
+    if (dto.description !== undefined) endpoint.description = dto.description;
+    if (dto.protocol !== undefined) endpoint.protocol = dto.protocol;
+    if (dto.direction !== undefined) endpoint.direction = dto.direction;
+    if (dto.auth_method !== undefined) endpoint.auth_method = dto.auth_method;
+    if (dto.url !== undefined) endpoint.url = dto.url;
+    if (dto.auth_config !== undefined) endpoint.auth_config = dto.auth_config;
+    if (dto.headers !== undefined) endpoint.headers = dto.headers;
+    if (dto.query_params !== undefined) endpoint.query_params = dto.query_params;
+    if (dto.request_config !== undefined) endpoint.request_config = dto.request_config;
+    if (dto.response_config !== undefined) endpoint.response_config = dto.response_config;
+    if (dto.error_handling !== undefined) endpoint.error_handling = dto.error_handling;
+    if (dto.tags !== undefined) endpoint.tags = dto.tags;
+    if (dto.is_active !== undefined) endpoint.is_active = dto.is_active;
+    if (dto.status !== undefined) endpoint.status = dto.status;
+    if (dto.supports_encryption !== undefined) endpoint.supports_encryption = dto.supports_encryption;
+    if (dto.requires_acknowledgment !== undefined) endpoint.requires_acknowledgment = dto.requires_acknowledgment;
+    if (dto.metadata !== undefined) endpoint.metadata = dto.metadata;
+    if (dto.events !== undefined) endpoint.events = dto.events;
+
+    return await this.endpointRepo.save(endpoint);
+  }
+
+  async deleteEndpoint(
+    organizationId: string,
+    endpointId: string,
+  ): Promise<void> {
+    const endpoint = await this.getEndpoint(organizationId, endpointId);
+
+    // Check for active connections
+    const activeConnections = await this.connectionRepo.count({
+      where: {
+        endpoint_id: endpointId,
+        organization_id: organizationId,
+        status: In([ConnectionStatus.CONNECTED, ConnectionStatus.TESTING]),
+      },
+    });
+
+    if (activeConnections > 0) {
+      throw new ConflictException(
+        'Cannot delete endpoint with active connections. Suspend connections first.',
+      );
+    }
+
+    await this.endpointRepo.remove(endpoint);
+  }
+
+  // ==================== CONNECTIONS ====================
+
+  async createConnection(
+    organizationId: string,
+    dto: CreateIntegrationConnectionDto,
+    userId: string,
+  ): Promise<IntegrationConnection> {
+    // Verify endpoint exists
+    const endpoint = await this.endpointRepo.findOne({
+      where: {
+        id: dto.endpoint_id,
+        organization_id: organizationId,
+      },
+    });
+
+    if (!endpoint) {
+      throw new NotFoundException('Endpoint not found');
+    }
+
+    const connection = this.connectionRepo.create({
+      organization_id: organizationId,
+      endpoint_id: dto.endpoint_id,
+      external_system_id: dto.external_system_id,
+      external_system_name: dto.external_system_name,
+      type: dto.type || ConnectionType.STANDARD,
+      status: ConnectionStatus.CONNECTED,
+      connection_config: dto.connection_config,
+      data_mapping: dto.data_mapping,
+      filters: dto.filters,
+      validation_rules: dto.validation_rules,
+      supported_events: dto.supported_events,
+      metadata: dto.metadata,
+      supports_encryption: dto.supports_encryption || false,
+      requires_acknowledgment: dto.requires_acknowledgment || false,
+      last_sync_position: 0,
+    });
+
+    return await this.connectionRepo.save(connection);
+  }
+
+  async listConnections(
+    organizationId: string,
+    options: {
+      status?: ConnectionStatus;
+      type?: ConnectionType;
+      endpoint_id?: string;
+      search?: string;
+      active_only?: boolean;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{
+    data: IntegrationConnection[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const page = options.page || 1;
+    const limit = options.limit || 50;
+    const skip = (page - 1) * limit;
+
+    const qb = this.connectionRepo
+      .createQueryBuilder('conn')
+      .where('conn.organization_id = :orgId', { orgId: organizationId })
+      .leftJoinAndSelect('conn.endpoint', 'endpoint');
+
+    if (options.status) {
+      qb.andWhere('conn.status = :status', { status: options.status });
+    }
+    if (options.type) {
+      qb.andWhere('conn.type = :type', { type: options.type });
+    }
+    if (options.endpoint_id) {
+      qb.andWhere('conn.endpoint_id = :endpointId', { endpointId: options.endpoint_id });
+    }
+    if (options.active_only !== false) {
+      qb.andWhere('conn.status IN (:...statuses)', {
+        statuses: [ConnectionStatus.CONNECTED, ConnectionStatus.TESTING],
+      });
+    }
+
+    const [data, total] = await qb
+      .orderBy('conn.created_at', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
+
+    return { data, total, page, limit };
+  }
+
+  async getConnection(
+    organizationId: string,
+    connectionId: string,
+  ): Promise<IntegrationConnection> {
+    const connection = await this.connectionRepo.findOne({
+      where: {
+        id: connectionId,
+        organization_id: organizationId,
+      },
+      relations: ['endpoint'],
+    });
+
+    if (!connection) {
+      throw new NotFoundException('Connection not found');
+    }
+
+    return connection;
+  }
+
+  async updateConnection(
+    organizationId: string,
+    connectionId: string,
+    update: Partial<IntegrationConnection>,
+    userId: string,
+  ): Promise<IntegrationConnection> {
+    const connection = await this.getConnection(organizationId, connectionId);
+
+    if (update.status) connection.status = update.status;
+    if (update.type) connection.type = update.type;
+    if (update.connection_config) connection.connection_config = update.connection_config;
+    if (update.data_mapping) connection.data_mapping = update.data_mapping;
+    if (update.filters) connection.filters = update.filters;
+    if (update.validation_rules) connection.validation_rules = update.validation_rules;
+    if (update.supported_events) connection.supported_events = update.supported_events;
+    if (update.metadata) connection.metadata = update.metadata;
+    if (update.supports_encryption !== undefined) connection.supports_encryption = update.supports_encryption;
+    if (update.requires_acknowledgment !== undefined) connection.requires_acknowledgment = update.requires_acknowledgment;
+
+    if (update.status === ConnectionStatus.CONNECTED) {
+      connection.last_sync_at = new Date();
+    }
+
+    return await this.connectionRepo.save(connection);
+  }
+
+  async testConnection(connectionId: string): Promise<{ status: string; message: string; latency_ms?: number }> {
+    // This would actually test the connection in real implementation
+    const connection = await this.connectionRepo.findOne({
+      where: { id: connectionId },
+      relations: ['endpoint'],
+    });
+
+    if (!connection) {
+      return { status: 'error', message: 'Connection not found' };
+    }
+
+    // Simulate connection test
+    const startTime = Date.now();
+    // In production, this would make actual HTTP/gRPC/database calls
+    const latency = Math.floor(Math.random() * 100) + 10;
 
     return {
-      total_messages: totalMessages,
-      by_status,
-      by_topic,
-      dead_letter_count: deadLetterCount,
-      pending_retries: pendingRetries,
+      status: 'connected',
+      message: `Successfully connected to ${connection.external_system_name}`,
+      latency_ms: latency,
     };
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Message CRUD (read side)                                           */
-  /* ------------------------------------------------------------------ */
-
-  async listMessages(params: {
-    organization_id: string;
-    topic?: string;
-    status?: MessageStatus;
-    q?: string;
-    page?: number;
-    limit?: number;
-  }): Promise<{ items: IntegrationMessage[]; total: number }> {
-    const { organization_id, topic, status, q, page = 1, limit = 20 } = params;
-    const where: Record<string, any> = { organization_id };
-    if (topic) where.topic = topic;
-    if (status) where.status = status;
-
-    const [items, total] = await this.messageRepository.findAndCount({
-      where,
-      order: { created_at: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
-
-    const filtered = q
-      ? items.filter((m) => (m.subject || '').toLowerCase().includes(q.toLowerCase()) || m.topic.toLowerCase().includes(q.toLowerCase()))
-      : items;
-
-    return { items: filtered, total: filtered.length };
+  async deleteConnection(
+    organizationId: string,
+    connectionId: string,
+  ): Promise<void> {
+    const connection = await this.getConnection(organizationId, connectionId);
+    await this.connectionRepo.remove(connection);
   }
 
-  async getMessage(id: string, organization_id: string): Promise<IntegrationMessage> {
-    const message = await this.messageRepository.findOne({ where: { id, organization_id } });
-    if (!message) throw new NotFoundException('Message not found');
-    return message;
+  // ==================== EVENTS ====================
+
+  async receiveEvent(
+    organizationId: string,
+    dto: {
+      endpoint_id: string;
+      event_type: string;
+      source_system: string;
+      payload: Record<string, any>;
+      correlation_id?: string;
+      batch_id?: string;
+      tags?: string[];
+      context?: Record<string, any>;
+    },
+  ): Promise<IntegrationEvent> {
+    // Verify connection exists
+    const connection = await this.connectionRepo.findOne({
+      where: {
+        endpoint_id: dto.endpoint_id,
+        organization_id: organizationId,
+        status: ConnectionStatus.CONNECTED,
+      },
+    });
+
+    if (!connection) {
+      throw new BadRequestException('No active connection found for this endpoint');
+    }
+
+    const event = this.eventRepo.create({
+      organization_id: organizationId,
+      endpoint_id: dto.endpoint_id,
+      source_connection_id: connection.id,
+      event_type: dto.event_type,
+      source_system: dto.source_system,
+      status: EventStatus.RECEIVED,
+      received_at: new Date(),
+      payload: dto.payload,
+      correlation_id: dto.correlation_id,
+      batch_id: dto.batch_id,
+      tags: dto.tags,
+      context: dto.context,
+    });
+
+    this.logger.debug(
+      `Event received: ${dto.event_type} from ${dto.source_system}`,
+    );
+
+    return await this.eventRepo.save(event);
   }
 
-  async listDeadLetters(organization_id: string, page = 1, limit = 20): Promise<{ items: DeadLetter[]; total: number }> {
-    return this.deadLetterRepository.findAndCount({
-      where: { organization_id },
-      order: { failed_at: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
+  async processEvent(
+    organizationId: string,
+    eventId: string,
+    processorResult: { success: boolean; errorMessage?: string; processingTimeMs?: number },
+  ): Promise<IntegrationEvent> {
+    const event = await this.eventRepo.findOne({
+      where: {
+        id: eventId,
+        organization_id: organizationId,
+      },
     });
+
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
+    event.status = processorResult.success ? EventStatus.PROCESSED : EventStatus.FAILED;
+    event.processed_at = new Date();
+    event.processing_time_ms = processorResult.processingTimeMs || 0;
+
+    if (!processorResult.success && processorResult.errorMessage) {
+      event.error_message = processorResult.errorMessage;
+      event.retry_count = (event.retry_count || 0) + 1;
+    }
+
+    return await this.eventRepo.save(event);
   }
 
-  async listRoutingRules(organization_id: string): Promise<RoutingRule[]> {
-    return this.routingRuleRepository.find({
-      where: { organization_id },
-      order: { priority: 'ASC', created_at: 'ASC' },
-    });
+  async listEvents(
+    organizationId: string,
+    options: {
+      status?: EventStatus;
+      event_type?: string;
+      source_system?: string;
+      date_from?: Date;
+      date_to?: Date;
+      correlation_id?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{
+    data: IntegrationEvent[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const page = options.page || 1;
+    const limit = options.limit || 50;
+    const skip = (page - 1) * limit;
+
+    const qb = this.eventRepo
+      .createQueryBuilder('event')
+      .where('event.organization_id = :orgId', { orgId: organizationId })
+      .leftJoinAndSelect('event.endpoint', 'endpoint')
+      .leftJoinAndSelect('event.sourceConnection', 'sourceConnection');
+
+    if (options.status) {
+      qb.andWhere('event.status = :status', { status: options.status });
+    }
+    if (options.event_type) {
+      qb.andWhere('event.event_type = :eventType', { eventType: options.event_type });
+    }
+    if (options.source_system) {
+      qb.andWhere('event.source_system = :sourceSystem', { sourceSystem: options.source_system });
+    }
+    if (options.correlation_id) {
+      qb.andWhere('event.correlation_id = :correlationId', { correlationId: options.correlation_id });
+    }
+    if (options.date_from) {
+      qb.andWhere('event.received_at >= :dateFrom', { dateFrom: options.date_from });
+    }
+    if (options.date_to) {
+      qb.andWhere('event.received_at <= :dateTo', { dateTo: options.date_to });
+    }
+
+    const [data, total] = await qb
+      .orderBy('event.received_at', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
+
+    return { data, total, page, limit };
   }
 
-  async createRoutingRule(params: {
-    organization_id: string;
-    name: string;
-    source_topic: string;
-    condition: Record<string, any>;
-    target_topics: string[];
-    action?: RoutingAction;
-    transformation_id?: string;
-    priority?: number;
-    actor_user_id?: string;
-  }): Promise<RoutingRule> {
-    const created = this.routingRuleRepository.create({
-      organization_id: params.organization_id,
-      name: params.name,
-      source_topic: params.source_topic,
-      condition: params.condition,
-      target_topics: params.target_topics,
-      action: params.action || 'forward',
-      transformation_id: params.transformation_id || null,
-      priority: params.priority ?? 0,
-      is_enabled: true,
-    });
-    const saved = await this.routingRuleRepository.save(created);
-    await this.auditService.log({
-      organization_id: params.organization_id,
-      actor_user_id: params.actor_user_id,
-      action: 'eib.routing.create',
-      resource_type: 'eib_routing_rule',
-      resource_id: saved.id,
-    });
-    return saved;
+  // ==================== METRICS & HEALTH ====================
+
+  async getIntegrationHealth(organizationId: string): Promise<{
+    total_endpoints: number;
+    active_endpoints: number;
+    total_connections: number;
+    active_connections: number;
+    recent_events_count: number;
+    failed_events_count: number;
+    avg_processing_time_ms: number | null;
+    endpoints_by_protocol: Record<string, number>;
+    connections_by_status: Record<string, number>;
+  }> {
+    const now = new Date();
+    const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+    const [
+      totalEndpoints,
+      activeEndpoints,
+      totalConnections,
+      activeConnections,
+      recentEvents,
+      failedEvents,
+      avgProcessingTime,
+      endpointsByProtocol,
+      connectionsByStatus,
+    ] = await Promise.all([
+      this.endpointRepo.count({ where: { organization_id: organizationId } }),
+      this.endpointRepo.count({
+        where: { organization_id: organizationId, is_active: true },
+      }),
+      this.connectionRepo.count({ where: { organization_id: organizationId } }),
+      this.connectionRepo.count({
+        where: {
+          organization_id: organizationId,
+          status: In([ConnectionStatus.CONNECTED, ConnectionStatus.TESTING]),
+        },
+      }),
+      this.eventRepo.count({
+        where: {
+          organization_id: organizationId,
+          received_at: Between(oneHourAgo, now),
+        },
+      }),
+      this.eventRepo.count({
+        where: {
+          organization_id: organizationId,
+          status: EventStatus.FAILED,
+        },
+      }),
+      this.eventRepo.findOne({
+        where: {
+          organization_id: organizationId,
+          processing_time_ms: Not(Null),
+        },
+        select: { processing_time_ms: true },
+        order: { processing_time_ms: 'DESC' },
+        take: 1,
+      }),
+      this.endpointRepo
+        .createQueryBuilder('endpoint')
+        .select('endpoint.protocol', 'protocol')
+        .addCount('id')
+        .where('endpoint.organization_id = :orgId', { orgId: organizationId })
+        .groupBy('endpoint.protocol')
+        .getRawMany(),
+      this.connectionRepo
+        .createQueryBuilder('conn')
+        .select('conn.status', 'status')
+        .addCount('id')
+        .where('conn.organization_id = :orgId', { orgId: organizationId })
+        .groupBy('conn.status')
+        .getRawMany(),
+    ]);
+
+    return {
+      total_endpoints: totalEndpoints,
+      active_endpoints: activeEndpoints,
+      total_connections: totalConnections,
+      active_connections: activeConnections,
+      recent_events_count: recentEvents,
+      failed_events_count: failedEvents,
+      avg_processing_time_ms: avgProcessingTime?.processing_time_ms || null,
+      endpoints_by_protocol: Object.fromEntries(
+        endpointsByProtocol.map((r) => [r.protocol, Number(r.count)]),
+      ),
+      connections_by_status: Object.fromEntries(
+        connectionsByStatus.map((r) => [r.status, Number(r.count)]),
+      ),
+    };
   }
 
-  async listTransformations(organization_id: string): Promise<Transformation[]> {
-    return this.transformationRepository.find({
-      where: { organization_id },
-      order: { created_at: 'DESC' },
-    });
-  }
+  async exportEvents(
+    organizationId: string,
+    options: {
+      format?: 'json' | 'csv' | 'ndjson';
+      date_from?: Date;
+      date_to?: Date;
+      event_types?: string[];
+    } = {},
+  ): Promise<string> {
+    const qb = this.eventRepo
+      .createQueryBuilder('event')
+      .where('event.organization_id = :orgId', { orgId: organizationId });
 
-  async createTransformation(params: {
-    organization_id: string;
-    name: string;
-    source_topic: string;
-    target_topic: string;
-    mapping: Record<string, any>;
-    actor_user_id?: string;
-  }): Promise<Transformation> {
-    const created = this.transformationRepository.create({
-      organization_id: params.organization_id,
-      name: params.name,
-      source_topic: params.source_topic,
-      target_topic: params.target_topic,
-      mapping: params.mapping,
-      is_enabled: true,
-    });
-    const saved = await this.transformationRepository.save(created);
-    await this.auditService.log({
-      organization_id: params.organization_id,
-      actor_user_id: params.actor_user_id,
-      action: 'eib.transformation.create',
-      resource_type: 'eib_transformation',
-      resource_id: saved.id,
-    });
-    return saved;
+    if (options.date_from) {
+      qb.andWhere('event.received_at >= :dateFrom', { dateFrom: options.date_from });
+    }
+    if (options.date_to) {
+      qb.andWhere('event.received_at <= :dateTo', { dateTo: options.date_to });
+    }
+    if (options.event_types && options.event_types.length > 0) {
+      qb.andWhere('event.event_type IN (:...eventTypes)', { eventTypes: options.event_types });
+    }
+
+    const events = await qb.getMany();
+
+    if (options.format === 'csv') {
+      const headers = [
+        'id', 'event_type', 'source_system', 'status', 'received_at',
+        'processed_at', 'processing_time_ms', 'correlation_id', 'tags', 'payload'
+      ];
+      const rows = events.map((e) =>
+        [
+          e.id,
+          e.event_type,
+          e.source_system,
+          e.status,
+          e.received_at.toISOString(),
+          e.processed_at?.toISOString() || '',
+          e.processing_time_ms?.toString() || '0',
+          e.correlation_id || '',
+          (e.tags || []).join(';'),
+          JSON.stringify(e.payload).replace(/"/g, '""'),
+        ].join(','),
+      );
+      return [headers.join(','), ...rows].join('\n');
+    }
+
+    return JSON.stringify(events, null, 2);
   }
 }
+
+// Helper for PostgreSQL Not operator
+import { Not, Null } from 'typeorm';

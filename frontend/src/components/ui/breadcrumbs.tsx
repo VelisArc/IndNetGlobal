@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronRight, Home } from 'lucide-react';
+import { ChevronRight, Home } from '@/components/icons/lucide-fallback';
 
 const pathLabels: Record<string, string> = {
   workspace: 'Dashboard',

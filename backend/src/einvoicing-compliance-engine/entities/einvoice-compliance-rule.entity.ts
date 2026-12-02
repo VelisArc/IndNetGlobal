@@ -1,0 +1,1 @@
+export { EinvoiceComplianceRule } from './index';

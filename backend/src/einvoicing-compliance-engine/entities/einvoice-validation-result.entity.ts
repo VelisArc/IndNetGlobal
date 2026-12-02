@@ -1,0 +1,1 @@
+export { EinvoiceValidationResult } from './index';

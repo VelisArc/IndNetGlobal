@@ -1,0 +1,63 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  Index,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+export type ProgramStatus = 'active' | 'inactive' | 'archived';
+export type ProgramTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond';
+
+@Entity('partner_programs')
+@Index(['organizationId'])
+export class PartnerProgram {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'organization_id', length: 100 })
+  organizationId!: string;
+
+  @Column({ length: 200 })
+  name!: string;
+
+  @Column({ length: 500, nullable: true })
+  description?: string;
+
+  @Column({ type: 'varchar', length: 20 })
+  tier!: ProgramTier;
+
+  @Column({ type: 'decimal', precision: 5, scale: 4 })
+  commissionRate!: number;
+
+  @Column({ name: 'min_annual_revenue', type: 'decimal', precision: 14, scale: 2, default: 0 })
+  minAnnualRevenue!: number;
+
+  @Column({ name: 'min_deal_count', type: 'int', default: 0 })
+  minDealCount!: number;
+
+  @Column({ name: 'discount_allowed', type: 'decimal', precision: 5, scale: 4, default: 0 })
+  discountAllowed!: number;
+
+  @Column({ name: 'benefits', type: 'jsonb', default: '{}' })
+  benefits?: string;
+
+  @Column({ name: 'requirements', type: 'jsonb', default: '{}' })
+  requirements?: string;
+
+  @Column({ type: 'varchar', length: 20, default: 'active' })
+  status!: ProgramStatus;
+
+  @Column({ name: 'effective_from', type: Date })
+  effectiveFrom!: Date;
+
+  @Column({ name: 'effective_to', type: Date, nullable: true })
+  effectiveTo?: Date;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt!: Date;
+}

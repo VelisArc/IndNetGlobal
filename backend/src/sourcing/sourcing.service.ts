@@ -17,18 +17,9 @@ import {
   requireString,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import {
-  SourcingBid,
-  type SourcingBidLineItem,
-} from './entities/sourcing-bid.entity';
-import {
-  RFX_TYPES,
-  type RfxEvaluationWeights,
-  type RfxInvitedSupplier,
-  type RfxLineItem,
-  type RfxType,
-  SourcingRfx,
-} from './entities/sourcing-rfx.entity';
+import { SupplierDiversityService } from '../supplier-diversity/supplier-diversity.service';
+import { SourcingBid, SourcingBidLineItem } from './entities/sourcing-bid.entity';
+import { RFX_TYPES, RfxEvaluationWeights, RfxInvitedSupplier, RfxLineItem, RfxType, SourcingRfx } from './entities/sourcing-rfx.entity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -42,6 +33,7 @@ export class SourcingService {
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
     @Optional() private readonly webhooks?: WebhooksService,
+    @Optional() private readonly diversity?: SupplierDiversityService,
   ) {}
 
   private normalizeWeights(raw: any): RfxEvaluationWeights {
@@ -567,10 +559,10 @@ export class SourcingService {
     return scored;
   }
 
-  async shortlistBid(actor: any, rfxId: string, bidId: string) {
+  async shortlistBid(actor: any, rfx_id: string, bidId: string) {
     const orgId = actor.organization_id;
     const bid = await this.bidRepo.findOne({
-      where: { id: bidId, rfx_id: rfxId, organization_id: orgId },
+      where: { id: bidId, rfx_id: rfx_id, organization_id: orgId },
     });
     if (!bid) throw new NotFoundException('Sourcing bid not found');
     if (bid.status === 'awarded' || bid.status === 'rejected') {
@@ -587,6 +579,14 @@ export class SourcingService {
     body: { notes?: string; delivery_date?: string } = {},
   ) {
     const orgId = actor.organization_id;
+    if (this.diversity) {
+      const eligibility = await this.diversity.checkAwardEligibility(orgId, rfxId);
+      if (eligibility.applicable && eligibility.enforce_on_award && !eligibility.eligible) {
+        throw new ConflictException(
+          `Supplier diversity requirement blocks this award: ${eligibility.reason}`,
+        );
+      }
+    }
     const result = await this.dataSource.transaction(async (manager) => {
       const rfxRepo = manager.getRepository(SourcingRfx);
       const bidRepo = manager.getRepository(SourcingBid);

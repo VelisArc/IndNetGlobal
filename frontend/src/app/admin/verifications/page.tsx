@@ -10,7 +10,7 @@ import {
   RefreshCw,
   ShieldCheck,
   XCircle,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiErrorMessage, apiGet, apiPost, resolveAssetUrl } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';

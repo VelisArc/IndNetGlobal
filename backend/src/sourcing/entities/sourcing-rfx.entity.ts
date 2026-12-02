@@ -65,16 +65,16 @@ export class SourcingRfx {
   @Column({ length: 240 })
   title: string;
 
-  @Column({ length: 10, default: 'rfq' })
+  @Column({ type: 'varchar', length: 10, default: 'rfq' })
   type: RfxType;
 
-  @Column({ length: 24, default: 'draft' })
+  @Column({ type: 'varchar', length: 24, default: 'draft' })
   status: RfxStatus;
 
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   submission_deadline: string | null;
 
   @Column({ length: 200, default: '' })

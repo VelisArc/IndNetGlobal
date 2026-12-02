@@ -7,11 +7,8 @@
  * hidden by strong ones (and vice versa).
  */
 
-import {
-  DEFAULT_RISK_WEIGHTS,
-  type RiskBand,
-  type RiskWeights,
-} from './entities/supplier-risk-config.entity';
+import { DEFAULT_RISK_WEIGHTS, RiskWeights } from './entities/supplier-risk-config.entity';
+import { RiskBand } from './entities/supplier-risk-snapshot.entity';
 
 export interface RiskComponentInput {
   /** On-time share of completed deliveries (0-1), null when no data. */

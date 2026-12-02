@@ -48,7 +48,7 @@ export class QuoteRequest {
   @Column({ length: 100, nullable: true })
   category: string;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   expected_delivery: string;
 
   @Column({ length: 100, nullable: true })
@@ -69,7 +69,7 @@ export class QuoteRequest {
   @Column('decimal', { precision: 15, scale: 2, nullable: true })
   budget_estimate: number;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   deadline: string;
 
   @Column({ type: 'simple-json', nullable: true })

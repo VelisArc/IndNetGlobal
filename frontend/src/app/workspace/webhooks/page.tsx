@@ -11,7 +11,7 @@ import {
   Copy,
   CheckCircle2,
   AlertCircle,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

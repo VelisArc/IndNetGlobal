@@ -24,7 +24,7 @@ export class PasswordReset {
   attempts: number;
 
   // Identifier embedded in the short-lived reset JWT so that a token can be
-  // consumed exactly once.
+  // consumed exactly once;
   @Column({ nullable: true })
   reset_jti: string;
 
@@ -43,3 +43,4 @@ export class PasswordReset {
   @CreateDateColumn()
   created_at: Date;
 }
+

@@ -20,18 +20,7 @@ import {
   requireString,
   requireUuid,
 } from '../utils/validation.util';
-import {
-  GST_EWAY_STATUSES,
-  GST_REGISTRATION_TYPES,
-  GST_STATE_CODES,
-  GST_TDS_TCS_SECTIONS,
-  GstEInvoice,
-  GstEwayBill,
-  GstTaxProfile,
-  GstTdsTcsEntry,
-  type GstTdsTcsSection,
-  inspectGstin,
-} from './entities/gst.entity';
+import { GST_EWAY_STATUSES, GST_REGISTRATION_TYPES, GST_STATE_CODES, GST_TDS_TCS_SECTIONS, GstEInvoice, GstEwayBill, GstTaxProfile, GstTdsTcsEntry, GstTdsTcsSection, inspectGstin } from './entities/gst.entity';
 import { HsnSacCode, HSN_SEED } from './entities/hsn-master.entity';
 
 interface Actor {
@@ -188,12 +177,12 @@ export function computeGst(
 }
 
 /** e-Way Bill validity window derived from declared distance. */
-export function ewayValidityDays(distanceKm: number): number {
-  if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+export function ewayValidityDays(distance_km: number): number {
+  if (!Number.isFinite(distance_km) || distance_km <= 0) {
     throw new BadRequestException('distance_km must be a positive number');
   }
-  if (distanceKm <= 100) return 1;
-  return Math.ceil(distanceKm / 100);
+  if (distance_km <= 100) return 1;
+  return Math.ceil(distance_km / 100);
 }
 
 export function ewayValidUpto(from: Date, distanceKm: number): string {
@@ -269,7 +258,7 @@ export function buildEinvoicePayload(params: EinvoicePayloadParams): Record<stri
       Dt: String(invoice.invoice_date).slice(0, 10),
     },
     SellerDtls: {
-      Gstin: seller.gstin,
+      gstin: seller.gstin,
       LglNm: seller.legal_name || seller.trade_name || '',
       TrdNm: seller.trade_name || seller.legal_name || '',
       Addr1: seller.address || '',
@@ -280,7 +269,7 @@ export function buildEinvoicePayload(params: EinvoicePayloadParams): Record<stri
       Em: seller.contact_email || undefined,
     },
     BuyerDtls: {
-      Gstin: buyer.gstin,
+      gstin: buyer.gstin,
       LglNm: buyer.legal_name,
       TrdNm: buyer.legal_name,
       Addr1: buyer.address || '',
@@ -299,7 +288,7 @@ export function buildEinvoicePayload(params: EinvoicePayloadParams): Record<stri
       Stcd: buyer.state_code || '',
     },
     ShipDtls: {
-      Gstin: buyer.gstin,
+      gstin: buyer.gstin,
       LglNm: buyer.legal_name,
       Addr1: buyer.address || '',
       Loc: '',
@@ -679,7 +668,7 @@ export class GstService implements OnModuleInit {
     });
 
     const qrPayload = JSON.stringify({
-      Irn: irn,
+      irn: irn,
       SellerGstin: profile.gstin,
       BuyerGstin: buyerGstin,
       DocNo: invoice.invoice_number,

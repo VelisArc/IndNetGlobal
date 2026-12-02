@@ -89,7 +89,7 @@ export interface AutomationRuleInput {
   name: string;
   description?: string;
   trigger_event: string;
-  is_active?: boolean;
+  isActive?: boolean;
   priority?: number;
   conditions?: unknown;
   actions?: unknown;
@@ -208,7 +208,7 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
       name,
       description: requireString(body.description, 'description', { max: 500 }) || '',
       trigger_event: triggerEvent,
-      is_active: body.is_active !== false,
+      is_active: body.isActive !== false,
       priority: Math.round(
         requireNumber(body.priority, 'priority', { min: 0, max: 1000 }) ?? 50,
       ),
@@ -294,8 +294,8 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
         }) ?? 200,
       );
     }
-    if (body.is_active !== undefined) {
-      rule.is_active = Boolean(body.is_active);
+    if (body.isActive !== undefined) {
+      rule.is_active = Boolean(body.isActive);
       if (rule.is_active) rule.failure_count = 0;
     }
     if (body.conditions !== undefined || body.actions !== undefined) {
@@ -391,7 +391,7 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
       .createQueryBuilder('run')
       .where('run.organization_id = :orgId', { orgId });
     if (filters.rule_id) {
-      qb.andWhere('run.rule_id = :ruleId', { ruleId: filters.rule_id });
+      qb.andWhere('run.rule_id = :ruleId', { rule_id: filters.rule_id });
     }
     if (filters.status) {
       if (!Object.values(AutomationRunStatus).includes(filters.status as AutomationRunStatus)) {
@@ -652,7 +652,7 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     const runsToday = await this.runRepo
       .createQueryBuilder('run')
       .where('run.organization_id = :orgId', { orgId: rule.organization_id })
-      .andWhere('run.rule_id = :ruleId', { ruleId: rule.id })
+      .andWhere('run.rule_id = :ruleId', { rule_id: rule.id })
       .andWhere('run.created_at >= :since', { since })
       .getCount();
     const limit = Math.min(MAX_RUNS_PER_DAY, Math.max(1, rule.max_runs_per_day));
@@ -673,7 +673,7 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     const recent = await this.runRepo
       .createQueryBuilder('run')
       .where('run.organization_id = :orgId', { orgId: rule.organization_id })
-      .andWhere('run.rule_id = :ruleId', { ruleId: rule.id })
+      .andWhere('run.rule_id = :ruleId', { rule_id: rule.id })
       .andWhere('run.status = :status', { status: AutomationRunStatus.THROTTLED })
       .andWhere('run.created_at >= :since', { since })
       .getCount();
@@ -903,11 +903,11 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
   // ------------------------------------------------------- scheduled checks
 
   /** Org-scoped evaluation used by both the bus and the scheduled checks. */
-  async dispatchToOrg(orgId: string, eventType: string, data: Record<string, any>): Promise<number> {
-    const event: DomainEvent = { organization_id: orgId, event_type: eventType, data };
+  async dispatchToOrg(orgId: string, event_type: string, data: Record<string, any>): Promise<number> {
+    const event: DomainEvent = { organization_id: orgId, event_type: event_type, data };
     const rules = await this.ruleRepo.find({ where: { organization_id: orgId, is_active: true } });
     const candidates = rules.filter(
-      (rule) => rule.trigger_event === eventType || rule.trigger_event === '*',
+      (rule) => rule.trigger_event === event_type || rule.trigger_event === '*',
     );
     if (!candidates.length) return 0;
     candidates.sort(
@@ -1150,7 +1150,7 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
         dry_run: true,
         actions: (rule.actions || []).map((action) => ({
           type: action.type,
-          detail: renderTemplate(action.title || action.subject || action.body || '', context, 400),
+          detail: renderTemplate(action.title || (action as any).subject || action.body || '', context, 400),
         })),
       };
     }

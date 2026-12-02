@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Download, ExternalLink, Mail, Pencil, RefreshCw, Search, UserPlus, Users2, X } from 'lucide-react';
+import { Download, ExternalLink, Mail, Pencil, RefreshCw, Search, UserPlus, Users2, X } from '@/components/icons/lucide-fallback';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';

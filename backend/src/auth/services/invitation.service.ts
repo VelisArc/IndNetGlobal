@@ -23,7 +23,7 @@ export interface InvitationService {
     message?: string,
   ): Promise<Invitation>;
   accept(invitationId: string, userId: string): Promise<void>;
-  revoke(invitationId: string, organizationId: string): Promise<void>;
+  revoke(invitationId: string, organization_id: string): Promise<void>;
   getPendingByOrg(organizationId: string): Promise<Invitation[]>;
 }
 
@@ -94,11 +94,11 @@ export class InvitationService {
     return saved;
   }
 
-  async revoke(invitationId: string, organizationId: string): Promise<void> {
+  async revoke(invitationId: string, organization_id: string): Promise<void> {
     const invitation = await this.invitationRepo.findOne({
       where: {
         id: invitationId,
-        organization_id: organizationId,
+        organization_id: organization_id,
         status: 'pending',
       },
     });

@@ -1,4 +1,4 @@
-import {
+﻿import {
   Injectable,
   Logger,
   NotFoundException,
@@ -24,7 +24,7 @@ import { requireEnum, requireString } from '../utils/validation.util';
 import { decodeUploadFilename } from '../utils/upload-validation.util';
 
 export interface SendMessageDto {
-  conversationId: string;
+  conversation_id: string;
   senderId: string;
   content: string;
   messageType?: string;
@@ -103,12 +103,12 @@ export class ChatService {
     return participant;
   }
 
-  async getMessageForUser(messageId: string, userId: string): Promise<Message> {
+  async getMessageForUser(messageId: string, user_id: string): Promise<Message> {
     const message = await this.messageRepo.findOne({
       where: { id: messageId },
     });
     if (!message) throw new NotFoundException('Message not found');
-    await this.assertParticipant(message.conversation_id, userId);
+    await this.assertParticipant(message.conversation_id, user_id);
     return message;
   }
 
@@ -443,7 +443,7 @@ export class ChatService {
   // ============================================================
 
   async sendMessage(dto: SendMessageDto): Promise<Message> {
-    await this.assertParticipant(dto.conversationId, dto.senderId);
+    await this.assertParticipant(dto.conversation_id, dto.senderId);
     const rawAttachments = Array.isArray(dto.attachments)
       ? dto.attachments
       : [];
@@ -460,7 +460,7 @@ export class ChatService {
       );
     }
     const msg = this.messageRepo.create({
-      conversation_id: dto.conversationId,
+      conversation_id: dto.conversation_id,
       sender_id: dto.senderId,
       content: content || '',
       message_type: dto.messageType || 'text',
@@ -468,14 +468,14 @@ export class ChatService {
     });
     const saved = await this.messageRepo.save(msg);
 
-    await this.conversationRepo.update(dto.conversationId, {
+    await this.conversationRepo.update(dto.conversation_id, {
       updated_at: new Date(),
     });
 
     // Notify other participants
     try {
       const participants = await this.participantRepo.find({
-        where: { conversation_id: dto.conversationId },
+        where: { conversation_id: dto.conversation_id },
       });
 
       const recipients = participants.filter((p) => {
@@ -498,7 +498,7 @@ export class ChatService {
               body: `You have a new message in a conversation`,
               priority: 'normal',
               action_data: {
-                conversation_id: dto.conversationId,
+                conversation_id: dto.conversation_id,
                 message_id: saved.id,
               },
             }),
@@ -523,7 +523,7 @@ export class ChatService {
           where: { id: dto.senderId },
           select: ['id', 'first_name', 'last_name', 'avatar_url'],
         });
-        this.realtime.emitNewMessage(dto.conversationId, {
+        this.realtime.emitNewMessage(dto.conversation_id, {
           ...saved,
           sender_name: sender
             ? `${sender.first_name ?? ''} ${sender.last_name ?? ''}`.trim()
@@ -612,8 +612,8 @@ export class ChatService {
     return this.messageRepo.save(msg);
   }
 
-  async deleteMessage(messageId: string, userId: string): Promise<void> {
-    await this.assertMessageOwner(messageId, userId);
+  async deleteMessage(messageId: string, user_id: string): Promise<void> {
+    await this.assertMessageOwner(messageId, user_id);
     await this.messageRepo.update(messageId, {
       is_deleted: true,
       deleted_at: new Date(),
@@ -693,7 +693,7 @@ export class ChatService {
   // ============================================================
 
   async createNotification(data: {
-    user_id: string;
+    userId: string;
     type: string;
     title: string;
     body: string;
@@ -716,9 +716,9 @@ export class ChatService {
     });
   }
 
-  async markAsRead(notificationId: string, userId: string): Promise<void> {
+  async markAsRead(notificationId: string, user_id: string): Promise<void> {
     const result = await this.notificationRepo.update(
-      { id: notificationId, user_id: userId },
+      { id: notificationId, user_id: user_id },
       {
         is_read: true,
         read_at: new Date(),
@@ -1218,7 +1218,7 @@ export class ChatService {
         'p.conversation_id = m.conversation_id AND p.user_id = :userId AND p.is_active = :active',
         { userId, active: true },
       )
-      .where('m.is_deleted = :isDeleted', { isDeleted: false })
+      .where('m.is_deleted = :isDeleted', { is_deleted: false })
       .andWhere('m.content LIKE :query', { query: `%${query.trim()}%` });
     if (conversationId) {
       qb.andWhere('m.conversation_id = :convId', { convId: conversationId });

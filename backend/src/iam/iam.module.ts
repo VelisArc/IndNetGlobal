@@ -15,6 +15,27 @@ import { TeamRepository } from './repositories/team.repository';
 import { AuditModule } from '../audit/audit.module';
 import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { OrganizationRoleRequest } from './entities/organization-role-request.entity';
+import { SecurityAuditLog } from './entities/security-audit-log.entity';
+import { OrganizationSecuritySetting } from './entities/organization-security-setting.entity';
+
+// Advanced IAM entities
+import { RoleTemplate } from './entities/role-template.entity';
+import { PermissionPolicy } from './entities/permission-policy.entity';
+import { AccessRequest } from './entities/access-request.entity';
+import { JitAccessToken } from './entities/jit-access-token.entity';
+import { SessionAnalytics } from './entities/session-analytics.entity';
+
+// Advanced IAM repositories
+import { RoleTemplateRepository } from './repositories/role-template.repository';
+import { PermissionPolicyRepository } from './repositories/permission-policy.repository';
+import { SessionAnalyticsRepository } from './repositories/session-analytics.repository';
+
+// Advanced IAM service
+import { AdvancedIamService } from '../advanced-iam/advanced-iam.service';
+
+// Advanced IAM controller
+import { AdvancedIamController } from './controllers/advanced-iam.controller';
 
 @Module({
   imports: [
@@ -29,15 +50,37 @@ import { NotificationsModule } from '../notifications/notifications.module';
       ProductConnection,
       CompanyProfile,
       Product,
+      OrganizationRoleRequest,
+      SecurityAuditLog,
+      OrganizationSecuritySetting,
+      // Advanced IAM entities
+      RoleTemplate,
+      PermissionPolicy,
+      AccessRequest,
+      JitAccessToken,
+      SessionAnalytics,
     ]),
   ],
-  controllers: [IamController],
+  controllers: [IamController, AdvancedIamController],
   providers: [
     IamService,
     UserRepository,
     OrganizationRepository,
     TeamRepository,
+    // Advanced IAM providers
+    RoleTemplateRepository,
+    PermissionPolicyRepository,
+    SessionAnalyticsRepository,
+    AdvancedIamService,
   ],
-  exports: [IamService, UserRepository, OrganizationRepository, TeamRepository],
+  exports: [
+    IamService,
+    UserRepository,
+    OrganizationRepository,
+    TeamRepository,
+    TypeOrmModule,
+    // Advanced IAM exports
+    AdvancedIamService,
+  ],
 })
 export class IamModule {}

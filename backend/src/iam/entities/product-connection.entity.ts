@@ -16,7 +16,7 @@ import { Product } from '../../catalog/entities/product.entity';
  * organisation connection, so My Network stays reserved for direct company
  * relationships while the Product Ecosystem tab tracks every listing a buyer
  * connected to (including for personal accounts, which cannot create company
- * connections).
+ * connections);
  */
 @Entity('iam_product_connections')
 @Index(['buyer_org_id', 'product_id'], { unique: true })
@@ -74,3 +74,4 @@ export class ProductConnection {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

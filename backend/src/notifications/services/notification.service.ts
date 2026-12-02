@@ -24,8 +24,20 @@ export interface SendOptions {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/**
+ * Backwards-compatible alias.
+ *
+ * A number of domain services were written against a plural `NotificationsService`
+ * name. The implementation was renamed to the singular form, but the old
+ * import path is still used in a dozen modules. Exporting the alias keeps a
+ * single implementation and one provider registration, so the two spellings
+ * can never drift into two divergent notification pipelines.
+ */
+export { NotificationService as NotificationsService };
+
 @Injectable()
 export class NotificationService {
+
   private readonly logger = new Logger(NotificationService.name);
 
   constructor(
@@ -520,7 +532,7 @@ export class NotificationService {
   }
 
   async createNotification(data: {
-    user_id: string;
+    userId: string;
     type: string;
     title: string;
     body: string;
@@ -1060,6 +1072,121 @@ export class NotificationService {
   // ============================================================
   // Real-time notification broadcaster
   // ============================================================
+
+  // ============================================================
+  // Trade finance notifications
+  // ============================================================
+
+  /**
+   * Send a trade finance lifecycle notification.
+   *
+   * Trade finance events (application submitted, approved, funded, repayment
+   * due, credit limit near exhaustion) are organisation-scoped rather than
+   * user-scoped, so they are delivered to every active member of the owning
+   * tenant. `recipientUserId` narrows the fan-out to a single user when the
+   * event is addressed to one party (for example a financier).
+   *
+   * The `type` is used as the notification type; unknown types are stored
+   * verbatim so a new event can be emitted before its template exists.
+   */
+  async sendTradeFinanceNotification(payload: {
+    organization_id: string;
+    type: string;
+    title: string;
+    message: string;
+    recipient_user_id?: string | null;
+    resource_type?: string;
+    resource_id?: string;
+  }): Promise<{ sent: number }> {
+    const { organization_id, recipient_user_id } = payload;
+    const title = String(payload.title || '').slice(0, 300) || 'Notification';
+    const body = String(payload.message || '').slice(0, 2000);
+
+    if (recipient_user_id) {
+      const recipient = await this.userRepo.findOne({
+        where: { id: recipient_user_id },
+        select: ['id'],
+      });
+      if (!recipient) return { sent: 0 };
+      const ok = await this.sendInApp(recipient_user_id, {
+        title,
+        body,
+        type: payload.type,
+        action: '/workspace/trade-finance',
+        metadata: {
+          resource_type: payload.resource_type,
+          resource_id: payload.resource_id,
+        },
+      });
+      return { sent: ok ? 1 : 0 };
+    }
+
+    return this.broadcast(organization_id, {
+      type: payload.type,
+      title,
+      body,
+      metadata: {
+        action: '/workspace/trade-finance',
+        resource_type: payload.resource_type,
+        resource_id: payload.resource_id,
+      },
+    });
+  }
+
+  /**
+   * Publish an organisation-scoped notification to every active member.
+   *
+   * Domain services raise events such as "an auction started" or "a critical
+   * mobile crash was reported". Those events belong to a resource inside the
+   * tenant, so the resource type and id are recorded in `action_data` and the
+   * notification can be traced back to what caused it. Delivery is best
+   * effort: a failure here must never roll back the business transaction
+   * that produced the event, so callers can safely `.catch()` the result.
+   */
+  async sendNotification(payload: {
+    organization_id: string;
+    type: string;
+    title: string;
+    message: string;
+    resource_type?: string;
+    resource_id?: string;
+    priority?: string;
+    action_data?: Record<string, any>;
+  }): Promise<{ sent: number }> {
+    const organizationId = payload.organization_id;
+    if (!organizationId) {
+      throw new BadRequestException(
+        'organization_id is required to send a notification',
+      );
+    }
+    const users = await this.userRepo.find({
+      where: { organization_id: organizationId, status: 'active' },
+      select: ['id'],
+    });
+    if (!users.length) return { sent: 0 };
+
+    const actionData = {
+      ...(payload.action_data || {}),
+      ...(payload.resource_type
+        ? { resource_type: payload.resource_type }
+        : {}),
+      ...(payload.resource_id ? { resource_id: payload.resource_id } : {}),
+    };
+
+    const rows = users.map((user) =>
+      this.notificationRepo.create({
+        user_id: user.id,
+        type: payload.type,
+        title: payload.title,
+        body: payload.message,
+        priority: payload.priority || 'normal',
+        action_data: Object.keys(actionData).length ? actionData : null,
+      }),
+    );
+    const saved = await this.notificationRepo.save(rows);
+    saved.forEach((row) => this.emitToRecipient(row));
+    return { sent: saved.length };
+  }
 
   async broadcast(
     orgId: string,

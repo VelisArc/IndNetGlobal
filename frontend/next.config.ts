@@ -41,7 +41,8 @@ const nextConfig: NextConfig = {
     // framework's own heuristic.
     cpus: process.env.NEXT_BUILD_CPUS
       ? Number(process.env.NEXT_BUILD_CPUS)
-      : undefined,
+      : 1,
+    webpackMemoryOptimizations: true,
   },
   typescript: {
     ignoreBuildErrors: false,
@@ -81,7 +82,6 @@ const nextConfig: NextConfig = {
       { source: '/suppliers', destination: '/search?type=suppliers', permanent: true },
       // Workspace module aliases and legacy paths
       { source: '/workspace/procurement', destination: '/workspace/products?tab=blueprints', permanent: true },
-      { source: '/workspace/bom', destination: '/workspace/products?tab=blueprints', permanent: true },
       { source: '/workspace/catalog', destination: '/workspace/products', permanent: true },
       { source: '/workspace/billing', destination: '/workspace/subscriptions', permanent: true },
       { source: '/workspace/invoices', destination: '/workspace/payments', permanent: true },

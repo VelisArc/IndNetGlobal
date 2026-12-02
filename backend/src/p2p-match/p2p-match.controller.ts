@@ -30,7 +30,7 @@ import { MatchStatus } from './entities/p2p-match.entity';
 @ApiTags('procure-to-pay')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('private/p2p')
+@Controller('api/v1/private/p2p')
 export class P2PMatchController {
   constructor(private readonly p2p: P2PMatchService) {}
 

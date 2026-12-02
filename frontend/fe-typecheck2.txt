@@ -1,0 +1,1298 @@
+src/app/ai-model-registry/[id]/page.tsx(8,45): error TS2305: Module '"lucide-react"' has no exported member 'Github'.
+src/app/ai-model-registry/[id]/page.tsx(78,53): error TS2345: Argument of type 'Partial<Model>' is not assignable to parameter of type 'UpdateModelDto'.
+  Types of property 'description' are incompatible.
+    Type 'string | null | undefined' is not assignable to type 'string | undefined'.
+      Type 'null' is not assignable to type 'string | undefined'.
+src/app/ai-model-registry/[id]/page.tsx(183,33): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(187,33): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(191,33): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(195,33): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(541,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(545,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(549,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(670,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/[id]/page.tsx(674,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/create/page.tsx(52,27): error TS18048: 'formData.tags' is possibly 'undefined'.
+src/app/ai-model-registry/create/page.tsx(53,32): error TS2488: Type 'string[] | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+src/app/ai-model-registry/create/page.tsx(59,26): error TS18048: 'formData.tags' is possibly 'undefined'.
+src/app/ai-model-registry/create/page.tsx(181,18): error TS18048: 'formData.tags' is possibly 'undefined'.
+src/app/ai-model-registry/page.tsx(8,91): error TS2305: Module '"lucide-react"' has no exported member 'Github'.
+src/app/ai-model-registry/page.tsx(87,16): error TS2345: Argument of type '{ sortBy: "name" | "created_at" | "updated_at" | "version_count" | "deployment_count" | undefined; sortOrder: string; status?: ModelStatus | "all"; type?: ModelType; framework?: ModelFramework; ... 5 more ...; limit?: number; }' is not assignable to parameter of type 'SetStateAction<ModelListFilters>'.
+  Type '{ sortBy: "name" | "created_at" | "updated_at" | "version_count" | "deployment_count" | undefined; sortOrder: string; status?: ModelStatus | "all"; type?: ModelType; framework?: ModelFramework; ... 5 more ...; limit?: number; }' is not assignable to type 'ModelListFilters'.
+    Types of property 'sortOrder' are incompatible.
+      Type 'string' is not assignable to type '"ASC" | "DESC" | undefined'.
+src/app/ai-model-registry/page.tsx(385,45): error TS2322: Type '{ children: string; side: string; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; className?: string | undefined; }'.
+  Property 'side' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; className?: string | undefined; }'.
+src/app/ai-model-registry/page.tsx(434,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/page.tsx(438,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/page.tsx(442,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/page.tsx(446,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/page.tsx(451,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/ai-model-registry/page.tsx(455,47): error TS2322: Type '{ children: (string | Element)[]; asChild: true; onClick: () => void; }' is not assignable to type 'IntrinsicAttributes & DropdownMenuItemProps'.
+  Property 'asChild' does not exist on type 'IntrinsicAttributes & DropdownMenuItemProps'.
+src/app/bi/page.tsx(3,25): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/bi/page.tsx(3,49): error TS2307: Cannot find module './components/BIDashboardList' or its corresponding type declarations.
+src/app/bi/page.tsx(4,25): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/bi/page.tsx(4,49): error TS2307: Cannot find module './components/BIWidgetBuilder' or its corresponding type declarations.
+src/app/bi/page.tsx(5,21): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/bi/page.tsx(5,45): error TS2307: Cannot find module './components/BIAnalytics' or its corresponding type declarations.
+src/app/security/components/SecurityEvents.tsx(153,21): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/security/page.tsx(3,27): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/security/page.tsx(4,24): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/security/page.tsx(5,21): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/security/page.tsx(6,27): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/security/page.tsx(7,25): error TS2686: 'React' refers to a UMD global, but the current file is a module. Consider adding an import instead.
+src/app/workspace/activity/page.tsx(160,5): error TS2322: Type '<TData extends RowData>(options: TableOptions<TData>) => Table<TData>' is not assignable to type '(table: Table<any>) => () => RowModel<any>'.
+  Types of parameters 'options' and 'table' are incompatible.
+    Type 'Table<any>' is missing the following properties from type 'TableOptions<unknown>': data, columns
+src/app/workspace/advanced-iam/page.tsx(26,14): error TS18046: 'response' is of type 'unknown'.
+src/app/workspace/advanced-planning/page.tsx(1,28): error TS2307: Cannot find module '@/components/layout/main-layout' or its corresponding type declarations.
+src/app/workspace/advanced-spend-intelligence/page.tsx(5,3): error TS2305: Module '"lucide-react"' has no exported member 'DollarCircle'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(7,3): error TS2305: Module '"lucide-react"' has no exported member 'Warning'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(127,30): error TS2339: Property 'siListAnalyses' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(137,30): error TS2339: Property 'siListInsights' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(147,30): error TS2339: Property 'siListModels' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(157,30): error TS2339: Property 'siListPredictions' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(167,30): error TS2339: Property 'siGetExecutiveSummary' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(181,17): error TS2339: Property 'siRunAnalysis' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(201,17): error TS2339: Property 'siQuickMaverickAnalysis' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(212,15): error TS2339: Property 'siTrainModel' does not exist on type 'AxiosInstance'.
+src/app/workspace/advanced-spend-intelligence/page.tsx(217,15): error TS2339: Property 'siUpdateInsightStatus' does not exist on type 'AxiosInstance'.
+src/app/workspace/ai-multi-agent-orchestration/page.tsx(5,10): error TS2614: Module '"@/lib/api"' has no exported member 'apiClient'. Did you mean to use 'import apiClient from "@/lib/api"' instead?
+src/app/workspace/ai-multi-agent-orchestration/page.tsx(261,27): error TS2339: Property 'systemPrompt' does not exist on type 'Agent'.
+src/app/workspace/ai-multi-agent-orchestration/page.tsx(264,25): error TS2339: Property 'llmModelId' does not exist on type 'Agent'.
+src/app/workspace/analytics/page.tsx(295,37): error TS2339: Property 'getRows' does not exist on type 'RowModel<Report>'.
+src/app/workspace/analytics/page.tsx(295,52): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/analytics/page.tsx(299,37): error TS2345: Argument of type 'ColumnDef<Report, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Report, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/api-developer-portal/page.tsx(91,61): error TS2353: Object literal may only specify known properties, and 'status' does not exist in type 'Partial<CreateApiSpecificationInput>'.
+src/app/workspace/api-developer-portal/page.tsx(193,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/api-developer-portal/page.tsx(204,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/api-governance/page.tsx(204,30): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/assets/page.tsx(423,37): error TS2339: Property 'getRows' does not exist on type 'RowModel<Asset>'.
+src/app/workspace/assets/page.tsx(423,52): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/assets/page.tsx(427,37): error TS2345: Argument of type 'ColumnDef<Asset, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Asset, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/assets/page.tsx(473,17): error TS2322: Type '{ label: string; name: string; value: string; onChange: (e: ChangeEvent<HTMLInputElement, HTMLInputElement>) => void; multiline: true; rows: number; placeholder: string; }' is not assignable to type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'.
+  Property 'multiline' does not exist on type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'. Did you mean 'multiple'?
+src/app/workspace/atp/page.tsx(207,90): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(207,99): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(207,109): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(363,32): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(363,124): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(366,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/atp/page.tsx(384,132): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(384,146): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(384,163): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(384,182): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(384,199): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(384,210): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(388,108): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(448,32): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(448,125): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(451,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/atp/page.tsx(469,132): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(469,149): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(469,168): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(469,182): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(469,198): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(469,208): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/atp/page.tsx(503,30): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(503,124): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(536,30): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(536,123): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(569,30): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/atp/page.tsx(569,123): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/automated-reconciliation/page.tsx(220,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/automated-reconciliation/page.tsx(231,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/autonomous-procurement/page.tsx(102,30): error TS2339: Property 'apListPolicies' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(112,30): error TS2339: Property 'apListExecutions' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(122,30): error TS2339: Property 'apGetDashboard' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(131,17): error TS2339: Property 'apCreatePolicy' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(141,15): error TS2339: Property 'apActivatePolicy' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(147,15): error TS2339: Property 'apPausePolicy' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(155,17): error TS2339: Property 'apTriggerExecution' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(166,15): error TS2339: Property 'apApproveExecution' does not exist on type 'AxiosInstance'.
+src/app/workspace/autonomous-procurement/page.tsx(172,15): error TS2339: Property 'apRejectExecution' does not exist on type 'AxiosInstance'.
+src/app/workspace/bank-payment-hub/page.tsx(472,43): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/bank-payment-hub/page.tsx(570,38): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/bank-payment-hub/page.tsx(608,45): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/bank-payment-hub/page.tsx(672,45): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/bank-payment-hub/page.tsx(732,47): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/bank-payment-hub/page.tsx(752,64): error TS2339: Property 'balanceAfter' does not exist on type 'StatementTransaction'.
+src/app/workspace/bank-payment-hub/page.tsx(782,48): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/blockchain-smart-contract-audit/page.tsx(215,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/blockchain-smart-contract-audit/page.tsx(226,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/blockchain-smart-contracts/page.tsx(4,44): error TS2724: '"lucide-react"' has no exported member named 'Block'. Did you mean 'Blocks'?
+src/app/workspace/blockchain-smart-contracts/page.tsx(223,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/blockchain-smart-contracts/page.tsx(234,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/business-rules/page.tsx(26,3): error TS2724: '"@ant-design/icons"' has no exported member named 'RuleOutlined'. Did you mean 'RouteOutlined'?
+src/app/workspace/business-rules/page.tsx(33,3): error TS2724: '"@ant-design/icons"' has no exported member named 'LoadingOutlined'. Did you mean 'LinkOutlined'?
+src/app/workspace/business-rules/page.tsx(34,3): error TS2724: '"@ant-design/icons"' has no exported member named 'RefreshOutlined'. Did you mean 'TreeOutlined'?
+src/app/workspace/business-rules/page.tsx(134,16): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/business-rules/page.tsx(139,14): error TS2339: Property 'validateFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/business-rules/page.tsx(139,37): error TS7006: Parameter 'values' implicitly has an 'any' type.
+src/app/workspace/business-rules/page.tsx(178,16): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/app/workspace/business-rules/page.tsx(184,94): error TS2339: Property 'setFieldsValue' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/business-rules/page.tsx(204,12): error TS18048: 'rules' is possibly 'undefined'.
+src/app/workspace/business-rules/page.tsx(205,13): error TS18048: 'rules' is possibly 'undefined'.
+src/app/workspace/business-rules/page.tsx(206,13): error TS18048: 'rules' is possibly 'undefined'.
+src/app/workspace/business-rules/page.tsx(207,12): error TS18048: 'rules' is possibly 'undefined'.
+src/app/workspace/business-rules/page.tsx(227,13): error TS2322: Type '{ children: Element[]; activeKey: "rules" | "executions"; onChange: Dispatch<SetStateAction<"rules" | "executions">>; style: { marginBottom: number; }; }' is not assignable to type 'IntrinsicAttributes & TabsProps'.
+  Property 'activeKey' does not exist on type 'IntrinsicAttributes & TabsProps'.
+src/app/workspace/business-rules/page.tsx(228,42): error TS2322: Type '{ tab: string; key: string; icon: Element; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+  Property 'icon' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+src/app/workspace/business-rules/page.tsx(229,52): error TS2322: Type '{ tab: string; key: string; icon: Element; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+  Property 'icon' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+src/app/workspace/business-rules/page.tsx(244,84): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/carbon/page.tsx(10,53): error TS2724: '"@ant-design/icons"' has no exported member named 'RedoOutlined'. Did you mean 'EcoOutlined'?
+src/app/workspace/cash-flow-forecasting/page.tsx(215,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/cash-flow-forecasting/page.tsx(226,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/cash-pooling/page.tsx(241,16): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/cash-pooling/page.tsx(309,16): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/cash-pooling/page.tsx(385,69): error TS2322: Type '{ children: Element[]; onSubmit: (e: FormEvent<Element>) => Promise<void>; className: string; disabled: false; }' is not assignable to type 'DetailedHTMLProps<FormHTMLAttributes<HTMLFormElement>, HTMLFormElement>'.
+  Property 'disabled' does not exist on type 'DetailedHTMLProps<FormHTMLAttributes<HTMLFormElement>, HTMLFormElement>'.
+src/app/workspace/catalog/page.tsx(515,47): error TS2339: Property 'getRows' does not exist on type 'RowModel<Category>'.
+src/app/workspace/catalog/page.tsx(515,62): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/catalog/page.tsx(519,39): error TS2345: Argument of type 'ColumnDef<Category, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Category, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/catalog/page.tsx(578,48): error TS2339: Property 'getRows' does not exist on type 'RowModel<Product>'.
+src/app/workspace/catalog/page.tsx(578,63): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/catalog/page.tsx(582,41): error TS2345: Argument of type 'ColumnDef<Product, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Product, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/catalog/page.tsx(630,17): error TS2322: Type '{ label: string; name: string; value: string; onChange: (e: ChangeEvent<HTMLInputElement, HTMLInputElement>) => void; multiline: true; rows: number; placeholder: string; }' is not assignable to type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'.
+  Property 'multiline' does not exist on type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'. Did you mean 'multiple'?
+src/app/workspace/catalog/page.tsx(682,17): error TS2322: Type '{ label: string; name: string; value: string; onChange: (e: ChangeEvent<HTMLInputElement, HTMLInputElement>) => void; multiline: true; rows: number; placeholder: string; }' is not assignable to type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'.
+  Property 'multiline' does not exist on type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'. Did you mean 'multiple'?
+src/app/workspace/channel-partner/page.tsx(420,26): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PartnerTier, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PartnerTier, string>'.
+src/app/workspace/channel-partner/page.tsx(445,26): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PartnerStatus, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PartnerStatus, string>'.
+src/app/workspace/channel-partner/page.tsx(474,26): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PartnerClassification, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PartnerClassification, string>'.
+src/app/workspace/channel-partner/page.tsx(532,36): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/channel-partner/page.tsx(537,36): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/channel-partner/page.tsx(584,50): error TS2339: Property 'description' does not exist on type 'ChannelPartner'.
+src/app/workspace/channel-partner/page.tsx(613,10): error TS2304: Cannot find name 'ModalTrigger'.
+src/app/workspace/channel-partner/page.tsx(617,11): error TS2304: Cannot find name 'ModalTrigger'.
+src/app/workspace/channel-partner/page.tsx(678,26): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PartnerClassification, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PartnerClassification, string>'.
+src/app/workspace/channel-partner/page.tsx(697,55): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PartnerTier, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PartnerTier, string>'.
+src/app/workspace/channel-partner/page.tsx(721,55): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PartnerStatus, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PartnerStatus, string>'.
+src/app/workspace/compensation-benefits/page.tsx(60,3): error TS2300: Duplicate identifier 'is_active'.
+src/app/workspace/compensation-benefits/page.tsx(81,3): error TS2300: Duplicate identifier 'is_active'.
+src/app/workspace/compensation-benefits/page.tsx(122,3): error TS1117: An object literal cannot have multiple properties with the same name.
+src/app/workspace/compensation-benefits/page.tsx(243,36): error TS2339: Property 'allocations' does not exist on type 'Form'.
+src/app/workspace/compensation-benefits/page.tsx(243,65): error TS7006: Parameter 's' implicitly has an 'any' type.
+src/app/workspace/compensation-benefits/page.tsx(611,98): error TS2339: Property 'allocations' does not exist on type 'Form'.
+src/app/workspace/compensation-benefits/page.tsx(611,138): error TS2345: Argument of type '"allocations"' is not assignable to parameter of type 'keyof Form'.
+src/app/workspace/compliance/page.tsx(388,15): error TS2322: Type '{ label: string; name: string; value: string; onChange: (e: ChangeEvent<HTMLInputElement, HTMLInputElement>) => void; multiline: true; rows: number; }' is not assignable to type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'.
+  Property 'multiline' does not exist on type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'. Did you mean 'multiple'?
+src/app/workspace/compliance/page.tsx(456,44): error TS2339: Property 'getRows' does not exist on type 'RowModel<Document>'.
+src/app/workspace/compliance/page.tsx(456,59): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/compliance/page.tsx(460,41): error TS2345: Argument of type 'ColumnDef<Document, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Document, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/compliance/page.tsx(556,45): error TS2339: Property 'getRows' does not exist on type 'RowModel<Filing>'.
+src/app/workspace/compliance/page.tsx(556,60): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/compliance/page.tsx(560,39): error TS2345: Argument of type 'ColumnDef<Filing, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Filing, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/contract-clause-intelligence/page.tsx(43,69): error TS2307: Cannot find module '@/components/ui/collapsible' or its corresponding type declarations.
+src/app/workspace/contract-intelligence-platform/page.tsx(100,30): error TS2339: Property 'cipListContracts' does not exist on type 'AxiosInstance'.
+src/app/workspace/contract-intelligence-platform/page.tsx(110,30): error TS2339: Property 'cipListClauses' does not exist on type 'AxiosInstance'.
+src/app/workspace/contract-intelligence-platform/page.tsx(120,30): error TS2339: Property 'cipGetDashboard' does not exist on type 'AxiosInstance'.
+src/app/workspace/contract-intelligence-platform/page.tsx(129,17): error TS2339: Property 'cipCreateContract' does not exist on type 'AxiosInstance'.
+src/app/workspace/contract-intelligence-platform/page.tsx(142,17): error TS2339: Property 'cipExtractClauses' does not exist on type 'AxiosInstance'.
+src/app/workspace/contract-intelligence-platform/page.tsx(157,15): error TS2339: Property 'cipReviewClause' does not exist on type 'AxiosInstance'.
+src/app/workspace/contract-renewal/page.tsx(141,52): error TS2345: Argument of type '{ notice_period_days: number | undefined; current_value: number | undefined; renewal_value: number | undefined; current_expiry_date: string | undefined; renewal_date: string | undefined; ... 5 more ...; notified_user_ids: string; }' is not assignable to parameter of type '{ contract_name: string; counter_party?: string | undefined; current_expiry_date?: string | undefined; renewal_date?: string | undefined; renewal_type?: "manual" | "auto" | "negotiate" | undefined; ... 6 more ...; notified_user_ids?: string[] | undefined; }'.
+  Types of property 'notified_user_ids' are incompatible.
+    Type 'string' is not assignable to type 'string[]'.
+src/app/workspace/contract-renewal/page.tsx(290,38): error TS2322: Type '{ children: string; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; }'.
+  Property 'className' does not exist on type 'IntrinsicAttributes & { children: ReactNode; }'.
+src/app/workspace/cpm-advanced-planning/page.tsx(2,33): error TS2307: Cannot find module '@/components/dashboard-layout' or its corresponding type declarations.
+src/app/workspace/cpm-advanced-planning/page.tsx(13,18): error TS2614: Module '"date-fns"' has no exported member 'addDays'. Did you mean to use 'import addDays from "date-fns"' instead?
+src/app/workspace/cpm-advanced-planning/page.tsx(48,66): error TS2345: Argument of type '{ queryKey: string[]; queryKeyFn: () => string[]; }' is not assignable to parameter of type 'UseQueryOptions<any, any, any, QueryKey>'.
+  Property 'queryFn' is missing in type '{ queryKey: string[]; queryKeyFn: () => string[]; }' but required in type 'UseQueryOptions<any, any, any, QueryKey>'.
+src/app/workspace/cpm-advanced-planning/page.tsx(53,71): error TS2345: Argument of type '{ queryKey: string[]; }' is not assignable to parameter of type 'UseQueryOptions<any, any, any, string[]>'.
+  Property 'queryFn' is missing in type '{ queryKey: string[]; }' but required in type 'UseQueryOptions<any, any, any, string[]>'.
+src/app/workspace/cpm-advanced-planning/page.tsx(57,73): error TS2345: Argument of type '{ queryKey: string[]; }' is not assignable to parameter of type 'UseQueryOptions<any, any, any, string[]>'.
+  Property 'queryFn' is missing in type '{ queryKey: string[]; }' but required in type 'UseQueryOptions<any, any, any, string[]>'.
+src/app/workspace/cpm-advanced-planning/page.tsx(238,28): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/app/workspace/cpm-advanced-planning/page.tsx(239,26): error TS7006: Parameter 'a' implicitly has an 'any' type.
+src/app/workspace/cpm-advanced-planning/page.tsx(239,29): error TS7006: Parameter 'b' implicitly has an 'any' type.
+src/app/workspace/cpm-advanced-planning/page.tsx(260,80): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/app/workspace/cpm-advanced-planning/page.tsx(264,78): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/app/workspace/cross-module-intelligence/page.tsx(149,80): error TS2307: Cannot find module '@/components/ui/command' or its corresponding type declarations.
+src/app/workspace/cross-module-intelligence/page.tsx(151,24): error TS2307: Cannot find module '@/components/ui/slider' or its corresponding type declarations.
+src/app/workspace/cross-module-intelligence/page.tsx(152,59): error TS2307: Cannot find module '@/components/ui/chart' or its corresponding type declarations.
+src/app/workspace/cross-module-intelligence/page.tsx(884,27): error TS2339: Property 'priority' does not exist on type 'PieLabelRenderProps'.
+src/app/workspace/cross-module-intelligence/page.tsx(884,81): error TS18048: 'percent' is possibly 'undefined'.
+src/app/workspace/cross-module-intelligence/page.tsx(891,32): error TS2322: Type '(value: number) => [number, string]' is not assignable to type 'Formatter<ValueType, NameType> & ((value: ValueType, name: NameType, item: TooltipPayloadEntry, index: number, payload: TooltipPayload) => ReactNode | [...])'.
+  Type '(value: number) => [number, string]' is not assignable to type 'Formatter<ValueType, NameType>'.
+    Types of parameters 'value' and 'value' are incompatible.
+      Type 'ValueType | undefined' is not assignable to type 'number'.
+        Type 'undefined' is not assignable to type 'number'.
+src/app/workspace/cross-module-intelligence/page.tsx(997,39): error TS2339: Property 'length' does not exist on type 'AxiosResponse<any, { correlationIds: string[]; }, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1007,35): error TS2339: Property 'length' does not exist on type 'AxiosResponse<any, {}, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1042,8): error TS2339: Property 'filter' does not exist on type 'PaginatedResponse<Correlation>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1042,15): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/app/workspace/cross-module-intelligence/page.tsx(1043,12): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/app/workspace/cross-module-intelligence/page.tsx(1052,35): error TS2554: Expected 1 arguments, but got 0.
+src/app/workspace/cross-module-intelligence/page.tsx(1104,72): error TS2339: Property 'totalSignals' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1105,73): error TS2339: Property 'activeSignals' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1106,75): error TS2339: Property 'criticalSignals' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1107,81): error TS2339: Property 'validatedCorrelations' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1110,73): error TS2339: Property 'totalInsights' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1111,78): error TS2339: Property 'actionableInsights' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1112,80): error TS2339: Property 'knowledgeGraphNodes' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1113,74): error TS2339: Property 'deployedModels' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1117,35): error TS2322: Type 'never[] | AxiosResponse<SignalTrend[], any, {}, any>' is not assignable to type 'SignalTrend[]'.
+  Type 'AxiosResponse<SignalTrend[], any, {}, any>' is missing the following properties from type 'SignalTrend[]': length, pop, push, concat, and 35 more.
+src/app/workspace/cross-module-intelligence/page.tsx(1118,39): error TS2322: Type 'never[] | PaginatedResponse<Insight>' is not assignable to type 'Insight[]'.
+  Type 'PaginatedResponse<Insight>' is missing the following properties from type 'Insight[]': length, pop, push, concat, and 35 more.
+src/app/workspace/cross-module-intelligence/page.tsx(1122,42): error TS2322: Type 'AxiosResponse<CorrelationNetwork, any, {}, any> | { nodes: never[]; edges: never[]; }' is not assignable to type 'CorrelationNetwork'.
+  Type 'AxiosResponse<CorrelationNetwork, any, {}, any>' is missing the following properties from type 'CorrelationNetwork': nodes, edges
+src/app/workspace/cross-module-intelligence/page.tsx(1211,47): error TS2339: Property 'length' does not exist on type 'PaginatedResponse<Signal>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1216,45): error TS2339: Property 'map' does not exist on type 'PaginatedResponse<Signal>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1216,49): error TS7006: Parameter 'signal' implicitly has an 'any' type.
+src/app/workspace/cross-module-intelligence/page.tsx(1232,49): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Signal>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1235,104): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Signal>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1236,186): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Signal>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1322,52): error TS2339: Property 'length' does not exist on type 'PaginatedResponse<Correlation>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1327,50): error TS2339: Property 'map' does not exist on type 'PaginatedResponse<Correlation>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1327,54): error TS7006: Parameter 'correlation' implicitly has an 'any' type.
+src/app/workspace/cross-module-intelligence/page.tsx(1341,59): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Correlation>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1344,114): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Correlation>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1345,211): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Correlation>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1453,48): error TS2339: Property 'length' does not exist on type 'PaginatedResponse<Insight>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1458,46): error TS2339: Property 'map' does not exist on type 'PaginatedResponse<Insight>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1458,50): error TS7006: Parameter 'insight' implicitly has an 'any' type.
+src/app/workspace/cross-module-intelligence/page.tsx(1472,51): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Insight>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1475,106): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Insight>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1476,191): error TS2339: Property 'totalPages' does not exist on type 'AxiosResponse<PaginatedResponse<Insight>, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1520,42): error TS2322: Type 'AxiosResponse<CorrelationNetwork, any, {}, any> | { nodes: never[]; edges: never[]; }' is not assignable to type 'CorrelationNetwork'.
+  Type 'AxiosResponse<CorrelationNetwork, any, {}, any>' is missing the following properties from type 'CorrelationNetwork': nodes, edges
+src/app/workspace/cross-module-intelligence/page.tsx(1541,93): error TS2339: Property 'deployedModels' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/cross-module-intelligence/page.tsx(1599,93): error TS2339: Property 'activeAgents' does not exist on type 'AxiosResponse<DashboardStats, any, {}, any>'.
+src/app/workspace/customer-360-view/page.tsx(215,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/customer-360-view/page.tsx(226,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/customer-health-scoring/page.tsx(15,3): error TS2305: Module '"@/components/ui/badge"' has no exported member 'badgeVariants'.
+src/app/workspace/data-import/page.tsx(117,37): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/app/workspace/data-import/page.tsx(137,44): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/app/workspace/data-import/page.tsx(142,40): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/app/workspace/data-import/page.tsx(161,40): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/app/workspace/data-import/page.tsx(183,25): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/app/workspace/denied-party-screening/page.tsx(194,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/denied-party-screening/page.tsx(205,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/digital-twin/page.tsx(4,44): error TS2305: Module '"lucide-react"' has no exported member 'Cube'.
+src/app/workspace/digital-twin/page.tsx(223,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/digital-twin/page.tsx(234,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/documents/page.tsx(295,37): error TS2339: Property 'getRows' does not exist on type 'RowModel<Document>'.
+src/app/workspace/documents/page.tsx(295,52): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/documents/page.tsx(299,37): error TS2345: Argument of type 'ColumnDef<Document, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Document, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/dynamic-pricing-engine/page.tsx(48,69): error TS2307: Cannot find module '@/components/ui/collapsible' or its corresponding type declarations.
+src/app/workspace/edi-gateway/page.tsx(148,109): error TS2345: Argument of type 'string' is not assignable to parameter of type 'SetStateAction<"overview" | "messages" | "partners" | "transactions">'.
+src/app/workspace/edi/page.tsx(327,30): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/edi/page.tsx(373,30): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/edi/page.tsx(420,30): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/eib/page.tsx(11,3): error TS2724: '"@ant-design/icons"' has no exported member named 'RedoOutlined'. Did you mean 'EcoOutlined'?
+src/app/workspace/einvoicing-compliance-engine/page.tsx(90,9): error TS2322: Type 'Date' is not assignable to type 'string'.
+src/app/workspace/einvoicing-compliance-engine/page.tsx(220,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/einvoicing-compliance-engine/page.tsx(231,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/employee-onboarding/page.tsx(200,73): error TS2339: Property 'target_id' does not exist on type 'Form'.
+src/app/workspace/employee-onboarding/page.tsx(203,75): error TS2339: Property 'target_id' does not exist on type 'Form'.
+src/app/workspace/employee-onboarding/page.tsx(492,35): error TS2339: Property 'status' does not exist on type 'Form'.
+src/app/workspace/employee-onboarding/page.tsx(492,69): error TS2345: Argument of type '"status"' is not assignable to parameter of type 'keyof Form'.
+src/app/workspace/energy-management/page.tsx(317,103): error TS2551: Property 'target_date' does not exist on type 'TargetView'. Did you mean 'target_type'?
+src/app/workspace/enterprise-integration-bus/page.tsx(9,3): error TS2305: Module '"lucide-react"' has no exported member 'PaperPlane'.
+src/app/workspace/escrow/page.tsx(10,53): error TS2724: '"@ant-design/icons"' has no exported member named 'RedoOutlined'. Did you mean 'EcoOutlined'?
+src/app/workspace/escrow/page.tsx(10,67): error TS2724: '"@ant-design/icons"' has no exported member named 'WalletOutlined'. Did you mean 'AlertOutlined'?
+src/app/workspace/esg/page.tsx(42,11): error TS2749: 'EMISSION_STATUSES' refers to a value, but is being used as a type here. Did you mean 'typeof EMISSION_STATUSES'?
+src/app/workspace/esg/page.tsx(61,3): error TS2322: Type '"destructive"' is not assignable to type '"default" | "primary" | "secondary" | "outline"'.
+src/app/workspace/esg/page.tsx(66,33): error TS2749: 'EMISSION_STATUSES' refers to a value, but is being used as a type here. Did you mean 'typeof EMISSION_STATUSES'?
+src/app/workspace/esg/page.tsx(182,33): error TS2749: 'EMISSION_STATUSES' refers to a value, but is being used as a type here. Did you mean 'typeof EMISSION_STATUSES'?
+src/app/workspace/esg/page.tsx(343,37): error TS2339: Property 'getRows' does not exist on type 'RowModel<Emission>'.
+src/app/workspace/esg/page.tsx(343,52): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/esg/page.tsx(347,37): error TS2345: Argument of type 'ColumnDef<Emission, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Emission, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/facilities/page.tsx(19,3): error TS2305: Module '"lucide-react"' has no exported member 'Progress'.
+src/app/workspace/facilities/page.tsx(38,10): error TS2440: Import declaration conflicts with local declaration of 'Progress'.
+src/app/workspace/facilities/page.tsx(267,23): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(270,18): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(272,10): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(279,18): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(282,21): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(285,25): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(288,23): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(291,19): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/facilities/page.tsx(294,20): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'SetStateAction<SummaryData | null>'.
+src/app/workspace/facilities/page.tsx(592,102): error TS2322: Type '{ title: string; value: number; icon: ForwardRefExoticComponent<Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>>; subValue: string; }' is not assignable to type 'IntrinsicAttributes & { title: string; value: string | number; change?: { value: number; label: string; } | undefined; icon: ComponentType<{ className?: string | undefined; }>; trend?: "neutral" | ... 2 more ... | undefined; }'.
+  Property 'subValue' does not exist on type 'IntrinsicAttributes & { title: string; value: string | number; change?: { value: number; label: string; } | undefined; icon: ComponentType<{ className?: string | undefined; }>; trend?: "neutral" | ... 2 more ... | undefined; }'.
+src/app/workspace/facilities/page.tsx(652,13): error TS2322: Type '{ children: Element; title: string; onClose: () => void; onSubmit: () => Promise<void>; busy: boolean; }' is not assignable to type 'IntrinsicAttributes & DialogProps'.
+  Property 'title' does not exist on type 'IntrinsicAttributes & DialogProps'.
+src/app/workspace/feature-targeting/page.tsx(7,3): error TS2300: Duplicate identifier 'Archive'.
+src/app/workspace/feature-targeting/page.tsx(526,49): error TS1215: Invalid use of 'eval'. Modules are automatically in strict mode.
+src/app/workspace/feature-targeting/page.tsx(551,10): error TS2300: Duplicate identifier 'Archive'.
+src/app/workspace/financial-close/page.tsx(214,55): error TS7053: Element implicitly has an 'any' type because expression of type 'number' can't be used to index type 'PromiseSettledResult<unknown>'.
+  No index signature with a parameter of type 'number' was found on type 'PromiseSettledResult<unknown>'.
+src/app/workspace/financial-close/page.tsx(214,95): error TS7053: Element implicitly has an 'any' type because expression of type 'number' can't be used to index type 'PromiseSettledResult<unknown>'.
+  No index signature with a parameter of type 'number' was found on type 'PromiseSettledResult<unknown>'.
+src/app/workspace/financial-close/page.tsx(227,18): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'SetStateAction<CloseTask[]>'.
+src/app/workspace/financial-close/page.tsx(228,21): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'SetStateAction<CloseSignoff[]>'.
+src/app/workspace/financial-close/page.tsx(229,18): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'SetStateAction<CloseLock[]>'.
+src/app/workspace/financial-close/page.tsx(230,22): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'SetStateAction<ChecklistData | null>'.
+src/app/workspace/financial-close/page.tsx(527,113): error TS2345: Argument of type '"in_progress"' is not assignable to parameter of type '"done" | "blocked"'.
+src/app/workspace/financial-close/page.tsx(533,111): error TS2345: Argument of type '"pending"' is not assignable to parameter of type '"done" | "blocked"'.
+src/app/workspace/fleet-management/page.tsx(227,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/fleet-management/page.tsx(238,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/fx-hedging/page.tsx(362,42): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/fx-hedging/page.tsx(438,39): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/fx-hedging/page.tsx(500,46): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/fx-hedging/page.tsx(531,36): error TS2741: Property 'title' is missing in type '{}' but required in type 'EmptyStateProps'.
+src/app/workspace/general-ledger/page.tsx(76,3): error TS1117: An object literal cannot have multiple properties with the same name.
+src/app/workspace/general-ledger/page.tsx(327,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/general-ledger/page.tsx(366,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/general-ledger/page.tsx(413,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/grants/page.tsx(20,3): error TS2305: Module '"lucide-react"' has no exported member 'Warning'.
+src/app/workspace/grants/page.tsx(595,52): error TS2339: Property 'icon' does not exist on type 'JSX.IntrinsicElements'.
+src/app/workspace/grants/page.tsx(667,22): error TS2322: Type '{ children: Element; label: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; }'.
+  Property 'label' does not exist on type 'IntrinsicAttributes & { children: ReactNode; }'.
+src/app/workspace/inventory/page.tsx(95,3): error TS2561: Object literal may only specify known properties, but 'discontinued' does not exist in type 'Record<"active" | "out_of_stock" | "inactive" | " discontinued", "default" | "success" | "destructive" | "primary" | "secondary" | "outline" | "warning">'. Did you mean to write ' discontinued'?
+src/app/workspace/inventory/page.tsx(152,18): error TS2345: Argument of type '{ total_items: number; active_items: number; low_stock_items: number; total_value: number; }' is not assignable to parameter of type 'SetStateAction<{ total_items: number; active_items: number; low_stock_items: number; total_value: number; total_warehouses: number; } | null>'.
+  Property 'total_warehouses' is missing in type '{ total_items: number; active_items: number; low_stock_items: number; total_value: number; }' but required in type '{ total_items: number; active_items: number; low_stock_items: number; total_value: number; total_warehouses: number; }'.
+src/app/workspace/inventory/page.tsx(288,8): error TS2367: This comparison appears to be unintentional because the types '"items" | "warehouses" | "movements" | "alerts"' and '"dashboard"' have no overlap.
+src/app/workspace/iot-edge/page.tsx(223,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/iot-edge/page.tsx(234,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/lims/page.tsx(516,92): error TS2345: Argument of type 'null' is not assignable to parameter of type 'Action'.
+src/app/workspace/lims/page.tsx(516,99): error TS2322: Type '{ children: Element[]; open: boolean; onOpenChange: (() => Promise<void>) | undefined; closable: true; }' is not assignable to type 'IntrinsicAttributes & ModalProps'.
+  Property 'closable' does not exist on type 'IntrinsicAttributes & ModalProps'.
+src/app/workspace/lims/page.tsx(526,21): error TS2322: Type 'false | ({ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; })[]' is not assignable to type 'ReactNode'.
+  Type '({ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; })[]' is not assignable to type 'ReactNode'.
+    Type '({ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; })[]' is not assignable to type 'Iterable<ReactNode>'.
+      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.
+        Type 'IteratorResult<{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }, undefined>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+          Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+            Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }>' is not assignable to type 'IteratorYieldResult<ReactNode>'.
+              Type '{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }' is not assignable to type 'ReactNode'.
+                Object literal may only specify known properties, and 'label' does not exist in type 'ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<...>'.
+src/app/workspace/lims/page.tsx(539,21): error TS2322: Type 'false | ({ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; })[]' is not assignable to type 'ReactNode'.
+  Type '({ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; })[]' is not assignable to type 'ReactNode'.
+    Type '({ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; })[]' is not assignable to type 'Iterable<ReactNode>'.
+      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.
+        Type 'IteratorResult<{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }, undefined>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+          Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+            Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }>' is not assignable to type 'IteratorYieldResult<ReactNode>'.
+              Type '{ label: string; key: string; } | { label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; }' is not assignable to type 'ReactNode'.
+                Object literal may only specify known properties, and 'label' does not exist in type 'ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<...>'.
+src/app/workspace/lims/page.tsx(553,21): error TS2322: Type 'false | ({ label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; })[]' is not assignable to type 'ReactNode'.
+  Type '({ label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; })[]' is not assignable to type 'ReactNode'.
+    Type '({ label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; })[]' is not assignable to type 'Iterable<ReactNode>'.
+      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.
+        Type 'IteratorResult<{ label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; }, undefined>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+          Type 'IteratorYieldResult<{ label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; }>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+            Type 'IteratorYieldResult<{ label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; }>' is not assignable to type 'IteratorYieldResult<ReactNode>'.
+              Type '{ label: string; key: string; type: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; }' is not assignable to type 'ReactNode'.
+                Object literal may only specify known properties, and 'label' does not exist in type 'ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<...>'.
+src/app/workspace/lims/page.tsx(559,21): error TS2322: Type 'false | ({ label: string; key: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; type: string; })[]' is not assignable to type 'ReactNode'.
+  Type '({ label: string; key: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; type: string; })[]' is not assignable to type 'ReactNode'.
+    Type '({ label: string; key: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; type: string; })[]' is not assignable to type 'Iterable<ReactNode>'.
+      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.
+        Type 'IteratorResult<{ label: string; key: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; type: string; }, undefined>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+          Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; type: string; }>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+            Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; type: string; }>' is not assignable to type 'IteratorYieldResult<ReactNode>'.
+              Type '{ label: string; key: string; } | { label: string; key: string; type: string; options: string[]; } | { label: string; key: string; type: string; }' is not assignable to type 'ReactNode'.
+                Object literal may only specify known properties, and 'label' does not exist in type 'ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<...>'.
+src/app/workspace/lims/page.tsx(570,21): error TS2322: Type 'false | { label: string; key: string; type: string; }[]' is not assignable to type 'ReactNode'.
+  Type '{ label: string; key: string; type: string; }[]' is not assignable to type 'ReactNode'.
+    Type '{ label: string; key: string; type: string; }[]' is not assignable to type 'Iterable<ReactNode>'.
+      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.
+        Type 'IteratorResult<{ label: string; key: string; type: string; }, undefined>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+          Type 'IteratorYieldResult<{ label: string; key: string; type: string; }>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+            Type 'IteratorYieldResult<{ label: string; key: string; type: string; }>' is not assignable to type 'IteratorYieldResult<ReactNode>'.
+              Object literal may only specify known properties, and 'label' does not exist in type 'ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<...>'.
+src/app/workspace/lims/page.tsx(574,21): error TS2322: Type 'false | ({ label: string; key: string; } | { label: string; key: string; type: string; })[]' is not assignable to type 'ReactNode'.
+  Type '({ label: string; key: string; } | { label: string; key: string; type: string; })[]' is not assignable to type 'ReactNode'.
+    Type '({ label: string; key: string; } | { label: string; key: string; type: string; })[]' is not assignable to type 'Iterable<ReactNode>'.
+      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.
+        Type 'IteratorResult<{ label: string; key: string; } | { label: string; key: string; type: string; }, undefined>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+          Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; }>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+            Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; }>' is not assignable to type 'IteratorYieldResult<ReactNode>'.
+              Type '{ label: string; key: string; } | { label: string; key: string; type: string; }' is not assignable to type 'ReactNode'.
+                Object literal may only specify known properties, and 'label' does not exist in type 'ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<...>'.
+src/app/workspace/lims/page.tsx(580,21): error TS2322: Type 'false | ({ label: string; key: string; } | { label: string; key: string; type: string; })[]' is not assignable to type 'ReactNode'.
+  Type '({ label: string; key: string; } | { label: string; key: string; type: string; })[]' is not assignable to type 'ReactNode'.
+    Type '({ label: string; key: string; } | { label: string; key: string; type: string; })[]' is not assignable to type 'Iterable<ReactNode>'.
+      The types returned by '[Symbol.iterator]().next(...)' are incompatible between these types.
+        Type 'IteratorResult<{ label: string; key: string; } | { label: string; key: string; type: string; }, undefined>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+          Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; }>' is not assignable to type 'IteratorResult<ReactNode, any>'.
+            Type 'IteratorYieldResult<{ label: string; key: string; } | { label: string; key: string; type: string; }>' is not assignable to type 'IteratorYieldResult<ReactNode>'.
+              Type '{ label: string; key: string; } | { label: string; key: string; type: string; }' is not assignable to type 'ReactNode'.
+                Object literal may only specify known properties, and 'label' does not exist in type 'ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | ReactPortal | Promise<...>'.
+src/app/workspace/lims/page.tsx(585,77): error TS2345: Argument of type 'null' is not assignable to parameter of type 'Action'.
+src/app/workspace/mdm/page.tsx(10,38): error TS2724: '"@ant-design/icons"' has no exported member named 'MergeUsersOutlined'. Did you mean 'UserOutlined'?
+src/app/workspace/mft/page.tsx(175,109): error TS2345: Argument of type 'string' is not assignable to parameter of type 'SetStateAction<"overview" | "messages" | "connections" | "transfers">'.
+src/app/workspace/ml-model-drift-detection/page.tsx(207,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/ml-model-drift-detection/page.tsx(218,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/mlops-platform/page.tsx(502,125): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/mlops-platform/page.tsx(543,129): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/mlops-platform/page.tsx(705,67): error TS2339: Property 'description' does not exist on type 'MLFeatureStore'.
+src/app/workspace/mlops-platform/page.tsx(708,75): error TS2339: Property 'feature_groups' does not exist on type 'MLFeatureStore'.
+src/app/workspace/operational-cockpit/page.tsx(35,3): error TS2724: '"@ant-design/icons"' has no exported member named 'LoadingOutlined'. Did you mean 'LinkOutlined'?
+src/app/workspace/operational-cockpit/page.tsx(36,3): error TS2724: '"@ant-design/icons"' has no exported member named 'RefreshOutlined'. Did you mean 'TreeOutlined'?
+src/app/workspace/operational-cockpit/page.tsx(151,18): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/operational-cockpit/page.tsx(156,16): error TS2339: Property 'validateFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/operational-cockpit/page.tsx(156,39): error TS7006: Parameter 'values' implicitly has an 'any' type.
+src/app/workspace/operational-cockpit/page.tsx(188,21): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/operational-cockpit/page.tsx(193,19): error TS2339: Property 'validateFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/operational-cockpit/page.tsx(193,42): error TS7006: Parameter 'values' implicitly has an 'any' type.
+src/app/workspace/operations-command-center/page.tsx(261,38): error TS2322: Type '{ children: string; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; }'.
+  Property 'className' does not exist on type 'IntrinsicAttributes & { children: ReactNode; }'.
+src/app/workspace/orders/page.tsx(373,37): error TS2339: Property 'getRows' does not exist on type 'RowModel<Order>'.
+src/app/workspace/orders/page.tsx(373,52): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/orders/page.tsx(377,37): error TS2345: Argument of type 'ColumnDef<Order, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Order, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/performance-management/page.tsx(233,73): error TS2339: Property 'target_id' does not exist on type 'Form'.
+src/app/workspace/performance/page.tsx(315,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/performance/page.tsx(316,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/performance/page.tsx(326,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/performance/page.tsx(327,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/performance/page.tsx(337,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/performance/page.tsx(338,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/performance/page.tsx(386,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/performance/page.tsx(444,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/performance/page.tsx(483,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/performance/page.tsx(526,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/point-of-sale/page.tsx(515,57): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PosTerminalStatus, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PosTerminalStatus, string>'.
+src/app/workspace/point-of-sale/page.tsx(532,57): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PosTerminalType, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PosTerminalType, string>'.
+src/app/workspace/point-of-sale/page.tsx(589,40): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/point-of-sale/page.tsx(676,36): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/point-of-sale/page.tsx(779,55): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<PosTerminalStatus, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<PosTerminalStatus, string>'.
+src/app/workspace/point-of-sale/page.tsx(920,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/point-of-sale/page.tsx(929,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/point-of-sale/page.tsx(940,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/point-of-sale/page.tsx(951,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/point-of-sale/page.tsx(962,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/point-of-sale/page.tsx(973,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/predictive-analytics/page.tsx(5,18): error TS2614: Module '"date-fns"' has no exported member 'subDays'. Did you mean to use 'import subDays from "date-fns"' instead?
+src/app/workspace/predictive-analytics/page.tsx(5,27): error TS2614: Module '"date-fns"' has no exported member 'addDays'. Did you mean to use 'import addDays from "date-fns"' instead?
+src/app/workspace/predictive-analytics/page.tsx(5,36): error TS2614: Module '"date-fns"' has no exported member 'differenceInDays'. Did you mean to use 'import differenceInDays from "date-fns"' instead?
+src/app/workspace/predictive-analytics/page.tsx(47,24): error TS2307: Cannot find module '@/components/sonner' or its corresponding type declarations.
+src/app/workspace/predictive-analytics/page.tsx(49,25): error TS2307: Cannot find module '@/lib/auth-context' or its corresponding type declarations.
+src/app/workspace/predictive-risk-intelligence/page.tsx(106,30): error TS2339: Property 'riListAssessments' does not exist on type 'AxiosInstance'.
+src/app/workspace/predictive-risk-intelligence/page.tsx(116,30): error TS2339: Property 'riListSimulations' does not exist on type 'AxiosInstance'.
+src/app/workspace/predictive-risk-intelligence/page.tsx(126,30): error TS2339: Property 'riListAlerts' does not exist on type 'AxiosInstance'.
+src/app/workspace/predictive-risk-intelligence/page.tsx(136,30): error TS2339: Property 'riGetDashboard' does not exist on type 'AxiosInstance'.
+src/app/workspace/predictive-risk-intelligence/page.tsx(145,17): error TS2339: Property 'riCreateAssessment' does not exist on type 'AxiosInstance'.
+src/app/workspace/predictive-risk-intelligence/page.tsx(157,17): error TS2339: Property 'riRunSimulation' does not exist on type 'AxiosInstance'.
+src/app/workspace/prm/page.tsx(631,35): error TS2345: Argument of type 'string' is not assignable to parameter of type 'SetStateAction<Tab>'.
+src/app/workspace/process-mining/page.tsx(10,53): error TS2724: '"@ant-design/icons"' has no exported member named 'RedoOutlined'. Did you mean 'EcoOutlined'?
+src/app/workspace/process-mining/page.tsx(185,38): error TS2339: Property 'validateFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/process-mining/page.tsx(185,61): error TS7006: Parameter 'vals' implicitly has an 'any' type.
+src/app/workspace/realtime-collaboration/page.tsx(4,10): error TS2614: Module '"@/lib/api"' has no exported member 'apiClient'. Did you mean to use 'import apiClient from "@/lib/api"' instead?
+src/app/workspace/realtime-collaboration/page.tsx(308,28): error TS2345: Argument of type '{ status: string; endedAt: string; id?: string | undefined; name?: string | undefined; description?: string; type?: string | undefined; resourceId?: string; resourceType?: string; currentVersion?: number | undefined; conflictResolution?: string | undefined; settings?: any; createdAt?: string | undefined; updatedAt?:...' is not assignable to parameter of type 'SetStateAction<Session | null>'.
+  Type '{ status: string; endedAt: string; id?: string | undefined; name?: string | undefined; description?: string; type?: string | undefined; resourceId?: string; resourceType?: string; currentVersion?: number | undefined; conflictResolution?: string | undefined; settings?: any; createdAt?: string | undefined; updatedAt?:...' is not assignable to type 'Session'.
+    Types of property 'id' are incompatible.
+      Type 'string | undefined' is not assignable to type 'string'.
+        Type 'undefined' is not assignable to type 'string'.
+src/app/workspace/realtime-collaboration/page.tsx(393,46): error TS2339: Property 'initialContent' does not exist on type 'Session'.
+src/app/workspace/recruiting/page.tsx(10,3): error TS2724: '"lucide-react"' has no exported member named 'FileTypeText'. Did you mean 'FileText'?
+src/app/workspace/recruiting/page.tsx(507,11): error TS2741: Property 'detail' is missing in type '{ requisition: string; candidate: string; application: string; stage: string; interview: string; score: string; offer: string; offerStatus: string; reqStatus: string; }' but required in type 'Record<"application" | "detail" | "score" | "offer" | "requisition" | "stage" | "candidate" | "interview" | "offerStatus" | "reqStatus", string>'.
+src/app/workspace/recruitment/page.tsx(118,3): error TS1117: An object literal cannot have multiple properties with the same name.
+src/app/workspace/recruitment/page.tsx(125,3): error TS1117: An object literal cannot have multiple properties with the same name.
+src/app/workspace/recruitment/page.tsx(379,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/recruitment/page.tsx(380,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/recruitment/page.tsx(390,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/recruitment/page.tsx(391,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/recruitment/page.tsx(430,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/recruitment/page.tsx(471,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/recruitment/page.tsx(511,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/recruitment/page.tsx(553,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/recruitment/page.tsx(597,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/report-builder/page.tsx(31,3): error TS2724: '"@ant-design/icons"' has no exported member named 'LoadingOutlined'. Did you mean 'LinkOutlined'?
+src/app/workspace/report-builder/page.tsx(32,3): error TS2724: '"@ant-design/icons"' has no exported member named 'RefreshOutlined'. Did you mean 'TreeOutlined'?
+src/app/workspace/report-builder/page.tsx(175,20): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/report-builder/page.tsx(180,18): error TS2339: Property 'validateFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/report-builder/page.tsx(180,41): error TS7006: Parameter 'values' implicitly has an 'any' type.
+src/app/workspace/report-builder/page.tsx(210,16): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/app/workspace/report-builder/page.tsx(214,98): error TS2339: Property 'setFieldsValue' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/report-builder/page.tsx(245,12): error TS18048: 'templates' is possibly 'undefined'.
+src/app/workspace/report-builder/page.tsx(246,13): error TS18048: 'templates' is possibly 'undefined'.
+src/app/workspace/report-builder/page.tsx(247,12): error TS18048: 'templates' is possibly 'undefined'.
+src/app/workspace/report-builder/page.tsx(267,13): error TS2322: Type '{ children: Element[]; activeKey: "templates" | "executions" | "schedules"; onChange: Dispatch<SetStateAction<"templates" | "executions" | "schedules">>; style: { ...; }; }' is not assignable to type 'IntrinsicAttributes & TabsProps'.
+  Property 'activeKey' does not exist on type 'IntrinsicAttributes & TabsProps'.
+src/app/workspace/report-builder/page.tsx(268,50): error TS2322: Type '{ tab: string; key: string; icon: Element; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+  Property 'icon' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+src/app/workspace/report-builder/page.tsx(269,52): error TS2322: Type '{ tab: string; key: string; icon: Element; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+  Property 'icon' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+src/app/workspace/report-builder/page.tsx(270,50): error TS2322: Type '{ tab: string; key: string; icon: Element; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+  Property 'icon' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+src/app/workspace/report-builder/page.tsx(285,88): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/requisitions/page.tsx(78,3): error TS2322: Type '"outline"' is not assignable to type '"default" | "destructive" | "secondary" | "warning"'.
+src/app/workspace/requisitions/page.tsx(388,37): error TS2339: Property 'getRows' does not exist on type 'RowModel<Requisition>'.
+src/app/workspace/requisitions/page.tsx(388,52): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/requisitions/page.tsx(392,37): error TS2345: Argument of type 'ColumnDef<Requisition, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Requisition, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/requisitions/page.tsx(430,17): error TS2322: Type '{ label: string; name: string; value: string; onChange: (e: ChangeEvent<HTMLInputElement, HTMLInputElement>) => void; multiline: true; rows: number; placeholder: string; }' is not assignable to type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'.
+  Property 'multiline' does not exist on type 'IntrinsicAttributes & InputProps & RefAttributes<HTMLInputElement>'. Did you mean 'multiple'?
+src/app/workspace/revenue-forecasting/page.tsx(227,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/revenue-forecasting/page.tsx(240,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/risk-management/page.tsx(304,37): error TS2339: Property 'getRows' does not exist on type 'RowModel<Risk>'.
+src/app/workspace/risk-management/page.tsx(304,52): error TS7006: Parameter 'row' implicitly has an 'any' type.
+src/app/workspace/risk-management/page.tsx(308,37): error TS2345: Argument of type 'ColumnDef<Risk, unknown>' is not assignable to parameter of type 'Renderable<any>'.
+  Type 'ColumnDefBase<Risk, unknown> & StringHeaderIdentifier' is not assignable to type 'Renderable<any>'.
+src/app/workspace/sdk-generation/page.tsx(128,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/sdk-generation/page.tsx(171,92): error TS2322: Type 'string' is not assignable to type '"typescript"'.
+src/app/workspace/smart-integration-hub/page.tsx(44,3): error TS2724: '"@ant-design/icons"' has no exported member named 'LoadingOutlined'. Did you mean 'LinkOutlined'?
+src/app/workspace/smart-integration-hub/page.tsx(45,3): error TS2724: '"@ant-design/icons"' has no exported member named 'RefreshOutlined'. Did you mean 'TreeOutlined'?
+src/app/workspace/smart-integration-hub/page.tsx(193,19): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/smart-integration-hub/page.tsx(207,16): error TS2339: Property 'resetFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/smart-integration-hub/page.tsx(227,17): error TS2339: Property 'validateFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/smart-integration-hub/page.tsx(227,40): error TS7006: Parameter 'values' implicitly has an 'any' type.
+src/app/workspace/smart-integration-hub/page.tsx(243,14): error TS2339: Property 'validateFields' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/smart-integration-hub/page.tsx(243,37): error TS7006: Parameter 'values' implicitly has an 'any' type.
+src/app/workspace/smart-integration-hub/page.tsx(270,16): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/app/workspace/smart-integration-hub/page.tsx(289,16): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/app/workspace/smart-integration-hub/page.tsx(291,93): error TS2339: Property 'setFieldsValue' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/smart-integration-hub/page.tsx(294,97): error TS2339: Property 'setFieldsValue' does not exist on type '[{ getFieldValue: (name: string) => any; getFieldsValue: () => { [x: string]: any; }; setFieldsValue: (next: Record<string, any>) => void; resetFields: () => void; validateFields: () => Promise<...>; submit: () => void; }]'.
+src/app/workspace/smart-integration-hub/page.tsx(306,12): error TS18048: 'connectors' is possibly 'undefined'.
+src/app/workspace/smart-integration-hub/page.tsx(307,15): error TS18048: 'connectors' is possibly 'undefined'.
+src/app/workspace/smart-integration-hub/page.tsx(308,15): error TS18048: 'connectors' is possibly 'undefined'.
+src/app/workspace/smart-integration-hub/page.tsx(309,13): error TS18048: 'connectors' is possibly 'undefined'.
+src/app/workspace/smart-integration-hub/page.tsx(336,13): error TS2322: Type '{ children: Element[]; activeKey: "marketplace" | "my-integrations"; onChange: Dispatch<SetStateAction<"marketplace" | "my-integrations">>; style: { ...; }; }' is not assignable to type 'IntrinsicAttributes & TabsProps'.
+  Property 'activeKey' does not exist on type 'IntrinsicAttributes & TabsProps'.
+src/app/workspace/smart-integration-hub/page.tsx(337,82): error TS2322: Type '{ tab: string; key: string; icon: Element; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+  Property 'icon' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+src/app/workspace/smart-integration-hub/page.tsx(338,89): error TS2322: Type '{ tab: string; key: string; icon: Element; }' is not assignable to type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+  Property 'icon' does not exist on type 'IntrinsicAttributes & { children?: ReactNode; tab?: ReactNode; key?: string | undefined; }'.
+src/app/workspace/supplier-collaboration-network/page.tsx(97,30): error TS2339: Property 'scnListSuppliers' does not exist on type 'AxiosInstance'.
+src/app/workspace/supplier-collaboration-network/page.tsx(107,30): error TS2339: Property 'scnListCollaborations' does not exist on type 'AxiosInstance'.
+src/app/workspace/supplier-collaboration-network/page.tsx(117,30): error TS2339: Property 'scnGetDashboard' does not exist on type 'AxiosInstance'.
+src/app/workspace/supplier-collaboration-network/page.tsx(126,17): error TS2339: Property 'scnCreateSupplier' does not exist on type 'AxiosInstance'.
+src/app/workspace/supplier-collaboration-network/page.tsx(137,17): error TS2339: Property 'scnCreateCollaboration' does not exist on type 'AxiosInstance'.
+src/app/workspace/supplier-development/page.tsx(151,19): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/supplier-development/page.tsx(152,33): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/supplier-development/page.tsx(153,30): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/supplier-development/page.tsx(164,22): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/supplier-development/page.tsx(173,22): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/supplier-development/page.tsx(182,18): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/supplier-development/page.tsx(192,20): error TS18046: 'data' is of type 'unknown'.
+src/app/workspace/supplier-development/page.tsx(373,23): error TS2322: Type '{ children: Element; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; }'.
+  Property 'className' does not exist on type 'IntrinsicAttributes & { children: ReactNode; }'.
+src/app/workspace/supplier-development/page.tsx(385,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/supplier-development/page.tsx(411,23): error TS2322: Type '{ children: Element[]; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; }'.
+  Property 'className' does not exist on type 'IntrinsicAttributes & { children: ReactNode; }'.
+src/app/workspace/supplier-development/page.tsx(426,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/supplier-development/page.tsx(469,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/supplier-development/page.tsx(491,23): error TS2322: Type '{ children: Element[]; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; }'.
+  Property 'className' does not exist on type 'IntrinsicAttributes & { children: ReactNode; }'.
+src/app/workspace/supplier-development/page.tsx(506,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/supplier-development/page.tsx(530,23): error TS2322: Type '{ children: Element[]; className: string; }' is not assignable to type 'IntrinsicAttributes & { children: ReactNode; }'.
+  Property 'className' does not exist on type 'IntrinsicAttributes & { children: ReactNode; }'.
+src/app/workspace/supplier-development/page.tsx(545,27): error TS2322: Type 'string' is not assignable to type 'number'.
+src/app/workspace/supplier-risk-intelligence/page.tsx(211,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/supplier-risk-intelligence/page.tsx(222,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/supply-chain-mapping/page.tsx(46,69): error TS2307: Cannot find module '@/components/ui/collapsible' or its corresponding type declarations.
+src/app/workspace/supply-chain-orchestration/page.tsx(13,9): error TS2322: Type '{ title: string; description: string; }' is not assignable to type 'IntrinsicAttributes & { variant?: "workspace" | "admin" | undefined; }'.
+  Property 'title' does not exist on type 'IntrinsicAttributes & { variant?: "workspace" | "admin" | undefined; }'.
+src/app/workspace/supply-chain-scenario-planner/page.tsx(209,16): error TS2488: Type '5' must have a '[Symbol.iterator]()' method that returns an iterator.
+src/app/workspace/supply-chain-scenario-planner/page.tsx(397,19): error TS2488: Type '3' must have a '[Symbol.iterator]()' method that returns an iterator.
+src/app/workspace/time-tracking/page.tsx(553,59): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<TimeEntryStatus, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<TimeEntryStatus, string>'.
+src/app/workspace/time-tracking/page.tsx(570,59): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<TimeEntryType, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<TimeEntryType, string>'.
+src/app/workspace/time-tracking/page.tsx(630,40): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/time-tracking/page.tsx(766,36): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/time-tracking/page.tsx(859,55): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<TimeEntryType, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<TimeEntryType, string>'.
+src/app/workspace/time-tracking/page.tsx(926,55): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<TimeOffType, string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<TimeOffType, string>'.
+src/app/workspace/travel/page.tsx(5,3): error TS2724: '"lucide-react"' has no exported member named 'Airplane'. Did you mean 'Airplay'?
+src/app/workspace/travel/page.tsx(13,3): error TS2305: Module '"lucide-react"' has no exported member 'Suitcase'.
+src/app/workspace/travel/page.tsx(89,3): error TS2300: Duplicate identifier 'trip_start'.
+src/app/workspace/travel/page.tsx(90,3): error TS2300: Duplicate identifier 'trip_end'.
+src/app/workspace/travel/page.tsx(123,3): error TS2300: Duplicate identifier 'trip_start'.
+src/app/workspace/travel/page.tsx(124,3): error TS2300: Duplicate identifier 'trip_end'.
+src/app/workspace/travel/page.tsx(350,44): error TS2339: Property 'notes' does not exist on type '{ action: string; }'.
+src/app/workspace/travel/page.tsx(351,46): error TS2339: Property 'rejection_reason' does not exist on type '{ action: string; }'.
+src/app/workspace/travel/page.tsx(366,44): error TS2339: Property 'notes' does not exist on type '{ action: string; }'.
+src/app/workspace/travel/page.tsx(367,46): error TS2339: Property 'rejection_reason' does not exist on type '{ action: string; }'.
+src/app/workspace/travel/page.tsx(461,127): error TS2322: Type '{ icon: string; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/travel/page.tsx(471,24): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/travel/page.tsx(511,112): error TS2322: Type '{ icon: string; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/travel/page.tsx(524,24): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/travel/page.tsx(550,113): error TS2322: Type '{ icon: string; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/travel/page.tsx(583,111): error TS2322: Type '{ icon: string; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/travel/page.tsx(617,128): error TS2322: Type '{ icon: string; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/travel/page.tsx(627,24): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/travel/page.tsx(737,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(737,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(737,90): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(737,97): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(737,104): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(737,111): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(737,118): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(737,125): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(749,52): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(749,67): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(753,47): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(753,62): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(785,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(785,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(785,90): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(785,97): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(785,104): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(785,111): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(805,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(805,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(813,47): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(813,62): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(817,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(817,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(817,90): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(817,97): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(817,104): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(853,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(853,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(853,90): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(853,97): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(853,104): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(877,46): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(877,61): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(881,52): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(881,67): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(893,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(893,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(893,90): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(893,97): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(893,104): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(906,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(906,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(918,43): error TS2322: Type 'void' is not assignable to type '((value: any) => void) | undefined'.
+src/app/workspace/travel/page.tsx(918,58): error TS2554: Expected 2 arguments, but got 1.
+src/app/workspace/travel/page.tsx(918,90): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(918,97): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/travel/page.tsx(918,104): error TS2322: Type 'string' is not assignable to type 'SelectOption'.
+src/app/workspace/treasury-payment-factory/page.tsx(164,9): error TS2367: This comparison appears to be unintentional because the types 'Action' and '"detail-run"' have no overlap.
+src/app/workspace/treasury-payment-factory/page.tsx(164,34): error TS2367: This comparison appears to be unintentional because the types 'Action' and '"detail-payment"' have no overlap.
+src/app/workspace/treasury-payment-factory/page.tsx(447,5): error TS2353: Object literal may only specify known properties, and ''detail-run'' does not exist in type 'Record<Action, string>'.
+src/app/workspace/vulnerability-management/page.tsx(297,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(298,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/vulnerability-management/page.tsx(308,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(309,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/vulnerability-management/page.tsx(319,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(320,27): error TS2322: Type 'unknown' is not assignable to type 'ReactNode'.
+src/app/workspace/vulnerability-management/page.tsx(365,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(408,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(413,84): error TS2345: Argument of type '"complete_scan"' is not assignable to parameter of type 'SetStateAction<Action | null>'.
+src/app/workspace/vulnerability-management/page.tsx(454,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(455,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(497,41): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/vulnerability-management/page.tsx(554,18): error TS2367: This comparison appears to be unintentional because the types '"asset" | "finding" | "remediation" | "scan"' and '"complete_scan"' have no overlap.
+src/app/workspace/warehouse-automation/page.tsx(4,53): error TS2724: '"lucide-react"' has no exported member named 'Robot'. Did you mean 'Bot'?
+src/app/workspace/warehouse-automation/page.tsx(227,11): error TS2322: Type '{ icon: Element; title: string; description: string; actionLabel: string; onAction: () => void; }' is not assignable to type 'IntrinsicAttributes & EmptyStateProps'.
+  Property 'actionLabel' does not exist on type 'IntrinsicAttributes & EmptyStateProps'.
+src/app/workspace/warehouse-automation/page.tsx(238,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/webhook-reliability/page.tsx(255,51): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/webhook-reliability/page.tsx(281,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/app/workspace/webhook-reliability/page.tsx(306,28): error TS2322: Type 'string' is not assignable to type '"default" | "error" | "success" | "destructive" | "primary" | "secondary" | "outline" | "danger" | "warning" | "info" | "neutral" | undefined'.
+src/components/advanced-iam/permission-templates-tab.tsx(25,38): error TS2724: '"lucide-react"' has no exported member named 'Clone'. Did you mean 'Cone'?
+src/components/advanced-iam/permission-templates-tab.tsx(62,44): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/components/advanced-iam/permission-templates-tab.tsx(69,32): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/components/advanced-iam/permission-templates-tab.tsx(71,37): error TS2559: Type '(string | null)[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/components/advanced-iam/permission-templates-tab.tsx(82,32): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/components/advanced-iam/permission-templates-tab.tsx(84,37): error TS2559: Type '(string | null)[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/components/advanced-iam/permission-templates-tab.tsx(94,58): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/components/advanced-iam/permission-templates-tab.tsx(96,37): error TS2559: Type '(string | null)[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/components/advanced-iam/permission-templates-tab.tsx(147,31): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/components/advanced-iam/role-hierarchy-tab.tsx(104,21): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/components/advanced-iam/session-analytics-tab.tsx(8,43): error TS2305: Module '"lucide-react"' has no exported member 'DeviceMobile'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(6,3): error TS2300: Duplicate identifier 'BarChart3'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(15,3): error TS2300: Duplicate identifier 'Shield'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(19,3): error TS2300: Duplicate identifier 'Users'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(43,3): error TS2300: Duplicate identifier 'Badge'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(46,3): error TS2300: Duplicate identifier 'ShieldCheck'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(47,3): error TS2300: Duplicate identifier 'ShieldAlert'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(48,3): error TS2300: Duplicate identifier 'Lock'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(49,3): error TS2300: Duplicate identifier 'LockOpen'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(50,3): error TS2300: Duplicate identifier 'KeyRound'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(57,3): error TS2724: '"lucide-react"' has no exported member named 'SdCard'. Did you mean 'IdCard'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(62,3): error TS2305: Module '"lucide-react"' has no exported member 'Speedometer'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(74,3): error TS2305: Module '"lucide-react"' has no exported member 'Fog'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(75,3): error TS2724: '"lucide-react"' has no exported member named 'Snowflakes'. Did you mean 'Snowflake'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(77,3): error TS2724: '"lucide-react"' has no exported member named 'Rain'. Did you mean 'Brain'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(78,3): error TS2305: Module '"lucide-react"' has no exported member 'Hurricane'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(98,3): error TS2724: '"lucide-react"' has no exported member named 'Rotate'. Did you mean 'Rotate3D'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(101,3): error TS2305: Module '"lucide-react"' has no exported member 'Fold'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(102,3): error TS2305: Module '"lucide-react"' has no exported member 'Unfold'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(110,3): error TS2305: Module '"lucide-react"' has no exported member 'Multiply'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(112,3): error TS2305: Module '"lucide-react"' has no exported member 'NotEqual'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(113,3): error TS2305: Module '"lucide-react"' has no exported member 'GreaterThan'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(114,3): error TS2305: Module '"lucide-react"' has no exported member 'LessThan'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(115,3): error TS2305: Module '"lucide-react"' has no exported member 'GreaterThanOrEqual'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(116,3): error TS2305: Module '"lucide-react"' has no exported member 'LessThanOrEqual'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(117,3): error TS2724: '"lucide-react"' has no exported member named 'And'. Did you mean 'Hand'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(118,3): error TS2305: Module '"lucide-react"' has no exported member 'Or'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(128,3): error TS2305: Module '"lucide-react"' has no exported member 'InformationCircle'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(129,3): error TS2305: Module '"lucide-react"' has no exported member 'QuestionCircle'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(131,3): error TS2305: Module '"lucide-react"' has no exported member 'ExclamationMark'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(132,3): error TS2305: Module '"lucide-react"' has no exported member 'ExclamationTriangle'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(135,3): error TS2724: '"lucide-react"' has no exported member named 'Arrow'. Did you mean 'ArrowUp'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(136,3): error TS2724: '"lucide-react"' has no exported member named 'Arrows'. Did you mean 'Rows'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(137,3): error TS2724: '"lucide-react"' has no exported member named 'Backspace'. Did you mean 'Backpack'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(144,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteDouble'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(145,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteAlt'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(146,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteDoubleAlt'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(147,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteSingle'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(148,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteDoubleAlt'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(148,21): error TS2300: Duplicate identifier 'QuoteDoubleAltIcon'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(150,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteDouble'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(151,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteAlt'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(152,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteSingle'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(153,3): error TS2305: Module '"lucide-react"' has no exported member 'QuoteDoubleAlt'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(153,21): error TS2300: Duplicate identifier 'QuoteDoubleAltIcon'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(157,3): error TS2724: '"lucide-react"' has no exported member named 'ClipboardInput'. Did you mean 'ClipboardMinus'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(158,3): error TS2724: '"lucide-react"' has no exported member named 'ClipboardOutput'. Did you mean 'ClipboardCopy'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(166,3): error TS2724: '"lucide-react"' has no exported member named 'SaveAs'. Did you mean 'Save'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(167,3): error TS2724: '"lucide-react"' has no exported member named 'ReSave'. Did you mean 'Save'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(187,3): error TS2305: Module '"lucide-react"' has no exported member 'Outlet'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(188,3): error TS2724: '"lucide-react"' has no exported member named 'Panel'. Did you mean 'Plane'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(189,3): error TS2305: Module '"lucide-react"' has no exported member 'Panels'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(191,3): error TS2724: '"lucide-react"' has no exported member named 'Row'. Did you mean 'Rows'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(195,3): error TS2724: '"lucide-react"' has no exported member named 'Corner'. Did you mean 'Cone'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(196,3): error TS2305: Module '"lucide-react"' has no exported member 'Corners'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(197,3): error TS2305: Module '"lucide-react"' has no exported member 'Segment'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(198,3): error TS2305: Module '"lucide-react"' has no exported member 'Segments'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(200,3): error TS2724: '"lucide-react"' has no exported member named 'Frames'. Did you mean 'Frame'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(202,3): error TS2724: '"lucide-react"' has no exported member named 'Slices'. Did you mean 'Slice'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(203,3): error TS2305: Module '"lucide-react"' has no exported member 'Branch'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(204,3): error TS2724: '"lucide-react"' has no exported member named 'Branches'. Did you mean 'Braces'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(205,3): error TS2305: Module '"lucide-react"' has no exported member 'Branch'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(209,3): error TS2724: '"lucide-react"' has no exported member named 'Splits'. Did you mean 'Split'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(210,3): error TS2305: Module '"lucide-react"' has no exported member 'Connect'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(211,3): error TS2305: Module '"lucide-react"' has no exported member 'Disconnect'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(212,3): error TS2305: Module '"lucide-react"' has no exported member 'Nodes'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(213,3): error TS2305: Module '"lucide-react"' has no exported member 'Node'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(215,3): error TS2724: '"lucide-react"' has no exported member named 'Links'. Did you mean 'Link'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(216,3): error TS2305: Module '"lucide-react"' has no exported member 'Chain'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(217,3): error TS2305: Module '"lucide-react"' has no exported member 'Chains'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(228,3): error TS2724: '"lucide-react"' has no exported member named 'Login'. Did you mean 'LogIn'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(229,3): error TS2724: '"lucide-react"' has no exported member named 'Logout'. Did you mean 'LogOut'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(232,3): error TS2300: Duplicate identifier 'Users'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(242,3): error TS2305: Module '"lucide-react"' has no exported member 'UserShield'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(247,3): error TS2300: Duplicate identifier 'Shield'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(249,3): error TS2300: Duplicate identifier 'ShieldAlert'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(250,3): error TS2300: Duplicate identifier 'ShieldCheck'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(252,3): error TS2305: Module '"lucide-react"' has no exported member 'ShieldLock'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(254,3): error TS2724: '"lucide-react"' has no exported member named 'ShieldZ'. Did you mean 'Shield'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(255,3): error TS2724: '"lucide-react"' has no exported member named 'ShieldZ'. Did you mean 'Shield'?
+src/components/ai/DecisionIntelligenceDashboard.tsx(256,3): error TS2300: Duplicate identifier 'Lock'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(258,3): error TS2300: Duplicate identifier 'LockOpen'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(259,3): error TS2305: Module '"lucide-react"' has no exported member 'LockClosed'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(260,3): error TS2305: Module '"lucide-react"' has no exported member 'LockKey'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(261,3): error TS2305: Module '"lucide-react"' has no exported member 'LockKey'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(265,3): error TS2300: Duplicate identifier 'KeyRound'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(270,13): error TS2300: Duplicate identifier 'SearchIcon2'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(271,13): error TS2300: Duplicate identifier 'SearchIcon2'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(272,13): error TS2300: Duplicate identifier 'FilterIcon2'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(273,13): error TS2300: Duplicate identifier 'FilterIcon2'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(274,13): error TS2300: Duplicate identifier 'FilterIcon2'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(280,10): error TS2300: Duplicate identifier 'Badge'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(291,26): error TS2307: Cannot find module '@/components/ui/use-toaster' or its corresponding type declarations.
+src/components/ai/DecisionIntelligenceDashboard.tsx(731,17): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: {}): string | number | bigint | boolean | ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | Promise<...> | Component<...> | null | undefined', gave the following error.
+    Type '{ className: string; }' is not assignable to type 'IntrinsicAttributes'.
+      Property 'className' does not exist on type 'IntrinsicAttributes'.
+  Overload 2 of 2, '(props: {}, context?: any): string | number | bigint | boolean | ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | Promise<...> | Component<...> | null | undefined', gave the following error.
+    Type '{ className: string; }' is not assignable to type 'IntrinsicAttributes'.
+      Property 'className' does not exist on type 'IntrinsicAttributes'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(756,18): error TS2322: Type '{ children: string; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(757,18): error TS2322: Type '{ children: (string | number)[]; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(772,37): error TS2322: Type '{ children: string; key: string; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(801,20): error TS2322: Type '{ children: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(840,18): error TS2322: Type '{ children: (string | number)[]; variant: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(861,30): error TS2322: Type '{ children: (string | number)[]; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(939,17): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: {}): string | number | bigint | boolean | ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | Promise<...> | Component<...> | null | undefined', gave the following error.
+    Type '{ className: string; }' is not assignable to type 'IntrinsicAttributes'.
+      Property 'className' does not exist on type 'IntrinsicAttributes'.
+  Overload 2 of 2, '(props: {}, context?: any): string | number | bigint | boolean | ReactElement<unknown, string | JSXElementConstructor<any>> | Iterable<ReactNode> | Promise<...> | Component<...> | null | undefined', gave the following error.
+    Type '{ className: string; }' is not assignable to type 'IntrinsicAttributes'.
+      Property 'className' does not exist on type 'IntrinsicAttributes'.
+src/components/ai/DecisionIntelligenceDashboard.tsx(956,31): error TS2300: Duplicate identifier 'BarChart3'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(12,3): error TS2300: Duplicate identifier 'Download'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(14,3): error TS2300: Duplicate identifier 'Settings'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(17,3): error TS2300: Duplicate identifier 'Pause'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(18,3): error TS2300: Duplicate identifier 'Play'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(31,3): error TS2300: Duplicate identifier 'ShieldCheck'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(32,3): error TS2300: Duplicate identifier 'ShieldX'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(33,3): error TS2300: Duplicate identifier 'Badge'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(45,3): error TS2300: Duplicate identifier 'MoreHorizontal'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(72,3): error TS2724: '"lucide-react"' has no exported member named 'Rotate'. Did you mean 'Rotate3D'?
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(80,3): error TS2305: Module '"lucide-react"' has no exported member 'Stop'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(82,3): error TS2724: '"lucide-react"' has no exported member named 'StepBackward'. Did you mean 'StepBack'?
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(86,3): error TS2305: Module '"lucide-react"' has no exported member 'MarkAsRead'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(87,3): error TS2305: Module '"lucide-react"' has no exported member 'MarkAsUnread'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(89,3): error TS2724: '"lucide-react"' has no exported member named 'Unarchive'. Did you mean 'Archive'?
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(90,3): error TS2305: Module '"lucide-react"' has no exported member 'Mute'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(124,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbSize'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(125,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbSize'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(126,3): error TS2305: Module '"lucide-react"' has no exported member 'Thumbna'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(127,3): error TS2305: Module '"lucide-react"' has no exported member 'Thumbna'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(128,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaSmall'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(129,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaSmall'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(130,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaLarge'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(131,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaLarge'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(132,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaFull'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(133,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaFull'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(134,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaSmall'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(134,19): error TS2300: Duplicate identifier 'ThumbnaSmallIcon2'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(135,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaLarge'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(135,19): error TS2300: Duplicate identifier 'ThumbnaLargeIcon2'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(136,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaFull'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(137,3): error TS2305: Module '"lucide-react"' has no exported member 'Thumbna'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(138,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaSmall'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(138,19): error TS2300: Duplicate identifier 'ThumbnaSmallIcon2'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(139,3): error TS2305: Module '"lucide-react"' has no exported member 'ThumbnaLarge'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(139,19): error TS2300: Duplicate identifier 'ThumbnaLargeIcon2'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(143,10): error TS2300: Duplicate identifier 'Badge'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(144,10): error TS2300: Duplicate identifier 'Table'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(405,26): error TS2322: Type '{ children: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(467,26): error TS2322: Type '{ children: string; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(475,26): error TS2322: Type '{ children: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(528,26): error TS2322: Type '{ children: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(557,24): error TS2322: Type '{ children: string; variant: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,10): error TS2300: Duplicate identifier 'ShieldX'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,19): error TS2300: Duplicate identifier 'ShieldCheck'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,32): error TS2300: Duplicate identifier 'Play'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,38): error TS2300: Duplicate identifier 'Pause'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,45): error TS2300: Duplicate identifier 'MoreHorizontal'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,61): error TS2300: Duplicate identifier 'Download'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,71): error TS2300: Duplicate identifier 'Settings'.
+src/components/backup-recovery/BackupRecoveryDashboard.tsx(593,81): error TS2300: Duplicate identifier 'Table'.
+src/components/risk/RiskRadarDashboard.tsx(8,3): error TS2300: Duplicate identifier 'CheckCircle'.
+src/components/risk/RiskRadarDashboard.tsx(17,3): error TS2300: Duplicate identifier 'Users'.
+src/components/risk/RiskRadarDashboard.tsx(41,3): error TS2300: Duplicate identifier 'Badge'.
+src/components/risk/RiskRadarDashboard.tsx(44,3): error TS2300: Duplicate identifier 'ShieldCheck'.
+src/components/risk/RiskRadarDashboard.tsx(46,3): error TS2300: Duplicate identifier 'LockOpen'.
+src/components/risk/RiskRadarDashboard.tsx(54,3): error TS2724: '"lucide-react"' has no exported member named 'SdCard'. Did you mean 'IdCard'?
+src/components/risk/RiskRadarDashboard.tsx(59,3): error TS2305: Module '"lucide-react"' has no exported member 'Speedometer'.
+src/components/risk/RiskRadarDashboard.tsx(79,3): error TS2305: Module '"lucide-react"' has no exported member 'Multiply'.
+src/components/risk/RiskRadarDashboard.tsx(81,3): error TS2305: Module '"lucide-react"' has no exported member 'NotEqual'.
+src/components/risk/RiskRadarDashboard.tsx(82,3): error TS2305: Module '"lucide-react"' has no exported member 'GreaterThan'.
+src/components/risk/RiskRadarDashboard.tsx(83,3): error TS2305: Module '"lucide-react"' has no exported member 'LessThan'.
+src/components/risk/RiskRadarDashboard.tsx(84,3): error TS2305: Module '"lucide-react"' has no exported member 'GreaterThanOrEqual'.
+src/components/risk/RiskRadarDashboard.tsx(85,3): error TS2305: Module '"lucide-react"' has no exported member 'LessThanOrEqual'.
+src/components/risk/RiskRadarDashboard.tsx(88,3): error TS2724: '"lucide-react"' has no exported member named 'Arrow'. Did you mean 'ArrowUp'?
+src/components/risk/RiskRadarDashboard.tsx(90,3): error TS2724: '"lucide-react"' has no exported member named 'Login'. Did you mean 'LogIn'?
+src/components/risk/RiskRadarDashboard.tsx(91,3): error TS2724: '"lucide-react"' has no exported member named 'Logout'. Did you mean 'LogOut'?
+src/components/risk/RiskRadarDashboard.tsx(94,3): error TS2300: Duplicate identifier 'Users'.
+src/components/risk/RiskRadarDashboard.tsx(102,3): error TS2300: Duplicate identifier 'ShieldCheck'.
+src/components/risk/RiskRadarDashboard.tsx(104,3): error TS2305: Module '"lucide-react"' has no exported member 'ShieldLock'.
+src/components/risk/RiskRadarDashboard.tsx(107,3): error TS2300: Duplicate identifier 'LockOpen'.
+src/components/risk/RiskRadarDashboard.tsx(108,3): error TS2305: Module '"lucide-react"' has no exported member 'LockClosed'.
+src/components/risk/RiskRadarDashboard.tsx(109,3): error TS2305: Module '"lucide-react"' has no exported member 'LockKey'.
+src/components/risk/RiskRadarDashboard.tsx(110,3): error TS2305: Module '"lucide-react"' has no exported member 'LockKey'.
+src/components/risk/RiskRadarDashboard.tsx(120,10): error TS2300: Duplicate identifier 'Badge'.
+src/components/risk/RiskRadarDashboard.tsx(121,10): error TS2300: Duplicate identifier 'Progress'.
+src/components/risk/RiskRadarDashboard.tsx(127,10): error TS2300: Duplicate identifier 'Table'.
+src/components/risk/RiskRadarDashboard.tsx(131,26): error TS2307: Cannot find module '@/components/ui/use-toaster' or its corresponding type declarations.
+src/components/risk/RiskRadarDashboard.tsx(367,16): error TS2339: Property 'description' does not exist on type 'RiskEvent'.
+src/components/risk/RiskRadarDashboard.tsx(615,46): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ critical: string; high: string; medium: string; low: string; }'.
+src/components/risk/RiskRadarDashboard.tsx(694,59): error TS2339: Property 'description' does not exist on type 'RiskEvent'.
+src/components/risk/RiskRadarDashboard.tsx(755,20): error TS2322: Type '{ children: string; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/risk/RiskRadarDashboard.tsx(756,20): error TS2322: Type '{ children: string; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/risk/RiskRadarDashboard.tsx(765,39): error TS2322: Type '{ children: string; key: string; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/risk/RiskRadarDashboard.tsx(822,30): error TS2322: Type '{ children: string; variant: string; className: string; }' is not assignable to type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+  Property 'variant' does not exist on type 'IntrinsicAttributes & Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>'.
+src/components/risk/RiskRadarDashboard.tsx(838,43): error TS2300: Duplicate identifier 'CheckCircle'.
+src/components/risk/RiskRadarDashboard.tsx(839,10): error TS2300: Duplicate identifier 'Badge'.
+src/components/risk/RiskRadarDashboard.tsx(840,10): error TS2300: Duplicate identifier 'Progress'.
+src/components/risk/RiskRadarDashboard.tsx(841,10): error TS2300: Duplicate identifier 'Table'.
+src/components/supply-chain/ControlTowerDashboard.tsx(5,3): error TS2305: Module '"@/components/ui"' has no exported member 'Radar'.
+src/components/supply-chain/ControlTowerDashboard.tsx(6,3): error TS2305: Module '"@/components/ui"' has no exported member 'Shield'.
+src/components/supply-chain/ControlTowerDashboard.tsx(7,3): error TS2724: '"@/components/ui"' has no exported member named 'AlertTriangle'. Did you mean 'AlertTitle'?
+src/components/supply-chain/ControlTowerDashboard.tsx(8,3): error TS2305: Module '"@/components/ui"' has no exported member 'CheckCircle'.
+src/components/supply-chain/ControlTowerDashboard.tsx(9,3): error TS2305: Module '"@/components/ui"' has no exported member 'Clock'.
+src/components/supply-chain/ControlTowerDashboard.tsx(10,3): error TS2305: Module '"@/components/ui"' has no exported member 'Truck'.
+src/components/supply-chain/ControlTowerDashboard.tsx(11,3): error TS2305: Module '"@/components/ui"' has no exported member 'Package'.
+src/components/supply-chain/ControlTowerDashboard.tsx(12,3): error TS2305: Module '"@/components/ui"' has no exported member 'MapPin'.
+src/components/supply-chain/ControlTowerDashboard.tsx(13,3): error TS2300: Duplicate identifier 'BarChart3'.
+src/components/supply-chain/ControlTowerDashboard.tsx(13,3): error TS2305: Module '"@/components/ui"' has no exported member 'BarChart3'.
+src/components/supply-chain/ControlTowerDashboard.tsx(14,3): error TS2300: Duplicate identifier 'TrendingUp'.
+src/components/supply-chain/ControlTowerDashboard.tsx(14,3): error TS2305: Module '"@/components/ui"' has no exported member 'TrendingUp'.
+src/components/supply-chain/ControlTowerDashboard.tsx(15,3): error TS2305: Module '"@/components/ui"' has no exported member 'RefreshCw'.
+src/components/supply-chain/ControlTowerDashboard.tsx(16,3): error TS2305: Module '"@/components/ui"' has no exported member 'Filter'.
+src/components/supply-chain/ControlTowerDashboard.tsx(17,3): error TS2300: Duplicate identifier 'Search'.
+src/components/supply-chain/ControlTowerDashboard.tsx(17,3): error TS2305: Module '"@/components/ui"' has no exported member 'Search'.
+src/components/supply-chain/ControlTowerDashboard.tsx(18,3): error TS2300: Duplicate identifier 'Download'.
+src/components/supply-chain/ControlTowerDashboard.tsx(18,3): error TS2305: Module '"@/components/ui"' has no exported member 'Download'.
+src/components/supply-chain/ControlTowerDashboard.tsx(19,3): error TS2305: Module '"@/components/ui"' has no exported member 'MoreHorizontal'.
+src/components/supply-chain/ControlTowerDashboard.tsx(20,3): error TS2305: Module '"@/components/ui"' has no exported member 'ExternalLink'.
+src/components/supply-chain/ControlTowerDashboard.tsx(21,3): error TS2300: Duplicate identifier 'Settings'.
+src/components/supply-chain/ControlTowerDashboard.tsx(21,3): error TS2305: Module '"@/components/ui"' has no exported member 'Settings'.
+src/components/supply-chain/ControlTowerDashboard.tsx(22,3): error TS2305: Module '"@/components/ui"' has no exported member 'Layers'.
+src/components/supply-chain/ControlTowerDashboard.tsx(23,3): error TS2305: Module '"@/components/ui"' has no exported member 'Database'.
+src/components/supply-chain/ControlTowerDashboard.tsx(24,3): error TS2305: Module '"@/components/ui"' has no exported member 'Activity'.
+src/components/supply-chain/ControlTowerDashboard.tsx(25,3): error TS2305: Module '"@/components/ui"' has no exported member 'Bell'.
+src/components/supply-chain/ControlTowerDashboard.tsx(26,3): error TS2300: Duplicate identifier 'Badge'.
+src/components/supply-chain/ControlTowerDashboard.tsx(27,3): error TS2300: Duplicate identifier 'Card'.
+src/components/supply-chain/ControlTowerDashboard.tsx(28,3): error TS2300: Duplicate identifier 'CardContent'.
+src/components/supply-chain/ControlTowerDashboard.tsx(29,3): error TS2300: Duplicate identifier 'CardHeader'.
+src/components/supply-chain/ControlTowerDashboard.tsx(30,3): error TS2300: Duplicate identifier 'CardTitle'.
+src/components/supply-chain/ControlTowerDashboard.tsx(31,3): error TS2300: Duplicate identifier 'CardDescription'.
+src/components/supply-chain/ControlTowerDashboard.tsx(32,3): error TS2300: Duplicate identifier 'Button'.
+src/components/supply-chain/ControlTowerDashboard.tsx(37,3): error TS2300: Duplicate identifier 'Input'.
+src/components/supply-chain/ControlTowerDashboard.tsx(38,3): error TS2300: Duplicate identifier 'Select'.
+src/components/supply-chain/ControlTowerDashboard.tsx(39,3): error TS2300: Duplicate identifier 'SelectContent'.
+src/components/supply-chain/ControlTowerDashboard.tsx(40,3): error TS2300: Duplicate identifier 'SelectItem'.
+src/components/supply-chain/ControlTowerDashboard.tsx(41,3): error TS2300: Duplicate identifier 'SelectTrigger'.
+src/components/supply-chain/ControlTowerDashboard.tsx(42,3): error TS2300: Duplicate identifier 'SelectValue'.
+src/components/supply-chain/ControlTowerDashboard.tsx(43,3): error TS2300: Duplicate identifier 'Switch'.
+src/components/supply-chain/ControlTowerDashboard.tsx(44,3): error TS2300: Duplicate identifier 'Table'.
+src/components/supply-chain/ControlTowerDashboard.tsx(67,3): error TS2300: Duplicate identifier 'Skeleton'.
+src/components/supply-chain/ControlTowerDashboard.tsx(74,3): error TS2300: Duplicate identifier 'Toaster'.
+src/components/supply-chain/ControlTowerDashboard.tsx(75,3): error TS2724: '"@/components/ui"' has no exported member named 'toast'. Did you mean 'Toast'?
+src/components/supply-chain/ControlTowerDashboard.tsx(76,3): error TS2300: Duplicate identifier 'cn'.
+src/components/supply-chain/ControlTowerDashboard.tsx(80,10): error TS2614: Module '"@/lib/api-client"' has no exported member 'controlTowerAPI'. Did you mean to use 'import controlTowerAPI from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(80,27): error TS2614: Module '"@/lib/api-client"' has no exported member 'ControlTowerAPI'. Did you mean to use 'import ControlTowerAPI from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(80,44): error TS2614: Module '"@/lib/api-client"' has no exported member 'Shipment'. Did you mean to use 'import Shipment from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(80,54): error TS2614: Module '"@/lib/api-client"' has no exported member 'RiskAssessment'. Did you mean to use 'import RiskAssessment from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(80,70): error TS2614: Module '"@/lib/api-client"' has no exported member 'KPIMetrics'. Did you mean to use 'import KPIMetrics from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(80,82): error TS2614: Module '"@/lib/api-client"' has no exported member 'NetworkNode'. Did you mean to use 'import NetworkNode from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(80,95): error TS2614: Module '"@/lib/api-client"' has no exported member 'WeatherAlert'. Did you mean to use 'import WeatherAlert from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(80,109): error TS2614: Module '"@/lib/api-client"' has no exported member 'CustomsAlert'. Did you mean to use 'import CustomsAlert from "@/lib/api-client"' instead?
+src/components/supply-chain/ControlTowerDashboard.tsx(406,10): error TS2300: Duplicate identifier 'BarChart3'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,10): error TS2305: Module '"@/components/ui"' has no exported member 'BarChart3'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,21): error TS2300: Duplicate identifier 'TrendingUp'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,21): error TS2305: Module '"@/components/ui"' has no exported member 'TrendingUp'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,33): error TS2305: Module '"@/components/ui"' has no exported member 'TrendingDown'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,47): error TS2300: Duplicate identifier 'Search'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,47): error TS2305: Module '"@/components/ui"' has no exported member 'Search'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,55): error TS2300: Duplicate identifier 'Download'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,55): error TS2305: Module '"@/components/ui"' has no exported member 'Download'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,65): error TS2300: Duplicate identifier 'Settings'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,65): error TS2305: Module '"@/components/ui"' has no exported member 'Settings'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,75): error TS2300: Duplicate identifier 'Table'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,82): error TS2300: Duplicate identifier 'Badge'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,89): error TS2300: Duplicate identifier 'Card'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,95): error TS2300: Duplicate identifier 'CardContent'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,108): error TS2300: Duplicate identifier 'CardHeader'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,120): error TS2300: Duplicate identifier 'CardTitle'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,131): error TS2300: Duplicate identifier 'CardDescription'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,148): error TS2300: Duplicate identifier 'Button'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,156): error TS2300: Duplicate identifier 'Input'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,163): error TS2300: Duplicate identifier 'Select'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,171): error TS2300: Duplicate identifier 'SelectContent'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,186): error TS2300: Duplicate identifier 'SelectItem'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,198): error TS2300: Duplicate identifier 'SelectTrigger'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,213): error TS2300: Duplicate identifier 'SelectValue'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,226): error TS2300: Duplicate identifier 'Switch'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,234): error TS2300: Duplicate identifier 'Skeleton'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,244): error TS2300: Duplicate identifier 'Toaster'.
+src/components/supply-chain/ControlTowerDashboard.tsx(406,253): error TS2300: Duplicate identifier 'cn'.
+src/components/supply-chain/OrchestrationBuilder.tsx(12,10): error TS2724: '"@/lib/supply-chain-orchestration"' has no exported member named 'CreateSupplyChainOrchestrationDto'. Did you mean 'SupplyChainOrchestration'?
+src/components/supply-chain/OrchestrationBuilder.tsx(52,17): error TS7006: Parameter 'prev' implicitly has an 'any' type.
+src/components/supply-chain/OrchestrationBuilder.tsx(67,17): error TS7006: Parameter 'prev' implicitly has an 'any' type.
+src/components/supply-chain/SupplyChainOrchestrationDashboard.tsx(10,10): error TS2724: '"@/lib/supply-chain-orchestration"' has no exported member named 'scoListNodes'. Did you mean 'listNodes'?
+src/components/supply-chain/SupplyChainOrchestrationDashboard.tsx(10,24): error TS2724: '"@/lib/supply-chain-orchestration"' has no exported member named 'scoListEvents'. Did you mean 'listEvents'?
+src/components/supply-chain/SupplyChainOrchestrationDashboard.tsx(10,39): error TS2724: '"@/lib/supply-chain-orchestration"' has no exported member named 'scoListOrchestrations'. Did you mean 'listOrchestrations'?
+src/components/supply-chain/SupplyChainOrchestrationDashboard.tsx(11,33): error TS2307: Cannot find module '@/hooks/useOrganization' or its corresponding type declarations.
+src/hooks/use-api.tsx(4,10): error TS2614: Module '"@/lib/api-client"' has no exported member 'controlTowerAPI'. Did you mean to use 'import controlTowerAPI from "@/lib/api-client"' instead?
+src/hooks/use-api.tsx(4,27): error TS2614: Module '"@/lib/api-client"' has no exported member 'ControlTowerAPI'. Did you mean to use 'import ControlTowerAPI from "@/lib/api-client"' instead?
+src/hooks/use-api.tsx(4,44): error TS2614: Module '"@/lib/api-client"' has no exported member 'AIDecisionIntelligenceAPI'. Did you mean to use 'import AIDecisionIntelligenceAPI from "@/lib/api-client"' instead?
+src/hooks/use-api.tsx(4,71): error TS2614: Module '"@/lib/api-client"' has no exported member 'aiDecisionIntelligenceAPI'. Did you mean to use 'import aiDecisionIntelligenceAPI from "@/lib/api-client"' instead?
+src/hooks/use-api.tsx(4,98): error TS2614: Module '"@/lib/api-client"' has no exported member 'RiskRadarAPI'. Did you mean to use 'import RiskRadarAPI from "@/lib/api-client"' instead?
+src/hooks/use-api.tsx(4,112): error TS2614: Module '"@/lib/api-client"' has no exported member 'riskRadarAPI'. Did you mean to use 'import riskRadarAPI from "@/lib/api-client"' instead?
+src/hooks/use-org-id.ts(7,11): error TS2339: Property 'organization_id' does not exist on type 'AuthState'.
+src/lib/advanced-iam.ts(61,19): error TS2339: Property 'data' does not exist on type 'PermissionTemplate'.
+src/lib/advanced-iam.ts(72,19): error TS2339: Property 'data' does not exist on type 'PermissionTemplate[]'.
+src/lib/advanced-iam.ts(82,19): error TS2339: Property 'data' does not exist on type 'PermissionTemplate'.
+src/lib/advanced-iam.ts(94,19): error TS2339: Property 'data' does not exist on type 'PermissionTemplate'.
+src/lib/advanced-iam.ts(119,19): error TS2339: Property 'data' does not exist on type 'PermissionTemplate'.
+src/lib/advanced-iam.ts(170,19): error TS2339: Property 'data' does not exist on type 'AccessRequest'.
+src/lib/advanced-iam.ts(181,19): error TS2339: Property 'data' does not exist on type 'AccessRequest[]'.
+src/lib/advanced-iam.ts(191,19): error TS2339: Property 'data' does not exist on type 'AccessRequest'.
+src/lib/advanced-iam.ts(203,19): error TS2339: Property 'data' does not exist on type 'AccessRequest'.
+src/lib/advanced-iam.ts(215,19): error TS2339: Property 'data' does not exist on type 'AccessRequest'.
+src/lib/advanced-iam.ts(283,19): error TS2339: Property 'data' does not exist on type 'JITAccessRequest'.
+src/lib/advanced-iam.ts(294,19): error TS2339: Property 'data' does not exist on type 'JITAccessRequest[]'.
+src/lib/advanced-iam.ts(304,19): error TS2339: Property 'data' does not exist on type 'JITAccessSummary[]'.
+src/lib/advanced-iam.ts(315,19): error TS2339: Property 'data' does not exist on type '{ has_active_access: boolean; }'.
+src/lib/advanced-iam.ts(386,19): error TS2339: Property 'data' does not exist on type 'SessionAnalyticsReport'.
+src/lib/advanced-iam.ts(400,19): error TS2339: Property 'data' does not exist on type 'RoleHierarchy[]'.
+src/lib/ai-agent-execution-engine/api.ts(64,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(93,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(170,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(219,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(256,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(276,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(289,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(298,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(307,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(322,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(344,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(360,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(420,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(441,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(450,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(477,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(495,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(514,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(526,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(541,9): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(558,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/api.ts(573,7): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'AxiosRequestConfig<any, any>'.
+src/lib/ai-agent-execution-engine/hooks.ts(3,55): error TS2307: Cannot find module './shims/react-query' or its corresponding type declarations.
+src/lib/ai-agent-execution-engine/hooks.ts(33,23): error TS7006: Parameter 'previous' implicitly has an 'any' type.
+src/lib/ai-agent-execution-engine/hooks.ts(33,33): error TS7006: Parameter 'current' implicitly has an 'any' type.
+src/lib/ai-agent-execution-engine/hooks.ts(113,71): error TS2345: Argument of type 'boolean | undefined' is not assignable to parameter of type '{ fromCheckpoint?: boolean | undefined; } | undefined'.
+  Type 'false' has no properties in common with type '{ fromCheckpoint?: boolean | undefined; }'.
+src/lib/ai-ml-platform/api.ts(27,3): error TS2305: Module '"./types"' has no exported member 'CreateMLModelDto'.
+src/lib/ai-ml-platform/api.ts(28,3): error TS2305: Module '"./types"' has no exported member 'CreateMLModelVersionDto'.
+src/lib/ai-ml-platform/api.ts(29,3): error TS2305: Module '"./types"' has no exported member 'CreateMLExperimentDto'.
+src/lib/ai-ml-platform/api.ts(30,3): error TS2305: Module '"./types"' has no exported member 'CreateMLPipelineDto'.
+src/lib/ai-ml-platform/api.ts(31,3): error TS2305: Module '"./types"' has no exported member 'CreateMLFeatureGroupDto'.
+src/lib/ai-ml-platform/api.ts(32,3): error TS2305: Module '"./types"' has no exported member 'CreateMLFeatureDto'.
+src/lib/ai-ml-platform/api.ts(33,3): error TS2724: '"./types"' has no exported member named 'MLPipelineRunDto'. Did you mean 'MLPipelineRun'?
+src/lib/ai-ml-platform/api.ts(34,3): error TS2305: Module '"./types"' has no exported member 'GetFeatureValuesDto'.
+src/lib/ai-ml-platform/api.ts(106,5): error TS2300: Duplicate identifier 'organizationId'.
+src/lib/ai-ml-platform/api.ts(110,13): error TS2300: Duplicate identifier 'organizationId'.
+src/lib/ai-ml-platform/api.ts(411,3): error TS2300: Duplicate identifier 'runPipeline'.
+src/lib/ai-ml-platform/api.ts(460,3): error TS2300: Duplicate identifier 'startExperiment'.
+src/lib/ai-ml-platform/api.ts(464,3): error TS2300: Duplicate identifier 'completeExperiment'.
+src/lib/ai-ml-platform/hooks.ts(140,23): error TS2554: Expected 4 arguments, but got 1.
+src/lib/ai-ml-platform/hooks.ts(208,42): error TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+src/lib/ai-ml-platform/hooks.ts(262,35): error TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+src/lib/ai-model-registry-ext/hooks.ts(54,46): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(55,17): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(55,20): error TS7006: Parameter 'variables' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(56,37): error TS2559: Type 'any[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(66,5): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(67,19): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(67,22): error TS7006: Parameter 'variables' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(68,39): error TS2559: Type 'any[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(76,46): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(77,17): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(77,20): error TS7006: Parameter 'modelId' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(78,37): error TS2559: Type 'any[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(91,49): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(92,17): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(92,20): error TS7006: Parameter 'modelId' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(93,37): error TS2559: Type 'any[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(115,43): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(117,37): error TS2559: Type 'string[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(127,5): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(128,19): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(128,22): error TS7006: Parameter 'variables' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(129,39): error TS2559: Type 'any[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(130,39): error TS2559: Type 'string[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(138,43): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(140,37): error TS2559: Type 'string[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(171,5): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(172,19): error TS7006: Parameter '_' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(172,22): error TS7006: Parameter 'variables' implicitly has an 'any' type.
+src/lib/ai-model-registry-ext/hooks.ts(173,39): error TS2559: Type 'any[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry-ext/hooks.ts(196,60): error TS2554: Expected 1 arguments, but got 2.
+src/lib/ai-model-registry-ext/hooks.ts(198,37): error TS2559: Type 'string[]' has no properties in common with type '{ queryKey?: QueryKey | undefined; }'.
+src/lib/ai-model-registry/enhanced-hooks.ts(124,14): error TS2365: Operator '>' cannot be applied to types 'boolean' and 'number'.
+src/lib/ai-model-registry/enhanced-types.ts(471,3): error TS2484: Export declaration conflicts with exported declaration of 'ModelComparison'.
+src/lib/ai-model-registry/enhanced-types.ts(472,3): error TS2484: Export declaration conflicts with exported declaration of 'EnhancedCreateModelDto'.
+src/lib/ai-model-registry/enhanced-types.ts(473,3): error TS2484: Export declaration conflicts with exported declaration of 'EnhancedModelListFilters'.
+src/lib/ai-model-registry/enhanced-types.ts(474,3): error TS2484: Export declaration conflicts with exported declaration of 'AdvancedDeploymentConfig'.
+src/lib/ai-model-registry/enhanced-types.ts(475,3): error TS2484: Export declaration conflicts with exported declaration of 'ExperimentConfig'.
+src/lib/ai-model-registry/enhanced-types.ts(476,3): error TS2484: Export declaration conflicts with exported declaration of 'CostOptimizationSuggestion'.
+src/lib/ai-model-registry/enhanced-types.ts(477,3): error TS2484: Export declaration conflicts with exported declaration of 'CostAnalysis'.
+src/lib/ai-model-registry/enhanced-types.ts(478,3): error TS2484: Export declaration conflicts with exported declaration of 'ExtendedLineage'.
+src/lib/ai-model-registry/enhanced-types.ts(479,3): error TS2484: Export declaration conflicts with exported declaration of 'ExtendedLineageNode'.
+src/lib/ai-model-registry/enhanced-types.ts(480,3): error TS2484: Export declaration conflicts with exported declaration of 'ExtendedLineageEdge'.
+src/lib/ai-model-registry/enhanced-types.ts(481,3): error TS2484: Export declaration conflicts with exported declaration of 'ExperimentResult'.
+src/lib/ai-model-registry/enhanced-types.ts(482,3): error TS2484: Export declaration conflicts with exported declaration of 'GovernanceChecklist'.
+src/lib/ai-model-registry/enhanced-types.ts(483,3): error TS2484: Export declaration conflicts with exported declaration of 'ModelRegistryEvent'.
+src/lib/ai-model-registry/enhanced-types.ts(484,3): error TS2484: Export declaration conflicts with exported declaration of 'ModelLifecycleEvent'.
+src/lib/ai-model-registry/hooks.ts(341,5): error TS1117: An object literal cannot have multiple properties with the same name.
+src/lib/ai-model-registry/hooks.ts(365,5): error TS1117: An object literal cannot have multiple properties with the same name.
+src/lib/ai/batch-processing.ts(2,65): error TS2307: Cannot find module './types' or its corresponding type declarations.
+src/lib/ai/batch-processing.ts(179,57): error TS2345: Argument of type 'ListBatchJobsFilters | undefined' is not assignable to parameter of type 'AxiosRequestConfig<any, any> | undefined'.
+  Type 'ListBatchJobsFilters' has no properties in common with type 'AxiosRequestConfig<any, any>'.
+src/lib/api-client/control-tower.ts(216,87): error TS2554: Expected 1-2 arguments, but got 3.
+src/lib/api-client/index.ts(216,3): error TS2614: Module '"./control-tower"' has no exported member 'APIError'. Did you mean to use 'import APIError from "./control-tower"' instead?
+src/lib/api-client/index.ts(217,3): error TS2614: Module '"./control-tower"' has no exported member 'PaginatedResponse'. Did you mean to use 'import PaginatedResponse from "./control-tower"' instead?
+src/lib/api-client/index.ts(218,3): error TS2614: Module '"./control-tower"' has no exported member 'APIClientConfig'. Did you mean to use 'import APIClientConfig from "./control-tower"' instead?
+src/lib/api-client/index.ts(232,3): error TS2614: Module '"./control-tower"' has no exported member 'DecisionInsight'. Did you mean to use 'import DecisionInsight from "./control-tower"' instead?
+src/lib/api-client/index.ts(233,3): error TS2614: Module '"./control-tower"' has no exported member 'ModelPerformance'. Did you mean to use 'import ModelPerformance from "./control-tower"' instead?
+src/lib/api-client/index.ts(234,3): error TS2614: Module '"./control-tower"' has no exported member 'DecisionRequest'. Did you mean to use 'import DecisionRequest from "./control-tower"' instead?
+src/lib/api-client/index.ts(235,3): error TS2300: Duplicate identifier 'AlternativeOption'.
+src/lib/api-client/index.ts(235,3): error TS2614: Module '"./control-tower"' has no exported member 'AlternativeOption'. Did you mean to use 'import AlternativeOption from "./control-tower"' instead?
+src/lib/api-client/index.ts(236,3): error TS2300: Duplicate identifier 'AIInsightRequest'.
+src/lib/api-client/index.ts(236,3): error TS2614: Module '"./control-tower"' has no exported member 'AIInsightRequest'. Did you mean to use 'import AIInsightRequest from "./control-tower"' instead?
+src/lib/api-client/index.ts(237,3): error TS2300: Duplicate identifier 'AIInsightResponse'.
+src/lib/api-client/index.ts(237,3): error TS2614: Module '"./control-tower"' has no exported member 'AIInsightResponse'. Did you mean to use 'import AIInsightResponse from "./control-tower"' instead?
+src/lib/api-client/index.ts(238,3): error TS2300: Duplicate identifier 'ModelExecutionResult'.
+src/lib/api-client/index.ts(238,3): error TS2614: Module '"./control-tower"' has no exported member 'ModelExecutionResult'. Did you mean to use 'import ModelExecutionResult from "./control-tower"' instead?
+src/lib/api-client/index.ts(239,3): error TS2614: Module '"./control-tower"' has no exported member 'RiskEvent'. Did you mean to use 'import RiskEvent from "./control-tower"' instead?
+src/lib/api-client/index.ts(240,3): error TS2300: Duplicate identifier 'RiskTimeline'.
+src/lib/api-client/index.ts(240,3): error TS2614: Module '"./control-tower"' has no exported member 'RiskTimeline'. Did you mean to use 'import RiskTimeline from "./control-tower"' instead?
+src/lib/api-client/index.ts(241,3): error TS2614: Module '"./control-tower"' has no exported member 'EarlyWarning'. Did you mean to use 'import EarlyWarning from "./control-tower"' instead?
+src/lib/api-client/index.ts(242,3): error TS2614: Module '"./control-tower"' has no exported member 'RiskCategory'. Did you mean to use 'import RiskCategory from "./control-tower"' instead?
+src/lib/api-client/index.ts(243,3): error TS2300: Duplicate identifier 'Indicator'.
+src/lib/api-client/index.ts(243,3): error TS2614: Module '"./control-tower"' has no exported member 'Indicator'. Did you mean to use 'import Indicator from "./control-tower"' instead?
+src/lib/api-client/index.ts(244,3): error TS2300: Duplicate identifier 'RiskMetric'.
+src/lib/api-client/index.ts(244,3): error TS2614: Module '"./control-tower"' has no exported member 'RiskMetric'. Did you mean to use 'import RiskMetric from "./control-tower"' instead?
+src/lib/api-client/index.ts(245,3): error TS2300: Duplicate identifier 'Threat'.
+src/lib/api-client/index.ts(245,3): error TS2614: Module '"./control-tower"' has no exported member 'Threat'. Did you mean to use 'import Threat from "./control-tower"' instead?
+src/lib/api-client/index.ts(246,3): error TS2300: Duplicate identifier 'RiskDashboardData'.
+src/lib/api-client/index.ts(246,3): error TS2614: Module '"./control-tower"' has no exported member 'RiskDashboardData'. Did you mean to use 'import RiskDashboardData from "./control-tower"' instead?
+src/lib/api-client/index.ts(247,3): error TS2300: Duplicate identifier 'RiskFilters'.
+src/lib/api-client/index.ts(247,3): error TS2614: Module '"./control-tower"' has no exported member 'RiskFilters'. Did you mean to use 'import RiskFilters from "./control-tower"' instead?
+src/lib/api-client/index.ts(254,3): error TS2300: Duplicate identifier 'AlternativeOption'.
+src/lib/api-client/index.ts(255,3): error TS2300: Duplicate identifier 'AIInsightRequest'.
+src/lib/api-client/index.ts(256,3): error TS2300: Duplicate identifier 'AIInsightResponse'.
+src/lib/api-client/index.ts(257,3): error TS2300: Duplicate identifier 'ModelExecutionResult'.
+src/lib/api-client/index.ts(262,3): error TS2300: Duplicate identifier 'RiskTimeline'.
+src/lib/api-client/index.ts(265,3): error TS2300: Duplicate identifier 'Indicator'.
+src/lib/api-client/index.ts(266,3): error TS2300: Duplicate identifier 'RiskMetric'.
+src/lib/api-client/index.ts(267,3): error TS2300: Duplicate identifier 'Threat'.
+src/lib/api-client/index.ts(268,3): error TS2300: Duplicate identifier 'RiskDashboardData'.
+src/lib/api-client/index.ts(269,3): error TS2300: Duplicate identifier 'RiskFilters'.
+src/lib/api-gateway.ts(4,10): error TS2614: Module '"./api"' has no exported member 'apiClient'. Did you mean to use 'import apiClient from "./api"' instead?
+src/lib/auto-replenishment/index.ts(8,15): error TS2307: Cannot find module './hooks' or its corresponding type declarations.
+src/lib/contract-renewal.ts(112,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(136,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(146,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(158,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(168,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(180,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(191,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(212,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(223,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(235,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(256,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(267,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(279,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(290,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/contract-renewal.ts(299,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/event-streaming-platform/types.ts(369,28): error TS2339: Property 'PUBSUB' does not exist on type 'typeof EventStreamType'.
+src/lib/event-streaming-platform/types.ts(372,28): error TS2551: Property 'REDIS_STREAM' does not exist on type 'typeof EventStreamType'. Did you mean 'REDIS_STREAMS'?
+src/lib/event-streaming-platform/types.ts(374,28): error TS2551: Property 'AZURE_EVENTHUBS' does not exist on type 'typeof EventStreamType'. Did you mean 'AZURE_EVENT_HUBS'?
+src/lib/event-streaming-platform/types.ts(382,30): error TS2339: Property 'FAILED' does not exist on type 'typeof EventStreamStatus'.
+src/lib/feature-targeting.ts(58,19): error TS2339: Property 'data' does not exist on type '{ items: FeatureFlag[]; total: number; page: number; limit: number; }'.
+src/lib/feature-targeting.ts(66,19): error TS2339: Property 'data' does not exist on type 'FeatureFlag'.
+src/lib/feature-targeting.ts(75,19): error TS2339: Property 'data' does not exist on type 'FeatureFlag'.
+src/lib/feature-targeting.ts(88,19): error TS2339: Property 'data' does not exist on type 'FeatureFlag & { rules: TargetingRule[]; segments: AudienceSegment[]; }'.
+src/lib/feature-targeting.ts(96,19): error TS2339: Property 'data' does not exist on type 'TargetingRule'.
+src/lib/feature-targeting.ts(102,19): error TS2339: Property 'data' does not exist on type 'TargetingRule[]'.
+src/lib/feature-targeting.ts(110,19): error TS2339: Property 'data' does not exist on type 'AudienceSegment'.
+src/lib/feature-targeting.ts(115,19): error TS2339: Property 'data' does not exist on type 'AudienceSegment[]'.
+src/lib/feature-targeting.ts(122,19): error TS2339: Property 'data' does not exist on type 'EvaluateResult'.
+src/lib/feature-targeting.ts(132,19): error TS2339: Property 'data' does not exist on type 'any[]'.
+src/lib/feature-targeting.ts(137,19): error TS2339: Property 'data' does not exist on type 'Dashboard'.
+src/lib/financial-close.ts(68,19): error TS2339: Property 'data' does not exist on type '{ items: ClosePeriod[]; total: number; page: number; limit: number; }'.
+src/lib/financial-close.ts(77,19): error TS2339: Property 'data' does not exist on type 'ClosePeriod'.
+src/lib/financial-close.ts(85,19): error TS2339: Property 'data' does not exist on type 'ClosePeriod & { tasks: CloseTask[]; signoffs: CloseSignoff[]; locks: CloseLock[]; }'.
+src/lib/financial-close.ts(91,19): error TS2339: Property 'data' does not exist on type 'ClosePeriod'.
+src/lib/financial-close.ts(97,19): error TS2339: Property 'data' does not exist on type 'ClosePeriod'.
+src/lib/financial-close.ts(103,19): error TS2339: Property 'data' does not exist on type 'CloseTask[]'.
+src/lib/financial-close.ts(111,19): error TS2339: Property 'data' does not exist on type 'CloseTask'.
+src/lib/financial-close.ts(119,19): error TS2339: Property 'data' does not exist on type 'CloseTask'.
+src/lib/financial-close.ts(125,19): error TS2339: Property 'data' does not exist on type 'CloseSignoff[]'.
+src/lib/financial-close.ts(131,19): error TS2339: Property 'data' does not exist on type 'CloseSignoff'.
+src/lib/financial-close.ts(137,19): error TS2339: Property 'data' does not exist on type 'CloseLock[]'.
+src/lib/financial-close.ts(143,19): error TS2339: Property 'data' does not exist on type 'CloseLock'.
+src/lib/financial-close.ts(149,19): error TS2339: Property 'data' does not exist on type 'Checklist'.
+src/lib/financial-close.ts(154,19): error TS2339: Property 'data' does not exist on type 'Dashboard'.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'EdgeStatus'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'EdgeType'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'EventPriority'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'EventStatus'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'EventType'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'NodeStatus'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'NodeType'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'OrchestrationStatus'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'SupplyChainEdge'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'SupplyChainEvent'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'SupplyChainNode'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(63,1): error TS2308: Module './api' has already exported a member named 'SupplyChainOrchestration'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/index.ts(86,45): error TS2307: Cannot find module './advanced-analytics-dashboard-client' or its corresponding type declarations.
+src/lib/index.ts(89,32): error TS2307: Cannot find module './api-governance-client' or its corresponding type declarations.
+src/lib/inventory-analytics/index.ts(7,27): error TS2614: Module '"../api"' has no exported member 'apiQuery'. Did you mean to use 'import apiQuery from "../api"' instead?
+src/lib/operations-command-center.ts(111,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(130,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(140,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(152,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(162,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(180,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(201,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(212,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(224,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(243,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(262,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(271,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/operations-command-center.ts(281,10): error TS18046: 'response' is of type 'unknown'.
+src/lib/retail-commerce/api.ts(24,3): error TS2440: Import declaration conflicts with local declaration of 'CreateChannelDto'.
+src/lib/retail-commerce/index.ts(7,1): error TS2308: Module './types' has already exported a member named 'CreateChannelDto'. Consider explicitly re-exporting to resolve the ambiguity.
+src/lib/risk-radar/index.ts(8,30): error TS2307: Cannot find module './risk-radar' or its corresponding type declarations.
+src/lib/shims/antd.tsx(327,10): error TS2300: Duplicate identifier 'TabPane'.
+src/lib/shims/antd.tsx(1036,14): error TS2300: Duplicate identifier 'TabPane'.

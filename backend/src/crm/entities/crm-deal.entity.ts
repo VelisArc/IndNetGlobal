@@ -26,6 +26,26 @@ export type CrmOpenStage = (typeof CRM_OPEN_STAGES)[number];
 export const CRM_TERMINAL_STAGES = ['won', 'lost'] as const;
 export type CrmTerminalStage = (typeof CRM_TERMINAL_STAGES)[number];
 
+export const CRM_LOSS_REASONS = [
+  'pricing',
+  'competitor',
+  'budget_cut',
+  'no_decision',
+  'feature_gap',
+  'timeline',
+  'other',
+] as const;
+export type CrmLossReason = (typeof CRM_LOSS_REASONS)[number];
+
+export const CRM_DEAL_TRANSITIONS: Record<CrmDealStage, readonly CrmDealStage[]> = {
+  lead: ['qualified', 'lost'],
+  qualified: ['lead', 'proposal', 'lost'],
+  proposal: ['qualified', 'negotiation', 'lost'],
+  negotiation: ['proposal', 'won', 'lost'],
+  won: [],
+  lost: [],
+};
+
 /** Default win probability per stage; owners may override per deal. */
 export const STAGE_PROBABILITY: Record<CrmDealStage, number> = {
   lead: 10,
@@ -48,7 +68,7 @@ export function isOpenDealStage(stage: string): boolean {
  * Stage moves are guarded rather than mapped: a deal can travel freely
  * between the four open stages, but a won or lost deal is settled and can
  * never be reopened. Callers that need the lost reason must supply it before
- * the transition is attempted (see `CrmService.moveStage`).
+ * the transition is attempted (see `CrmService.moveStage`);
  */
 export function assertDealStageTransition(
   current: string,
@@ -67,7 +87,7 @@ export function assertDealStageTransition(
 /**
  * A sales opportunity: one contact, one expected value, one stage. The deal
  * number is generated server-side (`CRM-YYYYMMDD-####`) and is unique per
- * organization, so it doubles as the human-facing reference in exports.
+ * organization, so it doubles as the human-facing reference in exports;
  */
 @Entity('crm_deals')
 @Check(
@@ -102,7 +122,7 @@ export class CrmDeal {
   @Column({ length: 240, default: '' })
   supplier_name: string;
 
-  @Column({ length: 20, default: 'lead' })
+  @Column({ type: 'varchar', length: 20, default: 'lead' })
   stage: CrmDealStage;
 
   @Column({ type: 'int', default: 10 })
@@ -114,10 +134,10 @@ export class CrmDeal {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expected_close_date: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   actual_close_date: string | null;
 
   @Column({ length: 300, nullable: true })

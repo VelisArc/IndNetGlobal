@@ -7,7 +7,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { type SupportPriority } from './support-sla-policy.entity';
+import type { SupportPriority } from './support-sla-policy.entity';
 
 export const SUPPORT_CATEGORIES = [
   'billing',
@@ -34,7 +34,7 @@ export type SupportChannel = (typeof SUPPORT_CHANNELS)[number];
 
 /**
  * Statuses that are still consuming the resolution SLA clock. A ticket that is
- * 'solved' or 'closed' no longer accrues overdue time.
+ * 'solved' or 'closed' no longer accrues overdue time;
  */
 export const UNRESOLVED_STATUSES = [
   'open',
@@ -45,7 +45,7 @@ export const UNRESOLVED_STATUSES = [
 /**
  * Migrated naming kept for parity with the SLA policy entity: the ticket
  * priorities are the source of truth, the SLA entity re-exports them for
- * policy rows.
+ * policy rows;
  */
 export type { SupportPriority };
 export { SUPPORT_PRIORITIES } from './support-sla-policy.entity';
@@ -107,13 +107,13 @@ export class SupportTicket {
   @Column({ type: 'text', default: '' })
   description: string;
 
-  @Column({ length: 20, default: 'other' })
+  @Column({ type: 'varchar', length: 20, default: 'other' })
   category: SupportCategory;
 
-  @Column({ length: 20, default: 'normal' })
+  @Column({ type: 'varchar', length: 20, default: 'normal' })
   priority: SupportPriority;
 
-  @Column({ length: 24, default: 'open' })
+  @Column({ type: 'varchar', length: 24, default: 'open' })
   status: SupportTicketStatus;
 
   @Column('uuid')
@@ -126,19 +126,19 @@ export class SupportTicket {
   @Column('uuid', { nullable: true })
   sla_policy_id: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   first_response_due_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   resolution_due_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   first_response_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   resolved_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   closed_at: Date | null;
 
   @Column({ type: 'int', nullable: true })
@@ -147,7 +147,7 @@ export class SupportTicket {
   @Column({ length: 500, nullable: true })
   csat_comment: string | null;
 
-  @Column({ length: 20, default: 'workspace' })
+  @Column({ type: 'varchar', length: 20, default: 'workspace' })
   channel: SupportChannel;
 
   @Column('uuid', { nullable: true })

@@ -11,7 +11,7 @@ import {
 /**
  * One component line of a work order, exploded from a blueprint BOM or entered
  * manually. `required_quantity` is the full quantity the work order needs;
- * `issued_quantity` grows through partial issues and may never exceed it.
+ * `issued_quantity` grows through partial issues and may never exceed it;
  */
 @Entity('production_component_issues')
 @Check(
@@ -60,7 +60,7 @@ export class ProductionComponentIssue {
   @Column({ length: 120, nullable: true })
   warehouse: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   issued_at: Date | null;
 
   @Column('uuid', { nullable: true })

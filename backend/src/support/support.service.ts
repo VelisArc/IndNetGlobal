@@ -20,22 +20,8 @@ import {
   requireString,
 } from '../utils/validation.util';
 import { SupportMessage } from './entities/support-message.entity';
-import {
-  DEFAULT_SLA_TARGETS,
-  type SupportPriority,
-  SUPPORT_PRIORITIES,
-  SupportSlaPolicy,
-} from './entities/support-sla-policy.entity';
-import {
-  type SupportCategory,
-  type SupportChannel,
-  type SupportTicketStatus,
-  SUPPORT_CATEGORIES,
-  SUPPORT_CHANNELS,
-  SUPPORT_TICKET_STATUSES,
-  UNRESOLVED_STATUSES,
-  SupportTicket,
-} from './entities/support-ticket.entity';
+import { DEFAULT_SLA_TARGETS, SupportPriority, SUPPORT_PRIORITIES, SupportSlaPolicy } from './entities/support-sla-policy.entity';
+import { SupportCategory, SupportChannel, SupportTicketStatus, SUPPORT_CATEGORIES, SUPPORT_CHANNELS, SUPPORT_TICKET_STATUSES, UNRESOLVED_STATUSES, SupportTicket } from './entities/support-ticket.entity';
 
 /** Roles that act on behalf of the platform rather than a single tenant. */
 const PLATFORM_ROLES = [
@@ -802,7 +788,7 @@ export class SupportService {
     }
 
     const changed = Object.keys(updates).some(
-      (key) => (updates as Record<string, unknown>)[key] !== (ticket as Record<string, unknown>)[key],
+      (key) => (updates as Record<string, unknown>)[key] !== (ticket as unknown as Record<string, unknown>)[key],
     );
 
     if (!changed) {

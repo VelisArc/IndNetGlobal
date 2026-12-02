@@ -17,25 +17,9 @@ import { Dispute } from '../dispute/entities/dispute.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { VerificationCase } from '../public-profile/entities/verification-case.entity';
 import { Organization } from '../iam/entities/organization.entity';
-import {
-  SupplierRiskConfig,
-  type RiskWeights,
-} from './entities/supplier-risk-config.entity';
+import { SupplierRiskConfig, RiskWeights } from './entities/supplier-risk-config.entity';
 import { SupplierRiskSnapshot } from './entities/supplier-risk-snapshot.entity';
-import {
-  buildRecommendations,
-  commercialComponent,
-  compositeScore,
-  concentrationComponent,
-  deliveryComponent,
-  disputeComponent,
-  normaliseWeights,
-  qualityComponent,
-  responsivenessComponent,
-  riskBand,
-  verificationComponent,
-  type RiskComponentInput,
-} from './risk-math.util';
+import { buildRecommendations, commercialComponent, compositeScore, concentrationComponent, deliveryComponent, disputeComponent, normaliseWeights, qualityComponent, responsivenessComponent, riskBand, verificationComponent, RiskComponentInput } from './risk-math.util';
 import { requireNumber, requireString } from '../utils/validation.util';
 import { round2 } from '../forecasting/forecasting-math.util';
 
@@ -245,10 +229,18 @@ export class RiskService {
 
     const disputes = scopedPos.length
       ? await this.disputeRepo.find({
-          where: {
-            organization_id: organizationId,
-            order_id: In(scopedPos.map((po) => po.id)),
-          },
+          // A dispute belongs to the tenant on whichever side of the order it
+          // sits, so both buyer and seller scopes must be considered.
+          where: [
+            {
+              buyer_org_id: organizationId,
+              order_id: In(scopedPos.map((po) => po.id)),
+            },
+            {
+              seller_org_id: organizationId,
+              order_id: In(scopedPos.map((po) => po.id)),
+            },
+          ],
         })
       : [];
     const openDisputes = disputes.filter(

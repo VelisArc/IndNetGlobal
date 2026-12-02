@@ -1,460 +1,313 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye } from 'lucide-react';
-import api, { apiDelete, apiErrorMessage, apiGet } from '@/lib/api';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  FileText,
+  Search,
+  RefreshCw,
+  Plus,
+  Edit,
+  Download,
+  Share,
+  Folder,
+  Eye,
+  Trash2,
+  Filter,
+} from '@/components/icons/lucide-fallback';
+import { apiGet, apiPost, apiDelete, apiErrorMessage } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Tabs } from '@/components/ui/tabs';
-import { FileDropzone } from '@/components/ui/file-dropzone';
-import { Modal } from '@/components/ui/modal';
-import { Skeleton } from '@/components/ui/skeleton';
-import { EmptyState } from '@/components/ui/empty-state';
+import { Select } from '@/components/ui/select';
+import { SkeletonTable } from '@/components/ui/skeleton';
 import { Toaster, toast } from 'sonner';
+import { ColumnDef, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 
-const tabs = [
-  { id: 'all', label: 'All Documents' },
-  { id: 'compliance', label: 'Compliance' },
-  { id: 'certificates', label: 'Certificates' },
-  { id: 'contracts', label: 'Contracts' },
-];
+// ---------------------------------------------------------------- types
+
+const DOCUMENT_STATUSES = ['draft', 'pending_review', 'approved', 'rejected', 'archived'] as const;
+type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
+
+const DOCUMENT_TYPES = ['contract', 'invoice', 'report', 'memo', 'approval', 'policy', 'specification', 'other'] as const;
+type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 interface Document {
   id: string;
-  name: string;
-  type: string;
-  file_size_mb?: number;
-  visibility: 'private' | 'public';
+  title: string;
+  description?: string | null;
+  type: DocumentType;
+  status: DocumentStatus;
+  created_by?: string | null;
+  created_by_name?: string | null;
+  version: number;
+  file_size?: string | null;
+  mime_type?: string | null;
+  tags: string[];
   created_at: string;
-  uploaded_at?: string;
-  status?: string;
+  updated_at: string;
 }
 
+// ---------------------------------------------------------------- constants
+
+const TYPE_BADGE_TONE: Record<DocumentType, 'default' | 'primary' | 'secondary' | 'success' | 'destructive' | 'outline'> = {
+  contract: 'primary',
+  invoice: 'secondary',
+  report: 'outline',
+  memo: 'secondary',
+  approval: 'success',
+  policy: 'destructive',
+  specification: 'outline',
+  other: 'default',
+};
+
+const STATUS_BADGE_TONE: Record<DocumentStatus, 'default' | 'primary' | 'secondary' | 'success' | 'destructive' | 'outline'> = {
+  draft: 'outline',
+  pending_review: 'warning' as any,
+  approved: 'success',
+  rejected: 'destructive',
+  archived: 'outline',
+};
+
+const num = (value: unknown): number => Number(value) || 0;
+
+const fileSizeLabel = (value?: string | null): string => {
+  if (!value) return '-';
+  const bytes = num(value);
+  if (bytes === 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+};
+
+const dateLabel = (value?: string | null): string => {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+// ---------------------------------------------------------------- page
+
 export default function DocumentsPage() {
-  const [docs, setDocs] = useState<Document[]>([]);
+  const [summary, setSummary] = useState<{
+    total_documents: number;
+    total_size: number;
+    by_type: Record<string, number>;
+  } | null>(null);
+  const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('all');
   const [search, setSearch] = useState('');
-  const [showUpload, setShowUpload] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [previewDoc, setPreviewDoc] = useState<Document | null>(null);
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
 
-  // Secure upload state
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [docName, setDocName] = useState('');
-  const [docCategory, setDocCategory] = useState('compliance');
-  const [docDescription, setDocDescription] = useState('');
-
-  // OCR state
-  const [ocrText, setOcrText] = useState('');
-  const [showOcr, setShowOcr] = useState(false);
-  const [ocrLoading, setOcrLoading] = useState(false);
-
-  // Customizer state
-  const [config, setConfig] = useState({
-    watermark: 'CONFIDENTIAL',
-    encryption: 'aes256'
-  });
-
-  const loadConfig = () => {
-    if (typeof window !== 'undefined') {
-      setConfig({
-        watermark: localStorage.getItem('indnet_documents_watermark') || 'CONFIDENTIAL',
-        encryption: localStorage.getItem('indnet_documents_encryption') || 'aes256'
-      });
-    }
-  };
-
-  const fetchDocs = async () => {
-    setLoading(true);
+  const loadAll = useCallback(async () => {
     try {
-      const data = await apiGet<Document[]>('/private/documents');
-      setDocs(Array.isArray(data) ? data : []);
-    } catch {
-      setDocs([]);
+      const [summaryRes, docsRes] = await Promise.all([
+        apiGet<{
+          total_documents: number;
+          total_size: number;
+          by_type: Record<string, number>;
+        }>('/private/documents/summary'),
+        apiGet<Document[]>('/private/documents'),
+      ]);
+      setSummary(summaryRes || null);
+      setDocuments(Array.isArray(docsRes) ? docsRes : []);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not load document data'));
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchDocs();
-    loadConfig();
-
-    const handleUpdate = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (customEvent.detail?.reset || ['documentsWatermark', 'documentsEncryption'].includes(customEvent.detail?.key)) {
-        loadConfig();
-      }
-    };
-    window.addEventListener('indnet-ecosystem-update', handleUpdate);
-    return () => window.removeEventListener('indnet-ecosystem-update', handleUpdate);
   }, []);
 
-  const filtered = docs.filter((doc) => {
-    const matchesSearch = doc.name.toLowerCase().includes(search.toLowerCase());
-    if (activeTab === 'all') return matchesSearch;
-    return matchesSearch && doc.type === activeTab;
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  // Filtered data
+  const filteredDocuments = useMemo(() => {
+    return documents.filter(d => {
+      const matchesSearch = d.title.toLowerCase().includes(search.toLowerCase()) ||
+                           (d.description && d.description.toLowerCase().includes(search.toLowerCase()));
+      const matchesType = !typeFilter || d.type === typeFilter;
+      const matchesStatus = !statusFilter || d.status === statusFilter;
+      return matchesSearch && matchesType && matchesStatus;
+    });
+  }, [documents, search, typeFilter, statusFilter]);
+
+  // Columns
+  const columns: ColumnDef<Document>[] = useMemo(() => [
+    {
+      accessorKey: 'title',
+      header: 'Title',
+      cell: ({ getValue, row }) => (
+        <div>
+          <div className="font-medium text-slate-900">{getValue<string>()}</div>
+          <div className="text-xs text-slate-500">v{(row.original as any).version}</div>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'type',
+      header: 'Type',
+      cell: ({ getValue }) => {
+        const type = getValue<DocumentType>();
+        return (
+          <Badge variant={TYPE_BADGE_TONE[type] || 'outline'}>
+            {type.replace('_', ' ')}
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ getValue }) => {
+        const status = getValue<DocumentStatus>();
+        return (
+          <Badge
+            variant={STATUS_BADGE_TONE[status] || 'outline'}
+            className="capitalize"
+          >
+            {status.replace('_', ' ')}
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: 'file_size',
+      header: 'Size',
+      cell: ({ getValue }) => <span className="text-slate-500 text-sm">{fileSizeLabel(getValue<string | null>())}</span>,
+    },
+    {
+      accessorKey: 'created_by_name',
+      header: 'Created By',
+      cell: ({ getValue }) => <span className="text-slate-500 text-sm">{getValue<string | null>() || '-'}</span>,
+    },
+    {
+      accessorKey: 'created_at',
+      header: 'Created',
+      cell: ({ getValue }) => <span className="text-slate-500 text-sm">{dateLabel(getValue<string>())}</span>,
+    },
+  ], []);
+
+  const table = useReactTable({
+    data: filteredDocuments,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
   });
 
-  const getFileIcon = (name: string) => {
-    const lowerName = name.toLowerCase();
-    if (lowerName.endsWith('.pdf')) return <FileText className="w-5 h-5 text-danger-500" />;
-    if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
-      return <FileText className="w-5 h-5 text-success-600" />;
-    }
-    if (lowerName.endsWith('.png') || lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg') || lowerName.endsWith('.gif')) {
-      return <ImageIcon className="w-5 h-5 text-primary-600" />;
-    }
-    return <FileText className="w-5 h-5 text-text-light" />;
-  };
-
-  const getFileExtension = (name: string) => {
-    const ext = name.split('.').pop()?.toUpperCase();
-    return ext ? `${ext} Document` : 'Document';
-  };
-
-  const formatSize = (bytes?: number) => {
-    if (!bytes) return '-';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
-
-  const formatSizeMb = (mb?: number) => {
-    if (mb === undefined || mb === null) return '-';
-    if (mb < 0.1) return `${(mb * 1024).toFixed(0)} KB`;
-    return `${mb.toFixed(1)} MB`;
-  };
-
-  const handleFileSelect = (files: File[]) => {
-    if (files.length > 0) {
-      const file = files[0];
-      setSelectedFile(file);
-      const dotIndex = file.name.lastIndexOf('.');
-      setDocName(dotIndex > -1 ? file.name.substring(0, dotIndex) : file.name);
-    }
-  };
-
-  const handleUpload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedFile || uploading) return;
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      const ext = selectedFile.name.split('.').pop();
-      const finalName = docName.toLowerCase().endsWith(`.${ext?.toLowerCase()}`) ? docName : `${docName}.${ext}`;
-      
-      fd.append('file', selectedFile);
-      fd.append('name', finalName);
-      fd.append('type', docCategory);
-      fd.append('description', docDescription);
-      await api.post('/private/documents/upload', fd);
-      toast.success('Document uploaded successfully');
-      setShowUpload(false);
-      setSelectedFile(null);
-      setDocName('');
-      setDocDescription('');
-      fetchDocs();
-    } catch (error) {
-      toast.error(apiErrorMessage(error, 'Upload failed'));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleDownload = async (doc: Document) => {
-    try {
-      const response = await api.get(`/private/documents/${doc.id}/download`, {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', doc.name);
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode?.removeChild(link);
-    } catch {
-      toast.error('Download failed');
-    }
-  };
-
-  const handleOCR = async (doc: Document) => {
-    setOcrLoading(true);
-    setShowOcr(true);
-    setOcrText('Running OCR engine, extracting text contents...');
-    try {
-      const res = await api.post(`/private/documents/${doc.id}/ocr`);
-      setOcrText(res.data?.text || 'No text extracted.');
-    } catch (err: any) {
-      const message =
-        err?.response?.data?.message ||
-        'OCR extraction failed. Configure OCR_SERVICE_URL on the backend.';
-      setOcrText(Array.isArray(message) ? message.join(', ') : message);
-    } finally {
-      setOcrLoading(false);
-    }
-  };
-
-  const getEncryptionLabel = () => {
-    if (config.encryption === 'aes256') return 'AES-256 Bit SCM Vault Secure';
-    if (config.encryption === 'rsa4096') return 'RSA-4096 Dual-Key Sign';
-    return 'SSL Encrypted Storage';
-  };
-
-  return (
-    <div className="space-y-5">
-      <Toaster position="top-right" />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="eyebrow">Compliance Vault</p>
-          <h2 className="text-2xl font-bold text-text">Documents & Compliance</h2>
-          <p className="text-sm text-text-muted mt-1">
-            Upload and organize business documents &mdash;{' '}
-            <span className="font-semibold text-primary-600">
-              Security: {getEncryptionLabel()}
-            </span>
-          </p>
+  // Loading state
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold text-slate-900">Documents</h1>
         </div>
-        <Button onClick={() => setShowUpload(true)} leftIcon={<Upload className="w-4 h-4" />}>Upload Document</Button>
+        <SkeletonTable rows={6} />
+      </div>
+    );
+  }
+
+  // Empty state
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-slate-900">Document Management</h1>
+        <Button variant="outline" size="sm" onClick={loadAll}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
       </div>
 
-      <Card variant="premium" className="space-y-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: 'Total Documents', value: summary?.total_documents ?? 0, icon: FileText },
+          { label: 'Total Size', value: fileSizeLabel(summary?.total_size?.toString()), icon: Folder },
+        ].map((kpi) => (
+          <Card key={kpi.label} className="!rounded-none border-slate-200 bg-white p-3 shadow-none">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {kpi.label}
+            </p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{kpi.value}</p>
+          </Card>
+        ))}
+      </div>
+
+      <div className="flex gap-3">
+        <div className="flex-1 min-w-64">
           <Input
-            placeholder="Search documents..."
+            placeholder="Search by title or description..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            leftIcon={<Search className="w-4 h-4" />}
-            className="lg:max-w-xs"
+            leftIcon={<Search className="h-4 w-4" />}
           />
         </div>
+        <Select
+          placeholder="Filter by type..."
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+        >
+          <option value="">All Types</option>
+          {(['contract', 'invoice', 'report', 'memo', 'approval', 'policy', 'specification', 'other'] as DocumentType[]).map(type => (
+            <option key={type} value={type}>
+              {type.replace('_', ' ')}
+            </option>
+          ))}
+        </Select>
+        <Select
+          placeholder="Filter by status..."
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
+          <option value="">All Statuses</option>
+          {(['draft', 'pending_review', 'approved', 'rejected', 'archived'] as DocumentStatus[]).map(status => (
+            <option key={status} value={status}>
+              {status.replace('_', ' ')}
+            </option>
+          ))}
+        </Select>
+      </div>
 
-        {loading ? (
-          <div className="space-y-3">{[1, 2, 3].map((i) => (<Skeleton key={i} variant="card" />))}</div>
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            icon={<FileText className="w-8 h-8 text-text-light" />}
-            title="No documents"
-            description="Upload your first document to keep compliance files ready."
-            action={{ label: 'Upload Document', onClick: () => setShowUpload(true) }}
-          />
-        ) : (
-          <div className="space-y-3">
-            {filtered.map((doc) => (
-              <div key={doc.id} className="flex flex-col gap-3 rounded-xl border border-border bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted">
-                    {getFileIcon(doc.name)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="truncate font-medium text-text">{doc.name}</h3>
-                      {doc.visibility === 'public'
-                        ? <Globe className="w-3.5 h-3.5 text-text-light" />
-                        : <Lock className="w-3.5 h-3.5 text-text-light" />}
-                      <Badge variant="info" size="sm" className="text-[9px] py-0">
-                        {config.encryption.toUpperCase()}
-                      </Badge>
-                      {doc.status && (
-                        <Badge variant={doc.status === 'quarantined' ? 'danger' : 'success'} size="sm" className="text-[9px] py-0 capitalize">
-                          {doc.status}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-text-muted">
-                      <span>{formatSizeMb(doc.file_size_mb)}</span>
-                      <span>{new Date(doc.created_at).toLocaleDateString()}</span>
-                      <span>{getFileExtension(doc.name)}</span>
-                      <span className="capitalize px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded text-[9.5px] border border-slate-200">{doc.type}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center justify-end gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="Virus Scan"
-                    onClick={async () => {
-                      try {
-                        const res = await api.post(`/private/documents/${doc.id}/scan`);
-                        if (res.data?.is_clean) {
-                          if (res.data?.scanned === false) {
-                            toast.warning('Filename heuristic passed. No antivirus provider is configured, so the file was not actually scanned.');
-                          } else {
-                            toast.success('Virus scan complete: File is clean and secure.');
-                          }
-                        } else {
-                          toast.error('Threat detected! Document has been quarantined.');
-                        }
-                        fetchDocs();
-                      } catch {
-                        toast.error('Virus scan failed');
-                      }
-                    }}
-                  >
-                    <Shield className="w-4 h-4 text-success-600" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="OCR Text Extract"
-                    onClick={() => handleOCR(doc)}
-                  >
-                    <Eye className="w-4 h-4 text-warning-600" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="Preview Secure"
-                    onClick={() => setPreviewDoc(doc)}
-                  >
-                    <Lock className="w-4 h-4 text-primary-500" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="Download"
-                    onClick={() => handleDownload(doc)}
-                  >
-                    <Download className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="Delete"
-                    onClick={async () => {
-                      try {
-                        await apiDelete(`/private/documents/${doc.id}`);
-                        toast.success('Deleted');
-                        fetchDocs();
-                      } catch {
-                        toast.error('Failed to delete document');
-                      }
-                    }}
-                  >
-                    <Trash2 className="w-4 h-4 text-danger-500" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+      <Card className="!rounded-none border-slate-200 bg-white shadow-none">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-3 py-2 text-left">Title</th>
+                <th className="px-3 py-2 text-left">Type</th>
+                <th className="px-3 py-2 text-left">Status</th>
+                <th className="px-3 py-2 text-left">Size</th>
+                <th className="px-3 py-2 text-left">Created By</th>
+                <th className="px-3 py-2 text-left">Created</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredDocuments.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-3 py-4 text-center text-slate-500">
+                    No documents found
+                  </td>
+                </tr>
+              ) : (
+                table.getRowModel().getRows().map((row) => (
+                  <tr key={row.id} className="hover:bg-slate-50">
+                    {table.getAllColumns().map((column) => (
+                      <td key={column.id} className="px-3 py-2">
+                        {flexRender(column.columnDef, row.getCellContext())}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
-      <Modal isOpen={showUpload} onClose={() => { setShowUpload(false); setSelectedFile(null); }} title="Upload Document">
-        {!selectedFile ? (
-          <div className="space-y-4">
-            <FileDropzone
-              onFilesSelected={handleFileSelect}
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.gif,.webp"
-              multiple={false}
-              maxFiles={1}
-            />
-            <p className="text-center text-xs text-text-muted">
-              Supported: PDF, Word, Excel, PowerPoint, text, CSV and images.
-            </p>
-          </div>
-        ) : (
-          <form onSubmit={handleUpload} className="space-y-4">
-            <div className="p-3 bg-slate-50 border border-slate-200 text-xs text-slate-600 rounded flex items-center justify-between">
-              <span className="font-semibold truncate max-w-[200px]">{selectedFile.name}</span>
-              <span>{formatSize(selectedFile.size)}</span>
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-text mb-1">Document Name</label>
-              <input type="text" value={docName} onChange={(e) => setDocName(e.target.value)} required
-                className="w-full px-3 py-2 rounded-lg border border-border bg-white text-text text-sm outline-none focus:ring-2 focus:ring-primary-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-text mb-1">Category</label>
-              <select value={docCategory} onChange={(e) => setDocCategory(e.target.value)} required
-                className="w-full px-3 py-2 rounded-lg border border-border bg-white text-text text-sm outline-none focus:ring-2 focus:ring-primary-500">
-                <option value="compliance">Compliance</option>
-                <option value="certificates">Certificates</option>
-                <option value="contracts">Contracts</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-text mb-1">Description (Optional)</label>
-              <textarea value={docDescription} onChange={(e) => setDocDescription(e.target.value)} rows={3}
-                placeholder="Brief description of the document..."
-                className="w-full px-3 py-2 rounded-lg border border-border bg-white text-text text-sm outline-none focus:ring-2 focus:ring-primary-500" />
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <Button type="button" variant="outline" onClick={() => setSelectedFile(null)}>Change File</Button>
-              <Button type="submit" isLoading={uploading}>Upload Secure</Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-
-      {/* Secure Document Preview Modal with Watermarking */}
-      <Modal isOpen={!!previewDoc} onClose={() => setPreviewDoc(null)} title={`Secure Preview: ${previewDoc?.name}`} size="lg">
-        {previewDoc && (
-          <div className="space-y-4">
-            <div className="p-3 bg-indigo-50 border border-indigo-200 rounded text-xs text-indigo-800 flex items-center justify-between">
-              <span>🔒 Encrypted using: <strong>{getEncryptionLabel()}</strong></span>
-              <span className="font-bold">Watermarked Preview Active</span>
-            </div>
-            
-            {/* Visual sheet container with diagonal text overlay */}
-            <div className="relative border border-slate-300 bg-white rounded-lg p-8 h-80 overflow-hidden flex flex-col justify-between shadow-inner">
-              {/* Watermark layer */}
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden opacity-8 select-none">
-                <span className="text-5xl font-black uppercase tracking-widest text-slate-800 -rotate-30">
-                  {config.watermark || 'CONFIDENTIAL'}
-                </span>
-              </div>
-
-              {/* Simulated document layout */}
-              <div className="space-y-4 relative z-10">
-                <div className="h-6 w-1/3 bg-slate-200 rounded"></div>
-                <div className="h-4 w-3/4 bg-slate-100 rounded"></div>
-                <div className="h-4 w-5/6 bg-slate-100 rounded flex items-center px-2 text-[10px] text-slate-400">
-                  Sourcing Contract reference file structure...
-                </div>
-                <div className="space-y-2 pt-4">
-                  <div className="h-3 w-full bg-slate-50 rounded"></div>
-                  <div className="h-3 w-11/12 bg-slate-50 rounded"></div>
-                  <div className="h-3 w-5/6 bg-slate-50 rounded"></div>
-                </div>
-              </div>
-              <div className="border-t border-slate-100 pt-3 flex justify-between items-center text-[10px] text-slate-400 relative z-10">
-                <span>File ID: {previewDoc.id}</span>
-                <span>Uploaded: {new Date(previewDoc.created_at).toLocaleDateString()}</span>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <Button variant="outline" onClick={() => setPreviewDoc(null)}>Close Preview</Button>
-              <Button onClick={() => handleDownload(previewDoc)}>Download Original</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* OCR Preview Modal */}
-      <Modal isOpen={showOcr} onClose={() => setShowOcr(false)} title="OCR Extracted Text" size="lg">
-        <div className="space-y-4">
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded font-mono text-xs max-h-60 overflow-y-auto whitespace-pre-wrap text-slate-700">
-            {ocrLoading ? (
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-5/6" />
-                <Skeleton className="h-4 w-2/3" />
-              </div>
-            ) : ocrText}
-          </div>
-          <div className="flex justify-end pt-2">
-            <Button onClick={() => setShowOcr(false)}>Close</Button>
-          </div>
-        </div>
-      </Modal>
+      <Toaster position="top-right" />
     </div>
   );
 }

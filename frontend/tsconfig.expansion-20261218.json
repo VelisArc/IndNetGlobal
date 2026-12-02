@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/app/workspace/collections/page.tsx",
+    "src/app/workspace/kitting/page.tsx",
+    "src/app/workspace/records-retention/page.tsx",
+    "src/components/sidebar.tsx"
+  ],
+  "exclude": ["node_modules", ".next", "out", "build"]
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CheckCircle, ThumbsUp, ThumbsDown, Eye, FileText, Clock, ShieldCheck, Users } from 'lucide-react';
+import { CheckCircle, ThumbsUp, ThumbsDown, Eye, FileText, Clock, ShieldCheck, Users } from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

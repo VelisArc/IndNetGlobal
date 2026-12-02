@@ -33,7 +33,7 @@ export class Blueprint {
   @Column({ nullable: true })
   product_id: string;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   target_completion_date: string;
 
   @Column('decimal', { precision: 15, scale: 2, nullable: true })

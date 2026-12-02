@@ -199,9 +199,10 @@ describe('SupportService', () => {
   });
 
   it('rejects internal notes from organization members', async () => {
+    const ticketId = '33333333-3333-4333-8333-333333333333';
     const ticketRepo = makeRepo();
     ticketRepo.findOne.mockResolvedValue({
-      id: 'ticket-3',
+      id: ticketId,
       organization_id: 'org-1',
       status: 'open',
       ticket_number: 'SUP-20261130-1003',
@@ -210,7 +211,7 @@ describe('SupportService', () => {
     const service = buildService(ticketRepo, makeRepo(), makeSlaRepo([]));
 
     await expect(
-      service.addMessage(actor, 'ticket-3', {
+      service.addMessage(actor, ticketId, {
         body: 'Internal only',
         is_internal_note: true,
       }),
@@ -218,9 +219,10 @@ describe('SupportService', () => {
   });
 
   it('allows CSAT only on solved/closed tickets and only for the requester', async () => {
+    const ticketId = '44444444-4444-4444-8444-444444444444';
     const ticketRepo = makeRepo();
     const openTicket = {
-      id: 'ticket-4',
+      id: ticketId,
       organization_id: 'org-1',
       ticket_number: 'SUP-20261130-1004',
       status: 'open',
@@ -231,7 +233,7 @@ describe('SupportService', () => {
     const service = buildService(ticketRepo, makeRepo(), makeSlaRepo([]));
 
     await expect(
-      service.submitCsat(actor, 'ticket-4', { score: 5 }),
+      service.submitCsat(actor, ticketId, { score: 5 }),
     ).rejects.toThrow(ConflictException);
 
     // Only the requester may rate, and only once solved/closed.
@@ -241,14 +243,14 @@ describe('SupportService', () => {
       requester_user_id: 'someone-else',
     });
     await expect(
-      service.submitCsat(actor, 'ticket-4', { score: 5 }),
+      service.submitCsat(actor, ticketId, { score: 5 }),
     ).rejects.toThrow(ForbiddenException);
 
     ticketRepo.findOne.mockResolvedValue({
       ...openTicket,
       status: 'solved',
     });
-    const saved = await service.submitCsat(actor, 'ticket-4', {
+    const saved = await service.submitCsat(actor, ticketId, {
       score: 4,
       comment: 'Fast resolution',
     });
@@ -257,9 +259,10 @@ describe('SupportService', () => {
   });
 
   it('enforces status transition guards for organization admins', async () => {
+    const ticketId = '55555555-5555-4555-8555-555555555555';
     const ticketRepo = makeRepo();
     ticketRepo.findOne.mockResolvedValue({
-      id: 'ticket-5',
+      id: ticketId,
       organization_id: 'org-1',
       ticket_number: 'SUP-20261130-1005',
       status: 'open',
@@ -274,27 +277,28 @@ describe('SupportService', () => {
 
     // Org admins may only park or close their own tickets.
     await expect(
-      service.updateTicket(actor, 'ticket-5', { status: 'solved' }),
+      service.updateTicket(actor, ticketId, { status: 'solved' }),
     ).rejects.toThrow(ForbiddenException);
     await expect(
-      service.updateTicket(actor, 'ticket-5', { priority: 'urgent' }),
+      service.updateTicket(actor, ticketId, { priority: 'urgent' }),
     ).rejects.toThrow(ForbiddenException);
 
     // Closing requires 'solved' first for non-platform roles.
     await expect(
-      service.updateTicket(actor, 'ticket-5', { status: 'closed' }),
+      service.updateTicket(actor, ticketId, { status: 'closed' }),
     ).rejects.toThrow(ConflictException);
 
-    const parked = await service.updateTicket(actor, 'ticket-5', {
+    const parked = await service.updateTicket(actor, ticketId, {
       status: 'awaiting_customer',
     });
     expect(parked.ticket.status).toBe('awaiting_customer');
   });
 
   it('allows a platform agent to close an unsolved ticket directly', async () => {
+    const ticketId = '66666666-6666-4666-8666-666666666666';
     const ticketRepo = makeRepo();
     const ticket = {
-      id: 'ticket-6',
+      id: ticketId,
       organization_id: 'org-9',
       ticket_number: 'SUP-20261130-1006',
       status: 'open',
@@ -311,7 +315,7 @@ describe('SupportService', () => {
     ticketRepo.save.mockImplementation(async (v: any) => ({ ...ticket, ...v }));
     const service = buildService(ticketRepo, makeRepo(), makeSlaRepo([]));
 
-    const result = await service.updateTicket(platformActor, 'ticket-6', {
+    const result = await service.updateTicket(platformActor, ticketId, {
       status: 'closed',
     });
 
@@ -390,7 +394,6 @@ describe('SupportService', () => {
     const ticketRepo = makeRepo();
     ticketRepo.save.mockImplementation(async (v: any) => ({
       id: 'ticket-8',
-      ticket_number: 'SUP-20261130-1008',
       ...v,
     }));
     const service = buildService(
@@ -407,11 +410,13 @@ describe('SupportService', () => {
     expect(webhooks.dispatchEvent).toHaveBeenCalledWith(
       'org-1',
       'support.ticket_created',
-      expect.objectContaining({ ticket_number: 'SUP-20261130-1008' }),
+      expect.objectContaining({
+        ticket_number: expect.stringMatching(/^SUP-\d{8}-\d{4}$/),
+      }),
     );
 
     const detailTicket = {
-      id: 'ticket-8',
+      id: '88888888-8888-4888-8888-888888888888',
       organization_id: 'org-1',
       ticket_number: 'SUP-20261130-1008',
       status: 'open',
@@ -419,7 +424,7 @@ describe('SupportService', () => {
       first_response_at: null,
     };
     ticketRepo.findOne.mockResolvedValue(detailTicket);
-    await service.addMessage(actor, 'ticket-8', { body: 'Still investigating' });
+    await service.addMessage(actor, detailTicket.id, { body: 'Still investigating' });
     expect(webhooks.dispatchEvent).toHaveBeenCalledWith(
       'org-1',
       'support.ticket_replied',

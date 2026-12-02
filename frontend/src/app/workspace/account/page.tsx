@@ -1,12 +1,22 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { 
-  Building2, Award, FileText,
-  MapPin, Plus, Edit, Trash2, Globe, Clock,
-  AlertCircle, ExternalLink, ShieldAlert,
-  Shield, Navigation
-} from 'lucide-react';
+import {
+  Building2,
+  Award,
+  FileText,
+  MapPin,
+  Plus,
+  Edit,
+  Trash2,
+  Globe,
+  Clock,
+  AlertCircle,
+  ExternalLink,
+  ShieldAlert,
+  Shield,
+  Navigation,
+} from '@/components/icons/lucide-fallback';
 import { COUNTRY_CODES } from '@/lib/country-codes';
 import { formatRoleLabel } from '@/lib/role-labels';
 import type { UserLocation } from '@/lib/types';

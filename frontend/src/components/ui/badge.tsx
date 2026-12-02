@@ -2,14 +2,46 @@
 
 import React from 'react';
 
-interface BadgeProps {
-  children: React.ReactNode;
-  variant?: 'default' | 'success' | 'warning' | 'danger' | 'info' | 'primary';
+interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  children?: React.ReactNode;
+  variant?:
+    | 'default'
+    | 'success'
+    | 'warning'
+    | 'danger'
+    | 'error'
+    | 'info'
+    | 'primary'
+    | 'neutral'
+    | 'secondary'
+    | 'destructive'
+    | 'outline'
+    | (string & {});
+  tone?:
+    | 'default'
+    | 'success'
+    | 'warning'
+    | 'danger'
+    | 'error'
+    | 'info'
+    | 'primary'
+    | 'neutral'
+    | 'secondary'
+    | 'destructive'
+    | 'outline'
+    | (string & {});
   size?: 'sm' | 'md';
   className?: string;
 }
 
-export function Badge({ children, variant = 'default', size = 'sm', className = '' }: BadgeProps) {
+export function Badge({ children, variant, tone, size = 'sm', className = '', ...props }: BadgeProps) {
+  const mapLegacy = (v: string | undefined): string | undefined => {
+    if (!v) return undefined;
+    if (v === 'neutral' || v === 'secondary' || v === 'outline') return 'default';
+    if (v === 'destructive' || v === 'error') return 'danger';
+    return v;
+  };
+  const resolvedVariant = mapLegacy(variant) || mapLegacy(tone) || 'default';
   const variants: Record<string, string> = {
     default: 'bg-surface-muted text-text-muted',
     success: 'bg-success-50 text-success-700 border border-success-200',
@@ -25,10 +57,18 @@ export function Badge({ children, variant = 'default', size = 'sm', className = 
   };
 
   return (
-    <span className={`inline-flex items-center font-semibold  ${variants[variant]} ${sizes[size]} ${className}`}>
+    <span className={`inline-flex items-center font-semibold  ${variants[resolvedVariant]} ${sizes[size]} ${className}`} {...props}>
       {children}
     </span>
   );
+}
+
+export function badgeVariants(band: string): { variant: BadgeProps['variant'] } {
+  const normalized = (band || '').toLowerCase();
+  if (['healthy', 'excellent', 'low', 'good', 'green'].includes(normalized)) return { variant: 'success' };
+  if (['at_risk', 'at-risk', 'high', 'warning', 'amber'].includes(normalized)) return { variant: 'warning' };
+  if (['critical', 'churn', 'severe', 'red'].includes(normalized)) return { variant: 'danger' };
+  return { variant: 'default' };
 }
 
 export function getStatusBadge(status: string) {

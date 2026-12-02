@@ -1,4 +1,4 @@
-import {
+﻿import {
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -26,7 +26,7 @@ import { ActivityService } from '../../activity/activity.service';
 import { NotificationService } from '../../notifications/services/notification.service';
 
 export interface CreateSignatureRequestInput {
-  organizationId: string;
+  organization_id: string;
   userId: string;
   title: string;
   description?: string;
@@ -91,7 +91,7 @@ export class EsignatureService {
   ) {}
 
   async createSignatureRequest(input: CreateSignatureRequestInput): Promise<SignatureRequest> {
-    const org = await this.orgRepo.findOneByOrFail({ id: input.organizationId });
+    const org = await this.orgRepo.findOneByOrFail({ id: input.organization_id });
     const user = await this.userRepo.findOneByOrFail({ id: input.userId });
 
     // Validate at least one signer
@@ -106,35 +106,35 @@ export class EsignatureService {
     }
 
     const request = this.requestRepo.create({
-      organization_id: input.organizationId,
-      created_by: input.userId,
+      organizationId: input.organization_id,
+      createdBy: input.userId,
       title: input.title,
-      description: input.description || null,
-      document_url: input.documentUrl,
-      document_hash: documentHash,
+      description: input.description || undefined,
+      documentUrl: input.documentUrl,
+      documentHash: documentHash,
       status: SignatureRequestStatus.DRAFT,
-      signing_order: 1,
-      signers: input.signers.map((s, idx) => ({
+      signingOrder: 1,
+      signers: input.signers.map((s) => ({
         id: crypto.randomUUID(),
         email: s.email,
         name: s.name,
-        role: s.role || null,
+        role: s.role || undefined,
         type: s.type,
         verification_level: s.verificationLevel,
         status: 'pending',
-        signed_at: null,
-      })),
-      fields: input.fields || [],
-      expires_at: input.expiresAt || null,
+        signed_at: undefined,
+      })) as any,
+      fields: (input.fields || []) as any,
+      expiresAt: input.expiresAt || undefined,
       reminder_enabled: input.reminderEnabled ?? true,
       reminder_interval_hours: input.reminderIntervalHours ?? 24,
-      completed_at: null,
-    });
+      completedAt: undefined,
+    } as Partial<SignatureRequest>);
 
     const saved = await this.requestRepo.save(request);
 
     await this.auditService.log({
-      organization_id: input.organizationId,
+      organization_id: input.organization_id,
       actor_user_id: input.userId,
       action: 'esignature.request.created',
       resource_type: 'signature_request',
@@ -143,7 +143,7 @@ export class EsignatureService {
     });
 
     await this.activityService.record({
-      organization_id: input.organizationId,
+      organization_id: input.organization_id,
       actor_user_id: input.userId,
       method: 'POST',
       path: '/private/esignature/requests',
@@ -156,12 +156,12 @@ export class EsignatureService {
   }
 
   async sendForSignature(
-    organizationId: string,
+    organization_id: string,
     requestId: string,
     userId: string,
   ): Promise<SignatureRequest> {
     const request = await this.requestRepo.findOne({
-      where: { id: requestId, organization_id: organizationId },
+      where: { id: requestId, organizationId: organization_id },
     });
     if (!request) {
       throw new NotFoundException('Signature request not found');
@@ -175,14 +175,15 @@ export class EsignatureService {
 
     // Notify each signer
     for (const signer of request.signers || []) {
-      await this.notificationService.send({
-        organization_id: organizationId,
-        recipient_email: signer.email,
+      await this.notificationService.sendNotification({
+        organization_id,
         type: 'esignature.request_received',
-        channel: 'email',
-        metadata: {
-          request_id: saved.id,
-          title: saved.title,
+        title: 'Signature request',
+        message: `Document "${request.title}" is awaiting your signature.`,
+        resource_type: 'signature_request',
+        resource_id: request.id,
+        action_data: {
+          signer_email: signer.email,
           signer_name: signer.name,
           document_url: request.documentUrl,
         },
@@ -225,21 +226,21 @@ export class EsignatureService {
     const signedAt = new Date();
 
     const signature = this.signatureRepo.create({
-      signature_request_id: request.id,
-      signer_email: input.signerEmail,
-      signer_name: signer.name,
-      signer_role: signer.role || null,
+      signatureRequestId: request.id,
+      signerEmail: input.signerEmail,
+      signerName: signer.name,
+      signerRole: signer.role || null,
       type: input.type,
-      verification_level: input.verificationLevel || signer.verificationLevel,
-      signature_data: input.signatureData,
-      signed_at: signedAt,
-      ip_address: input.ipAddress || null,
-      user_agent: input.userAgent || null,
-      certificate_id: input.certificateId || null,
-      verification_evidence: {
+      verificationLevel: input.verificationLevel || signer.verification_level,
+      signatureData: input.signatureData,
+      signedAt: signedAt,
+      ipAddress: input.ipAddress || null,
+      userAgent: input.userAgent || null,
+      certificateId: input.certificateId || null,
+      verificationEvidence: {
         signed_at: signedAt.toISOString(),
         ip: input.ipAddress || null,
-        user_agent: input.userAgent || null,
+        userAgent: input.userAgent || null,
       },
     });
 
@@ -256,7 +257,7 @@ export class EsignatureService {
     const allSigned = (request.signers || []).every((s) => s.status === 'signed');
     if (allSigned) {
       request.status = SignatureRequestStatus.SIGNED;
-      request.completed_at = signedAt;
+      request.completedAt = signedAt;
     }
 
     await this.requestRepo.save(request);
@@ -285,13 +286,13 @@ export class EsignatureService {
   }
 
   async declineSignature(
-    organizationId: string,
+    organization_id: string,
     requestId: string,
     signerEmail: string,
     reason?: string,
   ): Promise<SignatureRequest> {
     const request = await this.requestRepo.findOne({
-      where: { id: requestId, organization_id: organizationId },
+      where: { id: requestId, organizationId: organization_id },
     });
     if (!request) {
       throw new NotFoundException('Signature request not found');
@@ -304,7 +305,7 @@ export class EsignatureService {
 
     signer.status = 'declined';
     request.status = SignatureRequestStatus.DECLINED;
-    request.completed_at = new Date();
+    request.completedAt = new Date();
 
     const saved = await this.requestRepo.save(request);
 
@@ -321,7 +322,7 @@ export class EsignatureService {
   }
 
   async getRequests(
-    organizationId: string,
+    organization_id: string,
     userId: string,
     options: {
       status?: SignatureRequestStatus | 'all';
@@ -331,7 +332,7 @@ export class EsignatureService {
   ): Promise<{ data: SignatureRequest[]; total: number }> {
     const { status = 'all', page = 1, limit = 20 } = options;
     const qb = this.requestRepo.createQueryBuilder('req')
-      .where('req.organization_id = :organizationId', { organizationId });
+      .where('req.organization_id = :organization_id', { organization_id });
 
     if (status !== 'all') {
       qb.andWhere('req.status = :status', { status });
@@ -346,11 +347,11 @@ export class EsignatureService {
   }
 
   async getRequestById(
-    organizationId: string,
+    organization_id: string,
     requestId: string,
   ): Promise<SignatureRequest> {
     const request = await this.requestRepo.findOne({
-      where: { id: requestId, organization_id: organizationId },
+      where: { id: requestId, organizationId: organization_id },
     });
     if (!request) {
       throw new NotFoundException('Signature request not found');
@@ -363,36 +364,36 @@ export class EsignatureService {
     documentHash: string,
   ): Promise<{ valid: boolean; details: any }> {
     const signature = await this.signatureRepo.findOneByOrFail({ id: signatureId });
-    const request = await this.requestRepo.findOneByOrFail({ id: signature.signature_request_id });
+    const request = await this.requestRepo.findOneByOrFail({ id: signature.signatureRequestId });
 
     // Recompute document hash and compare
     const currentHash = this.computeDocumentHash(request.documentUrl);
-    const hashMatches = currentHash === documentHash || request.document_hash === documentHash;
+    const hashMatches = currentHash === documentHash || request.documentHash === documentHash;
 
     // Verify signature hasn't been tampered
     const valid =
       hashMatches &&
-      signature.signature_data != null &&
-      signature.signed_at != null;
+      signature.signatureData != null &&
+      signature.signedAt != null;
 
     return {
       valid,
       details: {
         signature_id: signature.id,
-        signer_email: signature.signer_email,
-        signer_name: signature.signer_name,
-        signed_at: signature.signed_at,
+        signer_email: signature.signerEmail,
+        signer_name: signature.signerName,
+        signed_at: signature.signedAt,
         type: signature.type,
-        verification_level: signature.verification_level,
+        verification_level: signature.verificationLevel,
         document_hash_match: hashMatches,
-        ip_address: signature.ip_address,
-        certificate_id: signature.certificate_id,
+        ipAddress: signature.ipAddress,
+        certificateId: signature.certificateId,
       },
     };
   }
 
   async createSigningCertificate(
-    organizationId: string,
+    organization_id: string,
     ownerId: string,
     data: {
       subjectName: string;
@@ -407,51 +408,51 @@ export class EsignatureService {
     },
   ): Promise<SigningCertificate> {
     const cert = this.certRepo.create({
-      organization_id: organizationId,
-      owner_id: ownerId,
-      subject_name: data.subjectName,
-      issuer_name: data.issuerName,
-      serial_number: data.serialNumber,
+      organizationId: organization_id,
+      ownerId: ownerId,
+      subjectName: data.subjectName,
+      issuerName: data.issuerName,
+      serialNumber: data.serialNumber,
       thumbprint: data.thumbprint,
-      not_before: data.notBefore,
-      expires_at: data.expiresAt,
-      is_qualified: data.isQualified,
-      certificate_pem: data.certificatePem,
-      private_key_encrypted: data.privateKeyEncrypted,
+      notBefore: data.notBefore,
+      expiresAt: data.expiresAt,
+      isQualified: data.isQualified,
+      certificatePem: data.certificatePem,
+      privateKeyEncrypted: data.privateKeyEncrypted,
       revoked: false,
     });
     return this.certRepo.save(cert);
   }
 
   async revokeCertificate(
-    organizationId: string,
+    organization_id: string,
     certificateId: string,
   ): Promise<SigningCertificate> {
     const cert = await this.certRepo.findOne({
-      where: { id: certificateId, organization_id: organizationId },
+      where: { id: certificateId, organizationId: organization_id },
     });
     if (!cert) {
       throw new NotFoundException('Certificate not found');
     }
     cert.revoked = true;
-    cert.revoked_at = new Date();
+    cert.revokedAt = new Date();
     return this.certRepo.save(cert);
   }
 
   async getCertificates(organizationId: string): Promise<SigningCertificate[]> {
     return this.certRepo.find({
-      where: { organization_id: organizationId },
-      order: { created_at: 'DESC' },
+      where: { organizationId: organizationId },
+      order: { createdAt: 'DESC' },
     });
   }
 
   async getAuditLogs(
-    organizationId: string,
+    organization_id: string,
     requestId: string,
   ): Promise<SignatureAuditLog[]> {
     return this.auditRepo.find({
-      where: { signature_request_id: requestId },
-      order: { created_at: 'ASC' },
+      where: { signatureRequestId: requestId },
+      order: { createdAt: 'ASC' },
     });
   }
 

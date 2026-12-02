@@ -1,8 +1,4 @@
-import {
-  TICKET_STATUSES,
-  TICKET_TRANSITIONS,
-  type TicketStatus,
-} from './entities/warranty.entity';
+import { TICKET_STATUSES, TICKET_TRANSITIONS, TicketStatus } from './entities/warranty.entity';
 
 export interface SlaSnapshot {
   response_hours: number;

@@ -22,10 +22,10 @@ export class DowntimeLog {
   @Column('uuid', { nullable: true })
   work_order_id: string | null;
 
-  @Column('timestamp')
+  @Column({ type: Date })
   started_at: Date;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   ended_at: Date | null;
 
   @Column({ type: 'int', default: 0 })

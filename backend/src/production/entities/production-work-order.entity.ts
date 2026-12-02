@@ -30,7 +30,7 @@ export type WorkOrderPriority = (typeof WORK_ORDER_PRIORITIES)[number];
 /**
  * Explicit transition map. Draft is the only entry point, terminal states
  * (closed / cancelled) are never reopened, and in_progress can only move
- * forward to completed.
+ * forward to completed;
  */
 export const WORK_ORDER_TRANSITIONS: Record<
   WorkOrderStatus,
@@ -104,22 +104,22 @@ export class ProductionWorkOrder {
   @Column('decimal', { precision: 14, scale: 3, default: 0 })
   scrap_quantity: number;
 
-  @Column({ length: 20, default: 'draft' })
+  @Column({ type: 'varchar', length: 20, default: 'draft' })
   status: WorkOrderStatus;
 
-  @Column({ length: 10, default: 'normal' })
+  @Column({ type: 'varchar', length: 10, default: 'normal' })
   priority: WorkOrderPriority;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   planned_start: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   planned_end: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   actual_start: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   actual_end: Date | null;
 
   @Column({ length: 80, nullable: true })

@@ -50,7 +50,7 @@ export class SourcingBid {
   @Column({ length: 300 })
   supplier_name: string;
 
-  @Column({ length: 24, default: 'submitted' })
+  @Column({ type: 'varchar', length: 24, default: 'submitted' })
   status: BidStatus;
 
   @Column({ length: 10, default: 'INR' })

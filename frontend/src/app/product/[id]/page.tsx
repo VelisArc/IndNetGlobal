@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, AlertTriangle, UserCircle, ShoppingBag, Hourglass } from 'lucide-react';
+import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, AlertTriangle, UserCircle, ShoppingBag, Hourglass } from '@/components/icons/lucide-fallback';
 import { apiErrorMessage, apiDelete, apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 import { Avatar } from '@/components/ui/avatar';

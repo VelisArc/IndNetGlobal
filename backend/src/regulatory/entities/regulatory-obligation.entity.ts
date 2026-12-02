@@ -48,7 +48,7 @@ export type ObligationStatus = (typeof OBLIGATION_STATUSES)[number];
 /**
  * Effective status of an obligation as displayed in the register. Filing a
  * statutory obligation is the only way to clear it; an unfiled obligation past
- * its due date is always reported as overdue, never silently closed.
+ * its due date is always reported as overdue, never silently closed;
  */
 export function effectiveObligationStatus(obligation: {
   status: string;
@@ -108,28 +108,28 @@ export class RegulatoryObligation {
   @Column({ length: 250 })
   title: string;
 
-  @Column({ length: 40, default: 'other' })
+  @Column({ type: 'varchar', length: 40, default: 'other' })
   category: ObligationCategory | string;
 
   @Column({ length: 120, default: '' })
   authority: string;
 
-  @Column({ length: 40, default: 'yearly' })
+  @Column({ type: 'varchar', length: 40, default: 'yearly' })
   frequency: ObligationFrequency | string;
 
-  @Column({ length: 40, default: 'upcoming' })
+  @Column({ type: 'varchar', length: 40, default: 'upcoming' })
   status: ObligationStatus | string;
 
   @Column({ length: 160, default: '' })
   reference_number: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   period_start: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   period_end: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   due_date: string | null;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })

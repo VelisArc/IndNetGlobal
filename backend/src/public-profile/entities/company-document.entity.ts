@@ -20,7 +20,7 @@ export class CompanyDocument {
   company_id: string;
 
   @Column({ length: 100 })
-  document_type: string; // gst_certificate, pan_card, cin, iec, msme, iso_certificate, bis_certificate, nda, mou, etc.
+  document_type: string; // gst_certificate, pan_card, cin, iec, msme, iso_certificate, bis_certificate, nda, mou, etc;
 
   @Column({ length: 300 })
   document_name: string;
@@ -43,7 +43,7 @@ export class CompanyDocument {
   @Column({ nullable: true })
   verified_at: Date;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   expiry_date: string;
 
   @Column({ default: true })
@@ -51,7 +51,7 @@ export class CompanyDocument {
 
   // Only documents explicitly marked public are exposed through the
   // unauthenticated company profile endpoint. Sensitive KYC documents
-  // (GST/PAN/NDA/MOU) default to private.
+  // (GST/PAN/NDA/MOU) default to private;
   @Column({ default: false })
   is_public: boolean;
 
@@ -68,3 +68,4 @@ export class CompanyDocument {
   @JoinColumn({ name: 'company_id' })
   company: CompanyProfile;
 }
+

@@ -25,7 +25,7 @@ export const OPEN_OPPORTUNITY_STAGES = OPPORTUNITY_STAGES.filter(
 /**
  * Canonical stage ordering. Stage probabilities live in `crm_pipeline_stages`
  * so each organisation can retune its funnel; this list only describes the
- * canonical ordering used to seed a new organisation.
+ * canonical ordering used to seed a new organisation;
  */
 export const DEFAULT_PIPELINE_STAGES: Array<{
   name: OpportunityStage;
@@ -87,7 +87,7 @@ export class CrmOpportunity {
   @Column({ length: 40, nullable: true })
   phone: string | null;
 
-  @Column({ length: 20, default: 'prospecting' })
+  @Column({ type: 'varchar', length: 20, default: 'prospecting' })
   stage: OpportunityStage;
 
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
@@ -103,7 +103,7 @@ export class CrmOpportunity {
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
   weighted_amount: number;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expected_close_date: string | null;
 
   /** Link to the CRM lead this opportunity was converted from. */
@@ -113,7 +113,7 @@ export class CrmOpportunity {
   /**
    * Link to an outbound quote (`procurement_quotes.id`) when the seller already
    * issued a priced proposal. Reference only — the CRM never writes to the
-   * procurement tables.
+   * procurement tables;
    */
   @Column('uuid', { nullable: true })
   quotation_id: string | null;
@@ -127,10 +127,10 @@ export class CrmOpportunity {
   @Column({ length: 300, nullable: true })
   next_action: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   next_action_due: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   last_activity_at: Date | null;
 
   @Column({ type: 'text', default: '' })

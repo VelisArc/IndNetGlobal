@@ -6,17 +6,24 @@ import { Organization } from '../iam/entities/organization.entity';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { ApiKey } from './entities/api-key.entity';
 import { ApiKeyService } from './services/api-key.service';
+import { ApiKeysExpandedService } from './api-keys-expanded.service';
 import {
   PlatformApiKeysController,
   WorkspaceApiKeysController,
 } from './api-keys.controller';
+import { ApiKeysExpandedController } from './api-keys-expanded.controller';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([ApiKey, User, Organization, CompanyProfile]),
     AuditModule,
   ],
-  providers: [ApiKeyService],
-  controllers: [WorkspaceApiKeysController, PlatformApiKeysController],
+  providers: [ApiKeyService, ApiKeysExpandedService],
+  controllers: [
+    WorkspaceApiKeysController,
+    PlatformApiKeysController,
+    ApiKeysExpandedController,
+  ],
+  exports: [ApiKeyService, ApiKeysExpandedService],
 })
 export class ApiKeysModule {}

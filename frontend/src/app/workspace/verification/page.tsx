@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Upload,
   X,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiErrorMessage, apiGet, apiPost, apiUpload, resolveAssetUrl } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';

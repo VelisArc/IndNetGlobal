@@ -497,7 +497,7 @@ export class CatalogService {
     }
     if (query.companyName) {
       qb.andWhere('LOWER(organization.name) LIKE :companyName', {
-        companyName: `%${String(query.companyName).trim().toLowerCase()}%`,
+        company_name: `%${String(query.companyName).trim().toLowerCase()}%`,
       });
     }
     if (query.categoryId) {
@@ -513,7 +513,7 @@ export class CatalogService {
       }
     }
     if (query.orgId)
-      qb.andWhere('product.organization_id = :orgId', { orgId: query.orgId });
+      qb.andWhere('product.organization_id = :orgId', { org_id: query.orgId });
     const listingType = query.listing_type || query.listingType;
     if (listingType) {
       const normalized = String(listingType).toLowerCase();
@@ -523,7 +523,7 @@ export class CatalogService {
         );
       }
       qb.andWhere('product.listing_type = :listingType', {
-        listingType: normalized,
+        listing_type: normalized,
       });
     }
     const country = query.country ? String(query.country) : undefined;
@@ -1040,7 +1040,7 @@ export class CatalogService {
     if (image.image_data) {
       return {
         buffer: Buffer.from(image.image_data, 'base64'),
-        mimeType: image.mime_type || 'application/octet-stream',
+        mime_type: image.mime_type || 'application/octet-stream',
       };
     }
 
@@ -1050,7 +1050,7 @@ export class CatalogService {
       try {
         return {
           buffer: await readFile(image.storage_path),
-          mimeType: image.mime_type || 'application/octet-stream',
+          mime_type: image.mime_type || 'application/octet-stream',
         };
       } catch (error: any) {
         if (error?.code !== 'ENOENT') throw error;
@@ -1060,13 +1060,13 @@ export class CatalogService {
       .createQueryBuilder('logo')
       .addSelect('logo.logo_data')
       .where('logo.organization_id = :organizationId', {
-        organizationId: image.product.organization_id,
+        organization_id: image.product.organization_id,
       })
       .getOne();
     if (companyLogo?.logo_data) {
       return {
         buffer: Buffer.from(companyLogo.logo_data, 'base64'),
-        mimeType: companyLogo.mime_type || 'image/png',
+        mime_type: companyLogo.mime_type || 'image/png',
       };
     }
     throw new NotFoundException('Product image is no longer available');

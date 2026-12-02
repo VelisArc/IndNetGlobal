@@ -21,7 +21,7 @@ import {
   FileText,
   Loader2,
   SmilePlus,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import api, {
   apiDelete,
   apiGet,

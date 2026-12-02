@@ -23,8 +23,8 @@ import {
   Building,
   Sparkles,
   Info,
-  Star
-} from 'lucide-react';
+  Star,
+} from '@/components/icons/lucide-fallback';
 import { apiDelete, apiErrorMessage, apiGet, apiPost, apiPut, apiUpload } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';

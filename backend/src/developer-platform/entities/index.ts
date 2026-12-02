@@ -1,0 +1,1 @@
+export * from './developer-platform.entity';

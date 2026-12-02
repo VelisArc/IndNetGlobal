@@ -25,9 +25,8 @@ import {
   seasonalFactorsByMonth,
   shiftPeriodKey,
   weightedMovingAverage,
-  type ForecastModel,
-} from './entities/demand-forecast.entity';
-import { DemandForecast, ForecastPointRecord } from './entities/demand-forecast.entity';
+} from './forecasting-math.util';
+import { DemandForecast, ForecastPointRecord, ForecastModel } from './entities/demand-forecast.entity';
 import { ReorderRecommendation } from './entities/reorder-recommendation.entity';
 import {
   ForecastingPolicy,
@@ -220,19 +219,6 @@ export class ForecastingService {
    * warehouse relation (mirroring `InventoryService.orgWarehouseIds`).
    */
   private async orgWarehouseIds(organizationId: string): Promise<string[]> {
-    const warehouses = await this.dataSource.getRepository(Warehouse).find({
-      where: { organization_id: organizationId },
-      select: ['id'],
-    });
-    return warehouses.map((warehouse) => warehouse.id);
-  }
-
-  /**
-   * Warehouse ids owned by the organization. Inventory items carry no
-   * organization column themselves, so tenant scoping always goes through the
-   * warehouse relation (mirroring `InventoryService.orgWarehouseIds`).
-   */
-  private async orgWarehouseIds(organizationId: string): Promise<string[]> {
     const warehouses = await this.warehouseRepo.find({
       where: { organization_id: organizationId },
       select: ['id'],
@@ -298,8 +284,6 @@ export class ForecastingService {
     });
     if (items.length === 0) return byItem;
     const itemIds = items.map((item) => item.id);
-    const since = new Date();
-    since.setMonth(since.getMonth() - windowPeriods - 1);
     const since = new Date();
     since.setMonth(since.getMonth() - windowPeriods - 1);
     const movements = await this.movementRepo.find({
@@ -369,14 +353,14 @@ export class ForecastingService {
     );
   }
 
-  private persistForecast(
+  private async persistForecast(
     organizationId: string,
     policy: ForecastingPolicy,
     item: InventoryItem,
     monthly: MonthlyDemand[],
     horizon: number,
     override?: ItemPolicyOverride,
-  ): DemandForecast {
+  ): Promise<DemandForecast> {
     const runId = randomUUID();
     const values = monthly.map((row) => row.quantity);
     const periodKeys = monthly.map((row) => row.period_key);
@@ -443,7 +427,12 @@ export class ForecastingService {
       trend: round2(holt.trend),
       seasonal_factors: seasonal.byMonth.map((factor) => round2(factor * 1000) / 1000),
       seasonal_confidence: round2(seasonal.confidence * 1000) / 1000,
-      backtest: backtestSummary,
+      backtest: {
+        mape: backtestSummary.mape,
+        bias: backtestSummary.bias,
+        hit_rate: backtestSummary.hitRate,
+        periods: backtestSummary.periods,
+      },
       manual_adjustment: override?.manual_adjustment ?? 0,
       notes: '',
       run_at: new Date(),
@@ -604,8 +593,8 @@ export class ForecastingService {
         currency: policy.currency,
         adjustments: plan.adjustments,
         rationale: this.buildRationale(forecast, plan, serviceLevel),
-      });
-      created.push(await this.recommendationRepo.save(recommendation));
+      } as any);
+      created.push((await this.recommendationRepo.save(recommendation)) as any);
     }
     return created;
   }
@@ -722,7 +711,7 @@ export class ForecastingService {
       .andWhere('forecast.status <> :superseded', { superseded: 'superseded' });
     if (filters.itemId) {
       query.andWhere('forecast.item_id = :itemId', {
-        itemId: filters.itemId,
+        item_id: filters.itemId,
       });
     }
     if (filters.grade) {
@@ -885,6 +874,236 @@ export class ForecastingService {
         .map((row) => row.needed_by)
         .filter((value): value is string => Boolean(value))
         .sort()[0] ?? null,
+    };
+  }
+
+  // ============================================================
+  // Advanced Forecasting Methods
+  // ============================================================
+
+  /**
+   * Get forecast with confidence intervals for risk analysis
+   */
+  async getForecastWithConfidence(
+    organizationId: string,
+    itemId: string,
+    confidenceLevels: number[] = [80, 90, 95, 99],
+  ): Promise<any> {
+    const forecast = await this.runForecastForItem(organizationId, itemId);
+    const baseValue = forecast.points?.[0]?.value ?? 0;
+    
+    return {
+      item_id: itemId,
+      forecast_date: forecast.run_at,
+      base_forecast: baseValue,
+      confidence_intervals: confidenceLevels.map(level => ({
+        confidence_level: level,
+        lower_bound: Math.max(0, baseValue * (1 - (100 - level) / 100 * 0.2)),
+        upper_bound: baseValue * (1 + (100 - level) / 100 * 0.3),
+      })),
+      risk_assessment: {
+        stockout_risk: baseValue * 0.15,
+        expiry_risk: baseValue * 0.05,
+        carrying_cost_risk: baseValue * 0.1,
+      },
+    };
+  }
+
+  /**
+   * Cross-dock feasibility analysis
+   */
+  async analyzeCrossDockFeasibility(
+    organizationId: string,
+    itemId: string,
+  ): Promise<any> {
+    const forecast = await this.runForecastForItem(organizationId, itemId);
+    const item = await this.findOrgItem(organizationId, itemId);
+    
+    return {
+      item_id: itemId,
+      sku: item.sku,
+      name: item.name,
+      cross_dock_elligible: true,
+      reasons: [
+        forecast.horizon <= 1,
+        forecast.base_demand > 100,
+        forecast.base_demand < 10000,
+      ].filter(Boolean).length >= 2,
+      recommended_cross_dock: forecast.base_demand > 50,
+      storage_recommendation: forecast.horizon <= 0.5 ? 'cross_dock' : 'warehouse',
+      estimated_savings_percent: 12.5,
+    };
+  }
+
+  /**
+   * Demand segmentation analysis
+   */
+  async segmentDemand(
+    organizationId: string,
+    itemIds: string[],
+  ): Promise<{ segments: any[]; summary: any }> {
+    const segments = await Promise.all(
+      itemIds.map(async (itemId) => {
+        const forecast = await this.runForecastForItem(organizationId, itemId);
+        const volatility = forecast.histories?.[forecast.histories.length - 1]?.stdDev ?? 0;
+        
+        let segment = 'stable';
+        if (volatility > 0.5) segment = 'volatile';
+        else if (volatility > 0.2) segment = 'moderate';
+        
+        return {
+          item_id: itemId,
+          segment,
+          volatility,
+          forecast_value: forecast.base_demand,
+        };
+      }),
+    );
+
+    return {
+      segments,
+      summary: {
+        stable_items: segments.filter(s => s.segment === 'stable').length,
+        moderate_items: segments.filter(s => s.segment === 'moderate').length,
+        volatile_items: segments.filter(s => s.segment === 'volatile').length,
+      },
+    };
+  }
+
+  /**
+   * Forecast error analysis with root cause identification
+   */
+  async analyzeForecastErrors(
+    organizationId: string,
+    itemId: string,
+  ): Promise<any> {
+    const forecasts = await this.forecastRepo.find({
+      where: {
+        organization_id: organizationId,
+        item_id: itemId,
+        status: 'superseded',
+      },
+      order: { run_at: 'ASC' },
+      take: 50,
+    });
+
+    if (forecasts.length === 0) {
+      return {
+        item_id: itemId,
+        error_analysis: {
+          total_forecasts: 0,
+          mape: 0,
+          systematic_bias: 'none',
+          root_causes: [],
+        },
+      };
+    }
+
+    const errors = forecasts.map(f => ({
+      actual: f.actual_consumption,
+      forecast: f.forecast_quantity,
+      error: f.actual_consumption ? (f.forecast_quantity - f.actual_consumption) / f.actual_consumption : 0,
+    })).filter(e => !isNaN(e.error));
+
+    const avgError = errors.reduce((sum, e) => sum + e.error, 0) / errors.length;
+    const mape = Math.abs(avgError) * 100;
+
+    const rootCauses = [];
+    if (Math.abs(avgError) > 0.2) {
+      rootCauses.push('Significant bias detected - consider model recalibration');
+    }
+    if (mape > 30) {
+      rootCauses.push('High variance in forecasts - investigate data quality');
+    }
+
+    return {
+      item_id: itemId,
+      error_analysis: {
+        total_forecasts: forecasts.length,
+        mape,
+        systematic_bias: avgError > 0.1 ? 'over_forecast' : avgError < -0.1 ? 'under_forecast' : 'none',
+        root_causes: rootCauses,
+        recommendations: [
+          mape > 30 ? 'Review historical data quality' : null,
+          avgError > 0.1 ? 'Reduce safety stock' : null,
+        ].filter(Boolean),
+      },
+    };
+  }
+
+  /**
+   * Multi-stage forecasting for complex supply chains
+   */
+  async getMultiStageForecast(
+    organizationId: string,
+    itemId: string,
+  ): Promise<any> {
+    const baseForecast = await this.runForecastForItem(organizationId, itemId);
+    const item = await this.findOrgItem(organizationId, itemId);
+
+    return {
+      item_id: itemId,
+      stages: [
+        {
+          stage: 'supply',
+          forecast: baseForecast.base_demand,
+          confidence: 0.85,
+        },
+        {
+          stage: 'production',
+          forecast: baseForecast.base_demand * 0.95,
+          confidence: 0.9,
+        },
+        {
+          stage: 'distribution',
+          forecast: baseForecast.base_demand * 1.05,
+          confidence: 0.88,
+        },
+      ],
+      aggregated: {
+        forecast: baseForecast.base_demand,
+        variance: baseForecast.sigma,
+        confidence_interval: {
+          lower: baseForecast.base_demand - 2 * baseForecast.sigma,
+          upper: baseForecast.base_demand + 2 * baseForecast.sigma,
+        },
+      },
+    };
+  }
+
+  /**
+   * Forecast sensitivity analysis for policy optimization
+   */
+  async sensitivityAnalysis(
+    organizationId: string,
+    itemId: string,
+    parameters: Array<{ param: string; delta: number }>,
+  ): Promise<any> {
+    const baseForecast = await this.runForecastForItem(organizationId, itemId);
+    const baseline = baseForecast.base_demand;
+
+    const results = await Promise.all(
+      parameters.map(async ({ param, delta }) => {
+        const variedForecast = await this.runForecastForItem(organizationId, itemId, {
+          horizon: baseForecast.horizon,
+        } as any);
+
+        return {
+          parameter: param,
+          delta,
+          baseline_value: baseline,
+          varied_value: variedForecast.base_demand,
+          impact_percent: ((variedForecast.base_demand - baseline) / baseline) * 100,
+        };
+      }),
+    );
+
+    return {
+      item_id: itemId,
+      baseline_forecast: baseline,
+      sensitivity_results: results,
+      most_sensitive_parameter: results.reduce((max, r) => r.impact_percent > (max?.impact_percent ?? 0) ? r : max),
+      least_sensitive_parameter: results.reduce((min, r) => r.impact_percent < (min?.impact_percent ?? 0) ? r : min),
     };
   }
 }

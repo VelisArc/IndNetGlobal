@@ -26,10 +26,7 @@ import {
   Warehouse,
 } from '../inventory/entities';
 import { OperationsService } from '../operations/operations.service';
-import {
-  stockUnits as scaled,
-  stockQuantity as quantity,
-} from '../utils/quantity.util';
+import { stockUnits as scaled, stockQuantity as quantity } from '../utils/quantity.util';
 
 interface Actor {
   id: string;
@@ -460,7 +457,7 @@ export class StockControlService {
       throw new ForbiddenException('Stocktake reviewer role required');
     await this.db.transaction(async (manager) => {
       const session = await this.session(actor, id, manager, true);
-      if (apply && session.status === 'applied') return; // Idempotent replay.
+      if (apply && session.status === 'applied') return; // Idempotent replay;
       this.checkVersion(session, dto.version);
       if (session.status !== 'submitted')
         throw new ConflictException('Only submitted counts can be reviewed');

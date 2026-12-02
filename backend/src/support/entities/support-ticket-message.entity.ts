@@ -24,7 +24,7 @@ export class SupportTicketMessage {
   @Column('uuid')
   ticket_id: string;
 
-  @Column({ length: 20, default: 'requester' })
+  @Column({ type: 'varchar', length: 20, default: 'requester' })
   audience: SupportMessageAudience;
 
   @Column({ length: 20, default: 'reply' })

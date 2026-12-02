@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -348,7 +348,7 @@ export class OperationsService {
       return;
     try {
       await this.notifications.createNotification({
-        user_id: task.assignee_id,
+        userId: task.assignee_id,
         type: 'operations_task_assigned',
         title: 'New operations task',
         body: task.title,

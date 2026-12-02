@@ -9,7 +9,7 @@ import {
   PackageSearch,
   Search,
   Truck,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet } from '@/lib/api';
 import { PublicHeader } from '@/components/public-header';
 import { PublicFooter } from '@/components/public-footer';

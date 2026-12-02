@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Truck,
   Users,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost } from '@/lib/api';
 import { REALTIME_NOTIFICATION_EVENT } from '@/lib/realtime';
 import { Button } from '@/components/ui/button';

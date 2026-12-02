@@ -67,7 +67,7 @@ export class FreightRate {
   @Column({ length: 20, default: 'road' })
   mode: string;
 
-  @Column({ length: 20, default: 'per_kg' })
+  @Column({ type: 'varchar', length: 20, default: 'per_kg' })
   rate_basis: FreightRateBasis;
 
   @Column('decimal', { precision: 12, scale: 2, default: 0 })

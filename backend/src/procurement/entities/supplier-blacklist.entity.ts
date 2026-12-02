@@ -12,7 +12,7 @@ import { SupplierProfile } from '../../public-profile/entities/supplier-profile.
 /**
  * Buyer-scoped supplier blocklist. The legacy `supplier_profiles.is_blacklisted`
  * flag is global, so one tenant blocking a supplier hid it from every other
- * tenant. Blocks must be private to the organisation that created them.
+ * tenant. Blocks must be private to the organisation that created them;
  */
 @Entity('procurement_supplier_blacklists')
 @Index(['organization_id', 'supplier_profile_id'], { unique: true })
@@ -41,3 +41,4 @@ export class SupplierBlacklist {
   @JoinColumn({ name: 'supplier_profile_id' })
   supplier_profile: SupplierProfile;
 }
+

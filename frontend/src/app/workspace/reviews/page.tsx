@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Star,
   Undo2,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { Toaster, toast } from 'sonner';
 import { apiErrorMessage, apiGet, apiPut } from '@/lib/api';
 import { Button } from '@/components/ui/button';

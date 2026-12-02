@@ -18,7 +18,7 @@ import {
   ArrowRight,
   Send,
   Calculator,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiErrorMessage } from '@/lib/api';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';

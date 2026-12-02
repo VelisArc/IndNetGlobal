@@ -1,0 +1,26 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false,
+    "noEmit": true
+  },
+  "include": [
+    "src/ai-agent-marketplace/**/*",
+    "src/mrp/**/*",
+    "src/trade-compliance/**/*",
+    "src/iot/**/*",
+    "src/communication-hub/**/*",
+    "src/integration-connectors/**/*",
+    "src/ai-agent-swarm/**/*",
+    "src/complaint-management/**/*",
+    "src/calibration/**/*",
+    "src/digital-assets/**/*",
+    "src/auto-replenishment/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "test",
+    "**/*spec.ts"
+  ]
+}

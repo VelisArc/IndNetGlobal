@@ -22,18 +22,7 @@ import {
   requireNumber,
   requireString,
 } from '../utils/validation.util';
-import {
-  CLAIM_STATUSES,
-  CLAIM_TRANSITIONS,
-  EXPENSE_CATEGORIES,
-  EXPENSE_ITEM_FLAGS,
-  ExpenseClaim,
-  ExpenseItem,
-  ExpensePolicy,
-  type ClaimStatus,
-  type ExpenseCategory,
-  type ExpenseItemFlag,
-} from './entities/expense.entity';
+import { CLAIM_STATUSES, CLAIM_TRANSITIONS, EXPENSE_CATEGORIES, EXPENSE_ITEM_FLAGS, ExpenseClaim, ExpenseItem, ExpensePolicy, ClaimStatus, ExpenseCategory, ExpenseItemFlag } from './entities/expense.entity';
 
 const POLICY_WRITE_FIELDS = [
   'name',
@@ -160,7 +149,7 @@ export class ExpensesService {
     const qb = this.policyRepo
       .createQueryBuilder('policy')
       .where('policy.organization_id = :orgId', { orgId });
-    if (filters.category && EXPENSE_CATEGORIES.includes(filters.category)) {
+    if (filters.category && EXPENSE_CATEGORIES.includes(filters.category as ExpenseCategory)) {
       qb.andWhere('policy.category = :category', { category: filters.category });
     }
     if (filters.is_active === 'true' || filters.is_active === 'false') {
@@ -354,13 +343,13 @@ export class ExpensesService {
 
   private async resolveClaimant(
     actor: any,
-    claimantId: string | null,
+    claimant_id: string | null,
   ): Promise<{ claimant_id: string | null; claimant_name: string }> {
-    if (!claimantId) {
+    if (!claimant_id) {
       return { claimant_id: actor.id, claimant_name: actorName(actor) };
     }
-    optionalUuid(claimantId, 'claimant_id');
-    const user = await this.userRepo.findOne({ where: { id: claimantId } });
+    optionalUuid(claimant_id, 'claimant_id');
+    const user = await this.userRepo.findOne({ where: { id: claimant_id } });
     if (!user || user.organization_id !== actor.organization_id) {
       throw new BadRequestException('claimant_id must be a workspace member');
     }
@@ -375,7 +364,7 @@ export class ExpensesService {
     orgId: string,
     category: ExpenseCategory,
     amount: number,
-    spentAt: string | null,
+    spent_at: string | null,
   ): Promise<{ limit: number; flag: ExpenseItemFlag }> {
     const policy = await this.policyRepo.findOne({
       where: { organization_id: orgId, category, is_active: true },
@@ -400,7 +389,7 @@ export class ExpensesService {
     orgId: string,
     filters: {
       status?: string;
-      claimant_id?: string;
+      claimantId?: string;
       from?: string;
       to?: string;
       q?: string;
@@ -419,10 +408,10 @@ export class ExpensesService {
     if (filters.status && CLAIM_STATUSES.includes(filters.status as ClaimStatus)) {
       qb.andWhere('claim.status = :status', { status: filters.status });
     }
-    if (filters.claimant_id) {
-      optionalUuid(filters.claimant_id, 'claimant_id');
+    if (filters.claimantId) {
+      optionalUuid(filters.claimantId, 'claimant_id');
       qb.andWhere('claim.claimant_id = :claimantId', {
-        claimantId: filters.claimant_id,
+        claimant_id: filters.claimantId,
       });
     }
     if (filters.from) {
@@ -500,9 +489,9 @@ export class ExpensesService {
     return saved;
   }
 
-  async addItem(actor: any, claimId: string, body: any): Promise<ExpenseItem> {
+  async addItem(actor: any, claim_id: string, body: any): Promise<ExpenseItem> {
     const orgId = actor.organization_id;
-    const claim = await this.assertClaim(orgId, claimId);
+    const claim = await this.assertClaim(orgId, claim_id);
     if (claim.status !== 'draft') {
       throw new ConflictException('Items can only be added to draft claims');
     }
@@ -703,7 +692,7 @@ export class ExpensesService {
             title: `Reimburse expense: ${saved.claim_number}`.slice(0, 200),
             description: `${saved.claimant_name} claimed ${saved.currency} ${saved.total_amount} for ${saved.purpose}. Process reimbursement.`,
             priority: 'normal',
-            due_at: new Date(),
+            due_at: new Date().toISOString(),
           },
           `expense_claim:${saved.id}`,
         );

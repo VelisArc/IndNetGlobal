@@ -1,0 +1,349 @@
+/**
+ * Supplier Diversity Math Utilities
+ * Core mathematical functions for diversity scoring, assessment, and forecasting
+ */
+
+/**
+ * Calculate ownership score based on percentage and categories
+ * Higher scores for higher ownership percentages and broader diversity categories
+ */
+export function ownershipScore(percentage: number, categories: string[]): number {
+  if (percentage < 0 || percentage > 100) return 0;
+  if (!categories || categories.length === 0) return 0;
+
+  // Base score from ownership percentage
+  const baseScore = (percentage / 100) * 40;
+
+  // Bonus for multiple categories (encourage broad diversity)
+  const categoryBonus = Math.min(categories.length * 8, 20);
+
+  return Math.min(baseScore + categoryBonus, 60);
+}
+
+/**
+ * Calculate certification score based on validity and types
+ */
+export function certificationScore(
+  certifications: any[],
+  currentDate: Date,
+  warningDays: number = 90,
+): number {
+  if (!certifications || certifications.length === 0) return 0;
+
+  let validScore = 0;
+  let totalScore = 0;
+
+  for (const cert of certifications) {
+    if (!cert.expiry_date) {
+      totalScore += 20;
+      continue;
+    }
+
+    const expiry = new Date(cert.expiry_date);
+    const daysUntilExpiry = Math.ceil((expiry.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24));
+
+    // Scoring based on expiry proximity
+    if (daysUntilExpiry > warningDays) {
+      validScore += 20; // Good standing
+    } else if (daysUntilExpiry > 30) {
+      validScore += 10; // Expiring soon
+    }
+    // Expired or near-expired = 0
+  }
+
+  // Weight by number of certifications
+  totalScore = (validScore / Math.max(certifications.length, 1)) * 30;
+  return Math.min(totalScore, 30);
+}
+
+/**
+ * Calculate transparency score based on profile completeness
+ */
+export function transparencyScore(profile: any): number {
+  let score = 0;
+
+  // Supplier name present
+  if (profile.supplier_name && profile.supplier_name.length > 0) score += 10;
+
+  // Supplier code present
+  if (profile.supplier_code && profile.supplier_code.length > 0) score += 10;
+
+  // Country, state, region
+  if (profile.country && profile.country.length > 0) score += 5;
+  if (profile.state && profile.state.length > 0) score += 5;
+  if (profile.region && profile.region.length > 0) score += 5;
+
+  // Evidence reference
+  if (profile.evidence_reference && profile.evidence_reference.length > 0) score += 10;
+
+  // Notes field populated
+  if (profile.notes && profile.notes.length > 0) score += 5;
+
+  return Math.min(score, 50);
+}
+
+/**
+ * Calculate concentration score (lower diversity = lower score)
+ * Higher scores for organizations with more diverse suppliers
+ */
+export function concentrationScore(totalDiverseSuppliers: number): number {
+  // Score increases with more diverse suppliers
+  // Max 15 points for organizations with 100+ diverse suppliers
+  return Math.min(totalDiverseSuppliers * 0.15, 15);
+}
+
+/**
+ * Calculate overall assessment score
+ */
+export function assessmentScore(
+  breakdown: { ownership: number; certification: number; transparency: number; concentration: number },
+  weights: { ownership: number; certification: number; transparency: number; concentration: number },
+): number {
+  const totalWeight = weights.ownership + weights.certification + weights.transparency + weights.concentration;
+
+  if (totalWeight === 0) return 0;
+
+  const weightedScore =
+    (breakdown.ownership * weights.ownership +
+     breakdown.certification * weights.certification +
+     breakdown.transparency * weights.transparency +
+     breakdown.concentration * weights.concentration) /
+    totalWeight;
+
+  return Math.round(weightedScore * 100) / 100;
+}
+
+/**
+ * Determine assessment band based on score
+ */
+export function bandForScore(score: number): string {
+  if (score >= 80) return 'excellent';
+  if (score >= 60) return 'strong';
+  if (score >= 40) return 'developing';
+  return 'weak';
+}
+
+/**
+ * Normalize categories array to standard format
+ */
+export function normaliseCategories(categories: string[]): string[] {
+  const validCategories = [
+    'minority_owned',
+    'women_owned',
+    'veteran_owned',
+    'disabled_owned',
+    'lgbtq_owned',
+    'tribal_owned',
+    'small_business',
+    'micro_business',
+    'socially_disadvantaged',
+    'student_owned',
+  ];
+
+  return categories
+    .map((c) => c.toLowerCase().trim())
+    .filter((c) => validCategories.includes(c))
+    .filter((v, i, a) => a.indexOf(v) === i); // Dedupe
+}
+
+/**
+ * Normalize weights to sum to 100
+ */
+export function normaliseWeights(weights: { [key: string]: number }): { [key: string]: number } {
+  const total = Object.values(weights).reduce((sum, w) => sum + (Number(w) || 0), 0);
+
+  if (total === 0) return weights;
+
+  const result: { [key: string]: number } = {};
+  for (const [key, value] of Object.entries(weights)) {
+    result[key] = ((Number(value) || 0) / total) * 100;
+  }
+
+  return result;
+}
+
+/**
+ * Calculate spend share (percentage)
+ */
+export function spendShare(diverseSpend: number, totalSpend: number): number {
+  if (totalSpend === 0) return 0;
+  return Math.round((diverseSpend / totalSpend) * 10000) / 100;
+}
+
+/**
+ * Calculate goal attainment
+ */
+export function goalAttainment(
+  targetPercentage: number,
+  actualPercentage: number,
+  alertThreshold: number,
+): { status: string; percentage: number } {
+  if (actualPercentage >= targetPercentage) {
+    return { status: 'achieved', percentage: 100 };
+  }
+
+  if (actualPercentage >= alertThreshold) {
+    return { status: 'at_risk', percentage: Math.round((actualPercentage / targetPercentage) * 100) };
+  }
+
+  return { status: 'at_risk', percentage: Math.round((actualPercentage / targetPercentage) * 100) };
+}
+
+/**
+ * Calculate goal gap amount
+ */
+export function goalGapAmount(
+  targetPercentage: number,
+  actualPercentage: number,
+  totalSpend: number,
+): number {
+  const gapPercent = Math.max(0, targetPercentage - actualPercentage) / 100;
+  return Math.round(totalSpend * gapPercent * 100) / 100;
+}
+
+/**
+ * Aggregate spend from records
+ */
+export function aggregateSpend(records: { total_spend: number; diverse_spend: number; diverse_percentage: number }[]): {
+  total_spend: number;
+  diverse_spend: number;
+  diverse_percentage: number;
+} {
+  const totals = records.reduce(
+    (acc, r) => ({
+      total_spend: acc.total_spend + Number(r.total_spend || 0),
+      diverse_spend: acc.diverse_spend + Number(r.diverse_spend || 0),
+    }),
+    { total_spend: 0, diverse_spend: 0 },
+  );
+
+  return {
+    total_spend: totals.total_spend,
+    diverse_spend: totals.diverse_spend,
+    diverse_percentage: spendShare(totals.diverse_spend, totals.total_spend),
+  };
+}
+
+/**
+ * Calculate spend volatility (coefficient of variation)
+ */
+export function spendVolatility(records: { amount: number; is_diverse: boolean; period_key: string }[]): number {
+  if (!records || records.length === 0) return 0;
+
+  const amounts = records.map((r) => r.amount);
+  const mean = amounts.reduce((sum, a) => sum + a, 0) / amounts.length;
+
+  if (mean === 0) return 0;
+
+  const variance = amounts.reduce((sum, a) => sum + Math.pow(a - mean, 2), 0) / amounts.length;
+  const stdDev = Math.sqrt(variance);
+
+  return stdDev / mean;
+}
+
+/**
+ * Forecast final attainment from observed run rate
+ */
+export function forecastAttainment(
+  currentPercentage: number,
+  elapsedFraction: number,
+  targetPercentage: number,
+  volatility: number,
+): {
+  forecasted: number;
+  risk: 'on_track' | 'at_risk' | 'off_track' | 'insufficient_data';
+  confidence: number;
+} {
+  if (elapsedFraction <= 0 || elapsedFraction >= 1) {
+    return {
+      forecasted: currentPercentage,
+      risk: 'insufficient_data',
+      confidence: 0,
+    };
+  }
+
+  // Project to end of period
+  const projected = currentPercentage / elapsedFraction;
+  const forecasted = Math.min(100, projected);
+
+  // Adjust for volatility
+  const adjustment = 1 - Math.min(0.5, volatility * 2);
+  const adjustedForecast = forecasted * adjustment;
+
+  let risk: 'on_track' | 'at_risk' | 'off_track';
+
+  if (adjustedForecast >= targetPercentage) {
+    risk = 'on_track';
+  } else if (adjustedForecast >= targetPercentage * 0.7) {
+    risk = 'at_risk';
+  } else {
+    risk = 'off_track';
+  }
+
+  const confidence = Math.max(30, Math.min(90, (1 - Math.abs(elapsedFraction - 0.5)) * 100));
+
+  return {
+    forecasted: Math.round(adjustedForecast * 100) / 100,
+    risk,
+    confidence: Math.round(confidence),
+  };
+}
+
+/**
+ * Calculate tender participation metrics
+ */
+export function tenderParticipation(params: {
+  invited: number;
+  diverseInvited: number;
+  awarded: number;
+  diverseAwarded: number;
+}): { participation_percentage: number; award_percentage: number } {
+  const { invited, diverseInvited, awarded, diverseAwarded } = params;
+
+  const participationPercentage = invited > 0 ? (diverseInvited / invited) * 100 : 0;
+  const awardPercentage = awarded > 0 ? (diverseAwarded / awarded) * 100 : 0;
+
+  return {
+    participation_percentage: Math.round(participationPercentage * 100) / 100,
+    award_percentage: Math.round(awardPercentage * 100) / 100,
+  };
+}
+
+/**
+ * Round to 2 decimal places
+ */
+export function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Calculate trend slope (least squares)
+ */
+export function trendSlope(data: number[]): number {
+  if (data.length < 2) return 0;
+
+  const n = data.length;
+  let sumX = 0;
+  let sumY = 0;
+  let sumXY = 0;
+  let sumXX = 0;
+
+  for (let i = 0; i < n; i++) {
+    const x = i + 1;
+    const y = data[i];
+    sumX += x;
+    sumY += y;
+    sumXY += x * y;
+    sumXX += x * x;
+  }
+
+  const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+  return slope;
+}
+
+/**
+ * Clamp value between min and max
+ */
+export function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}

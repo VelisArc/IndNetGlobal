@@ -84,6 +84,11 @@ export class IamService {
     'finance_viewer',
     'product_designer',
     'viewer',
+    'planner',
+    'scm_operations',
+    'procurement_policy_admin',
+    'contract_manager',
+    'esg_manager',
   ];
 
   private static readonly ALLOWED_USER_STATUSES = [
@@ -98,6 +103,7 @@ export class IamService {
     'owner',
     'super_admin',
     'workspace_owner',
+    'org_admin',
   ];
 
   private assertCanManageUser(

@@ -65,7 +65,7 @@ export class SupplierProfile {
   @Column({ type: 'simple-json', nullable: true })
   verification_details: Record<string, any>;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   verification_expires_at: string;
 
   @Column({ type: 'simple-json', nullable: true })
@@ -176,6 +176,97 @@ export class SupplierProfile {
 
   @Column({ type: 'simple-json', nullable: true })
   badges: Array<{ code: string; label: string; awarded_at: string }>;
+
+  // ---------------------------------------------------------------------------
+  // Supplier intelligence attributes
+  //
+  // The supplier recommendation and risk engines score a candidate on
+  // maturity, innovation, sustainability, financial health and concentration
+  // risk. Without these columns the engines had to guess from free-text
+  // description, which produced unstable rankings. They are nullable and
+  // optional: a supplier that has not disclosed a value is scored neutrally
+  // rather than being penalised for a missing record.
+  // ---------------------------------------------------------------------------
+
+  /** Year the company was established. Used for the maturity score. */
+  @Column({ nullable: true })
+  founded_year: number;
+
+  /**
+   * Organisation that owns the profile. `org_id` is the tenant key for
+   * supplier profiles; this alias keeps tenant scoping explicit for the
+   * engines that read the profile as an organisation record.
+   */
+  @Column({ nullable: true })
+  organization_id: string;
+
+  /** Credit rating assigned by an agency (A–D). */
+  @Column({ length: 10, nullable: true })
+  credit_rating: string;
+
+  /** Net profit as a percentage of revenue. */
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  profit_margin: number;
+
+  /** Total debt divided by total equity. */
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  debt_to_equity: number;
+
+  /** Annual research and development expenditure. */
+  @Column({ type: 'decimal', precision: 14, scale: 2, nullable: true })
+  r_and_d_spend: number;
+
+  /** Number of active patents held by the supplier. */
+  @Column({ nullable: true })
+  patent_count: number;
+
+  /** Number of new products introduced in the last reporting period. */
+  @Column({ nullable: true })
+  new_product_count: number;
+
+  /** ESG-specific certifications (ISO 14001, GRI, SBTi, ...). */
+  @Column({ type: 'simple-json', nullable: true })
+  esg_certifications: string[];
+
+  /** True when the supplier has a verified carbon-neutral claim. */
+  @Column({ default: false })
+  carbon_neutral: boolean;
+
+  /** Share of energy consumption from renewable sources, as a percentage. */
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  renewable_energy_pct: number;
+
+  /** True when production depends on a single manufacturing site. */
+  @Column({ default: false })
+  single_site: boolean;
+
+  /** True when the supplier operates in a jurisdiction on the risk register. */
+  @Column({ default: false })
+  high_risk_country: boolean;
+
+  /** True when delivery depends on a single key individual. */
+  @Column({ default: false })
+  key_person_dependency: boolean;
+
+  /** Catalogue categories the supplier can serve. */
+  @Column({ type: 'simple-json', nullable: true })
+  categories: string[];
+
+  /** True when the supplier is a preferred/approved partner for the buyer. */
+  @Column({ default: false })
+  is_preferred: boolean;
+
+  /** Customer references offered as evidence of trading history. */
+  @Column({ type: 'simple-json', nullable: true })
+  customer_references: Array<{
+    company: string;
+    relationship: string;
+    years: number;
+  }>;
+
+  /** Declared carbon footprint (kg CO2e) per unit of output. */
+  @Column({ type: 'decimal', precision: 12, scale: 4, nullable: true })
+  carbon_footprint: number;
 
   @CreateDateColumn()
   created_at: Date;

@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   Injectable,
   Logger,
@@ -176,7 +176,7 @@ export class GeoService {
   async createGeoEntity(data: {
     type: string;
     name: string;
-    parent_id?: string;
+    parentId?: string;
     code?: string;
     boundary_geojson?: any;
     center_lat?: number;
@@ -191,9 +191,9 @@ export class GeoService {
       throw new BadRequestException('name is required');
     }
     this.validateGeoCoordinates(data);
-    if (data.parent_id) {
+    if (data.parentId) {
       const parent = await this.geoRepo.findOne({
-        where: { id: data.parent_id },
+        where: { id: data.parentId },
       });
       if (!parent) {
         throw new BadRequestException('Parent geo entity not found');

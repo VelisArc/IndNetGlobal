@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "src/training/**/*.ts",
+    "src/migrations/20261219020000-TrainingCertification.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test"]
+}

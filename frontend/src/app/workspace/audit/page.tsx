@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Clock, Search, Filter } from "lucide-react";
+import { Clock, Search, Filter } from '@/components/icons/lucide-fallback';
 import { apiGet } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Badge, getStatusBadge } from "@/components/ui/badge";

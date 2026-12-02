@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from '@/components/icons/lucide-fallback';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 

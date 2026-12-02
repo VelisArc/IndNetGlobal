@@ -33,6 +33,8 @@ import negative from './suites/12-negative.mjs';
 import platformSuite from './suites/13-platform.mjs';
 import surfaces from './suites/14-surfaces.mjs';
 import accountKind from './suites/15-account-kind.mjs';
+import negotiation from './suites/16-negotiation.mjs';
+import predictiveAnalytics from './suites/17-predictive-analytics.mjs';
 
 const suites = [
   preflight,
@@ -51,6 +53,8 @@ const suites = [
   platformSuite,
   surfaces,
   accountKind,
+  negotiation,
+  predictiveAnalytics,
 ];
 
 const onlyRaw = process.argv.find((arg) => arg.startsWith('--suite='))?.split('=')[1];
@@ -96,7 +100,7 @@ config.workspaceKind = workspaceKind;
 // Suites that exercise company modules. They cannot run against a personal
 // workspace now that the API enforces the account-kind boundary.
 const COMPANY_SUITES = new Set([
-  '01', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '14',
+  '01', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '14', '17',
 ]);
 const needsCompany = (suite) =>
   suite.requires === 'company' || COMPANY_SUITES.has(suite.id.slice(0, 2));

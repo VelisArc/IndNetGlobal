@@ -82,10 +82,10 @@ export class QualityNcr {
   @Column({ length: 250 })
   title: string;
 
-  @Column({ length: 20, default: 'major' })
+  @Column({ type: 'varchar', length: 20, default: 'major' })
   severity: NcrSeverity;
 
-  @Column({ length: 30, default: 'open' })
+  @Column({ type: 'varchar', length: 30, default: 'open' })
   status: NcrStatus;
 
   @Column({ length: 40, default: 'other' })
@@ -112,7 +112,7 @@ export class QualityNcr {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   due_date: string | null;
 
   @Column('uuid', { nullable: true })

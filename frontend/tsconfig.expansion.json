@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "skipLibCheck": true
+  },
+  "include": [
+    "src/app/workspace/workforce/page.tsx",
+    "src/app/workspace/customs/page.tsx",
+    "src/app/workspace/bom/page.tsx",
+    "src/components/sidebar.tsx",
+    "next-env.d.ts"
+  ]
+}

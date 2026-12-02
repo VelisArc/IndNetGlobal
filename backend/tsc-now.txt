@@ -1,0 +1,26 @@
+
+<--- Last few GCs --->
+
+[6532:000002241E48D000]   114783 ms: Scavenge (interleaved) 1013.5 (1090.2) -> 957.9 (1095.0) MB, pooled: 0 MB, 30.60 / 0.00 ms  (average mu = 0.985, current mu = 0.981) allocation failure; 
+[6532:000002241E48D000]   115563 ms: Scavenge (interleaved) 1018.3 (1095.0) -> 960.4 (1099.5) MB, pooled: 0 MB, 13.64 / 0.00 ms  (average mu = 0.985, current mu = 0.981) allocation failure; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+ 1: 00007FF6D5791E1F 
+ 2: 00007FF6D43A3617 
+ 3: 00007FF6D3D1B506 
+ 4: 00007FF6D3AB1804 
+ 5: 00007FF6D50A8E49 
+ 6: 00007FF6D50A8CC7 
+ 7: 00007FF6D4DBDEAD 
+ 8: 00007FF6D4DB479B 
+ 9: 00007FF6D43172CF 
+10: 00007FF6D42DC31D 
+11: 00007FF6D42DC015 
+12: 00007FF6D4BA0E7F 
+13: 00007FF6D56D364B 
+14: 00007FF6D43F8A26 
+15: 00007FF6D5AD00F3 
+16: 00007FFA92027124 
+17: 00007FFA93B7CC91 

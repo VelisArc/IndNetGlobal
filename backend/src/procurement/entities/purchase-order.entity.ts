@@ -5,9 +5,12 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   Index,
+  ManyToOne,
+  JoinColumn,
   OneToMany,
 } from 'typeorm';
 import { OrderItem } from './order-item.entity';
+import { Supplier } from '../../supplier-lifecycle-management/entities/supplier.entity';
 
 @Entity('procurement_purchase_orders')
 @Index(['organization_id'])
@@ -60,7 +63,7 @@ export class PurchaseOrder {
   @Column({ length: 100, nullable: true })
   payment_terms: string;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   delivery_date: string;
 
   @Column({ length: 50, nullable: true })
@@ -81,6 +84,10 @@ export class PurchaseOrder {
   @Column({ length: 100, nullable: true })
   supplier_id: string;
 
+  @ManyToOne(() => Supplier, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'supplier_id' })
+  supplier?: Supplier;
+
   @Column({ length: 100, nullable: true })
   category: string;
 
@@ -90,13 +97,13 @@ export class PurchaseOrder {
   @Column({ length: 100, nullable: true })
   region: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expected_delivery_date: Date;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   actual_delivery_date: Date;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   acknowledgment_date: Date;
 
   @Column({ type: 'text', nullable: true })
@@ -114,10 +121,10 @@ export class PurchaseOrder {
   @Column({ nullable: true })
   parent_po_id: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   valid_from: Date;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   valid_until: Date;
 
   @Column('decimal', { precision: 15, scale: 2, nullable: true })

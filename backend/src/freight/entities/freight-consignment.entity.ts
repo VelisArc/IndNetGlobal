@@ -64,7 +64,7 @@ export class FreightConsignment {
   @Column({ length: 20, default: 'road' })
   mode: string;
 
-  @Column({ length: 30, default: 'planned' })
+  @Column({ type: 'varchar', length: 30, default: 'planned' })
   status: ConsignmentStatus;
 
   @Column('uuid', { nullable: true })
@@ -141,16 +141,16 @@ export class FreightConsignment {
   @Column({ length: 120, default: '' })
   carrier_reference: string;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   tendered_at: Date | null;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   accepted_at: Date | null;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   picked_up_at: Date | null;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   delivered_at: Date | null;
 
   @Column({ type: 'int', nullable: true })

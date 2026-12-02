@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, FileSignature, KeyRound, ShieldCheck } from 'lucide-react';
+import { ArrowRight, FileSignature, KeyRound, ShieldCheck } from '@/components/icons/lucide-fallback';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PublicHeader } from '@/components/public-header';

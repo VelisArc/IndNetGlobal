@@ -27,10 +27,10 @@ export class CompanyCertification {
   @Column({ length: 200 })
   issuing_body: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   issued_date: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   expiry_date: string;
 
   @Column({ default: true })

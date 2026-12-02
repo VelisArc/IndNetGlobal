@@ -1,0 +1,25 @@
+
+<--- Last few GCs --->
+
+[788:0000022E7A4E0000]    10130 ms: Mark-Compact 21.3 (30.5) -> 15.2 (33.5) MB, pooled: 0 MB, 8.67 / 0.01 ms  (+ 0.4 ms in 1 steps since start of marking, biggest step 0.4 ms, walltime since start of marking 31 ms) (average mu = 0.999, current mu = 0.999)[788:0000022E7A4E0000]    10596 ms: Scavenge 23.4 (33.5) -> 16.2 (33.5) MB, pooled: 0 MB, 4.18 / 0.00 ms  (average mu = 0.999, current mu = 0.999) allocation failure; 
+
+FATAL ERROR: AlignedAlloc Allocation failed - process out of memory
+----- Native stack trace -----
+
+ 1: 00007FF79B961E1F 
+ 2: 00007FF79A573617 
+ 3: 00007FF799EEE45E 
+ 4: 00007FF79A0690FB 
+ 5: 00007FF79A0670EC 
+ 6: 00007FF79A3AEB57 
+ 7: 00007FF79A569BC1 
+ 8: 00007FF79A56A86B 
+ 9: 00007FF79A018E9E 
+10: 00007FF79A0185DA 
+11: 00007FF79A013C09 
+12: 00007FF79A4F105F 
+13: 00007FF79A4F3E61 
+14: 00007FF79A57CAD3 
+15: 00007FF79B97F7DF 
+16: 00007FF79B97DD33 
+17: 0000022E37DCF64D 

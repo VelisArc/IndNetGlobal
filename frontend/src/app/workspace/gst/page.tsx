@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Plus,
   X,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -40,11 +40,11 @@ function shortDate(value: unknown): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function statusTone(status: string): 'success' | 'warning' | 'danger' | 'neutral' | 'info' {
+function statusTone(status: string): 'success' | 'warning' | 'danger' | 'default' | 'info' {
   if (['generated', 'active', 'generated_irn', 'valid'].includes(status)) return 'success';
   if (['cancelled', 'expired', 'revoked'].includes(status)) return 'danger';
   if (['pending', 'draft', 'processing'].includes(status)) return 'warning';
-  return 'neutral';
+  return 'default';
 }
 
 const GST_RATES = [0, 0.25, 3, 5, 12, 18, 28];
@@ -583,13 +583,8 @@ export default function GstCompliancePage() {
                         lines[index] = { ...line, gst_rate: e.target.value };
                         setCalcForm({ ...calcForm, lines });
                       }}
-                    >
-                      {GST_RATES.map((r) => (
-                        <option key={r} value={r}>
-                          {r}%
-                        </option>
-                      ))}
-                    </Select>
+                      options={GST_RATES.map((r) => ({ value: String(r), label: `${r}%` }))}
+                    />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-text-muted">Discount %</label>
@@ -781,7 +776,7 @@ export default function GstCompliancePage() {
                     <td className="px-4 py-3 font-semibold text-text">{money(inv.total_amount)}</td>
                     <td className="px-4 py-3 font-mono text-xs text-text-muted">{inv.irn ? `${inv.irn.slice(0, 18)}…` : '—'}</td>
                     <td className="px-4 py-3">
-                      <Badge tone={statusTone(inv.status)}>{inv.status}</Badge>
+                      <Badge variant={statusTone(inv.status)}>{inv.status}</Badge>
                     </td>
                     <td className="px-4 py-3 text-text-muted">{shortDate(inv.created_at)}</td>
                     <td className="px-4 py-3 text-right">
@@ -835,7 +830,7 @@ export default function GstCompliancePage() {
                       <td className="px-4 py-3 text-text-muted">{bill.distance_km} km</td>
                       <td className="px-4 py-3 text-text-muted">{shortDate(bill.valid_until)}</td>
                       <td className="px-4 py-3">
-                        <Badge tone={statusTone(bill.status)}>{bill.status}</Badge>
+                        <Badge variant={statusTone(bill.status)}>{bill.status}</Badge>
                       </td>
                       <td className="px-4 py-3 text-right">
                         {bill.status === 'active' && (
@@ -973,12 +968,13 @@ export default function GstCompliancePage() {
               <Select
                 value={profileForm.registration_type}
                 onChange={(e) => setProfileForm({ ...profileForm, registration_type: e.target.value })}
-              >
-                <option value="regular">Regular</option>
-                <option value="composition">Composition</option>
-                <option value="unregistered">Unregistered</option>
-                <option value="sez">SEZ</option>
-              </Select>
+                options={[
+                  { value: 'regular', label: 'Regular' },
+                  { value: 'composition', label: 'Composition' },
+                  { value: 'unregistered', label: 'Unregistered' },
+                  { value: 'sez', label: 'SEZ' },
+                ]}
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Pincode</label>
@@ -1128,10 +1124,14 @@ export default function GstCompliancePage() {
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Supply type</label>
-              <Select value={ewayForm.supply_type} onChange={(e) => setEwayForm({ ...ewayForm, supply_type: e.target.value })}>
-                <option value="outward">Outward</option>
-                <option value="inward">Inward</option>
-              </Select>
+              <Select
+                value={ewayForm.supply_type}
+                onChange={(e) => setEwayForm({ ...ewayForm, supply_type: e.target.value })}
+                options={[
+                  { value: 'outward', label: 'Outward' },
+                  { value: 'inward', label: 'Inward' },
+                ]}
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">From pincode *</label>
@@ -1192,10 +1192,14 @@ export default function GstCompliancePage() {
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Kind *</label>
-              <Select value={tdsForm.kind} onChange={(e) => setTdsForm({ ...tdsForm, kind: e.target.value })}>
-                <option value="tds">TDS</option>
-                <option value="tcs">TCS</option>
-              </Select>
+              <Select
+                value={tdsForm.kind}
+                onChange={(e) => setTdsForm({ ...tdsForm, kind: e.target.value })}
+                options={[
+                  { value: 'tds', label: 'TDS' },
+                  { value: 'tcs', label: 'TCS' },
+                ]}
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Entry date *</label>

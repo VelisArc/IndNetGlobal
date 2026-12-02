@@ -27,7 +27,7 @@ export type CouponStatus = (typeof COUPON_STATUSES)[number];
  * Lifecycle of a coupon. Anything reachable from `draft`/`active`/`paused` can
  * still be operated on; `expired` (set by the date sweep) and `archived` are
  * terminal — an archived or expired coupon can never be reactivated, so a
- * customer-facing code cannot silently come back to life after it was retired.
+ * customer-facing code cannot silently come back to life after it was retired;
  */
 export const COUPON_STATUS_TRANSITIONS: Record<CouponStatus, CouponStatus[]> = {
   draft: ['active', 'paused', 'archived'],
@@ -90,7 +90,7 @@ export class PromotionCoupon {
   @Column({ type: 'text', default: '' })
   description: string;
 
-  @Column({ length: 10, default: 'percent' })
+  @Column({ type: 'varchar', length: 10, default: 'percent' })
   discount_type: DiscountType;
 
   /** Percent (1-90) or a flat amount, depending on `discount_type`. */
@@ -114,25 +114,25 @@ export class PromotionCoupon {
    * Denormalised total redemption counter, incremented transactionally on every
    * redemption so summaries stay cheap. The authoritative per-org counter is
    * always derived from `coupon_redemptions`; `redemption_count` is never used
-   * to enforce a limit on its own.
+   * to enforce a limit on its own;
    */
   @Column({ type: 'int', default: 0 })
   redemption_count: number;
 
-  @Column({ length: 10, default: 'all' })
+  @Column({ type: 'varchar', length: 10, default: 'all' })
   scope_type: CouponScopeType;
 
   @Column({ type: 'simple-json', default: '[]' })
   scope_values: string[];
 
-  @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
+  @Column({ type: Date, default: () => 'CURRENT_TIMESTAMP' })
   valid_from: Date;
 
   /** `null` means the coupon is open-ended until it is expired or archived. */
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   valid_until: Date | null;
 
-  @Column({ length: 24, default: 'draft' })
+  @Column({ type: 'varchar', length: 24, default: 'draft' })
   status: CouponStatus;
 
   @Column('uuid', { nullable: true })

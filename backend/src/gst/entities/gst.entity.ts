@@ -57,7 +57,7 @@ const CHECKSUM_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 /**
  * Standard GSTIN checksum: the 15th character is derived from the first
- * fourteen using alternating weights 1,2 over the base-36 alphabet.
+ * fourteen using alternating weights 1,2 over the base-36 alphabet;
  */
 export function gstinChecksumDigit(first14: string): string {
   if (!/^[0-9A-Z]{14}$/.test(first14)) return '';
@@ -151,7 +151,7 @@ export type GstTdsTcsSection = (typeof GST_TDS_TCS_SECTIONS)[number];
 /**
  * Per-organization GST registration and e-invoicing configuration. One row
  * per workspace keeps the tax engine deterministic: every invoice tax line
- * is derived from the seller/buyer state pair and the HSN rate tables.
+ * is derived from the seller/buyer state pair and the HSN rate tables;
  */
 @Entity('gst_tax_profiles')
 @Index('UQ_gst_tax_profile_org', ['organization_id'], { unique: true })
@@ -174,7 +174,7 @@ export class GstTaxProfile {
   @Column({ length: 2, default: '27' })
   state_code: string;
 
-  @Column({ length: 24, default: 'regular' })
+  @Column({ type: 'varchar', length: 24, default: 'regular' })
   registration_type: GstRegistrationType;
 
   @Column({ type: 'text', default: '' })
@@ -198,7 +198,7 @@ export class GstTaxProfile {
   @Column({ length: 150, default: '' })
   contact_email: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   verified_at: Date | null;
 
   @CreateDateColumn()
@@ -211,7 +211,7 @@ export class GstTaxProfile {
 /**
  * IRN registry. The IRN is a SHA-256 hash over the NIC e-invoice JSON
  * payload, so it is stable and verifiable offline; the government IRP
- * handshake can be layered on top later without schema changes.
+ * handshake can be layered on top later without schema changes;
  */
 @Entity('gst_einvoices')
 @Index('UQ_gst_einvoice_invoice', ['organization_id', 'invoice_id'], {
@@ -232,19 +232,19 @@ export class GstEInvoice {
   @Column({ length: 60 })
   invoice_number: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   invoice_date: string;
 
   @Column({ length: 64 })
   irn: string;
 
-  @Column({ length: 24, default: 'generated' })
+  @Column({ type: 'varchar', length: 24, default: 'generated' })
   status: GstEinvoiceStatus;
 
   @Column({ length: 20, default: '' })
   ack_no: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   ack_date: Date | null;
 
   @Column({ type: 'numeric', precision: 15, scale: 2, default: 0 })
@@ -262,7 +262,7 @@ export class GstEInvoice {
   @Column({ type: 'text', default: '' })
   cancel_reason: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   cancelled_at: Date | null;
 
   @Column({ nullable: true, type: 'uuid' })
@@ -277,7 +277,7 @@ export class GstEInvoice {
 
 /**
  * e-Way Bill register. Validity follows the rules-based window computed
- * from the declared travel distance.
+ * from the declared travel distance;
  */
 @Entity('gst_eway_bills')
 @Index('UQ_gst_eway_invoice', ['organization_id', 'invoice_id'], {
@@ -302,7 +302,7 @@ export class GstEwayBill {
   @Column({ length: 20 })
   ewb_number: string;
 
-  @Column({ length: 20, default: 'active' })
+  @Column({ type: 'varchar', length: 20, default: 'active' })
   status: GstEwayStatus;
 
   @Column({ length: 15, default: '' })
@@ -314,7 +314,7 @@ export class GstEwayBill {
   @Column({ length: 20, default: '' })
   document_number: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   document_date: string;
 
   @Column({ length: 20, default: '' })
@@ -335,7 +335,7 @@ export class GstEwayBill {
   @Column({ type: 'int', default: 0 })
   distance_km: number;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   valid_upto: string;
 
   @Column({ type: 'int', default: 0 })
@@ -358,7 +358,7 @@ export class GstEwayBill {
 }
 
 /**
- * TDS / TCS deduction ledger for statutory registers and returns.
+ * TDS / TCS deduction ledger for statutory registers and returns;
  */
 @Entity('gst_tds_tcs_entries')
 export class GstTdsTcsEntry {
@@ -368,13 +368,13 @@ export class GstTdsTcsEntry {
   @Column()
   organization_id: string;
 
-  @Column({ length: 24 })
+  @Column({ type: 'varchar', length: 24 })
   section: GstTdsTcsSection;
 
   @Column({ length: 10 })
   kind: string; // tds | tcs
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   entry_date: string;
 
   @Column({ length: 200 })

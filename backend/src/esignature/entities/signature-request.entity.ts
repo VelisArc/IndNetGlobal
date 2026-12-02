@@ -11,15 +11,17 @@ import {
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 
-export type SignatureRequestStatus =
-  | 'draft'
-  | 'sent'
-  | 'viewed'
-  | 'signed'
-  | 'declined'
-  | 'expired'
-  | 'cancelled'
-  | 'failed';
+export const SignatureRequestStatus = {
+  DRAFT: 'draft',
+  SENT: 'sent',
+  VIEWED: 'viewed',
+  SIGNED: 'signed',
+  DECLINED: 'declined',
+  EXPIRED: 'expired',
+  CANCELLED: 'cancelled',
+  FAILED: 'failed',
+} as const;
+export type SignatureRequestStatus = (typeof SignatureRequestStatus)[keyof typeof SignatureRequestStatus];
 
 export type SignatureType =
   | 'click-to-sign'
@@ -32,8 +34,8 @@ export type SignatureType =
 export type SignatureVerificationLevel = 'none' | 'email' | 'sms' | 'id' | 'certificate';
 
 @Entity('signature_requests')
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'createdAt'])
 export class SignatureRequest {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -65,7 +67,7 @@ export class SignatureRequest {
   documentHash?: string | null;
 
   @Column({
-    type: 'enum',
+    type: 'simple-enum',
     enum: ['draft', 'sent', 'viewed', 'signed', 'declined', 'expired', 'cancelled', 'failed'],
     default: 'draft',
   })
@@ -74,7 +76,7 @@ export class SignatureRequest {
   @Column('int', { default: 1 })
   signingOrder!: number;
 
-  @Column('jsonb', { nullable: true })
+  @Column('simple-json', { nullable: true })
   signers?: Array<{
     id: string;
     email: string;
@@ -89,7 +91,7 @@ export class SignatureRequest {
     certificate_id?: string | null;
   }> | null;
 
-  @Column('jsonb', { nullable: true })
+  @Column('simple-json', { nullable: true })
   fields?: Array<{
     id: string;
     page: number;
@@ -103,7 +105,7 @@ export class SignatureRequest {
     value?: string | null;
   }> | null;
 
-  @Column({ name: 'expires_at', type: 'timestamptz', nullable: true })
+  @Column({ name: 'expires_at', type: Date, nullable: true })
   expiresAt?: Date | null;
 
   @Column({ name: 'reminder_enabled', default: true })
@@ -112,7 +114,7 @@ export class SignatureRequest {
   @Column({ name: 'reminder_interval_hours', default: 24 })
   reminderIntervalHours!: number;
 
-  @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
+  @Column({ name: 'completed_at', type: Date, nullable: true })
   completedAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at' })

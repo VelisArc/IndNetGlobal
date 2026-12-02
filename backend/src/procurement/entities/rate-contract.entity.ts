@@ -28,9 +28,9 @@ export interface RateContractLine {
 }
 
 /**
- * Standing Supplier Rate Contract / Blanket Supply Agreement.
+ * Standing Supplier Rate Contract / Blanket Supply Agreement;
  * Locks negotiated SKU pricing, order quantity bounds, and spend ceiling
- * across a validity window, allowing one-click compliant PO generation.
+ * across a validity window, allowing one-click compliant PO generation;
  */
 @Entity('procurement_rate_contracts')
 @Check('CHK_rate_contract_committed', 'committed_amount > 0')
@@ -65,13 +65,13 @@ export class RateContract {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ length: 20, default: 'draft' })
+  @Column({ type: 'varchar', length: 20, default: 'draft' })
   status: RateContractStatus;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   start_date: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   end_date: string;
 
   @Column('decimal', { precision: 15, scale: 2 })
@@ -104,3 +104,4 @@ export class RateContract {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

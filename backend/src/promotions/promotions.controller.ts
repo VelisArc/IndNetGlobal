@@ -107,7 +107,7 @@ export class PromotionsController {
 
   @Post('coupons/validate')
   @Roles(...OPERATOR_ROLES)
-  validateCoupon(@Req() req: any, @Body() body: any) {
+  validateCoupon(@Req() req: any, @Body() body: any): Promise<any> {
     return this.promotionsService.validateCoupon(req.user.organization_id, body);
   }
 
@@ -117,7 +117,7 @@ export class PromotionsController {
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
-  ) {
+  ): Promise<any> {
     return this.promotionsService.redeemCoupon(req.user, id, body);
   }
 

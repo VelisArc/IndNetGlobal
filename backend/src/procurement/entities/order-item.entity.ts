@@ -9,6 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { PurchaseOrder } from './purchase-order.entity';
+import { Product } from '../../catalog/entities/product.entity';
 
 @Entity('procurement_order_items')
 @Index(['purchase_order_id'])
@@ -24,8 +25,21 @@ export class OrderItem {
   @Column({ nullable: true })
   bom_item_id: string;
 
+  @Index()
+  @Column({ name: 'product_id', nullable: true })
+  product_id: string;
+
   @Column({ length: 300 })
   component_name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ name: 'unit_of_measure', length: 30, nullable: true })
+  unit_of_measure: string;
+
+  @Column({ name: 'expected_delivery_date', type: Date, nullable: true })
+  expected_delivery_date: Date;
 
   @Column('int')
   quantity: number;
@@ -48,6 +62,10 @@ export class OrderItem {
   @ManyToOne(() => PurchaseOrder, (po) => po.order_items)
   @JoinColumn({ name: 'purchase_order_id' })
   purchase_order: PurchaseOrder;
+
+  @ManyToOne(() => Product, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'product_id' })
+  product?: Product;
 
   @CreateDateColumn()
   created_at: Date;

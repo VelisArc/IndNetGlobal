@@ -140,16 +140,16 @@ export class WarrantyRegistration {
   @Column({ type: 'int', default: 120 })
   resolution_hours: number;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   sold_date: Date;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   warranty_end_date: Date;
 
   @Column('uuid', { nullable: true })
   amc_plan_id: string | null;
 
-  @Column({ length: 16, default: 'active' })
+  @Column({ type: 'varchar', length: 16, default: 'active' })
   status: WarrantyStatus;
 
   @Column({ type: 'text', default: '' })
@@ -198,20 +198,20 @@ export class WarrantyServiceTicket {
   @Column({ type: 'text', default: '' })
   description: string;
 
-  @Column({ length: 24, default: 'warranty_claim' })
+  @Column({ type: 'varchar', length: 24, default: 'warranty_claim' })
   service_type: ServiceType;
 
-  @Column({ length: 16, default: 'normal' })
+  @Column({ type: 'varchar', length: 16, default: 'normal' })
   priority: ServicePriority;
 
-  @Column({ length: 20, default: 'open' })
+  @Column({ type: 'varchar', length: 20, default: 'open' })
   status: TicketStatus;
 
   /** Computed SLA deadlines stored for breach reporting. */
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   response_due_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   resolution_due_at: Date | null;
 
   @Column('uuid', { nullable: true })
@@ -220,16 +220,16 @@ export class WarrantyServiceTicket {
   @Column({ length: 200, default: '' })
   assigned_to_name: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   first_response_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   scheduled_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   resolved_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   closed_at: Date | null;
 
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })

@@ -12,7 +12,7 @@ import {
   TrendingUp,
   Truck,
   Users,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';

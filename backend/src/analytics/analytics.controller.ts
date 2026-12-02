@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Delete,
@@ -52,7 +52,7 @@ export class AnalyticsController {
     // Persisted definition: `GET /reports` used to be permanently empty
     // because nothing ever wrote a report row.
     return this.analyticsService.createReport({
-      organization_id: req.user.organization_id,
+      organizationId: req.user.organization_id,
       name: body?.name,
       type: body?.type,
       parameters: body?.parameters ?? {},
@@ -167,7 +167,7 @@ export class AnalyticsController {
     body: { name: string; widgets: any[]; is_default?: boolean },
   ) {
     return this.analyticsService.createDashboard({
-      organization_id: req.user.organization_id,
+      organizationId: req.user.organization_id,
       name: body?.name,
       widgets: body?.widgets,
       is_default: body?.is_default,

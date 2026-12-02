@@ -50,6 +50,6 @@ import { QuoteRequest } from '../procurement/entities/quote-request.entity';
   ],
   controllers: [PublicProfileController],
   providers: [PublicProfileService],
-  exports: [PublicProfileService],
+  exports: [PublicProfileService, TypeOrmModule],
 })
 export class PublicProfileModule {}

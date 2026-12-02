@@ -37,10 +37,10 @@ export class FreightCarrier {
   @Column({ length: 200 })
   name: string;
 
-  @Column({ length: 20, default: 'road' })
+  @Column({ type: 'varchar', length: 20, default: 'road' })
   mode: FreightMode;
 
-  @Column({ length: 30, default: 'active' })
+  @Column({ type: 'varchar', length: 30, default: 'active' })
   status: CarrierStatus;
 
   @Column({ length: 60, default: '' })

@@ -9,7 +9,7 @@ import {
 /**
  * Admin-defined subscription plan. The three platform plans (free, premium,
  * enterprise) remain code-level defaults; every additional plan is persisted
- * here so plan CRUD survives process restarts and multi-instance deploys.
+ * here so plan CRUD survives process restarts and multi-instance deploys;
  */
 @Entity('subscription_plans')
 export class SubscriptionPlan {
@@ -25,7 +25,7 @@ export class SubscriptionPlan {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ length: 20, default: 'monthly' })
+  @Column({ type: 'varchar', length: 20, default: 'monthly' })
   interval: 'monthly' | 'yearly';
 
   @Column({ type: 'simple-json', nullable: true })
@@ -43,3 +43,4 @@ export class SubscriptionPlan {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

@@ -10,7 +10,7 @@ import {
   Plus,
   RefreshCw,
   Send,
-} from "lucide-react";
+} from '@/components/icons/lucide-fallback';
 import { Toaster, toast } from "sonner";
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth-store";

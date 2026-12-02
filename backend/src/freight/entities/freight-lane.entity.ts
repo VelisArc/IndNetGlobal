@@ -35,7 +35,7 @@ export type FreightSurchargeType = (typeof FREIGHT_SURCHARGE_TYPES)[number];
  * A negotiated lane rate card: origin/destination pair + carrier + service
  * level + the rate basis the carrier bills on. Lane cards are the input to the
  * multi-carrier rating engine; they never duplicate the `shipment` module's
- * delivery status tracking.
+ * delivery status tracking;
  */
 @Entity('freight_lanes')
 @Check(
@@ -83,7 +83,7 @@ export class FreightLane {
   @Column({ type: 'int', default: 0 })
   distance_km: number;
 
-  @Column({ length: 20, default: 'road' })
+  @Column({ type: 'varchar', length: 20, default: 'road' })
   mode: FreightMode;
 
   @Column({ length: 200 })
@@ -92,10 +92,10 @@ export class FreightLane {
   @Column({ length: 40, nullable: true })
   carrier_code: string | null;
 
-  @Column({ length: 20, default: 'standard' })
+  @Column({ type: 'varchar', length: 20, default: 'standard' })
   service_level: FreightServiceLevel;
 
-  @Column({ length: 20, default: 'per_kg' })
+  @Column({ type: 'varchar', length: 20, default: 'per_kg' })
   rate_basis: FreightRateBasis;
 
   @Column({ type: 'decimal', precision: 14, scale: 4, default: 0 })
@@ -107,7 +107,7 @@ export class FreightLane {
   @Column({ type: 'decimal', precision: 6, scale: 2, default: 0 })
   fuel_surcharge_pct: number;
 
-  @Column({ length: 20, default: 'none' })
+  @Column({ type: 'varchar', length: 20, default: 'none' })
   surcharge_type: FreightSurchargeType;
 
   @Column({ type: 'int', default: 1 })

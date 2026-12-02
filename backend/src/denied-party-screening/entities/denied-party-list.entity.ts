@@ -1,0 +1,1 @@
+export { DeniedPartyList } from './index';

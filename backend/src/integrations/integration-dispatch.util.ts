@@ -22,14 +22,13 @@ export interface DispatchOutcome {
 }
 
 const MAX_BODY_BYTES = 512 * 1024;
-const REDIRECT_FORBIDDEN = 'redirects are not followed for integration targets';
+const DNS_LOOKUP_TIMEOUT_MS = 5_000;
 
-/**
- * Resolve a host to a public address before connecting. DNS answers that map
- * to loopback, link-local or private ranges are rejected so a workspace cannot
- * point an integration at the internal network (SSRF guard).
- */
-export async function assertPublicHttpTarget(rawUrl: string): Promise<URL> {
+type PublicAddress = { address: string; family: 4 | 6 };
+
+async function resolvePublicTarget(
+  rawUrl: string,
+): Promise<{ url: URL; addresses: PublicAddress[] }> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -39,27 +38,72 @@ export async function assertPublicHttpTarget(rawUrl: string): Promise<URL> {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new Error('endpoint_url must use http or https');
   }
+  if (process.env.NODE_ENV === 'production' && url.protocol !== 'https:') {
+    throw new Error('production integration endpoints must use HTTPS');
+  }
   if (url.username || url.password) {
     throw new Error('embedded credentials are not allowed in endpoint_url');
   }
-  const host = url.hostname;
-  const literal = isIP(host);
-  if (literal) {
-    if (isBlockedIpAddress(host)) {
-      throw new Error('endpoint_url resolves to a blocked address');
+
+  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const normalizedHost = host.endsWith('.') ? host.slice(0, -1) : host;
+  if (
+    !normalizedHost ||
+    normalizedHost === 'localhost' ||
+    normalizedHost.endsWith('.localhost') ||
+    normalizedHost.endsWith('.local') ||
+    normalizedHost.endsWith('.internal') ||
+    normalizedHost === 'metadata.google.internal'
+  ) {
+    throw new Error('endpoint_url host is not permitted');
+  }
+
+  const literalFamily = isIP(host);
+  let addresses: PublicAddress[];
+  if (literalFamily === 4 || literalFamily === 6) {
+    addresses = [{ address: host, family: literalFamily }];
+  } else {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const records = await Promise.race([
+        lookup(host, { all: true, verbatim: true }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('endpoint_url DNS lookup timed out')),
+            DNS_LOOKUP_TIMEOUT_MS,
+          );
+          timer.unref?.();
+        }),
+      ]);
+      addresses = records
+        .filter((record) => record.family === 4 || record.family === 6)
+        .map((record) => ({
+          address: record.address,
+          family: record.family as 4 | 6,
+        }));
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return url;
   }
-  const records = await lookup(host, { all: true });
-  if (!records.length) {
-    throw new Error(`endpoint_url host ${host} does not resolve`);
+
+  // Reject mixed public/private DNS responses too. Selecting only the public
+  // result could still let DNS answer ordering change which network is used.
+  if (
+    !addresses.length ||
+    addresses.some((address) => isBlockedIpAddress(address.address))
+  ) {
+    throw new Error('endpoint_url resolves to a blocked address');
   }
-  for (const record of records) {
-    if (isBlockedIpAddress(record.address)) {
-      throw new Error('endpoint_url resolves to a blocked address');
-    }
-  }
-  return url;
+  return { url, addresses };
+}
+
+/**
+ * Resolve a host to a public address before connecting. DNS answers that map
+ * to loopback, link-local or private ranges are rejected so a workspace cannot
+ * point an integration at the internal network (SSRF guard).
+ */
+export async function assertPublicHttpTarget(rawUrl: string): Promise<URL> {
+  return (await resolvePublicTarget(rawUrl)).url;
 }
 
 /**
@@ -67,90 +111,139 @@ export async function assertPublicHttpTarget(rawUrl: string): Promise<URL> {
  * protections as the webhook delivery worker: pinned public targets, no
  * redirects, bounded response size, bounded duration.
  */
-export function postIntegrationPayload(
+export async function postIntegrationPayload(
   target: DispatchTarget,
   body: string,
   signatureSecret: string,
   timeoutMs = 10_000,
 ): Promise<DispatchOutcome> {
-  const validate = (rawUrl: string) => {
-    const url = new URL(rawUrl);
-    if (url.hostname === 'localhost' || isIP(url.hostname) && isBlockedIpAddress(url.hostname)) {
-      throw new Error(REDIRECT_FORBIDDEN);
-    }
-    return url;
-  };
-  let url: URL;
+  let resolvedTarget: { url: URL; addresses: PublicAddress[] };
   try {
-    url = validate(target.url);
+    // Resolve and validate at dispatch time, then pin the connection to that
+    // address. This closes the DNS-rebinding gap between validation and POST.
+    resolvedTarget = await resolvePublicTarget(target.url);
   } catch {
-    return Promise.resolve({
+    return {
       ok: false,
       httpStatus: null,
       durationMs: 0,
-      error: 'integration endpoint URL failed validation',
-    });
+      error: 'integration endpoint failed public-address validation',
+    };
   }
 
+  const url = resolvedTarget.url;
   const started = Date.now();
   const payload = JSON.stringify(
     body && typeof body === 'string' ? safeParse(body) : body,
   );
+  if (Buffer.byteLength(payload) > MAX_BODY_BYTES) {
+    return {
+      ok: false,
+      httpStatus: null,
+      durationMs: Date.now() - started,
+      error: 'integration payload exceeds the maximum allowed size',
+    };
+  }
+  if (
+    target.bearerToken &&
+    (target.bearerToken.length > 4096 || /[\u0000-\u001f\u007f]/.test(target.bearerToken))
+  ) {
+    return {
+      ok: false,
+      httpStatus: null,
+      durationMs: Date.now() - started,
+      error: 'integration bearer token contains invalid header characters',
+    };
+  }
   const signature = signWebhookPayload(payload, signatureSecret);
   const isHttps = url.protocol === 'https:';
   const client = isHttps ? httpsRequest : httpRequest;
+  const pinnedAddress = resolvedTarget.addresses[0];
 
   return new Promise<DispatchOutcome>((resolve) => {
-    const req = client(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'content-length': Buffer.byteLength(payload),
-          'x-indnet-signature': signature,
-          'x-indnet-integration': 'indnetglobal',
-          ...(target.bearerToken ? { authorization: `Bearer ${target.bearerToken}` } : {}),
+    let settled = false;
+    let req: ReturnType<typeof httpRequest> | undefined;
+    let timeout: NodeJS.Timeout | undefined;
+    const finish = (outcome: Omit<DispatchOutcome, 'durationMs'>) => {
+      if (settled) return;
+      settled = true;
+      if (timeout) clearTimeout(timeout);
+      resolve({ ...outcome, durationMs: Date.now() - started });
+    };
+
+    const pinnedLookup = ((_hostname: string, options: any, callback: any) => {
+      if (options?.all) callback(null, [pinnedAddress]);
+      else callback(null, pinnedAddress.address, pinnedAddress.family);
+    }) as any;
+
+    try {
+      req = client(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(payload),
+            'x-indnet-signature': signature.header,
+            'x-indnet-integration': 'indnetglobal',
+            ...(target.bearerToken
+              ? { authorization: `Bearer ${target.bearerToken}` }
+              : {}),
+          },
+          lookup: pinnedLookup,
         },
-        timeout: timeoutMs,
-      },
-      (res) => {
-        let size = 0;
-        res.on('data', (chunk) => {
-          size += chunk.length;
-          if (size > MAX_BODY_BYTES) res.destroy();
-        });
-        res.on('end', () =>
-          resolve({
-            ok: (res.statusCode ?? 500) >= 200 && (res.statusCode ?? 500) < 300,
-            httpStatus: res.statusCode ?? null,
-            durationMs: Date.now() - started,
-            error: null,
-          }),
-        );
-        res.on('error', (err: any) =>
-          resolve({
-            ok: false,
-            httpStatus: res.statusCode ?? null,
-            durationMs: Date.now() - started,
-            error: String(err?.message || err).slice(0, 500),
-          }),
-        );
-      },
-    );
-    req.on('timeout', () => {
-      req.destroy(new Error('integration endpoint timed out'));
-    });
-    req.on('error', (err: any) =>
-      resolve({
+        (res) => {
+          let size = 0;
+          res.on('data', (chunk: Buffer | string) => {
+            size += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
+            if (size > MAX_BODY_BYTES) {
+              res.destroy(new Error('integration response exceeds the maximum allowed size'));
+            }
+          });
+          res.on('end', () => {
+            const status = res.statusCode ?? 500;
+            finish({
+              ok: status >= 200 && status < 300,
+              httpStatus: res.statusCode ?? null,
+              error: null,
+            });
+          });
+          res.on('aborted', () =>
+            finish({
+              ok: false,
+              httpStatus: res.statusCode ?? null,
+              error: 'integration response ended before completion',
+            }),
+          );
+          res.on('error', (err: Error) =>
+            finish({
+              ok: false,
+              httpStatus: res.statusCode ?? null,
+              error: String(err?.message || err).slice(0, 500),
+            }),
+          );
+        },
+      );
+      timeout = setTimeout(
+        () => req?.destroy(new Error('integration endpoint timed out')),
+        Math.max(1, timeoutMs),
+      );
+      timeout.unref?.();
+      req.on('error', (err: Error) =>
+        finish({
+          ok: false,
+          httpStatus: null,
+          error: String(err?.message || err).slice(0, 500),
+        }),
+      );
+      req.end(payload);
+    } catch (err) {
+      finish({
         ok: false,
         httpStatus: null,
-        durationMs: Date.now() - started,
-        error: String(err?.message || err).slice(0, 500),
-      }),
-    );
-    req.write(payload);
-    req.end();
+        error: String(err instanceof Error ? err.message : err).slice(0, 500),
+      });
+    }
   });
 }
 

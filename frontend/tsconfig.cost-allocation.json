@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true, "incremental": false },
+  "include": [
+    "next-env.d.ts",
+    "src/app/workspace/cost-allocation/page.tsx",
+    "src/app/workspace/insurance/page.tsx",
+    "src/app/workspace/data-protection/page.tsx",
+    "src/components/sidebar.tsx"
+  ]
+}

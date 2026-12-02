@@ -1,20 +1,20 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { 
-  MessageSquare, 
-  TrendingUp, 
-  CheckCircle, 
-  XCircle, 
-  ShoppingCart, 
-  Eye, 
+import {
+  MessageSquare,
+  TrendingUp,
+  CheckCircle,
+  XCircle,
+  ShoppingCart,
+  Eye,
   ArrowLeftRight,
   Check,
   Info,
   FileSpreadsheet,
   BarChart3,
-  Clock
-} from 'lucide-react';
+  Clock,
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiPut, apiErrorMessage } from '@/lib/api';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

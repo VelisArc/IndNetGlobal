@@ -8,9 +8,9 @@ import {
 } from 'typeorm';
 
 @Entity('signing_certificates')
-@Index(['organization_id'])
-@Index(['owner_id'])
-@Index(['expires_at'])
+@Index(['organizationId'])
+@Index(['ownerId'])
+@Index(['expiresAt'])
 export class SigningCertificate {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -33,10 +33,10 @@ export class SigningCertificate {
   @Column('text')
   thumbprint!: string;
 
-  @Column({ name: 'not_before', type: 'timestamptz' })
+  @Column({ name: 'not_before', type: Date })
   notBefore!: Date;
 
-  @Column({ name: 'expires_at', type: 'timestamptz' })
+  @Column({ name: 'expires_at', type: Date })
   expiresAt!: Date;
 
   @Column({ name: 'is_qualified', default: false })
@@ -51,7 +51,7 @@ export class SigningCertificate {
   @Column({ name: 'revoked', default: false })
   revoked!: boolean;
 
-  @Column({ name: 'revoked_at', type: 'timestamptz', nullable: true })
+  @Column({ name: 'revoked_at', type: Date, nullable: true })
   revokedAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at' })

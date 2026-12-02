@@ -13,7 +13,7 @@ import {
   ShoppingBag,
   Truck,
   X,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';

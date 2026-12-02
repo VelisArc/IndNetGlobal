@@ -40,12 +40,12 @@ export interface CreateWarehouseDto {
 }
 
 export interface StockMovementDto {
-  item_id: string;
-  warehouse_id: string;
+  itemId: string;
+  warehouseId: string;
   movement_type: string;
   quantity: number;
   reference?: string;
-  reference_type?: string;
+  referenceType?: string;
   notes?: string;
   performed_by?: string;
   source_warehouse_id?: string;
@@ -53,7 +53,7 @@ export interface StockMovementDto {
 }
 
 export interface StockAdjustmentDto {
-  warehouse_id: string;
+  warehouseId: string;
   adjustments: { item_id: string; quantity_change: number; reason: string }[];
   reason: string;
   adjustment_type: string;
@@ -307,7 +307,7 @@ export class InventoryService {
 
   async addInventoryItem(
     data: {
-      warehouse_id: string;
+      warehouseId: string;
       product_id?: string;
       sku: string;
       name: string;
@@ -328,14 +328,14 @@ export class InventoryService {
     orgId?: string,
   ): Promise<InventoryItem> {
     requireFields(data, ['warehouse_id', 'sku', 'name']);
-    requireUuid(data.warehouse_id, 'warehouse_id');
+    requireUuid(data.warehouseId, 'warehouse_id');
     const sku = requireString(data.sku, 'sku', { min: 1, max: 100 });
     const name = requireString(data.name, 'name', { min: 1, max: 300 });
     const quantity =
       requireNumber(data.quantity_on_hand, 'quantity_on_hand', { min: 0 }) ?? 0;
     requireNumber(data.unit_cost, 'unit_cost', { min: 0 });
     requireNumber(data.selling_price, 'selling_price', { min: 0 });
-    const warehouse = await this.requireWarehouse(data.warehouse_id, orgId);
+    const warehouse = await this.requireWarehouse(data.warehouseId, orgId);
     const item = this.itemRepo.create({
       ...data,
       sku,
@@ -452,11 +452,11 @@ export class InventoryService {
     actorId?: string,
     orgId?: string,
   ): Promise<InventoryMovement> {
-    const item = await this.requireItem(data.item_id, orgId);
+    const item = await this.requireItem(data.itemId, orgId);
 
     // Warehouse is optional for clients that only know the item: derive it
     // from the item, but never let a movement target a foreign warehouse.
-    const warehouseId = data.warehouse_id || item.warehouse_id;
+    const warehouseId = data.warehouseId || item.warehouse_id;
     await this.requireWarehouse(warehouseId, orgId);
     if (warehouseId !== item.warehouse_id) {
       throw new BadRequestException(
@@ -500,7 +500,7 @@ export class InventoryService {
 
     const normalized: StockMovementDto = {
       ...data,
-      warehouse_id: warehouseId,
+      warehouseId: warehouseId,
       quantity,
     };
 
@@ -537,8 +537,8 @@ export class InventoryService {
   async getStockMovements(
     filters:
       | {
-          warehouse_id?: string;
-          item_id?: string;
+          warehouseId?: string;
+          itemId?: string;
           movement_type?: string;
           reference?: string;
           start_date?: Date;
@@ -549,17 +549,17 @@ export class InventoryService {
   ): Promise<InventoryMovement[]> {
     const where: any = {};
 
-    if (filters?.warehouse_id) {
-      await this.requireWarehouse(filters.warehouse_id, orgId);
-      where.warehouse_id = filters.warehouse_id;
+    if (filters?.warehouseId) {
+      await this.requireWarehouse(filters.warehouseId, orgId);
+      where.warehouseId = filters.warehouseId;
     } else {
       const warehouseIds = await this.orgWarehouseIds(orgId);
       if (warehouseIds.length === 0) return [];
       where.warehouse_id = In(warehouseIds);
     }
-    if (filters?.item_id) {
-      await this.requireItem(filters.item_id, orgId);
-      where.item_id = filters.item_id;
+    if (filters?.itemId) {
+      await this.requireItem(filters.itemId, orgId);
+      where.itemId = filters.itemId;
     }
     if (filters?.movement_type) where.movement_type = filters.movement_type;
     if (filters?.reference) where.reference = filters.reference;
@@ -579,7 +579,7 @@ export class InventoryService {
     actorId?: string,
     orgId?: string,
   ): Promise<InventoryAdjustment> {
-    await this.requireWarehouse(data.warehouse_id, orgId);
+    await this.requireWarehouse(data.warehouseId, orgId);
     for (const adjustment of data.adjustments || []) {
       await this.requireItem(adjustment.item_id, orgId);
     }
@@ -593,7 +593,7 @@ export class InventoryService {
 
       for (const adj of data.adjustments) {
         const item = await itemRepo.findOne({
-          where: { id: adj.item_id, warehouse_id: data.warehouse_id },
+          where: { id: adj.item_id, warehouse_id: data.warehouseId },
         });
         if (item) {
           item.quantity_on_hand =
@@ -609,7 +609,7 @@ export class InventoryService {
       }
 
       const warehouse = await warehouseRepo.findOne({
-        where: { id: data.warehouse_id },
+        where: { id: data.warehouseId },
       });
       if (actorId && warehouse) {
         await this.auditService.log({
@@ -810,7 +810,7 @@ export class InventoryService {
   async createLot(
     orgId: string,
     data: {
-      item_id: string;
+      itemId: string;
       batch_number: string;
       lot_number?: string;
       quantity: number;
@@ -821,7 +821,7 @@ export class InventoryService {
     },
     actorId?: string,
   ): Promise<any> {
-    const item = await this.requireItem(data.item_id, orgId);
+    const item = await this.requireItem(data.itemId, orgId);
     const quantity = Number(data.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw new BadRequestException('Lot quantity must be greater than zero');
@@ -842,7 +842,7 @@ export class InventoryService {
       if (!lockedItem) throw new NotFoundException('Inventory item not found');
 
       const lot = lotRepo.create({
-        item_id: data.item_id,
+        item_id: data.itemId,
         batch_number: data.batch_number,
         lot_number: data.lot_number || `lot-${Date.now()}`,
         quantity,
@@ -865,10 +865,10 @@ export class InventoryService {
     });
   }
 
-  async getLots(orgId: string, itemId: string): Promise<InventoryLot[]> {
-    await this.requireItem(itemId, orgId);
+  async getLots(orgId: string, item_id: string): Promise<InventoryLot[]> {
+    await this.requireItem(item_id, orgId);
     return this.lotRepo.find({
-      where: { item_id: itemId },
+      where: { item_id: item_id },
       order: { created_at: 'DESC' },
     });
   }
@@ -1006,13 +1006,13 @@ export class InventoryService {
   async createCycleCount(
     orgId: string,
     data: {
-      warehouse_id: string;
+      warehouseId: string;
       counts: Array<{ item_id: string; counted_quantity: number }>;
       notes?: string;
     },
     actorId?: string,
   ): Promise<any> {
-    await this.requireWarehouse(data.warehouse_id, orgId);
+    await this.requireWarehouse(data.warehouseId, orgId);
     return await this.dataSource.transaction(async (manager) => {
       const itemRepo = manager.getRepository(InventoryItem);
       const movementRepo = manager.getRepository(InventoryMovement);
@@ -1021,7 +1021,7 @@ export class InventoryService {
       let totalVariance = 0;
       for (const count of data.counts) {
         const item = await itemRepo.findOne({
-          where: { id: count.item_id, warehouse_id: data.warehouse_id },
+          where: { id: count.item_id, warehouse_id: data.warehouseId },
         });
         if (!item) continue;
         const systemQty = parseFloat(String(item.quantity_on_hand)) || 0;
@@ -1036,7 +1036,7 @@ export class InventoryService {
           await movementRepo.save(
             movementRepo.create({
               item_id: item.id,
-              warehouse_id: data.warehouse_id,
+              warehouse_id: data.warehouseId,
               movement_type: 'adjustment',
               quantity: variance,
               reference: `Cycle count: ${new Date().toISOString().split('T')[0]}`,
@@ -1055,7 +1055,7 @@ export class InventoryService {
         });
       }
       return {
-        warehouse_id: data.warehouse_id,
+        warehouse_id: data.warehouseId,
         total_variance: totalVariance,
         items: adjustments,
         performed_by: actorId,
@@ -1099,7 +1099,7 @@ export class InventoryService {
     const usage: Record<
       string,
       {
-        item_id: string;
+        itemId: string;
         sku: string;
         name: string;
         total_value: number;
@@ -1122,7 +1122,7 @@ export class InventoryService {
       const value = m.quantity * cost;
       if (!usage[m.item_id])
         usage[m.item_id] = {
-          item_id: m.item_id,
+          itemId: m.item_id,
           sku: item.sku,
           name: item.name,
           total_value: 0,
@@ -1532,7 +1532,7 @@ export class InventoryService {
     valued_items: number;
     unvalued_items: number;
     warehouses: Array<{
-      warehouse_id: string;
+      warehouseId: string;
       warehouse_name: string;
       warehouse_code: string;
       item_count: number;
@@ -1595,7 +1595,7 @@ export class InventoryService {
     const byWarehouse = new Map<
       string,
       {
-        warehouse_id: string;
+        warehouseId: string;
         warehouse_name: string;
         warehouse_code: string;
         item_count: number;
@@ -1605,7 +1605,7 @@ export class InventoryService {
     >();
     for (const wh of warehouses) {
       byWarehouse.set(wh.id, {
-        warehouse_id: wh.id,
+        warehouseId: wh.id,
         warehouse_name: wh.name,
         warehouse_code: wh.code,
         item_count: 0,

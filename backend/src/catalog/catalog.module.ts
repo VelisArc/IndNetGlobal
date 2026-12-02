@@ -42,6 +42,6 @@ import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.
   ],
   controllers: [CatalogController],
   providers: [CatalogService],
-  exports: [CatalogService],
+  exports: [CatalogService, TypeOrmModule],
 })
 export class CatalogModule {}

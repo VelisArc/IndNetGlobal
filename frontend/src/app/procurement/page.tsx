@@ -1,4 +1,4 @@
-import { BarChart3, CheckCircle, FileText, Package, Shield, Truck } from 'lucide-react';
+import { BarChart3, CheckCircle, FileText, Package, Shield, Truck } from '@/components/icons/lucide-fallback';
 import type { Metadata } from 'next';
 import { SolutionPage } from '@/components/solution-page';
 

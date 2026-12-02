@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": [
+    "src/ip-portfolio/**/*.ts",
+    "src/freight-audit/**/*.ts",
+    "src/document-generation/**/*.ts",
+    "src/migrations/20261231120000-IpPortfolio.ts",
+    "src/migrations/20261231130000-FreightAudit.ts",
+    "src/migrations/20261231140000-DocumentGeneration.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test", "**/*.spec.ts"]
+}

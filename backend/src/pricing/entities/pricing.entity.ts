@@ -132,6 +132,19 @@ export function evaluatePriceGuard(input: PriceGuardInput): PriceGuardResult {
   return { verdict, margin_percent: marginPercent, change_percent: changePercent, reasons };
 }
 
+/**
+ * Indian retail psychology: round DOWN to the nearest price ending in 9.
+ * `1273` becomes `1269`, `100` becomes `99`, and a price already on a
+ * 9-ending digit is returned unchanged.
+ */
+export function psychologicalPrice(value: number): number {
+  const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
+  if (!Number.isFinite(value) || value <= 0) return Math.max(0, rounded);
+  const v = Math.floor(rounded);
+  if (v < 10) return v;
+  return v % 10 === 9 ? v : v - (v % 10) - 1;
+}
+
 /** Apply a campaign rule to a base price (returns the candidate price). */
 export function applyCampaignRule(
   kind: PriceCampaignKind,
@@ -172,7 +185,7 @@ export class PriceBook {
   @Column({ length: 200 })
   name: string;
 
-  @Column({ length: 20, default: 'segment' })
+  @Column({ type: 'varchar', length: 20, default: 'segment' })
   scope: PriceBookScope;
 
   /** Segment/channel/customer tag the book applies to. */
@@ -182,13 +195,13 @@ export class PriceBook {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ length: 20, default: 'draft' })
+  @Column({ type: 'varchar', length: 20, default: 'draft' })
   status: PriceBookStatus;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   effective_from: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   effective_to: string | null;
 
   @Column({ type: 'int', default: 100 })
@@ -225,10 +238,10 @@ export class PriceCampaign {
   @Column({ length: 200 })
   name: string;
 
-  @Column({ length: 24, default: 'percent_discount' })
+  @Column({ type: 'varchar', length: 24, default: 'percent_discount' })
   kind: PriceCampaignKind;
 
-  @Column({ length: 24, default: 'all' })
+  @Column({ type: 'varchar', length: 24, default: 'all' })
   target: PriceCampaignTarget;
 
   @Column({ type: 'simple-json', default: '[]' })
@@ -249,13 +262,13 @@ export class PriceCampaign {
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
   min_margin_percent: number;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   start_date: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   end_date: string | null;
 
-  @Column({ length: 24, default: 'draft' })
+  @Column({ type: 'varchar', length: 24, default: 'draft' })
   status: PriceCampaignStatus;
 
   @Column({ type: 'simple-json', nullable: true })
@@ -267,7 +280,7 @@ export class PriceCampaign {
   @Column({ nullable: true, type: 'uuid' })
   approved_by: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   approved_at: Date | null;
 
   @Column({ length: 500, default: '' })
@@ -334,7 +347,7 @@ export class PriceRule {
   @Column()
   organization_id: string;
 
-  @Column({ length: 24 })
+  @Column({ type: 'varchar', length: 24 })
   kind: PriceRuleKind;
 
   @Column({ length: 200 })

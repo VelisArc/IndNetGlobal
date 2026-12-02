@@ -20,7 +20,7 @@ import {
   Trash2,
   X,
   XCircle,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';

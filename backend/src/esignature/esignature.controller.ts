@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Post,
   Get,
@@ -25,7 +25,7 @@ import { SignatureRequestStatus } from './entities/signature-request.entity';
 @ApiTags('e-signature')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('private/esignature')
+@Controller('api/v1/private/esignature')
 export class EsignatureController {
   constructor(private readonly esignService: EsignatureService) {}
 
@@ -38,7 +38,7 @@ export class EsignatureController {
     @Body() dto: CreateSignatureRequestDto,
   ) {
     const request = await this.esignService.createSignatureRequest({
-      organizationId: user.organization_id,
+      organization_id: user.organization_id,
       userId: user.sub,
       title: dto.title,
       description: dto.description,

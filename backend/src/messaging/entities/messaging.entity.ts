@@ -37,7 +37,7 @@ export type MessageSendStatus = (typeof MESSAGE_SEND_STATUSES)[number];
 
 /**
  * Outbound channel configuration. Credentials are encrypted at rest with the
- * workspace master key and never appear in an API response.
+ * workspace master key and never appear in an API response;
  */
 @Entity('message_channel_configs')
 @Check(
@@ -56,10 +56,10 @@ export class MessageChannelConfig {
   @Column()
   organization_id: string;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   channel: MessageChannel;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   provider: MessageProvider;
 
   @Column({ length: 300, default: '' })
@@ -96,7 +96,7 @@ export class MessageChannelConfig {
 
 /**
  * Reusable message body with {{placeholders}}. Body and variables are the
- * contract a template is validated against before any send.
+ * contract a template is validated against before any send;
  */
 @Entity('message_templates')
 @Check(
@@ -120,10 +120,10 @@ export class MessageTemplate {
   @Column({ length: 120 })
   name: string;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   channel: MessageChannel;
 
-  @Column({ length: 20, default: 'transactional' })
+  @Column({ type: 'varchar', length: 20, default: 'transactional' })
   category: MessageTemplateCategory;
 
   @Column({ length: 200, default: '' })
@@ -150,7 +150,7 @@ export class MessageTemplate {
 
 /**
  * One outbound message attempt. Skipped rows carry the reason (unconfigured
- * channel, cap reached, template missing) so nothing silently disappears.
+ * channel, cap reached, template missing) so nothing silently disappears;
  */
 @Entity('message_sends')
 @Check(
@@ -174,7 +174,7 @@ export class MessageSend {
   @Column()
   organization_id: string;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   channel: MessageChannel;
 
   @Column({ length: 20, default: '' })
@@ -195,7 +195,7 @@ export class MessageSend {
   @Column({ type: 'simple-json', nullable: true })
   variables: Record<string, string> | null;
 
-  @Column({ length: 20, default: 'queued' })
+  @Column({ type: 'varchar', length: 20, default: 'queued' })
   status: MessageSendStatus;
 
   @Column({ length: 300, default: '' })

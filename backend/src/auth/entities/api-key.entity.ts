@@ -15,7 +15,7 @@ export class ApiKey {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ length: 36 }) owner_user_id: string;
   @Column({ length: 36, nullable: true }) organization_id: string | null;
-  @Column({ length: 20 }) key_scope: 'workspace' | 'platform';
+  @Column({ type: 'varchar', length: 20 }) key_scope: 'workspace' | 'platform';
   @Column({ length: 120 }) name: string;
   @Column({ length: 60 }) template_id: string;
   @Column({ length: 32 }) key_prefix: string;

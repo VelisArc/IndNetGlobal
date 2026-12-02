@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -209,8 +209,8 @@ export class InventoryController {
   async getMovements(@Query() query: any, @Req() req: any) {
     return this.inventoryService.getStockMovements(
       {
-        warehouse_id: query.warehouseId,
-        item_id: query.itemId,
+        warehouseId: query.warehouseId,
+        itemId: query.itemId,
         movement_type: query.type,
         reference: query.reference,
         start_date: optionalDate(query.startDate, 'startDate'),

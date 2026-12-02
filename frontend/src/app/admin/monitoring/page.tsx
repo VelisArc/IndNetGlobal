@@ -22,7 +22,7 @@ import {
   Terminal,
   XCircle,
   Zap,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';

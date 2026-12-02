@@ -440,9 +440,9 @@ export class SubscriptionService implements OnModuleInit {
     return inquiries.map((inquiry) => this.sanitizeInquiryPartners(inquiry));
   }
 
-  async getInquiryDetails(orgId: string, inquiryId: string): Promise<Inquiry> {
+  async getInquiryDetails(orgId: string, inquiry_id: string): Promise<Inquiry> {
     const inquiry = await this.inquiryRepo.findOne({
-      where: { id: inquiryId },
+      where: { id: inquiry_id },
       relations: ['buyer_organization', 'supplier_organization'],
     });
     if (!inquiry) throw new NotFoundException('Inquiry not found');
@@ -503,10 +503,10 @@ export class SubscriptionService implements OnModuleInit {
     return saved;
   }
 
-  async getInquiryReplies(orgId: string, inquiryId: string): Promise<any[]> {
-    await this.getInquiryDetails(orgId, inquiryId);
+  async getInquiryReplies(orgId: string, inquiry_id: string): Promise<any[]> {
+    await this.getInquiryDetails(orgId, inquiry_id);
     const replies = await this.replyRepo.find({
-      where: { inquiry_id: inquiryId },
+      where: { inquiry_id: inquiry_id },
       order: { created_at: 'ASC' },
     });
 
@@ -1281,7 +1281,7 @@ export class SubscriptionService implements OnModuleInit {
       }),
       pending_payment: {
         provider: 'razorpay',
-        order_id: order.order_id,
+        order_id: order.orderId,
         amount,
         amount_subunits: amountSubunits,
         currency: targetPlan.currency,
@@ -1305,14 +1305,14 @@ export class SubscriptionService implements OnModuleInit {
         interval,
         amount,
         currency: targetPlan.currency,
-        order_id: order.order_id,
+        order_id: order.orderId,
       },
     });
 
     return {
       provider: 'razorpay',
       key_id: this.paymentGatewayService.getRazorpayCheckoutKey(),
-      order_id: order.order_id,
+      order_id: order.orderId,
       amount: amountSubunits,
       display_amount: amount,
       currency: targetPlan.currency,
@@ -1637,7 +1637,7 @@ export class SubscriptionService implements OnModuleInit {
           purpose: 'subscription',
           plan_id: targetPlan.id,
           interval,
-          firstname: data.customer_name || 'Customer',
+          first_name: data.customer_name || 'Customer',
           email: data.customer_email,
           phone: data.customer_phone,
           productinfo: `IndNet_${targetPlan.id}_Plan`,
@@ -1659,7 +1659,7 @@ export class SubscriptionService implements OnModuleInit {
       }),
       pending_payment: {
         provider: 'payu',
-        order_id: order.order_id,
+        order_id: order.orderId,
         amount,
         amount_subunits: amountSubunits,
         currency: targetPlan.currency || 'INR',
@@ -1682,7 +1682,7 @@ export class SubscriptionService implements OnModuleInit {
         interval,
         amount,
         currency: targetPlan.currency,
-        order_id: order.order_id,
+        order_id: order.orderId,
       },
     });
 
@@ -1691,10 +1691,10 @@ export class SubscriptionService implements OnModuleInit {
     // browser as the PayU form POST.
     const rawOrder = await this.paymentGatewayService.getOrderForCheckout(
       orgId,
-      order.order_id,
+      order.orderId,
     );
     return this.buildPayUCheckoutResponse(
-      rawOrder || order,
+      (rawOrder || order) as any,
       targetPlan,
       interval,
     );
@@ -1728,7 +1728,7 @@ export class SubscriptionService implements OnModuleInit {
         txnid: order.order_id,
         amount: Number(order.amount).toFixed(2),
         productinfo: order.metadata?.productinfo,
-        firstname: order.metadata?.firstname,
+        first_name: order.metadata?.firstname,
         email: order.metadata?.email,
         phone: order.metadata?.phone,
         surl: order.metadata?.surl,

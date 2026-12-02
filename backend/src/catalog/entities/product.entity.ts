@@ -83,12 +83,12 @@ export class Product {
   status: string;
 
   /**
-   * Marketplace listings cover both physical goods and professional services.
+   * Marketplace listings cover both physical goods and professional services;
    * Services keep the same enquiry/quote flow but are labelled distinctly in
-   * discovery and on the listing detail page.
+   * discovery and on the listing detail page;
    */
   @Index()
-  @Column({ length: 20, default: 'product' })
+  @Column({ type: 'varchar', length: 20, default: 'product' })
   listing_type: 'product' | 'service';
 
   @Column({ default: false })
@@ -106,9 +106,9 @@ export class Product {
    *                   may charge a flat shipping fee (`shipping_fee`),
    *  - `third_party`  the seller asks a logistics company to ship the order;
    *                   the courier quotes a rate for the pickup→delivery
-   *                   distance before the buyer pays.
+   *                   distance before the buyer pays;
    */
-  @Column({ length: 20, default: 'self' })
+  @Column({ type: 'varchar', length: 20, default: 'self' })
   shipping_mode: 'self' | 'third_party';
 
   @Column('decimal', { precision: 12, scale: 2, default: 0 })
@@ -135,7 +135,7 @@ export class Product {
   @Column({ type: 'simple-json', nullable: true })
   custom_options: Record<string, any>;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   visibility: 'public' | 'private' | 'restricted' = 'public';
 
   @Column({ nullable: true })
@@ -175,3 +175,4 @@ export class Product {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

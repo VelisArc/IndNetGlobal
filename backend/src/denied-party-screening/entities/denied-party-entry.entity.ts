@@ -1,0 +1,1 @@
+export { DeniedPartyEntry } from './index';

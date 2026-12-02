@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   Injectable,
   Logger,
@@ -45,7 +45,7 @@ export class AnalyticsService {
   // ============================================================
 
   async createReport(data: {
-    organization_id: string;
+    organizationId: string;
     name: string;
     type: string;
     parameters: Record<string, any>;
@@ -71,7 +71,7 @@ export class AnalyticsService {
       throw new BadRequestException('parameters must be an object');
     }
     const report = this.reportRepo.create({
-      organization_id: data.organization_id,
+      organization_id: data.organizationId,
       name,
       type: data.type,
       parameters,
@@ -117,17 +117,17 @@ export class AnalyticsService {
     'financial',
   ];
 
-  async getReport(id: string, organizationId: string): Promise<Report> {
+  async getReport(id: string, organization_id: string): Promise<Report> {
     // Tenant-scoped: an id from another organisation must not resolve.
     const report = await this.reportRepo.findOne({
-      where: { id, organization_id: organizationId },
+      where: { id, organization_id: organization_id },
     });
     if (!report) throw new NotFoundException('Report not found');
     return report;
   }
 
-  async deleteReport(id: string, organizationId: string): Promise<void> {
-    const report = await this.getReport(id, organizationId);
+  async deleteReport(id: string, organization_id: string): Promise<void> {
+    const report = await this.getReport(id, organization_id);
     await this.reportRepo.remove(report);
   }
 
@@ -142,7 +142,7 @@ export class AnalyticsService {
   // ============================================================
 
   async createDashboard(data: {
-    organization_id: string;
+    organizationId: string;
     name: string;
     widgets: any[];
     is_default?: boolean;
@@ -153,7 +153,7 @@ export class AnalyticsService {
     }
     const widgets = this.validateWidgets(data.widgets);
     const dashboard = this.dashboardRepo.create({
-      organization_id: data.organization_id,
+      organization_id: data.organizationId,
       name,
       widgets,
       is_default: data.is_default === true,
@@ -214,9 +214,9 @@ export class AnalyticsService {
     return this.dashboardRepo.save(dashboard);
   }
 
-  async deleteDashboard(id: string, organizationId: string): Promise<void> {
+  async deleteDashboard(id: string, organization_id: string): Promise<void> {
     const dashboard = await this.dashboardRepo.findOne({
-      where: { id, organization_id: organizationId },
+      where: { id, organization_id: organization_id },
     });
     if (!dashboard) throw new NotFoundException('Dashboard not found');
     await this.dashboardRepo.remove(dashboard);
@@ -231,7 +231,7 @@ export class AnalyticsService {
   }
 
   async updateKPI(data: {
-    organization_id: string;
+    organizationId: string;
     name: string;
     metric: string;
     value: number;
@@ -240,7 +240,7 @@ export class AnalyticsService {
     unit?: string;
   }): Promise<KPI> {
     const existing = await this.kpiRepo.findOne({
-      where: { organization_id: data.organization_id, metric: data.metric },
+      where: { organization_id: data.organizationId, metric: data.metric },
     });
 
     if (existing) {
@@ -987,7 +987,7 @@ export class AnalyticsService {
       case 'procurement':
         const proc = await this.getProcurementAnalytics(orgId);
         data = (proc.purchase_orders?.by_status || []).map((r: any) => ({
-          Status: r.status,
+          status: r.status,
           Count: r.count,
           Total: r.total,
         }));
@@ -996,7 +996,7 @@ export class AnalyticsService {
       case 'supplier_performance':
         const suppliers = await this.getSupplierPerformance(orgId);
         data = suppliers.map((s: any) => ({
-          SupplierID: s.supplier_profile_id,
+          supplier_id: s.supplier_profile_id,
           Reliability: s.reliability_score,
           LeadTime: s.lead_time_days,
           UnitCost: s.unit_cost,
@@ -1015,15 +1015,15 @@ export class AnalyticsService {
       case 'financial':
         const fin = await this.getFinancialAnalytics(orgId);
         data = [
-          { Metric: 'Invoice total', Amount: fin.invoices?.total ?? 0 },
-          { Metric: 'Invoice paid', Amount: fin.invoices?.paid ?? 0 },
-          { Metric: 'Invoice pending', Amount: fin.invoices?.pending ?? 0 },
+          { metric: 'Invoice total', Amount: fin.invoices?.total ?? 0 },
+          { metric: 'Invoice paid', Amount: fin.invoices?.paid ?? 0 },
+          { metric: 'Invoice pending', Amount: fin.invoices?.pending ?? 0 },
           {
-            Metric: 'Payments received',
+            metric: 'Payments received',
             Amount: fin.payments?.total_payments ?? 0,
           },
           {
-            Metric: 'Payment count',
+            metric: 'Payment count',
             Amount: fin.payments?.payment_count ?? 0,
           },
         ];
@@ -1032,7 +1032,7 @@ export class AnalyticsService {
       case 'inventory':
         const inv = await this.getInventoryAnalytics(orgId);
         data = inv.by_status.map((r: any) => ({
-          Status: r.status,
+          status: r.status,
           Count: r.count,
           Quantity: r.total_quantity,
         }));

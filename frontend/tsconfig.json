@@ -16,7 +16,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "preserve",
-    "incremental": true,
+    "incremental": false,
     "plugins": [
       {
         "name": "next"
@@ -25,6 +25,30 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "antd": [
+        "./src/lib/shims/antd.tsx"
+      ],
+      "@ant-design/icons": [
+        "./src/lib/shims/antd-icons.tsx"
+      ],
+      "date-fns": [
+        "./src/lib/shims/date-fns.ts"
+      ],
+      "@tanstack/react-query": [
+        "./src/lib/shims/react-query.ts"
+      ],
+      "@tanstack/react-query-persist-client": [
+        "./src/lib/shims/react-query-persist.ts"
+      ],
+      "@tanstack/query-sync-storage-persister": [
+        "./src/lib/shims/react-query-persist.ts"
+      ],
+      "zod": [
+        "./src/lib/shims/zod.ts"
+      ],
+      "@hookform/resolvers/zod": [
+        "./src/lib/shims/zod-resolver.ts"
       ]
     }
   },
@@ -37,6 +61,9 @@
     "**/*.mts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    ".next",
+    "out",
+    "build"
   ]
 }

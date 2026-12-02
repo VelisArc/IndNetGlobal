@@ -135,32 +135,35 @@ describe('TransportService', () => {
 
   it('enforces the booking state machine', async () => {
     const service = buildService();
+    const bookingId = '11111111-1111-4111-8111-111111111111';
     (service as any).bookingRepo = {
-      findOne: jest.fn().mockResolvedValue({ id: 'b1', status: 'booked', version: 1 }),
+      findOne: jest.fn().mockResolvedValue({ id: bookingId, status: 'booked', version: 1 }),
       save: jest.fn(async (v) => v),
     };
     await expect(
-      service.transitionBooking(actor, 'b1', 'delivered', {}),
+      service.transitionBooking(actor, bookingId, 'delivered', {}),
     ).rejects.toThrow(ConflictException);
   });
 
   it('requires a lorry receipt number before pick-up', async () => {
     const service = buildService();
+    const bookingId = '11111111-1111-4111-8111-111111111111';
     (service as any).bookingRepo = {
-      findOne: jest.fn().mockResolvedValue({ id: 'b1', status: 'assigned', version: 1 }),
+      findOne: jest.fn().mockResolvedValue({ id: bookingId, status: 'assigned', version: 1 }),
       save: jest.fn(async (v) => v),
     };
     await expect(
-      service.transitionBooking(actor, 'b1', 'picked_up', {}),
+      service.transitionBooking(actor, bookingId, 'picked_up', {}),
     ).rejects.toThrow(BadRequestException);
   });
 
   it('allocates freight to landed cost when the booking is delivered', async () => {
     const inbound = { addLandedCost: jest.fn().mockResolvedValue({}) };
     const service = buildService({ inboundService: inbound });
+    const bookingId = '11111111-1111-4111-8111-111111111111';
     (service as any).bookingRepo = {
       findOne: jest.fn().mockResolvedValue({
-        id: 'b1',
+        id: bookingId,
         status: 'at_destination',
         version: 2,
         grand_total: 5400,
@@ -170,7 +173,7 @@ describe('TransportService', () => {
       }),
       save: jest.fn(async (v) => v),
     };
-    await service.transitionBooking(actor, 'b1', 'delivered', {});
+    await service.transitionBooking(actor, bookingId, 'delivered', {});
     expect(inbound.addLandedCost).toHaveBeenCalledWith(
       actor,
       'plan-1',

@@ -257,7 +257,12 @@ export class InviteMemberDto {
     UserRole.APPROVER,
     UserRole.FINANCE_VIEWER,
     UserRole.PRODUCT_DESIGNER,
+    UserRole.ESG_MANAGER,
     UserRole.VIEWER,
+    UserRole.PLANNER,
+    UserRole.SCM_OPERATIONS,
+    UserRole.PROCUREMENT_POLICY_ADMIN,
+    UserRole.CONTRACT_MANAGER,
   ])
   role: UserRole;
 

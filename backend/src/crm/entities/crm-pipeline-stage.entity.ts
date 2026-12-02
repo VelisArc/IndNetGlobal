@@ -12,7 +12,7 @@ import {
  * Per-organisation, configurable pipeline definition. Seeded with the canonical
  * six stages on first read so win probabilities are data, not hard-coded
  * constants. `name` matches the `stage` enum on `crm_opportunities`; custom
- * organisations may only retune probability, ordering and activation.
+ * organisations may only retune probability, ordering and activation;
  */
 @Entity('crm_pipeline_stages')
 @Check(

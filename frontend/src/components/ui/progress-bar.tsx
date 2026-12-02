@@ -1,4 +1,5 @@
 import React from 'react';
+import { Progress } from './progress';
 
 interface ProgressBarProps {
   value: number;
@@ -49,3 +50,5 @@ export function ProgressBar({
     </div>
   );
 }
+
+export { Progress };

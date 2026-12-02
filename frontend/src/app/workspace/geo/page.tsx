@@ -2,10 +2,27 @@
 
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import {
-  Building2, Compass, Crosshair, Factory, Globe2, Loader2, MapPin,
-  Navigation, Route, Ruler, Search, Locate, ArrowRight, Radio, Satellite,
-  ChevronDown, ChevronUp, X, Check, Send
-} from 'lucide-react';
+  Building2,
+  Compass,
+  Crosshair,
+  Factory,
+  Globe2,
+  Loader2,
+  MapPin,
+  Navigation,
+  Route,
+  Ruler,
+  Search,
+  Locate,
+  ArrowRight,
+  Radio,
+  Satellite,
+  ChevronDown,
+  ChevronUp,
+  X,
+  Check,
+  Send,
+} from '@/components/icons/lucide-fallback';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';

@@ -9,17 +9,17 @@ export {
   type CrmLeadStatus,
 } from './crm-lead.entity';
 export {
-  CRM_OPEN_STAGES,
-  CRM_OPPORTUNITY_STAGES,
-  STAGE_PROBABILITY,
-  STAGE_TRANSITIONS,
+  OPPORTUNITY_STAGES,
+  OPEN_OPPORTUNITY_STAGES,
+  DEFAULT_PIPELINE_STAGES,
   type CrmOpportunity,
-  type CrmOpportunityStage,
+  type OpportunityStage,
 } from './crm-opportunity.entity';
 export {
-  CRM_ACTIVITY_OUTCOMES,
   CRM_ACTIVITY_TYPES,
+  CRM_ACTIVITY_STATUSES,
+  TASK_DEFAULT_DUE_DAYS,
   type CrmActivity,
-  type CrmActivityOutcome,
   type CrmActivityType,
+  type CrmActivityStatus,
 } from './crm-activity.entity';

@@ -3,14 +3,14 @@
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { 
-  MessageSquare, 
-  Send, 
-  Package, 
-  Clock, 
-  Eye, 
-  Search, 
-  Inbox, 
+import {
+  MessageSquare,
+  Send,
+  Package,
+  Clock,
+  Eye,
+  Search,
+  Inbox,
   CornerDownRight,
   ShieldCheck,
   Check,
@@ -18,8 +18,8 @@ import {
   Building,
   UserRound,
   PlusCircle,
-  FileSpreadsheet
-} from 'lucide-react';
+  FileSpreadsheet,
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

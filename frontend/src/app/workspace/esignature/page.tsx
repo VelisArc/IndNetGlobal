@@ -22,7 +22,7 @@ import {
   Lock,
   AlertTriangle,
   Info,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { Toaster, toast } from 'sonner';
 import Link from 'next/link';
 import {
@@ -517,7 +517,7 @@ export default function ESignaturePage() {
                             disabled={signBusy === openRequest.id}
                             onClick={() => {
                               const pendingSigner = openRequest.signers.find((s) => s.status === 'pending');
-                              void signDocument(openRequest.id, pendingSigner.email, 'data:image/png;base64,stub', 'click-to-sign');
+                              if (pendingSigner) void signDocument(openRequest.id, pendingSigner.email, 'data:image/png;base64,stub', 'click-to-sign');
                             }}
                             leftIcon={<UserCheck className="h-3.5 w-3.5" />}
                             className="w-full"
@@ -529,7 +529,7 @@ export default function ESignaturePage() {
                       {openRequest.status === 'sent' && (
                         <Button variant="outline" size="sm" onClick={() => {
                           const reason = window.prompt('Decline reason (optional):');
-                          void declineDocument(openRequest.id, 'current-user@example.com', reason);
+                          void declineDocument(openRequest.id, 'current-user@example.com', reason ?? undefined);
                         }} leftIcon={<AlertTriangle className="h-3.5 w-3.5" />} className="w-full">
                           Decline Request
                         </Button>

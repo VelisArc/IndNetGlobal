@@ -1,0 +1,67 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": false,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "antd": [
+        "./src/lib/shims/antd.tsx"
+      ],
+      "@ant-design/icons": [
+        "./src/lib/shims/antd-icons.tsx"
+      ],
+      "date-fns": [
+        "./src/lib/shims/date-fns.ts"
+      ],
+      "@tanstack/react-query": [
+        "./src/lib/shims/react-query.ts"
+      ],
+      "@tanstack/react-query-persist-client": [
+        "./src/lib/shims/react-query-persist.ts"
+      ],
+      "@tanstack/query-sync-storage-persister": [
+        "./src/lib/shims/react-query-persist.ts"
+      ],
+      "zod": [
+        "./src/lib/shims/zod.ts"
+      ],
+      "@hookform/resolvers/zod": [
+        "./src/lib/shims/zod-resolver.ts"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/app/workspace/reliability/page.tsx",
+    "src/components/sidebar.tsx",
+    "src/lib/new-modules-api.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next",
+    "out",
+    "build"
+  ]
+}

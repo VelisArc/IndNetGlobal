@@ -12,7 +12,7 @@ import {
   Clock,
   X,
   ArrowRight,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api';
 import { exportCsv } from '@/lib/export-csv';
@@ -118,6 +118,7 @@ export default function TransportPage() {
     vehicle_number: '',
     driver_name: '',
     driver_phone: '',
+    lr_number: '',
   });
   const [bookingModal, setBookingModal] = useState(false);
 
@@ -258,9 +259,20 @@ export default function TransportPage() {
   };
 
   const transitionBooking = async (id: string, toStatus: string) => {
+    // The backend rejects a pick-up without the lorry receipt number, so it
+    // is collected here instead of at booking time (a booking has no LR yet).
+    let payload: { status: string; lr_number?: string } = { status: toStatus };
+    if (toStatus === 'picked_up') {
+      const lrNumber = window.prompt('Lorry receipt (LR) number for this consignment');
+      if (!lrNumber || !lrNumber.trim()) {
+        toast.error('Pick-up needs the lorry receipt number');
+        return;
+      }
+      payload = { status: toStatus, lr_number: lrNumber.trim().toUpperCase() };
+    }
     setSaving(true);
     try {
-      await apiPost(`/private/freight/bookings/${id}/transition`, { status: toStatus });
+      await apiPost(`/private/freight/bookings/${id}/transition`, payload);
       toast.success(`Booking moved to ${toStatus}`);
       await loadAll();
     } catch (error) {

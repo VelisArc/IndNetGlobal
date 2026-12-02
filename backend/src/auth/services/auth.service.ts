@@ -40,10 +40,7 @@ import {
   RecentLoginAttemptEntity,
 } from '../entities/security.entity';
 import { AuditLog } from '../../audit/entities/audit-log.entity';
-import {
-  isPlatformStaffRole,
-  PLATFORM_ORGANIZATION_ID,
-} from '../../admin/platform-team.constants';
+import { isPlatformStaffRole, PLATFORM_ORGANIZATION_ID } from '../../admin/platform-team.constants';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
 
 /**
@@ -1420,7 +1417,7 @@ export class AuthService {
 
   async inviteMember(
     organizationId: string,
-    invitedByUserId: string,
+    invited_by_user_id: string,
     dto: {
       email: string;
       role: string;
@@ -1473,7 +1470,7 @@ export class AuthService {
 
     const invitation = this.invitationRepository.create({
       organization_id: organizationId,
-      invited_by_user_id: invitedByUserId,
+      invited_by_user_id: invited_by_user_id,
       email: dto.email.toLowerCase(),
       role: dto.role,
       team_id: dto.team_id,
@@ -1499,12 +1496,12 @@ export class AuthService {
 
   async revokeInvitation(
     invitationId: string,
-    organizationId: string,
+    organization_id: string,
   ): Promise<void> {
     const invitation = await this.invitationRepository.findOne({
       where: {
         id: invitationId,
-        organization_id: organizationId,
+        organization_id: organization_id,
         status: 'pending',
       },
     });
@@ -1534,9 +1531,9 @@ export class AuthService {
     });
   }
 
-  async revokeSession(sessionId: string, userId: string): Promise<void> {
+  async revokeSession(sessionId: string, user_id: string): Promise<void> {
     const session = await this.sessionRepository.findOne({
-      where: { id: sessionId, user_id: userId },
+      where: { id: sessionId, user_id: user_id },
     });
 
     if (!session) {

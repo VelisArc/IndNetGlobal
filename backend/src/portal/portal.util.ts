@@ -1,8 +1,5 @@
 import { createHash, randomBytes } from 'crypto';
-import {
-  PORTAL_PERMISSIONS,
-  type PortalPermission,
-} from './entities/portal.entity';
+import { PORTAL_PERMISSIONS, PortalPermission } from './entities/portal.entity';
 
 /** Token shown to the human once; stored hashed so a database leak cannot
  * grant portal access. */

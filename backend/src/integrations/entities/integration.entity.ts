@@ -179,6 +179,13 @@ export const CONNECTOR_KEYS = new Set(INTEGRATION_CONNECTORS.map((c) => c.key));
   unique: true,
 })
 @Index('IDX_integration_conns_org_status', ['organization_id', 'status', 'created_at'])
+@Index(
+  'IDX_integration_sched_due',
+  ['last_run_at', 'created_at'],
+  {
+    where: `"auto_sync" = true AND "status" = 'active' AND "connector_key" = 'custom_rest'`,
+  },
+)
 export class IntegrationConnection {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -192,13 +199,13 @@ export class IntegrationConnection {
   @Column({ length: 160 })
   name: string;
 
-  @Column({ length: 24, default: 'custom' })
+  @Column({ type: 'varchar', length: 24, default: 'custom' })
   category: IntegrationCategory;
 
-  @Column({ length: 16, default: 'outbound' })
+  @Column({ type: 'varchar', length: 16, default: 'outbound' })
   direction: IntegrationDirection;
 
-  @Column({ length: 16, default: 'active' })
+  @Column({ type: 'varchar', length: 16, default: 'active' })
   status: ConnectionStatus;
 
   /** Non-secret settings echoed back to the client. */
@@ -208,6 +215,13 @@ export class IntegrationConnection {
   /** AES-256-GCM encrypted JSON of credential fields; never selected or echoed. */
   @Column({ type: 'text', default: '', select: false })
   credentials_encrypted: string;
+
+  /** HMAC key used for outbound custom REST payloads; revealed only on creation/rotation. */
+  @Column({ type: 'text', default: '', select: false })
+  signing_secret_encrypted: string;
+
+  @Column({ length: 24, default: '' })
+  signing_secret_preview: string;
 
   /** First/last characters of the first credential field for identification. */
   @Column({ length: 24, default: '' })
@@ -264,13 +278,13 @@ export class IntegrationSyncRun {
   @Column({ length: 160 })
   connection_name: string;
 
-  @Column({ length: 24, default: 'manual' })
+  @Column({ type: 'varchar', length: 24, default: 'manual' })
   run_type: IntegrationRunType;
 
-  @Column({ length: 16, default: 'running' })
+  @Column({ type: 'varchar', length: 16, default: 'running' })
   status: IntegrationRunStatus;
 
-  @Column({ length: 16, default: 'outbound' })
+  @Column({ type: 'varchar', length: 16, default: 'outbound' })
   direction: IntegrationDirection;
 
   @Column({ type: 'int', default: 0 })

@@ -118,6 +118,28 @@ export function optionalDate(value: unknown, field: string): Date | undefined {
   return requireDate(value, field);
 }
 
+/**
+ * Boolean parser for controllers that accept free-form bodies. Strings
+ * `'true'`/`'false'` and 1/0 are accepted because HTML form posts and no-code
+ * integrations send them as text; anything else is rejected rather than
+ * silently coerced to `false`.
+ */
+export function requireBoolean(
+  value: unknown,
+  fallback: boolean,
+): boolean {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1' || normalized === 'yes') return true;
+    if (normalized === 'false' || normalized === '0' || normalized === 'no') return false;
+  }
+  if (value === 1) return true;
+  if (value === 0) return false;
+  throw new BadRequestException('field must be a boolean');
+}
+
 export function requireEnum<T extends string>(
   value: unknown,
   field: string,

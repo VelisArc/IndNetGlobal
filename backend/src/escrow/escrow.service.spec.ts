@@ -529,7 +529,7 @@ describe('EscrowService', () => {
         },
       ]) as any;
 
-      const rows = await service.listMovements(ORG, { po_id: PO_ID });
+      const rows = await service.listMovements(ORG, { poId: PO_ID });
 
       expect(rows).toHaveLength(1);
       expect(rows[0].milestone_name).toBe('Advance payment');
@@ -540,7 +540,7 @@ describe('EscrowService', () => {
     it('returns an empty ledger when the purchase order has no milestones', async () => {
       const { service } = buildService({ milestones: [] });
 
-      await expect(service.listMovements(ORG, { po_id: PO_ID })).resolves.toEqual([]);
+      await expect(service.listMovements(ORG, { poId: PO_ID })).resolves.toEqual([]);
       expect(service.movementRepo.find).not.toHaveBeenCalled();
     });
 

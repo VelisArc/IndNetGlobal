@@ -54,7 +54,7 @@ export class EsgTarget {
   @Column({ length: 300 })
   title: string;
 
-  @Column({ length: 32, default: 'emissions_reduction' })
+  @Column({ type: 'varchar', length: 32, default: 'emissions_reduction' })
   target_type: EsgTargetType;
 
   @Column('decimal', { precision: 16, scale: 4, default: 0 })
@@ -72,7 +72,7 @@ export class EsgTarget {
   @Column({ length: 40 })
   unit: string;
 
-  @Column({ length: 16, default: 'on_track' })
+  @Column({ type: 'varchar', length: 16, default: 'on_track' })
   status: EsgTargetStatus;
 
   @Column('decimal', { precision: 6, scale: 2, default: 0 })

@@ -18,10 +18,7 @@ import { AuditService } from '../audit/audit.service';
 import { DomainEventsService } from '../events/domain-events.service';
 import { requireFields, requireString } from '../utils/validation.util';
 import { WebhookDelivery } from './entities/webhook-delivery.entity';
-import {
-  WEBHOOK_EVENT_TOPICS,
-  WebhookEndpoint,
-} from './entities/webhook-endpoint.entity';
+import { WEBHOOK_EVENT_TOPICS, WebhookEndpoint } from './entities/webhook-endpoint.entity';
 import {
   decryptWebhookSecret,
   encryptWebhookSecret,
@@ -397,7 +394,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
       .where('d.organization_id = :orgId', { orgId });
     if (filters.endpoint_id) {
       qb.andWhere('d.endpoint_id = :endpointId', {
-        endpointId: filters.endpoint_id,
+        endpoint_id: filters.endpoint_id,
       });
     }
     if (filters.status) {

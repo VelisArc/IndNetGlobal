@@ -34,7 +34,7 @@ export interface DisputeMessage {
 
 /**
  * Order-linked dispute raised by a buyer or seller. The order snapshot is kept
- * so later catalogue or profile edits cannot rewrite the case history.
+ * so later catalogue or profile edits cannot rewrite the case history;
  */
 @Entity('disputes')
 @Index(['order_id'])
@@ -78,7 +78,7 @@ export class Dispute {
   @Column()
   raised_by_user_id: string;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   raised_by_role: 'buyer' | 'seller';
 
   @Column({ length: 40 })
@@ -87,13 +87,13 @@ export class Dispute {
   @Column({ type: 'text' })
   description: string;
 
-  @Column({ length: 30, default: 'open' })
+  @Column({ type: 'varchar', length: 30, default: 'open' })
   status: DisputeStatus;
 
-  @Column({ length: 30, nullable: true })
+  @Column({ type: 'varchar', length: 30, nullable: true })
   proposed_resolution: DisputeResolution;
 
-  @Column({ length: 30, nullable: true })
+  @Column({ type: 'varchar', length: 30, nullable: true })
   resolution: DisputeResolution;
 
   @Column({ type: 'text', nullable: true })
@@ -102,7 +102,7 @@ export class Dispute {
   @Column({ nullable: true })
   resolved_by: string;
 
-  // Portable date column: `timestamp` is not supported by better-sqlite3.
+  // Portable date column: `timestamp` is not supported by better-sqlite3;
   @Column({ nullable: true })
   resolved_at: Date;
 
@@ -115,3 +115,4 @@ export class Dispute {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

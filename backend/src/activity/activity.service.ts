@@ -290,12 +290,12 @@ export class ActivityService implements OnModuleDestroy {
   ) {
     if (query.organizationId) {
       qb.andWhere('a.organization_id = :organizationId', {
-        organizationId: query.organizationId,
+        organization_id: query.organizationId,
       });
     }
     if (query.actorUserId) {
       qb.andWhere('a.actor_user_id = :actorUserId', {
-        actorUserId: query.actorUserId,
+        actor_user_id: query.actorUserId,
       });
     }
     if (query.action) {
@@ -303,12 +303,12 @@ export class ActivityService implements OnModuleDestroy {
     }
     if (query.resourceType) {
       qb.andWhere('a.resource_type = :resourceType', {
-        resourceType: query.resourceType,
+        resource_type: query.resourceType,
       });
     }
     if (query.resourceId) {
       qb.andWhere('a.resource_id = :resourceId', {
-        resourceId: query.resourceId,
+        resource_id: query.resourceId,
       });
     }
     if (query.q?.trim()) {

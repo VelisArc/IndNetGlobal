@@ -39,7 +39,7 @@ export class SearchHistory {
   id: string;
 
   // Anonymous public searches have no organisation; this must be nullable or
-  // every `GET /public/search` request fails with a NOT NULL violation.
+  // every `GET /public/search` request fails with a NOT NULL violation;
   @Column({ nullable: true })
   organization_id: string | null;
 
@@ -55,3 +55,26 @@ export class SearchHistory {
   @CreateDateColumn()
   created_at: Date;
 }
+
+@Entity('search_saved')
+@Index(['organization_id', 'user_id'])
+export class SavedSearch {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  organization_id: string;
+
+  @Column()
+  user_id: string;
+
+  @Column({ length: 200 })
+  name: string;
+
+  @Column({ type: 'simple-json', default: '{}' })
+  query: Record<string, any>;
+
+  @CreateDateColumn()
+  created_at: Date;
+}
+

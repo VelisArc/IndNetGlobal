@@ -139,7 +139,7 @@ export class EsgController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { certification_index: number; verified: boolean; valid_until?: string },
   ) {
-    return this.esgService.verifyCertification(req.user, id, body || {});
+    return this.esgService.verifyCertification(req.user, id, body);
   }
 
   @Get('targets')

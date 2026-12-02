@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "src/bank-payment-hub/**/*.ts",
+    "src/migrations/20261231030000-BankPaymentHub.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test"]
+}

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle, FileSignature, Loader2, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle, FileSignature, Loader2, ShieldCheck, XCircle } from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Toaster, toast } from 'sonner';

@@ -60,7 +60,7 @@ export class ItcReconciliation {
   @Column({ length: 80 })
   portal_invoice_number: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   invoice_date: string;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
@@ -90,7 +90,7 @@ export class ItcReconciliation {
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
   variance: number;
 
-  @Column({ length: 24, default: 'unresolved' })
+  @Column({ type: 'varchar', length: 24, default: 'unresolved' })
   match_status: ItcMatchStatus;
 
   @Column({ length: 8, default: '' })

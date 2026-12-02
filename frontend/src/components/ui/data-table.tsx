@@ -14,16 +14,29 @@ import {
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronUp, ChevronsUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
-interface DataTableProps<T extends Record<string, any>> {
-  data: T[];
+interface DataTableProps<T extends Record<string, any> = Record<string, any>> {
+  data?: any[];
+  dataSource?: any[];
   columns: {
-    id: string;
-    header: string;
+    id?: string;
+    key?: string;
+    header?: string;
+    title?: React.ReactNode;
     accessorKey?: string;
-    accessorFn?: (row: T) => any;
-    cell?: (info: { getValue: () => any; row: { original: T } }) => React.ReactNode;
+    dataIndex?: string | string[];
+    accessorFn?(row: any): any;
+    cell?(info: { getValue: () => any; row: { original: any } }): React.ReactNode;
+    render?(value: any, record: any, index: number): React.ReactNode;
+    width?: number | string;
+    sorter?: boolean | ((a: any, b: any) => number);
+    fixed?: 'left' | 'right' | boolean | string;
+    ellipsis?: boolean | { showTitle?: boolean };
+    align?: 'left' | 'center' | 'right';
+    filters?: Array<{ text: React.ReactNode; value: any }>;
+    onFilter?(value: any, record: any): boolean;
     enableSorting?: boolean;
     enableFiltering?: boolean;
+    [key: string]: any;
   }[];
   searchable?: boolean;
   searchPlaceholder?: string;
@@ -33,20 +46,52 @@ interface DataTableProps<T extends Record<string, any>> {
   className?: string;
   emptyMessage?: string;
   isLoading?: boolean;
+  loading?: boolean;
+  rowKey?: string | ((record: any) => React.Key);
+  rowSelection?: {
+    selectedRowKeys?: React.Key[];
+    onChange?: (selectedRowKeys: any, selectedRows?: any[]) => void;
+    [key: string]: any;
+  };
+  scroll?: { x?: number | string | boolean; y?: number | string };
+  sortDirections?: string[];
+  pagination?:
+    | false
+    | {
+        current?: number;
+        pageSize?: number;
+        total?: number;
+        showSizeChanger?: boolean;
+        showTotal?: (total: number, range: [number, number]) => React.ReactNode;
+        onChange?: (page: number, pageSize: number) => void;
+        onShowSizeChange?: (current: number, size: number) => void;
+        [key: string]: any;
+      };
+  onChange?: (pagination: any, filters: any, sorter: any, extra?: any) => void;
 }
 
-export function DataTable<T extends Record<string, any>>({
-  data,
+export function DataTable<T extends Record<string, any> = Record<string, any>>({
+  data: dataProp,
+  dataSource,
   columns: columnDefs,
   searchable = true,
   searchPlaceholder = 'Search...',
-  pageSize: defaultPageSize = 10,
+  pageSize: defaultPageSizeProp = 10,
   pageSizeOptions = [10, 20, 50],
   onRowClick,
   className = '',
   emptyMessage = 'No data found',
-  isLoading = false,
+  isLoading: isLoadingProp = false,
+  loading = false,
+  pagination: externalPagination,
 }: DataTableProps<T>) {
+  const data = React.useMemo(() => dataProp ?? dataSource ?? [], [dataProp, dataSource]);
+  const isLoading = isLoadingProp || loading;
+  const defaultPageSize =
+    typeof externalPagination === 'object' && externalPagination?.pageSize
+      ? externalPagination.pageSize
+      : defaultPageSizeProp;
+
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [globalFilter, setGlobalFilter] = useState('');
@@ -57,15 +102,32 @@ export function DataTable<T extends Record<string, any>>({
 
   const columns = useMemo(
     () =>
-      columnDefs.map((col) => ({
-        id: col.id,
-        header: col.header,
-        accessorKey: col.accessorKey,
-        accessorFn: col.accessorFn,
-        cell: col.cell,
-        enableSorting: col.enableSorting ?? true,
-        enableColumnFilter: col.enableFiltering ?? false,
-      })),
+      columnDefs.map((col, idx) => {
+        const accessorKey =
+          col.accessorKey ??
+          (typeof col.dataIndex === 'string'
+            ? col.dataIndex
+            : Array.isArray(col.dataIndex)
+              ? col.dataIndex.join('.')
+              : undefined);
+        const id = col.id ?? col.key ?? accessorKey ?? `col-${idx}`;
+        const header = col.header ?? (typeof col.title === 'string' ? col.title : '') ?? '';
+        const cell =
+          col.cell ??
+          (col.render
+            ? (info: { getValue: () => any; row: { original: T; index?: number } }) =>
+                col.render!(info.getValue(), info.row.original, info.row.index ?? 0)
+            : undefined);
+        return {
+          id,
+          header,
+          accessorKey,
+          accessorFn: col.accessorFn,
+          cell,
+          enableSorting: col.enableSorting ?? Boolean(col.sorter ?? true),
+          enableColumnFilter: col.enableFiltering ?? false,
+        };
+      }),
     [columnDefs]
   );
 
@@ -235,3 +297,22 @@ export function DataTable<T extends Record<string, any>>({
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------
+ * Presentational table primitives
+ *
+ * `DataTable` is the batteries-included table used by the workspace screens.
+ * The primitives live in `table.tsx` and are re-exported here so a screen can
+ * pull the table family from a single import.
+ * ---------------------------------------------------------------------- */
+
+export {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from './table';

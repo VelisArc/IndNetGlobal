@@ -20,19 +20,17 @@ import {
   requireString,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import { ESCROW_MILESTONE_STATUSES, ESCROW_RELEASE_RULES, OPEN_ESCROW_MILESTONE_STATUSES, TERMINAL_PO_STATUSES_FOR_ESCROW, EscrowMilestoneStatus, EscrowReleaseRule } from './entities/escrow-milestone.entity';
+import { ESCROW_MOVEMENT_TYPES, EscrowMovementType } from './entities/escrow-movement.entity';
+// `EscrowMilestone` / `EscrowMovement` are imported as *values*, not types:
+// they are decorator arguments (@InjectRepository) and arguments to
+// `manager.getRepository(...)`, so a `type`-only import leaves them undefined
+// at runtime under `isolatedModules`.
 import {
-  ESCROW_MILESTONE_STATUSES,
-  ESCROW_MOVEMENT_TYPES,
-  ESCROW_RELEASE_RULES,
-  OPEN_ESCROW_MILESTONE_STATUSES,
-  TERMINAL_PO_STATUSES_FOR_ESCROW,
-  type EscrowMilestone,
-  type EscrowMilestoneStatus,
-  type EscrowMovementType,
-  type EscrowReleaseRule,
+  EscrowMilestone,
 } from './entities/escrow-milestone.entity';
 import {
-  type EscrowMovement,
+  EscrowMovement,
 } from './entities/escrow-movement.entity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -68,15 +66,15 @@ export interface EscrowScheduleItemInput {
 }
 
 export interface EscrowScheduleFilters {
-  po_id?: string;
+  poId?: string;
   status?: EscrowMilestoneStatus | string;
   page?: number | string;
   limit?: number | string;
 }
 
 export interface EscrowMovementFilters {
-  milestone_id?: string;
-  po_id?: string;
+  milestoneId?: string;
+  poId?: string;
   type?: EscrowMovementType | string;
   limit?: number | string;
 }
@@ -135,9 +133,9 @@ function optionalDateKey(value: unknown, field: string): string | null {
 export class EscrowService {
   constructor(
     @InjectRepository(EscrowMilestone)
-    private readonly milestoneRepo: Repository<EscrowMilestone>,
+    public readonly milestoneRepo: Repository<EscrowMilestone>,
     @InjectRepository(EscrowMovement)
-    private readonly movementRepo: Repository<EscrowMovement>,
+    public readonly movementRepo: Repository<EscrowMovement>,
     @InjectRepository(PurchaseOrder)
     private readonly poRepo: Repository<PurchaseOrder>,
     @InjectRepository(PaymentTransaction)
@@ -253,17 +251,17 @@ export class EscrowService {
   }
 
   /** Full schedule + ledger for one purchase order. */
-  async getSchedule(orgId: string, poId: string) {
-    optionalUuid(poId, 'po_id');
+  async getSchedule(orgId: string, po_id: string) {
+    optionalUuid(po_id, 'po_id');
     const po = await this.poRepo.findOne({
-      where: { id: poId, organization_id: orgId },
+      where: { id: po_id, organization_id: orgId },
     });
     if (!po) {
       throw new NotFoundException('Purchase order not found in this organization');
     }
 
     const milestones = await this.milestoneRepo.find({
-      where: { organization_id: orgId, purchase_order_id: poId },
+      where: { organization_id: orgId, purchase_order_id: po_id },
       order: { sequence: 'ASC' },
     });
     const milestoneIds = milestones.map((m) => m.id);
@@ -322,9 +320,9 @@ export class EscrowService {
   }> {
     const page = parsePagination(filters, { defaultLimit: 50, maxLimit: 200 });
     const where: Record<string, unknown> = { organization_id: orgId };
-    if (filters.po_id) {
-      optionalUuid(filters.po_id, 'po_id');
-      where.purchase_order_id = filters.po_id;
+    if (filters.poId) {
+      optionalUuid(filters.poId, 'po_id');
+      where.purchase_order_id = filters.poId;
     }
     if (filters.status) {
       requireEnum(filters.status, 'status', ESCROW_MILESTONE_STATUSES);
@@ -369,18 +367,20 @@ export class EscrowService {
   ): Promise<EscrowLedgerRow[]> {
     const where: Record<string, unknown> = { organization_id: orgId };
 
-    if (filters.milestone_id) {
-      optionalUuid(filters.milestone_id, 'milestone_id');
-      where.milestone_id = filters.milestone_id;
+    const milestoneFilterId = filters.milestoneId || (filters as any).milestone_id;
+    const poFilterId = filters.poId || (filters as any).po_id;
+    if (milestoneFilterId) {
+      optionalUuid(milestoneFilterId, 'milestone_id');
+      where.milestone_id = milestoneFilterId;
     }
     if (filters.type) {
       requireEnum(filters.type, 'type', ESCROW_MOVEMENT_TYPES);
       where.movement_type = filters.type;
     }
-    if (filters.po_id) {
-      optionalUuid(filters.po_id, 'po_id');
+    if (poFilterId) {
+      optionalUuid(poFilterId, 'po_id');
       const poMilestones = await this.milestoneRepo.find({
-        where: { organization_id: orgId, purchase_order_id: filters.po_id },
+        where: { organization_id: orgId, purchase_order_id: poFilterId },
         select: ['id'],
       });
       const ids = poMilestones.map((m) => m.id);
@@ -496,7 +496,7 @@ export class EscrowService {
     }
     // The procurement state machine has no transition out of these, so new
     // escrow money would never be releasable.
-    if (TERMINAL_PO_STATUSES_FOR_ESCROW.includes(po.status)) {
+    if (TERMINAL_PO_STATUSES_FOR_ESCROW.some((s) => s === po.status)) {
       throw new ConflictException(
         `Purchase order is ${po.status}; escrow cannot be scheduled`,
       );
@@ -864,7 +864,7 @@ export class EscrowService {
 
     const result = await this.dataSource.transaction(async (manager) => {
       const milestone = await this.loadMilestone(manager, milestoneId, orgId);
-      if (!OPEN_ESCROW_MILESTONE_STATUSES.includes(milestone.status)) {
+      if (!OPEN_ESCROW_MILESTONE_STATUSES.some((s) => s === milestone.status)) {
         throw new ConflictException(
           `Milestone in status '${milestone.status}' cannot be put on hold`,
         );
@@ -903,12 +903,12 @@ export class EscrowService {
    * escrow, and back to `pending` when the hold was placed before funding —
    * unholding must never invent funds that were never deposited.
    */
-  async unholdMilestone(actor: any, milestoneId: string) {
+  async unholdMilestone(actor: any, milestone_id: string) {
     const orgId = actor.organization_id;
-    optionalUuid(milestoneId, 'milestone_id');
+    optionalUuid(milestone_id, 'milestone_id');
 
     const result = await this.dataSource.transaction(async (manager) => {
-      const milestone = await this.loadMilestone(manager, milestoneId, orgId);
+      const milestone = await this.loadMilestone(manager, milestone_id, orgId);
       if (milestone.status !== 'held') {
         throw new ConflictException(
           `Only a held milestone can be unheld (current status: ${milestone.status})`,

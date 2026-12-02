@@ -63,7 +63,7 @@ export class PortalInvite {
   @Column({ type: 'simple-json', default: '["view_purchase_orders","acknowledge_purchase_orders","messages"]' })
   permissions: PortalPermission[];
 
-  @Column({ length: 16, default: 'active' })
+  @Column({ type: 'varchar', length: 16, default: 'active' })
   status: InviteStatus;
 
   @Column({ nullable: true })
@@ -154,10 +154,10 @@ export class PortalAsn {
   @Column({ length: 120, default: '' })
   tracking_number: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expected_dispatch_date: Date | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expected_delivery_date: Date | null;
 
   @Column({ type: 'simple-json', default: '[]' })
@@ -166,7 +166,7 @@ export class PortalAsn {
   @Column({ type: 'text', default: '' })
   notes: string;
 
-  @Column({ length: 16, default: 'submitted' })
+  @Column({ type: 'varchar', length: 16, default: 'submitted' })
   status: AsnStatus;
 
   @Column({ length: 180, default: '' })
@@ -213,13 +213,13 @@ export class PortalInvoiceSubmission {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   invoice_date: Date | null;
 
   @Column({ type: 'text', default: '' })
   notes: string;
 
-  @Column({ length: 16, default: 'submitted' })
+  @Column({ type: 'varchar', length: 16, default: 'submitted' })
   status: PortalInvoiceStatus;
 
   @Column({ type: 'text', default: '' })
@@ -250,7 +250,7 @@ export class PortalMessage {
   @Column('uuid')
   invite_id: string;
 
-  @Column({ length: 16 })
+  @Column({ type: 'varchar', length: 16 })
   direction: 'supplier' | 'buyer';
 
   @Column({ length: 300 })

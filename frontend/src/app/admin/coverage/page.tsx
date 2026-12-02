@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Activity, Bell, Download, Flag, Gauge, MessageSquare, Radio, ShieldAlert, CreditCard, BarChart3 } from 'lucide-react';
+import { Activity, Bell, Download, Flag, Gauge, MessageSquare, Radio, ShieldAlert, CreditCard, BarChart3 } from '@/components/icons/lucide-fallback';
 import { AdminPageHeader, AdminSectionCard, ToneChip } from '@/components/admin/admin-ui';
 
 const gaps = [

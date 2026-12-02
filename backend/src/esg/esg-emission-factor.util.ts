@@ -101,22 +101,22 @@ const KG_PER_TONNE = 1000;
 const round4 = (n: number): number => Math.round(n * 10000) / 10000;
 
 function tableEntry(
-  activityType: string,
-  canonicalMode: EmissionMode,
+  activity_type: string,
+  canonical_mode: EmissionMode,
   mode: FactorMode,
   label: string,
-  emissionFactor: number,
-  factorUnit: string,
+  emission_factor: number,
+  factor_unit: string,
   source: string,
 ): EmissionFactorEntry {
   return {
-    key: `${activityType}:${mode}`,
-    activity_type: activityType,
+    key: `${activity_type}:${mode}`,
+    activity_type: activity_type,
     mode,
-    canonical_mode: canonicalMode,
+    canonical_mode: canonical_mode,
     label,
-    emission_factor: round4(emissionFactor),
-    factor_unit: factorUnit,
+    emission_factor: round4(emission_factor),
+    factor_unit: factor_unit,
     source,
   };
 }
@@ -237,11 +237,11 @@ export function listEmissionFactors(): EmissionFactorEntry[] {
 
 /** Resolve one row of the table by activity type and mode (or fuel kind). */
 export function resolveEmissionFactor(
-  activityType: unknown,
+  activity_type: unknown,
   mode: unknown,
   fuelType?: unknown,
 ): ResolvedEmissionFactor {
-  const activity = normalizeKey(activityType);
+  const activity = normalizeKey(activity_type);
   if (!activity) {
     throw new Error('activity_type is required to resolve an emission factor');
   }
@@ -279,12 +279,12 @@ export function resolveEmissionFactor(
  * after the fact without an extra column.
  */
 export function matchEmissionFactor(
-  emissionFactor: unknown,
-  factorUnit: unknown,
+  emission_factor: unknown,
+  factor_unit: unknown,
 ): ResolvedEmissionFactor | null {
-  const factor = Number(emissionFactor);
+  const factor = Number(emission_factor);
   if (!Number.isFinite(factor)) return null;
-  const unit = String(factorUnit ?? '').trim();
+  const unit = String(factor_unit ?? '').trim();
   const exact = EMISSION_FACTOR_TABLE.find(
     (entry) => entry.emission_factor === factor && entry.factor_unit === unit,
   );
@@ -385,11 +385,11 @@ export function computeEmissions(
 
 /** tonne-km implied by a freight shipment, the basis of every freight factor. */
 export function freightTonneKm(
-  actualWeightKg: unknown,
-  distanceKm: unknown,
+  actual_weight_kg: unknown,
+  distance_km: unknown,
 ): number {
-  const weight = Number(actualWeightKg);
-  const distance = Number(distanceKm);
+  const weight = Number(actual_weight_kg);
+  const distance = Number(distance_km);
   if (!Number.isFinite(weight) || weight < 0) {
     throw new Error('actual_weight_kg must be a non-negative number');
   }

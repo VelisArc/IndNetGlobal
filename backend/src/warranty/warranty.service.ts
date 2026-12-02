@@ -20,20 +20,7 @@ import {
   pickDefined,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import {
-  SERVICE_PRIORITIES,
-  SERVICE_TYPES,
-  TICKET_STATUSES,
-  TICKET_TRANSITIONS,
-  WARRANTY_STATUSES,
-  type ServicePriority,
-  type ServiceType,
-  type TicketStatus,
-  type WarrantyStatus,
-  WarrantyPlan,
-  WarrantyRegistration,
-  WarrantyServiceTicket,
-} from './entities/warranty.entity';
+import { SERVICE_PRIORITIES, SERVICE_TYPES, TICKET_STATUSES, TICKET_TRANSITIONS, WARRANTY_STATUSES, ServicePriority, ServiceType, TicketStatus, WarrantyStatus, WarrantyPlan, WarrantyRegistration, WarrantyServiceTicket } from './entities/warranty.entity';
 import {
   computeWarrantyEnd,
   nextRegistrationNumber,
@@ -545,7 +532,7 @@ export class WarrantyService {
     if (patch.scheduled_at !== undefined) {
       patch.scheduled_at = patch.scheduled_at ? new Date(String(patch.scheduled_at)) : null;
     }
-    if (patch.registration_id !== undefined) {
+    if (body.registration_id !== undefined) {
       throw new BadRequestException('registration_id cannot be changed on a ticket');
     }
     Object.assign(ticket, patch);

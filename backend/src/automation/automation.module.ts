@@ -11,6 +11,8 @@ import { OperationsModule } from '../operations/operations.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { AutomationController } from './automation.controller';
 import { AutomationService } from './automation.service';
+import { WorkflowBuilderService } from './services/workflow-builder.service';
+import { WorkflowBuilderController } from './controllers/workflow-builder.controller';
 import { AutomationRule } from './entities/automation-rule.entity';
 import { AutomationRun } from './entities/automation-run.entity';
 
@@ -39,8 +41,8 @@ import { AutomationRun } from './entities/automation-run.entity';
     OperationsModule,
     WebhooksModule,
   ],
-  controllers: [AutomationController],
-  providers: [AutomationService],
+  controllers: [AutomationController, WorkflowBuilderController],
+  providers: [AutomationService, WorkflowBuilderService],
   exports: [AutomationService],
 })
 export class AutomationModule {}

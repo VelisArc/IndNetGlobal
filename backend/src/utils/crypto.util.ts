@@ -1,6 +1,56 @@
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
+import { Injectable } from '@nestjs/common';
 import { appConfig } from '../config/app.config';
+
+/**
+ * Injectable wrapper around the AES-256-GCM helpers below. Provided globally
+ * by UtilsModule so any feature module can inject it for field-level
+ * encryption of sensitive columns (PII, credentials, tokens).
+ */
+@Injectable()
+export class EncryptionService {
+  private get key(): string {
+    return (
+      process.env.ENCRYPTION_KEY ||
+      process.env.JWT_SECRET ||
+      appConfig.jwtSecret ||
+      'indnetglobal-dev-encryption-key'
+    );
+  }
+
+  encrypt(text: string): string {
+    if (text === null || text === undefined) return text as any;
+    return encryptAES(String(text), this.key);
+  }
+
+  decrypt(encryptedText: string): string {
+    if (!encryptedText || !encryptedText.includes(':')) return encryptedText;
+    try {
+      return decryptAES(encryptedText, this.key);
+    } catch {
+      return encryptedText;
+    }
+  }
+
+  encryptJson(value: unknown): string {
+    return this.encrypt(JSON.stringify(value ?? null));
+  }
+
+  decryptJson<T = any>(encryptedText: string): T | null {
+    const plain = this.decrypt(encryptedText);
+    if (!plain) return null;
+    try {
+      return JSON.parse(plain) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  hash(value: string): string {
+    return crypto.createHash('sha256').update(String(value)).digest('hex');
+  }
+}
 
 export async function bcryptHash(input: string): Promise<string> {
   return bcrypt.hash(input, appConfig.bcryptSaltRounds);

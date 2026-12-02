@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BellRing, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, BellRing, CheckCircle2 } from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost } from '@/lib/api';
 import {
   SELLER_COMPANY_NOTIFICATION,

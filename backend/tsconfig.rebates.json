@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "src/rebate-management/**/*.ts",
+    "src/migrations/20261217000000-RebateManagement.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test"]
+}

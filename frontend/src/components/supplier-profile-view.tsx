@@ -3,11 +3,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { 
-  Award, Clock, Globe, MessageSquare, Package, Send, Shield, Star,
-  Mail, Phone, MapPin, Factory, ShieldCheck, FileCheck, CheckCircle2, AlertCircle,
-  Download, User, Info, Building2, Landmark, HelpCircle, Briefcase
-} from 'lucide-react';
+import {
+  Award,
+  Clock,
+  Globe,
+  MessageSquare,
+  Package,
+  Send,
+  Shield,
+  Star,
+  Mail,
+  Phone,
+  MapPin,
+  Factory,
+  ShieldCheck,
+  FileCheck,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  User,
+  Info,
+  Building2,
+  Landmark,
+  HelpCircle,
+  Briefcase,
+} from '@/components/icons/lucide-fallback';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense, useRef, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Mail, ArrowLeft, RotateCw, AlertCircle } from 'lucide-react';
+import { Mail, ArrowLeft, RotateCw, AlertCircle } from '@/components/icons/lucide-fallback';
 import { Button } from '@/components/ui/button';
 import { AuthLayout } from '@/components/auth-layout';
 import api from '@/lib/api';

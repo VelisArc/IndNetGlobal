@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Delete,
@@ -185,7 +185,7 @@ export class CrmController {
   ) {
     return this.crmService.listActivities(req.user.organization_id, {
       contact_id: contactId,
-      deal_id: dealId,
+      dealId: dealId,
       status,
       type,
       limit: parseBoundedInt(limit, 50, 1, 200),
@@ -208,5 +208,108 @@ export class CrmController {
   @Roles(...WRITE_ROLES)
   cancelActivity(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.crmService.cancelActivity(req.user, id);
+  }
+
+  // ==================== WORKSPACE PIPELINE ALIASES ====================
+
+  @Get('leads')
+  @Roles(...READ_ROLES)
+  async listLeads(
+    @Req() req: any,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const pagination = parsePagination({ page, limit });
+    const res: any = await this.crmService.listContacts(req.user.organization_id, {
+      q,
+      page: pagination.page,
+      limit: pagination.limit,
+    });
+    const rows = Array.isArray(res) ? res : (res.items || res.contacts || []);
+    const filtered = status ? rows.filter((r: any) => (r.lifecycle || r.status) === status) : rows;
+    return { leads: filtered, total: filtered.length };
+  }
+
+  @Post('leads')
+  @Roles(...WRITE_ROLES)
+  createLead(@Req() req: any, @Body() body: any) {
+    return this.crmService.createContact(req.user, {
+      ...body,
+      name: body?.contact_name || body?.company_name || body?.name || 'Lead Contact',
+      company_name: body?.company_name,
+      email: body?.contact_email || body?.email,
+      phone: body?.contact_phone || body?.phone,
+      lifecycle: 'lead',
+    });
+  }
+
+  @Patch('leads/:id')
+  @Roles(...WRITE_ROLES)
+  updateLead(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
+    return this.crmService.updateContact(req.user, id, body);
+  }
+
+  @Delete('leads/:id')
+  @Roles(...WRITE_ROLES)
+  deleteLead(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.crmService.deleteContact(req.user, id);
+  }
+
+  @Post('leads/:id/convert')
+  @Roles(...WRITE_ROLES)
+  async convertLead(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
+    const deal = await this.crmService.createDeal(req.user, {
+      ...body,
+      contact_id: id,
+      title: body?.title || 'Qualified Opportunity',
+    });
+    try {
+      await this.crmService.updateContact(req.user, id, { lifecycle: 'customer' });
+    } catch {}
+    return deal;
+  }
+
+  @Get('opportunities')
+  @Roles(...READ_ROLES)
+  async listOpportunities(
+    @Req() req: any,
+    @Query('stage') stage?: string,
+    @Query('q') q?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const pagination = parsePagination({ page, limit });
+    const res: any = await this.crmService.listDeals(req.user.organization_id, {
+      stage,
+      q,
+      page: pagination.page,
+      limit: pagination.limit,
+    });
+    const opportunities = Array.isArray(res) ? res : (res.items || res.deals || []);
+    return { opportunities, total: res?.total ?? opportunities.length };
+  }
+
+  @Get('follow-ups')
+  @Roles(...READ_ROLES)
+  async getFollowUps(@Req() req: any) {
+    const res: any = await this.crmService.listActivities(req.user.organization_id, {
+      status: 'open',
+      limit: 100,
+    });
+    const items = Array.isArray(res) ? res : (res.items || res.activities || []);
+    const now = Date.now();
+    const overdue = items.filter((a: any) => a.due_at && new Date(a.due_at).getTime() < now);
+    const upcoming = items.filter((a: any) => !a.due_at || new Date(a.due_at).getTime() >= now);
+    return { overdue, upcoming };
   }
 }

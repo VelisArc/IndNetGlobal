@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -488,7 +488,7 @@ export class DisputeService {
       });
       for (const member of users) {
         await this.notificationService.createNotification({
-          user_id: member.id,
+          userId: member.id,
           type: 'dispute',
           title,
           body,
@@ -509,7 +509,7 @@ export class DisputeService {
       });
       for (const member of staff) {
         await this.notificationService.createNotification({
-          user_id: member.id,
+          userId: member.id,
           type: 'dispute',
           title: 'Dispute needs platform review',
           body: `${dispute.dispute_number}: ${dispute.product_name}`,

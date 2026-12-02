@@ -7,12 +7,12 @@ import {
 } from 'typeorm';
 
 /**
- * Append-only delivery trail for every outbound notification channel.
+ * Append-only delivery trail for every outbound notification channel;
  *
  * One row is written per channel attempt so operators can answer "was the
- * email/SMS/push actually sent, and if not, why?" without provider access.
+ * email/SMS/push actually sent, and if not, why?" without provider access;
  * Addresses are stored as-is for operational support; the table is only
- * exposed through the platform console.
+ * exposed through the platform console;
  */
 @Entity('notification_delivery_logs')
 @Index(['channel'])
@@ -64,3 +64,4 @@ export class NotificationDeliveryLog {
   @CreateDateColumn()
   created_at: Date;
 }
+

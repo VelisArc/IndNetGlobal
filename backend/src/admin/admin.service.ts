@@ -48,13 +48,7 @@ import {
 } from '../subscription/plan-catalog';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import { UserRole } from '../types';
-import {
-  isPlatformStaffRole,
-  PLATFORM_ROLE_DETAILS,
-  PLATFORM_ORGANIZATION_ID,
-  PLATFORM_STAFF_ROLES,
-  PLATFORM_TEAM_NAME,
-} from './platform-team.constants';
+import { isPlatformStaffRole, PLATFORM_ROLE_DETAILS, PLATFORM_ORGANIZATION_ID, PLATFORM_STAFF_ROLES, PLATFORM_TEAM_NAME } from './platform-team.constants';
 
 const USER_STATUSES = ['active', 'suspended', 'deactivated'];
 const ORGANIZATION_STATUSES = [
@@ -575,7 +569,7 @@ export class AdminService {
     }
     if (query.organization_id?.trim()) {
       qb.andWhere('product.organization_id = :organizationId', {
-        organizationId: query.organization_id.trim(),
+        organization_id: query.organization_id.trim(),
       });
     }
     if (query.status?.trim()) {
@@ -689,7 +683,7 @@ export class AdminService {
     }
     if (query.organization_id?.trim()) {
       qb.andWhere('u.organization_id = :orgId', {
-        orgId: query.organization_id.trim(),
+        org_id: query.organization_id.trim(),
       });
     }
 
@@ -1159,7 +1153,7 @@ export class AdminService {
     }
     if (query.organization_id?.trim()) {
       qb.andWhere('a.organization_id = :orgId', {
-        orgId: query.organization_id.trim(),
+        org_id: query.organization_id.trim(),
       });
     }
 
@@ -1588,7 +1582,7 @@ export class AdminService {
       .take(limit);
     if (query.organization_id) {
       qb.andWhere('team.organization_id = :organizationId', {
-        organizationId: query.organization_id,
+        organization_id: query.organization_id,
       });
     }
     if (query.q && query.q.trim()) {
@@ -1816,7 +1810,7 @@ export class AdminService {
     }
     if (query.organization_id) {
       qb.andWhere('(c.sender_org_id = :orgId OR c.receiver_org_id = :orgId)', {
-        orgId: query.organization_id,
+        org_id: query.organization_id,
       });
     }
     if (query.q?.trim()) {
@@ -2294,7 +2288,7 @@ export class AdminService {
     }
     if (query.organization_id) {
       qb.andWhere('txn.organization_id = :orgId', {
-        orgId: query.organization_id,
+        org_id: query.organization_id,
       });
     }
     if (query.q && query.q.trim()) {
@@ -2548,7 +2542,7 @@ export class AdminService {
     }
     if (params.organization_id) {
       qb.andWhere('u.organization_id = :orgId', {
-        orgId: params.organization_id,
+        org_id: params.organization_id,
       });
     }
     if (params.verified === 'verified') {

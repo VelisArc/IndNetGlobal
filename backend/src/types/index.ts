@@ -18,7 +18,24 @@ export enum UserRole {
   APPROVER = 'approver',
   FINANCE_VIEWER = 'finance_viewer',
   PRODUCT_DESIGNER = 'product_designer',
+  /** Owns carbon accounting, ESG disclosure and sustainability reporting. */
+  ESG_MANAGER = 'esg_manager',
+  /** Advanced Planning specialist - MRP, Scheduling, Capacity Planning */
+  PLANNER = 'planner',
   VIEWER = 'viewer',
+  /** Supply Chain Operations Manager */
+  SCM_OPERATIONS = 'scm_operations',
+  /** Procurement Policy Administrator */
+  PROCUREMENT_POLICY_ADMIN = 'procurement_policy_admin',
+  /** Contract Lifecycle Manager */
+  CONTRACT_MANAGER = 'contract_manager',
+  /**
+   * Operations Manager for plant/warehouse execution surfaces. Alias of
+   * SCM_OPERATIONS kept for call sites already using the shorter name.
+   */
+  OPERATIONS_MANAGER = 'operations_manager',
+  /** Business-process owner accountable for process-mining insights. */
+  PROCESS_OWNER = 'process_owner',
 }
 
 export enum OrganizationType {

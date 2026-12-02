@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from '@/components/icons/lucide-fallback';
 import { Button } from '@/components/ui/button';
 
 export default function RootError({

@@ -20,7 +20,7 @@ import {
   Truck,
   Users,
   Warehouse,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
 import { getPublicPlans, planFeatureLabel } from '@/lib/public-plans';

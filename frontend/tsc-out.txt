@@ -1,0 +1,79 @@
+﻿node.exe : 
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+<--- Last few GCs --->
+
+[3444:0000015639FDC000]    39857 ms: Scavenge (interleaved) 566.1 (631.9) -> 513.8 (633.6) MB, pooled: 0 MB, 15.52 / 
+0.01 ms  (average mu = 0.990, current mu = 0.990) allocation failure; 
+[3444:0000015639FDC000]    41389 ms: Scavenge (interleaved) 571.5 (637.1) -> 524.8 (646.4) MB, pooled: 0 MB, 32.32 / 
+0.00 ms  (average mu = 0.990, current mu = 0.990) allocation failure; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+
+<--- Last few GCs --->
+
+[3444:0000015639FDC000]    39857 ms: Scavenge (interleaved) 566.1 (631.9) -> 513.8 (633.6) MB, pooled: 0 MB, 15.52 / 
+0.01 ms  (average mu = 0.990, current mu = 0.990) allocation failure; 
+[3444:0000015639FDC000]    41389 ms: Scavenge (interleaved) 571.5 (637.1) -> 524.8 (646.4) MB, pooled: 0 MB, 32.32 / 
+0.00 ms  (average mu = 0.990, current mu = 0.990) allocation failure; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+ 1: 00007FF650D61E1F 
+ 2: 00007FF64F973617 
+ 1: 00007FF650D61E1F 
+ 2: 00007FF64F973617 
+ 3: 00007FF64F2EB506 
+ 4: 00007FF64EEA1EC2 
+ 5: 00007FF6506AEC2A 
+ 6: 00007FF6506ADB5A 
+ 7: 00007FF6506C76D8 
+ 8: 00007FF6506C725C 
+ 9: 00007FF6506A6B23 
+10: 00007FF6506A43F9 
+11: 00007FF6506A0C97 
+12: 00007FF6506A0809 
+13: 00007FF6506A02C4 
+14: 00007FF65069F71F 
+15: 00007FF65069F39E 
+16: 00007FF65038E136 
+17: 00007FF6503852E8 
+18: 00007FF6503847F0 
+19: 00007FF64F8E72CF 
+20: 00007FF64F8AC31D 
+21: 00007FF64F8AC015 
+22: 00007FF650170E7F 
+23: 00007FF650CA364B 
+24: 00007FF64F9C8A26 
+25: 00007FF6510A00F3 
+26: 00007FFC957E7124 
+27: 00007FFC96E3CC91 
+ 3: 00007FF64F2EB506 
+ 4: 00007FF64EEA1EC2 
+ 5: 00007FF6506F56AD 
+ 6: 00007FF6507174FD 
+ 7: 00007FF6506F5AFC 
+ 8: 00007FF6506F1E47 
+ 9: 00007FF6506F19B9 
+10: 00007FF6506EEF74 
+11: 00007FF6506EE1FF 
+12: 00007FF6506EDFFE 
+13: 00007FF65038E276 
+14: 00007FF65038538B 
+15: 00007FF6503847F0 
+16: 00007FF64F8E72CF 
+17: 00007FF64F8AC31D 
+18: 00007FF64F8AC015 
+19: 00007FF650170E7F 
+20: 00007FF650CA364B 
+21: 00007FF64F9C8A26 
+22: 00007FF6510A00F3 
+23: 00007FFC957E7124 
+24: 00007FFC96E3CC91 

@@ -24,21 +24,8 @@ import {
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { ProductionComponentIssue } from './entities/production-component-issue.entity';
-import {
-  OPEN_WORK_ORDER_STATUSES,
-  WORK_ORDER_PRIORITIES,
-  WORK_ORDER_STATUSES,
-  WORK_ORDER_TRANSITIONS,
-  type WorkOrderPriority,
-  type WorkOrderStatus,
-  ProductionWorkOrder,
-} from './entities/production-work-order.entity';
-import {
-  type MrpAction,
-  type MrpLine,
-  type MrpRunTotals,
-  ProductionMrpRun,
-} from './entities/production-mrp-run.entity';
+import { OPEN_WORK_ORDER_STATUSES, WORK_ORDER_PRIORITIES, WORK_ORDER_STATUSES, WORK_ORDER_TRANSITIONS, WorkOrderPriority, WorkOrderStatus, ProductionWorkOrder } from './entities/production-work-order.entity';
+import { MrpAction, MrpLine, MrpRunTotals, ProductionMrpRun } from './entities/production-mrp-run.entity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
@@ -164,12 +151,12 @@ export class ProductionService {
     });
   }
 
-  private componentRows(components: ComponentInput[], orgId: string, workOrderId: string) {
+  private componentRows(components: ComponentInput[], orgId: string, work_order_id: string) {
     const repo = this.componentIssueRepo;
     return components.map((component) =>
       repo.create({
         organization_id: orgId,
-        work_order_id: workOrderId,
+        work_order_id: work_order_id,
         sku: component.sku,
         component_name: component.component_name,
         specification: component.specification,
@@ -726,6 +713,9 @@ export class ProductionService {
       where: { id, organization_id: orgId },
     });
     if (!workOrder) throw new NotFoundException('Work order not found');
+    if (workOrder.status === 'released') {
+      throw new ConflictException('Work order is already released');
+    }
     this.assertTransition(workOrder.status, 'released');
 
     const componentIssues = await this.findComponentIssues(
@@ -992,12 +982,12 @@ export class ProductionService {
           if (!item) continue;
           await this.inventoryService.recordStockMovement(
             {
-              item_id: item.id,
-              warehouse_id: item.warehouse_id,
+              itemId: item.id,
+              warehouseId: item.warehouse_id,
               movement_type: 'out',
               quantity: num(issue.issued_quantity),
               reference: result.workOrder.work_order_number,
-              reference_type: 'production_work_order',
+              referenceType: 'production_work_order',
               notes: `Issued to ${result.workOrder.work_order_number} (${issue.component_name})`,
               performed_by: actor.id,
             },
@@ -1156,12 +1146,12 @@ export class ProductionService {
         if (item) {
           await this.inventoryService.recordStockMovement(
             {
-              item_id: item.id,
-              warehouse_id: item.warehouse_id,
+              itemId: item.id,
+              warehouseId: item.warehouse_id,
               movement_type: 'in',
               quantity: producedQuantity,
               reference: result.workOrder.work_order_number,
-              reference_type: 'production_work_order',
+              referenceType: 'production_work_order',
               notes: `Finished goods from ${result.workOrder.work_order_number}`,
               performed_by: actor.id,
             },

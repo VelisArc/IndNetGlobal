@@ -184,10 +184,10 @@ export class AuthRepository {
     });
   }
 
-  async markEmailVerified(id: string, verifiedAt: Date): Promise<void> {
+  async markEmailVerified(id: string, verified_at: Date): Promise<void> {
     await this.emailVerificationRepo.update(id, {
       is_verified: true,
-      verified_at: verifiedAt,
+      verified_at: verified_at,
     });
   }
 
@@ -210,8 +210,8 @@ export class AuthRepository {
     return this.passwordResetRepo.findOne({ where: { token, is_used: false } });
   }
 
-  async markPasswordResetUsed(id: string, usedAt: Date): Promise<void> {
-    await this.passwordResetRepo.update(id, { is_used: true, used_at: usedAt });
+  async markPasswordResetUsed(id: string, used_at: Date): Promise<void> {
+    await this.passwordResetRepo.update(id, { is_used: true, used_at: used_at });
   }
 
   async deleteUserPasswordResets(userId: string): Promise<void> {

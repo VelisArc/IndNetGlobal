@@ -39,7 +39,7 @@ export const WORK_ORDER_TERMINAL_STATUSES = ['completed', 'cancelled'] as const;
 
 /**
  * Explicit state machine for a work order. Terminal states are never reopened;
- * every other transition below is allowed exactly once it is listed here.
+ * every other transition below is allowed exactly once it is listed here;
  */
 export const WORK_ORDER_TRANSITIONS: Record<
   WorkOrderStatus,
@@ -62,7 +62,7 @@ export interface WorkOrderChecklistResult {
 /**
  * One maintenance job against an asset. `work_order_number` is generated
  * server-side and unique per organisation; breakdown work orders drive the
- * reliability metrics (MTBF / MTTR / availability).
+ * reliability metrics (MTBF / MTTR / availability);
  */
 @Entity('asset_work_orders')
 @Check(
@@ -107,13 +107,13 @@ export class AssetWorkOrder {
   @Column('uuid', { nullable: true })
   plan_id: string | null;
 
-  @Column({ length: 20, default: 'corrective' })
+  @Column({ type: 'varchar', length: 20, default: 'corrective' })
   work_type: WorkOrderType;
 
-  @Column({ length: 20, default: 'open' })
+  @Column({ type: 'varchar', length: 20, default: 'open' })
   status: WorkOrderStatus;
 
-  @Column({ length: 20, default: 'medium' })
+  @Column({ type: 'varchar', length: 20, default: 'medium' })
   priority: WorkOrderPriority;
 
   @Column({ type: 'text', nullable: true })

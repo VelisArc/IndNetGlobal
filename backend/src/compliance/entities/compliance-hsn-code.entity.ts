@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
@@ -34,7 +35,7 @@ export class ComplianceHsnCode {
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
   cess_rate: number;
 
-  @Column({ length: 10, default: 'goods' })
+  @Column({ type: 'varchar', length: 10, default: 'goods' })
   supply_type: SupplyType;
 
   /** Reverse charge applicability for the supply. */

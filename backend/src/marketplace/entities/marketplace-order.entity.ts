@@ -29,10 +29,10 @@ export type MarketplacePaymentStatus =
 /**
  * A one-time marketplace purchase. This is deliberately separate from the
  * procurement purchase-order flow: a personal account or a company can buy a
- * listed product directly, without a quote, approval chain or connection.
+ * listed product directly, without a quote, approval chain or connection;
  *
  * The product name, SKU, price and both organisation names are snapshotted so
- * later catalogue or profile edits cannot rewrite an order's history.
+ * later catalogue or profile edits cannot rewrite an order's history;
  */
 @Entity('marketplace_orders')
 @Index(['order_number'], { unique: true })
@@ -98,11 +98,11 @@ export class MarketplaceOrder {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ length: 30, default: 'pending_payment' })
+  @Column({ type: 'varchar', length: 30, default: 'pending_payment' })
   status: MarketplaceOrderStatus;
 
   /** Snapshot of the listing's fulfilment model at purchase time. */
-  @Column({ length: 20, default: 'self' })
+  @Column({ type: 'varchar', length: 20, default: 'self' })
   shipping_mode: MarketplaceShippingMode;
 
   @Column({ length: 200, nullable: true })
@@ -111,10 +111,10 @@ export class MarketplaceOrder {
   @Column({ length: 120, nullable: true })
   shipping_tracking_number: string;
 
-  @Column({ length: 30, default: 'cod' })
+  @Column({ type: 'varchar', length: 30, default: 'cod' })
   payment_method: 'online' | 'cod';
 
-  @Column({ length: 30, default: 'unpaid' })
+  @Column({ type: 'varchar', length: 30, default: 'unpaid' })
   payment_status: MarketplacePaymentStatus;
 
   @Column({ length: 30, nullable: true })
@@ -129,7 +129,7 @@ export class MarketplaceOrder {
   /**
    * Snapshot of the seller's own collection details (UPI id / payment link /
    * instructions) at purchase time. Online product payments settle directly
-   * between buyer and seller; the platform does not process them.
+   * between buyer and seller; the platform does not process them;
    */
   @Column({ type: 'simple-json', nullable: true })
   seller_payment_details: {
@@ -174,3 +174,4 @@ export class MarketplaceOrder {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

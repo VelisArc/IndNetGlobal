@@ -35,7 +35,7 @@ export type CrmLifecycle = (typeof CRM_LIFECYCLES)[number];
  * A CRM contact is either a person or a company record. Contacts are the
  * anchor of the sales pipeline: deals are always attached to exactly one
  * contact, and activities may hang off a contact, a deal, or neither's
- * counterpart.
+ * counterpart;
  */
 @Entity('crm_contacts')
 @Check('CHK_crm_contacts_type', "contact_type IN ('person','company')")
@@ -57,7 +57,7 @@ export class CrmContact {
   @Column()
   organization_id: string;
 
-  @Column({ length: 20, default: 'person' })
+  @Column({ type: 'varchar', length: 20, default: 'person' })
   contact_type: CrmContactType;
 
   @Column({ length: 240 })
@@ -75,10 +75,10 @@ export class CrmContact {
   @Column({ length: 40, nullable: true })
   phone: string | null;
 
-  @Column({ length: 20, default: 'manual' })
+  @Column({ type: 'varchar', length: 20, default: 'manual' })
   source: CrmContactSource;
 
-  @Column({ length: 24, default: 'lead' })
+  @Column({ type: 'varchar', length: 24, default: 'lead' })
   lifecycle: CrmLifecycle;
 
   @Column({ type: 'simple-json', default: '[]' })
@@ -99,7 +99,7 @@ export class CrmContact {
   @Column({ type: 'text', default: '' })
   notes: string;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   next_follow_up_at: Date | null;
 
   @Column('uuid', { nullable: true })

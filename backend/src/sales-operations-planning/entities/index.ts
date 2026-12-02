@@ -1,0 +1,1 @@
+export * from './sales-operations-planning.entity';

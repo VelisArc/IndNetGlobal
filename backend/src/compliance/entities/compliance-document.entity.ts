@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
@@ -24,14 +25,14 @@ export const COMPLIANCE_DOC_STATUSES = [
 export type ComplianceDocStatus = (typeof COMPLIANCE_DOC_STATUSES)[number];
 
 /**
- * Locally generated compliance artifact.
+ * Locally generated compliance artifact;
  *
  * IMPORTANT SCOPE: this ledger stores the payloads, references, integrity
  * digests and validity dates produced by the workspace. Registration numbers
  * (IRN, EWB number, ACK numbers) are NOT issued here — those come from the
  * GST System / e-way bill portal. Fields exist so registered references can be
  * recorded and reconciled, but the platform itself never claims to be a
- * registered GSP.
+ * registered GSP;
  */
 @Entity('compliance_documents')
 @Check(
@@ -51,13 +52,13 @@ export class ComplianceDocument {
   @Column()
   organization_id: string;
 
-  @Column({ length: 40 })
+  @Column({ type: 'varchar', length: 40 })
   doc_type: ComplianceDocType;
 
   @Column({ length: 80 })
   doc_reference: string;
 
-  @Column({ length: 30, default: 'generated' })
+  @Column({ type: 'varchar', length: 30, default: 'generated' })
   status: ComplianceDocStatus;
 
   @Column('uuid', { nullable: true })
@@ -117,22 +118,22 @@ export class ComplianceDocument {
   @Column({ length: 100, default: '' })
   ack_number: string;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   ack_date: Date | null;
 
   @Column({ type: 'text', default: '' })
   signed_qr_code: string;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   cancellation_date: Date | null;
 
   @Column({ length: 300, default: '' })
   cancellation_reason: string;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   valid_from: Date | null;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   valid_until: Date | null;
 
   @Column({ length: 100, default: '' })

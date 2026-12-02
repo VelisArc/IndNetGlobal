@@ -21,6 +21,7 @@ import type {
 } from '../entities/supplier-invoice.entity';
 import type {
   MatchStatus,
+  ExceptionReason,
 } from '../entities/p2p-match.entity';
 
 const STATUSES: InvoiceStatus[] = [

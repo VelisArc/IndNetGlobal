@@ -1,0 +1,630 @@
+﻿src/advanced-reporting/controllers/advanced-reporting.controller.ts(19,27): error TS2307: Cannot find module '../../guards/auth.guard' or its corresponding type declarations.
+src/advanced-reporting/controllers/advanced-reporting.controller.ts(20,34): error TS2307: Cannot find module '../../guards/permissions.guard' or its corresponding type declarations.
+src/advanced-reporting/controllers/advanced-reporting.controller.ts(21,36): error TS2307: Cannot find module '../../guards/permissions.decorator' or its corresponding type declarations.
+src/advanced-reporting/controllers/advanced-reporting.controller.ts(22,29): error TS2307: Cannot find module '../../auth/decorators/current-user.decorator' or its corresponding type declarations.
+src/advanced-reporting/controllers/advanced-reporting.controller.ts(23,22): error TS2307: Cannot find module '../../auth/entities/user.entity' or its corresponding type declarations.
+src/advanced-reporting/services/advanced-reporting.service.ts(26,22): error TS2307: Cannot find module '../../auth/entities/user.entity' or its corresponding type declarations.
+src/advanced-reporting/services/advanced-reporting.service.ts(28,38): error TS2307: Cannot find module '../../notifications/notifications.service' or its corresponding type declarations.
+src/advanced-reporting/services/advanced-reporting.service.ts(154,12): error TS2339: Property 'last_updated_by' does not exist on type 'ReportDefinition'.
+src/advanced-reporting/services/advanced-reporting.service.ts(167,12): error TS2339: Property 'last_updated_by' does not exist on type 'ReportDefinition'.
+src/advanced-reporting/services/advanced-reporting.service.ts(349,15): error TS2339: Property 'last_updated_by' does not exist on type 'Dashboard'.
+src/advanced-reporting/services/advanced-reporting.service.ts(367,33): error TS2322: Type '{ id: string; type: "text" | "image" | "custom" | "report" | "table" | "chart" | "kpi" | "iframe"; title: string; config: Record<string, any>; position: { x: number; y: number; w: number; h: number; }; ... 5 more ...; drill_down_enabled: boolean; } | { ...; }' is not assignable to type '{ id: string; type: "text" | "image" | "custom" | "report" | "table" | "chart" | "kpi" | "iframe"; title: string; config: Record<string, any>; position: { x: number; y: number; w: number; h: number; }; ... 5 more ...; drill_down_enabled: boolean; }'.
+  Type '{ id: string; type: "text" | "image" | "custom" | "report" | "table" | "chart" | "kpi" | "iframe"; title: string; config: Record<string, any>; position: { x: number; y: number; w: number; h: number; }; ... 5 more ...; drillDownEnabled: boolean; }' is missing the following properties from type '{ id: string; type: "text" | "image" | "custom" | "report" | "table" | "chart" | "kpi" | "iframe"; title: string; config: Record<string, any>; position: { x: number; y: number; w: number; h: number; }; ... 5 more ...; drill_down_enabled: boolean; }': refresh_interval, drill_down_enabled
+src/advanced-reporting/services/advanced-reporting.service.ts(367,70): error TS2739: Type '{ id: string; type: "text" | "image" | "custom" | "report" | "table" | "chart" | "kpi" | "iframe"; title: string; config: Record<string, any>; position: { x: number; y: number; w: number; h: number; }; ... 5 more ...; drillDownEnabled: boolean; }' is missing the following properties from type '{ id: string; type: "text" | "image" | "custom" | "report" | "table" | "chart" | "kpi" | "iframe"; title: string; config: Record<string, any>; position: { x: number; y: number; w: number; h: number; }; ... 5 more ...; drill_down_enabled: boolean; }': refresh_interval, drill_down_enabled
+src/advanced-reporting/services/advanced-reporting.service.ts(812,58): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ReportDefinition>[]): ReportDefinition[]', gave the following error.
+    Argument of type '{ organization_id: string; status: string; published_at: Date; code: string; name: string; description: string; category: string; report_type: string; data_source: { primary_entity: string; filters: { ...; }[]; group_by: string[]; order_by: { ...; }[]; }; columns: ({ ...; } | ... 1 more ... | { ...; })[]; visualizat...' is not assignable to parameter of type 'DeepPartial<ReportDefinition>[]'.
+      Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<ReportDefinition>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ReportDefinition>): ReportDefinition', gave the following error.
+    Argument of type '{ organization_id: string; status: "published"; published_at: Date; code: string; name: string; description: string; category: string; report_type: string; data_source: { primary_entity: string; filters: { ...; }[]; group_by: string[]; order_by: { ...; }[]; }; columns: ({ ...; } | ... 1 more ... | { ...; })[]; visua...' is not assignable to parameter of type 'DeepPartial<ReportDefinition>'.
+      Type '{ organization_id: string; status: "published"; published_at: Date; code: string; name: string; description: string; category: string; report_type: string; data_source: { primary_entity: string; filters: { ...; }[]; group_by: string[]; order_by: { ...; }[]; }; columns: ({ ...; } | ... 1 more ... | { ...; })[]; visua...' is not assignable to type 'DeepPartial<ReportDefinition>'.
+        Type '{ organization_id: string; status: "published"; published_at: Date; code: string; name: string; description: string; category: string; report_type: string; data_source: { primary_entity: string; filters: { ...; }[]; group_by: string[]; order_by: { ...; }[]; }; columns: ({ ...; } | ... 1 more ... | { ...; })[]; visua...' is not assignable to type '{ id?: string; organization_id?: string; organization?: DeepPartial<Organization>; code?: string; name?: string; description?: string; category?: DeepPartial<"custom" | "operations" | ... 8 more ... | "executive">; ... 14 more ...; published_at?: DeepPartial<...>; }'.
+          Types of property 'category' are incompatible.
+            Type 'string' is not assignable to type 'DeepPartial<"custom" | "operations" | "quality" | "inventory" | "supplier" | "financial" | "procurement" | "risk" | "compliance" | "esg" | "executive">'.
+src/advanced-reporting/services/advanced-reporting.service.ts(885,52): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<KPIDefinition>[]): KPIDefinition[]', gave the following error.
+    Argument of type '{ organization_id: string; is_active: boolean; code: string; name: string; description: string; category: string; kpi_type: string; formula: { type: string; expression: string; }; targets: { target_value: number; ... 5 more ...; baseline_period: string; }; visualization: { ...; }; calculation: { ...; }; alerts: { .....' is not assignable to parameter of type 'DeepPartial<KPIDefinition>[]'.
+      Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<KPIDefinition>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<KPIDefinition>): KPIDefinition', gave the following error.
+    Argument of type '{ organization_id: string; is_active: true; code: string; name: string; description: string; category: string; kpi_type: string; formula: { type: string; expression: string; }; targets: { target_value: number; ... 5 more ...; baseline_period: string; }; visualization: { ...; }; calculation: { ...; }; alerts: { ...; ...' is not assignable to parameter of type 'DeepPartial<KPIDefinition>'.
+      Type '{ organization_id: string; is_active: true; code: string; name: string; description: string; category: string; kpi_type: string; formula: { type: string; expression: string; }; targets: { target_value: number; ... 5 more ...; baseline_period: string; }; visualization: { ...; }; calculation: { ...; }; alerts: { ...; ...' is not assignable to type 'DeepPartial<KPIDefinition>'.
+        Type '{ organization_id: string; is_active: true; code: string; name: string; description: string; category: string; kpi_type: string; formula: { type: string; expression: string; }; targets: { target_value: number; ... 5 more ...; baseline_period: string; }; visualization: { ...; }; calculation: { ...; }; alerts: { ...; ...' is not assignable to type '{ id?: string; organization_id?: string; organization?: DeepPartial<Organization>; code?: string; name?: string; description?: string; category?: DeepPartial<"custom" | "operations" | ... 8 more ... | "hr">; ... 10 more ...; updated_at?: DeepPartial<...>; }'.
+          Types of property 'category' are incompatible.
+            Type 'string' is not assignable to type 'DeepPartial<"custom" | "operations" | "quality" | "inventory" | "supplier" | "financial" | "procurement" | "risk" | "compliance" | "esg" | "hr">'.
+src/ai-agent-orchestration/ai-agent-orchestration.controller.ts(15,41): error TS2307: Cannot find module '../../auth/decorators' or its corresponding type declarations.
+src/ai-agent-orchestration/ai-agent-orchestration.controller.ts(37,22): error TS2307: Cannot find module '../../auth/entities/user.entity' or its corresponding type declarations.
+src/ai-agent-orchestration/ai-agent-orchestration.service.ts(38,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/auction/dto/auction.dto.ts(85,10): error TS1272: A type referenced in a decorated signature must be imported with 'import type' or a namespace import when 'isolatedModules' and 'emitDecoratorMetadata' are enabled.
+src/business-intelligence/bi.controller.ts(56,29): error TS2307: Cannot find module '../auth/current-user.decorator' or its corresponding type declarations.
+src/business-intelligence/bi.module.ts(13,10): error TS2305: Module '"../iam/iam.module"' has no exported member 'OrganizationsModule'.
+src/business-intelligence/bi.module.ts(14,10): error TS2305: Module '"../iam/iam.module"' has no exported member 'UsersModule'.
+src/business-intelligence/bi.service.ts(61,10): error TS2305: Module '"../utils/crypto.util"' has no exported member 'EncryptionService'.
+src/business-intelligence/bi.service.ts(167,32): error TS2339: Property 'log' does not exist on type 'ActivityService'.
+src/business-intelligence/bi.service.ts(442,37): error TS2304: Cannot find name 'BiFieldSchema'.
+src/business-intelligence/bi.service.ts(447,19): error TS2304: Cannot find name 'BiFieldSchema'.
+src/business-intelligence/bi.service.ts(526,41): error TS2339: Property 'variables' does not exist on type '{ query?: string; parameters?: Record<string, any>; endpoint?: string; method?: string; headers?: Record<string, string>; body?: any; functionName?: string; functionParams?: Record<string, any>; }'.
+src/business-intelligence/bi.service.ts(527,50): error TS2339: Property 'variables' does not exist on type '{ query?: string; parameters?: Record<string, any>; endpoint?: string; method?: string; headers?: Record<string, string>; body?: any; functionName?: string; functionParams?: Record<string, any>; }'.
+src/business-intelligence/bi.service.ts(762,37): error TS2304: Cannot find name 'BiFieldSchema'.
+src/business-intelligence/bi.service.ts(767,17): error TS2304: Cannot find name 'BiFieldSchema'.
+src/business-intelligence/bi.service.ts(798,26): error TS2304: Cannot find name 'BiReportBranding'.
+src/business-intelligence/bi.service.ts(1021,13): error TS2741: Property 'deliveries' is missing in type '{ status: "failed"; startedAt: Date; completedAt: Date; duration: number; rowCount: number; outputSize: number; format: ReportFormat; error: any; }' but required in type 'BiRunResult'.
+src/business-intelligence/bi.service.ts(1062,25): error TS2488: Type 'undefined[] | Record<string, string>' must have a '[Symbol.iterator]()' method that returns an iterator.
+src/calendar/services/calendar.service.ts(188,21): error TS2353: Object literal may only specify known properties, and '$gte' does not exist in type 'Date | FindOperator<Date>'.
+src/cash-flow-optimization/controllers/cash-flow-optimization.controller.ts(19,27): error TS2307: Cannot find module '../../guards/auth.guard' or its corresponding type declarations.
+src/cash-flow-optimization/controllers/cash-flow-optimization.controller.ts(20,34): error TS2307: Cannot find module '../../guards/permissions.guard' or its corresponding type declarations.
+src/cash-flow-optimization/controllers/cash-flow-optimization.controller.ts(21,36): error TS2307: Cannot find module '../../guards/permissions.decorator' or its corresponding type declarations.
+src/cash-flow-optimization/controllers/cash-flow-optimization.controller.ts(22,29): error TS2307: Cannot find module '../../auth/decorators/current-user.decorator' or its corresponding type declarations.
+src/cash-flow-optimization/controllers/cash-flow-optimization.controller.ts(107,46): error TS2339: Property 'split' does not exist on type 'string[]'.
+src/cash-flow-optimization/controllers/cash-flow-optimization.controller.ts(108,43): error TS2339: Property 'split' does not exist on type 'string[]'.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(27,10): error TS2724: '"../../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(146,24): error TS2345: Argument of type 'CashFlowForecast[]' is not assignable to parameter of type 'CashFlowForecast'.
+  Type 'CashFlowForecast[]' is missing the following properties from type 'CashFlowForecast': id, organization_id, organization, forecast_date, and 24 more.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(777,23): error TS2339: Property 'supplier_id' does not exist on type 'Invoice'.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(797,26): error TS2339: Property 'early_payment_discount' does not exist on type 'Invoice'.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(797,56): error TS2339: Property 'early_payment_discount' does not exist on type 'Invoice'.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(800,27): error TS2339: Property 'early_payment_discount' does not exist on type 'Invoice'.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(801,28): error TS2339: Property 'early_payment_discount_days' does not exist on type 'Invoice'.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(802,86): error TS2339: Property 'early_payment_discount' does not exist on type 'Invoice'.
+src/cash-flow-optimization/services/cash-flow-optimization.service.ts(1146,24): error TS2339: Property 'EVERY_MONTH_1ST_AT_7AM' does not exist on type 'typeof CronExpression'.
+src/developer-platform/developer-platform.controller.ts(19,10): error TS2305: Module '"../iam/entities/user.entity"' has no exported member 'UserRole'.
+src/developer-platform/developer-platform.controller.ts(286,5): error TS2322: Type 'DeveloperApplication' is not assignable to type 'DeveloperApplication & { credentials?: { client_id: string; client_secret: string; }; }'.
+  Type 'DeveloperApplication' is not assignable to type '{ credentials?: { client_id: string; client_secret: string; }; }'.
+    Types of property 'credentials' are incompatible.
+      Type 'DeveloperApplicationCredential[]' is missing the following properties from type '{ client_id: string; client_secret: string; }': client_id, client_secret
+src/developer-platform/developer-platform.service.ts(37,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/developer-platform/developer-platform.service.ts(830,11): error TS2322: Type 'Record<string, number>' is not assignable to type '(() => string) | _QueryDeepPartialEntity<Record<string, any>>'.
+src/developer-platform/developer-platform.service.ts(831,11): error TS2322: Type 'Record<string, number>' is not assignable to type '(() => string) | _QueryDeepPartialEntity<Record<string, any>>'.
+src/developer-platform/developer-platform.service.ts(832,11): error TS2322: Type 'Record<string, number>' is not assignable to type '(() => string) | _QueryDeepPartialEntity<Record<string, any>>'.
+src/digital-assets/service.ts(96,15): error TS2552: Cannot find name 'DigitalAssetStatus'. Did you mean 'DigitalAsset'?
+src/document-intelligence/document-intelligence.controller.ts(40,29): error TS2307: Cannot find module '../auth/current-user.decorator' or its corresponding type declarations.
+src/document-intelligence/document-intelligence.controller.ts(178,21): error TS1272: A type referenced in a decorated signature must be imported with 'import type' or a namespace import when 'isolatedModules' and 'emitDecoratorMetadata' are enabled.
+src/document-intelligence/document-intelligence.controller.ts(252,37): error TS2693: 'DocumentTemplate' only refers to a type, but is being used as a value here.
+src/document-intelligence/document-intelligence.module.ts(13,10): error TS2305: Module '"../iam/iam.module"' has no exported member 'OrganizationsModule'.
+src/document-intelligence/document-intelligence.module.ts(14,10): error TS2305: Module '"../iam/iam.module"' has no exported member 'UsersModule'.
+src/document-intelligence/document-intelligence.service.ts(45,10): error TS2305: Module '"../utils/crypto.util"' has no exported member 'EncryptionService'.
+src/document-intelligence/document-intelligence.service.ts(138,50): error TS2339: Property 'upload' does not exist on type 'StorageService'.
+src/document-intelligence/document-intelligence.service.ts(190,32): error TS2339: Property 'log' does not exist on type 'ActivityService'.
+src/document-intelligence/document-intelligence.service.ts(378,11): error TS2740: Type '{ invoice: { name: string; label: string; type: string; required: boolean; }[]; purchase_order: { name: string; label: string; type: string; required: boolean; }[]; delivery_note: { name: string; label: string; type: string; required: boolean; }[]; contract: { ...; }[]; }' is missing the following properties from type 'Record<DocumentType, any[]>': packing_list, bill_of_lading, customs_declaration, certificate_of_origin, and 22 more.
+src/document-intelligence/document-intelligence.service.ts(589,11): error TS2322: Type 'string' is not assignable to type '"classification" | "ocr" | "preprocessing" | "validation" | "storage" | "upload" | "extraction" | "callback"'.
+src/document-intelligence/document-intelligence.service.ts(722,42): error TS2367: This comparison appears to be unintentional because the types 'ValidationStatus.PASSED | ValidationStatus.FAILED' and 'ValidationStatus.WARNING' have no overlap.
+src/document-intelligence/document-intelligence.service.ts(732,38): error TS2367: This comparison appears to be unintentional because the types 'ValidationStatus.PASSED | ValidationStatus.FAILED' and 'ValidationStatus.SKIPPED' have no overlap.
+src/document-intelligence/document-intelligence.service.ts(863,46): error TS2339: Property 'download' does not exist on type 'StorageService'.
+src/document-intelligence/document-intelligence.service.ts(921,33): error TS2339: Property 'delete' does not exist on type 'StorageService'.
+src/document-intelligence/document-intelligence.service.ts(985,7): error TS2322: Type '"created_at" | "updated_at" | "processed_at" | "confidence" | "filename"' is not assignable to type '"created_at" | "updated_at" | "processed_at" | "filename"'.
+  Type '"confidence"' is not assignable to type '"created_at" | "updated_at" | "processed_at" | "filename"'.
+src/document-intelligence/document-intelligence.service.ts(1025,5): error TS2322: Type '{ isActive: true; isDefault: boolean; created_by: string; created_at: Date; updated_at: Date; name: string; description?: string; documentType: DocumentType; category: DocumentCategory; ... 5 more ...; organization_id: string; }' is not assignable to type 'DocumentTemplate'.
+  Property 'ocrConfig' is optional in type '{ isActive: true; isDefault: boolean; created_by: string; created_at: Date; updated_at: Date; name: string; description?: string; documentType: DocumentType; category: DocumentCategory; ... 5 more ...; organization_id: string; }' but required in type 'DocumentTemplate'.
+src/document-intelligence/document-intelligence.service.ts(1097,9): error TS2322: Type '"unknown"' is not assignable to type '"classification" | "ocr" | "preprocessing" | "validation" | "storage" | "upload" | "extraction" | "callback"'.
+src/document-intelligence/entities/document-processing.entity.ts(235,20): error TS2693: 'DocumentVersion' only refers to a type, but is being used as a value here.
+src/document-intelligence/entities/document-processing.entity.ts(235,56): error TS2339: Property 'document' does not exist on type 'unknown'.
+src/expenses/expenses.service.spec.ts(124,16): error TS2339: Property 'policy_number' does not exist on type 'ExpensePolicy'.
+src/expenses/expenses.service.spec.ts(288,15): error TS2339: Property '__rows' does not exist on type '{ create: Mock<any, [value: any], any>; save: Mock<Promise<any>, [value: any], any>; findOne: Mock<Promise<any>, [opts: any], any>; find: Mock<Promise<any[]>, [opts?: ...], any>; count: Mock<...>; delete: Mock<...>; createQueryBuilder: Mock<...>; }'.
+src/expenses/expenses.service.ts(163,57): error TS2345: Argument of type 'string' is not assignable to parameter of type '"other" | "training" | "travel" | "transport" | "accommodation" | "meals" | "communication" | "office_supplies" | "software" | "client_entertainment" | "medical" | "fuel" | "courier"'.
+src/expenses/expenses.service.ts(198,36): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ExpensePolicy>[]): ExpensePolicy[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<ExpensePolicy>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ExpensePolicy>): ExpensePolicy', gave the following error.
+    Object literal may only specify known properties, and 'policy_number' does not exist in type 'DeepPartial<ExpensePolicy>'.
+src/expenses/expenses.service.ts(235,26): error TS2339: Property 'id' does not exist on type 'ExpensePolicy[]'.
+src/expenses/expenses.service.ts(236,35): error TS2339: Property 'category' does not exist on type 'ExpensePolicy[]'.
+src/expenses/expenses.service.ts(236,58): error TS2339: Property 'limit_amount' does not exist on type 'ExpensePolicy[]'.
+src/expenses/expenses.service.ts(239,24): error TS2339: Property 'id' does not exist on type 'ExpensePolicy[]'.
+src/expenses/expenses.service.ts(240,23): error TS2339: Property 'category' does not exist on type 'ExpensePolicy[]'.
+src/expenses/expenses.service.ts(241,27): error TS2339: Property 'limit_amount' does not exist on type 'ExpensePolicy[]'.
+src/expenses/expenses.service.ts(243,5): error TS2740: Type 'ExpensePolicy[]' is missing the following properties from type 'ExpensePolicy': id, organization_id, name, category, and 10 more.
+src/expenses/expenses.service.ts(469,34): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ExpenseClaim>[]): ExpenseClaim[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<ExpenseClaim>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ExpenseClaim>): ExpenseClaim', gave the following error.
+    Object literal may only specify known properties, but 'created_by' does not exist in type 'DeepPartial<ExpenseClaim>'. Did you mean to write 'created_at'?
+src/expenses/expenses.service.ts(492,26): error TS2339: Property 'id' does not exist on type 'ExpenseClaim[]'.
+src/expenses/expenses.service.ts(493,39): error TS2339: Property 'claim_number' does not exist on type 'ExpenseClaim[]'.
+src/expenses/expenses.service.ts(496,23): error TS2339: Property 'id' does not exist on type 'ExpenseClaim[]'.
+src/expenses/expenses.service.ts(497,27): error TS2339: Property 'claim_number' does not exist on type 'ExpenseClaim[]'.
+src/expenses/expenses.service.ts(498,26): error TS2339: Property 'claimant_id' does not exist on type 'ExpenseClaim[]'.
+src/expenses/expenses.service.ts(500,5): error TS2740: Type 'ExpenseClaim[]' is missing the following properties from type 'ExpenseClaim': id, organization_id, claim_number, title, and 23 more.
+src/expenses/expenses.service.ts(706,13): error TS2322: Type 'Date' is not assignable to type 'string'.
+src/field-service/entities/field-service.entity.ts(17,10): error TS2305: Module '"../../production/entities/production-work-order.entity"' has no exported member 'WorkOrder'.
+src/field-service/field-service.controller.ts(15,10): error TS2305: Module '"../auth/decorators/roles.decorator"' has no exported member 'CurrentUser'.
+src/field-service/field-service.controller.ts(15,23): error TS2305: Module '"../auth/decorators/roles.decorator"' has no exported member 'CurrentOrg'.
+src/field-service/field-service.controller.ts(224,32): error TS2341: Property 'appointmentRepo' is private and only accessible within class 'FieldServiceService'.
+src/field-service/field-service.controller.ts(461,32): error TS2341: Property 'contractRepo' is private and only accessible within class 'FieldServiceService'.
+src/field-service/field-service.controller.ts(505,28): error TS2341: Property 'slaRepo' is private and only accessible within class 'FieldServiceService'.
+src/field-service/field-service.controller.ts(506,40): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<ServiceSla> | FindOptionsWhere<ServiceSla>[]'.
+src/field-service/field-service.service.ts(43,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/field-service/field-service.service.ts(152,52): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ServiceRequest>[]): ServiceRequest[]', gave the following error.
+    Object literal may only specify known properties, and 'service_request_number' does not exist in type 'DeepPartial<ServiceRequest>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ServiceRequest>): ServiceRequest', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<ServiceRequest>'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(163,36): error TS2345: Argument of type 'ServiceRequest[]' is not assignable to parameter of type 'ServiceRequest'.
+  Type 'ServiceRequest[]' is missing the following properties from type 'ServiceRequest': id, service_request_number, title, description, and 37 more.
+src/field-service/field-service.service.ts(166,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(170,23): error TS2339: Property 'id' does not exist on type 'ServiceRequest[]'.
+src/field-service/field-service.service.ts(175,5): error TS2740: Type 'ServiceRequest[]' is missing the following properties from type 'ServiceRequest': id, service_request_number, title, description, and 37 more.
+src/field-service/field-service.service.ts(250,20): error TS2551: Property 'triagedById' does not exist on type 'ServiceRequest'. Did you mean 'triagedBy'?
+src/field-service/field-service.service.ts(267,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(369,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ServiceAppointment>[]): ServiceAppointment[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<ServiceAppointment>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ServiceAppointment>): ServiceAppointment', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<ServiceAppointment>'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(388,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(392,23): error TS2339: Property 'id' does not exist on type 'ServiceAppointment[]'.
+src/field-service/field-service.service.ts(397,5): error TS2740: Type 'ServiceAppointment[]' is missing the following properties from type 'ServiceAppointment': id, serviceRequest, service_request_id, technician, and 19 more.
+src/field-service/field-service.service.ts(422,84): error TS2339: Property 'ON_HOLD' does not exist on type 'typeof AppointmentStatus'.
+src/field-service/field-service.service.ts(423,26): error TS2339: Property 'ON_HOLD' does not exist on type 'typeof AppointmentStatus'.
+src/field-service/field-service.service.ts(470,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(550,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<Technician>[]): Technician[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<Technician>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<Technician>): Technician', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<Technician>'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(557,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(561,23): error TS2339: Property 'id' does not exist on type 'Technician[]'.
+src/field-service/field-service.service.ts(562,37): error TS2339: Property 'employee_id' does not exist on type 'Technician[]'.
+src/field-service/field-service.service.ts(565,5): error TS2740: Type 'Technician[]' is missing the following properties from type 'Technician': id, organization, organization_id, user, and 21 more.
+src/field-service/field-service.service.ts(618,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<TechnicianSkill>[]): TechnicianSkill[]', gave the following error.
+    Object literal may only specify known properties, and 'technicianId' does not exist in type 'DeepPartial<TechnicianSkill>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<TechnicianSkill>): TechnicianSkill', gave the following error.
+    Object literal may only specify known properties, but 'technicianId' does not exist in type 'DeepPartial<TechnicianSkill>'. Did you mean to write 'technician_id'?
+src/field-service/field-service.service.ts(621,5): error TS2740: Type 'TechnicianSkill[]' is missing the following properties from type 'TechnicianSkill': id, technician, technician_id, skill_category, and 8 more.
+src/field-service/field-service.service.ts(650,36): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<TechnicianSchedule>[]): TechnicianSchedule[]', gave the following error.
+    Object literal may only specify known properties, and 'technician_id' does not exist in type 'DeepPartial<TechnicianSchedule>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<TechnicianSchedule>): TechnicianSchedule', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<TechnicianSchedule>'.
+src/field-service/field-service.service.ts(776,54): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<ServiceSla> | FindOptionsWhere<ServiceSla>[]'.
+src/field-service/field-service.service.ts(790,54): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<ServiceSla> | FindOptionsWhere<ServiceSla>[]'.
+src/field-service/field-service.service.ts(820,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ServicePart>[]): ServicePart[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<ServicePart>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ServicePart>): ServicePart', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<ServicePart>'.
+src/field-service/field-service.service.ts(826,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(830,23): error TS2339: Property 'id' does not exist on type 'ServicePart[]'.
+src/field-service/field-service.service.ts(833,5): error TS2740: Type 'ServicePart[]' is missing the following properties from type 'ServicePart': id, serviceRequest, service_request_id, appointment, and 16 more.
+src/field-service/field-service.service.ts(843,28): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<ServicePart> | FindOptionsWhere<ServicePart>[]'.
+src/field-service/field-service.service.ts(859,35): error TS2339: Property 'adjustStock' does not exist on type 'InventoryService'.
+src/field-service/field-service.service.ts(892,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ServiceTimeEntry>[]): ServiceTimeEntry[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<ServiceTimeEntry>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ServiceTimeEntry>): ServiceTimeEntry', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<ServiceTimeEntry>'.
+src/field-service/field-service.service.ts(895,5): error TS2740: Type 'ServiceTimeEntry[]' is missing the following properties from type 'ServiceTimeEntry': id, serviceRequest, service_request_id, appointment, and 14 more.
+src/field-service/field-service.service.ts(908,32): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ServiceNote>[]): ServiceNote[]', gave the following error.
+    Object literal may only specify known properties, and 'service_request_id' does not exist in type 'DeepPartial<ServiceNote>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ServiceNote>): ServiceNote', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<ServiceNote>'.
+src/field-service/field-service.service.ts(917,5): error TS2740: Type 'ServiceNote[]' is missing the following properties from type 'ServiceNote': id, serviceRequest, service_request_id, appointment, and 9 more.
+src/field-service/field-service.service.ts(947,40): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<ServiceContract>[]): ServiceContract[]', gave the following error.
+    Object literal may only specify known properties, and 'contract_number' does not exist in type 'DeepPartial<ServiceContract>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<ServiceContract>): ServiceContract', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<ServiceContract>'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(960,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/field-service/field-service.service.ts(964,23): error TS2339: Property 'id' does not exist on type 'ServiceContract[]'.
+src/field-service/field-service.service.ts(968,5): error TS2740: Type 'ServiceContract[]' is missing the following properties from type 'ServiceContract': id, contract_number, name, description, and 25 more.
+src/field-service/field-service.service.ts(994,24): error TS2551: Property 'EVERY_15_MINUTES' does not exist on type 'typeof CronExpression'. Did you mean 'EVERY_5_MINUTES'?
+src/financial-management/controllers/financial-management.controller.ts(15,10): error TS2305: Module '"../../auth/decorators/roles.decorator"' has no exported member 'CurrentUser'.
+src/financial-management/controllers/financial-management.controller.ts(15,23): error TS2305: Module '"../../auth/decorators/roles.decorator"' has no exported member 'CurrentOrg'.
+src/financial-management/controllers/financial-management.controller.ts(451,118): error TS18004: No value exists in scope for the shorthand property 'organizationId'. Either declare one or provide an initializer.
+src/financial-management/financial-management.service.ts(321,7): error TS18004: No value exists in scope for the shorthand property 'applied_rules'. Either declare one or provide an initializer.
+src/financial-management/financial-management.service.ts(552,44): error TS2345: Argument of type '"ar" | "ap"' is not assignable to parameter of type 'AgingType'.
+  Type '"ar"' is not assignable to type 'AgingType'.
+src/financial-management/financial-management.service.ts(560,40): error TS2322: Type '"ar" | "ap"' is not assignable to type 'AgingType | FindOperator<AgingType>'.
+  Type '"ar"' is not assignable to type 'AgingType | FindOperator<AgingType>'.
+src/financial-management/financial-management.service.ts(576,32): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<AgingBucket>[]): AgingBucket[]', gave the following error.
+    Object literal may only specify known properties, and 'total_amount' does not exist in type 'DeepPartial<AgingBucket>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<AgingBucket>): AgingBucket', gave the following error.
+    Type '"ar" | "ap"' is not assignable to type 'AgingType'.
+      Type '"ar"' is not assignable to type 'AgingType'.
+src/financial-management/financial-management.service.ts(608,33): error TS2345: Argument of type '{ organization_id: string; actor_user_id: string; action: string; resource_type: string; metadata: { aging_type: "ar" | "ap"; as_of_date: string; grand_total: number; }; }' is not assignable to parameter of type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'.
+  Property 'resource_id' is missing in type '{ organization_id: string; actor_user_id: string; action: string; resource_type: string; metadata: { aging_type: "ar" | "ap"; as_of_date: string; grand_total: number; }; }' but required in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'.
+src/financial-management/financial-management.service.ts(631,7): error TS18004: No value exists in scope for the shorthand property 'total_invoices'. Either declare one or provide an initializer.
+src/financial-management/services/financial-management.service.ts(8,55): error TS2305: Module '"typeorm"' has no exported member 'Sum'.
+src/financial-management/services/financial-management.service.ts(40,10): error TS2724: '"../../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/financial-management/services/financial-management.service.ts(189,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(300,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(332,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(360,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(410,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(506,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(529,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(658,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(685,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(796,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/financial-management/services/financial-management.service.ts(852,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/gdpr/gdpr.controller.ts(78,92): error TS2345: Argument of type 'string' is not assignable to parameter of type 'DataSubjectRequestStatus'.
+src/integration-connectors/service.ts(81,7): error TS2559: Type '({ is_featured: string; } | { name: string; })[]' has no properties in common with type 'FindOptionsOrder<IntegrationTemplate>'.
+src/integration-hub/entities/integration-connector.entity.ts(242,20): error TS2693: 'IntegrationSyncLog' only refers to a type, but is being used as a value here.
+src/integration-hub/entities/integration-connector.entity.ts(242,51): error TS2339: Property 'connector' does not exist on type 'unknown'.
+src/integration-hub/integration-hub.module.ts(24,10): error TS2305: Module '"../compliance/entities/tax-invoice.entity"' has no exported member 'Invoice'.
+src/integration-hub/integration-hub.service.ts(22,10): error TS2305: Module '"../compliance/entities/tax-invoice.entity"' has no exported member 'Invoice'.
+src/integration-hub/integration-hub.service.ts(43,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/integration-hub/integration-hub.service.ts(151,7): error TS2740: Type '{ type: IntegrationType.ERP; provider: IntegrationProvider.SAP; name: string; description: string; default_config: { base_url: string; client: string; use_oauth: true; }; ... 5 more ...; version: number; }' is missing the following properties from type 'IntegrationTemplate': id, default_transform_rules, supported_operations, metadata, and 2 more.
+src/integration-hub/integration-hub.service.ts(197,7): error TS2740: Type '{ type: IntegrationType.ERP; provider: IntegrationProvider.NETSUITE; name: string; description: string; default_config: { account_id: string; use_token_based_auth: true; }; ... 5 more ...; version: number; }' is missing the following properties from type 'IntegrationTemplate': id, default_transform_rules, supported_operations, metadata, and 2 more.
+src/integration-hub/integration-hub.service.ts(237,7): error TS2740: Type '{ type: IntegrationType.ECOMMERCE; provider: IntegrationProvider.SHOPIFY; name: string; description: string; default_config: { shop_domain: string; api_version: string; }; ... 5 more ...; version: number; }' is missing the following properties from type 'IntegrationTemplate': id, default_transform_rules, supported_operations, metadata, and 2 more.
+src/integration-hub/integration-hub.service.ts(271,7): error TS2740: Type '{ type: IntegrationType.LOGISTICS; provider: IntegrationProvider.SHIPROCKET; name: string; description: string; default_config: { base_url: string; }; required_credentials: { ...; }; ... 4 more ...; version: number; }' is missing the following properties from type 'IntegrationTemplate': id, default_transform_rules, supported_operations, metadata, and 2 more.
+src/integration-hub/integration-hub.service.ts(298,7): error TS2740: Type '{ type: IntegrationType.TAX; provider: IntegrationProvider.GSTN; name: string; description: string; default_config: { base_url: string; environment: string; }; ... 5 more ...; version: number; }' is missing the following properties from type 'IntegrationTemplate': id, default_transform_rules, supported_operations, metadata, and 2 more.
+src/integration-hub/integration-hub.service.ts(958,44): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<Category>[]): Category[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<Category>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<Category>): Category', gave the following error.
+    Object literal may only specify known properties, and 'is_active' does not exist in type 'DeepPartial<Category>'.
+src/integration-hub/integration-hub.service.ts(965,22): error TS2339: Property 'id' does not exist on type 'Category[]'.
+src/integration-hub/integration-hub.service.ts(969,11): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<SupplierProfile>[]): SupplierProfile[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<SupplierProfile>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<SupplierProfile>): SupplierProfile', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<SupplierProfile>'.
+src/integration-hub/integration-hub.service.ts(977,22): error TS2339: Property 'id' does not exist on type 'SupplierProfile[]'.
+src/integration-hub/integration-hub.service.ts(1002,11): error TS2353: Object literal may only specify known properties, and 'contact_email' does not exist in type '_QueryDeepPartialEntity<SupplierProfile>'.
+src/integration-hub/integration-hub.service.ts(1021,66): error TS2353: Object literal may only specify known properties, and 'is_active' does not exist in type 'FindOptionsWhere<Category> | FindOptionsWhere<Category>[]'.
+src/integration-hub/integration-hub.service.ts(1034,20): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<InventoryItem> | FindOptionsWhere<InventoryItem>[]'.
+src/integration-hub/integration-hub.service.ts(1166,24): error TS2551: Property 'EVERY_15_MINUTES' does not exist on type 'typeof CronExpression'. Did you mean 'EVERY_5_MINUTES'?
+src/marketplace-advanced/marketplace-advanced.controller.ts(19,10): error TS2305: Module '"../iam/entities/user.entity"' has no exported member 'UserRole'.
+src/marketplace-advanced/marketplace-advanced.service.ts(34,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/marketplace-advanced/marketplace-advanced.service.ts(105,39): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<SupplierProfile> | FindOptionsWhere<SupplierProfile>[]'.
+src/marketplace-advanced/marketplace-advanced.service.ts(713,24): error TS2551: Property 'EVERY_15_MINUTES' does not exist on type 'typeof CronExpression'. Did you mean 'EVERY_5_MINUTES'?
+src/marketplace-advanced/marketplace-advanced.service.ts(1143,17): error TS2339: Property 'maxUses' does not exist on type '{ productId?: string; categoryId?: string; supplierId?: string; buyerId?: string; quantity?: number; timestamp?: Date; }'.
+src/mes/mes.controller.ts(15,10): error TS2305: Module '"../auth/decorators/roles.decorator"' has no exported member 'CurrentUser'.
+src/mes/mes.controller.ts(15,23): error TS2305: Module '"../auth/decorators/roles.decorator"' has no exported member 'CurrentOrg'.
+src/mes/mes.controller.ts(146,15): error TS2551: Property 'closedById' does not exist on type 'WorkOrder'. Did you mean 'closedBy'?
+src/mes/mes.controller.ts(260,43): error TS2341: Property 'routingRepo' is private and only accessible within class 'MesService'.
+src/mes/mes.controller.ts(359,28): error TS2341: Property 'materialTxnRepo' is private and only accessible within class 'MesService'.
+src/mes/mes.controller.ts(441,28): error TS2341: Property 'qualityRepo' is private and only accessible within class 'MesService'.
+src/mes/mes.controller.ts(516,32): error TS2341: Property 'downtimeRepo' is private and only accessible within class 'MesService'.
+src/mes/mes.service.ts(44,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/mes/mes.service.ts(163,42): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<WorkOrder>[]): WorkOrder[]', gave the following error.
+    Object literal may only specify known properties, and 'work_order_number' does not exist in type 'DeepPartial<WorkOrder>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<WorkOrder>): WorkOrder', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<WorkOrder>'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(174,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(178,23): error TS2339: Property 'id' does not exist on type 'WorkOrder[]'.
+src/mes/mes.service.ts(183,5): error TS2740: Type 'WorkOrder[]' is missing the following properties from type 'WorkOrder': id, work_order_number, name, description, and 34 more.
+src/mes/mes.service.ts(250,15): error TS2551: Property 'releasedById' does not exist on type 'WorkOrder'. Did you mean 'releasedBy'?
+src/mes/mes.service.ts(261,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(293,31): error TS1308: 'await' expressions are only allowed within async functions and at the top levels of modules.
+src/mes/mes.service.ts(341,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(392,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(489,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<MaterialTransaction>[]): MaterialTransaction[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<MaterialTransaction>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<MaterialTransaction>): MaterialTransaction', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<MaterialTransaction>'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(499,35): error TS2339: Property 'adjustStock' does not exist on type 'InventoryService'.
+src/mes/mes.service.ts(509,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(513,23): error TS2339: Property 'id' does not exist on type 'MaterialTransaction[]'.
+src/mes/mes.service.ts(517,5): error TS2740: Type 'MaterialTransaction[]' is missing the following properties from type 'MaterialTransaction': id, organization, organization_id, workOrder, and 23 more.
+src/mes/mes.service.ts(533,38): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<Routing>[]): Routing[]', gave the following error.
+    Object literal may only specify known properties, and 'routing_number' does not exist in type 'DeepPartial<Routing>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<Routing>): Routing', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<Routing>'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(548,27): error TS2339: Property 'id' does not exist on type 'Routing[]'.
+src/mes/mes.service.ts(554,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(558,23): error TS2339: Property 'id' does not exist on type 'Routing[]'.
+src/mes/mes.service.ts(562,5): error TS2740: Type 'Routing[]' is missing the following properties from type 'Routing': id, routing_number, name, description, and 17 more.
+src/mes/mes.service.ts(588,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(627,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<WorkCenter>[]): WorkCenter[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<WorkCenter>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<WorkCenter>): WorkCenter', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<WorkCenter>'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(635,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(639,23): error TS2339: Property 'id' does not exist on type 'WorkCenter[]'.
+src/mes/mes.service.ts(640,31): error TS2339: Property 'code' does not exist on type 'WorkCenter[]'.
+src/mes/mes.service.ts(643,5): error TS2740: Type 'WorkCenter[]' is missing the following properties from type 'WorkCenter': id, code, name, description, and 15 more.
+src/mes/mes.service.ts(707,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<OeeRecord>[]): OeeRecord[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<OeeRecord>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<OeeRecord>): OeeRecord', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<OeeRecord>'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(714,5): error TS2740: Type 'OeeRecord[]' is missing the following properties from type 'OeeRecord': id, organization, organization_id, workCenter, and 17 more.
+src/mes/mes.service.ts(736,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<DowntimeEvent>[]): DowntimeEvent[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<DowntimeEvent>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<DowntimeEvent>): DowntimeEvent', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<DowntimeEvent>'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(740,5): error TS2740: Type 'DowntimeEvent[]' is missing the following properties from type 'DowntimeEvent': id, organization, organization_id, workCenter, and 13 more.
+src/mes/mes.service.ts(777,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<QualityInspection>[]): QualityInspection[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<QualityInspection>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<QualityInspection>): QualityInspection', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<QualityInspection>'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(784,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(788,23): error TS2339: Property 'id' does not exist on type 'QualityInspection[]'.
+src/mes/mes.service.ts(791,5): error TS2740: Type 'QualityInspection[]' is missing the following properties from type 'QualityInspection': id, organization, organization_id, workOrder, and 19 more.
+src/mes/mes.service.ts(822,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/mes/mes.service.ts(852,9): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<WorkOrderLabor>[]): WorkOrderLabor[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<WorkOrderLabor>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<WorkOrderLabor>): WorkOrderLabor', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<WorkOrderLabor>'.
+src/mes/mes.service.ts(854,7): error TS2322: Type 'WorkOrderLabor[]' is not assignable to type 'WorkOrderLabor | OperationLabor'.
+src/mes/mes.service.ts(858,9): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<OperationLabor>[]): OperationLabor[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<OperationLabor>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<OperationLabor>): OperationLabor', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<OperationLabor>'.
+src/mes/mes.service.ts(860,7): error TS2322: Type 'OperationLabor[]' is not assignable to type 'WorkOrderLabor | OperationLabor'.
+src/mobile-api/mobile-api.controller.ts(19,10): error TS2305: Module '"../iam/entities/user.entity"' has no exported member 'UserRole'.
+src/mobile-api/mobile-api.service.ts(36,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/mobile-api/mobile-api.service.ts(892,34): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<MobileAbTest>[]): MobileAbTest[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<MobileAbTest>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<MobileAbTest>): MobileAbTest', gave the following error.
+    Type '{ event_name: string; metric_type: string; target_variant?: string; }[]' is not assignable to type 'DeepPartial<{ event_name: string; metric_type: "revenue" | "conversion" | "engagement" | "retention"; target_variant?: string; }[]>'.
+      Type '{ event_name: string; metric_type: string; target_variant?: string; }[]' is not assignable to type '{ event_name: string; metric_type: "revenue" | "conversion" | "engagement" | "retention"; target_variant?: string; }[]'.
+        Type '{ event_name: string; metric_type: string; target_variant?: string; }' is not assignable to type '{ event_name: string; metric_type: "revenue" | "conversion" | "engagement" | "retention"; target_variant?: string; }'.
+          Types of property 'metric_type' are incompatible.
+            Type 'string' is not assignable to type '"revenue" | "conversion" | "engagement" | "retention"'.
+src/mobile-api/mobile-api.service.ts(910,26): error TS2339: Property 'id' does not exist on type 'MobileAbTest[]'.
+src/mobile-api/mobile-api.service.ts(914,5): error TS2740: Type 'MobileAbTest[]' is missing the following properties from type 'MobileAbTest': id, organization_id, organization, key, and 12 more.
+src/oidc/services/oidc.service.ts(170,7): error TS2552: Cannot find name 'organization_id'. Did you mean 'organizationId'?
+src/predictive-maintenance/controllers/predictive-maintenance.controller.ts(19,27): error TS2307: Cannot find module '../../guards/auth.guard' or its corresponding type declarations.
+src/predictive-maintenance/controllers/predictive-maintenance.controller.ts(20,34): error TS2307: Cannot find module '../../guards/permissions.guard' or its corresponding type declarations.
+src/predictive-maintenance/controllers/predictive-maintenance.controller.ts(21,36): error TS2307: Cannot find module '../../guards/permissions.decorator' or its corresponding type declarations.
+src/predictive-maintenance/controllers/predictive-maintenance.controller.ts(22,29): error TS2307: Cannot find module '../../auth/decorators/current-user.decorator' or its corresponding type declarations.
+src/predictive-maintenance/controllers/predictive-maintenance.controller.ts(23,22): error TS2307: Cannot find module '../../auth/entities/user.entity' or its corresponding type declarations.
+src/predictive-maintenance/services/predictive-maintenance.service.ts(26,10): error TS2724: '"../../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/predictive-maintenance/services/predictive-maintenance.service.ts(345,29): error TS2339: Property 'asset_type' does not exist on type 'Asset'.
+src/predictive-maintenance/services/predictive-maintenance.service.ts(350,7): error TS2740: Type 'Record<string, any>' is missing the following properties from type '{ type: "predictive" | "condition_based" | "reliability_centered"; tasks: { task: string; trigger_type: "time" | "event" | "condition"; trigger_value: any; frequency: string; estimated_cost: number; estimated_duration_hours: number; required_skills: string[]; required_parts: string[]; }[]; ... 6 more ...; reliabilit...': type, tasks, predicted_annual_cost, predicted_annual_downtime_hours, and 5 more.
+src/predictive-maintenance/services/predictive-maintenance.service.ts(626,25): error TS2339: Property 'asset_type' does not exist on type 'Asset'.
+src/predictive-maintenance/services/predictive-maintenance.service.ts(628,24): error TS2339: Property 'installation_date' does not exist on type 'Asset'.
+src/predictive-maintenance/services/predictive-maintenance.service.ts(628,73): error TS2339: Property 'installation_date' does not exist on type 'Asset'.
+src/predictive-maintenance/services/predictive-maintenance.service.ts(660,32): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<FailurePrediction>[]): FailurePrediction[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<FailurePrediction>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<FailurePrediction>): FailurePrediction', gave the following error.
+    Type '{ parameter: string; current_value: number; threshold: number; weight: number; trend: string; }[]' is not assignable to type 'DeepPartial<{ parameter: string; current_value: number; threshold: number; weight: number; trend: "stable" | "increasing" | "decreasing"; }[]>'.
+      Type '{ parameter: string; current_value: number; threshold: number; weight: number; trend: string; }[]' is not assignable to type '{ parameter: string; current_value: number; threshold: number; weight: number; trend: "stable" | "increasing" | "decreasing"; }[]'.
+        Type '{ parameter: string; current_value: number; threshold: number; weight: number; trend: string; }' is not assignable to type '{ parameter: string; current_value: number; threshold: number; weight: number; trend: "stable" | "increasing" | "decreasing"; }'.
+          Types of property 'trend' are incompatible.
+            Type 'string' is not assignable to type '"stable" | "increasing" | "decreasing"'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(6,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'SpendForecast'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(7,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'SupplierKnowledgeNode'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(8,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'SupplierKnowledgeEdge'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(9,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'AutonomousSourcingEvent'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(10,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'ContractIntelligenceRecord'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(11,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'RiskEarlyWarning'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(12,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'SpendOptimizationRecommendation'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(13,3): error TS2305: Module '"./entities/procurement-intelligence.entity"' has no exported member 'MLModelRegistry'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(14,3): error TS2724: '"./entities/procurement-intelligence.entity"' has no exported member named 'ProcurementIntelligenceSnapshot'. Did you mean 'ProcurementIntelligenceInsight'?
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(19,10): error TS2305: Module '"../public-profile/entities/supplier-profile.entity"' has no exported member 'Supplier'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(149,49): error TS2345: Argument of type '{ leftJoin: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; select: jest.Mock<any, any, any>; addSelect: jest.Mock<...>; groupBy: jest.Mock<...>; orderBy: jest.Mock<...>; getRawMany: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<PurchaseOrder>'.
+  Type '{ leftJoin: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; select: Mock<any, any, any>; addSelect: Mock<any, any, any>; groupBy: Mock<...>; orderBy: Mock<...>; getRawMany: Mock<...>; }' is missing the following properties from type 'SelectQueryBuilder<PurchaseOrder>': "@instanceof", findOptions, selects, joins, and 137 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(163,36): error TS2339: Property 'generateSpendForecast' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(193,36): error TS2339: Property 'validateForecast' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(204,17): error TS2339: Property 'validateForecast' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(219,54): error TS2345: Argument of type '{ select: jest.Mock<any, any, any>; distinct: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; getRawMany: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<Product>'.
+  Type '{ select: Mock<any, any, any>; distinct: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; getRawMany: Mock<any, any, any>; }' is missing the following properties from type 'SelectQueryBuilder<Product>': "@instanceof", findOptions, selects, joins, and 140 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(232,36): error TS2339: Property 'buildKnowledgeGraph' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(267,42): error TS2339: Property 'findAlternativeSuppliers' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(288,36): error TS2339: Property 'createAutonomousSourcingEvent' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(312,27): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(object: ProcurementIntelligenceService, method: never): SpyInstance<never, never, any>', gave the following error.
+    Argument of type '"findAlternativeSuppliers"' is not assignable to parameter of type 'never'.
+  Overload 2 of 3, '(object: ProcurementIntelligenceService, method: keyof ProcurementIntelligenceService): SpyInstance<Promise<void> | ... 12 more ... | Promise<...>, [] | ... 32 more ... | [organizationId: ...], any>', gave the following error.
+    Argument of type '"findAlternativeSuppliers"' is not assignable to parameter of type 'keyof ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(312,55): error TS2339: Property 'mockResolvedValue' does not exist on type 'never'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(316,36): error TS2339: Property 'runSourcingDiscovery' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(344,36): error TS2339: Property 'awardSourcingEvent' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(366,36): error TS2339: Property 'analyzeContract' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(449,36): error TS2339: Property 'acknowledgeWarning' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(476,36): error TS2339: Property 'updateWarningMitigation' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(488,49): error TS2345: Argument of type '{ leftJoin: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; select: jest.Mock<any, any, any>; addSelect: jest.Mock<...>; groupBy: jest.Mock<...>; orderBy: jest.Mock<...>; getRawMany: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<PurchaseOrder>'.
+  Type '{ leftJoin: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; select: Mock<any, any, any>; addSelect: Mock<any, any, any>; groupBy: Mock<...>; orderBy: Mock<...>; getRawMany: Mock<...>; }' is missing the following properties from type 'SelectQueryBuilder<PurchaseOrder>': "@instanceof", findOptions, selects, joins, and 137 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(507,45): error TS2339: Property 'generateOptimizationRecommendations' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(528,36): error TS2339: Property 'updateRecommendationStatus' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(549,36): error TS2339: Property 'registerModel' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(577,36): error TS2339: Property 'promoteModel' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(587,49): error TS2345: Argument of type '{ leftJoin: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; select: jest.Mock<any, any, any>; addSelect: jest.Mock<...>; groupBy: jest.Mock<...>; getRawMany: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<PurchaseOrder>'.
+  Type '{ leftJoin: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; select: Mock<any, any, any>; addSelect: Mock<any, any, any>; groupBy: Mock<...>; getRawMany: Mock<...>; }' is missing the following properties from type 'SelectQueryBuilder<PurchaseOrder>': "@instanceof", findOptions, selects, joins, and 138 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(599,53): error TS2345: Argument of type '{ leftJoin: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; select: jest.Mock<any, any, any>; getRawOne: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<PurchaseOrder>'.
+  Type '{ leftJoin: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; select: Mock<any, any, any>; getRawOne: Mock<any, any, any>; }' is missing the following properties from type 'SelectQueryBuilder<PurchaseOrder>': "@instanceof", findOptions, selects, joins, and 140 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(607,53): error TS2345: Argument of type '{ leftJoin: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; select: jest.Mock<any, any, any>; getRawOne: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<PurchaseOrder>'.
+  Type '{ leftJoin: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; select: Mock<any, any, any>; getRawOne: Mock<any, any, any>; }' is missing the following properties from type 'SelectQueryBuilder<PurchaseOrder>': "@instanceof", findOptions, selects, joins, and 140 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(625,47): error TS2551: Property 'ToBe' does not exist on type 'JestMatchers<any>'. Did you mean 'toBe'?
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(669,49): error TS2345: Argument of type '{ leftJoin: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; select: jest.Mock<any, any, any>; addSelect: jest.Mock<...>; groupBy: jest.Mock<...>; orderBy: jest.Mock<...>; getRawMany: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<PurchaseOrder>'.
+  Type '{ leftJoin: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; select: Mock<any, any, any>; addSelect: Mock<any, any, any>; groupBy: Mock<...>; orderBy: Mock<...>; getRawMany: Mock<...>; }' is missing the following properties from type 'SelectQueryBuilder<PurchaseOrder>': "@instanceof", findOptions, selects, joins, and 137 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(683,36): error TS2339: Property 'generateSpendForecast' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(697,17): error TS2339: Property 'runSourcingDiscovery' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(711,17): error TS2339: Property 'submitBid' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(720,36): error TS2339: Property 'buildKnowledgeGraph' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(738,38): error TS2339: Property 'analyzeOrganizationRisks' does not exist on type 'ProcurementIntelligenceService'.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(746,49): error TS2345: Argument of type '{ leftJoin: jest.Mock<any, any, any>; where: jest.Mock<any, any, any>; andWhere: jest.Mock<any, any, any>; select: jest.Mock<any, any, any>; addSelect: jest.Mock<...>; groupBy: jest.Mock<...>; orderBy: jest.Mock<...>; getRawMany: jest.Mock<...>; getRawOne: jest.Mock<...>; }' is not assignable to parameter of type 'SelectQueryBuilder<PurchaseOrder>'.
+  Type '{ leftJoin: Mock<any, any, any>; where: Mock<any, any, any>; andWhere: Mock<any, any, any>; select: Mock<any, any, any>; addSelect: Mock<any, any, any>; groupBy: Mock<...>; orderBy: Mock<...>; getRawMany: Mock<...>; getRawOne: Mock<...>; }' is missing the following properties from type 'SelectQueryBuilder<PurchaseOrder>': "@instanceof", findOptions, selects, joins, and 136 more.
+src/procurement-intelligence/procurement-intelligence.service.spec.ts(762,45): error TS2339: Property 'generateOptimizationRecommendations' does not exist on type 'ProcurementIntelligenceService'.
+src/quality/quality.service.spec.ts(48,7): error TS2353: Object literal may only specify known properties, and 'auto_create_ncr' does not exist in type '{ inbound_plan_id?: string; inbound_receipt_id?: string; purchase_order_id?: string; supplier_id?: string; supplier_name?: string; sku: string; item_name: string; lot_number?: string; sample_size: number; ... 5 more ...; cost_of_poor_quality?: number; }'.
+src/quality/quality.service.spec.ts(78,39): error TS2345: Argument of type '{ sku: string; item_name: string; sample_size: number; defects_found: number; }' is not assignable to parameter of type '{ inbound_plan_id?: string; inbound_receipt_id?: string; purchase_order_id?: string; supplier_id?: string; supplier_name?: string; sku: string; item_name: string; lot_number?: string; sample_size: number; ... 5 more ...; cost_of_poor_quality?: number; }'.
+  Property 'disposition' is missing in type '{ sku: string; item_name: string; sample_size: number; defects_found: number; }' but required in type '{ inbound_plan_id?: string; inbound_receipt_id?: string; purchase_order_id?: string; supplier_id?: string; supplier_name?: string; sku: string; item_name: string; lot_number?: string; sample_size: number; ... 5 more ...; cost_of_poor_quality?: number; }'.
+src/reviews/reviews.service.ts(282,30): error TS18004: No value exists in scope for the shorthand property 'organization_id'. Either declare one or provide an initializer.
+src/reviews/reviews.service.ts(288,7): error TS18004: No value exists in scope for the shorthand property 'organization_id'. Either declare one or provide an initializer.
+src/security-center/service.ts(39,68): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/spend-analytics/index.ts(2,15): error TS2307: Cannot find module './spend-analytics.service' or its corresponding type declarations.
+src/spend-analytics/index.ts(5,15): error TS2307: Cannot find module './dto' or its corresponding type declarations.
+src/sso-saml/sso-saml.service.ts(386,38): error TS2339: Property 'notify' does not exist on type 'NotificationService'.
+src/storage/adapters/aws-s3.adapter.ts(52,7): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(input: PutObjectCommandInput): PutObjectCommand', gave the following error.
+    Type 'ReadableStream' is not assignable to type 'StreamingBlobPayloadInputTypes'.
+      Type 'ReadableStream' is missing the following properties from type 'Readable': readableAborted, readableDidRead, readableEncoding, readableEnded, and 26 more.
+  Overload 2 of 2, '(input: PutObjectCommandInput): PutObjectCommand', gave the following error.
+    Type 'ReadableStream' is not assignable to type 'StreamingBlobPayloadInputTypes'.
+      Type 'ReadableStream' is missing the following properties from type 'Readable': readableAborted, readableDidRead, readableEncoding, readableEnded, and 26 more.
+src/storage/adapters/aws-s3.adapter.ts(152,22): error TS2339: Property 'Buckets' does not exist on type 'ServiceOutputTypes'.
+  Property 'Buckets' does not exist on type 'AbortMultipartUploadCommandOutput'.
+src/supply-chain-digital-twin/entities/supply-chain-digital-twin.entity.ts(13,22): error TS2307: Cannot find module '../auth/entities/user.entity' or its corresponding type declarations.
+src/supply-chain-digital-twin/supply-chain-digital-twin.controller.ts(82,21): error TS2341: Property 'nodeRepo' is private and only accessible within class 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.controller.ts(115,21): error TS2341: Property 'edgeRepo' is private and only accessible within class 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.controller.ts(151,21): error TS2341: Property 'flowRepo' is private and only accessible within class 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.controller.ts(196,21): error TS2341: Property 'scenarioRepo' is private and only accessible within class 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.controller.ts(235,21): error TS2341: Property 'syncOrganizationRealTimeState' is private and only accessible within class 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.controller.ts(268,21): error TS2341: Property 'optRunRepo' is private and only accessible within class 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.controller.ts(305,21): error TS2341: Property 'alertRepo' is private and only accessible within class 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.module.ts(18,10): error TS2305: Module '"../public-profile/entities/supplier-profile.entity"' has no exported member 'Supplier'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(23,10): error TS2305: Module '"../public-profile/entities/supplier-profile.entity"' has no exported member 'Supplier'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(175,89): error TS2353: Object literal may only specify known properties, and 'is_active' does not exist in type 'FindOptionsWhere<Warehouse> | FindOptionsWhere<Warehouse>[]'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(189,28): error TS2339: Property 'postal_code' does not exist on type 'Warehouse'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(195,33): error TS2551: Property 'capacity_cbm' does not exist on type 'Warehouse'. Did you mean 'capacity'?
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(196,36): error TS2339: Property 'daily_throughput' does not exist on type 'Warehouse'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(197,27): error TS2339: Property 'dock_doors' does not exist on type 'Warehouse'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(199,26): error TS2339: Property 'equipment' does not exist on type 'Warehouse'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(207,35): error TS2339: Property 'daily_cost' does not exist on type 'Warehouse'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(411,28): error TS2339: Property 'unit_of_measure' does not exist on type 'Product'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(416,30): error TS2339: Property 'unit_price' does not exist on type 'Product'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(426,91): error TS2353: Object literal may only specify known properties, and 'is_active' does not exist in type 'FindOptionsWhere<Warehouse> | FindOptionsWhere<Warehouse>[]'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(444,9): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<SCDTProductFlow>[]): SCDTProductFlow[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<SCDTProductFlow>[]'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(469,18): error TS2345: Argument of type 'SCDTProductFlow[]' is not assignable to parameter of type 'SCDTProductFlow'.
+  Type 'SCDTProductFlow[]' is missing the following properties from type 'SCDTProductFlow': id, organization_id, organization, product_id, and 13 more.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(602,5): error TS2739: Type '{ started_at: string; }' is missing the following properties from type '{ started_at: string; completed_at: string; duration_seconds: number; iterations_completed: number; convergence_achieved: boolean; error_message?: string; }': completed_at, duration_seconds, iterations_completed, convergence_achieved
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(624,18): error TS2339: Property 'generateAlertsFromSimulation' does not exist on type 'SupplyChainDigitalTwinService'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(842,34): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<SCDTRealTimeState>[]): SCDTRealTimeState[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<SCDTRealTimeState>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<SCDTRealTimeState>): SCDTRealTimeState', gave the following error.
+    Type 'string' is not assignable to type 'DeepPartial<"manual" | "actual" | "predicted" | "simulated">'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(853,5): error TS2740: Type 'SCDTRealTimeState[]' is missing the following properties from type 'SCDTRealTimeState': id, organization_id, organization, node_id, and 10 more.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(872,16): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<InventoryItem> | FindOptionsWhere<InventoryItem>[]'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(891,29): error TS2339: Property 'max_stock' does not exist on type 'InventoryItem'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(892,37): error TS2339: Property 'last_receipt_date' does not exist on type 'InventoryItem'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(910,25): error TS2339: Property 'product_id' does not exist on type 'Shipment'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(914,24): error TS2339: Property 'carrier_name' does not exist on type 'Shipment'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(915,33): error TS2339: Property 'current_location' does not exist on type 'Shipment'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(917,25): error TS2339: Property 'quantity' does not exist on type 'Shipment'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(931,29): error TS2339: Property 'items' does not exist on type 'PurchaseOrder'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(945,30): error TS2339: Property 'order_date' does not exist on type 'PurchaseOrder'.
+src/supply-chain-digital-twin/supply-chain-digital-twin.service.ts(1138,24): error TS2551: Property 'EVERY_15_MINUTES' does not exist on type 'typeof CronExpression'. Did you mean 'EVERY_5_MINUTES'?
+src/sustainability/sustainability.controller.ts(19,10): error TS2305: Module '"../iam/entities/user.entity"' has no exported member 'UserRole'.
+src/sustainability/sustainability.service.ts(37,10): error TS2724: '"../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/sustainability/sustainability.service.ts(500,86): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<SupplierProfile> | FindOptionsWhere<SupplierProfile>[]'.
+src/trace-errors/service.ts(74,11): error TS2551: Property 'resolved_at' does not exist on type 'ErrorEvent'. Did you mean 'resolved_by'?
+src/wallet/entities/wallet-transaction.entity.ts(38,9): error TS2552: Cannot find name 'WalletTransactionType'. Did you mean 'WalletTransaction'?
+src/wallet/entities/wallet-transaction.entity.ts(41,11): error TS2552: Cannot find name 'WalletTransactionStatus'. Did you mean 'WalletTransaction'?
+src/webhooks/webhooks.service.spec.ts(29,21): error TS2554: Expected 4 arguments, but got 3.
+src/webhooks/webhooks.service.spec.ts(59,21): error TS2554: Expected 4 arguments, but got 3.
+src/webhooks/webhooks.service.spec.ts(83,21): error TS2554: Expected 4 arguments, but got 3.
+src/webhooks/webhooks.service.spec.ts(121,21): error TS2554: Expected 4 arguments, but got 3.
+src/webhooks/webhooks.service.spec.ts(154,21): error TS2554: Expected 4 arguments, but got 3.
+src/whitelabel/services/whitelabel.service.ts(80,50): error TS2345: Argument of type '{ organization_id: string; id: { $ne: string; }; }' is not assignable to parameter of type 'string | number | Date | string[] | ObjectId | number[] | Date[] | ObjectId[] | FindOptionsWhere<WhitelabelDomain> | FindOptionsWhere<...>[]'.
+  Types of property 'id' are incompatible.
+    Object literal may only specify known properties, and '$ne' does not exist in type 'Uint8Array<ArrayBufferLike> | FindOperator<string>'.
+src/workflow-engine/controller.ts(26,8): error TS2307: Cannot find module './dto' or its corresponding type declarations.
+src/workflow-engine/controllers/workflow-engine.controller.ts(15,10): error TS2305: Module '"../../auth/decorators/roles.decorator"' has no exported member 'CurrentUser'.
+src/workflow-engine/controllers/workflow-engine.controller.ts(15,23): error TS2305: Module '"../../auth/decorators/roles.decorator"' has no exported member 'CurrentOrg'.
+src/workflow-engine/controllers/workflow-engine.controller.ts(31,3): error TS2305: Module '"../entities/workflow.entity"' has no exported member 'WorkflowDefinition'.
+src/workflow-engine/entities/workflow-execution.entity.ts(110,51): error TS2339: Property 'executions' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/entities/workflow-step.entity.ts(113,51): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(19,8): error TS2307: Cannot find module '../dto' or its corresponding type declarations.
+src/workflow-engine/service.ts(54,30): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<WorkflowDefinition>[]): WorkflowDefinition[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<WorkflowDefinition>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<WorkflowDefinition>): WorkflowDefinition', gave the following error.
+    Object literal may only specify known properties, and 'steps' does not exist in type 'DeepPartial<WorkflowDefinition>'.
+src/workflow-engine/service.ts(65,5): error TS2740: Type 'WorkflowDefinition[]' is missing the following properties from type 'WorkflowDefinition': id, organization_id, organization, name, and 13 more.
+src/workflow-engine/service.ts(104,10): error TS2552: Cannot find name 'UpdateWorkflowDefinitionDto'. Did you mean 'WorkflowDefinition'?
+src/workflow-engine/service.ts(145,37): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<WorkflowExecution>[]): WorkflowExecution[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<WorkflowExecution>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<WorkflowExecution>): WorkflowExecution', gave the following error.
+    Type '"running"' is not assignable to type 'WorkflowExecutionStatus'.
+src/workflow-engine/service.ts(160,33): error TS2339: Property 'id' does not exist on type 'WorkflowExecution[]'.
+src/workflow-engine/service.ts(162,5): error TS2740: Type 'WorkflowExecution[]' is missing the following properties from type 'WorkflowExecution': id, workflowDefinitionId, organizationId, status, and 20 more.
+src/workflow-engine/service.ts(185,20): error TS2353: Object literal may only specify known properties, and 'organization_id' does not exist in type 'FindOptionsWhere<WorkflowExecution> | FindOptionsWhere<WorkflowExecution>[]'.
+src/workflow-engine/service.ts(203,64): error TS2339: Property 'definition_id' does not exist on type 'WorkflowExecution'.
+src/workflow-engine/service.ts(206,29): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(206,40): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(208,7): error TS2322: Type '"completed"' is not assignable to type 'WorkflowExecutionStatus'.
+src/workflow-engine/service.ts(209,12): error TS2551: Property 'completed_at' does not exist on type 'WorkflowExecution'. Did you mean 'completedAt'?
+src/workflow-engine/service.ts(217,58): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(223,19): error TS2304: Cannot find name 'WorkflowApprovalStatus'.
+src/workflow-engine/service.ts(224,28): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(232,26): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(244,17): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(245,17): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(246,44): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(252,17): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(253,18): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(256,49): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(262,12): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(263,28): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(264,9): error TS2322: Type '"completed"' is not assignable to type 'WorkflowExecutionStatus'.
+src/workflow-engine/service.ts(265,14): error TS2551: Property 'completed_at' does not exist on type 'WorkflowExecution'. Did you mean 'completedAt'?
+src/workflow-engine/service.ts(276,47): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(281,10): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(282,14): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(282,40): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(283,7): error TS2322: Type '"completed"' is not assignable to type 'WorkflowExecutionStatus'.
+src/workflow-engine/service.ts(284,12): error TS2551: Property 'completed_at' does not exist on type 'WorkflowExecution'. Did you mean 'completedAt'?
+src/workflow-engine/service.ts(288,48): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(299,22): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(341,12): error TS2551: Property 'current_step_index' does not exist on type 'WorkflowExecution'. Did you mean 'currentStepId'?
+src/workflow-engine/service.ts(342,28): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/service.ts(343,9): error TS2322: Type '"completed"' is not assignable to type 'WorkflowExecutionStatus'.
+src/workflow-engine/service.ts(344,14): error TS2551: Property 'completed_at' does not exist on type 'WorkflowExecution'. Did you mean 'completedAt'?
+src/workflow-engine/service.ts(357,9): error TS2322: Type '"failed"' is not assignable to type 'WorkflowExecutionStatus'.
+src/workflow-engine/service.ts(358,14): error TS2339: Property 'error_message' does not exist on type 'WorkflowExecution'.
+src/workflow-engine/service.ts(372,31): error TS2339: Property 'step_results' does not exist on type 'WorkflowExecution'.
+src/workflow-engine/service.ts(381,47): error TS2353: Object literal may only specify known properties, and 'step_results' does not exist in type '_QueryDeepPartialEntity<WorkflowExecution>'.
+src/workflow-engine/services/workflow-engine.service.ts(33,10): error TS2724: '"../../notifications/services/notification.service"' has no exported member named 'NotificationsService'. Did you mean 'NotificationService'?
+src/workflow-engine/services/workflow-engine.service.ts(150,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(286,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(318,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(336,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(372,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(393,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(436,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(591,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/services/workflow-engine.service.ts(1081,7): error TS2561: Object literal may only specify known properties, but 'organizationId' does not exist in type '{ organization_id: string; actor_user_id?: string; action: string; resource_type: string; resource_id: string; metadata?: Record<string, unknown>; ip_address?: string; user_agent?: string; }'. Did you mean to write 'organization_id'?
+src/workflow-engine/workflow-engine.controller.ts(90,51): error TS1272: A type referenced in a decorated signature must be imported with 'import type' or a namespace import when 'isolatedModules' and 'emitDecoratorMetadata' are enabled.
+src/workflow-engine/workflow-engine.service.ts(110,20): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'FindOptionsWhere<WorkflowDefinition> | FindOptionsWhere<WorkflowDefinition>[]'.
+src/workflow-engine/workflow-engine.service.ts(112,16): error TS2353: Object literal may only specify known properties, and 'steps' does not exist in type 'FindOptionsOrder<WorkflowDefinition>'.
+src/workflow-engine/workflow-engine.service.ts(129,16): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'FindOptionsWhere<WorkflowDefinition> | FindOptionsWhere<WorkflowDefinition>[]'.
+src/workflow-engine/workflow-engine.service.ts(137,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<WorkflowDefinition>[]): WorkflowDefinition[]', gave the following error.
+    Object literal may only specify known properties, and 'organizationId' does not exist in type 'DeepPartial<WorkflowDefinition>[]'.
+  Overload 2 of 3, '(entityLike: DeepPartial<WorkflowDefinition>): WorkflowDefinition', gave the following error.
+    Object literal may only specify known properties, but 'organizationId' does not exist in type 'DeepPartial<WorkflowDefinition>'. Did you mean to write 'organization_id'?
+src/workflow-engine/workflow-engine.service.ts(167,20): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'FindOptionsWhere<WorkflowDefinition> | FindOptionsWhere<WorkflowDefinition>[]'.
+src/workflow-engine/workflow-engine.service.ts(174,52): error TS2561: Object literal may only specify known properties, but 'updatedBy' does not exist in type 'Partial<WorkflowDefinition>'. Did you mean to write 'updated_by'?
+src/workflow-engine/workflow-engine.service.ts(179,51): error TS2551: Property 'triggerType' does not exist on type 'Partial<WorkflowDefinition>'. Did you mean 'trigger_type'?
+src/workflow-engine/workflow-engine.service.ts(180,53): error TS2339: Property 'triggerConfig' does not exist on type 'Partial<WorkflowDefinition>'.
+src/workflow-engine/workflow-engine.service.ts(181,48): error TS2339: Property 'variables' does not exist on type 'Partial<WorkflowDefinition>'.
+src/workflow-engine/workflow-engine.service.ts(184,16): error TS2339: Property 'versionNumber' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/workflow-engine.service.ts(200,39): error TS2339: Property 'versionNumber' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/workflow-engine.service.ts(208,20): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'FindOptionsWhere<WorkflowDefinition> | FindOptionsWhere<WorkflowDefinition>[]'.
+src/workflow-engine/workflow-engine.service.ts(235,20): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'FindOptionsWhere<WorkflowDefinition> | FindOptionsWhere<WorkflowDefinition>[]'.
+src/workflow-engine/workflow-engine.service.ts(247,16): error TS2551: Property 'updatedBy' does not exist on type 'WorkflowDefinition'. Did you mean 'updated_by'?
+src/workflow-engine/workflow-engine.service.ts(284,22): error TS2339: Property 'variables' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/workflow-engine.service.ts(300,29): error TS2339: Property 'steps' does not exist on type 'WorkflowDefinition'.
+src/workflow-engine/workflow-engine.service.ts(598,44): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'FindOptionsWhere<WorkflowDefinition> | FindOptionsWhere<WorkflowDefinition>[]'.
+src/workflow-engine/workflow-engine.service.ts(599,44): error TS2353: Object literal may only specify known properties, and 'organizationId' does not exist in type 'FindOptionsWhere<WorkflowDefinition> | FindOptionsWhere<WorkflowDefinition>[]'.
+src/zero-trust-security/zero-trust-security.service.ts(171,40): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(185,13): error TS2339: Property 'is_primary' does not exist on type '{ device_name: string; secret: string; }'.
+src/zero-trust-security/zero-trust-security.service.ts(187,35): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(193,40): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(198,7): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(202,44): error TS2339: Property 'is_primary' does not exist on type '{ device_name: string; secret: string; }'.
+src/zero-trust-security/zero-trust-security.service.ts(214,19): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(227,54): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(266,40): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(286,40): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(298,55): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(320,50): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(344,55): error TS18004: No value exists in scope for the shorthand property 'user_id'. Either declare one or provide an initializer.
+src/zero-trust-security/zero-trust-security.service.ts(397,50): error TS2345: Argument of type 'string' is not assignable to parameter of type 'BreachEventType'.
+src/zero-trust-security/zero-trust-security.service.ts(402,49): error TS2345: Argument of type 'string' is not assignable to parameter of type 'BreachSeverity'.
+src/zero-trust-security/zero-trust-security.service.ts(409,7): error TS2769: No overload matches this call.
+  Overload 1 of 3, '(entityLikeArray: DeepPartial<BreachEvent>[]): BreachEvent[]', gave the following error.
+    Object literal may only specify known properties, and 'organization_id' does not exist in type 'DeepPartial<BreachEvent>[]'.
+src/zero-trust-security/zero-trust-security.service.ts(428,28): error TS2339: Property 'id' does not exist on type 'BreachEvent[]'.
+src/zero-trust-security/zero-trust-security.service.ts(429,39): error TS2339: Property 'event_type' does not exist on type 'BreachEvent[]'.
+src/zero-trust-security/zero-trust-security.service.ts(429,67): error TS2339: Property 'severity' does not exist on type 'BreachEvent[]'.
+src/zero-trust-security/zero-trust-security.service.ts(447,47): error TS2345: Argument of type 'string' is not assignable to parameter of type 'BreachStatus'.

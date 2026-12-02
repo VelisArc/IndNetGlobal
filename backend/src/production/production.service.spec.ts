@@ -49,7 +49,7 @@ const makeRepo = (entityName: string, seed: Row[] = []) => {
         rows.find((row) => matches(row, options.where)) || null,
     ),
     create: jest.fn((value: any) => ({
-      id: `${entityName.toLowerCase()}-${++created}`,
+      id: `00000000-0000-4000-8000-${String(++created).padStart(12, '0')}`,
       version: 1,
       ...value,
     })),
@@ -225,10 +225,11 @@ describe('ProductionService', () => {
   });
 
   it('explodes a blueprint BOM into component requirements', async () => {
+    const bpId = '11111111-1111-4111-8111-111111111111';
     const { service, repos } = build({
       blueprints: [
         {
-          id: 'bp-1',
+          id: bpId,
           organization_id: 'org-1',
           name: 'Pump assembly',
           product_id: 'prod-1',
@@ -238,7 +239,7 @@ describe('ProductionService', () => {
       blueprintItems: [
         {
           id: 'bpi-1',
-          blueprint_id: 'bp-1',
+          blueprint_id: bpId,
           component_code: 'MTR-1KW',
           component_name: '1kW motor',
           quantity: 4,
@@ -246,7 +247,7 @@ describe('ProductionService', () => {
         },
         {
           id: 'bpi-2',
-          blueprint_id: 'bp-1',
+          blueprint_id: bpId,
           component_code: 'SEAL-9',
           component_name: 'Shaft seal',
           quantity: 2,
@@ -259,7 +260,7 @@ describe('ProductionService', () => {
       output_sku: 'PUMP-50',
       output_item_name: 'Centrifugal Pump 50kW',
       quantity: 5,
-      blueprint_id: 'bp-1',
+      blueprint_id: bpId,
       blueprint_quantity: 2,
     });
 
@@ -268,10 +269,11 @@ describe('ProductionService', () => {
     // required = component_quantity * work_order_quantity / blueprint_quantity
     expect(issues[0].required_quantity).toBe(10);
     expect(issues[1].required_quantity).toBe(5);
-    expect(workOrder.blueprint_id).toBe('bp-1');
+    expect(workOrder.blueprint_id).toBe(bpId);
   });
 
   it('rejects over-issuing, over-recording and invalid lifecycle transitions', async () => {
+    const ciId = '22222222-2222-4222-8222-222222222222';
     const { service, repos } = build({
       workOrders: [
         {
@@ -292,7 +294,7 @@ describe('ProductionService', () => {
       ],
       issues: [
         {
-          id: 'ci-1',
+          id: ciId,
           organization_id: 'org-1',
           work_order_id: 'wo-1',
           sku: 'MTR-1KW',
@@ -325,12 +327,12 @@ describe('ProductionService', () => {
     // No over-issue beyond the required quantity.
     await expect(
       service.issueComponents(actor, 'wo-1', {
-        issues: [{ id: 'ci-1', issued_quantity: 3 }],
+        issues: [{ id: ciId, issued_quantity: 3 }],
       }),
     ).rejects.toThrow(BadRequestException);
 
     await service.issueComponents(actor, 'wo-1', {
-      issues: [{ id: 'ci-1', issued_quantity: 2 }],
+      issues: [{ id: ciId, issued_quantity: 2 }],
     });
     expect(repos[ProductionComponentIssue.name].rows[0].issued_quantity).toBe(2);
 
@@ -446,8 +448,9 @@ describe('ProductionService', () => {
     ).rejects.toThrow(ConflictException);
 
     // Selecting a SKU that is not a produce line is rejected, not ignored.
+    const unappliedRun = await service.runMrp(actor, { horizon_days: 30 });
     await expect(
-      service.applyMrpRun(actor, run.id, { selected_lines: ['MTR-1KW'] }),
+      service.applyMrpRun(actor, unappliedRun.id, { selected_lines: ['MTR-1KW'] }),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -513,6 +516,7 @@ describe('ProductionService', () => {
     expect(inventory.getInventoryItems).toHaveBeenCalled();
 
     // Issuing components with inventory wired records a stock-out movement.
+    const ci2Id = '33333333-3333-4333-8333-333333333333';
     const { service: issuing } = build(
       {
         workOrders: [
@@ -530,7 +534,7 @@ describe('ProductionService', () => {
         ],
         issues: [
           {
-            id: 'ci-2',
+            id: ci2Id,
             organization_id: 'org-1',
             work_order_id: 'wo-2',
             sku: 'PUMP-50',
@@ -545,14 +549,14 @@ describe('ProductionService', () => {
     );
 
     await issuing.issueComponents(actor, 'wo-2', {
-      issues: [{ id: 'ci-2', issued_quantity: 5, warehouse: 'Main plant' }],
+      issues: [{ id: ci2Id, issued_quantity: 5, warehouse: 'Main plant' }],
     });
     expect(inventory.recordStockMovement).toHaveBeenCalledWith(
       expect.objectContaining({
-        item_id: 'inv-1',
+        itemId: 'inv-1',
         movement_type: 'out',
         quantity: 5,
-        reference_type: 'production_work_order',
+        referenceType: 'production_work_order',
       }),
       actor.id,
       'org-1',

@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { OperationsService } from '../operations/operations.service';
 import {
@@ -18,20 +18,11 @@ import {
   requireString,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import {
-  INSPECTION_DISPOSITIONS,
-  type InspectionCheckItem,
-  type InspectionDisposition,
-  QualityInspection,
-} from './entities/quality-inspection.entity';
-import {
-  NCR_DEFECT_CATEGORIES,
-  NCR_SEVERITIES,
-  NCR_STATUSES,
-  type NcrSeverity,
-  type NcrStatus,
-  QualityNcr,
-} from './entities/quality-ncr.entity';
+import { INSPECTION_DISPOSITIONS, InspectionCheckItem, InspectionDisposition, QualityInspection } from './entities/quality-inspection.entity';
+import { NCR_DEFECT_CATEGORIES, NCR_SEVERITIES, NCR_STATUSES, NcrSeverity, NcrStatus, QualityNcr } from './entities/quality-ncr.entity';
+import { QualityAuditTrail, AUDIT_ACTIONS } from './entities/quality-audit.entity';
+import { QualityAlert, ALERT_SEVERITIES, AlertSeverity, ALERT_STATUSES } from './entities/quality-alert.entity';
+import { QualityMetric, METRIC_TYPES, MetricType } from './entities/quality-metrics.entity';
 
 const NCR_TRANSITIONS: Record<NcrStatus, NcrStatus[]> = {
   open: ['containment', 'root_cause', 'capa_verified', 'closed'],
@@ -50,6 +41,12 @@ export class QualityService {
     private readonly inspectionRepo: Repository<QualityInspection>,
     @InjectRepository(QualityNcr)
     private readonly ncrRepo: Repository<QualityNcr>,
+    @InjectRepository(QualityAuditTrail)
+    private readonly auditRepo: Repository<QualityAuditTrail>,
+    @InjectRepository(QualityAlert)
+    private readonly alertsRepo: Repository<QualityAlert>,
+    @InjectRepository(QualityMetric)
+    private readonly metricsRepo: Repository<QualityMetric>,
     private readonly auditService: AuditService,
     @Optional() private readonly operations?: OperationsService,
     @Optional() private readonly webhooks?: WebhooksService,
@@ -576,5 +573,630 @@ export class QualityService {
     );
 
     return saved;
+  }
+
+  // ============================================================
+  // QUALITY AUDIT TRAIL
+  // ============================================================
+
+  async createAuditTrail(
+    organizationId: string,
+    action: AUDIT_ACTIONS,
+    resourceType: string,
+    resourceId: string,
+    actor: { id: string; name?: string; email?: string } | null,
+    details?: string,
+    metadata?: Record<string, any>,
+    relatedInspectionId?: string,
+    relatedNcrId?: string,
+  ): Promise<QualityAuditTrail> {
+    const audit = this.auditRepo.create({
+      organization_id: organizationId,
+      action,
+      resource_type: resourceType,
+      resource_id: resourceId,
+      actor_user_id: actor?.id || null,
+      actor_name: actor?.name || actor?.email || null,
+      details,
+      metadata,
+      related_inspection_id: relatedInspectionId || null,
+      related_ncr_id: relatedNcrId || null,
+    });
+
+    return this.auditRepo.save(audit);
+  }
+
+  async listAuditTrail(
+    organizationId: string,
+    filters: {
+      action?: AUDIT_ACTIONS;
+      resource_type?: string;
+      resource_id?: string;
+      user_id?: string;
+      date_from?: Date;
+      date_to?: Date;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{ data: QualityAuditTrail[]; total: number; page: number; limit: number }> {
+    const { page = 1, limit = 50 } = filters;
+    const skip = (page - 1) * limit;
+
+    const qb = this.auditRepo
+      .createQueryBuilder('audit')
+      .where('audit.organization_id = :organizationId', { organizationId });
+
+    if (filters.action) qb.andWhere('audit.action = :action', { action: filters.action });
+    if (filters.resource_type) qb.andWhere('audit.resource_type = :resource_type', { resource_type: filters.resource_type });
+    if (filters.resource_id) qb.andWhere('audit.resource_id = :resource_id', { resource_id: filters.resource_id });
+    if (filters.user_id) qb.andWhere('audit.actor_user_id = :user_id', { user_id: filters.user_id });
+    if (filters.date_from) qb.andWhere('audit.created_at >= :date_from', { date_from: filters.date_from });
+    if (filters.date_to) qb.andWhere('audit.created_at <= :date_to', { date_to: filters.date_to });
+
+    qb.orderBy('audit.created_at', 'DESC').skip(skip).take(limit);
+
+    const [data, total] = await qb.getManyAndCount();
+    return { data, total, page, limit };
+  }
+
+  // ============================================================
+  // QUALITY METRICS & KPIs
+  // ============================================================
+
+  async recordMetric(
+    organizationId: string,
+    data: {
+      metric_type: MetricType;
+      metric_name: string;
+      value: number;
+      date?: Date;
+      product_id?: string;
+      product_sku?: string;
+      product_name?: string;
+      supplier_id?: string;
+      supplier_name?: string;
+      location_id?: string;
+      location_name?: string;
+      sample_size?: number;
+      upper_spec_limit?: number;
+      lower_spec_limit?: number;
+      target_value?: number;
+      tolerance?: number;
+      units?: string;
+      dimensions?: Record<string, any>;
+      is_anomaly?: boolean;
+      anomaly_score?: number;
+      tags?: string[];
+      created_by_user_id?: string;
+    },
+  ): Promise<QualityMetric> {
+    const metric = this.metricsRepo.create({
+      organization_id: organizationId,
+      metric_type: data.metric_type,
+      metric_name: data.metric_name,
+      value: data.value,
+      date: data.date || new Date(),
+      product_id: data.product_id || null,
+      product_sku: data.product_sku || null,
+      product_name: data.product_name || null,
+      supplier_id: data.supplier_id || null,
+      supplier_name: data.supplier_name || null,
+      location_id: data.location_id || null,
+      location_name: data.location_name || null,
+      sample_size: data.sample_size || null,
+      upper_spec_limit: data.upper_spec_limit !== undefined ? data.upper_spec_limit : null,
+      lower_spec_limit: data.lower_spec_limit !== undefined ? data.lower_spec_limit : null,
+      target_value: data.target_value !== undefined ? data.target_value : null,
+      tolerance: data.tolerance !== undefined ? data.tolerance : null,
+      units: data.units || null,
+      dimensions: data.dimensions || null,
+      is_anomaly: data.is_anomaly ?? false,
+      anomaly_score: data.anomaly_score || null,
+      tags: data.tags || null,
+      created_by_user_id: data.created_by_user_id || null,
+    });
+
+    const saved = await this.metricsRepo.save(metric);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      action: 'quality.metric_recorded',
+      resource_type: 'quality_metric',
+      resource_id: saved.id,
+      metadata: {
+        metric_type: saved.metric_type,
+        metric_name: saved.metric_name,
+        value: saved.value,
+        date: saved.date,
+      },
+    });
+
+    return saved;
+  }
+
+  async getMetrics(
+    organizationId: string,
+    filters: {
+      metric_type?: MetricType;
+      date_from?: Date;
+      date_to?: Date;
+      product_id?: string;
+      supplier_id?: string;
+      location_id?: string;
+      is_anomaly?: boolean;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{ data: QualityMetric[]; total: number; page: number; limit: number }> {
+    const { page = 1, limit = 100 } = filters;
+    const skip = (page - 1) * limit;
+
+    const qb = this.metricsRepo
+      .createQueryBuilder('metric')
+      .where('metric.organization_id = :organizationId', { organizationId });
+
+    if (filters.metric_type) qb.andWhere('metric.metric_type = :metric_type', { metric_type: filters.metric_type });
+    if (filters.date_from) qb.andWhere('metric.date >= :date_from', { date_from: filters.date_from });
+    if (filters.date_to) qb.andWhere('metric.date <= :date_to', { date_to: filters.date_to });
+    if (filters.product_id) qb.andWhere('metric.product_id = :product_id', { product_id: filters.product_id });
+    if (filters.supplier_id) qb.andWhere('metric.supplier_id = :supplier_id', { supplier_id: filters.supplier_id });
+    if (filters.location_id) qb.andWhere('metric.location_id = :location_id', { location_id: filters.location_id });
+    if (filters.is_anomaly !== undefined) qb.andWhere('metric.is_anomaly = :is_anomaly', { is_anomaly: filters.is_anomaly });
+
+    qb.orderBy('metric.date', 'DESC').addOrderBy('metric.created_at', 'DESC').skip(skip).take(limit);
+
+    const [data, total] = await qb.getManyAndCount();
+    return { data, total, page, limit };
+  }
+
+  async getMetricsAggregation(
+    organizationId: string,
+    options: {
+      metric_types?: MetricType[];
+      period: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+      date_from: Date;
+      date_to: Date;
+      group_by?: string[];
+    },
+  ): Promise<Record<string, any[]>> {
+    const result: Record<string, any[]> = {};
+    const metricTypes = options.metric_types || (Object.keys(METRIC_TYPES) as MetricType[]);
+
+    for (const metricType of metricTypes) {
+      const metrics = await this.metricsRepo.find({
+        where: {
+          organization_id: organizationId,
+          metric_type: metricType,
+          date: Between(options.date_from, options.date_to),
+        },
+        order: { date: 'ASC' },
+      });
+
+      result[metricType] = metrics.map((m) => ({
+        date: m.date,
+        value: m.value,
+        metric_name: m.metric_name,
+        product_id: m.product_id,
+        product_sku: m.product_sku,
+        product_name: m.product_name,
+        supplier_id: m.supplier_id,
+        supplier_name: m.supplier_name,
+      }));
+    }
+
+    return result;
+  }
+
+  // ============================================================
+  // QUALITY ALERTS & NOTIFICATIONS
+  // ============================================================
+
+  async createAlert(
+    organizationId: string,
+    actor: { id: string; name?: string; email?: string },
+    data: {
+      type: 'defect_threshold' | 'ncr_spike' | 'supplier_degradation' | 'process_capability' | 'inspection_failure' | 'trend_analysis' | 'custom_rule';
+      severity: AlertSeverity;
+      title: string;
+      description: string;
+      threshold_value?: number;
+      actual_value?: number;
+      product_id?: string;
+      product_name?: string;
+      supplier_id?: string;
+      supplier_name?: string;
+      inspection_id?: string;
+      ncr_id?: string;
+      rule_criteria?: Record<string, any>;
+      notification_targets?: Record<string, any>;
+      expires_at?: Date;
+      requires_manual_acknowledgment?: boolean;
+    },
+  ): Promise<QualityAlert> {
+    const variancePercent = data.threshold_value && data.actual_value
+      ? Math.abs((data.actual_value - data.threshold_value) / data.threshold_value * 100)
+      : null;
+
+    const alert = this.alertsRepo.create({
+      organization_id: organizationId,
+      type: data.type,
+      severity: data.severity,
+      status: 'triggered',
+      title: data.title,
+      description: data.description,
+      threshold_value: data.threshold_value || null,
+      actual_value: data.actual_value || null,
+      variance_percent: variancePercent,
+      product_id: data.product_id || null,
+      product_name: data.product_name || null,
+      supplier_id: data.supplier_id || null,
+      supplier_name: data.supplier_name || null,
+      inspection_id: data.inspection_id || null,
+      ncr_id: data.ncr_id || null,
+      triggered_by_user_id: actor.id,
+      triggered_by_user_name: actor.name || actor.email || null,
+      rule_criteria: data.rule_criteria || null,
+      notification_targets: data.notification_targets || null,
+      expires_at: data.expires_at || null,
+      requires_manual_acknowledgment: data.requires_manual_acknowledgment ?? true,
+    });
+
+    const saved = await this.alertsRepo.save(alert);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: actor.id,
+      action: 'quality.alert_created',
+      resource_type: 'quality_alert',
+      resource_id: saved.id,
+      metadata: {
+        type: saved.type,
+        severity: saved.severity,
+      },
+    });
+
+    return saved;
+  }
+
+  async acknowledgeAlert(
+    organizationId: string,
+    actor: { id: string; name?: string; email?: string },
+    alertId: string,
+    notes?: string,
+  ): Promise<QualityAlert> {
+    const alert = await this.alertsRepo.findOne({
+      where: { id: alertId, organization_id: organizationId },
+    });
+    if (!alert) throw new NotFoundException('Alert not found');
+
+    alert.status = 'acknowledged';
+    alert.acknowledged_by_user_id = actor.id;
+    alert.acknowledged_by_user_name = actor.name || actor.email || null;
+    alert.acknowledged_at = new Date();
+    alert.acknowledgment_count += 1;
+
+    const saved = await this.alertsRepo.save(alert);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: actor.id,
+      action: 'quality.alert_acknowledged',
+      resource_type: 'quality_alert',
+      resource_id: saved.id,
+      metadata: { notes },
+    });
+
+    return saved;
+  }
+
+  async resolveAlert(
+    organizationId: string,
+    actor: { id: string; name?: string; email?: string },
+    alertId: string,
+    resolutionNotes?: string,
+  ): Promise<QualityAlert> {
+    const alert = await this.alertsRepo.findOne({
+      where: { id: alertId, organization_id: organizationId },
+    });
+    if (!alert) throw new NotFoundException('Alert not found');
+
+    alert.status = 'resolved';
+    alert.resolved_by_user_id = actor.id;
+    alert.resolved_by_user_name = actor.name || actor.email || null;
+    alert.resolved_at = new Date();
+
+    const saved = await this.alertsRepo.save(alert);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: actor.id,
+      action: 'quality.alert_resolved',
+      resource_type: 'quality_alert',
+      resource_id: saved.id,
+      metadata: { resolution_notes: resolutionNotes },
+    });
+
+    return saved;
+  }
+
+  async listAlerts(
+    organizationId: string,
+    filters: {
+      status?: 'triggered' | 'acknowledged' | 'in_progress' | 'resolved' | 'cancelled';
+      severity?: AlertSeverity;
+      type?: string;
+      is_anomaly?: boolean;
+      expires_before?: Date;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{ data: QualityAlert[]; total: number; page: number; limit: number }> {
+    const { page = 1, limit = 50 } = filters;
+    const skip = (page - 1) * limit;
+
+    const qb = this.alertsRepo
+      .createQueryBuilder('alert')
+      .where('alert.organization_id = :organizationId', { organizationId });
+
+    if (filters.status) qb.andWhere('alert.status = :status', { status: filters.status });
+    if (filters.severity) qb.andWhere('alert.severity = :severity', { severity: filters.severity });
+    if (filters.type) qb.andWhere('alert.type = :type', { type: filters.type });
+    if (filters.is_anomaly !== undefined) qb.andWhere('alert.is_anomaly = :is_anomaly', { is_anomaly: filters.is_anomaly });
+    if (filters.expires_before) qb.andWhere('alert.expires_at <= :expires_before', { expires_before: filters.expires_before });
+
+    qb.orderBy('alert.severity', 'DESC').addOrderBy('alert.created_at', 'DESC').skip(skip).take(limit);
+
+    const [data, total] = await qb.getManyAndCount();
+    return { data, total, page, limit };
+  }
+
+  // ============================================================
+  // QUALITY INTEGRATION METHODS
+  // ============================================================
+
+  async linkNcrToInspection(
+    organizationId: string,
+    ncrId: string,
+    inspectionId: string,
+  ): Promise<{ ncr: QualityNcr; inspection: QualityInspection }> {
+    const [ncr, inspection] = await Promise.all([
+      this.ncrRepo.findOne({ where: { id: ncrId, organization_id: organizationId } }),
+      this.inspectionRepo.findOne({ where: { id: inspectionId, organization_id: organizationId } }),
+    ]);
+
+    if (!ncr) throw new NotFoundException('NCR not found');
+    if (!inspection) throw new NotFoundException('Inspection not found');
+
+    if (ncr.inspection_id !== inspectionId) {
+      ncr.inspection_id = inspectionId;
+      await this.ncrRepo.save(ncr);
+    }
+
+    return { ncr, inspection };
+  }
+
+  async updateInspectionDisposition(
+    organizationId: string,
+    inspectionId: string,
+    actor: any,
+    disposition: InspectionDisposition,
+    notes?: string,
+    checklist?: InspectionCheckItem[],
+  ): Promise<QualityInspection> {
+    const inspection = await this.inspectionRepo.findOne({
+      where: { id: inspectionId, organization_id: organizationId },
+    });
+    if (!inspection) throw new NotFoundException('Inspection not found');
+
+    inspection.disposition = disposition;
+    inspection.notes = notes || inspection.notes;
+    if (checklist) inspection.checklist = checklist;
+
+    const saved = await this.inspectionRepo.save(inspection);
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: actor.id,
+      action: 'quality.inspection_updated',
+      resource_type: 'quality_inspection',
+      resource_id: saved.id,
+      metadata: { disposition: saved.disposition },
+    });
+
+    return saved;
+  }
+
+  async closeNcr(
+    organizationId: string,
+    actor: any,
+    ncrId: string,
+    closureData: {
+      root_cause_analysis: string;
+      corrective_action: string;
+      preventive_action?: string;
+    },
+  ): Promise<QualityNcr> {
+    return this.updateNcr(organizationId, actor, ncrId, {
+      status: 'closed',
+      root_cause_analysis: closureData.root_cause_analysis,
+      corrective_action: closureData.corrective_action,
+      preventive_action: closureData.preventive_action,
+    });
+  }
+
+  async bulkCreateInspections(
+    organizationId: string,
+    actor: any,
+    inspections: Array<{
+      sku: string;
+      item_name: string;
+      sample_size: number;
+      defects_found?: number;
+      disposition: InspectionDisposition;
+      supplier_name?: string;
+      lot_number?: string;
+      inbound_plan_id?: string;
+      checklists?: InspectionCheckItem[];
+      notes?: string;
+    }>,
+  ): Promise<{ inspections: QualityInspection[]; ncrs: (QualityNcr | null)[] }> {
+    const results: QualityInspection[] = [];
+    const ncrs: (QualityNcr | null)[] = [];
+
+    for (const inspData of inspections) {
+      const result = await this.recordInspection(actor, inspData);
+      results.push(result.inspection);
+      ncrs.push(result.ncr);
+    }
+
+    return { inspections: results, ncrs };
+  }
+
+  // ============================================================
+  // DASHBOARD & REPORTING
+  // ============================================================
+
+  async getQualityDashboardData(
+    organizationId: string,
+    dateRange: { from: Date; to: Date },
+  ): Promise<{
+    kpis: {
+      total_inspections: number;
+      pass_rate: number;
+      avg_defect_rate: number;
+      open_ncrs: number;
+      critical_ncrs: number;
+      copq: number;
+    };
+    trends: Array<{
+      date: string;
+      inspections: number;
+      defects: number;
+      ncrs: number;
+      pass_rate: number;
+    }>;
+    top_suppliers: Array<{
+      supplier_name: string;
+      inspections: number;
+      rejected: number;
+      open_ncrs: number;
+      copq: number;
+    }>;
+    defect_breakdown: Array<{
+      category: string;
+      count: number;
+      percentage: number;
+    }>;
+  }> {
+    const inspections = await this.inspectionRepo.find({
+      where: {
+        organization_id: organizationId,
+        inspected_at: Between(dateRange.from, dateRange.to),
+      },
+    });
+
+    const ncrs = await this.ncrRepo.find({
+      where: {
+        organization_id: organizationId,
+        created_at: Between(dateRange.from, dateRange.to),
+      },
+    });
+
+    const totalInspections = inspections.length;
+    const passedCount = inspections.filter((i) => i.disposition === 'passed').length;
+    const rejectedCount = inspections.filter((i) => i.disposition === 'rejected').length;
+    const totalDefects = inspections.reduce((sum, i) => sum + (Number(i.defects_found) || 0), 0);
+    const totalSamples = inspections.reduce((sum, i) => sum + (Number(i.sample_size) || 0), 0);
+
+    const openNcrs = ncrs.filter((n) => n.status !== 'closed');
+    const criticalNcrs = openNcrs.filter((n) => n.severity === 'critical');
+    const totalCopq = ncrs.reduce((sum, n) => sum + (Number(n.cost_of_poor_quality) || 0), 0);
+
+    // Build trends
+    const trendMap = new Map<string, any>();
+    for (const insp of inspections) {
+      const date = insp.inspected_at.toISOString().split('T')[0];
+      if (!trendMap.has(date)) {
+        trendMap.set(date, { date, inspections: 0, defects: 0, ncrs: 0, passed: 0 });
+      }
+      const trend = trendMap.get(date)!;
+      trend.inspections += 1;
+      trend.defects += Number(insp.defects_found) || 0;
+      if (insp.disposition === 'passed') trend.passed += 1;
+    }
+
+    for (const ncr of openNcrs) {
+      const date = new Date(ncr.created_at).toISOString().split('T')[0];
+      if (trendMap.has(date)) {
+        trendMap.get(date)!.ncrs += 1;
+      }
+    }
+
+    const trends = Array.from(trendMap.values())
+      .map(t => ({
+        date: t.date,
+        inspections: t.inspections,
+        defects: t.defects,
+        ncrs: t.ncrs,
+        pass_rate: t.inspections > 0 ? Math.round((t.passed / t.inspections) * 100) : 0,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    // Top suppliers
+    const supplierMap = new Map<string, any>();
+    for (const insp of inspections) {
+      const name = insp.supplier_name || 'Unknown';
+      if (!supplierMap.has(name)) {
+        supplierMap.set(name, { supplier_name: name, inspections: 0, rejected: 0, open_ncrs: 0, copq: 0 });
+      }
+      const sup = supplierMap.get(name)!;
+      sup.inspections += 1;
+      if (insp.disposition === 'rejected') sup.rejected += 1;
+    }
+
+    for (const ncr of openNcrs) {
+      const name = ncr.supplier_name || 'Unknown';
+      if (supplierMap.has(name)) {
+        supplierMap.get(name)!.open_ncrs += 1;
+        supplierMap.get(name)!.copq += Number(ncr.cost_of_poor_quality) || 0;
+      }
+    }
+
+    const topSuppliers = Array.from(supplierMap.values())
+      .sort((a, b) => b.open_ncrs - a.open_ncrs || b.rejected - a.rejected)
+      .slice(0, 10);
+
+    // Defect breakdown
+    const defectCategories = new Map<string, number>();
+    for (const insp of inspections) {
+      for (const item of (insp.checklist || [])) {
+        if (!item.passed) {
+          const cat = item.parameter.split(':')[0] || 'Other';
+          defectCategories.set(cat, (defectCategories.get(cat) || 0) + 1);
+        }
+      }
+    }
+
+    const defectBreakdown = Array.from(defectCategories.entries())
+      .map(([category, count]) => ({
+        category,
+        count,
+        percentage: totalDefects > 0 ? Math.round((count / totalDefects) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    return {
+      kpis: {
+        total_inspections: totalInspections,
+        pass_rate: totalInspections > 0 ? Math.round((passedCount / totalInspections) * 100) : 0,
+        avg_defect_rate: totalSamples > 0 ? Math.round((totalDefects / totalSamples) * 100) : 0,
+        open_ncrs: openNcrs.length,
+        critical_ncrs: criticalNcrs.length,
+        copq: Math.round(totalCopq),
+      },
+      trends,
+      top_suppliers: topSuppliers,
+      defect_breakdown,
+    };
   }
 }

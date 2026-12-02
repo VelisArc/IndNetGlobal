@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Lock, Eye, EyeOff, CheckCircle, ArrowLeft, Mail } from 'lucide-react';
+import { Lock, Eye, EyeOff, CheckCircle, ArrowLeft, Mail } from '@/components/icons/lucide-fallback';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthLayout } from '@/components/auth-layout';

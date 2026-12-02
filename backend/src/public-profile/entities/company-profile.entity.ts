@@ -70,7 +70,7 @@ export class CompanyProfile {
   @Column({ length: 300 })
   company_name: string;
 
-  @Column({ length: 100, nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   company_type: OrganizationType;
 
   @Column({ nullable: true, length: 50 })
@@ -97,10 +97,10 @@ export class CompanyProfile {
   @Column({ nullable: true })
   founded_year: number;
 
-  @Column({ nullable: true, length: 50 })
+  @Column({ type: 'varchar', nullable: true, length: 50 })
   employee_count_range: EmployeeCountRange;
 
-  @Column({ nullable: true, length: 50 })
+  @Column({ type: 'varchar', nullable: true, length: 50 })
   revenue_range: RevenueRange;
 
   @Column({ nullable: true, length: 500 })
@@ -121,7 +121,7 @@ export class CompanyProfile {
    * The seller's own collection details for direct online settlement. The
    * platform never touches product payments; buyers pay the business directly
    * and the seller confirms receipt on the order. Razorpay remains in use for
-   * subscription billing only.
+   * subscription billing only;
    */
   @Column({ nullable: true, length: 120 })
   payment_upi_id: string;
@@ -134,7 +134,7 @@ export class CompanyProfile {
 
   /**
    * Opt-in for the third-party shipping marketplace: companies that provide
-   * courier / logistics services appear in sellers' shipping-partner picker.
+   * courier / logistics services appear in sellers' shipping-partner picker;
    */
   @Column({ default: false })
   offers_logistics: boolean;
@@ -196,10 +196,10 @@ export class CompanyProfile {
   @Column({ nullable: true, length: 300 })
   legal_entity_name: string;
 
-  @Column({ length: 50, default: 'draft' })
+  @Column({ type: 'varchar', length: 50, default: 'draft' })
   status: OrganizationStatus;
 
-  @Column({ length: 50, default: 'unverified' })
+  @Column({ type: 'varchar', length: 50, default: 'unverified' })
   verification_status: VerificationStatus;
 
   @Column('decimal', { precision: 3, scale: 2, default: 0 })
@@ -265,3 +265,4 @@ export class CompanyProfile {
   @JoinColumn({ name: 'org_id' })
   organization: Organization;
 }
+

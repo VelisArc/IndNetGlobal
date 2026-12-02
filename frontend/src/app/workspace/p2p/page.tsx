@@ -24,7 +24,7 @@ import {
   TrendingUp,
   DollarSign,
   FileText,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { Toaster, toast } from 'sonner';
 import Link from 'next/link';
 import {

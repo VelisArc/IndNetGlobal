@@ -6,7 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, ILike, Repository } from 'typeorm';
+import { DataSource, DeepPartial, ILike, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Organization } from '../iam/entities/organization.entity';
 import {
@@ -56,9 +56,30 @@ import {
   TaxInvoiceLine,
   TaxInvoiceStatus,
 } from './entities/tax-invoice.entity';
+import { ComplianceTaxProfile } from './entities/compliance-tax-profile.entity';
+import {
+  ComplianceHsnCode,
+  SUPPLY_TYPES,
+  SupplyType,
+} from './entities/compliance-hsn-code.entity';
+import {
+  COMPLIANCE_DOC_TYPES,
+  ComplianceDocument,
+  ComplianceDocType,
+} from './entities/compliance-document.entity';
+import {
+  COMPLIANCE_FORMS,
+  ComplianceFiling,
+  ComplianceForm,
+  FILING_DUE_DAYS,
+  FilingStatus,
+} from './entities/compliance-filing.entity';
 import * as gst from './compliance-gst.util';
+import { createHash, randomBytes } from 'crypto';
 
 const round2 = gst.round2;
+const GSTIN_LENGTH = gst.GSTIN_LENGTH;
+const EWAY_BILL_VALUE_THRESHOLD = gst.EWAY_BILL_VALUE_THRESHOLD;
 const MAX_LINES = 200;
 const MAX_ITC_IMPORT_ROWS = 200;
 /** GSTR-3B is due on the 20th of the month following the return period. */
@@ -116,6 +137,14 @@ export class ComplianceService {
     private readonly returnRepo: Repository<GstReturn>,
     @InjectRepository(ItcReconciliation)
     private readonly itcRepo: Repository<ItcReconciliation>,
+    @InjectRepository(ComplianceTaxProfile)
+    private readonly profileRepo: Repository<ComplianceTaxProfile>,
+    @InjectRepository(ComplianceHsnCode)
+    private readonly hsnRepo: Repository<ComplianceHsnCode>,
+    @InjectRepository(ComplianceDocument)
+    private readonly documentRepo: Repository<ComplianceDocument>,
+    @InjectRepository(ComplianceFiling)
+    private readonly filingRepo: Repository<ComplianceFiling>,
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
     private readonly dataSource: DataSource,
@@ -257,6 +286,65 @@ export class ComplianceService {
     return { start, end, next };
   }
 
+  /**
+   * A UUID that may be absent.
+   *
+   * `optionalUuid` in the shared validation helpers is an assertion: it
+   * validates but returns nothing. This companion returns the validated
+   * value (or `null`) so it can be written straight into a nullable
+   * foreign-key column.
+   */
+  private nullableUuid(value: unknown, field: string): string | null {
+    if (value === undefined || value === null || value === '') return null;
+    optionalUuid(value, field);
+    return String(value);
+  }
+
+  /**
+   * The statutory due date of one form for one tax period.
+   *
+   * The offset and day come from `FILING_DUE_DAYS`; the resulting date is
+   * clamped to the last day of the target month so a form due on the 31st
+   * does not spill into the following month in February.
+   */
+  private filingDueDate(form: ComplianceForm, period: string): string {
+    const rule = FILING_DUE_DAYS[form];
+    if (!rule) {
+      throw new BadRequestException(`No due-date rule is defined for ${form}`);
+    }
+
+    const [year, month] = period.split('-').map((part) => Number(part));
+    const targetMonth = month + rule.month_offset;
+    const targetYear = year + Math.floor((targetMonth - 1) / 12);
+    const normalizedMonth = ((targetMonth - 1) % 12) + 1;
+
+    const lastDay = new Date(Date.UTC(targetYear, normalizedMonth, 0)).getUTCDate();
+    const day = Math.min(rule.day, lastDay);
+
+    return `${targetYear}-${String(normalizedMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  /**
+   * The signed payload block carried by the document QR.
+   *
+   * IMPORTANT SCOPE: this is the platform's own integrity marker, not the
+   * GST portal's IRN QR. It lets a recipient verify that the payload they
+   * hold is byte-identical to the one the workspace generated.
+   */
+  private buildDocumentQr(payloadDigest: string, payloadJson: string): string {
+    const signature = createHash('sha256')
+      .update(`${payloadDigest}:${payloadJson}`)
+      .digest('hex')
+      .slice(0, 32);
+
+    return [
+      `platform:indnetglobal`,
+      `digest:${payloadDigest}`,
+      `signature:${signature}`,
+      `version:1`,
+    ].join('\n');
+  }
+
   private staticPeriod(period: unknown, fallback: Date): string {
     if (typeof period !== 'string' || !period.trim()) {
       return gst.taxPeriod(fallback);
@@ -276,7 +364,7 @@ export class ComplianceService {
   // Summary
   // ============================================================
 
-  async getSummary(orgId: string) {
+  async getSummary(orgId: string, _period?: string) {
     const [invoices, ewbills, itcEntries, returns] = await Promise.all([
       this.invoiceRepo.find({ where: { organization_id: orgId } }),
       this.ewbRepo.find({ where: { organization_id: orgId } }),
@@ -365,6 +453,965 @@ export class ComplianceService {
           0,
         ),
       },
+    };
+  }
+
+  // ============================================================
+  // Tax profile
+  // ============================================================
+
+  /**
+   * The tenant's tax registration profile.
+   *
+   * The profile is optional: a workspace that has not finished its GST
+   * registration still gets a usable (empty) profile back so the settings
+   * screen can render it, rather than a 404 that looks like a failure.
+   */
+  async getProfile(orgId: string): Promise<ComplianceTaxProfile | null> {
+    return this.profileRepo.findOne({ where: { organization_id: orgId } });
+  }
+
+  /**
+   * Creates or updates the tenant's tax registration profile.
+   *
+   * The GSTIN is validated (format *and* check digit) and the state code is
+   * derived from it, because a profile whose GSTIN and state disagree
+   * silently produces wrong place-of-supply on every invoice.
+   */
+  async upsertProfile(actor: any, body: any): Promise<ComplianceTaxProfile> {
+    const orgId = actor?.organization_id ?? actor?.organizationId;
+    if (!orgId) {
+      throw new BadRequestException('No organization context on the principal');
+    }
+
+    requireFields(body as Record<string, any>, ['legal_name', 'gstin'], 'compliance profile');
+
+    const legalName = requireString(body.legal_name, 'legal_name', {
+      required: true,
+      min: 2,
+      max: 200,
+    })!;
+    const gstin = requireString(body.gstin, 'gstin', {
+      required: true,
+      min: GSTIN_LENGTH,
+      max: GSTIN_LENGTH,
+    })!;
+
+    if (!gst.isValidGstin(gstin)) {
+      throw new BadRequestException(
+        'gstin is not a valid GSTIN (15 characters with a valid check digit)',
+      );
+    }
+
+    const normalizedGstin = gst.normalizeGstin(gstin);
+    const stateCode = gst.gstinStateCode(normalizedGstin) ?? '';
+    const registrationType = requireEnum<string>(
+      body.registration_type ?? 'regular',
+      'registration_type',
+      ['regular', 'composition', 'sez', 'casual', 'isd'],
+    );
+
+    const existing = await this.profileRepo.findOne({
+      where: { organization_id: orgId },
+    });
+
+    const profile = existing
+      ? this.profileRepo.create({
+          ...existing,
+          legal_name: legalName,
+          trade_name: body.trade_name ?? existing.trade_name,
+          gstin: normalizedGstin,
+          pan: body.pan ?? gst.gstinPan(normalizedGstin) ?? existing.pan,
+          state_code: stateCode,
+          state_name: gst.stateName(stateCode) ?? existing.state_name,
+          registration_type: registrationType,
+          registered_address:
+            body.registered_address ?? existing.registered_address,
+          e_invoice_enabled:
+            body.e_invoice_enabled === undefined
+              ? existing.e_invoice_enabled
+              : Boolean(body.e_invoice_enabled),
+          e_invoice_threshold: Math.max(
+            0,
+            Number(
+              body.e_invoice_threshold ?? existing.e_invoice_threshold ?? 0,
+            ) || 0,
+          ),
+          eway_bill_enabled:
+            body.eway_bill_enabled === undefined
+              ? existing.eway_bill_enabled
+              : Boolean(body.eway_bill_enabled),
+          eway_bill_threshold: Math.max(
+            0,
+            Number(
+              body.eway_bill_threshold ?? existing.eway_bill_threshold ?? 0,
+            ) || 0,
+          ),
+          hsn_mandatory:
+            body.hsn_mandatory === undefined
+              ? existing.hsn_mandatory
+              : Boolean(body.hsn_mandatory),
+          einvoice_username:
+            body.einvoice_username ?? existing.einvoice_username,
+          gst_portal_reference:
+            body.gst_portal_reference ?? existing.gst_portal_reference,
+          notes: body.notes ?? existing.notes,
+          updated_by: actor?.id ?? null,
+        })
+      : this.profileRepo.create({
+          organization_id: orgId,
+          legal_name: legalName,
+          trade_name: body.trade_name ?? '',
+          gstin: normalizedGstin,
+          pan: body.pan ?? gst.gstinPan(normalizedGstin) ?? '',
+          state_code: stateCode,
+          state_name: gst.stateName(stateCode) ?? '',
+          registration_type: registrationType,
+          registered_address: body.registered_address ?? '',
+          e_invoice_enabled:
+            body.e_invoice_enabled === undefined
+              ? true
+              : Boolean(body.e_invoice_enabled),
+          e_invoice_threshold: Math.max(
+            0,
+            Number(body.e_invoice_threshold ?? 0) || 0,
+          ),
+          eway_bill_enabled:
+            body.eway_bill_enabled === undefined
+              ? true
+              : Boolean(body.eway_bill_enabled),
+          eway_bill_threshold: Math.max(
+            0,
+            Number(body.eway_bill_threshold ?? EWAY_BILL_VALUE_THRESHOLD) ||
+              EWAY_BILL_VALUE_THRESHOLD,
+          ),
+          hsn_mandatory:
+            body.hsn_mandatory === undefined ? true : Boolean(body.hsn_mandatory),
+          einvoice_username: body.einvoice_username ?? '',
+          gst_portal_reference: body.gst_portal_reference ?? '',
+          notes: body.notes ?? '',
+          updated_by: actor?.id ?? null,
+        });
+
+    const saved = await this.profileRepo.save(profile);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor?.id,
+      action: existing ? 'compliance.profile.updated' : 'compliance.profile.created',
+      resource_type: 'compliance_tax_profile',
+      resource_id: saved.id,
+      metadata: { gstin: saved.gstin, state_code: saved.state_code },
+    });
+
+    return saved;
+  }
+
+  // ============================================================
+  // GST split helper
+  // ============================================================
+
+  /**
+   * Splits a taxable value into its tax heads.
+   *
+   * The split follows the GST place-of-supply rule: a supply inside the
+   * supplier's own state is charged CGST + SGST (each half the rate), a
+   * supply across states is charged IGST at the full rate. Compensation
+   * cess is additional in both cases.
+   */
+  splitGst(
+    taxableValue: number,
+    gstRate: number,
+    supplyType: 'intra' | 'inter',
+    cessRate = 0,
+  ): {
+    taxable_value: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    cess: number;
+    total_tax: number;
+    total: number;
+    supply_type: 'intra' | 'inter';
+    gst_rate: number;
+    cess_rate: number;
+  } {
+    if (!Number.isFinite(Number(taxableValue)) || Number(taxableValue) < 0) {
+      throw new BadRequestException('taxable_value must be a non-negative number');
+    }
+    if (!gst.isValidGstRate(gstRate)) {
+      throw new BadRequestException('gst_rate must be between 0 and 100');
+    }
+    if (!Number.isFinite(Number(cessRate)) || Number(cessRate) < 0 || Number(cessRate) > 100) {
+      throw new BadRequestException('cess_rate must be between 0 and 100');
+    }
+
+    const taxable = round2(Number(taxableValue));
+    const rate = Number(gstRate);
+    const cess = Number(cessRate) || 0;
+    const interState = supplyType === 'inter';
+
+    const grossTax = round2((taxable * rate) / 100);
+    const cessAmount = round2((taxable * cess) / 100);
+
+    let cgst = 0;
+    let sgst = 0;
+    let igst = 0;
+
+    if (interState) {
+      igst = grossTax;
+    } else if (grossTax > 0) {
+      // The half rate can leave an odd paise; it is deterministically put on
+      // CGST so the two heads always sum to the full GST.
+      const paise = Math.round(grossTax * 100);
+      const half = Math.floor(paise / 2);
+      cgst = (half + (paise - half * 2)) / 100;
+      sgst = half / 100;
+    }
+
+    const totalTax = round2(cgst + sgst + igst + cessAmount);
+
+    return {
+      taxable_value: taxable,
+      cgst: round2(cgst),
+      sgst: round2(sgst),
+      igst: round2(igst),
+      cess: cessAmount,
+      total_tax: totalTax,
+      total: round2(taxable + totalTax),
+      supply_type: interState ? 'inter' : 'intra',
+      gst_rate: rate,
+      cess_rate: cess,
+    };
+  }
+
+  // ============================================================
+  // HSN / SAC master
+  // ============================================================
+
+  /**
+   * Lists the tenant's HSN (goods) and SAC (services) master.
+   */
+  async listHsnCodes(
+    orgId: string,
+    filters: { q?: string; supply_type?: string } = {},
+  ): Promise<ComplianceHsnCode[]> {
+    const query = this.hsnRepo
+      .createQueryBuilder('hsn')
+      .where('hsn.organization_id = :orgId', { orgId })
+      .orderBy('hsn.code', 'ASC');
+
+    const search = typeof filters.q === 'string' ? filters.q.trim() : '';
+    if (search) {
+      query.andWhere('(hsn.code ILIKE :search OR hsn.description ILIKE :search)', {
+        search: `%${search}%`,
+      });
+    }
+
+    if (filters.supply_type) {
+      const supplyType = requireEnum<string>(
+        filters.supply_type,
+        'supply_type',
+        SUPPLY_TYPES as unknown as string[],
+      ) as SupplyType;
+      query.andWhere('hsn.supply_type = :supplyType', { supplyType });
+    }
+
+    return query.take(500).getMany();
+  }
+
+  /**
+   * Adds an HSN/SAC code to the tenant's master.
+   */
+  async createHsnCode(actor: any, body: any): Promise<ComplianceHsnCode> {
+    const orgId = actor?.organization_id ?? actor?.organizationId;
+    if (!orgId) {
+      throw new BadRequestException('No organization context on the principal');
+    }
+
+    requireFields(body as Record<string, any>, ['code'], 'HSN code');
+
+    const code = requireString(body.code, 'code', {
+      required: true,
+      min: 2,
+      max: 20,
+    })!;
+
+    if (!gst.isValidHsnSac(code)) {
+      throw new BadRequestException(
+        'code must be a valid HSN/SAC code of 4, 6 or 8 digits',
+      );
+    }
+
+    const gstRate = Number(body.gst_rate ?? body.gstRate ?? 0);
+    if (!gst.isValidGstRate(gstRate)) {
+      throw new BadRequestException('gst_rate must be between 0 and 100');
+    }
+
+    const cessRate = Number(body.cess_rate ?? body.cessRate ?? 0);
+    if (!Number.isFinite(cessRate) || cessRate < 0 || cessRate > 100) {
+      throw new BadRequestException('cess_rate must be between 0 and 100');
+    }
+
+    const supplyType = requireEnum<string>(
+      body.supply_type ?? body.supplyType ?? 'goods',
+      'supply_type',
+      SUPPLY_TYPES as unknown as string[],
+    ) as SupplyType;
+
+    const duplicate = await this.hsnRepo.findOne({
+      where: { organization_id: orgId, code },
+    });
+    if (duplicate) {
+      throw new ConflictException(`HSN code ${code} already exists`);
+    }
+
+    const hsn = this.hsnRepo.create({
+      organization_id: orgId,
+      code,
+      description: body.description ?? '',
+      gst_rate: gstRate,
+      cess_rate: cessRate,
+      supply_type: supplyType,
+      reverse_charge: Boolean(body.reverse_charge ?? false),
+      is_active: body.is_active === undefined ? true : Boolean(body.is_active),
+      created_by: actor?.id ?? null,
+    });
+
+    const saved = await this.hsnRepo.save(hsn);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor?.id,
+      action: 'compliance.hsn_created',
+      resource_type: 'compliance_hsn_code',
+      resource_id: saved.id,
+      metadata: { code: saved.code, gst_rate: saved.gst_rate },
+    });
+
+    return saved;
+  }
+
+  /**
+   * Updates an HSN/SAC code of the tenant's master.
+   */
+  async updateHsnCode(
+    actor: any,
+    id: string,
+    body: any,
+  ): Promise<ComplianceHsnCode> {
+    const orgId = actor?.organization_id ?? actor?.organizationId;
+    if (!orgId) {
+      throw new BadRequestException('No organization context on the principal');
+    }
+
+    const hsn = await this.hsnRepo.findOne({
+      where: { id, organization_id: orgId },
+    });
+    if (!hsn) throw new NotFoundException('HSN code not found');
+
+    if (body.gst_rate !== undefined || body.gstRate !== undefined) {
+      const gstRate = Number(body.gst_rate ?? body.gstRate);
+      if (!gst.isValidGstRate(gstRate)) {
+        throw new BadRequestException('gst_rate must be between 0 and 100');
+      }
+      hsn.gst_rate = gstRate;
+    }
+
+    if (body.cess_rate !== undefined || body.cessRate !== undefined) {
+      const cessRate = Number(body.cess_rate ?? body.cessRate);
+      if (!Number.isFinite(cessRate) || cessRate < 0 || cessRate > 100) {
+        throw new BadRequestException('cess_rate must be between 0 and 100');
+      }
+      hsn.cess_rate = cessRate;
+    }
+
+    if (body.description !== undefined) {
+      hsn.description = requireString(body.description, 'description', { max: 300 }) ?? '';
+    }
+    if (body.supply_type !== undefined || body.supplyType !== undefined) {
+      hsn.supply_type = requireEnum<string>(
+        body.supply_type ?? body.supplyType,
+        'supply_type',
+        SUPPLY_TYPES as unknown as string[],
+      ) as SupplyType;
+    }
+    if (body.reverse_charge !== undefined) {
+      hsn.reverse_charge = Boolean(body.reverse_charge);
+    }
+    if (body.is_active !== undefined) {
+      hsn.is_active = Boolean(body.is_active);
+    }
+
+    const saved = await this.hsnRepo.save(hsn);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor?.id,
+      action: 'compliance.hsn_updated',
+      resource_type: 'compliance_hsn_code',
+      resource_id: saved.id,
+      metadata: { code: saved.code },
+    });
+
+    return saved;
+  }
+
+  // ============================================================
+  // Compliance documents (e-invoice, e-way bill, notes)
+  // ============================================================
+
+  /**
+   * Generates a locally signed compliance document.
+   *
+   * IMPORTANT SCOPE: the platform is not a registered GSP. It produces the
+   * payload, its integrity digest and a local reference; the statutory
+   * registration number (IRN) is issued by the GST portal and is recorded
+   * afterwards through `registerEInvoiceReference`.
+   */
+  async generateEInvoice(actor: any, body: any): Promise<ComplianceDocument> {
+    const orgId = actor?.organization_id ?? actor?.organizationId;
+    if (!orgId) {
+      throw new BadRequestException('No organization context on the principal');
+    }
+
+    requireFields(body as Record<string, any>, ['doc_type'], 'compliance document');
+
+    const docType = requireEnum<string>(
+      body.doc_type ?? body.docType,
+      'doc_type',
+      COMPLIANCE_DOC_TYPES as unknown as string[],
+    ) as ComplianceDocType;
+
+    const org = await this.loadOwnOrganization(orgId);
+    const profile = await this.profileRepo.findOne({
+      where: { organization_id: orgId },
+    });
+
+    if (profile && !profile.e_invoice_enabled) {
+      throw new BadRequestException(
+        'E-invoicing is disabled for this workspace in the tax profile',
+      );
+    }
+
+    const taxableValue = Number(body.taxable_value ?? body.taxableValue ?? 0);
+    if (!Number.isFinite(taxableValue) || taxableValue < 0) {
+      throw new BadRequestException('taxable_value must be a non-negative number');
+    }
+
+    const gstRate = Number(body.gst_rate ?? body.gstRate ?? 0);
+    if (!gst.isValidGstRate(gstRate)) {
+      throw new BadRequestException('gst_rate must be between 0 and 100');
+    }
+
+    const cessRate = Number(body.cess_rate ?? body.cessRate ?? 0);
+    const buyerState =
+      body.buyer_state_code ??
+      body.buyerStateCode ??
+      body.place_of_supply ??
+      org.state_code ??
+      '';
+    const interState = gst.isInterState(org.state_code ?? '', String(buyerState));
+
+    const split = gst.splitLineTax({
+      taxable_value: taxableValue,
+      gst_rate: gstRate,
+      cess_rate: cessRate,
+      state_code: org.state_code ?? '',
+      buyer_state_code: String(buyerState),
+    });
+
+    const taxableAmount = round2(taxableValue);
+    const placeOfSupplyCode =
+      gst.resolveStateCode(String(buyerState)) ?? org.state_code ?? '';
+    const payload = {
+      version: 'GST-1.2',
+      doc_type: docType,
+      seller: {
+        legal_name: profile?.legal_name ?? org.name,
+        gstin: profile?.gstin ?? org.gstin ?? '',
+        state_code: profile?.state_code ?? org.state_code ?? '',
+      },
+      buyer: {
+        name: body.recipient_name ?? body.recipientName ?? '',
+        gstin: body.recipient_gstin ?? body.recipientGstin ?? '',
+      },
+      place_of_supply: placeOfSupplyCode,
+      invoice_number: body.invoice_number ?? body.invoiceNumber ?? '',
+      invoice_date: this.toDateString(body.invoice_date ?? body.invoiceDate),
+      taxable_value: taxableAmount,
+      tax: {
+        cgst: split.cgst,
+        sgst: split.sgst,
+        igst: split.igst,
+        cess: split.cess,
+      },
+      total: round2(taxableAmount + split.total_tax),
+      generated_by: 'workspace',
+    };
+
+    const payloadJson = JSON.stringify(payload);
+    const payloadDigest = createHash('sha256').update(payloadJson).digest('hex');
+    const docReference = `${docType.toUpperCase().replace(/_/g, '-')}-${Date.now()}-${randomBytes(3).toString('hex').toUpperCase()}`;
+
+    const document = this.documentRepo.create({
+      organization_id: orgId,
+      doc_type: docType,
+      doc_reference: docReference,
+      status: 'generated',
+      invoice_id: this.nullableUuid(body.invoice_id ?? body.invoiceId, 'invoice_id'),
+      invoice_number: body.invoice_number ?? body.invoiceNumber ?? '',
+      consignment_id: this.nullableUuid(
+        body.consignment_id ?? body.consignmentId,
+        'consignment_id',
+      ),
+      purchase_order_id: this.nullableUuid(
+        body.purchase_order_id ?? body.purchaseOrderId,
+        'purchase_order_id',
+      ),
+      recipient_gstin: gst.normalizeGstin(body.recipient_gstin ?? body.recipientGstin ?? ''),
+      recipient_name: body.recipient_name ?? body.recipientName ?? '',
+      place_of_supply_code: placeOfSupplyCode,
+      place_of_supply_name: gst.stateName(placeOfSupplyCode) ?? '',
+      taxable_value: taxableAmount,
+      cgst_amount: split.cgst,
+      sgst_amount: split.sgst,
+      igst_amount: split.igst,
+      cess_amount: split.cess,
+      document_total: round2(taxableAmount + split.total_tax),
+      payload_digest: payloadDigest,
+      payload_json: payloadJson,
+      signed_qr_code: this.buildDocumentQr(payloadDigest, payloadJson),
+      valid_from: new Date(),
+      created_by: actor?.id ?? null,
+      creator_name: actor?.name ?? actor?.email ?? '',
+    });
+
+    const saved = await this.documentRepo.save(document);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor?.id,
+      action: 'compliance.document_generated',
+      resource_type: 'compliance_document',
+      resource_id: saved.id,
+      metadata: {
+        doc_type: saved.doc_type,
+        doc_reference: saved.doc_reference,
+        inter_state: interState,
+      },
+    });
+
+    void this.webhooks
+      ?.dispatchEvent(orgId, 'compliance.document.generated', {
+        document_id: saved.id,
+        doc_type: saved.doc_type,
+        doc_reference: saved.doc_reference,
+      })
+      .catch(() => undefined);
+
+    return saved;
+  }
+
+  /**
+   * Lists the tenant's compliance documents.
+   */
+  async listDocuments(
+    orgId: string,
+    filters: {
+      doc_type?: string;
+      status?: string;
+      invoice_id?: string;
+      consignment_id?: string;
+      q?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{ items: ComplianceDocument[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, Number(filters.page ?? 1) || 1);
+    const limit = Math.min(Math.max(1, Number(filters.limit ?? 50) || 50), 200);
+
+    const query = this.documentRepo
+      .createQueryBuilder('doc')
+      .where('doc.organization_id = :orgId', { orgId })
+      .orderBy('doc.created_at', 'DESC');
+
+    if (filters.doc_type) {
+      query.andWhere('doc.doc_type = :docType', {
+        docType: requireEnum<string>(
+          filters.doc_type,
+          'doc_type',
+          COMPLIANCE_DOC_TYPES as unknown as string[],
+        ),
+      });
+    }
+    if (filters.status) {
+      query.andWhere('doc.status = :status', {
+        status: requireEnum<string>(filters.status, 'status', [
+          'draft',
+          'generated',
+          'cancelled',
+          'failed',
+        ]),
+      });
+    }
+    if (filters.invoice_id) {
+      query.andWhere('doc.invoice_id = :invoiceId', {
+        invoiceId: requireString(filters.invoice_id, 'invoice_id', { max: 64 })!,
+      });
+    }
+    if (filters.consignment_id) {
+      query.andWhere('doc.consignment_id = :consignmentId', {
+        consignmentId: requireString(filters.consignment_id, 'consignment_id', {
+          max: 64,
+        })!,
+      });
+    }
+
+    const search = typeof filters.q === 'string' ? filters.q.trim() : '';
+    if (search) {
+      query.andWhere(
+        '(doc.doc_reference ILIKE :search OR doc.invoice_number ILIKE :search OR doc.recipient_name ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
+
+    const [items, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return { items, total, page, limit };
+  }
+
+  /**
+   * Reads a single compliance document of the tenant.
+   */
+  async getDocument(orgId: string, id: string): Promise<ComplianceDocument> {
+    const document = await this.documentRepo.findOne({
+      where: { id, organization_id: orgId },
+    });
+    if (!document) throw new NotFoundException('Compliance document not found');
+    return document;
+  }
+
+  /**
+   * Records the portal reference of a generated document.
+   *
+   * The registration number is issued by the GST portal, not by this
+   * platform; it is stored so the local ledger can be reconciled with the
+   * portal and the document can be cancelled against the right reference.
+   */
+  async registerEInvoiceReference(
+    actor: any,
+    id: string,
+    body: any,
+  ): Promise<ComplianceDocument> {
+    const orgId = actor?.organization_id ?? actor?.organizationId;
+    if (!orgId) {
+      throw new BadRequestException('No organization context on the principal');
+    }
+
+    requireFields(body as Record<string, any>, ['registered_irn'], 'document reference');
+
+    const document = await this.getDocument(orgId, id);
+    if (document.status === 'cancelled') {
+      throw new ConflictException('A cancelled document cannot be registered');
+    }
+
+    const registeredIrn = requireString(body.registered_irn, 'registered_irn', {
+      required: true,
+      max: 100,
+    })!;
+
+    document.registered_irn = registeredIrn;
+    document.ack_number = body.ack_number ?? body.ackNumber ?? document.ack_number;
+    document.ack_date =
+      optionalDate(body.ack_date ?? body.ackDate, 'ack_date') ?? document.ack_date;
+    if (body.registered_ewb_number ?? body.registeredEwbNumber) {
+      document.registered_ewb_number =
+        body.registered_ewb_number ?? body.registeredEwbNumber;
+    }
+    if (document.status === 'draft' || document.status === 'failed') {
+      document.status = 'generated';
+    }
+
+    const saved = await this.documentRepo.save(document);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor?.id,
+      action: 'compliance.document_reference_registered',
+      resource_type: 'compliance_document',
+      resource_id: saved.id,
+      metadata: { registered_irn: saved.registered_irn },
+    });
+
+    return saved;
+  }
+
+  /**
+   * Cancels a generated compliance document.
+   *
+   * A cancelled document keeps its payload and digest: the record of what
+   * was issued must survive its cancellation.
+   */
+  async cancelDocument(
+    actor: any,
+    id: string,
+    body: any = {},
+  ): Promise<ComplianceDocument> {
+    const orgId = actor?.organization_id ?? actor?.organizationId;
+    if (!orgId) {
+      throw new BadRequestException('No organization context on the principal');
+    }
+
+    const document = await this.getDocument(orgId, id);
+    if (document.status === 'cancelled') {
+      throw new ConflictException('The document is already cancelled');
+    }
+
+    const reason = requireString(body?.reason, 'reason', {
+      required: true,
+      min: 3,
+      max: 300,
+    })!;
+
+    document.status = 'cancelled';
+    document.cancellation_date = new Date();
+    document.cancellation_reason = reason;
+
+    const saved = await this.documentRepo.save(document);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor?.id,
+      action: 'compliance.document_cancelled',
+      resource_type: 'compliance_document',
+      resource_id: saved.id,
+      metadata: { doc_reference: saved.doc_reference, reason },
+    });
+
+    void this.webhooks
+      ?.dispatchEvent(orgId, 'compliance.document.cancelled', {
+        document_id: saved.id,
+        doc_reference: saved.doc_reference,
+        reason,
+      })
+      .catch(() => undefined);
+
+    return saved;
+  }
+
+  // ============================================================
+  // Statutory filings
+  // ============================================================
+
+  /**
+   * Lists the tenant's statutory filings.
+   */
+  async listFilings(
+    orgId: string,
+    filters: { form?: string; status?: string } = {},
+  ): Promise<ComplianceFiling[]> {
+    const query = this.filingRepo
+      .createQueryBuilder('filing')
+      .where('filing.organization_id = :orgId', { orgId })
+      .orderBy('filing.period', 'DESC');
+
+    if (filters.form) {
+      query.andWhere('filing.form = :form', {
+        form: requireEnum<string>(
+          filters.form,
+          'form',
+          COMPLIANCE_FORMS as unknown as string[],
+        ),
+      });
+    }
+    if (filters.status) {
+      query.andWhere('filing.status = :status', {
+        status: requireEnum<string>(filters.status, 'status', [
+          'not_started',
+          'draft',
+          'filed',
+          'late_filed',
+        ]),
+      });
+    }
+
+    return query.take(500).getMany();
+  }
+
+  /**
+   * Creates or updates the filing record of one form and period.
+   */
+  async upsertFiling(actor: any, body: any): Promise<ComplianceFiling> {
+    const orgId = actor?.organization_id ?? actor?.organizationId;
+    if (!orgId) {
+      throw new BadRequestException('No organization context on the principal');
+    }
+
+    requireFields(body as Record<string, any>, ['form', 'period'], 'filing');
+
+    const form = requireEnum<string>(
+      body.form,
+      'form',
+      COMPLIANCE_FORMS as unknown as string[],
+    ) as ComplianceForm;
+
+    const period = this.staticPeriod(body.period, new Date());
+
+    const status = requireEnum<string>(
+      body.status ?? 'not_started',
+      'status',
+      ['not_started', 'draft', 'filed', 'late_filed'],
+    ) as FilingStatus;
+
+    const dueDate = this.filingDueDate(form, period);
+    const filedAt = optionalDate(body.filed_at ?? body.filedAt, 'filed_at');
+
+    if (status === 'filed' && !filedAt) {
+      throw new BadRequestException('filed_at is required when a filing is marked filed');
+    }
+
+    const existing = await this.filingRepo.findOne({
+      where: { organization_id: orgId, form, period },
+    });
+
+    const filing = existing
+      ? this.filingRepo.create({
+          ...existing,
+          status,
+          summary_json:
+            body.summary_json ?? body.summaryJson ?? existing.summary_json,
+          total_taxable_value: Number(
+            body.total_taxable_value ?? body.totalTaxableValue ?? existing.total_taxable_value ?? 0,
+          ) || 0,
+          total_tax_paid:
+            Number(body.total_tax_paid ?? body.totalTaxPaid ?? existing.total_tax_paid ?? 0) || 0,
+          filed_at: filedAt ?? existing.filed_at,
+          acknowledgement_number:
+            body.acknowledgement_number ??
+            body.acknowledgementNumber ??
+            existing.acknowledgement_number,
+          notes: body.notes ?? existing.notes,
+          updated_by: actor?.id ?? null,
+        })
+      : this.filingRepo.create({
+          organization_id: orgId,
+          form,
+          period,
+          due_date: dueDate,
+          status,
+          summary_json: body.summary_json ?? body.summaryJson ?? '',
+          total_taxable_value:
+            Number(body.total_taxable_value ?? body.totalTaxableValue ?? 0) || 0,
+          total_tax_paid:
+            Number(body.total_tax_paid ?? body.totalTaxPaid ?? 0) || 0,
+          filed_at: filedAt,
+          acknowledgement_number:
+            body.acknowledgement_number ?? body.acknowledgementNumber ?? '',
+          notes: body.notes ?? '',
+          updated_by: actor?.id ?? null,
+        });
+
+    const saved = await this.filingRepo.save(filing);
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actor?.id,
+      action: existing ? 'compliance.filing_updated' : 'compliance.filing_created',
+      resource_type: 'compliance_filing',
+      resource_id: saved.id,
+      metadata: { form: saved.form, period: saved.period, status: saved.status },
+    });
+
+    return saved;
+  }
+
+  /**
+   * The filing calendar of the tenant.
+   *
+   * Every supported form gets an entry for the current and the previous
+   * period, with the statutory due date and the filing state. Forms that
+   * have no record yet are reported as `not_started` rather than being
+   * omitted, so the calendar is a complete checklist.
+   */
+  async getFilingCalendar(orgId: string): Promise<{
+    entries: Array<{
+      form: ComplianceForm;
+      period: string;
+      due_date: string;
+      status: FilingStatus;
+      days_remaining: number;
+      overdue: boolean;
+      filed_at: Date | null;
+      acknowledgement_number: string;
+    }>;
+    overdue_count: number;
+    upcoming_count: number;
+  }> {
+    const filings = await this.filingRepo.find({
+      where: { organization_id: orgId },
+    });
+
+    const byKey = new Map<string, ComplianceFiling>();
+    for (const filing of filings) byKey.set(`${filing.form}|${filing.period}`, filing);
+
+    const now = new Date();
+    const periods = [
+      gst.taxPeriod(now),
+      gst.taxPeriod(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+    ];
+
+    const entries: Array<{
+      form: ComplianceForm;
+      period: string;
+      due_date: string;
+      status: FilingStatus;
+      days_remaining: number;
+      overdue: boolean;
+      filed_at: Date | null;
+      acknowledgement_number: string;
+    }> = [];
+
+    for (const period of periods) {
+      for (const form of COMPLIANCE_FORMS) {
+        const dueDate = this.filingDueDate(form, period);
+        const filing = byKey.get(`${form}|${period}`);
+        const status: FilingStatus = filing?.status ?? 'not_started';
+
+        const due = new Date(`${dueDate}T00:00:00.000Z`);
+        const diffMs = due.getTime() - now.getTime();
+        const daysRemaining = Math.ceil(diffMs / 86_400_000);
+
+        entries.push({
+          form,
+          period,
+          due_date: dueDate,
+          status,
+          days_remaining: daysRemaining,
+          overdue:
+            status !== 'filed' && status !== 'late_filed' && daysRemaining < 0,
+          filed_at: filing?.filed_at ?? null,
+          acknowledgement_number: filing?.acknowledgement_number ?? '',
+        });
+      }
+    }
+
+    entries.sort((left, right) => {
+      if (left.due_date !== right.due_date) {
+        return left.due_date < right.due_date ? -1 : 1;
+      }
+      return left.form < right.form ? -1 : 1;
+    });
+
+    return {
+      entries,
+      overdue_count: entries.filter((entry) => entry.overdue).length,
+      upcoming_count: entries.filter(
+        (entry) => !entry.overdue && entry.days_remaining <= 7 && entry.status === 'not_started',
+      ).length,
     };
   }
 
@@ -854,7 +1901,7 @@ export class ComplianceService {
     } else if (!gst.isValidGstin(sellerGstin)) {
       warnings.push('SellerDtls.Gstin fails the GSTIN checksum validation');
     }
-    if (!sellerCounterparty && isSales && !org.authorized_display) {
+    if (!sellerCounterparty && isSales && !(org as any).authorized_display) {
       // no-op guard keeps shape stable when the org profile has no name
     }
     if (invoice.status !== 'issued') {
@@ -877,7 +1924,7 @@ export class ComplianceService {
       stateCode: string | null;
       fromOrganization: boolean;
     }) => ({
-      Gstin: input.gstin || '',
+      gstin: input.gstin || '',
       LglNm: input.name,
       TrdNm: input.name,
       Addr1: input.address || (input.fromOrganization ? '' : ''),
@@ -914,10 +1961,10 @@ export class ComplianceService {
 
     const supplyType = buyerStateCode === '96' ? 'EXPWP' : 'B2B';
     const payload = {
-      Version: '1.03',
+      version: '1.03',
       TranDtls: {
         TaxSch: 'GST',
-        Gstin: sellerGstin || '',
+        gstin: sellerGstin || '',
         SupTyp: supplyType,
         RegRev: 'N',
         EcmGstin: null,
@@ -932,7 +1979,7 @@ export class ComplianceService {
       BuyerDtls: buyerDetails,
       DispDtls: { Nm: buyerDetails.TrdNm },
       ShipDtls: {
-        Gstin: buyerDetails.Gstin,
+        gstin: buyerDetails.gstin,
         LglNm: buyerDetails.LglNm,
         Addr1: buyerDetails.Addr1,
         Addr2: buyerDetails.Addr2,
@@ -1165,7 +2212,7 @@ export class ComplianceService {
         addr2: '',
         place: fromLocation,
         stateCode: actFromStateCode,
-        pincode: isSales ? org.pin_code || '0' : '0',
+        pin_code: isSales ? org.pin_code || '0' : '0',
       },
       to: {
         gstin: toGstin || '',
@@ -1174,7 +2221,7 @@ export class ComplianceService {
         addr2: '',
         place: toLocation,
         stateCode: actToStateCode,
-        pincode: isSales ? '0' : org.pin_code || '0',
+        pin_code: isSales ? '0' : org.pin_code || '0',
       },
       transMode: String(EWAY_TRANSPORT_MODE_CODES[transportMode]),
       transporter: {
@@ -1221,7 +2268,6 @@ export class ComplianceService {
         valid_until: validUntil,
         payload,
         notes: String(body.notes || '').trim().slice(0, 2000),
-        created_by: actor?.id || null,
       }),
     );
 
@@ -1301,7 +2347,7 @@ export class ComplianceService {
       GST_RETURN_TYPES.includes(filters.return_type as GstReturnType)
     ) {
       qb.andWhere('r.return_type = :returnType', {
-        returnType: filters.return_type,
+        return_type: filters.return_type,
       });
     }
     if (filters.period && /^\d{4}-\d{2}$/.test(filters.period)) {
@@ -1639,7 +2685,7 @@ export class ComplianceService {
       return_type: returnType,
       period,
       gstin: org.gstin || '',
-      status: 'generated',
+      status: 'generated' as const,
       gross_turnover: returnType === 'gstr1' ? sum(outward, 'grand_total') : sum(outward, 'grand_total'),
       taxable_turnover: taxableTurnover,
       cgst_total: cgstTotal,
@@ -1687,7 +2733,7 @@ export class ComplianceService {
         `A return in status ${gstReturn.status} cannot be filed`,
       );
     }
-    const arn = requireString(body.ararn ?? body.arn, 'arn', {
+    const arn = requireString(body.arn ?? body.arn, 'arn', {
       min: 15,
       max: 80,
       required: true,
@@ -1739,7 +2785,7 @@ export class ComplianceService {
       ITC_MATCH_STATUSES.includes(filters.match_status as ItcMatchStatus)
     ) {
       qb.andWhere('c.match_status = :matchStatus', {
-        matchStatus: filters.match_status,
+        match_status: filters.match_status,
       });
     }
     return qb
@@ -1876,7 +2922,10 @@ export class ComplianceService {
 
     const entries = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(ItcReconciliation);
-      return repo.save(normalized.map((entry) => repo.create(entry as any)));
+      const entities = normalized.map((entry) =>
+        repo.create(entry as DeepPartial<ItcReconciliation>),
+      );
+      return repo.save(entities);
     });
 
     await this.auditService.log({

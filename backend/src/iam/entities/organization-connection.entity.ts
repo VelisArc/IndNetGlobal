@@ -34,7 +34,7 @@ export class OrganizationConnection {
 
   /**
    * Display-name snapshot taken when the request was made. Attribution must
-   * survive the member being removed from the workspace.
+   * survive the member being removed from the workspace;
    */
   @Column({ nullable: true })
   requested_by_name: string;
@@ -63,3 +63,4 @@ export class OrganizationConnection {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

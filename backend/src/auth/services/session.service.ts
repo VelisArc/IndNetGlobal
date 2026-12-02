@@ -71,15 +71,15 @@ export class SessionService {
    * Revoke a session. Scoped by owner so a caller cannot revoke another
    * user's session by supplying its id.
    */
-  async revoke(sessionId: string, userId: string): Promise<void> {
+  async revoke(sessionId: string, user_id: string): Promise<void> {
     const result = await this.sessionRepository.update(
-      { id: sessionId, user_id: userId },
+      { id: sessionId, user_id: user_id },
       { is_active: false },
     );
     if (!result.affected) {
       throw new NotFoundException('Session not found');
     }
-    this.logger.log(`Session revoked: ${sessionId} (user ${userId})`);
+    this.logger.log(`Session revoked: ${sessionId} (user ${user_id})`);
   }
 
   /**

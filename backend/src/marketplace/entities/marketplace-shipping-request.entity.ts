@@ -28,10 +28,10 @@ export interface ShippingPlace {
 /**
  * A seller's request to a third-party logistics company to ship one
  * marketplace order. The courier answers with a distance-aware quote; the
- * seller accepts it, which writes the amount onto the order total.
+ * seller accepts it, which writes the amount onto the order total;
  *
  * Pickup and delivery addresses are snapshotted so later profile edits cannot
- * rewrite a quote's basis.
+ * rewrite a quote's basis;
  */
 @Entity('marketplace_shipping_requests')
 @Index(['order_id'])
@@ -66,7 +66,7 @@ export class MarketplaceShippingRequest {
   @Column('decimal', { precision: 10, scale: 2, nullable: true })
   distance_km: number;
 
-  @Column({ length: 30, default: 'requested' })
+  @Column({ type: 'varchar', length: 30, default: 'requested' })
   status: ShippingRequestStatus;
 
   @Column('decimal', { precision: 15, scale: 2, nullable: true })
@@ -105,3 +105,4 @@ export class MarketplaceShippingRequest {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

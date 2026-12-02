@@ -1,0 +1,1 @@
+export * from './governance-risk-compliance.entity';

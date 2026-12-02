@@ -12,6 +12,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { format } from 'date-fns';
+import { TextArea } from 'antd';
 
 const { Title, Text, Paragraph } = Typography;
 const { TabPane } = Tabs;
@@ -54,7 +55,7 @@ interface Bottleneck {
 export default function ProcessMiningPage() {
   const [activeTab, setActiveTab] = useState('discovery');
   const [showDiscoverModal, setShowDiscoverModal] = useState(false);
-  const discoverDiscoverForm = Form.useForm();
+  const [] = Form.useForm();
   const queryClient = useQueryClient();
 
   /* ------------------------------------------------- Models / discovery */

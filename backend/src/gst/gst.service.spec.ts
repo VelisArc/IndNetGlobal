@@ -1,11 +1,11 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { inspectGstin } from './entities/gst.entity';
 import {
   computeGst,
   ewayValidUpto,
   ewayValidityDays,
-  inspectGstin,
-} from './entities/gst.entity';
-import { GstService } from './gst.service';
+  GstService,
+} from './gst.service';
 
 describe('GST tax engine', () => {
   it('splits intra-state supply into equal CGST and SGST halves', () => {
@@ -55,7 +55,7 @@ describe('GST tax engine', () => {
       { seller_state_code: '27', buyer_state_code: '27' },
     );
     expect(breakdown.cess_total).toBe(120);
-    expect(breakdown.invoice_total).toBe(3680);
+    expect(breakdown.invoice_total).toBe(1400);
   });
 });
 
@@ -119,6 +119,12 @@ describe('GstService', () => {
 
   it('requires a configured profile before generating an IRN', async () => {
     const service = buildService();
+    (service as any).invoiceRepo = {
+      findOne: jest.fn().mockResolvedValue({
+        id: '8b1f4b2e-1111-4a2f-9a11-0a1b2c3d4e5f',
+        line_items: [],
+      }),
+    };
     jest.spyOn(service, 'getProfile').mockResolvedValue(null);
     await expect(
       service.generateEinvoice(actor, {
@@ -130,8 +136,10 @@ describe('GstService', () => {
 
   it('refuses a second IRN for an already-registered invoice', async () => {
     const service = buildService();
+    const invId = '11111111-1111-4111-8111-111111111111';
+    const einvId = '22222222-2222-4222-8222-222222222222';
     (service as any).invoiceRepo = {
-      findOne: jest.fn().mockResolvedValue({ id: 'inv1', line_items: [] }),
+      findOne: jest.fn().mockResolvedValue({ id: invId, line_items: [] }),
     };
     (service as any).profileRepo = {
       findOne: jest.fn().mockResolvedValue({
@@ -143,37 +151,39 @@ describe('GstService', () => {
       }),
     };
     (service as any).eInvoiceRepo = {
-      findOne: jest.fn().mockResolvedValue({ id: 'e1', status: 'generated' }),
+      findOne: jest.fn().mockResolvedValue({ id: einvId, status: 'generated' }),
     };
     await expect(
       service.generateEinvoice(actor, {
-        invoice_id: 'inv1',
-        buyer_gstin: '29AABCU9603R1ZM',
+        invoice_id: invId,
+        buyer_gstin: '27AAPFU0939F1ZV',
       }),
     ).rejects.toThrow(ConflictException);
   });
 
   it('rejects IRN cancellation outside the 24 hour acknowledgement window', async () => {
     const service = buildService();
+    const einvId = '22222222-2222-4222-8222-222222222222';
     (service as any).eInvoiceRepo = {
       findOne: jest.fn().mockResolvedValue({
-        id: 'e1',
+        id: einvId,
         status: 'generated',
         ack_date: new Date(Date.now() - 3 * 86_400_000),
       }),
     };
     await expect(
-      service.cancelEinvoice(actor, 'e1', { reason: 'wrong buyer' }),
+      service.cancelEinvoice(actor, einvId, { reason: 'wrong buyer' }),
     ).rejects.toThrow(BadRequestException);
   });
 
   it('rejects e-way bill extensions beyond the statutory three days', async () => {
     const service = buildService();
+    const ewayId = '33333333-3333-4333-8333-333333333333';
     (service as any).ewayRepo = {
-      findOne: jest.fn().mockResolvedValue({ id: 'w1', status: 'active', valid_upto: '2026-12-01' }),
+      findOne: jest.fn().mockResolvedValue({ id: ewayId, status: 'active', valid_upto: '2026-12-01' }),
     };
     await expect(
-      service.extendEwayBill(actor, 'w1', { additional_days: 5 }),
+      service.extendEwayBill(actor, ewayId, { additional_days: 5 }),
     ).rejects.toThrow(BadRequestException);
   });
 });

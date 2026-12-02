@@ -99,3 +99,5 @@ export class Organization {
   @UpdateDateColumn()
   updated_at: Date;
 }
+
+export { Organization as OrganizationEntity };

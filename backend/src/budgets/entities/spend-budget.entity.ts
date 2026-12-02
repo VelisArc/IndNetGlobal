@@ -33,11 +33,11 @@ export const BUDGET_ENFORCEMENTS = ['soft', 'hard'] as const;
 export type BudgetEnforcement = (typeof BUDGET_ENFORCEMENTS)[number];
 
 /**
- * A spend ceiling for a slice of procurement over a period.
+ * A spend ceiling for a slice of procurement over a period;
  *
  * Utilization is computed from live commitments (open purchase orders) and
  * actuals (invoices raised inside the period), never from a cached total, so
- * the dashboard cannot drift away from the ledger it governs.
+ * the dashboard cannot drift away from the ledger it governs;
  */
 @Entity('spend_budgets')
 @Check(
@@ -80,19 +80,19 @@ export class SpendBudget {
   @Column({ length: 200 })
   name: string;
 
-  @Column({ length: 20, default: 'total' })
+  @Column({ type: 'varchar', length: 20, default: 'total' })
   scope_type: BudgetScope | string;
 
   @Column({ length: 200, default: '' })
   scope_value: string;
 
-  @Column({ length: 20, default: 'monthly' })
+  @Column({ type: 'varchar', length: 20, default: 'monthly' })
   period_type: BudgetPeriodType | string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   period_start: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   period_end: string;
 
   @Column('decimal', { precision: 15, scale: 2 })
@@ -101,10 +101,10 @@ export class SpendBudget {
   @Column('decimal', { precision: 5, scale: 2, default: 80 })
   alert_threshold_pct: number;
 
-  @Column({ length: 10, default: 'soft' })
+  @Column({ type: 'varchar', length: 10, default: 'soft' })
   enforcement: BudgetEnforcement | string;
 
-  @Column({ length: 20, default: 'active' })
+  @Column({ type: 'varchar', length: 20, default: 'active' })
   status: BudgetStatus | string;
 
   @Column({ length: 10, default: 'INR' })
@@ -153,10 +153,10 @@ export class BudgetSnapshot {
   @Column({ length: 20 })
   period_key: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   period_start: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   period_end: string;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })

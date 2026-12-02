@@ -146,7 +146,7 @@ export class GstReturn {
   @Column()
   organization_id: string;
 
-  @Column({ length: 10 })
+  @Column({ type: 'varchar', length: 10 })
   return_type: GstReturnType;
 
   /** `YYYY-MM` tax period the return covers. */
@@ -156,7 +156,7 @@ export class GstReturn {
   @Column({ length: 15, default: '' })
   gstin: string;
 
-  @Column({ length: 24, default: 'generated' })
+  @Column({ type: 'varchar', length: 24, default: 'generated' })
   status: GstReturnStatus;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })

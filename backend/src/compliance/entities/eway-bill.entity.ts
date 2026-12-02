@@ -34,7 +34,7 @@ export const EWAY_TRANSPORT_MODE_CODES: Record<EwayBillTransportMode, number> = 
 
 /**
  * Portal document-type codes accepted by the e-way bill API (Part B "docType"):
- * a tax invoice raised under either direction travels on an INV document.
+ * a tax invoice raised under either direction travels on an INV document;
  */
 export const EWAY_DOC_TYPE_CODES: Record<'sales' | 'purchase', string> = {
   sales: 'INV',
@@ -71,7 +71,7 @@ export class EwayBill {
   @Column({ type: 'uuid', nullable: true })
   tax_invoice_id: string | null;
 
-  @Column({ length: 24, default: 'generated' })
+  @Column({ type: 'varchar', length: 24, default: 'generated' })
   status: EwayBillStatus;
 
   @Column({ length: 200, default: '' })
@@ -89,7 +89,7 @@ export class EwayBill {
   @Column({ type: 'integer', default: 0 })
   distance_km: number;
 
-  @Column({ length: 10, default: 'road' })
+  @Column({ type: 'varchar', length: 10, default: 'road' })
   transport_mode: EwayBillTransportMode;
 
   @Column({ length: 200, default: '' })
@@ -104,7 +104,7 @@ export class EwayBill {
   @Column({ length: 80, default: '' })
   document_number: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   document_date: string;
 
   @Column({ nullable: true })
@@ -114,7 +114,7 @@ export class EwayBill {
    * Validity rule from Rule 138(3) of the CGST Rules: an e-way bill is valid
    * for one day plus one additional day for every 100 km (or part thereof) of
    * the declared distance. The service computes this with
-   * `ewayBillValidityDays(distance_km)` and persists the resulting timestamp.
+   * `ewayBillValidityDays(distance_km)` and persists the resulting timestamp;
    */
   @Column({ nullable: true })
   valid_until: Date | null;

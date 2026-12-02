@@ -32,7 +32,7 @@ export const FREIGHT_BOOKING_TRANSITIONS: Record<
 /**
  * A confirmed freight booking created from a lane rate card quote. The
  * shipment_id is an optional read-only link to the `shipment` module so a
- * booked booking can be tied to a delivery record without touching it.
+ * booked booking can be tied to a delivery record without touching it;
  */
 @Entity('freight_bookings')
 @Check(
@@ -126,7 +126,10 @@ export class FreightBooking {
   @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
   total_cost: number;
 
-  @Column({ length: 20, default: 'quote' })
+  @Column({ type: 'int', nullable: true })
+  transit_days: number | null;
+
+  @Column({ type: 'varchar', length: 20, default: 'quote' })
   status: FreightBookingStatus;
 
   @Column({ length: 40, nullable: true })
@@ -135,13 +138,13 @@ export class FreightBooking {
   @Column({ length: 80, nullable: true })
   lr_number: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   booking_date: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expected_delivery: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   delivered_at: Date | null;
 
   @Column({ type: 'text', nullable: true })

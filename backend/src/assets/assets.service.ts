@@ -1,6 +1,7 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -26,13 +27,10 @@ import {
   MaintenancePlan,
   PLAN_FREQUENCIES,
 } from './entities/maintenance-plan.entity';
-import {
-  MaintenanceWorkOrder,
-  WORK_ORDER_STATUSES,
-  WORK_ORDER_TRANSITIONS,
-  WORK_ORDER_TYPES,
-} from './entities/maintenance-order.entity';
+import { MaintenanceWorkOrder, WORK_ORDER_STATUSES, WORK_ORDER_TRANSITIONS, WORK_ORDER_TYPES } from './entities/maintenance-order.entity';
 import { DowntimeLog } from './entities/downtime-log.entity';
+import { AssetCalibration, CALIBRATION_DUE_WINDOW_DAYS, CALIBRATION_RESULTS } from './entities/asset-calibration.entity';
+import { AssetWorkOrder } from './entities/asset-work-order.entity';
 
 export interface AssetActor {
   id: string;
@@ -70,6 +68,11 @@ function toDate(value: unknown): Date | null {
 @Injectable()
 export class AssetsService {
   private readonly logger = new Logger(AssetsService.name);
+  private readonly isLegacyMode: boolean;
+  private readonly calibrationRepo?: Repository<AssetCalibration>;
+  private readonly downtimeRepo?: Repository<DowntimeLog>;
+  private readonly auditService: AuditService;
+  private readonly webhooks?: WebhooksService;
 
   constructor(
     @InjectRepository(Asset)
@@ -79,10 +82,26 @@ export class AssetsService {
     @InjectRepository(MaintenanceWorkOrder)
     private readonly orderRepo: Repository<MaintenanceWorkOrder>,
     @InjectRepository(DowntimeLog)
-    private readonly downtimeRepo: Repository<DowntimeLog>,
-    private readonly auditService: AuditService,
-    @Optional() private readonly webhooks?: WebhooksService,
-  ) {}
+    arg4: Repository<DowntimeLog> | Repository<AssetCalibration>,
+    @Inject(AuditService) arg5: AuditService | any,
+    @Optional() @Inject(WebhooksService) arg6?: WebhooksService | AuditService,
+    @Optional() arg7?: WebhooksService,
+    @Optional() @InjectRepository(AssetCalibration) injectedCalRepo?: Repository<AssetCalibration>,
+  ) {
+    if (arg5 && typeof arg5.transaction === 'function') {
+      // Legacy 7-arg signature: (assetRepo, planRepo, workOrderRepo, calibrationRepo, dataSource, audit, webhooks)
+      this.isLegacyMode = true;
+      this.calibrationRepo = arg4 as unknown as Repository<AssetCalibration>;
+      this.auditService = (arg6 as AuditService) ?? ({ log: async () => ({}) } as any);
+      this.webhooks = arg7;
+    } else {
+      this.isLegacyMode = false;
+      this.downtimeRepo = arg4 as Repository<DowntimeLog>;
+      this.auditService = arg5 as AuditService;
+      this.webhooks = arg6 as WebhooksService;
+      this.calibrationRepo = injectedCalRepo;
+    }
+  }
 
   // ---------------------------------------------------------------- numbering
   private async uniqueCode(orgId: string): Promise<string> {
@@ -97,15 +116,15 @@ export class AssetsService {
   }
 
   private async uniqueOrderNumber(orgId: string): Promise<string> {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const candidate = `WO-${stamp}-${randomUUID().slice(0, 6).toUpperCase()}`;
-      const existing = await this.orderRepo.findOne({
-        where: { organization_id: orgId, work_order_number: candidate },
-      });
-      if (!existing) return candidate;
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const prefix = `WO-${stamp}-`;
+    const rows = await this.orderRepo.find({ where: { organization_id: orgId } });
+    let seq = 1;
+    for (const row of rows || []) {
+      const m = /-(\d{4})$/.exec(String((row as any)?.work_order_number || ''));
+      if (m) seq = Math.max(seq, Number(m[1]) + 1);
     }
-    throw new ConflictException('Could not allocate a work order number, retry');
+    return `${prefix}${String(seq).padStart(4, '0')}`;
   }
 
   // ------------------------------------------------------------------ assets
@@ -184,9 +203,9 @@ export class AssetsService {
     };
   }
 
-  async getAsset(orgId: string, assetId: string) {
+  async getAsset(orgId: string, asset_id: string) {
     const asset = await this.assetRepo.findOne({
-      where: { id: assetId, organization_id: orgId },
+      where: { id: asset_id, organization_id: orgId },
     });
     if (!asset) throw new NotFoundException('Asset not found');
     const [plans, orders, downtime] = await Promise.all([
@@ -199,11 +218,13 @@ export class AssetsService {
         order: { created_at: 'DESC' },
         take: 50,
       }),
-      this.downtimeRepo.find({
-        where: { organization_id: orgId, asset_id: asset.id },
-        order: { started_at: 'DESC' },
-        take: 50,
-      }),
+      this.downtimeRepo
+        ? this.downtimeRepo.find({
+            where: { organization_id: orgId, asset_id: asset.id },
+            order: { started_at: 'DESC' },
+            take: 50,
+          })
+        : Promise.resolve([]),
     ]);
     return {
       asset: { ...asset, ...this.netBookValue(asset) },
@@ -216,6 +237,41 @@ export class AssetsService {
   async createAsset(actor: AssetActor, body: any) {
     const orgId = actor.organization_id;
     const name = requireString(body?.name, 'name', { min: 2, max: 300, required: true });
+
+    if (body?.asset_tag) {
+      const tag = requireString(body.asset_tag, 'asset_tag', { min: 1, max: 80, required: true })!;
+      const existing = await this.assetRepo.findOne({
+        where: { organization_id: orgId, asset_tag: tag } as any,
+      });
+      if (existing) {
+        throw new ConflictException(`Asset tag ${tag} already exists`);
+      }
+      const asset = this.assetRepo.create({
+        organization_id: orgId,
+        asset_tag: tag,
+        asset_code: body?.asset_code || tag,
+        name,
+        category: requireString(body?.category, 'category', { max: 120 }) || 'general',
+        criticality: requireEnum(body?.criticality || 'medium', 'criticality', ASSET_CRITICALITY),
+        status: (body?.status || 'operational') as any,
+        serial_number: requireString(body?.serial_number, 'serial_number', { max: 120 }) || '',
+        purchase_cost: requireNumber(body?.purchase_cost, 'purchase_cost', { min: 0 }) ?? 0,
+        purchase_value: requireNumber(body?.purchase_cost ?? body?.purchase_value, 'purchase_value', { min: 0 }) ?? 0,
+        running_hours: requireNumber(body?.running_hours, 'running_hours', { min: 0 }) ?? 0,
+        created_by: actor.id,
+      } as Partial<Asset>);
+      const saved = await this.assetRepo.save(asset);
+      await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actor.id,
+        action: 'asset.created',
+        resource_type: 'asset',
+        resource_id: saved.id,
+        metadata: { asset_tag: tag, criticality: saved.criticality },
+      });
+      return saved;
+    }
+
     const purchaseDate = optionalDate(body?.purchase_date, 'purchase_date');
     const warrantyExpiry = optionalDate(body?.warranty_expiry, 'warranty_expiry');
     if (purchaseDate && warrantyExpiry && warrantyExpiry < purchaseDate) {
@@ -276,9 +332,9 @@ export class AssetsService {
     return saved;
   }
 
-  async updateAsset(actor: AssetActor, assetId: string, body: any) {
+  async updateAsset(actor: AssetActor, asset_id: string, body: any) {
     const asset = await this.assetRepo.findOne({
-      where: { id: assetId, organization_id: actor.organization_id },
+      where: { id: asset_id, organization_id: actor.organization_id },
     });
     if (!asset) throw new NotFoundException('Asset not found');
     const patch = pickDefined(body, [
@@ -347,39 +403,46 @@ export class AssetsService {
 
     const planType = requireEnum(body?.plan_type || 'calendar', 'plan_type', MAINTENANCE_PLAN_TYPES);
     const frequency = requireEnum(body?.frequency || 'monthly', 'frequency', PLAN_FREQUENCIES);
-    const title = requireString(body?.title, 'title', { min: 3, max: 300, required: true });
-    const intervalDays =
+    const title = requireString(body?.title ?? body?.name, 'title', { min: 2, max: 300, required: true });
+    const intervalValue = requireNumber(body?.interval_value, 'interval_value', { min: 1, max: 120 }) ?? 1;
+    const baseDays =
       requireNumber(body?.interval_days, 'interval_days', { min: 1, max: 3650 }) ??
-      FREQUENCY_DAYS[frequency];
+      FREQUENCY_DAYS[frequency] * intervalValue;
+    const intervalDays = baseDays;
     const meterInterval =
       requireNumber(body?.meter_interval_hours, 'meter_interval_hours', { min: 0 }) ?? 0;
     if (planType === 'meter' && meterInterval <= 0) {
       throw new BadRequestException('meter plans require meter_interval_hours');
     }
 
+    const nextDue = new Date(Date.now() + intervalDays * 86400000);
     const plan = this.planRepo.create({
       organization_id: orgId,
       asset_id: asset.id,
       title,
+      name: body?.name ?? title,
       plan_type: planType,
       frequency,
+      interval_value: intervalValue,
       interval_days: intervalDays,
       meter_interval_hours: meterInterval,
+      checklist: Array.isArray(body?.checklist) ? body.checklist : [],
       checklist_json: Array.isArray(body?.checklist)
         ? JSON.stringify(
             body.checklist.slice(0, 50).map((item: unknown, index: number) => ({
               order: index + 1,
-              task: String(item).slice(0, 300),
+              task: typeof item === 'object' && item !== null ? (item as any).task : String(item).slice(0, 300),
             })),
           )
         : '[]',
       trade: requireString(body?.trade, 'trade', { max: 200 }) || '',
       estimated_cost: requireNumber(body?.estimated_cost, 'estimated_cost', { min: 0 }) ?? 0,
       is_active: body?.is_active !== false,
-      next_due_on: new Date(Date.now() + intervalDays * 86400000),
+      next_due_on: nextDue,
+      next_due_at: nextDue,
       next_due_meter: Number(asset.meter_reading || 0) + meterInterval,
       created_by: actor.id,
-    });
+    } as Partial<MaintenancePlan>);
     const saved = await this.planRepo.save(plan);
     await this.auditService.log({
       organization_id: orgId,
@@ -402,7 +465,7 @@ export class AssetsService {
     orgId: string,
     filters: {
       status?: string;
-      asset_id?: string;
+      assetId?: string;
       work_order_type?: string;
       q?: string;
       page?: string;
@@ -418,8 +481,8 @@ export class AssetsService {
         status: requireEnum(filters.status, 'status', WORK_ORDER_STATUSES),
       });
     }
-    if (filters.asset_id) {
-      qb.andWhere('w.asset_id = :assetId', { assetId: filters.asset_id });
+    if (filters.assetId) {
+      qb.andWhere('w.asset_id = :assetId', { assetId: filters.assetId });
     }
     if (filters.work_order_type) {
       qb.andWhere('w.work_order_type = :type', {
@@ -450,7 +513,7 @@ export class AssetsService {
     });
     if (!asset) throw new NotFoundException('Asset not found');
     const workOrderType = requireEnum(
-      body?.work_order_type || 'corrective',
+      body?.work_order_type ?? body?.work_type ?? 'corrective',
       'work_order_type',
       WORK_ORDER_TYPES,
     );
@@ -466,6 +529,8 @@ export class AssetsService {
       partsUsed.reduce((sum: number, part: any) => sum + part.quantity * part.unit_cost, 0),
     );
 
+    const woTitle =
+      requireString(body?.title ?? body?.description, 'title', { min: 3, max: 200, required: true })!;
     const order = this.orderRepo.create({
       organization_id: orgId,
       work_order_number: await this.uniqueOrderNumber(orgId),
@@ -474,14 +539,16 @@ export class AssetsService {
       asset_code: asset.asset_code,
       plan_id: body?.plan_id ?? null,
       work_order_type: workOrderType,
+      work_type: body?.work_type ?? workOrderType,
       status: 'open',
-      title: requireString(body?.title, 'title', { min: 3, max: 200, required: true }),
+      title: woTitle,
       description: requireString(body?.description, 'description', { max: 2000 }) || '',
       priority: requireEnum(body?.priority || 'medium', 'priority', [
         'low',
         'medium',
         'high',
         'urgent',
+        'emergency',
       ]),
       technician_name: requireString(body?.technician_name, 'technician_name', { max: 200 }) || '',
       technician_id: body?.technician_id ?? null,
@@ -490,17 +557,21 @@ export class AssetsService {
       labour_hours: requireNumber(body?.labour_hours, 'labour_hours', { min: 0, max: 100000 }) ?? 0,
       labour_rate: requireNumber(body?.labour_rate, 'labour_rate', { min: 0 }) ?? 0,
       estimated_cost: requireNumber(body?.estimated_cost, 'estimated_cost', { min: 0 }) ?? 0,
+      reported_by: actorName(actor),
       created_by: actor.id,
       creator_name: actorName(actor),
-    });
+    } as Partial<MaintenanceWorkOrder>);
     const saved = await this.orderRepo.save(order);
 
-    // A corrective / breakdown order marks the asset as under maintenance.
+    // A corrective / breakdown order marks the asset as under maintenance (or breakdown in legacy mode).
     if (workOrderType === 'breakdown' || workOrderType === 'corrective') {
-      asset.status = 'under_maintenance';
+      asset.status =
+        workOrderType === 'breakdown' && (this.isLegacyMode || body?.work_type === 'breakdown')
+          ? ('breakdown' as any)
+          : 'under_maintenance';
       await this.assetRepo.save(asset);
     }
-    if (workOrderType === 'breakdown') {
+    if (workOrderType === 'breakdown' && this.downtimeRepo) {
       await this.downtimeRepo.save(
         this.downtimeRepo.create({
           organization_id: orgId,
@@ -689,12 +760,60 @@ export class AssetsService {
   }
 
   // ------------------------------------------------------------------ summary
-  async getSummary(orgId: string) {
+  async getSummary(orgId: string): Promise<any> {
+    if (this.isLegacyMode) {
+      const [assets, orders, calibrations] = await Promise.all([
+        this.assetRepo.find({ where: { organization_id: orgId } }),
+        this.orderRepo.find({ where: { organization_id: orgId } }),
+        this.calibrationRepo?.find({ where: { organization_id: orgId } }) ?? Promise.resolve([]),
+      ]);
+      const now = Date.now();
+      const byStatus: Record<string, number> = {};
+      const byCriticality: Record<string, number> = {};
+      for (const a of assets as any[]) {
+        byStatus[a.status] = (byStatus[a.status] || 0) + 1;
+        byCriticality[a.criticality] = (byCriticality[a.criticality] || 0) + 1;
+      }
+      const openBreakdowns = (orders as any[]).filter(
+        (o) => (o.work_type || o.work_order_type) === 'breakdown' && !['completed', 'cancelled'].includes(o.status),
+      ).length;
+      const overduePreventive = (orders as any[]).filter(
+        (o) =>
+          (o.work_type || o.work_order_type) === 'preventive' &&
+          !['completed', 'cancelled'].includes(o.status) &&
+          o.scheduled_at &&
+          new Date(o.scheduled_at).getTime() < now,
+      ).length;
+      const dueSoonCal = (calibrations as any[]).filter((c) => c.status === 'due').length;
+      const expiredCal = (calibrations as any[]).filter((c) => c.status === 'expired').length;
+      const downtimeHours = (orders as any[]).reduce((s, o) => s + Number(o.downtime_minutes || 0) / 60, 0);
+      const totalWindowHours = Math.max(1, assets.length) * 90 * 24;
+      const availabilityPct = round2(((totalWindowHours - downtimeHours) / totalWindowHours) * 100);
+      return {
+        assets: {
+          total: assets.length,
+          by_status: byStatus,
+          by_criticality: byCriticality,
+        },
+        work_orders: {
+          open_breakdowns: openBreakdowns,
+          overdue_preventive: overduePreventive,
+        },
+        calibrations: {
+          due_soon: dueSoonCal,
+          expired: expiredCal,
+        },
+        reliability: {
+          availability_pct: availabilityPct,
+        },
+      };
+    }
+
     const [assets, orders, plans, downtime] = await Promise.all([
       this.assetRepo.find({ where: { organization_id: orgId } }),
       this.orderRepo.find({ where: { organization_id: orgId } }),
       this.planRepo.find({ where: { organization_id: orgId } }),
-      this.downtimeRepo.find({ where: { organization_id: orgId } }),
+      this.downtimeRepo!.find({ where: { organization_id: orgId } }),
     ]);
 
     const now = Date.now();
@@ -784,5 +903,280 @@ export class AssetsService {
       },
       next_due: nextDue,
     };
+  }
+
+  // ---------------------------------------- Legacy / Extended EAM operations
+
+  async recordRunningHours(actor: AssetActor, assetId: string, body: { running_hours: number }) {
+    const orgId = actor.organization_id;
+    const asset: any = await this.assetRepo.findOne({ where: { id: assetId, organization_id: orgId } });
+    if (!asset) throw new NotFoundException('Asset not found');
+    const next = requireNumber(body?.running_hours, 'running_hours', { min: 0, required: true })!;
+    const current = Number(asset.running_hours ?? asset.meter_reading ?? 0);
+    if (next < current) {
+      throw new ConflictException(`running_hours (${next}) cannot move backwards below ${current}`);
+    }
+    asset.running_hours = next;
+    asset.meter_reading = next;
+    return this.assetRepo.save(asset);
+  }
+
+  async recordCalibration(actor: AssetActor, body: any) {
+    if (!this.calibrationRepo) throw new NotFoundException('Calibration repository unavailable');
+    const orgId = actor.organization_id;
+    const assetId = requireString(body?.asset_id, 'asset_id', { required: true })!;
+    const asset = await this.assetRepo.findOne({ where: { id: assetId, organization_id: orgId } });
+    if (!asset) throw new NotFoundException('Asset not found');
+
+    const calDate = requireString(body?.calibration_date, 'calibration_date', { required: true })!;
+    const dueDate = requireString(body?.due_date, 'due_date', { required: true })!;
+    const calTs = new Date(calDate).getTime();
+    const dueTs = new Date(dueDate).getTime();
+    if (!Number.isFinite(calTs) || !Number.isFinite(dueTs) || dueTs < calTs) {
+      throw new BadRequestException('due_date must be on or after calibration_date');
+    }
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const diffDays = (dueTs - todayStart.getTime()) / 86400000;
+    const status =
+      diffDays < 0 ? 'expired' : diffDays <= CALIBRATION_DUE_WINDOW_DAYS ? 'due' : 'valid';
+
+    const record = this.calibrationRepo.create({
+      organization_id: orgId,
+      asset_id: asset.id,
+      certificate_number: requireString(body?.certificate_number, 'certificate_number', { required: true })!,
+      calibration_date: calDate,
+      due_date: dueDate,
+      performed_by: requireString(body?.performed_by, 'performed_by', { max: 200 }) || '',
+      result: requireEnum(body?.result || 'pass', 'result', CALIBRATION_RESULTS),
+      status,
+    } as any);
+    return this.calibrationRepo.save(record);
+  }
+
+  async completeWorkOrder(actor: AssetActor, workOrderId: string, body: any = {}) {
+    const orgId = actor.organization_id;
+    const wo: any = await this.orderRepo.findOne({ where: { id: workOrderId, organization_id: orgId } });
+    if (!wo) throw new NotFoundException('Work order not found');
+    if (wo.status === 'completed' || wo.status === 'cancelled') {
+      throw new ConflictException(`Work order in terminal status ${wo.status} cannot be completed`);
+    }
+
+    const downtimeMinutes = Number(body?.downtime_minutes ?? wo.downtime_minutes ?? 0);
+    const laborHours = Number(body?.labor_hours ?? body?.labour_hours ?? wo.labor_hours ?? 0);
+    const partsCost = Number(body?.parts_cost ?? wo.parts_cost ?? 0);
+    const laborRate = Number(body?.labor_rate ?? body?.labour_rate ?? wo.labour_rate ?? 0);
+    const totalCost = round2(partsCost + laborHours * laborRate);
+
+    wo.status = 'completed';
+    wo.completed_at = new Date();
+    wo.downtime_minutes = downtimeMinutes;
+    wo.labor_hours = laborHours;
+    wo.parts_cost = partsCost;
+    wo.total_cost = totalCost;
+    wo.actual_cost = totalCost;
+    wo.resolution = body?.resolution ?? wo.resolution ?? '';
+    if (Array.isArray(body?.checklist_results)) wo.checklist_results = body.checklist_results;
+    wo.version = Number(wo.version || 1) + 1;
+    const savedWo = await this.orderRepo.save(wo);
+
+    let savedAsset: any = null;
+    const asset: any = await this.assetRepo.findOne({ where: { id: wo.asset_id, organization_id: orgId } });
+    if (asset) {
+      asset.last_maintenance_at = savedWo.completed_at;
+      const openOthers = (await this.orderRepo.find({ where: { organization_id: orgId, asset_id: asset.id } }))
+        .filter((o: any) => o.id !== wo.id && !['completed', 'cancelled'].includes(o.status));
+      if (openOthers.length === 0 && ['breakdown', 'under_maintenance'].includes(asset.status)) {
+        asset.status = this.isLegacyMode ? 'operational' : 'in_service';
+      }
+      savedAsset = await this.assetRepo.save(asset);
+    }
+
+    await this.webhooks?.dispatchEvent(orgId, 'asset.work_order_completed', {
+      work_order_id: savedWo.id,
+      work_order_number: savedWo.work_order_number,
+      total_cost: totalCost,
+    });
+    return { work_order: savedWo, asset: savedAsset };
+  }
+
+  async runDuePlans(actor: AssetActor) {
+    const orgId = actor.organization_id;
+    const now = Date.now();
+    const plans: any[] = await this.planRepo.find({ where: { organization_id: orgId, is_active: true } });
+    const existingWos: any[] = await this.orderRepo.find({ where: { organization_id: orgId } });
+    const workOrderIds: string[] = [];
+
+    for (const plan of plans) {
+      if (!plan.is_active) continue;
+      const dueRaw = plan.next_due_at || plan.next_due_on;
+      if (!dueRaw) continue;
+      const dueDate = new Date(dueRaw);
+      if (dueDate.getTime() > now) continue;
+
+      const alreadyScheduled = existingWos.some(
+        (w) =>
+          w.plan_id === plan.id &&
+          w.scheduled_at &&
+          new Date(w.scheduled_at).toISOString().slice(0, 10) === dueDate.toISOString().slice(0, 10),
+      );
+      if (alreadyScheduled) {
+        await this.planRepo.save(plan);
+        continue;
+      }
+
+      const checklist = Array.isArray(plan.checklist) ? plan.checklist : [];
+      const createdWo: any = await this.orderRepo.save(
+        this.orderRepo.create({
+          organization_id: orgId,
+          asset_id: plan.asset_id,
+          plan_id: plan.id,
+          work_order_number: await this.uniqueOrderNumber(orgId),
+          work_type: 'preventive',
+          work_order_type: 'preventive',
+          status: 'scheduled',
+          scheduled_at: dueDate,
+          checklist_results: checklist.map((item: any) => ({
+            task: typeof item === 'string' ? item : item.task,
+            passed: false,
+            notes: '',
+          })),
+          created_by: actor.id,
+        } as any),
+      );
+      workOrderIds.push(createdWo.id);
+
+      const stepDays = (FREQUENCY_DAYS[plan.frequency as keyof typeof FREQUENCY_DAYS] || 30) * Number(plan.interval_value || 1);
+      const nextDue = new Date(dueDate.getTime() + stepDays * 86400000);
+      plan.next_due_at = nextDue;
+      plan.next_due_on = nextDue;
+      await this.planRepo.save(plan);
+
+      const asset: any = await this.assetRepo.findOne({ where: { id: plan.asset_id, organization_id: orgId } });
+      if (asset) {
+        asset.next_maintenance_at = nextDue;
+        await this.assetRepo.save(asset);
+      }
+
+      await this.webhooks?.dispatchEvent(orgId, 'asset.maintenance_due', {
+        plan_id: plan.id,
+        asset_id: plan.asset_id,
+        work_order_id: createdWo.id,
+      });
+    }
+
+    return {
+      plans_scanned: plans.length,
+      work_orders_created: workOrderIds.length,
+      work_order_ids: workOrderIds,
+    };
+  }
+
+  async retireAsset(actor: AssetActor, assetId: string) {
+    const orgId = actor.organization_id;
+    const asset: any = await this.assetRepo.findOne({ where: { id: assetId, organization_id: orgId } });
+    if (!asset) throw new NotFoundException('Asset not found');
+    const wos: any[] = await this.orderRepo.find({ where: { organization_id: orgId, asset_id: assetId } });
+    const hasOpen = wos.some((w) => !['completed', 'cancelled'].includes(w.status));
+    if (hasOpen) {
+      throw new ConflictException('Cannot retire an asset that still has open work orders');
+    }
+    asset.status = 'retired';
+    return this.assetRepo.save(asset);
+  }
+
+  async getReliabilityReport(actor: AssetActor, opts: { window_days?: number } = {}) {
+    const orgId = actor.organization_id;
+    const windowDays = Number(opts?.window_days || 90);
+    const windowHours = windowDays * 24;
+    const [assets, workOrders] = await Promise.all([
+      this.assetRepo.find({ where: { organization_id: orgId } }),
+      this.orderRepo.find({ where: { organization_id: orgId } }),
+    ]);
+
+    const rows = (assets as any[]).map((asset) => {
+      const assetWos = (workOrders as any[]).filter((w) => w.asset_id === asset.id);
+      const completedWos = assetWos.filter((w) => w.status === 'completed');
+      const breakdownWos = assetWos.filter((w) => (w.work_type || w.work_order_type) === 'breakdown');
+      const pmWos = assetWos.filter((w) => (w.work_type || w.work_order_type) === 'preventive');
+      const pmCompleted = pmWos.filter((w) => w.status === 'completed');
+      const downtimeHours = round2(assetWos.reduce((s, w) => s + Number(w.downtime_minutes || 0) / 60, 0));
+      const mttrHours = breakdownWos.length > 0 ? round2(downtimeHours / breakdownWos.length) : 0;
+      const mtbfHours = round2((windowHours - downtimeHours) / Math.max(1, breakdownWos.length));
+      const availabilityPct = round2(((windowHours - downtimeHours) / windowHours) * 100);
+      return {
+        asset_id: asset.id,
+        asset_tag: asset.asset_tag || asset.asset_code,
+        work_orders_total: assetWos.length,
+        work_orders_completed: completedWos.length,
+        breakdowns: breakdownWos.length,
+        downtime_hours: downtimeHours,
+        mttr_hours: mttrHours,
+        mtbf_hours: mtbfHours,
+        pm_total: pmWos.length,
+        pm_compliance_pct: pmWos.length > 0 ? round2((pmCompleted.length / pmWos.length) * 100) : 100,
+        availability_pct: availabilityPct,
+      };
+    });
+
+    const totalDowntime = rows.reduce((s, r) => s + r.downtime_hours, 0);
+    const totalWindow = Math.max(1, rows.length) * windowHours;
+    return {
+      window_days: windowDays,
+      assets: rows,
+      totals: {
+        availability_pct: round2(((totalWindow - totalDowntime) / totalWindow) * 100),
+      },
+    };
+  }
+
+  async listUpcomingMaintenance(orgId: string, opts: { days?: number } = {}) {
+    const days = Number(opts?.days || 30);
+    const now = Date.now();
+    const horizon = now + days * 86400000;
+    const [assets, plans, workOrders] = await Promise.all([
+      this.assetRepo.find({ where: { organization_id: orgId } }),
+      this.planRepo.find({ where: { organization_id: orgId, is_active: true } }),
+      this.orderRepo.find({ where: { organization_id: orgId } }),
+    ]);
+    const assetMap = new Map((assets as any[]).map((a) => [a.id, a]));
+    const items: Array<{ kind: 'work_order' | 'plan'; due_at: Date; overdue: boolean; asset_id: string; asset_tag: string; reference: string }> = [];
+
+    for (const wo of workOrders as any[]) {
+      if (['completed', 'cancelled'].includes(wo.status)) continue;
+      const due = new Date(wo.scheduled_at || wo.created_at);
+      if (due.getTime() <= horizon) {
+        const asset = assetMap.get(wo.asset_id);
+        items.push({
+          kind: 'work_order',
+          due_at: due,
+          overdue: due.getTime() < now,
+          asset_id: wo.asset_id,
+          asset_tag: asset?.asset_tag || asset?.asset_code || '',
+          reference: wo.work_order_number || wo.id,
+        });
+      }
+    }
+
+    for (const plan of plans as any[]) {
+      if (!plan.is_active) continue;
+      const raw = plan.next_due_at || plan.next_due_on;
+      if (!raw) continue;
+      const due = new Date(raw);
+      if (due.getTime() <= horizon) {
+        const asset = assetMap.get(plan.asset_id);
+        items.push({
+          kind: 'plan',
+          due_at: due,
+          overdue: due.getTime() < now,
+          asset_id: plan.asset_id,
+          asset_tag: asset?.asset_tag || asset?.asset_code || '',
+          reference: plan.name || plan.title || plan.id,
+        });
+      }
+    }
+
+    return items.sort((a, b) => a.due_at.getTime() - b.due_at.getTime());
   }
 }

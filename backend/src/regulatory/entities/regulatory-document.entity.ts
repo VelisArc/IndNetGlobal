@@ -43,7 +43,7 @@ export type DocumentVerificationState =
 
 /**
  * Expiry-aware state used by the vault list: a stored document is only
- * "active" while it is still within its validity window.
+ * "active" while it is still within its validity window;
  */
 export function effectiveVaultStatus(doc: {
   status: string;
@@ -101,13 +101,13 @@ export class RegulatoryDocument {
   @Column({ length: 250 })
   title: string;
 
-  @Column({ length: 40, default: 'other' })
+  @Column({ type: 'varchar', length: 40, default: 'other' })
   document_type: DocumentVaultType | string;
 
-  @Column({ length: 40, default: 'active' })
+  @Column({ type: 'varchar', length: 40, default: 'active' })
   status: DocumentVaultStatus | string;
 
-  @Column({ length: 40, default: 'unverified' })
+  @Column({ type: 'varchar', length: 40, default: 'unverified' })
   verification_state: DocumentVerificationState | string;
 
   @Column({ length: 200, default: '' })
@@ -125,13 +125,13 @@ export class RegulatoryDocument {
   @Column({ length: 300, default: '' })
   supplier_name: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   issued_date: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   effective_date: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expiry_date: string | null;
 
   @Column({ type: 'int', default: 30 })

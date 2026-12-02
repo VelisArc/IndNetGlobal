@@ -29,7 +29,7 @@ export const DEFAULT_RISK_WEIGHTS: RiskWeights = {
 
 /**
  * Organization-level risk model configuration. Weights are normalised at
- * scoring time, so partial edits never silently drop a component.
+ * scoring time, so partial edits never silently drop a component;
  */
 @Entity('supplier_risk_configs')
 @Index('UQ_supplier_risk_config_org', ['organization_id'], { unique: true })

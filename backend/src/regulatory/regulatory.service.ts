@@ -21,28 +21,8 @@ import {
   requireNumber,
   requireString,
 } from '../utils/validation.util';
-import {
-  OBLIGATION_CATEGORIES,
-  OBLIGATION_FREQUENCIES,
-  OBLIGATION_STATUSES,
-  RegulatoryObligation,
-  daysUntilDue,
-  effectiveObligationStatus,
-  type ObligationCategory,
-  type ObligationFrequency,
-  type ObligationStatus,
-} from './entities/regulatory-obligation.entity';
-import {
-  DOCUMENT_VAULT_STATUSES,
-  DOCUMENT_VAULT_TYPES,
-  DOCUMENT_VERIFICATION_STATES,
-  RegulatoryDocument,
-  daysUntilExpiry,
-  effectiveVaultStatus,
-  type DocumentVaultStatus,
-  type DocumentVaultType,
-  type DocumentVerificationState,
-} from './entities/regulatory-document.entity';
+import { OBLIGATION_CATEGORIES, OBLIGATION_FREQUENCIES, OBLIGATION_STATUSES, RegulatoryObligation, daysUntilDue, effectiveObligationStatus, ObligationCategory, ObligationFrequency, ObligationStatus } from './entities/regulatory-obligation.entity';
+import { DOCUMENT_VAULT_STATUSES, DOCUMENT_VAULT_TYPES, DOCUMENT_VERIFICATION_STATES, RegulatoryDocument, daysUntilExpiry, effectiveVaultStatus, DocumentVaultStatus, DocumentVaultType, DocumentVerificationState } from './entities/regulatory-document.entity';
 
 const OBLIGATION_WRITE_FIELDS = [
   'title',
@@ -781,7 +761,7 @@ export class RegulatoryService {
     if (filters.supplier_id) {
       optionalUuid(filters.supplier_id, 'supplier_id');
       qb.andWhere('document.supplier_id = :supplierId', {
-        supplierId: filters.supplier_id,
+        supplier_id: filters.supplier_id,
       });
     }
     if (filters.q?.trim()) {

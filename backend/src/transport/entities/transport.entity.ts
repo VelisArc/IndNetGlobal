@@ -75,7 +75,7 @@ export const FREIGHT_TRANSITIONS: Record<FreightBookingStatus, FreightBookingSta
 
 /**
  * PIN-code prefix to freight zone. Zones make rate cards compact: one card
- * per lane rather than per pincode pair.
+ * per lane rather than per pincode pair;
  */
 export const PINCODE_ZONES: [prefix: string, zone: string, label: string][] = [
   ['11', 'ncr', 'Delhi NCR'],
@@ -181,7 +181,7 @@ export interface FreightBreakdown {
 /**
  * Deterministic freight charge engine. Chargeable weight follows the Indian
  * LTL practice of billing the greater of actual weight and the vehicle
- * minimum; fuel surcharge applies on the base amount only.
+ * minimum; fuel surcharge applies on the base amount only;
  */
 export function computeFreightCharges(params: {
   vehicle_type: FreightVehicle;
@@ -205,7 +205,7 @@ export function computeFreightCharges(params: {
   }
   const chargeable = Math.max(actualWeight, profile.min_weight_kg);
   const rate = Math.max(0, Number(params.rate));
-  // Rate-card floor: the carrier never bills below the published minimum.
+  // Rate-card floor: the carrier never bills below the published minimum;
   const minCharge = Math.max(0, Number(params.min_charge ?? 0));
   let baseAmount = rate;
   switch (params.basis) {
@@ -338,10 +338,10 @@ export class TransportRateCard {
   @Column({ length: 40 })
   dest_zone: string;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   vehicle_type: FreightVehicle;
 
-  @Column({ length: 20, default: 'per_kg' })
+  @Column({ type: 'varchar', length: 20, default: 'per_kg' })
   basis: FreightRateBasis;
 
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
@@ -394,13 +394,13 @@ export class TransportBooking {
   @Column({ length: 200, default: '' })
   carrier_name: string;
 
-  @Column({ length: 20 })
+  @Column({ type: 'varchar', length: 20 })
   vehicle_type: FreightVehicle;
 
-  @Column({ length: 20, default: 'road' })
+  @Column({ type: 'varchar', length: 20, default: 'road' })
   mode: FreightMode;
 
-  @Column({ length: 24, default: 'booked' })
+  @Column({ type: 'varchar', length: 24, default: 'booked' })
   status: FreightBookingStatus;
 
   @Column({ length: 15 })
@@ -436,13 +436,13 @@ export class TransportBooking {
   @Column({ type: 'int', default: 3 })
   transit_days: number;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   booking_date: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expected_delivery: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   delivered_at: Date | null;
 
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })

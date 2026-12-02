@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   Controller,
   Get,
@@ -78,7 +78,6 @@ export class NotificationController {
   async createNotification(
     @Body()
     body: {
-      user_id: string;
       type: string;
       title: string;
       body: string;
@@ -89,11 +88,12 @@ export class NotificationController {
   ) {
     requireFields(body, ['type', 'title', 'body']);
     return this.notificationService.createNotification({
-      ...body,
       type: requireString(body.type, 'type', { max: 100 }),
       title: requireString(body.title, 'title', { max: 300 }),
       body: requireString(body.body, 'body', { max: 10000 }),
-      user_id: req.user.id,
+      priority: body.priority,
+      action_data: body.action_data,
+      userId: req.user.id,
     });
   }
 

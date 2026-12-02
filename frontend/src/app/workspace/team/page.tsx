@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   UserRound,
   Users,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

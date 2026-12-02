@@ -224,7 +224,7 @@ export class PublicProfileService {
     if (!asset) return null;
     return {
       buffer: Buffer.from(asset.logo_data, 'base64'),
-      mimeType: asset.mime_type,
+      mime_type: asset.mime_type,
     };
   }
 

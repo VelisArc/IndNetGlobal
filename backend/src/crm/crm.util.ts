@@ -1,13 +1,6 @@
-import {
-  CRM_DEAL_STAGES,
-  CRM_OPEN_STAGES,
-  CRM_DEAL_TRANSITIONS,
-  CRM_LOSS_REASONS,
-  STAGE_PROBABILITY,
-  type CrmDealStage,
-} from './entities/crm-deal.entity';
-import { type CrmDeal } from './entities/crm-deal.entity';
-import { type CrmLead } from './entities/crm-lead.entity';
+import { CRM_DEAL_STAGES, CRM_OPEN_STAGES, CRM_DEAL_TRANSITIONS, CRM_LOSS_REASONS, STAGE_PROBABILITY, CrmDealStage } from './entities/crm-deal.entity';
+import { CrmDeal } from './entities/crm-deal.entity';
+import { CrmLead } from './entities/crm-lead.entity';
 
 export interface PipelineStageSummary {
   stage: CrmDealStage;
@@ -47,23 +40,19 @@ export function weightedForecast(
 }
 
 export function summarizePipeline(
-  opportunities: readonly Pick<
-    CrmDeal,
-    | 'stage'
-    | 'amount'
-    | 'probability'
-    | 'status'
-    | 'won_at'
-    | 'updated_at'
-    | 'stage_changed_at'
+  opportunities: ReadonlyArray<
+    Pick<CrmDeal, 'stage' | 'amount' | 'probability' | 'updated_at'>
   >,
   overdueActivities: number,
   staleDays = 14,
   now: Date = new Date(),
 ): PipelineSummary {
-  const open = opportunities.filter((o) => o.status === 'open');
-  const won = opportunities.filter((o) => o.status === 'won');
-  const lost = opportunities.filter((o) => o.status === 'lost');
+  // Deal status is derived from the stage: open stages vs terminal won/lost.
+  const open = opportunities.filter((o) =>
+    (CRM_OPEN_STAGES as readonly string[]).includes(o.stage),
+  );
+  const won = opportunities.filter((o) => o.stage === 'won');
+  const lost = opportunities.filter((o) => o.stage === 'lost');
 
   const stages: PipelineStageSummary[] = CRM_OPEN_STAGES.map((stage) => {
     const rows = open.filter((o) => o.stage === stage);
@@ -89,8 +78,7 @@ export function summarizePipeline(
     weighted_forecast: weightedForecast(open),
     won_this_period: won.filter(
       (o) =>
-        o.won_at &&
-        new Date(o.won_at).getTime() >= now.getTime() - 30 * 24 * 60 * 60 * 1000,
+        new Date(o.updated_at).getTime() >= now.getTime() - 30 * 24 * 60 * 60 * 1000,
     ).length,
     won_amount: Number(
       won.reduce((s, o) => s + Number(o.amount || 0), 0).toFixed(2),
@@ -103,8 +91,7 @@ export function summarizePipeline(
       : 0,
     stages,
     stale_opportunities: open.filter(
-      (o) =>
-        new Date(o.stage_changed_at ?? o.updated_at).getTime() < staleCutoff,
+      (o) => new Date(o.updated_at).getTime() < staleCutoff,
     ).length,
     overdue_activities: overdueActivities,
   };
@@ -152,11 +139,41 @@ export function isLossReason(value: unknown): value is typeof CRM_LOSS_REASONS[n
   );
 }
 
-/** Lead number generator — sequential per organization. */
-export function nextLeadNumber(existingMax: number): string {
-  return `LEAD-${String(existingMax + 1).padStart(5, '0')}`;
+/**
+ * Date-stamped sequential document numbers.
+ *
+ * `existingMax` is the count of documents already issued today, so the
+ * sequence restarts each calendar day while staying monotonically readable.
+ * `referenceDate` is injectable purely so callers (and tests) can produce a
+ * deterministic value; it defaults to the current date.
+ */
+function stamp(referenceDate: Date): string {
+  const date = referenceDate instanceof Date ? referenceDate : new Date();
+  const iso = Number.isFinite(date.getTime())
+    ? date.toISOString().slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+  return iso.replace(/-/g, '');
 }
 
-export function nextOpportunityNumber(existingMax: number): string {
-  return `OPP-${String(existingMax + 1).padStart(5, '0')}`;
+/** Lead number generator — sequential per organization, per day. */
+export function nextLeadNumber(
+  existingMax: number,
+  referenceDate: Date = new Date(),
+): string {
+  const next = Number(existingMax) + 1;
+  if (!Number.isFinite(next) || next < 1) {
+    throw new Error('existingMax must be a non-negative integer');
+  }
+  return `LEAD-${stamp(referenceDate)}-${String(next).padStart(5, '0')}`;
+}
+
+export function nextOpportunityNumber(
+  existingMax: number,
+  referenceDate: Date = new Date(),
+): string {
+  const next = Number(existingMax) + 1;
+  if (!Number.isFinite(next) || next < 1) {
+    throw new Error('existingMax must be a non-negative integer');
+  }
+  return `OPP-${stamp(referenceDate)}-${String(next).padStart(5, '0')}`;
 }

@@ -45,7 +45,7 @@ export class PaymentTerm {
 @Entity('payment_invoices')
 @Index(['organization_id'])
 // A purchase order can have multiple invoices (standard, credit note, debit
-// note, recurring). Uniqueness belongs to the invoice number, not the PO.
+// note, recurring). Uniqueness belongs to the invoice number, not the PO;
 @Index(['po_id'])
 @Index(['organization_id', 'invoice_number'], { unique: true })
 @Index('IDX_payment_invoices_recurring_period', [
@@ -76,16 +76,16 @@ export class Invoice {
   @Column({ nullable: true, type: 'uuid' })
   recurring_schedule_id: string | null;
 
-  @Column({ nullable: true, type: 'date' })
+  @Column({ nullable: true, type: Date })
   recurring_period: string | null;
 
   @Column({ length: 300, nullable: true })
   supplier_name: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   invoice_date: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   due_date: string;
 
   @Column('decimal', { precision: 15, scale: 2 })
@@ -285,7 +285,7 @@ export class RecurringInvoiceSchedule {
   @Column()
   start_date: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   anchor_date: string | null;
 
   @Column({ nullable: true })
@@ -321,3 +321,4 @@ export class RecurringInvoiceSchedule {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

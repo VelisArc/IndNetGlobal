@@ -195,7 +195,7 @@ export class InventoryMovement {
   quantity: number;
 
   @Column({ nullable: true, length: 300 })
-  reference: string; // PO number, SO number, etc.
+  reference: string; // PO number, SO number, etc;
 
   @Column({ length: 50, nullable: true })
   reference_type: string; // purchase_order, sales_order, transfer, adjustment
@@ -288,3 +288,4 @@ export class InventoryLot {
   @UpdateDateColumn()
   updated_at: Date;
 }
+

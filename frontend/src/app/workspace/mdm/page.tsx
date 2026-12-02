@@ -45,6 +45,8 @@ interface MatchRule {
 
 export default function MDMPage() {
   const [activeTab, setActiveTab] = useState('golden');
+  const [showRecordModal, setShowRecordModal] = useState(false);
+  const [showMergeModal, setShowMergeModal] = useState<GoldenRecord | null>(null);
   const queryClient = useQueryClient();
 
   /* ------------------------------------------------- Golden records */

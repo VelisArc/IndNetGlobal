@@ -47,3 +47,5 @@ export class OrgScopeGuard implements CanActivate {
     return true;
   }
 }
+
+export { OrgScopeGuard as OrganizationScopeGuard };

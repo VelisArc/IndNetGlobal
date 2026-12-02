@@ -2,6 +2,15 @@ export interface JwtUser {
   id: string;
   email: string;
   organization_id: string;
+  /**
+   * camelCase alias of {@link JwtUser.organization_id}.
+   *
+   * The principal is attached to the request as `req.user`, and the domain
+   * reads the tenant under both spellings. Publishing both keeps a single
+   * tenant value authoritative instead of letting a misspelt read resolve to
+   * `undefined`.
+   */
+  organizationId?: string;
   role: string;
   first_name?: string;
   last_name?: string;

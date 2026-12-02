@@ -14,7 +14,7 @@ import {
   ShieldOff,
   User as UserIcon,
   Users2,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';

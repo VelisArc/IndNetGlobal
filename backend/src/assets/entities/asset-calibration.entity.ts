@@ -25,7 +25,7 @@ export const CALIBRATION_DUE_WINDOW_DAYS = 30;
 /**
  * Calibration certificate for an instrument. `status` is always derived
  * server-side from `calibration_date` / `due_date` on write; only `revoke`
- * overrides it to `recalled`.
+ * overrides it to `recalled`;
  */
 @Entity('asset_calibrations')
 @Check(
@@ -63,10 +63,10 @@ export class AssetCalibration {
   @Column({ length: 120 })
   certificate_number: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   calibration_date: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   due_date: string;
 
   @Column({ length: 200 })
@@ -78,7 +78,7 @@ export class AssetCalibration {
   @Column({ length: 200, nullable: true })
   standard_reference: string | null;
 
-  @Column({ length: 20, default: 'pass' })
+  @Column({ type: 'varchar', length: 20, default: 'pass' })
   result: CalibrationResult;
 
   @Column({ length: 300, nullable: true })
@@ -87,7 +87,7 @@ export class AssetCalibration {
   @Column({ type: 'text', nullable: true })
   notes: string | null;
 
-  @Column({ length: 20, default: 'valid' })
+  @Column({ type: 'varchar', length: 20, default: 'valid' })
   status: CalibrationStatus;
 
   @Column({ default: 1 })

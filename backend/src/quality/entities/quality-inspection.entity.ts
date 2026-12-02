@@ -82,7 +82,7 @@ export class QualityInspection {
   @Column({ type: 'int', default: 0 })
   defects_found: number;
 
-  @Column({ length: 30, default: 'pending' })
+  @Column({ type: 'varchar', length: 30, default: 'pending' })
   disposition: InspectionDisposition;
 
   @Column({ type: 'simple-json', default: '[]' })

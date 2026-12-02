@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
-import { ArrowRight, CheckCircle } from 'lucide-react';
+import type { LucideIcon } from '@/components/icons/lucide-fallback';
+import { ArrowRight, CheckCircle } from '@/components/icons/lucide-fallback';
 import { PublicFooter } from './public-footer';
 import { PublicHeader } from './public-header';
 import { Card } from './ui/card';

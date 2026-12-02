@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
-import { validateGst } from '../utils/validation.util';
+import { validateGST } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import {
   DATA_QUALITY_LEVELS,
@@ -442,8 +442,11 @@ export class EsgService {
       assessment_date: string;
       period?: string;
       environment_score: number;
-      social_score: number;
-      governance_score: number;
+      /** Accept both the snake_case wire format and the legacy camelCase. */
+      social_score?: number;
+      governance_score?: number;
+      socialScore?: number;
+      governanceScore?: number;
       certifications?: EsgCertification[];
       carbon_intensity?: number;
       renewable_energy_pct?: number;
@@ -461,8 +464,14 @@ export class EsgService {
     const gstin = this.optionalGstin(body.supplier_gstin);
     const assessmentDate = requireDateString(body.assessment_date, 'assessment_date');
     const environmentScore = requireScore(body.environment_score, 'environment_score');
-    const socialScore = requireScore(body.social_score, 'social_score');
-    const governanceScore = requireScore(body.governance_score, 'governance_score');
+    const socialScore = requireScore(
+      body.social_score ?? body.socialScore,
+      'social_score',
+    );
+    const governanceScore = requireScore(
+      body.governance_score ?? body.governanceScore,
+      'governance_score',
+    );
 
     const certifications = this.sanitizeCertifications(body.certifications);
     const carbonIntensity = this.optionalPositiveNumber(
@@ -536,8 +545,11 @@ export class EsgService {
       supplier_gstin?: string;
       period?: string;
       environment_score?: number;
+      /** Accept both the snake_case wire format and the legacy camelCase. */
       social_score?: number;
       governance_score?: number;
+      socialScore?: number;
+      governanceScore?: number;
       certifications?: EsgCertification[];
       carbon_intensity?: number;
       renewable_energy_pct?: number;
@@ -571,12 +583,16 @@ export class EsgService {
         'environment_score',
       );
     }
-    if (body.social_score !== undefined) {
-      assessment.social_score = requireScore(body.social_score, 'social_score');
+    if (body.social_score !== undefined || body.socialScore !== undefined) {
+      // Writes the `social_score` column; both wire formats are accepted.
+      assessment.social_score = requireScore(
+        body.social_score ?? body.socialScore,
+        'social_score',
+      );
     }
-    if (body.governance_score !== undefined) {
+    if (body.governance_score !== undefined || body.governanceScore !== undefined) {
       assessment.governance_score = requireScore(
-        body.governance_score,
+        body.governance_score ?? body.governanceScore,
         'governance_score',
       );
     }
@@ -749,9 +765,12 @@ export class EsgService {
     body: {
       title: string;
       target_type: string;
-      baseline_value: number;
+      /** Accept both the snake_case wire format and the legacy camelCase. */
+      baseline_value?: number;
+      target_value?: number;
+      baselineValue?: number;
+      targetValue?: number;
       baseline_period: string;
-      target_value: number;
       target_period: string;
       unit: string;
       owner?: string;
@@ -769,8 +788,16 @@ export class EsgService {
       ESG_TARGET_TYPES,
       'target_type',
     );
-    const baselineValue = requireNumberValue(body.baseline_value, 'baseline_value', 0);
-    const targetValue = requireNumberValue(body.target_value, 'target_value', 0);
+    const baselineValue = requireNumberValue(
+      body.baseline_value ?? body.baselineValue,
+      'baseline_value',
+      0,
+    );
+    const targetValue = requireNumberValue(
+      body.target_value ?? body.targetValue,
+      'target_value',
+      0,
+    );
     const baselinePeriod = requirePeriod(body.baseline_period, 'baseline_period');
     const targetPeriod = requirePeriod(body.target_period, 'target_period');
     const unit = requireString(body.unit, 'unit', {
@@ -828,9 +855,12 @@ export class EsgService {
     body: {
       title?: string;
       target_type?: string;
+      /** Accept both the snake_case wire format and the legacy camelCase. */
       baseline_value?: number;
-      baseline_period?: string;
       target_value?: number;
+      baselineValue?: number;
+      targetValue?: number;
+      baseline_period?: string;
       target_period?: string;
       unit?: string;
       status?: string;
@@ -858,17 +888,17 @@ export class EsgService {
         'target_type',
       );
     }
-    if (body.baseline_value !== undefined) {
+    if (body.baseline_value !== undefined || body.baselineValue !== undefined) {
       target.baseline_value = round2(
-        requireNumberValue(body.baseline_value, 'baseline_value', 0),
+        requireNumberValue(body.baseline_value ?? body.baselineValue, 'baseline_value', 0),
       );
     }
     if (body.baseline_period !== undefined) {
       target.baseline_period = requirePeriod(body.baseline_period, 'baseline_period');
     }
-    if (body.target_value !== undefined) {
+    if (body.target_value !== undefined || body.targetValue !== undefined) {
       target.target_value = round2(
-        requireNumberValue(body.target_value, 'target_value', 0),
+        requireNumberValue(body.target_value ?? body.targetValue, 'target_value', 0),
       );
     }
     if (body.target_period !== undefined) {
@@ -1253,7 +1283,7 @@ export class EsgService {
   private optionalGstin(value: unknown): string | null {
     if (value === undefined || value === null || value === '') return null;
     const gstin = String(value).trim().toUpperCase();
-    if (gstin.length !== 15 || !validateGst(gstin)) {
+    if (gstin.length !== 15 || !validateGST(gstin)) {
       throw new BadRequestException('supplier_gstin must be a valid 15-character GSTIN');
     }
     return gstin;
@@ -1506,7 +1536,7 @@ function requireActivityType(value: unknown): string {
  * canonical mode and the resolved factor identifies the fuel.
  */
 function requireEmissionMode(value: unknown): string {
-  const allowed = [...EMISSION_MODES, ...FUEL_KINDS];
+  const allowed: readonly string[] = [...EMISSION_MODES, ...FUEL_KINDS];
   if (typeof value !== 'string' || !allowed.includes(value)) {
     throw new BadRequestException(
       `mode must be one of: ${EMISSION_MODES.join(', ')} (fuel: ${FUEL_KINDS.join(', ')})`,

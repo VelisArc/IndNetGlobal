@@ -1,4 +1,4 @@
-import {
+﻿import {
   Injectable,
   Logger,
   NotFoundException,
@@ -34,7 +34,7 @@ import {
 
 export interface CreateInvoiceDto {
   organization_id: string;
-  po_id?: string;
+  poId?: string;
   invoice_number?: string;
   invoice_date?: string;
   due_date?: string;
@@ -54,8 +54,8 @@ export interface CreateInvoiceDto {
 
 export interface RecordPaymentDto {
   organization_id: string;
-  invoice_id?: string;
-  po_id?: string;
+  invoiceId?: string;
+  poId?: string;
   amount: number;
   currency?: string;
   payment_method: string;
@@ -239,7 +239,7 @@ export class PaymentService {
     }
     const invoice = this.invoiceRepo.create({
       ...dto,
-      po_id: dto.po_id || null,
+      po_id: dto.poId || null,
       // Standalone (non-PO) invoices are valid; generate the human-readable
       // number and dates when the caller omits them.
       invoice_number:
@@ -266,7 +266,7 @@ export class PaymentService {
       action: 'invoice.create',
       resource_type: 'invoice',
       resource_id: saved.id,
-      metadata: { po_id: dto.po_id, total: dto.total_amount },
+      metadata: { po_id: dto.poId, total: dto.total_amount },
     });
     await this.webhooks?.dispatchEvent(dto.organization_id, 'invoice.created', {
       invoice_id: saved.id,
@@ -377,12 +377,12 @@ export class PaymentService {
       // organisation. Previously a foreign invoice id was silently ignored,
       // leaving an orphan payment (and later failing on NOT NULL columns).
       let invoice: Invoice | null = null;
-      if (dto.invoice_id) {
+      if (dto.invoiceId) {
         // Lock the invoice row so two concurrent payments cannot both pass
         // the outstanding check and push amount_paid past total_amount.
         invoice = await invoiceRepo.findOne({
           where: {
-            id: dto.invoice_id,
+            id: dto.invoiceId,
             organization_id: dto.organization_id,
           },
           ...(this.dataSource.options.type === 'postgres'
@@ -405,8 +405,8 @@ export class PaymentService {
       // revenue/refund reporting.
       const txn = txnRepo.create({
         organization_id: dto.organization_id,
-        invoice_id: dto.invoice_id || null,
-        po_id: dto.po_id || null,
+        invoice_id: dto.invoiceId || null,
+        po_id: dto.poId || null,
         amount,
         currency: dto.currency || invoice?.currency || 'INR',
         payment_method: dto.payment_method,
@@ -453,13 +453,13 @@ export class PaymentService {
         metadata: {
           amount: dto.amount,
           method: dto.payment_method,
-          invoice_id: dto.invoice_id,
+          invoice_id: dto.invoiceId,
         },
       });
 
       await this.webhooks?.dispatchEvent(dto.organization_id, 'invoice.paid', {
         transaction_id: saved.id,
-        invoice_id: dto.invoice_id || null,
+        invoice_id: dto.invoiceId || null,
         amount: saved.amount,
         currency: saved.currency,
         payment_method: saved.payment_method,
@@ -989,7 +989,7 @@ export class PaymentService {
   async createPrepayment(
     orgId: string,
     data: {
-      po_id: string;
+      poId: string;
       supplier_name: string;
       amount: number;
       currency?: string;
@@ -998,21 +998,21 @@ export class PaymentService {
     actorId?: string,
   ): Promise<PaymentTransaction> {
     requireFields(data, ['po_id', 'supplier_name', 'amount']);
-    requireUuid(data.po_id, 'po_id');
+    requireUuid(data.poId, 'po_id');
     const amount = requireNumber(data.amount, 'amount', {
       min: 0.01,
       required: true,
     });
     const prepayment = this.txnRepo.create({
       organization_id: orgId,
-      po_id: data.po_id,
+      po_id: data.poId,
       transaction_type: 'prepayment',
       payment_method: 'bank_transfer',
       amount: -Math.abs(amount),
       currency: data.currency || 'INR',
       status: 'completed',
-      transaction_reference: `PREPAY-${data.po_id}-${Date.now()}`,
-      reference: `PREPAY-${data.po_id}-${Date.now()}`,
+      transaction_reference: `PREPAY-${data.poId}-${Date.now()}`,
+      reference: `PREPAY-${data.poId}-${Date.now()}`,
       notes: data.notes || `Prepayment to ${data.supplier_name}`,
     } as any);
     const saved = (await this.txnRepo.save(
@@ -1024,7 +1024,7 @@ export class PaymentService {
       action: 'payment.prepayment',
       resource_type: 'payment_transaction',
       resource_id: saved.id,
-      metadata: { po_id: data.po_id, amount: data.amount },
+      metadata: { po_id: data.poId, amount: data.amount },
     });
     return saved;
   }
@@ -1373,15 +1373,15 @@ export class PaymentService {
   // Invoice Receipt
   // ============================================================
 
-  async generateInvoiceReceipt(orgId: string, invoiceId: string): Promise<any> {
+  async generateInvoiceReceipt(orgId: string, invoice_id: string): Promise<any> {
     const invoice = await this.invoiceRepo.findOne({
-      where: { id: invoiceId, organization_id: orgId },
+      where: { id: invoice_id, organization_id: orgId },
     });
     if (!invoice) throw new NotFoundException('Invoice not found');
     const payments = await this.txnRepo.find({
       where: {
         organization_id: orgId,
-        invoice_id: invoiceId,
+        invoice_id: invoice_id,
         status: 'completed',
       },
     });

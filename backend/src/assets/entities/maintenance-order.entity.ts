@@ -71,10 +71,10 @@ export class MaintenanceWorkOrder {
   @Column('uuid', { nullable: true })
   plan_id: string | null;
 
-  @Column({ length: 20, default: 'corrective' })
+  @Column({ type: 'varchar', length: 20, default: 'corrective' })
   work_order_type: WorkOrderType;
 
-  @Column({ length: 20, default: 'open' })
+  @Column({ type: 'varchar', length: 20, default: 'open' })
   status: WorkOrderStatus;
 
   @Column({ length: 200, default: '' })
@@ -113,13 +113,13 @@ export class MaintenanceWorkOrder {
   @Column({ type: 'int', default: 0 })
   downtime_minutes: number;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   started_at: Date | null;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   completed_at: Date | null;
 
-  @Column('timestamp', { nullable: true })
+  @Column({ type: Date, nullable: true })
   verified_at: Date | null;
 
   @Column({ type: 'int', default: 0 })

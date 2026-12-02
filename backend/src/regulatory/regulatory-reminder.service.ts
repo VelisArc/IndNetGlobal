@@ -176,7 +176,7 @@ export class RegulatoryReminderService
                   ),
                   description: `${obligation.title} was due on ${obligation.due_date} (${obligation.authority || 'regulatory'}). File it or waive it with a reason.`,
                   priority: Number(obligation.penalty_amount || 0) > 0 ? 'high' : 'normal',
-                  due_at: new Date(),
+                  due_at: new Date().toISOString(),
                 },
                 `regulatory_obligation:${obligation.id}`,
               );
@@ -243,7 +243,7 @@ export class RegulatoryReminderService
                   ),
                   description: `${document.title} expired on ${document.expiry_date}. Upload the renewed generation to keep the vault current.`,
                   priority: 'high',
-                  due_at: new Date(),
+                  due_at: new Date().toISOString(),
                 },
                 `regulatory_document:${document.id}`,
               );

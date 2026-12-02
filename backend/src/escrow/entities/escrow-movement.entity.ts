@@ -13,7 +13,7 @@ import { EscrowMilestone } from './escrow-milestone.entity';
 /**
  * Ledger entry for a milestone. Money movements (`fund`, `release`, `refund`)
  * carry a real amount and a linked `payment_transactions` row; `hold`/`unhold`
- * are administrative and always record `amount = 0`.
+ * are administrative and always record `amount = 0`;
  */
 export const ESCROW_MOVEMENT_TYPES = [
   'fund',
@@ -54,7 +54,7 @@ export class EscrowMovement {
   @JoinColumn({ name: 'milestone_id' })
   milestone: EscrowMilestone;
 
-  @Column({ length: 20, default: 'fund' })
+  @Column({ type: 'varchar', length: 20, default: 'fund' })
   movement_type: EscrowMovementType;
 
   /** `hold`/`unhold` are administrative and persist 0. */
@@ -79,7 +79,7 @@ export class EscrowMovement {
   /**
    * Set for `fund`/`release`/`refund`: the `payment_transactions.id` row written
    * by the same transaction. Never a foreign key — the payment module owns that
-   * table and this module only links to it.
+   * table and this module only links to it;
    */
   @Column('uuid', { nullable: true })
   payment_transaction_id: string | null;

@@ -725,7 +725,7 @@ export class AuthSecurityService {
   assertOAuthStateBinding(
     state: string,
     cookieState: string | undefined,
-    userAgent: string | undefined,
+    user_agent: string | undefined,
   ): void {
     if (cookieState) {
       const a = Buffer.from(cookieState);
@@ -742,8 +742,8 @@ export class AuthSecurityService {
     } catch {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
-    const uaHash = userAgent
-      ? crypto.createHash('sha256').update(userAgent).digest('hex').slice(0, 24)
+    const uaHash = user_agent
+      ? crypto.createHash('sha256').update(user_agent).digest('hex').slice(0, 24)
       : null;
     if (!entry?.ua || !uaHash || entry.ua !== uaHash) {
       throw new UnauthorizedException(

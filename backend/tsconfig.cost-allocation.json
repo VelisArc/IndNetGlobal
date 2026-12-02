@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "src/cost-allocation/**/*.ts",
+    "src/migrations/20261218000000-CostAllocation.ts"
+  ],
+  "exclude": ["node_modules", "dist", "**/*.spec.ts"]
+}

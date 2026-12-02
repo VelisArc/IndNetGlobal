@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, RefreshCw, ShieldAlert } from '@/components/icons/lucide-fallback';
 import { toast } from 'sonner';
 import { apiErrorMessage, apiGet, apiPatch } from '@/lib/api';
 import { Button } from '@/components/ui/button';

@@ -37,7 +37,7 @@ export class AutomationRun {
   @Column({ length: 24 })
   status: AutomationRunStatus;
 
-  @Column({ length: 12 })
+  @Column({ type: 'varchar', length: 12 })
   source: AutomationRunSource;
 
   @Column({ length: 80, nullable: true })
@@ -45,7 +45,7 @@ export class AutomationRun {
 
   /**
    * One entry per attempted action. Persisted instead of dropped so operators
-   * can see why a notification or task never reached its destination.
+   * can see why a notification or task never reached its destination;
    */
   @Column({ type: 'simple-json', default: '[]' })
   action_results: Array<{

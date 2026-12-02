@@ -29,7 +29,7 @@ export class FreightTrackingEvent {
   @Column({ length: 500, default: '' })
   description: string;
 
-  @Column('timestamp')
+  @Column({ type: Date })
   occurred_at: Date;
 
   @Column({ length: 200, default: '' })

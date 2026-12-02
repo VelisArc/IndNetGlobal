@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": [
+    "src/app/workspace/trade-compliance/**/*.tsx",
+    "src/app/workspace/mrp-planning/**/*.tsx",
+    "src/components/sidebar.tsx"
+  ]
+}

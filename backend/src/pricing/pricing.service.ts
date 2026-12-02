@@ -14,22 +14,7 @@ import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { AuditService } from '../audit/audit.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { requireFields, requireNumber } from '../utils/validation.util';
-import {
-  PRICE_BOOK_STATUSES,
-  PRICE_BOOK_SCOPES,
-  PRICE_CAMPAIGN_KINDS,
-  PRICE_CAMPAIGN_STATUSES,
-  PRICE_CAMPAIGN_TARGETS,
-  PRICE_RULE_KINDS,
-  applyCampaignRule,
-  evaluatePriceGuard,
-  PriceBook,
-  type PriceBookItem,
-  PriceCampaign,
-  type PriceCampaignKind,
-  PriceHistory,
-  PriceRule,
-} from './entities/pricing.entity';
+import { PRICE_BOOK_STATUSES, PRICE_BOOK_SCOPES, PRICE_CAMPAIGN_KINDS, PRICE_CAMPAIGN_STATUSES, PRICE_CAMPAIGN_TARGETS, PRICE_RULE_KINDS, applyCampaignRule, evaluatePriceGuard, psychologicalPrice, PriceBook, PriceBookItem, PriceCampaign, PriceCampaignKind, PriceHistory, PriceRule } from './entities/pricing.entity';
 
 interface Actor {
   id: string;
@@ -40,12 +25,8 @@ interface Actor {
 const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Indian retail psychology: round DOWN to the nearest price ending in 9. */
-export function psychologicalPrice(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return Math.max(0, round2(value));
-  const v = Math.floor(round2(value));
-  if (v < 10) return v;
-  return v % 10 === 9 ? v : v - (v % 10) - 1;
-}
+/** Re-exported for callers that treat pricing maths as part of the service API. */
+export { psychologicalPrice } from './entities/pricing.entity';
 
 @Injectable()
 export class PricingService {
@@ -585,10 +566,10 @@ export class PricingService {
    * purchase history for the item (matched by name or bom link), inventory
    * average cost, and the current base price.
    */
-  async suggestPrice(actor: Actor, productId: string) {
+  async suggestPrice(actor: Actor, product_id: string) {
     const product = await this.dataSource
       .getRepository(Product)
-      .findOne({ where: { id: productId, organization_id: actor.organization_id } as any });
+      .findOne({ where: { id: product_id, organization_id: actor.organization_id } as any });
     if (!product) throw new NotFoundException('Product not found');
 
     const orderItems = await this.dataSource.getRepository(OrderItem).find();
@@ -636,7 +617,7 @@ export class PricingService {
     }
     if (suggestion == null) {
       return {
-        product_id: productId,
+        product_id: product_id,
         suggestion: null,
         rationale: ['No purchase history yet; keep the current base price'],
         evidence: { purchase_points: 0, median_price: null, current_price: current },
@@ -644,7 +625,7 @@ export class PricingService {
     }
 
     return {
-      product_id: productId,
+      product_id: product_id,
       product_name: product.name,
       suggestion: psychologicalPrice(suggestion),
       rationale,

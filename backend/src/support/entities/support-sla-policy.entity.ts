@@ -13,9 +13,9 @@ export type SupportPriority = (typeof SUPPORT_PRIORITIES)[number];
 
 /**
  * Built-in fallback targets, used only when neither an organization-specific
- * nor a platform-wide SLA policy covers the priority.
+ * nor a platform-wide SLA policy covers the priority;
  *
- * first response minutes / resolution minutes.
+ * first response minutes / resolution minutes;
  */
 export const DEFAULT_SLA_TARGETS: Record<
   SupportPriority,
@@ -30,12 +30,12 @@ export const DEFAULT_SLA_TARGETS: Record<
 /**
  * An SLA policy applies to exactly one priority within one scope:
  * either a single organization (`organization_id` set) or the whole
- * platform (`organization_id IS NULL`).
+ * platform (`organization_id IS NULL`);
  *
- * At most one ACTIVE policy per (organization_id, priority) pair is allowed.
+ * At most one ACTIVE policy per (organization_id, priority) pair is allowed;
  * That invariant is enforced in `SupportService` (check + ConflictException)
  * rather than by a partial unique index, which TypeORM/SQLite migrations in
- * this repository do not express portably.
+ * this repository do not express portably;
  */
 @Entity('support_sla_policies')
 @Check(
@@ -58,7 +58,7 @@ export class SupportSlaPolicy {
   @Column({ length: 120 })
   name: string;
 
-  @Column({ length: 20, default: 'normal' })
+  @Column({ type: 'varchar', length: 20, default: 'normal' })
   priority: SupportPriority;
 
   @Column({ type: 'int' })

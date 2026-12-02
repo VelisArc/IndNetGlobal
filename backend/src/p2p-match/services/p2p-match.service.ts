@@ -4,25 +4,26 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
-import { InjectRepository, DataSource } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 
 import {
   SupplierInvoice,
   InvoiceStatus,
-} from './entities/supplier-invoice.entity';
-import { P2PMatch, MatchStatus, ExceptionReason } from './entities/p2p-match.entity';
-import { P2PPayment } from './entities/p2p-payment.entity';
-import { P2PMatchToleranceRule } from './entities/p2p-match-tolerance-rule.entity';
-import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
-import { OrderItem } from '../procurement/entities/order-item.entity';
-import { InboundPlan } from '../inbound/entities/inbound.entity';
-import { Organization } from '../iam/entities/organization.entity';
-import { User } from '../iam/entities/user.entity';
-import { AuditService } from '../audit/audit.service';
-import { ActivityService } from '../activity/activity.service';
-import { NotificationService } from '../notifications/services/notification.service';
+} from '../entities/supplier-invoice.entity';
+import { P2PMatch, MatchStatus, ExceptionReason } from '../entities/p2p-match.entity';
+import { P2PPayment } from '../entities/p2p-payment.entity';
+import { P2PMatchToleranceRule } from '../entities/p2p-match-tolerance-rule.entity';
+import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
+import { OrderItem } from '../../procurement/entities/order-item.entity';
+import { InboundPlan } from '../../inbound/entities/inbound.entity';
+import { Organization } from '../../iam/entities/organization.entity';
+import { User } from '../../iam/entities/user.entity';
+import { AuditService } from '../../audit/audit.service';
+import { ActivityService } from '../../activity/activity.service';
+import { NotificationService } from '../../notifications/services/notification.service';
 
 export interface CreateInvoiceInput {
   organizationId: string;
@@ -50,8 +51,6 @@ export interface CreateInvoiceInput {
 }
 
 export interface MatchInput {
-  organizationId: string;
-  userId: string;
   invoiceId: string;
   quantityTolerancePct?: number;
   priceTolerancePct?: number;
@@ -59,16 +58,12 @@ export interface MatchInput {
 }
 
 export interface ResolveExceptionInput {
-  organizationId: string;
-  userId: string;
   matchId: string;
   matchStatus: MatchStatus;
   resolutionNotes?: string;
 }
 
 export interface ApprovePaymentInput {
-  organizationId: string;
-  userId: string;
   invoiceId: string;
   amount: number;
   currency?: string;
@@ -130,17 +125,17 @@ export class P2PMatchService {
 
     const invoice = this.invoiceRepo.create({
       organization_id: input.organizationId,
-      po_id: input.poId || null,
+      poId: input.poId || null,
       purchase_order: po || undefined,
       invoice_number: input.invoiceNumber,
       supplier_id: input.supplierId,
       supplier_name: input.supplierName,
       total_amount: input.totalAmount,
       currency: input.currency || 'INR',
-      invoice_date: input.invoiceDate || null,
-      due_date: input.dueDate || null,
-      reference_document: input.referenceDocument || null,
-      line_items: input.lineItems.map((li) => ({
+      invoiceDate: input.invoiceDate || null,
+      dueDate: input.dueDate || null,
+      referenceDocument: input.referenceDocument || null,
+      lineItems: input.lineItems.map((li) => ({
         ...li,
         received_quantity: li.receivedQuantity || 0,
       })),
@@ -162,7 +157,7 @@ export class P2PMatchService {
         invoice_number: saved.invoice_number,
         supplier: saved.supplier_name,
         total_amount: saved.total_amount,
-        po_id: saved.po_id,
+        poId: saved.po_id,
       },
     });
 
@@ -373,7 +368,7 @@ export class P2PMatchService {
       const match = this.matchRepo.create({
         organization_id: organizationId,
         invoice_id: invoice.id,
-        po_id: invoice.po_id || null,
+        poId: invoice.po_id || null,
         po_quantity: poQuantity,
         received_quantity: receivedQuantity,
         invoiced_quantity: invoicedQuantity,
@@ -385,9 +380,9 @@ export class P2PMatchService {
         price_variance: priceVariance,
         amount_variance: amountVariance,
         match_status: matchStatus,
-        exception_reasons:
+        exceptionReasons:
           exceptionReasons.length > 0 ? exceptionReasons : null,
-        tolerance_used: {
+        toleranceUsed: {
           quantity_tolerance_pct: tolerance.quantity_tolerance_pct,
           price_tolerance_pct: tolerance.price_tolerance_pct,
           amount_tolerance: tolerance.amount_tolerance,
@@ -444,13 +439,13 @@ export class P2PMatchService {
         match_status: overallMatchStatus,
         match_count: matches.length,
         exception_count: exceptions.length,
-        matched_amount,
-        exception_amount,
+        matched_amount: matchedAmount,
+        exception_amount: exceptionAmount,
       },
     });
 
     await this.activityService.record({
-      organization_id,
+      organization_id: organizationId,
       actor_user_id: userId,
       method: 'POST',
       path: `/private/p2p/invoices/${invoice.id}/match`,
@@ -513,7 +508,7 @@ export class P2PMatchService {
     await this.invoiceRepo.save(invoice);
 
     await this.auditService.log({
-      organization_id,
+      organization_id: organizationId,
       actor_user_id: userId,
       action: 'p2p.match.resolved',
       resource_type: 'p2p_match',
@@ -521,7 +516,7 @@ export class P2PMatchService {
       metadata: {
         match_status: input.matchStatus,
         invoice_id: invoice.id,
-        resolution_notes: input.resolutionNotes,
+        resolutionNotes: input.resolutionNotes,
       },
     });
 
@@ -551,15 +546,15 @@ export class P2PMatchService {
       amount,
       currency: input.currency || invoice.currency,
       status: 'pending',
-      payment_reference: input.paymentReference || null,
-      payment_date: null,
-      payment_method: null,
+      paymentReference: input.paymentReference || null,
+      paymentDate: null,
+      paymentMethod: null,
       notes: input.notes || null,
     });
     const savedPayment = await this.paymentRepo.save(payment);
 
     await this.auditService.log({
-      organization_id,
+      organization_id: organizationId,
       actor_user_id: userId,
       action: 'p2p.invoice.approved_for_payment',
       resource_type: 'supplier_invoice',
@@ -572,7 +567,7 @@ export class P2PMatchService {
     });
 
     await this.activityService.record({
-      organization_id,
+      organization_id: organizationId,
       actor_user_id: userId,
       method: 'POST',
       path: '/private/p2p/payments',
@@ -723,10 +718,10 @@ export class P2PMatchService {
     );
     const matchedTotal = invoices
       .filter((i) => i.status === InvoiceStatus.MATCHED)
-      .reduce((sum, i) => sum + i.matched_amount, 0);
+      .reduce((sum, i) => sum + Number(i.matched_amount || 0), 0);
     const exceptionTotal = invoices
       .filter((i) => i.status === InvoiceStatus.EXCEPTION)
-      .reduce((sum, i) => sum + i.exception_amount, 0);
+      .reduce((sum, i) => sum + Number(i.exception_amount || 0), 0);
 
     const [matches] = await this.matchRepo.findAndCount({
       where: { organization_id: organizationId },

@@ -11,8 +11,8 @@ import {
 import { SupplierInvoice } from './supplier-invoice.entity';
 
 @Entity('p2p_payments')
-@Index(['organization_id'])
-@Index(['invoice_id'])
+@Index(['organizationId'])
+@Index(['invoiceId'])
 @Index(['status'])
 export class P2PPayment {
   @PrimaryGeneratedColumn('uuid')
@@ -35,7 +35,7 @@ export class P2PPayment {
   currency!: string;
 
   @Column({
-    type: 'enum',
+    type: 'simple-enum',
     enum: ['pending', 'processing', 'completed', 'failed', 'reversed'],
     default: 'pending',
   })
@@ -44,7 +44,7 @@ export class P2PPayment {
   @Column({ name: 'payment_reference', length: 100, nullable: true })
   paymentReference?: string | null;
 
-  @Column({ name: 'payment_date', type: 'date', nullable: true })
+  @Column({ name: 'payment_date', type: Date, nullable: true })
   paymentDate?: Date | null;
 
   @Column({ name: 'payment_method', type: 'simple-json', nullable: true })

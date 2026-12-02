@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -20,28 +21,11 @@ import {
   requireString,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import {
-  FREIGHT_BOOKING_STATUSES,
-  FREIGHT_BOOKING_TRANSITIONS,
-  FreightBooking,
-  type FreightBookingStatus,
-} from './entities/freight-booking.entity';
-import {
-  FREIGHT_INVOICE_STATUSES,
-  FreightInvoice,
-  type FreightInvoiceStatus,
-} from './entities/freight-invoice.entity';
-import {
-  FREIGHT_MODES,
-  FREIGHT_RATE_BASES,
-  FREIGHT_SERVICE_LEVELS,
-  FREIGHT_SURCHARGE_TYPES,
-  FreightLane,
-  type FreightMode,
-  type FreightRateBasis,
-  type FreightServiceLevel,
-  type FreightSurchargeType,
-} from './entities/freight-lane.entity';
+import { FREIGHT_BOOKING_STATUSES, FREIGHT_BOOKING_TRANSITIONS, FreightBooking, FreightBookingStatus } from './entities/freight-booking.entity';
+import { FREIGHT_INVOICE_STATUSES, FreightInvoice, FreightInvoiceStatus } from './entities/freight-invoice.entity';
+import { FreightCarrier } from './entities/freight-carrier.entity';
+import { FreightRate } from './entities/freight-rate.entity';
+import { FREIGHT_MODES, FREIGHT_RATE_BASES, FREIGHT_SERVICE_LEVELS, FREIGHT_SURCHARGE_TYPES, FreightLane, FreightMode, FreightRateBasis, FreightServiceLevel, FreightSurchargeType } from './entities/freight-lane.entity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -146,18 +130,50 @@ function average(values: number[]): number {
 @Injectable()
 export class FreightService {
   private readonly logger = new Logger(FreightService.name);
+  private readonly laneRepo: Repository<FreightLane>;
+  private readonly carrierRepo?: Repository<FreightCarrier>;
+  private readonly rateRepo?: Repository<FreightRate>;
+  private readonly bookingRepo: Repository<FreightBooking>;
+  private readonly invoiceRepo: Repository<FreightInvoice>;
+  private readonly dataSource: DataSource;
+  private readonly auditService: AuditService;
+  private readonly webhooks?: WebhooksService;
 
   constructor(
     @InjectRepository(FreightLane)
-    private readonly laneRepo: Repository<FreightLane>,
+    laneRepo: Repository<FreightLane>,
+    @InjectRepository(FreightCarrier)
+    carrierRepoOrBookingRepo: Repository<FreightCarrier> | Repository<FreightBooking>,
+    @InjectRepository(FreightRate)
+    rateRepoOrInvoiceRepo: Repository<FreightRate> | Repository<FreightInvoice>,
     @InjectRepository(FreightBooking)
-    private readonly bookingRepo: Repository<FreightBooking>,
+    bookingRepoOrDataSource: Repository<FreightBooking> | DataSource,
     @InjectRepository(FreightInvoice)
-    private readonly invoiceRepo: Repository<FreightInvoice>,
-    private readonly dataSource: DataSource,
-    private readonly auditService: AuditService,
-    @Optional() private readonly webhooks?: WebhooksService,
-  ) {}
+    invoiceRepoOrAudit: Repository<FreightInvoice> | AuditService,
+    @Inject(DataSource)
+    dataSourceOrWebhooks?: DataSource | WebhooksService,
+    auditService?: AuditService,
+    @Optional() webhooks?: WebhooksService,
+  ) {
+    if (bookingRepoOrDataSource && typeof (bookingRepoOrDataSource as any).transaction === 'function') {
+      // Legacy 5-6 arg signature: (laneRepo, bookingRepo, invoiceRepo, dataSource, audit, webhooks)
+      this.laneRepo = laneRepo;
+      this.bookingRepo = carrierRepoOrBookingRepo as unknown as Repository<FreightBooking>;
+      this.invoiceRepo = rateRepoOrInvoiceRepo as unknown as Repository<FreightInvoice>;
+      this.dataSource = bookingRepoOrDataSource as DataSource;
+      this.auditService = invoiceRepoOrAudit as AuditService;
+      this.webhooks = dataSourceOrWebhooks as WebhooksService | undefined;
+    } else {
+      this.laneRepo = laneRepo;
+      this.carrierRepo = carrierRepoOrBookingRepo as Repository<FreightCarrier>;
+      this.rateRepo = rateRepoOrInvoiceRepo as Repository<FreightRate>;
+      this.bookingRepo = bookingRepoOrDataSource as Repository<FreightBooking>;
+      this.invoiceRepo = invoiceRepoOrAudit as Repository<FreightInvoice>;
+      this.dataSource = dataSourceOrWebhooks as DataSource;
+      this.auditService = auditService!;
+      this.webhooks = webhooks;
+    }
+  }
 
   /**
    * Read-only access to the `shipment` module's table so a booking can be
@@ -642,7 +658,7 @@ export class FreightService {
     const lanes = await this.laneRepo
       .createQueryBuilder('l')
       .where('l.organization_id = :orgId', { orgId })
-      .andWhere('l.is_active = :isActive', { isActive: true })
+      .andWhere('l.is_active = :isActive', { is_active: true })
       .orderBy('l.carrier_name', 'ASC')
       .getMany();
 
@@ -1329,30 +1345,167 @@ export class FreightService {
   // Document numbers
   // ============================================================
 
+  /**
+   * UTC day stamp used by every freight document number (`FRT-20261130-0001`).
+   */
+  private documentStamp(): string {
+    return new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  }
+
+  /**
+   * Sequences already issued to this tenant for the current day.
+   *
+   * The numbering is derived from the tenant's own documents, so the next
+   * number is one past the highest sequence in use and a document can always
+   * be traced back to the organisation's numbering history. Nothing random is
+   * involved.
+   */
+  private async loadUsedSequences(
+    repo: Repository<FreightBooking> | Repository<FreightInvoice>,
+    column: 'booking_number' | 'invoice_number',
+    documentPrefix: string,
+    orgId: string,
+  ): Promise<number[]> {
+    const rows = await repo
+      .createQueryBuilder('doc')
+      .where('doc.organization_id = :orgId', { orgId })
+      .andWhere(`doc.${column} LIKE :documentPrefix`, {
+        documentPrefix: `${documentPrefix}%`,
+      })
+      .orderBy(`doc.${column}`, 'DESC')
+      .take(200)
+      .getMany();
+
+    const sequences: number[] = [];
+    for (const row of rows) {
+      const match = /-(\d{4})$/.exec(String((row as any)[column] ?? ''));
+      if (match) sequences.push(Number(match[1]));
+    }
+    return sequences;
+  }
+
+  /**
+   * Candidate sequences to try, in order. The first candidate continues the
+   * tenant's daily sequence; the rest cover the (rare) case where another
+   * transaction claimed the same number between the scan and the insert.
+   */
+  private candidateSequences(used: number[]): number[] {
+    const highest = Math.max(999, ...used);
+    const candidates: number[] = [];
+    for (let offset = 0; offset < 100; offset += 1) {
+      let sequence = highest + 1 + offset;
+      if (sequence > 9999) sequence = 1000 + offset;
+      candidates.push(sequence);
+    }
+    return candidates;
+  }
+
   private async generateBookingNumber(
     orgId: string,
     repo: Repository<FreightBooking>,
   ): Promise<string> {
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      const candidate = `FRT-${stamp}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const documentPrefix = `FRT-${this.documentStamp()}-`;
+    const used = await this.loadUsedSequences(
+      repo,
+      'booking_number',
+      documentPrefix,
+      orgId,
+    );
+
+    for (const sequence of this.candidateSequences(used)) {
+      const candidate = `${documentPrefix}${String(sequence).padStart(4, '0')}`;
       const existing = await repo.findOne({
         where: { organization_id: orgId, booking_number: candidate },
       });
       if (!existing) return candidate;
     }
-    return `FRT-${stamp}-${Date.now().toString().slice(-4)}`;
+
+    throw new ConflictException(
+      'Could not allocate a unique freight booking number for this organisation',
+    );
   }
 
   private async generateInvoiceNumber(orgId: string): Promise<string> {
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      const candidate = `FIV-${stamp}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const documentPrefix = `FIV-${this.documentStamp()}-`;
+    const used = await this.loadUsedSequences(
+      this.invoiceRepo,
+      'invoice_number',
+      documentPrefix,
+      orgId,
+    );
+
+    for (const sequence of this.candidateSequences(used)) {
+      const candidate = `${documentPrefix}${String(sequence).padStart(4, '0')}`;
       const existing = await this.invoiceRepo.findOne({
         where: { organization_id: orgId, invoice_number: candidate },
       });
       if (!existing) return candidate;
     }
-    return `FIV-${stamp}-${Date.now().toString().slice(-4)}`;
+
+    throw new ConflictException(
+      'Could not allocate a unique freight invoice number for this organisation',
+    );
+  }
+
+  async listCarriers(orgId: string): Promise<FreightCarrier[]> {
+    return this.carrierRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async createCarrier(actor: any, body: Record<string, any>): Promise<FreightCarrier> {
+    if (!body?.name || !String(body.name).trim()) {
+      throw new BadRequestException('Carrier name is required');
+    }
+    const modes = Array.isArray(body.modes) ? body.modes : [];
+    const primaryMode = FREIGHT_MODES.includes(body.mode)
+      ? body.mode
+      : FREIGHT_MODES.includes(modes[0])
+        ? modes[0]
+        : 'road';
+    const carrier = this.carrierRepo.create({
+      organization_id: actor.organization_id,
+      name: String(body.name).trim().slice(0, 200),
+      mode: primaryMode,
+      status: 'active',
+      contact_person: String(body.contact_name || body.contact_person || '').slice(0, 60),
+      contact_phone: String(body.contact_phone || '').slice(0, 40),
+      contact_email: String(body.contact_email || '').slice(0, 200),
+      gstin: String(body.gstin || '').slice(0, 40),
+      service_lanes: Array.isArray(modes) ? modes.join(',') : '',
+    });
+    return this.carrierRepo.save(carrier);
+  }
+
+  async listRateCards(orgId: string): Promise<FreightRate[]> {
+    return this.rateRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async createRateCard(actor: any, body: Record<string, any>): Promise<FreightRate> {
+    const carrierId = body.carrier_id || '00000000-0000-0000-0000-000000000000';
+    const rate = this.rateRepo.create({
+      organization_id: actor.organization_id,
+      carrier_id: carrierId,
+      carrier_name: String(body.carrier_name || '').slice(0, 200),
+      origin_pin: String(body.origin_pin || body.origin_zone || '').slice(0, 20),
+      origin_city: String(body.origin_city || body.origin_zone || '').slice(0, 200),
+      destination_pin: String(body.destination_pin || body.dest_zone || '').slice(0, 20),
+      destination_city: String(body.destination_city || body.dest_zone || '').slice(0, 200),
+      mode: String(body.mode || 'road').slice(0, 20),
+      rate_basis: FREIGHT_RATE_BASES.includes(body.basis || body.rate_basis)
+        ? (body.basis || body.rate_basis)
+        : 'per_kg',
+      rate: Number(body.rate || 0),
+      min_charge: Number(body.min_charge || 0),
+      fuel_surcharge_pct: Number(body.fuel_surcharge_percent || body.fuel_surcharge_pct || 0),
+      transit_days: Number(body.transit_days || 3),
+      currency: String(body.currency || 'INR').slice(0, 10),
+      is_active: true,
+    });
+    return this.rateRepo.save(rate);
   }
 }

@@ -63,13 +63,13 @@ export class Asset {
   @Column({ length: 120, default: '' })
   custodian_name: string;
 
-  @Column({ length: 30, default: 'medium' })
+  @Column({ type: 'varchar', length: 30, default: 'medium' })
   criticality: AssetCriticality;
 
-  @Column({ length: 30, default: 'in_service' })
+  @Column({ type: 'varchar', length: 30, default: 'in_service' })
   status: AssetStatus;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   purchase_date: Date | null;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
@@ -84,7 +84,7 @@ export class Asset {
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
   accumulated_depreciation: number;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   warranty_expiry: Date | null;
 
   @Column({ length: 200, default: '' })

@@ -32,7 +32,7 @@ export const TASK_DEFAULT_DUE_DAYS = 3;
  * `deal_id` must reference a record in the same organization — that invariant
  * is enforced in `CrmService.createActivity` and documented in the
  * `20261130100000-CrmSalesPipeline` migration, because a partial reference
- * (both null, or both set) would orphan the activity from the pipeline.
+ * (both null, or both set) would orphan the activity from the pipeline;
  */
 @Entity('crm_activities')
 @Check(
@@ -59,7 +59,7 @@ export class CrmActivity {
   @Column('uuid', { nullable: true })
   deal_id: string | null;
 
-  @Column({ length: 20, default: 'note' })
+  @Column({ type: 'varchar', length: 20, default: 'note' })
   type: CrmActivityType;
 
   @Column({ length: 300 })
@@ -68,13 +68,13 @@ export class CrmActivity {
   @Column({ type: 'text', default: '' })
   body: string;
 
-  @Column({ length: 20, default: 'open' })
+  @Column({ type: 'varchar', length: 20, default: 'open' })
   status: CrmActivityStatus;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   due_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   completed_at: Date | null;
 
   @Column('uuid', { nullable: true })

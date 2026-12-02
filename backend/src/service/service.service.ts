@@ -17,19 +17,7 @@ import {
   requireString,
 } from '../utils/validation.util';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import {
-  SERVICE_PRIORITIES,
-  SERVICE_TICKET_TRANSITIONS,
-  SERVICE_ISSUE_TYPES,
-  WARRANTY_TYPES,
-  type ServiceIssueType,
-  type ServiceTicketStatus,
-  type WarrantyStatus,
-  type WarrantyType,
-  ServiceTicket,
-  ServiceTicketEvent,
-  WarrantyRegistration,
-} from './entities/service.entity';
+import { SERVICE_PRIORITIES, SERVICE_TICKET_TRANSITIONS, SERVICE_ISSUE_TYPES, WARRANTY_TYPES, ServiceIssueType, ServiceTicketStatus, WarrantyStatus, WarrantyType, ServiceTicket, ServiceTicketEvent, WarrantyRegistration } from './entities/service.entity';
 
 interface Actor {
   id: string;

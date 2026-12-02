@@ -14,7 +14,7 @@ import {
   FileText,
   RotateCcw,
   Download,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/api';
 import { exportCsv } from '@/lib/export-csv';
 import { Card } from '@/components/ui/card';

@@ -72,16 +72,19 @@ export class ExpensePolicy {
   @Column()
   organization_id: string;
 
+  @Column({ length: 80 })
+  policy_number: string;
+
   @Column({ length: 200 })
   name: string;
 
-  @Column({ length: 40 })
+  @Column({ type: 'varchar', length: 40 })
   category: ExpenseCategory | string;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
   limit_amount: number;
 
-  @Column({ length: 20, default: 'per_claim' })
+  @Column({ type: 'varchar', length: 20, default: 'per_claim' })
   limit_period: PolicyLimitPeriod | string;
 
   @Column({ length: 10, default: 'INR' })
@@ -149,13 +152,16 @@ export class ExpenseClaim {
   @Column({ length: 200, default: '' })
   claimant_name: string;
 
+  @Column('uuid', { nullable: true })
+  created_by: string | null;
+
   @Column({ length: 100, nullable: true })
   cost_center: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   trip_start: string | null;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   trip_end: string | null;
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
@@ -164,7 +170,7 @@ export class ExpenseClaim {
   @Column({ type: 'int', default: 0 })
   item_count: number;
 
-  @Column({ length: 20, default: 'draft' })
+  @Column({ type: 'varchar', length: 20, default: 'draft' })
   status: ClaimStatus;
 
   @Column({ length: 10, default: 'INR' })
@@ -231,7 +237,7 @@ export class ExpenseItem {
   @Column('uuid')
   claim_id: string;
 
-  @Column({ length: 40 })
+  @Column({ type: 'varchar', length: 40 })
   category: ExpenseCategory | string;
 
   @Column({ length: 300, default: '' })
@@ -240,7 +246,7 @@ export class ExpenseItem {
   @Column({ length: 200, default: '' })
   merchant: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   spent_at: string | null;
 
   @Column('decimal', { precision: 15, scale: 2 })
@@ -252,7 +258,7 @@ export class ExpenseItem {
   @Column('decimal', { precision: 15, scale: 2, nullable: true })
   policy_limit_amount: number | null;
 
-  @Column({ length: 20, default: 'within_policy' })
+  @Column({ type: 'varchar', length: 20, default: 'within_policy' })
   policy_flag: ExpenseItemFlag | string;
 
   @Column({ length: 500, default: '' })

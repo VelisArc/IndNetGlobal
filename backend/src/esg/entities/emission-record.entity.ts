@@ -57,7 +57,7 @@ export class EmissionRecord {
   @Column({ length: 80 })
   record_number: string;
 
-  @Column({ length: 16, default: 'scope1' })
+  @Column({ type: 'varchar', length: 16, default: 'scope1' })
   scope: EmissionScope;
 
   @Column({ length: 40, default: 'freight' })

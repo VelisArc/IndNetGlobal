@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { Toaster, toast } from 'sonner';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';

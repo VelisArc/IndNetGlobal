@@ -25,16 +25,19 @@ const stripCommentLines = (src) =>
 
 // ---------- backend routes ----------
 const routes = [];
-for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts'))) {
+for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts') || /[\\/]controller\.ts$/.test(p))) {
   const src = stripCommentLines(fs.readFileSync(file, 'utf8'));
   const lines = src.split(/\r?\n/);
   // One file may declare several controllers (e.g. orders + shipping desk),
   // so track the controller currently in scope instead of the first one only.
-  let base = '';
+  let bases = [''];
   for (let i = 0; i < lines.length; i++) {
-    const baseMatch = lines[i].match(/@Controller\(\s*['"`]([^'"`]*)['"`]\s*\)/);
+    const baseMatch = lines[i].match(/@Controller\(\s*(\[[^\]]+\]|['"`][^'"`]*['"`])\s*\)/);
     if (baseMatch) {
-      base = baseMatch[1];
+      const rawBase = baseMatch[1].trim();
+      bases = rawBase.startsWith('[')
+        ? [...rawBase.matchAll(/['"`]([^'"`]*)['"`]/g)].map((x) => x[1])
+        : [rawBase.replace(/^['"`]|['"`]$/g, '')];
       continue;
     }
     const m = lines[i].match(/@(Get|Post|Put|Patch|Delete|All|Head|Options)\(\s*([^)]*)\)/);
@@ -51,9 +54,11 @@ for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts'))
       const r = lines[j].match(/@Roles\(([^)]*)\)/);
       if (r) roles = r[1].replace(/['"`]/g, '');
     }
-    for (const sub of subs) {
-      const full = `/${[base, sub].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
-      routes.push({ verb, full, segments: full.split('/').filter(Boolean), pub, roles, file, handler: (lines[i + 1] || '').trim().slice(0, 80) });
+    for (const base of bases) {
+      for (const sub of subs) {
+        const full = `/${[base, sub].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
+        routes.push({ verb, full, segments: full.split('/').filter(Boolean), pub, roles, file, handler: (lines[i + 1] || '').trim().slice(0, 80) });
+      }
     }
   }
 }

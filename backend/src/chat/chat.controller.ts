@@ -140,12 +140,12 @@ export class ChatController {
 
   @Post('conversations/:id/messages')
   async sendMessage(
-    @Param('id', ParseUUIDPipe) conversationId: string,
+    @Param('id', ParseUUIDPipe) conversation_id: string,
     @Body() body: any,
     @Req() req: any,
   ) {
     return this.chatService.sendMessage({
-      conversationId,
+      conversation_id,
       senderId: req.user.id,
       content: body.content,
       messageType: body.message_type,

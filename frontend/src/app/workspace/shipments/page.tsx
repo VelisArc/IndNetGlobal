@@ -13,7 +13,7 @@ import {
   FileText,
   Anchor,
   ShieldCheck,
-} from 'lucide-react';
+} from '@/components/icons/lucide-fallback';
 import { apiGet, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';

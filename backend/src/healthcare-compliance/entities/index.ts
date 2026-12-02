@@ -1,0 +1,1 @@
+export * from './healthcare-compliance.entity';

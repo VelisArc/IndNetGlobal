@@ -1,4 +1,4 @@
-import {
+﻿import {
   BadRequestException,
   Body,
   Controller,
@@ -60,7 +60,7 @@ export class CatalogController {
       productId,
       imageId,
     );
-    response.setHeader('Content-Type', image.mimeType);
+    response.setHeader('Content-Type', image.mime_type);
     response.setHeader('Cache-Control', 'public, max-age=3600');
     response.send(image.buffer);
   }

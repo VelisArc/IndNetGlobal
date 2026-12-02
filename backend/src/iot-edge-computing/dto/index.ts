@@ -1,0 +1,11 @@
+export { CreateEdgeDeviceDto } from './create-edge-device.dto';
+export { UpdateEdgeDeviceDto } from './update-edge-device.dto';
+export { CreateEdgeDeploymentDto } from './create-edge-deployment.dto';
+export { RecordEdgeTelemetryDto } from './record-edge-telemetry.dto';
+export { CreateEdgeCommandDto } from './create-edge-command.dto';
+export { CreateEdgeAlertDto } from './create-edge-alert.dto';
+export { EdgeDeviceQueryDto } from './edge-device-query.dto';
+export { EdgeDeploymentQueryDto } from './edge-deployment-query.dto';
+export { EdgeTelemetryQueryDto } from './edge-telemetry-query.dto';
+export { EdgeCommandQueryDto } from './edge-command-query.dto';
+export { EdgeAlertQueryDto } from './edge-alert-query.dto';

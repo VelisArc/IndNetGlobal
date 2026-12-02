@@ -47,7 +47,7 @@ export class SupplierEsgAssessment {
   @Column({ length: 15, nullable: true })
   supplier_gstin: string | null;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   assessment_date: string;
 
   @Column({ length: 8, nullable: true })
@@ -66,7 +66,7 @@ export class SupplierEsgAssessment {
   @Column('decimal', { precision: 8, scale: 2, default: 0 })
   overall_score: number;
 
-  @Column({ length: 16, default: 'draft' })
+  @Column({ type: 'varchar', length: 16, default: 'draft' })
   status: EsgAssessmentStatus;
 
   @Column({ type: 'simple-json', default: '[]' })

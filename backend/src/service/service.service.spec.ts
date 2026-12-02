@@ -58,9 +58,10 @@ describe('ServiceDeskService', () => {
   });
 
   it('rejects a claim raised against an expired warranty', async () => {
+    const warrantyId = '11111111-1111-4111-8111-111111111111';
     const warrantySeed = [
       {
-        id: 'war-1',
+        id: warrantyId,
         organization_id: 'org-1',
         status: 'active',
         start_date: '2025-01-01',
@@ -75,7 +76,7 @@ describe('ServiceDeskService', () => {
       service.createTicket(actor, {
         title: 'Motor seizure',
         issue_type: 'warranty_claim',
-        warranty_id: 'war-1',
+        warranty_id: warrantyId,
         sla_hours: 24,
       }),
     ).rejects.toThrow(ConflictException);

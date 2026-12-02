@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BarChart3, Building2, Globe2, Search, Star, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, Building2, Globe2, Search, Star, Users } from '@/components/icons/lucide-fallback';
 import { apiGet, apiPut } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Card } from '@/components/ui/card';

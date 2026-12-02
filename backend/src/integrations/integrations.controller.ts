@@ -131,6 +131,12 @@ export class IntegrationsController {
     return this.integrationsService.testConnection(req.user, id);
   }
 
+  @Post('connections/:id/signing-secret/rotate')
+  @Roles(...WRITE_ROLES)
+  rotateSigningSecret(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.integrationsService.rotateSigningSecret(req.user, id);
+  }
+
   @Post('runs/:id/retry')
   @Roles(...WRITE_ROLES)
   retryRun(

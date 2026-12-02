@@ -27,7 +27,7 @@ export const FREIGHT_INVOICE_SETTLE_SOURCES = [
 /**
  * Carrier freight invoice reconciled against the booked freight cost. This is
  * deliberately distinct from inbound landed-cost allocation: it closes the
- * gap between what the carrier billed and what the booking was rated at.
+ * gap between what the carrier billed and what the booking was rated at;
  */
 @Entity('freight_invoices')
 @Check(
@@ -59,10 +59,10 @@ export class FreightInvoice {
   @Column({ length: 200 })
   carrier_name: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   invoice_date: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   due_date: string | null;
 
   @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
@@ -74,10 +74,10 @@ export class FreightInvoice {
   @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
   variance: number;
 
-  @Column({ length: 20, default: 'unreconciled' })
+  @Column({ type: 'varchar', length: 20, default: 'unreconciled' })
   status: FreightInvoiceStatus;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   settled_at: Date | null;
 
   @Column({ type: 'text', nullable: true })

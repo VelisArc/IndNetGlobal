@@ -20,7 +20,7 @@ export type RecommendationStatus = (typeof RECOMMENDATION_STATUSES)[number];
 /**
  * A concrete reorder proposal derived from a forecast. Accepting one converts
  * it into a real purchase order through the documented procurement endpoint,
- * and the resulting PO id is recorded for full traceability.
+ * and the resulting PO id is recorded for full traceability;
  */
 @Entity('reorder_recommendations')
 @Check(
@@ -66,11 +66,11 @@ export class ReorderRecommendation {
   @Column({ length: 300, default: '' })
   supplier_name: string;
 
-  @Column({ length: 20, default: 'pending' })
+  @Column({ type: 'varchar', length: 20, default: 'pending' })
   status: RecommendationStatus;
 
   /** Requested needed-by date. */
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   needed_by: string | null;
 
   @Column('decimal', { precision: 14, scale: 4, default: 0 })
@@ -100,7 +100,7 @@ export class ReorderRecommendation {
   @Column('decimal', { precision: 14, scale: 4, nullable: true })
   cover_periods: number | null;
 
-  @Column({ length: 20, default: 'medium' })
+  @Column({ type: 'varchar', length: 20, default: 'medium' })
   priority: 'low' | 'medium' | 'high' | 'critical';
 
   @Column({ default: 0 })

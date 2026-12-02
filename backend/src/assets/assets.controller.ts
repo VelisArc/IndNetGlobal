@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+﻿import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Role } from '../auth/dto/login.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -90,7 +90,7 @@ export class AssetsController {
   listWorkOrders(@Req() req: any, @Query() query: any) {
     return this.assetsService.listWorkOrders(req.user.organization_id, {
       status: query?.status,
-      asset_id: query?.asset_id,
+      assetId: query?.asset_id,
       work_order_type: query?.work_order_type,
       q: query?.q,
       page: query?.page,

@@ -23,6 +23,8 @@ export const appConfig = {
     enableProcurement: process.env.NEXT_PUBLIC_ENABLE_PROCUREMENT !== 'false',
     enableSupplierNetwork: process.env.NEXT_PUBLIC_ENABLE_SUPPLIER_NETWORK !== 'false',
     enableAnalytics: process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== 'false',
+    enableWallet: process.env.NEXT_PUBLIC_ENABLE_WALLET !== 'false',
+    enableLoyalty: process.env.NEXT_PUBLIC_ENABLE_LOYALTY !== 'false',
   },
   pagination: {
     defaultPageSize: parseInt(process.env.NEXT_PUBLIC_DEFAULT_PAGE_SIZE || '20'),

@@ -55,8 +55,7 @@ describe('RegulatoryService', () => {
         return qb;
       }),
     };
-    (repo as any).__rows = rows;
-    return repo;
+    return Object.assign(repo, { __rows: rows });
   };
 
   const build = (obligationRepo = makeRepo(), documentRepo = makeRepo()) =>

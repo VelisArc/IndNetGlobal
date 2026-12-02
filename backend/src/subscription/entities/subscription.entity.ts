@@ -26,10 +26,10 @@ export class Subscription {
   @Column({ length: 50, default: 'active' })
   status: string; // active, expired, cancelled, pending
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   start_date: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   end_date: string;
 
   @Column({ type: 'simple-json', nullable: true })
@@ -124,8 +124,8 @@ export class Inquiry {
   buyer_org_id: string;
 
   /**
-   * Null while a sourcing request is open to the verified supplier pool.
-   * The first supplier to claim it becomes the assigned supplier.
+   * Null while a sourcing request is open to the verified supplier pool;
+   * The first supplier to claim it becomes the assigned supplier;
    */
   @Column({ nullable: true })
   supplier_org_id: string;
@@ -197,3 +197,4 @@ export class InquiryReply {
   @CreateDateColumn()
   created_at: Date;
 }
+

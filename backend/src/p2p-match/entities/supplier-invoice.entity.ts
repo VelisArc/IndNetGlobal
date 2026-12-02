@@ -8,8 +8,8 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
-import { Organization } from '../iam/entities/organization.entity';
+import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
+import { Organization } from '../../iam/entities/organization.entity';
 
 export type InvoiceStatus =
   | 'draft'
@@ -23,10 +23,10 @@ export type InvoiceStatus =
   | 'voided';
 
 @Entity('p2p_supplier_invoices')
-@Index(['organization_id'])
+@Index(['organizationId'])
 @Index(['status'])
-@Index(['po_id'])
-@Index(['invoice_number', 'supplier_id'], { unique: true })
+@Index(['poId'])
+@Index(['invoiceNumber', 'supplierId'], { unique: true })
 export class SupplierInvoice {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -56,10 +56,10 @@ export class SupplierInvoice {
   @Column({ length: 10, default: 'INR' })
   currency!: string;
 
-  @Column({ name: 'invoice_date', type: 'date', nullable: true })
+  @Column({ name: 'invoice_date', type: Date, nullable: true })
   invoiceDate?: Date | null;
 
-  @Column({ name: 'due_date', type: 'date', nullable: true })
+  @Column({ name: 'due_date', type: Date, nullable: true })
   dueDate?: Date | null;
 
   @Column({ type: 'simple-json', nullable: true })
@@ -81,7 +81,7 @@ export class SupplierInvoice {
   }> | null;
 
   @Column({
-    type: 'enum',
+    type: 'simple-enum',
     enum: [
       'draft', 'submitted', 'matching', 'matched', 'exception',
       'approved_for_payment', 'paid', 'rejected', 'voided',
@@ -113,10 +113,10 @@ export class SupplierInvoice {
   @Column({ name: 'approved_by', length: 100, nullable: true })
   approvedBy?: string | null;
 
-  @Column({ name: 'approved_at', type: 'timestamptz', nullable: true })
+  @Column({ name: 'approved_at', type: Date, nullable: true })
   approvedAt?: Date | null;
 
-  @Column({ name: 'paid_at', type: 'timestamptz', nullable: true })
+  @Column({ name: 'paid_at', type: Date, nullable: true })
   paidAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at' })

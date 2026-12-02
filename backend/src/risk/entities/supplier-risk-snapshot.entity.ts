@@ -21,7 +21,7 @@ export type RiskBand = (typeof RISK_BANDS)[number];
  * Point-in-time risk assessment for one supplier. Component scores are all
  * oriented so that 100 is best; `composite_score` is the weighted rollup and
  * `band` is the operator-facing label. The raw evidence counts are stored
- * alongside so a score can always be explained after the fact.
+ * alongside so a score can always be explained after the fact;
  */
 @Entity('supplier_risk_snapshots')
 @Check('CHK_risk_band', "band IN ('low','moderate','elevated','high','critical')")
@@ -42,7 +42,7 @@ export class SupplierRiskSnapshot {
   @Column({ length: 300, default: '' })
   supplier_name: string;
 
-  @Column({ length: 20, default: 'moderate' })
+  @Column({ type: 'varchar', length: 20, default: 'moderate' })
   band: RiskBand;
 
   @Column({ default: 1 })
@@ -84,7 +84,7 @@ export class SupplierRiskSnapshot {
   @Column({ default: false })
   blacklisted: boolean;
 
-  // Evidence counts retained for explainability.
+  // Evidence counts retained for explainability;
   @Column({ default: 0 })
   purchase_orders: number;
 

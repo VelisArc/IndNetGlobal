@@ -41,12 +41,7 @@ import { Budget } from './entities/budget.entity';
 import { CostCenter } from './entities/cost-center.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { SupplierBlacklist } from './entities/supplier-blacklist.entity';
-import {
-  RATE_CONTRACT_STATUSES,
-  RateContract,
-  type RateContractLine,
-  type RateContractStatus,
-} from './entities/rate-contract.entity';
+import { RATE_CONTRACT_STATUSES, RateContract, RateContractLine, RateContractStatus } from './entities/rate-contract.entity';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { Organization } from '../iam/entities/organization.entity';
@@ -107,7 +102,7 @@ export interface CreateSupplierMatchDto {
 }
 
 export interface CreateQuoteRequestDto {
-  blueprint_id?: string;
+  blueprintId?: string;
   title?: string;
   message?: string;
   status?: string;
@@ -145,7 +140,7 @@ export interface SubmitQuoteDto {
 }
 
 export interface QuoteLineItemDto {
-  bom_item_id?: string;
+  bomItemId?: string;
   component_name: string;
   quantity: number;
   unit_price: number;
@@ -159,8 +154,8 @@ export interface QuoteLineItemDto {
 }
 
 export interface CreateApprovalDto {
-  resource_type: string;
-  resource_id: string;
+  resourceType: string;
+  resourceId: string;
   requested_by_user_id?: string;
   approver_user_id?: string;
   comment?: string;
@@ -177,7 +172,7 @@ export interface DecideApprovalDto {
 }
 
 export interface CreatePoFromQuoteDto {
-  quote_id: string;
+  quoteId: string;
   po_number?: string;
   status?: string;
   shipping_address?: any;
@@ -396,9 +391,9 @@ export class ProcurementService {
     });
   }
 
-  async getBomItem(orgId: string, bomItemId: string): Promise<BlueprintItem> {
+  async getBomItem(orgId: string, bom_item_id: string): Promise<BlueprintItem> {
     const item = await this.blueprintItemRepo.findOne({
-      where: { id: bomItemId },
+      where: { id: bom_item_id },
       relations: ['blueprint', 'supplier_matches'],
     });
     if (!item || item.blueprint?.organization_id !== orgId) {
@@ -564,8 +559,8 @@ export class ProcurementService {
     dto: CreateQuoteRequestDto,
     actorId?: string,
   ): Promise<QuoteRequest> {
-    if (dto.blueprint_id) {
-      await this.assertOwnership(orgId, dto.blueprint_id);
+    if (dto.blueprintId) {
+      await this.assertOwnership(orgId, dto.blueprintId);
     }
 
     const rfq = this.quoteReqRepo.create({
@@ -832,7 +827,7 @@ export class ProcurementService {
       inquiry_id: inquiry ? inquiry.id : null,
       organization_id: orgId,
       // Status is server-controlled: a supplier submits, only the buyer can
-      // accept/reject later. Never let the request body start as 'accepted'.
+      // accept/reject later. Never let the request body start as 'accepted';
       status: 'submitted',
       total_amount: totalAmount,
       currency: dto.currency || 'INR',
@@ -976,16 +971,16 @@ export class ProcurementService {
     return allQuotes;
   }
 
-  async getQuote(orgId: string, quoteId: string): Promise<Quote> {
-    return this.getQuoteDetails(orgId, quoteId);
+  async getQuote(orgId: string, quote_id: string): Promise<Quote> {
+    return this.getQuoteDetails(orgId, quote_id);
   }
 
-  async getQuoteDetails(orgId: string, quoteId: string): Promise<Quote> {
+  async getQuoteDetails(orgId: string, quote_id: string): Promise<Quote> {
     const quote = await this.quoteRepo
       .createQueryBuilder('quote')
       .leftJoinAndSelect('quote.line_items', 'line_items')
       .leftJoinAndSelect('quote.quote_request', 'quote_request')
-      .where('quote.id = :quoteId', { quoteId })
+      .where('quote.id = :quote_id', { quote_id })
       .getOne();
 
     if (!quote) throw new NotFoundException('Quote not found');
@@ -1086,7 +1081,7 @@ export class ProcurementService {
         .createQueryBuilder()
         .update(Quote)
         .set({ status: 'not_selected' })
-        .where('inquiry_id = :inquiryId', { inquiryId: quote.inquiry_id })
+        .where('inquiry_id = :inquiryId', { inquiry_id: quote.inquiry_id })
         .andWhere('id != :quoteId', { quoteId })
         .andWhere('status IN (:...statuses)', {
           statuses: ['submitted', 'pending', 'under_review'],
@@ -1252,14 +1247,14 @@ export class ProcurementService {
     actorId?: string,
   ): Promise<Approval> {
     requireFields(dto, ['resource_type', 'resource_id']);
-    requireString(dto.resource_type, 'resource_type', { max: 100 });
-    requireString(dto.resource_id, 'resource_id', { max: 100 });
+    requireString(dto.resourceType, 'resource_type', { max: 100 });
+    requireString(dto.resourceId, 'resource_id', { max: 100 });
     const metadata = {
       ...(dto.metadata || {}),
       ...(await this.buildApprovalResourceMetadata(
         orgId,
-        dto.resource_type,
-        dto.resource_id,
+        dto.resourceType,
+        dto.resourceId,
       )),
     };
     const approval = this.approvalRepo.create({
@@ -1273,15 +1268,15 @@ export class ProcurementService {
     const saved = await this.approvalRepo.save(approval);
 
     await this.audit(orgId, actorId, 'approval.request', 'approval', saved.id, {
-      resource_type: dto.resource_type,
-      resource_id: dto.resource_id,
+      resource_type: dto.resourceType,
+      resource_id: dto.resourceId,
       amount: metadata.amount,
     });
 
     if (dto.approver_user_id) {
       await this.notificationService.sendInApp(dto.approver_user_id, {
         title: 'Approval required',
-        body: `${dto.resource_type} ${dto.resource_id.slice(0, 8)} is awaiting your decision.`,
+        body: `${dto.resourceType} ${dto.resourceId.slice(0, 8)} is awaiting your decision.`,
         type: 'approval_required',
         action: '/workspace/approvals',
         priority: saved.priority === 'high' ? 'high' : 'normal',
@@ -1290,12 +1285,12 @@ export class ProcurementService {
       await this.notificationService.broadcast(orgId, {
         type: 'approval_required',
         title: 'Approval required',
-        body: `${dto.resource_type} ${dto.resource_id.slice(0, 8)} is awaiting review.`,
+        body: `${dto.resourceType} ${dto.resourceId.slice(0, 8)} is awaiting review.`,
         priority: saved.priority === 'high' ? 'high' : 'normal',
         metadata: {
           approval_id: saved.id,
-          resource_type: dto.resource_type,
-          resource_id: dto.resource_id,
+          resource_type: dto.resourceType,
+          resource_id: dto.resourceId,
           action: '/workspace/approvals',
         },
       });
@@ -1560,12 +1555,12 @@ export class ProcurementService {
     dto: CreatePoFromQuoteDto,
     actorId?: string,
   ): Promise<PurchaseOrder> {
-    if (!dto?.quote_id || typeof dto.quote_id !== 'string') {
+    if (!dto?.quoteId || typeof dto.quoteId !== 'string') {
       throw new BadRequestException('quote_id is required');
     }
-    requireUuid(dto.quote_id, 'quote_id');
+    requireUuid(dto.quoteId, 'quote_id');
     const quote = await this.quoteRepo.findOne({
-      where: { id: dto.quote_id },
+      where: { id: dto.quoteId },
       relations: ['line_items', 'quote_request'],
     });
     if (!quote) throw new NotFoundException('Quote not found');
@@ -1661,7 +1656,7 @@ export class ProcurementService {
       ...dto,
       organization_id: orgId,
       po_number: dto.po_number || (await this.generatePoNumber(orgId)),
-      quote_id: dto.quote_id,
+      quote_id: dto.quoteId,
       status: initialStatus,
       total_amount: calculatedTotal,
       currency: quote.currency || 'INR',
@@ -1706,7 +1701,7 @@ export class ProcurementService {
     const saved = await this.savePurchaseOrder(po, orgId, dto.po_number);
 
     await this.audit(orgId, actorId, 'po.create', 'purchase_order', saved.id, {
-      quote_id: dto.quote_id,
+      quote_id: dto.quoteId,
       requires_approval: requiresApproval,
     });
     void this.webhooks?.dispatchEvent(orgId, 'po.created', {
@@ -1723,8 +1718,8 @@ export class ProcurementService {
       await this.requestApproval(
         orgId,
         {
-          resource_type: 'purchase_order',
-          resource_id: saved.id,
+          resourceType: 'purchase_order',
+          resourceId: saved.id,
           requested_by_user_id: actorId,
           priority: 'high',
           policy_id: matchingPolicy.id,
@@ -2064,7 +2059,7 @@ export class ProcurementService {
   async recordDelivery(
     orgId: string,
     data: {
-      shipment_id: string;
+      shipmentId: string;
       purchase_order_id: string;
       items_received: any[];
       notes?: string;
@@ -2076,7 +2071,7 @@ export class ProcurementService {
     return this.dataSource.transaction(async (manager) => {
       const shipment = await manager
         .getRepository(Shipment)
-        .findOne({ where: { id: data.shipment_id, organization_id: orgId } });
+        .findOne({ where: { id: data.shipmentId, organization_id: orgId } });
       if (!shipment) throw new NotFoundException('Shipment not found');
       const poRepo = manager.getRepository(PurchaseOrder);
       const po = await poRepo.findOne({
@@ -2444,7 +2439,7 @@ export class ProcurementService {
   async createBlanketPo(
     orgId: string,
     data: {
-      quote_id: string;
+      quoteId: string;
       po_number?: string;
       valid_from: Date;
       valid_until: Date;
@@ -2463,7 +2458,7 @@ export class ProcurementService {
       'valid_until',
       'total_committed_value',
     ]);
-    requireUuid(data.quote_id, 'quote_id');
+    requireUuid(data.quoteId, 'quote_id');
     const validFrom = requireDate(data.valid_from, 'valid_from');
     const validUntil = requireDate(data.valid_until, 'valid_until');
     if (validUntil <= validFrom) {
@@ -2486,7 +2481,7 @@ export class ProcurementService {
       );
     }
     const quote = await this.quoteRepo.findOne({
-      where: { id: data.quote_id },
+      where: { id: data.quoteId },
       relations: ['quote_request'],
     });
     if (!quote) throw new NotFoundException('Quote not found');
@@ -2509,7 +2504,7 @@ export class ProcurementService {
       : null;
     const po = this.poRepo.create({
       organization_id: orgId,
-      quote_id: data.quote_id,
+      quote_id: data.quoteId,
       // The supplier must be able to see the contract it is committed to.
       supplier_id: quote.supplier_profile_id,
       supplier_name: supplier?.company_name || quote.supplier_profile_id,
@@ -2991,9 +2986,9 @@ export class ProcurementService {
   // Supplier Scorecard (time-series)
   // ============================================================
 
-  async getSupplierScorecard(orgId: string, supplierId: string): Promise<any> {
+  async getSupplierScorecard(orgId: string, supplier_id: string): Promise<any> {
     const supplier = await this.supplierProfileRepo.findOne({
-      where: { id: supplierId },
+      where: { id: supplier_id },
     });
     if (!supplier) throw new NotFoundException('Supplier not found');
 
@@ -3015,7 +3010,7 @@ export class ProcurementService {
       if (items.length > 0) {
         matches = await this.supplierMatchRepo.find({
           where: {
-            supplier_profile_id: supplierId,
+            supplier_profile_id: supplier_id,
             bom_item_id: In(items.map((item) => item.id)),
           },
         });
@@ -3036,9 +3031,9 @@ export class ProcurementService {
         : 0;
     };
     return {
-      supplier_id: supplierId,
+      supplier_id: supplier_id,
       supplier_name:
-        supplier.company_name || supplier.description || supplierId,
+        supplier.company_name || supplier.description || supplier_id,
       components_supplied: matches.length,
       avg_reliability_score: Number(avg('reliability').toFixed(2)),
       avg_delivery_score: Number(avg('delivery').toFixed(2)),
@@ -3516,7 +3511,7 @@ export class ProcurementService {
     orgId: string,
     body: {
       supplier_name?: string;
-      supplier_id?: string;
+      supplierId?: string;
       currency?: string;
       delivery_date?: string;
       notes?: string;
@@ -3579,7 +3574,7 @@ export class ProcurementService {
         total_amount: subtotal,
         currency: (body?.currency || 'INR').slice(0, 10),
         supplier_name: body?.supplier_name?.trim() || 'Replenishment Supplier',
-        supplier_id: body?.supplier_id || null,
+        supplier_id: body?.supplierId || null,
         po_type: 'standard',
         delivery_date: deliveryDate
           ? deliveryDate.toISOString().slice(0, 10)
@@ -3689,7 +3684,7 @@ export class ProcurementService {
     body: {
       contract_number?: string;
       title: string;
-      supplier_id?: string;
+      supplierId?: string;
       supplier_name: string;
       currency?: string;
       status?: RateContractStatus;
@@ -3790,7 +3785,7 @@ export class ProcurementService {
           organization_id: orgId,
           contract_number: contractNumber.slice(0, 100),
           title,
-          supplier_id: body.supplier_id || null,
+          supplier_id: body.supplierId || null,
           supplier_name: supplierName,
           currency: (body.currency || 'INR').trim().toUpperCase().slice(0, 10),
           status,

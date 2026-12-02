@@ -35,7 +35,7 @@ export class AuditController {
       maxLimit: 200,
     });
     const result = await this.auditService.findByOrganization({
-      organizationId: req.user.organization_id,
+      organization_id: req.user.organization_id,
       q: query.q,
       actorUserId: query.actor_user_id,
       action: query.action,
@@ -53,7 +53,7 @@ export class AuditController {
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async getSummary(@Query() query: any, @Req() req: any) {
     return this.auditService.getActionSummary({
-      organizationId: req.user.organization_id,
+      organization_id: req.user.organization_id,
       startDate: optionalDate(query.start_date, 'start_date'),
       endDate: optionalDate(query.end_date, 'end_date'),
     });
@@ -63,7 +63,7 @@ export class AuditController {
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async getReport(@Query() query: any, @Req() req: any) {
     return this.auditService.generateReport({
-      organizationId: req.user.organization_id,
+      organization_id: req.user.organization_id,
       startDate: optionalDate(query.start_date, 'start_date'),
       endDate: optionalDate(query.end_date, 'end_date'),
     });
@@ -87,7 +87,7 @@ export class AuditController {
   @Roles(Role.ORG_ADMIN)
   async exportCSV(@Query() query: any, @Req() req: any, @Res() res: Response) {
     const result = await this.auditService.exportToCSV({
-      organizationId: req.user.organization_id,
+      organization_id: req.user.organization_id,
       actorUserId: query.actor_user_id,
       action: query.action,
       resourceType: query.resource_type,

@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": [
+    "src/trade-compliance/**/*.ts",
+    "src/mrp/**/*.ts",
+    "src/migrations/20261202000000-TradeCompliance.ts",
+    "src/migrations/20261202010000-MrpPlanning.ts"
+  ],
+  "exclude": ["node_modules", "dist", "test", "**/*.spec.ts"]
+}

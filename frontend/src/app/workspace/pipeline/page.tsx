@@ -68,12 +68,12 @@ function shortDate(value: unknown): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function statusTone(status: string): 'success' | 'warning' | 'danger' | 'neutral' | 'info' {
+function statusTone(status: string): 'success' | 'warning' | 'danger' | 'default' | 'info' {
   if (status === 'won') return 'success';
   if (status === 'lost' || status === 'disqualified') return 'danger';
   if (status === 'negotiation' || status === 'proposal') return 'info';
   if (status === 'qualified' || status === 'contacted') return 'warning';
-  return 'neutral';
+  return 'default';
 }
 
 const emptyLeadForm = {
@@ -96,7 +96,7 @@ const emptyActivityForm = {
   opportunity_id: '',
   subject: '',
   activity_type: 'note',
-  outcome: 'neutral',
+  outcome: 'default',
   body: '',
   duration_minutes: '30',
   follow_up_at: '',
@@ -348,7 +348,7 @@ export default function SalesPipelinePage() {
               <Card key={stage.stage} className="p-4">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-bold text-text">{STAGE_LABELS[stage.stage] || stage.stage}</p>
-                  <Badge tone={stage.stage === 'won' ? 'success' : stage.stage === 'lost' ? 'danger' : 'neutral'}>
+                  <Badge variant={stage.stage === 'won' ? 'success' : stage.stage === 'lost' ? 'danger' : 'default'}>
                     {stage.count}
                   </Badge>
                 </div>
@@ -367,14 +367,13 @@ export default function SalesPipelinePage() {
               onChange={(e) => setSearch(e.target.value)}
               className="max-w-sm"
             />
-            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="max-w-[180px]">
-              <option value="">All statuses</option>
-              {LEAD_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s.replace('_', ' ')}
-                </option>
-              ))}
-            </Select>
+            <Select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={LEAD_STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))}
+              placeholder="All statuses"
+              className="max-w-[180px]"
+            />
             <Button variant="outline" onClick={() => void fetchAll()} leftIcon={<RefreshCw className="h-4 w-4" />}>
               Refresh
             </Button>
@@ -415,10 +414,10 @@ export default function SalesPipelinePage() {
                       <td className="px-4 py-3 capitalize text-text-muted">{lead.source}</td>
                       <td className="px-4 py-3 font-semibold text-text">{money(lead.estimated_value)}</td>
                       <td className="px-4 py-3">
-                        <Badge tone={lead.score >= 70 ? 'success' : lead.score >= 40 ? 'warning' : 'neutral'}>{lead.score}</Badge>
+                        <Badge variant={lead.score >= 70 ? 'success' : lead.score >= 40 ? 'warning' : 'default'}>{lead.score}</Badge>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge tone={statusTone(lead.status)}>{lead.status.replace('_', ' ')}</Badge>
+                        <Badge variant={statusTone(lead.status)}>{lead.status.replace('_', ' ')}</Badge>
                       </td>
                       <td className="px-4 py-3 text-text-muted">{shortDate(lead.next_follow_up_at)}</td>
                       <td className="px-4 py-3">
@@ -554,13 +553,11 @@ export default function SalesPipelinePage() {
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Source</label>
-              <Select value={leadForm.source} onChange={(e) => setLeadForm({ ...leadForm, source: e.target.value })}>
-                {LEAD_SOURCES.map((s) => (
-                  <option key={s} value={s}>
-                    {s.replace('_', ' ')}
-                  </option>
-                ))}
-              </Select>
+              <Select
+                value={leadForm.source}
+                onChange={(e) => setLeadForm({ ...leadForm, source: e.target.value })}
+                options={LEAD_SOURCES.map((s) => ({ value: s, label: s.replace('_', ' ') }))}
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Estimated value (₹)</label>
@@ -644,55 +641,35 @@ export default function SalesPipelinePage() {
               <label className="mb-1 block text-sm font-medium text-text">Lead</label>
               <Select
                 value={activityForm.lead_id}
-                onChange={(e) => setActivityForm({ ...activityForm, lead_id: e.target.value, opportunity_id: '' })}
-              >
-                <option value="">Select a lead</option>
-                {leads.map((l: any) => (
-                  <option key={l.id} value={l.id}>
-                    {l.company_name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(e) => setActivityForm({ ...activityForm, lead_id: e.target.value })}
+                options={leads.map((l) => ({ value: l.id, label: l.company_name || 'Lead' }))}
+                placeholder="Select a lead"
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Opportunity</label>
               <Select
                 value={activityForm.opportunity_id}
-                onChange={(e) => setActivityForm({ ...activityForm, opportunity_id: e.target.value, lead_id: '' })}
-              >
-                <option value="">Select an opportunity</option>
-                {opportunities.map((o: any) => (
-                  <option key={o.id} value={o.id}>
-                    {o.title || o.customer_name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(e) => setActivityForm({ ...activityForm, opportunity_id: e.target.value })}
+                options={opportunities.map((o) => ({ value: o.id, label: o.title || o.customer_name || 'Opportunity' }))}
+                placeholder="Select an opportunity"
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Type</label>
               <Select
                 value={activityForm.activity_type}
                 onChange={(e) => setActivityForm({ ...activityForm, activity_type: e.target.value })}
-              >
-                {ACTIVITY_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t.replace('_', ' ')}
-                  </option>
-                ))}
-              </Select>
+                options={ACTIVITY_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-text">Outcome</label>
               <Select
                 value={activityForm.outcome}
                 onChange={(e) => setActivityForm({ ...activityForm, outcome: e.target.value })}
-              >
-                {ACTIVITY_OUTCOMES.map((o) => (
-                  <option key={o} value={o}>
-                    {o.replace('_', ' ')}
-                  </option>
-                ))}
-              </Select>
+                options={ACTIVITY_OUTCOMES.map((o) => ({ value: o, label: o.replace('_', ' ') }))}
+              />
             </div>
             <div className="md:col-span-2">
               <label className="mb-1 block text-sm font-medium text-text">Subject *</label>
@@ -815,7 +792,7 @@ export default function SalesPipelinePage() {
                       <td className="py-2 pr-4 font-medium text-text">{o.title}</td>
                       <td className="py-2 pr-4 text-text-muted">{o.customer_name || '—'}</td>
                       <td className="py-2 pr-4">
-                        <Badge tone={o.stage === 'won' ? 'success' : 'info'}>{STAGE_LABELS[o.stage] || o.stage}</Badge>
+                        <Badge variant={o.stage === 'won' ? 'success' : 'info'}>{STAGE_LABELS[o.stage] || o.stage}</Badge>
                       </td>
                       <td className="py-2 pr-4 font-semibold text-text">{money(o.amount)}</td>
                       <td className="py-2 pr-4 text-text-muted">{shortDate(o.expected_close_date)}</td>

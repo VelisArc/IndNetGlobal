@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { AlertTriangle, Clock, Megaphone, X } from 'lucide-react';
+import { AlertTriangle, Clock, Megaphone, X } from '@/components/icons/lucide-fallback';
 
 const humanize = (value?: string | null) =>
   String(value || '')

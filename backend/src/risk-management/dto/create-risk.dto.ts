@@ -1,0 +1,262 @@
+import {
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { RiskCategory, RiskStatus, RiskSeverity, RiskLikelihood } from '../entities/risk.entity';
+import { INCIDENT_SEVERITIES } from '../entities/risk-incident.entity';
+
+export class CreateRiskMitigationDto {
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsString()
+  @IsOptional()
+  owner?: string;
+
+  @IsDateString()
+  @IsOptional()
+  due_date?: string;
+
+  @IsString()
+  @IsOptional()
+  status?: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  @IsOptional()
+  progress_percent?: number;
+}
+
+export class CreateRiskIncidentDto {
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsEnum(INCIDENT_SEVERITIES)
+  @IsOptional()
+  severity?: string;
+
+  @IsDateString()
+  @IsOptional()
+  incident_date?: string;
+
+  @IsString()
+  @IsOptional()
+  reported_by?: string;
+
+  @IsString()
+  @IsOptional()
+  impact?: string;
+}
+
+export class CreateRiskDto {
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsEnum(RiskCategory, { message: 'Invalid risk category' })
+  @IsOptional()
+  category?: RiskCategory;
+
+  @IsEnum(RiskStatus, { message: 'Invalid risk status' })
+  @IsOptional()
+  status?: RiskStatus;
+
+  @IsEnum(RiskSeverity, { message: 'Invalid severity' })
+  @IsOptional()
+  severity?: RiskSeverity;
+
+  @IsEnum(RiskLikelihood, { message: 'Invalid likelihood' })
+  @IsOptional()
+  likelihood?: RiskLikelihood;
+
+  @IsInt()
+  @Min(0)
+  @Max(25)
+  @IsOptional()
+  risk_score?: number;
+
+  @IsString()
+  @IsOptional()
+  owner?: string;
+
+  @IsString()
+  @IsOptional()
+  risk_owner_email?: string;
+
+  @IsDateString()
+  @IsOptional()
+  identified_date?: string;
+
+  @IsDateString()
+  @IsOptional()
+  assessment_date?: string;
+
+  @IsDateString()
+  @IsOptional()
+  target_resolution_date?: string;
+
+  @IsString()
+  @IsOptional()
+  impact_description?: string;
+
+  @IsString()
+  @IsOptional()
+  mitigation_plan?: string;
+
+  @IsString()
+  @IsOptional()
+  contingency_plan?: string;
+
+  @IsString()
+  @IsOptional()
+  early_warning_indicators?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  is_mitigated?: boolean;
+
+  @IsInt()
+  @Min(0)
+  @Max(25)
+  @IsOptional()
+  residual_score?: number;
+
+  @IsString()
+  @IsOptional()
+  internal_notes?: string;
+
+  @IsArray()
+  @IsOptional()
+  @Type(() => CreateRiskMitigationDto)
+  mitigations?: CreateRiskMitigationDto[];
+
+  @IsArray()
+  @IsOptional()
+  @Type(() => CreateRiskIncidentDto)
+  incidents?: CreateRiskIncidentDto[];
+}
+
+export class UpdateRiskDto {
+  @IsString()
+  @IsOptional()
+  title?: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsEnum(RiskCategory)
+  @IsOptional()
+  category?: RiskCategory;
+
+  @IsEnum(RiskStatus)
+  @IsOptional()
+  status?: RiskStatus;
+
+  @IsEnum(RiskSeverity)
+  @IsOptional()
+  severity?: RiskSeverity;
+
+  @IsEnum(RiskLikelihood)
+  @IsOptional()
+  likelihood?: RiskLikelihood;
+
+  @IsInt()
+  @Min(0)
+  @Max(25)
+  @IsOptional()
+  risk_score?: number;
+
+  @IsString()
+  @IsOptional()
+  owner?: string;
+
+  @IsString()
+  @IsOptional()
+  risk_owner_email?: string;
+
+  @IsDateString()
+  @IsOptional()
+  target_resolution_date?: string;
+
+  @IsString()
+  @IsOptional()
+  impact_description?: string;
+
+  @IsString()
+  @IsOptional()
+  mitigation_plan?: string;
+
+  @IsString()
+  @IsOptional()
+  contingency_plan?: string;
+
+  @IsString()
+  @IsOptional()
+  internal_notes?: string;
+}
+
+export class RiskQueryDto {
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  @IsOptional()
+  limit?: number;
+
+  @IsString()
+  @IsOptional()
+  sort_by?: string;
+
+  @IsString()
+  @IsOptional()
+  sort_order?: 'ASC' | 'DESC';
+
+  @IsString()
+  @IsOptional()
+  q?: string;
+
+  @IsEnum(RiskStatus, { each: true })
+  @IsArray()
+  @IsOptional()
+  status?: RiskStatus[];
+
+  @IsEnum(RiskCategory, { each: true })
+  @IsArray()
+  @IsOptional()
+  category?: RiskCategory[];
+
+  @IsEnum(RiskSeverity, { each: true })
+  @IsArray()
+  @IsOptional()
+  severity?: RiskSeverity[];
+}

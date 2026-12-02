@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Get,
@@ -60,7 +60,7 @@ export class EscrowController {
     @Query('limit') limit?: string,
   ) {
     return this.escrowService.listMilestones(req.user.organization_id, {
-      po_id: poId,
+      poId: poId,
       status,
       page,
       limit,
@@ -92,8 +92,8 @@ export class EscrowController {
     @Query('limit') limit?: string,
   ) {
     return this.escrowService.listMovements(req.user.organization_id, {
-      milestone_id: milestoneId,
-      po_id: poId,
+      milestoneId: milestoneId,
+      poId: poId,
       type,
       limit,
     });

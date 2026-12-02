@@ -44,7 +44,7 @@ export class WebhookDelivery {
   @Column({ type: 'text' })
   payload: string;
 
-  @Column({ length: 24, default: 'pending' })
+  @Column({ type: 'varchar', length: 24, default: 'pending' })
   status: WebhookDeliveryStatus;
 
   @Column({ default: 0 })

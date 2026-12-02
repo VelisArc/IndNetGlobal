@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Delete,
@@ -108,7 +108,7 @@ export class ExpensesController {
   ) {
     return this.expensesService.listClaims(req.user.organization_id, {
       status,
-      claimant_id: claimantId,
+      claimantId: claimantId,
       from,
       to,
       q,

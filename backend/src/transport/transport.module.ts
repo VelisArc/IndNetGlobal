@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
 import { InboundModule } from '../inbound/inbound.module';
+import { WebhooksModule } from '../webhooks/webhooks.module';
 import {
   TransportBooking,
   TransportCarrier,
@@ -12,9 +13,14 @@ import { TransportService } from './transport.service';
 
 @Module({
   imports: [
+    TypeOrmModule.forFeature([
+      TransportCarrier,
+      TransportRateCard,
+      TransportBooking,
+    ]),
     AuditModule,
     InboundModule,
-    TypeOrmModule.forFeature([TransportCarrier, TransportRateCard, TransportBooking]),
+    WebhooksModule,
   ],
   controllers: [TransportController],
   providers: [TransportService],

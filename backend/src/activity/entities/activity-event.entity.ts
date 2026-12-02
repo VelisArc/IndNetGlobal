@@ -7,15 +7,15 @@ import {
 } from 'typeorm';
 
 /**
- * Append-only operational ledger.
+ * Append-only operational ledger;
  *
  * The audit log records deliberate business events (a quote approved, an
  * organisation verified). This ledger records every mutating HTTP request as
  * well, so an owner can always answer "who changed this, from where, and when"
- * even for actions that do not have a bespoke audit entry yet.
+ * even for actions that do not have a bespoke audit entry yet;
  *
  * Actor name, email and role are snapshotted at write time so the trail stays
- * readable after a member is renamed or removed.
+ * readable after a member is renamed or removed;
  */
 @Entity('activity_events')
 @Index(['organization_id', 'created_at'])
@@ -75,3 +75,4 @@ export class ActivityEvent {
   @CreateDateColumn()
   created_at: Date;
 }
+

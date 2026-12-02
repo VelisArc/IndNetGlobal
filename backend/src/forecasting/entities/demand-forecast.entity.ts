@@ -33,7 +33,7 @@ export interface ForecastPointRecord {
 /**
  * One demand forecast for a single inventory item (optionally scoped to a
  * warehouse). Forecasts are immutable once a newer run supersedes them, so the
- * accuracy of a past recommendation can always be reconstructed.
+ * accuracy of a past recommendation can always be reconstructed;
  */
 @Entity('demand_forecasts')
 @Check(
@@ -75,13 +75,13 @@ export class DemandForecast {
   @Column({ length: 300, default: '' })
   item_name: string;
 
-  @Column({ length: 20, default: 'holt' })
+  @Column({ type: 'varchar', length: 20, default: 'holt' })
   model: ForecastModel;
 
-  @Column({ length: 20, default: 'provisional' })
+  @Column({ type: 'varchar', length: 20, default: 'provisional' })
   grade: ForecastGrade;
 
-  @Column({ length: 20, default: 'fresh' })
+  @Column({ type: 'varchar', length: 20, default: 'fresh' })
   status: ForecastStatus;
 
   @Column({ length: 20, default: 'INR' })
@@ -128,6 +128,22 @@ export class DemandForecast {
   /** Manually applied adjustment (units per period), layered on the model. */
   @Column('decimal', { precision: 14, scale: 4, default: 0 })
   manual_adjustment: number;
+
+  /** Actual consumption observed (for accuracy calculation) */
+  @Column('decimal', { precision: 14, scale: 4, nullable: true })
+  actual_consumption: number | null;
+
+  /** Forecast quantity for this period */
+  @Column('decimal', { precision: 14, scale: 4, nullable: true })
+  forecast_quantity: number | null;
+
+  /** On-hand quantity at forecast time */
+  @Column('decimal', { precision: 14, scale: 4, nullable: true })
+  on_hand_quantity: number | null;
+
+  /** Forecast date (when this forecast was generated) */
+  @Column({ nullable: true })
+  forecast_date: Date;
 
   @Column({ length: 200, default: '' })
   notes: string;

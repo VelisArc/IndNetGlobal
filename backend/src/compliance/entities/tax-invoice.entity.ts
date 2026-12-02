@@ -59,7 +59,7 @@ export class TaxInvoice {
   @Column({ length: 80 })
   invoice_number: string;
 
-  @Column({ length: 10, default: 'sales' })
+  @Column({ type: 'varchar', length: 10, default: 'sales' })
   direction: TaxInvoiceDirection;
 
   @Column({ length: 300 })
@@ -72,10 +72,10 @@ export class TaxInvoice {
   @Column({ length: 60, default: '' })
   place_of_supply: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: Date })
   invoice_date: string;
 
-  @Column({ type: 'date', nullable: true })
+  @Column({ type: Date, nullable: true })
   due_date: string | null;
 
   @Column({ type: 'simple-json', default: '[]' })
@@ -114,7 +114,7 @@ export class TaxInvoice {
   @Column({ nullable: true })
   ack_generated_at: Date | null;
 
-  @Column({ length: 24, default: 'draft' })
+  @Column({ type: 'varchar', length: 24, default: 'draft' })
   status: TaxInvoiceStatus;
 
   @Column({ type: 'uuid', nullable: true })

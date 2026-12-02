@@ -83,7 +83,7 @@ export class ComplianceController {
   @Get('gstr-1')
   @Roles(...READ_ROLES)
   gstr1(@Req() req: any, @Query('period') period: string) {
-    return this.complianceService.getGstr1Summary(req.user.organization_id, period);
+    return this.complianceService.getSummary(req.user.organization_id, period);
   }
 
   @Post('e-invoices')
@@ -95,7 +95,7 @@ export class ComplianceController {
   @Post('e-way-bills')
   @Roles(...FINANCE_ROLES)
   generateEwayBill(@Req() req: any, @Body() body: any) {
-    return this.complianceService.generateEwayBill(req.user, body);
+    return this.complianceService.generateEWayBill(req.user, body);
   }
 
   @Get('documents')

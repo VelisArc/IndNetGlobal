@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeftRight, ArrowRight, Bell, Building2, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users, User } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Bell, Building2, CheckCircle, Clock, Crown, Inbox, MapPin, MessageSquare, Package, ShoppingCart, Users, User } from '@/components/icons/lucide-fallback';
 import { apiGet } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { Badge } from '@/components/ui/badge';

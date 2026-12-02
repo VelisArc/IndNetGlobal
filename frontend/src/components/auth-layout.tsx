@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CheckCircle } from 'lucide-react';
+import { CheckCircle } from '@/components/icons/lucide-fallback';
 
 interface AuthLayoutProps {
   children: React.ReactNode;

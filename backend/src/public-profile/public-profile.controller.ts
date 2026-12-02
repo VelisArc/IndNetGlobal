@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Put,
@@ -216,7 +216,7 @@ export class PublicProfileController {
     const logo = await this.publicProfileService.getCompanyLogo(organizationId);
     if (!logo) throw new NotFoundException('Company logo not found');
     return new StreamableFile(logo.buffer, {
-      type: logo.mimeType,
+      type: logo.mime_type,
       disposition: 'inline',
       length: logo.buffer.length,
     });

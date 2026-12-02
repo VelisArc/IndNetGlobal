@@ -23,18 +23,7 @@ import {
   requireNumber,
   requireString,
 } from '../utils/validation.util';
-import {
-  BUDGET_ENFORCEMENTS,
-  BUDGET_PERIOD_TYPES,
-  BUDGET_SCOPES,
-  BUDGET_STATUSES,
-  BudgetSnapshot,
-  SpendBudget,
-  type BudgetEnforcement,
-  type BudgetPeriodType,
-  type BudgetScope,
-  type BudgetStatus,
-} from './entities/spend-budget.entity';
+import { BUDGET_ENFORCEMENTS, BUDGET_PERIOD_TYPES, BUDGET_SCOPES, BUDGET_STATUSES, BudgetSnapshot, SpendBudget, BudgetEnforcement, BudgetPeriodType, BudgetScope, BudgetStatus } from './entities/spend-budget.entity';
 
 /** PO states that still commit money against a budget. */
 const OPEN_PO_STATUSES = [
@@ -125,7 +114,7 @@ export function defaultPeriodWindow(
 }
 
 export interface BudgetUtilization {
-  budget_id: string;
+  budgetId: string;
   budget_number: string;
   name: string;
   scope_type: string;
@@ -332,7 +321,7 @@ export class BudgetsService {
     const daysRemaining = Math.ceil((end - now) / 86_400_000);
 
     return {
-      budget_id: budget.id,
+      budgetId: budget.id,
       budget_number: budget.budget_number,
       name: budget.name,
       scope_type: budget.scope_type,
@@ -388,7 +377,7 @@ export class BudgetsService {
         currency,
       },
       breaches: breaches.map((row) => ({
-        budget_id: row.budget_id,
+        budget_id: row.budgetId,
         budget_number: row.budget_number,
         name: row.name,
         scope_type: row.scope_type,
@@ -401,7 +390,7 @@ export class BudgetsService {
       closing_soon: rows
         .filter((row) => row.days_remaining >= 0 && row.days_remaining <= 7)
         .map((row) => ({
-          budget_id: row.budget_id,
+          budget_id: row.budgetId,
           budget_number: row.budget_number,
           name: row.name,
           days_remaining: row.days_remaining,
@@ -434,7 +423,7 @@ export class BudgetsService {
     }
     if (filters.scope_type && BUDGET_SCOPES.includes(filters.scope_type as BudgetScope)) {
       qb.andWhere('budget.scope_type = :scopeType', {
-        scopeType: filters.scope_type,
+        scope_type: filters.scope_type,
       });
     }
     if (
@@ -442,7 +431,7 @@ export class BudgetsService {
       BUDGET_PERIOD_TYPES.includes(filters.period_type as BudgetPeriodType)
     ) {
       qb.andWhere('budget.period_type = :periodType', {
-        periodType: filters.period_type,
+        period_type: filters.period_type,
       });
     }
     if (filters.q?.trim()) {
@@ -808,10 +797,10 @@ export class BudgetsService {
     return { snapshotted };
   }
 
-  async listSnapshots(orgId: string, budgetId: string) {
-    await this.assertBudget(orgId, budgetId);
+  async listSnapshots(orgId: string, budget_id: string) {
+    await this.assertBudget(orgId, budget_id);
     return this.snapshotRepo.find({
-      where: { organization_id: orgId, budget_id: budgetId },
+      where: { organization_id: orgId, budget_id: budget_id },
       order: { created_at: 'ASC' },
       take: 120,
     });

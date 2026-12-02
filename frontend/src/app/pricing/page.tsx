@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowRight, Check, CheckCircle, Crown, Shield, Users, Zap } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle, Crown, Shield, Users, Zap } from '@/components/icons/lucide-fallback';
 import { PublicFooter } from '@/components/public-footer';
 import { PublicHeader } from '@/components/public-header';
 import { appConfig } from '@/lib/config';

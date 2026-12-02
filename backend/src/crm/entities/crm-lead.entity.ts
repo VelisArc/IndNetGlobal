@@ -46,7 +46,7 @@ export type CrmOpenLeadStatus = (typeof CRM_OPEN_LEAD_STATUSES)[number];
 /**
  * Explicit lead lifecycle. Terminal statuses (`converted`, `won`,
  * `disqualified`) have no outgoing transitions; only a lost lead may be
- * re-qualified.
+ * re-qualified;
  */
 export const LEAD_TRANSITIONS: Record<CrmLeadStatus, CrmLeadStatus[]> = {
   new: ['contacted', 'qualified', 'disqualified'],
@@ -71,7 +71,7 @@ export interface LeadScoreInput {
 /**
  * Deterministic 0-100 lead score: expected value carries most of the weight,
  * engagement and reachability add the rest. Pure function so the same lead
- * always scores identically across API replicas.
+ * always scores identically across API replicas;
  */
 export function scoreCrmLead(input: LeadScoreInput): number {
   const value = Math.max(0, Number(input.estimated_value || 0));
@@ -155,10 +155,10 @@ export class CrmLead {
   @Column({ length: 200, default: '' })
   contact_designation: string;
 
-  @Column({ length: 40, default: 'direct' })
+  @Column({ type: 'varchar', length: 40, default: 'direct' })
   source: CrmLeadSource;
 
-  @Column({ length: 30, default: 'new' })
+  @Column({ type: 'varchar', length: 30, default: 'new' })
   status: CrmLeadStatus;
 
   @Column({ length: 200, default: '' })
@@ -197,10 +197,10 @@ export class CrmLead {
   @Column('uuid', { nullable: true })
   converted_opportunity_id: string | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   next_follow_up_at: Date | null;
 
-  @Column({ type: 'timestamp', nullable: true })
+  @Column({ type: Date, nullable: true })
   last_contacted_at: Date | null;
 
   @Column({ length: 300, default: '' })

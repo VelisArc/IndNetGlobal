@@ -14,7 +14,7 @@ export type HsnType = (typeof HSN_TYPES)[number];
 /**
  * HSN (goods) / SAC (services) classification master with default GST
  * rates. Seeded with the commodity groups that matter for industrial
- * trade, and editable by workspace admins.
+ * trade, and editable by workspace admins;
  */
 @Entity('gst_hsn_master')
 @Index('UQ_gst_hsn_code', ['code'], { unique: true })
@@ -27,7 +27,7 @@ export class HsnSacCode {
   @Column({ length: 12 })
   code: string;
 
-  @Column({ length: 10, default: 'hsn' })
+  @Column({ type: 'varchar', length: 10, default: 'hsn' })
   type: HsnType;
 
   @Column({ length: 300 })

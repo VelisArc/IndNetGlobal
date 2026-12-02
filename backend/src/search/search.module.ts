@@ -1,6 +1,6 @@
 import { Module, Global } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { SearchSynonym, SearchHistory } from './entities/search.entity';
+import { SearchSynonym, SearchHistory, SavedSearch } from './entities/search.entity';
 import { GlobalSearchService } from './global-search.service';
 import { SearchController } from './search.controller';
 import { Product } from '../catalog/entities/product.entity';
@@ -12,6 +12,7 @@ import { SupplierProfile } from '../public-profile/entities/supplier-profile.ent
     TypeOrmModule.forFeature([
       SearchSynonym,
       SearchHistory,
+      SavedSearch,
       Product,
       SupplierProfile,
     ]),

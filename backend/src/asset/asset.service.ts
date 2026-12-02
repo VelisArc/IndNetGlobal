@@ -7,14 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
-import {
-  ASSET_SOURCES,
-  ASSET_STATUS_TRANSITIONS,
-  type AssetSource,
-  type AssetStatus,
-  AssetSerial,
-  AssetSerialEvent,
-} from './entities/asset-serial.entity';
+import { ASSET_SOURCES, ASSET_STATUS_TRANSITIONS, AssetSource, AssetStatus, AssetSerial, AssetSerialEvent } from './entities/asset-serial.entity';
 
 export interface AssetActor {
   id: string;

@@ -136,8 +136,12 @@ export function useMLModelVersion(
 export function useCreateMLModelVersion() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof aiMlPlatformApi.createModelVersion>[0]) =>
-      aiMlPlatformApi.createModelVersion(dto),
+    mutationFn: ({ modelId, organizationId, userId, dto }: {
+      modelId: string;
+      organizationId: string;
+      userId: string;
+      dto: Parameters<typeof aiMlPlatformApi.createModelVersion>[3];
+    }) => aiMlPlatformApi.createModelVersion(modelId, organizationId, userId, dto),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ml-model-versions'] });
     },
@@ -204,8 +208,11 @@ export function useStartMLExperiment() {
 export function useCompleteMLExperiment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof aiMlPlatformApi.completeExperiment>[0]) =>
-      aiMlPlatformApi.completeExperiment(...Object.values(dto)),
+    mutationFn: ({ id, organizationId, body }: {
+      id: string;
+      organizationId: string;
+      body: Parameters<typeof aiMlPlatformApi.completeExperiment>[2];
+    }) => aiMlPlatformApi.completeExperiment(id, organizationId, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ml-experiments'] });
     },
@@ -258,8 +265,12 @@ export function useCreateMLPipeline() {
 export function useRunMLPipeline() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof aiMlPlatformApi.runPipeline>[0]) =>
-      aiMlPlatformApi.runPipeline(...Object.values(dto)),
+    mutationFn: ({ id, organizationId, userId, runDto }: {
+      id: string;
+      organizationId: string;
+      userId: string;
+      runDto: Parameters<typeof aiMlPlatformApi.runPipeline>[3];
+    }) => aiMlPlatformApi.runPipeline(id, organizationId, userId, runDto),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ml-pipelines'] });
     },

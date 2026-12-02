@@ -18,6 +18,7 @@ import {
   RiskStatus,
   RiskTier,
 } from './entities/risk.entity';
+import { RiskTrendDirection } from './entities/risk-enums';
 import {
   RiskRadarIndicator,
   IndicatorDirection,

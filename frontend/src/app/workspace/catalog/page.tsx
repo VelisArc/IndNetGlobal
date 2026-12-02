@@ -512,11 +512,11 @@ export default function CatalogPage() {
                     </td>
                   </tr>
                 ) : (
-                  categoryTable.getRowModel().getRows().map((row) => (
+                  categoryTable.getRowModel().rows.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50">
-                      {categoryTable.getAllColumns().map((column) => (
-                        <td key={column.id} className="px-3 py-2">
-                          {flexRender(column.columnDef, row.getCellContext())}
+                      {row.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="px-3 py-2">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
                       ))}
                     </tr>
@@ -575,11 +575,11 @@ export default function CatalogPage() {
                       </td>
                     </tr>
                   ) : (
-                    productTable.getRowModel().getRows().map((row) => (
+                    productTable.getRowModel().rows.map((row) => (
                       <tr key={row.id} className="hover:bg-slate-50">
-                        {productTable.getAllColumns().map((column) => (
-                          <td key={column.id} className="px-3 py-2">
-                            {flexRender(column.columnDef, row.getCellContext())}
+                        {row.getVisibleCells().map((cell) => (
+                          <td key={cell.id} className="px-3 py-2">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
                         ))}
                       </tr>

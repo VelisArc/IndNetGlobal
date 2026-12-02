@@ -1,3 +1,5 @@
+'use client';
+
 import { CPMAdvancedPlanningClient } from '@/lib/cpm-advanced-planning';
 import { DashboardLayout } from '@/components/dashboard-layout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,17 +47,19 @@ export default function CPMAdvancedPlanningPage() {
   const [horizonMonths, setHorizonMonths] = useState(6);
   const [showCreatePlan, setShowCreatePlan] = useState(false);
 
-  const { data: mrpPlans, isLoading: isLoadingPlans } = useQuery({
+  const { data: mrpPlans, isLoading: isLoadingPlans } = useQuery<MRPPlan[]>({
     queryKey: ['cpm-mrp-plans'],
-    queryKeyFn: () => ['cpm-mrp-plans'],
+    queryFn: () => CPMAdvancedPlanningClient.listMRPPlans(),
   });
 
-  const { data: schedules, isLoading: isLoadingSchedules } = useQuery({
+  const { data: schedules, isLoading: isLoadingSchedules } = useQuery<ProductionSchedule[]>({
     queryKey: ['cpm-schedules'],
+    queryFn: () => CPMAdvancedPlanningClient.listSchedules(),
   });
 
-  const { data: capacities, isLoading: isLoadingCapacities } = useQuery({
+  const { data: capacities, isLoading: isLoadingCapacities } = useQuery<CapacityPlan[]>({
     queryKey: ['cpm-capacities'],
+    queryFn: () => CPMAdvancedPlanningClient.listCapacities(),
   });
 
   const handleCreatePlan = async () => {
@@ -234,9 +238,9 @@ export default function CPMAdvancedPlanningPage() {
                   { key: 'status', label: 'Status' },
                   { key: 'total_cost', label: 'Cost', render: (v) => `$${v.toFixed(2)}` },
                 ]}
-                data={capacities
-                  ?.filter(c => c.utilization_rate > 75)
-                  .sort((a, b) => b.utilization_rate - a.utilization_rate) || []}
+                data={(capacities ?? [])
+                  .filter((c) => c.utilization_rate > 75)
+                  .sort((a, b) => b.utilization_rate - a.utilization_rate)}
                 rowKey="resource_name"
               />
             )}

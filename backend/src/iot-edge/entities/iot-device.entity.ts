@@ -121,3 +121,48 @@ export class IoTDevice {
   @UpdateDateColumn()
   updated_at: Date;
 }
+
+export { IoTDevice as IotDevice };
+
+export enum IotDeviceType {
+  SENSOR = 'sensor',
+  ACTUATOR = 'actuator',
+  GATEWAY = 'gateway',
+  CONTROLLER = 'controller',
+  CAMERA = 'camera',
+  RFID_READER = 'rfid_reader',
+  WEIGH_SCALE = 'weigh_scale',
+  THERMOSTAT = 'thermostat',
+  METER = 'meter',
+  PLC = 'plc',
+}
+
+export enum IotDeviceStatus {
+  ONLINE = 'online',
+  OFFLINE = 'offline',
+  MAINTENANCE = 'maintenance',
+  ERROR = 'error',
+  DECOMMISSIONED = 'decommissioned',
+}
+
+export enum IotConnectivityType {
+  WIFI = 'wifi',
+  ETHERNET = 'ethernet',
+  CELLULAR = 'cellular',
+  LORAWAN = 'lorawan',
+  BLE = 'ble',
+  ZIGBEE = 'zigbee',
+  SERIAL = 'serial',
+  SATELLITE = 'satellite',
+}
+
+export enum IotProtocol {
+  MQTT = 'mqtt',
+  HTTP = 'http',
+  HTTPS = 'https',
+  COAP = 'coap',
+  MODBUS = 'modbus',
+  OPCUA = 'opcua',
+  WEBSOCKET = 'websocket',
+  AMQP = 'amqp',
+}

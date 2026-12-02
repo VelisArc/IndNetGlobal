@@ -11,16 +11,18 @@ import {
 import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 
-export type InvoiceStatus =
-  | 'draft'
-  | 'submitted'
-  | 'matching'
-  | 'matched'
-  | 'exception'
-  | 'approved_for_payment'
-  | 'paid'
-  | 'rejected'
-  | 'voided';
+export const InvoiceStatus = {
+  DRAFT: 'draft',
+  SUBMITTED: 'submitted',
+  MATCHING: 'matching',
+  MATCHED: 'matched',
+  EXCEPTION: 'exception',
+  APPROVED_FOR_PAYMENT: 'approved_for_payment',
+  PAID: 'paid',
+  REJECTED: 'rejected',
+  VOIDED: 'voided',
+} as const;
+export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
 
 @Entity('p2p_supplier_invoices')
 @Index(['organizationId'])

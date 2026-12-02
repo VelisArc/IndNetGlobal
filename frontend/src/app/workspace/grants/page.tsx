@@ -589,10 +589,12 @@ export default function GrantsPage() {
     }
   };
 
-  const renderStatCard = (title: string, value: React.ReactNode, icon: any, color: string) => (
+  const renderStatCard = (title: string, value: React.ReactNode, icon: any, color: string) => {
+    const Icon = icon;
+    return (
     <Card className="p-4 border border-border bg-background">
       <div className="flex items-center gap-3">
-        <div className={`p-2 rounded-lg ${color}`}><icon size={18} /></div>
+        <div className={`p-2 rounded-lg ${color}`}><Icon size={18} /></div>
         <div className="flex flex-col">
           <span className="text-xs text-muted-foreground">{title}</span>
           <span className="text-lg font-semibold">{value}</span>
@@ -600,6 +602,7 @@ export default function GrantsPage() {
       </div>
     </Card>
   );
+  };
 
   const renderStatCards = () => {
     if (!dashboard) return [];
@@ -664,7 +667,7 @@ export default function GrantsPage() {
       </div>
 
       <div className="flex items-center justify-between mb-3">
-        <TabsContent label="Tabs">
+        <TabsContent>
           <div className="flex gap-1">
             {tabs.map((t) => (
               <Button
@@ -1220,8 +1223,8 @@ export default function GrantsPage() {
   );
 }
 
-function TabsContent({ children }: { children: React.ReactNode }) {
-  return <div className="space-y-4">{children}</div>;
+function TabsContent({ children, label }: { children: React.ReactNode; label?: string }) {
+  return <div aria-label={label} className="space-y-4">{children}</div>;
 }
 
 function SelectTrigger(props: any) {

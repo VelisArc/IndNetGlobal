@@ -20,6 +20,8 @@ import {
   Col,
   Space,
   Badge,
+  Tabs,
+  TabPane,
 } from 'antd';
 import {
   CloudOutlined,
@@ -50,8 +52,6 @@ import {
 } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { Tabs } from '@/components/ui/tabs';
-import { TabPane } from 'antd';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -147,14 +147,14 @@ export default function IntegrationHubPage() {
   // Install modal state
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [selectedConnector, setSelectedConnector] = useState<Connector | null>(null);
-  const [] = Form.useForm();
+  const [installForm] = Form.useForm();
 
   // Edit modal state
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingInstance, setEditingInstance] = useState<Instance | null>(null);
-  const [] = Form.useForm();
+  const [editForm] = Form.useForm();
 
-  const { data: connectors, isLoading: connectorsLoading } = useQuery<Connector[]>({
+  const { data: connectors = [], isLoading: connectorsLoading } = useQuery<Connector[]>({
     queryKey: ['integration-connectors'],
     queryFn: async () => {
       const res = await apiClient.get('/smart-integration-hub/connectors');
@@ -267,7 +267,7 @@ export default function IntegrationHubPage() {
       key: 'actions',
       width: 140,
       fixed: 'right',
-      render: (_, record: Connector) => (
+      render: (_: any, record: Connector) => (
         <Button type="link" icon={<PlusOutlined />} onClick={() => { setSelectedConnector(record); setInstallModalOpen(true); }}>Install</Button>
       ),
     },
@@ -286,7 +286,7 @@ export default function IntegrationHubPage() {
       key: 'actions',
       width: 220,
       fixed: 'right',
-      render: (_, record: Instance) => (
+      render: (_: any, record: Instance) => (
         <Space>
           <Button type="link" icon={<EyeOutlined />} size="small" onClick={() => { editForm.setFieldsValue({ ...record }); setEditingInstance(record); setEditModalOpen(true); }}>View</Button>
           <Button type="link" icon={<SyncOutlined />} size="small" onClick={() => syncInstance(record.id)}>Sync</Button>

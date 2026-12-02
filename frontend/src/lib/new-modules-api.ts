@@ -1660,7 +1660,7 @@ export const apiDeveloperPortalApi = {
   getSpecification(id: string) {
     return api.get<ApiSpecification>(`/private/api-developer-portal/specifications/${id}`);
   },
-  updateSpecification(id: string, body: Partial<CreateApiSpecificationInput>) {
+  updateSpecification(id: string, body: Partial<CreateApiSpecificationInput> & { status?: string }) {
     return api.patch<ApiSpecification>(`/private/api-developer-portal/specifications/${id}`, body);
   },
   deleteSpecification(id: string) {

@@ -13,6 +13,8 @@ import { SupplierRiskAssessment } from './entities/supplier-risk-assessment.enti
 import {
   SUPPLIER_RISK_LEVEL,
   SUPPLIER_RISK_CATEGORY,
+  SupplierRiskCategory,
+  SupplierRiskLevel,
 } from './entities/supplier-risk-assessment.entity';
 import {
   requireEnum,

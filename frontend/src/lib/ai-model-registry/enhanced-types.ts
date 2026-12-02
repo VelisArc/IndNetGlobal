@@ -462,4 +462,10 @@ export const SECURITY_PROFILE_SCHEMA = {
   PII_REQUIRED: {
     type: 'boolean',
   },
-};\n\n// ===========================================\n// Re-exports for convenience\n// ===========================================\n\nexport {\n  ModelHealthReport as HealthReport,\n  ModelComparison,\n  EnhancedCreateModelDto,\n  EnhancedModelListFilters,\n  AdvancedDeploymentConfig,\n  ExperimentConfig,\n  CostOptimizationSuggestion,\n  CostAnalysis,\n  ExtendedLineage,\n  ExtendedLineageNode,\n  ExtendedLineageEdge,\n  ExperimentResult,\n  GovernanceChecklist,\n  ModelRegistryEvent,\n  ModelLifecycleEvent,\n};\n
+};
+
+// ===========================================
+// Re-exports for convenience
+// ===========================================
+
+export type { ModelHealthReport as HealthReport };

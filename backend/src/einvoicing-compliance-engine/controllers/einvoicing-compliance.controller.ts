@@ -23,6 +23,7 @@ import {
   EinvoiceDocumentResponseDto,
   ListEinvoiceDocumentsDto,
   ValidateEinvoiceDto,
+  ValidationResultDto,
   TransmitEinvoiceDto,
   CreateComplianceRuleDto,
   EinvoiceComplianceStatsDto,

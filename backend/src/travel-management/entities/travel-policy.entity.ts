@@ -7,17 +7,26 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export const TravelPolicyCategory = {
+  FLIGHT: 'flight',
+  HOTEL: 'hotel',
+  TRAIN: 'train',
+  CAB: 'cab',
+  RAIL: 'rail',
+  MEAL: 'meal',
+  ACCOMMODATION: 'accommodation',
+  OTHER: 'other',
+} as const;
 export type TravelPolicyCategory =
-  | 'flight'
-  | 'hotel'
-  | 'train'
-  | 'cab'
-  | 'rail'
-  | 'meal'
-  | 'accommodation'
-  | 'other';
+  (typeof TravelPolicyCategory)[keyof typeof TravelPolicyCategory];
 
-export type TravelPolicyLimitPeriod = 'per_trip' | 'per_day' | 'per_claim';
+export const TravelPolicyLimitPeriod = {
+  PER_TRIP: 'per_trip',
+  PER_DAY: 'per_day',
+  PER_CLAIM: 'per_claim',
+} as const;
+export type TravelPolicyLimitPeriod =
+  (typeof TravelPolicyLimitPeriod)[keyof typeof TravelPolicyLimitPeriod];
 
 @Entity('travel_policies')
 @Index(['organizationId'])

@@ -40,36 +40,36 @@ export class ContractExecution {
   @Column({ type: 'varchar', length: 200, name: 'function_name' })
   functionName: string;
 
-  @Column({ type: 'jsonb', name='function_args', default: '[]' })
+  @Column({ type: 'jsonb', name: 'function_args', default: '[]' })
   functionArgs: unknown[];
 
   @Column({
     type: 'enum',
     enum: ExecutionStatus,
-    name='status',
+    name: 'status',
     default: ExecutionStatus.PENDING,
   })
   status: ExecutionStatus;
 
-  @Column({ type: 'varchar', length=200, name='executed_by', nullable: true })
+  @Column({ type: 'varchar', length=200, name: 'executed_by', nullable: true })
   executedBy: string | null;
 
-  @Column({ type: 'text', name='execution_hash', nullable: true })
+  @Column({ type: 'text', name: 'execution_hash', nullable: true })
   executionHash: string | null;
 
-  @Column({ type: 'text', name='transaction_hash', nullable: true })
+  @Column({ type: 'text', name: 'transaction_hash', nullable: true })
   transactionHash: string | null;
 
-  @Column({ type: 'bigint', name='gas_used', nullable: true })
+  @Column({ type: 'bigint', name: 'gas_used', nullable: true })
   gasUsed: string | null;
 
-  @Column({ type: 'text', name='return_value', nullable: true })
+  @Column({ type: 'text', name: 'return_value', nullable: true })
   returnValue: string | null;
 
-  @Column({ type: 'text', name='error_message', nullable: true })
+  @Column({ type: 'text', name: 'error_message', nullable: true })
   errorMessage: string | null;
 
-  @Column({ type: 'jsonb', name='events', default: '[]' })
+  @Column({ type: 'jsonb', name: 'events', default: '[]' })
   events: Array<{
     event_name: string;
     args: Record<string, unknown>;
@@ -77,13 +77,13 @@ export class ContractExecution {
     transaction_hash: string;
   }>;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'timestamp with time zone', name='executed_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'executed_at', nullable: true })
   executedAt: Date | null;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

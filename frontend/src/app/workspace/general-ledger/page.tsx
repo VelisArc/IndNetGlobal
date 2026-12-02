@@ -73,7 +73,6 @@ const emptyForm = () => ({
   entry_date: today(),
   posting_date: today(),
   reference: '',
-  description: '',
   source: 'manual',
   source_document: '',
   source_document_id: '',

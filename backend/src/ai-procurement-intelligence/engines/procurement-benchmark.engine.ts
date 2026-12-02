@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 import { SpendCategory } from '../entities/spend-category.entity';
 import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
-import { Invoice } from '../../compliance/entities/tax-invoice.entity';
+import { TaxInvoice as Invoice } from '../../compliance/entities/tax-invoice.entity';
 
 import { ProcurementBenchmark, BenchmarkType, BenchmarkMetric } from '../entities';
 

@@ -19,7 +19,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentOrg } from '../auth/decorators/current-user.decorator';
 
 import { AiModelRegistryService } from './ai-model-registry.service';
-import {
+import type {
   CreateModelDto,
   UpdateModelDto,
   CreateVersionDto,

@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsEnum, IsObject, IsUUID, IsInt, Min, Max, IsNumber, IsArray, ValidateNested, IsDate, IsEmail, IsUrl, IsBoolean, Type } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsObject, IsUUID, IsInt, Min, Max, IsNumber, IsArray, ValidateNested, IsDate, IsEmail, IsUrl, IsBoolean } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ChannelType, OrderStatus, PaymentStatus, FulfillmentStatus, ReturnStatus, LoyaltyTier, PromotionType } from '../entities/retail-commerce.entity';
 
 export class CreateChannelDto {

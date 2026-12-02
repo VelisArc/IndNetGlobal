@@ -511,7 +511,7 @@ export default function PointOfSalePage() {
                     </Select.Trigger>
                     <Select.Content>
                       <Select.Item key="all" value="all">All statuses</Select.Item>
-                      {['active', 'maintenance', 'offline', 'retired'].map((s) => (
+                      {(['active', 'maintenance', 'offline', 'retired'] as const).map((s) => (
                         <Select.Item key={s} value={s}>{STATUS_LABELS[s]}</Select.Item>
                       ))}
                     </Select.Content>
@@ -528,7 +528,7 @@ export default function PointOfSalePage() {
                     </Select.Trigger>
                     <Select.Content>
                       <Select.Item key="all" value="all">All types</Select.Item>
-                      {['counter', 'mobile', 'self_service', 'kiosk'].map((t) => (
+                      {(['counter', 'mobile', 'self_service', 'kiosk'] as const).map((t) => (
                         <Select.Item key={t} value={t}>{TYPE_LABELS[t]}</Select.Item>
                       ))}
                     </Select.Content>
@@ -775,7 +775,7 @@ export default function PointOfSalePage() {
                     <Select.Value placeholder="Select status" />
                   </Select.Trigger>
                   <Select.Content>
-                    {['active', 'maintenance', 'offline', 'retired'].map((s) => (
+                    {(['active', 'maintenance', 'offline', 'retired'] as const).map((s) => (
                       <Select.Item key={s} value={s}>{STATUS_LABELS[s]}</Select.Item>
                     ))}
                   </Select.Content>

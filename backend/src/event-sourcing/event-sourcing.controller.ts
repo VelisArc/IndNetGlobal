@@ -11,7 +11,7 @@ import {
 import { ApiBearerAuth, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { EventSourcingService } from './event-sourcing.service';
-import {
+import type {
   AppendEventDto,
   StreamEventsQuery,
   SnapshotDto,

@@ -7,17 +7,26 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export const TravelExpenseCategory = {
+  FLIGHT: 'flight',
+  HOTEL: 'hotel',
+  TRAIN: 'train',
+  CAB: 'cab',
+  RAIL: 'rail',
+  MEAL: 'meal',
+  ACCOMMODATION: 'accommodation',
+  OTHER: 'other',
+} as const;
 export type TravelExpenseCategory =
-  | 'flight'
-  | 'hotel'
-  | 'train'
-  | 'cab'
-  | 'rail'
-  | 'meal'
-  | 'accommodation'
-  | 'other';
+  (typeof TravelExpenseCategory)[keyof typeof TravelExpenseCategory];
 
-export type TravelExpensePolicyFlag = 'within_policy' | 'over_limit' | 'pending_review';
+export const TravelExpensePolicyFlag = {
+  WITHIN_POLICY: 'within_policy',
+  OVER_LIMIT: 'over_limit',
+  PENDING_REVIEW: 'pending_review',
+} as const;
+export type TravelExpensePolicyFlag =
+  (typeof TravelExpensePolicyFlag)[keyof typeof TravelExpensePolicyFlag];
 
 @Entity('travel_expense_items')
 @Index(['organizationId'])

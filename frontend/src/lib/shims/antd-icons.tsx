@@ -317,7 +317,7 @@ export const FireOutlined = makeIcon(Flame, 'FireOutlined');
 export const LeafOutlined = makeIcon(Leaf, 'LeafOutlined');
 export const MoreOutlined = makeIcon(Menu, 'MoreOutlined');
 
-import { Gavel, Loader2, RefreshCw, RotateCcw, Users, Wallet } from 'lucide-react';
+import { Loader2, RotateCcw, Wallet } from 'lucide-react';
 
 export const RuleOutlined = makeIcon(Gavel, 'RuleOutlined');
 export const LoadingOutlined = makeIcon(Loader2, 'LoadingOutlined');

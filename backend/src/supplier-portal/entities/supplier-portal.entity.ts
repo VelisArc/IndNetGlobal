@@ -14,6 +14,7 @@ import { User } from '../../iam/entities/user.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
 import { TaxInvoice } from '../../compliance/entities/tax-invoice.entity';
+import { SupplierProfile } from '../../public-profile/entities/supplier-profile.entity';
 
 export enum SupplierPortalUserRole {
   ADMIN = 'admin',

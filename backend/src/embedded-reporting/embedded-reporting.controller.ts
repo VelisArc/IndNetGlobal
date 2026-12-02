@@ -12,7 +12,7 @@ import {
 import { ApiBearerAuth, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { EmbeddedReportingService } from './embedded-reporting.service';
-import {
+import type {
   CreateReportDefinitionDto,
   ReportDefinitionQuery,
   PublishReportDto,

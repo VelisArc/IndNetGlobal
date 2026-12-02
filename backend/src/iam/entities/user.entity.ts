@@ -134,6 +134,14 @@ export class User {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  /**
+   * Non-persisted camelCase alias matching the runtime principal attached by
+   * JwtAuthGuard (`request.user.organizationId`).
+   */
+  get organizationId(): string {
+    return this.organization_id;
+  }
 }
 
 

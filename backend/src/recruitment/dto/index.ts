@@ -3,6 +3,7 @@ import {
   IsDateString,
   IsDecimal,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsPositive,

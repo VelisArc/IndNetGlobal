@@ -7,8 +7,21 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type ProgramStatus = 'active' | 'inactive' | 'archived';
-export type ProgramTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond';
+export const ProgramStatus = {
+  ACTIVE: 'active',
+  INACTIVE: 'inactive',
+  ARCHIVED: 'archived',
+} as const;
+export type ProgramStatus = (typeof ProgramStatus)[keyof typeof ProgramStatus];
+
+export const ProgramTier = {
+  BRONZE: 'bronze',
+  SILVER: 'silver',
+  GOLD: 'gold',
+  PLATINUM: 'platinum',
+  DIAMOND: 'diamond',
+} as const;
+export type ProgramTier = (typeof ProgramTier)[keyof typeof ProgramTier];
 
 @Entity('partner_programs')
 @Index(['organizationId'])

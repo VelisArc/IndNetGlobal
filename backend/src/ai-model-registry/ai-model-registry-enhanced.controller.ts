@@ -38,7 +38,7 @@ import { OrganizationContext } from '../iam/decorators/organization-context.deco
 
 import { AiModelRegistryEnhancedService } from './ai-model-registry.enhanced.service';
 import { AiModelRegistryService } from './ai-model-registry.service';
-import {
+import type {
   EnhancedCreateModelDto,
   EnhancedModelListFilters,
   ModelHealthReport,
@@ -104,7 +104,7 @@ export class AiModelRegistryEnhancedController {
   @Get('models/:modelId/health')
   @Roles('admin', 'ml_engineer', 'viewer', 'monitoring')
   @ApiOperation({ summary: 'Get comprehensive model health report' })
-  @ApiResponse({ status: 200, description: 'Health report generated', type: ModelHealthReport })
+  @ApiResponse({ status: 200, description: 'Health report generated' })
   @ApiParam({ name: 'modelId', description: 'Model UUID' })
   async getModelHealth(
     @Param('modelId', ParseUUIDPipe) modelId: string,

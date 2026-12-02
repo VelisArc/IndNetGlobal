@@ -4,12 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { RiskRadarDashboard } from '@/components/risk/RiskRadarDashboard';
 import { useAuthStore } from '@/stores/auth-store';
 import { APIProvider } from '@/hooks/use-api';
-import { Metadata } from 'next';
-
-export const metadata: Metadata = {
-  title: 'Risk Radar | IndNetGlobal',
-  description: 'Unified risk intelligence, early warning system & threat analysis',
-};
 
 export default function RiskRadarPage() {
   const { user } = useAuthStore();

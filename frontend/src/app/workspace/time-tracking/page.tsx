@@ -549,7 +549,7 @@ export default function TimeTrackingPage() {
                       </Select.Trigger>
                       <Select.Content>
                         <Select.Item key="all" value="all">All statuses</Select.Item>
-                        {['open', 'submitted', 'approved', 'rejected', 'locked'].map((s) => (
+                        {(['open', 'submitted', 'approved', 'rejected', 'locked'] as const).map((s) => (
                           <Select.Item key={s} value={s}>{STATUS_LABELS[s]}</Select.Item>
                         ))}
                       </Select.Content>
@@ -566,7 +566,7 @@ export default function TimeTrackingPage() {
                       </Select.Trigger>
                       <Select.Content>
                         <Select.Item key="all" value="all">All types</Select.Item>
-                        {['regular', 'overtime', 'pto', 'holiday', 'break'].map((t) => (
+                        {(['regular', 'overtime', 'pto', 'holiday', 'break'] as const).map((t) => (
                           <Select.Item key={t} value={t}>{TYPE_LABELS[t]}</Select.Item>
                         ))}
                       </Select.Content>
@@ -855,7 +855,7 @@ export default function TimeTrackingPage() {
                     <Select.Value placeholder="Select type" />
                   </Select.Trigger>
                   <Select.Content>
-                    {['regular', 'overtime', 'pto', 'holiday', 'break'].map((t) => (
+                    {(['regular', 'overtime', 'pto', 'holiday', 'break'] as const).map((t) => (
                       <Select.Item key={t} value={t}>{TYPE_LABELS[t]}</Select.Item>
                     ))}
                   </Select.Content>
@@ -922,7 +922,7 @@ export default function TimeTrackingPage() {
                     <Select.Value placeholder="Select type" />
                   </Select.Trigger>
                   <Select.Content>
-                    {['vacation', 'sick', 'personal', 'bereavement', 'jury_duty', 'other'].map((t) => (
+                    {(['vacation', 'sick', 'personal', 'bereavement', 'jury_duty', 'other'] as const).map((t) => (
                       <Select.Item key={t} value={t}>{TIME_OFF_LABELS[t]}</Select.Item>
                     ))}
                   </Select.Content>

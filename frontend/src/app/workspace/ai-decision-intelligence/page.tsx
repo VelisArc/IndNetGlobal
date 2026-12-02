@@ -4,12 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { DecisionIntelligenceDashboard } from '@/components/ai/DecisionIntelligenceDashboard';
 import { useAuthStore } from '@/stores/auth-store';
 import { APIProvider } from '@/hooks/use-api';
-import { Metadata } from 'next';
-
-export const metadata: Metadata = {
-  title: 'AI Decision Intelligence | IndNetGlobal',
-  description: 'Machine learning-powered insights, predictions, and automated recommendations',
-};
 
 export default function AIDecisionIntelligencePage() {
   const { user } = useAuthStore();

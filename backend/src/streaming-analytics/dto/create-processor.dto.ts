@@ -7,7 +7,9 @@ import {
   IsOptional,
   IsNumber,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { StreamProcessorType, ProcessorStatus } from '../entities/stream-processor.entity';
 
 class ConnectionConfigDto {
@@ -116,7 +118,7 @@ export class CreateStreamProcessorDto {
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => WindowConfigDto)
+  @Type(() => WindowingConfigDto)
   windowing?: WindowingConfigDto[];
 
   @IsOptional()

@@ -21,6 +21,7 @@ import {
   CreateBankConnectionDto,
   CreateBankStatementDto,
   CreatePaymentFileDto,
+  CreatePaymentInstructionDto,
   CreateStatementTransactionDto,
   GeneratePaymentFileDto,
   ListBankAccountsDto,

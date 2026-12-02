@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -13,7 +14,7 @@ import { requireString } from '../../utils/validation.util';
 
 @Injectable()
 export class ComplianceViolationService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(ComplianceViolationService.name);
 
   constructor(
     @InjectRepository(ComplianceViolation)

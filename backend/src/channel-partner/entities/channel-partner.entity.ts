@@ -11,21 +11,34 @@ import {
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 
-export type PartnerTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond';
-export type PartnerClassification =
-  | 'reseller'
-  | 'distributor'
-  | 'system_integrator'
-  | 'referral_partner'
-  | 'consultant'
-  | 'affiliate'
-  | 'oem';
-export type PartnerStatus =
-  | 'prospect'
-  | 'active'
-  | 'suspended'
-  | 'terminated'
-  | 'onboarding';
+export const PartnerTier = {
+  BRONZE: 'bronze',
+  SILVER: 'silver',
+  GOLD: 'gold',
+  PLATINUM: 'platinum',
+  DIAMOND: 'diamond',
+} as const;
+export type PartnerTier = (typeof PartnerTier)[keyof typeof PartnerTier];
+
+export const PartnerClassification = {
+  RESELLER: 'reseller',
+  DISTRIBUTOR: 'distributor',
+  SYSTEM_INTEGRATOR: 'system_integrator',
+  REFERRAL_PARTNER: 'referral_partner',
+  CONSULTANT: 'consultant',
+  AFFILIATE: 'affiliate',
+  OEM: 'oem',
+} as const;
+export type PartnerClassification = (typeof PartnerClassification)[keyof typeof PartnerClassification];
+
+export const PartnerStatus = {
+  PROSPECT: 'prospect',
+  ACTIVE: 'active',
+  SUSPENDED: 'suspended',
+  TERMINATED: 'terminated',
+  ONBOARDING: 'onboarding',
+} as const;
+export type PartnerStatus = (typeof PartnerStatus)[keyof typeof PartnerStatus];
 
 @Entity('channel_partners')
 @Index(['organizationId'])

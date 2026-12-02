@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, LessThan, MoreThan, IsNull } from 'typeorm';
+import { Repository, In, LessThan, MoreThan, IsNull, Between } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { TimeEntry, TimeEntryStatus, TimeEntryType } from './entities/time-entry.entity';

@@ -166,7 +166,7 @@ export class CashFlowForecastingService {
       forecast.net_predicted_cash_flow = round2(totalInflow - totalOutflow);
       forecast.model_performance = {
         model_type: 'exponential_smoothing',
-        periods_ahead,
+        periods_ahead: periodsAhead,
         computed_at: new Date().toISOString(),
         scenarios_count: scenarios.length,
       };
@@ -198,7 +198,7 @@ export class CashFlowForecastingService {
         resource_type: 'cash_flow_forecast',
         resource_id: forecast.id,
         metadata: {
-          periods_ahead,
+          periods_ahead: periodsAhead,
           total_predicted_inflow: totalInflow,
           total_predicted_outflow: totalOutflow,
           net_predicted_cash_flow: forecast.net_predicted_cash_flow,
@@ -266,7 +266,7 @@ export class CashFlowForecastingService {
         inflow_adjustment: st.inflowAdj,
         outflow_adjustment: st.outflowAdj,
         payment_delay_days: st.delay,
-        data_points,
+        data_points: dataPoints,
       };
     });
   }

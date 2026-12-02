@@ -176,7 +176,7 @@ export interface ListBatchJobsResult {
 }
 
 export async function listBatchJobs(filters?: ListBatchJobsFilters): Promise<ListBatchJobsResult> {
-  return apiClient.get('/api/v1/private/ai/batch/jobs', filters);
+  return apiClient.get('/api/v1/private/ai/batch/jobs', { params: filters });
 }
 
 export async function getBatchJob(jobId: string): Promise<BatchJobSummary> {

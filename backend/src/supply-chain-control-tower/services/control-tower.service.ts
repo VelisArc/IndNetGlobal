@@ -36,8 +36,8 @@ import { DemandForecastingService } from '../../forecasting/forecasting.service'
 import { SupplierIntelligenceService } from '../../supplier-intelligence/services/supplier-intelligence.service';
 import { SpendAnalyticsService } from '../../spend-analytics/services/spend-analytics.service';
 import { PredictiveRiskIntelligenceService } from '../../predictive-risk-intelligence/services/predictive-risk.service';
-import { LogisticsTrackingService } from '../../transport/transport.service';
-import { QualityManagementService } from '../../advanced-quality/advanced-quality.service';
+import { TransportService as LogisticsTrackingService } from '../../transport/transport.service';
+import { AdvancedQualityService as QualityManagementService } from '../../advanced-quality/advanced-quality.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { AuditService } from '../../audit/audit.service';
 import { AiService } from '../../ai/ai.service';

@@ -338,7 +338,6 @@ export function getStatusColor(status: string): string {
     [DeploymentStatus.UPDATING]: 'blue',
     [DeploymentStatus.STOPPING]: 'orange',
     [DeploymentStatus.STOPPED]: 'gray',
-    [DeploymentStatus.FAILED]: 'red',
     [DeploymentStatus.ROLLED_BACK]: 'red',
   };
   return statusColors[status] || 'gray';
@@ -362,7 +361,6 @@ export function getStatusLabel(status: string): string {
     [DeploymentStatus.UPDATING]: 'Updating',
     [DeploymentStatus.STOPPING]: 'Stopping',
     [DeploymentStatus.STOPPED]: 'Stopped',
-    [DeploymentStatus.FAILED]: 'Failed',
     [DeploymentStatus.ROLLED_BACK]: 'Rolled Back',
   };
   return statusLabels[status] || status;

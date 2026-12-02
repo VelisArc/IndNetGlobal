@@ -39,7 +39,7 @@ interface Emission {
   unit: string;
   emission_factor?: number | null;
   period: string;
-  status: EMISSION_STATUSES;
+  status: EmissionStatus;
   created_at: string;
 }
 
@@ -57,13 +57,13 @@ interface ESGSummary {
 
 // ---------------------------------------------------------------- constants
 
-const SCOPE_COLORS: Record<ScopeType, 'default' | 'primary' | 'secondary' | 'outline'> = {
+const SCOPE_COLORS: Record<ScopeType, 'default' | 'primary' | 'secondary' | 'destructive' | 'outline'> = {
   '1': 'destructive',
   '2': 'secondary',
   '3': 'primary',
 };
 
-const STATUS_BADGE_TONE: Record<EMISSION_STATUSES, 'default' | 'primary' | 'secondary' | 'success' | 'destructive' | 'outline'> = {
+const STATUS_BADGE_TONE: Record<EmissionStatus, 'default' | 'primary' | 'secondary' | 'success' | 'destructive' | 'outline'> = {
   not_reported: 'outline',
   reported: 'secondary',
   verified: 'success',
@@ -179,7 +179,7 @@ export default function ESGPage() {
       accessorKey: 'status',
       header: 'Status',
       cell: ({ getValue }) => {
-        const status = getValue<EMISSION_STATUSES>();
+        const status = getValue<EmissionStatus>();
         return <Badge variant={STATUS_BADGE_TONE[status] || 'outline'}>{status.replace('_', ' ')}</Badge>;
       },
     },
@@ -340,11 +340,11 @@ export default function ESGPage() {
                   </td>
                 </tr>
               ) : (
-                table.getRowModel().getRows().map((row) => (
+                table.getRowModel().rows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50">
-                    {table.getAllColumns().map((column) => (
-                      <td key={column.id} className="px-3 py-2">
-                        {flexRender(column.columnDef, row.getCellContext())}
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id} className="px-3 py-2">
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}
                   </tr>

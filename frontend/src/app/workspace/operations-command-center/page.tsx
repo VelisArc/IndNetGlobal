@@ -399,6 +399,6 @@ export default function OperationsCommandCenterPage() {
   );
 }
 
-function TableHeaderCell({ children }: { children: React.ReactNode }) {
-  return <th className="text-left text-xs font-medium text-text-muted">{children}</th>;
+function TableHeaderCell({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <th className={`text-left text-xs font-medium text-text-muted ${className}`}>{children}</th>;
 }

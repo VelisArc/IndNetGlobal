@@ -1252,6 +1252,29 @@ export class DependencyDto {
   reason: string;
 }
 
+export class SlaConfigDto {
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  responseTimeHours: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  uptimePercent: number;
+
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  supportChannels: string[];
+
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  escalationPath: string[];
+}
+
 export class MarketplaceConfigDto {
   @ApiProperty()
   @IsNumber()
@@ -2153,6 +2176,28 @@ export class AnnotationConfigDto {
   @ApiProperty()
   @IsString()
   color: string;
+}
+
+export class VersioningConfigDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  currentVersion?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  versions?: any[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  autoDeploy?: boolean;
+
+  @ApiPropertyOptional({ enum: ['blue_green', 'rolling', 'canary', 'recreate'] })
+  @IsOptional()
+  @IsEnum(['blue_green', 'rolling', 'canary', 'recreate'])
+  deploymentStrategy?: 'blue_green' | 'rolling' | 'canary' | 'recreate';
 }
 
 export class SchedulingConfigDto {

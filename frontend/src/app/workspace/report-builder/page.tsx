@@ -109,9 +109,9 @@ export default function ReportBuilderPage() {
 
   // Template modal state
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [] = Form.useForm();
+  const [templateForm] = Form.useForm();
 
-  const { data: templates, isLoading: templatesLoading } = useQuery<ReportTemplate[]>({
+  const { data: templates = [], isLoading: templatesLoading } = useQuery<ReportTemplate[]>({
     queryKey: ['report-templates'],
     queryFn: async () => {
       const res = await apiClient.get('/reports/templates');
@@ -207,7 +207,7 @@ export default function ReportBuilderPage() {
       key: 'actions',
       width: 200,
       fixed: 'right',
-      render: (_, record: ReportTemplate) => (
+      render: (_: any, record: ReportTemplate) => (
         <Space>
           <Button type="link" icon={<PlayCircleOutlined />} size="small" onClick={() => executeReport(record.id)}>Execute</Button>
           <Button type="link" icon={<DownloadOutlined />} size="small" onClick={() => {}}>Export</Button>

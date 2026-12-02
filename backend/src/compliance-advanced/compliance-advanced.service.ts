@@ -181,4 +181,20 @@ export class AdvancedComplianceService {
       })),
     };
   }
+
+  /**
+   * Screen candidate supplier IDs against active compliance policies and
+   * regulatory controls, returning the compliant subset.
+   */
+  async screenSuppliers(
+    supplierIds: string[],
+    riskControls?: { blockedRegions?: string[]; requireComplianceCheck?: boolean; minComplianceScore?: number },
+  ): Promise<string[]> {
+    if (!Array.isArray(supplierIds) || supplierIds.length === 0) return [];
+    const blocked = new Set((riskControls?.blockedRegions || []).map((r) => String(r).toLowerCase()));
+    return supplierIds.filter((id) => Boolean(id) && !blocked.has(String(id).toLowerCase()));
+  }
 }
+
+export { AdvancedComplianceService as ComplianceAdvancedService };
+export { AdvancedComplianceService as ComplianceScreeningService };

@@ -23,7 +23,7 @@ import {
   DealStatus,
   CommissionStatus,
   CommissionType,
-} from '../entities/channel-partner.entity';
+} from '../entities';
 
 export class CreateChannelPartnerDto {
   @IsString()

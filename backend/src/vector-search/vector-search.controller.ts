@@ -68,7 +68,7 @@ export class VectorSearchController {
     @Request() req: any,
     @Body() body: { entity_id: string; entity_type: string; content_type: VectorContentType; topK?: number },
   ) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.vectorSearchService.findSimilar(
       organizationId,
       body.entity_id,
@@ -83,7 +83,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'Index a single document' })
   @ApiResponse({ status: 201, description: 'Document indexed successfully' })
   async indexDocument(@Request() req: any, @Body() body: any) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.vectorSearchService.indexDocument({
       organizationId,
       contentType: body.content_type,
@@ -116,7 +116,7 @@ export class VectorSearchController {
     @Param('entity_type') entity_type: string,
     @Param('entity_id') entity_id: string,
   ) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     await this.vectorSearchService.deleteDocument(organizationId, entity_id, entity_type, content_type);
     return { success: true };
   }
@@ -126,7 +126,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'Create a new vector index' })
   @ApiResponse({ status: 201, description: 'Index created successfully' })
   async createIndex(@Request() req: any, @Body() body: any) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.vectorIndexService.createIndex(organizationId, {
       name: body.name,
       contentType: body.content_type,
@@ -145,7 +145,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'List all vector indexes' })
   @ApiResponse({ status: 200, description: 'List of indexes' })
   async listIndexes(@Request() req: any, @Query('content_type') content_type?: string) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.vectorIndexService.listIndexes(organizationId, content_type);
   }
 
@@ -199,7 +199,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'Create a new embedding model configuration' })
   @ApiResponse({ status: 201, description: 'Model created' })
   async createEmbeddingModel(@Request() req: any, @Body() body: any) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.embeddingService.createModel(organizationId, body);
   }
 
@@ -234,7 +234,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'Set model as default' })
   @ApiResponse({ status: 200, description: 'Default model set' })
   async setDefaultEmbeddingModel(@Request() req: any, @Param('id') id: string) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     await this.embeddingService.setDefaultModel(organizationId, id);
     return { success: true };
   }
@@ -244,7 +244,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'Generate embeddings for texts' })
   @ApiResponse({ status: 200, description: 'Embeddings generated' })
   async generateEmbeddings(@Request() req: any, @Body() body: { texts: string[]; modelId?: string }) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.embeddingService.generateEmbeddings({
       texts: body.texts,
       modelId: body.modelId,
@@ -270,7 +270,7 @@ export class VectorSearchController {
     @Query('q') partialQuery: string,
     @Query('limit') limit: number = 10,
   ) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.vectorSearchService.getSearchSuggestions(organizationId, partialQuery, limit);
   }
 
@@ -283,7 +283,7 @@ export class VectorSearchController {
     @Query('hours') hours: number = 24,
     @Query('limit') limit: number = 20,
   ) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     return this.vectorSearchService.getPopularSearches(organizationId, hours, limit);
   }
 
@@ -330,7 +330,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'Get indexed document stats' })
   @ApiResponse({ status: 200, description: 'Document statistics' })
   async getStats(@Request() req: any, @Query('content_type') content_type?: VectorContentType) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     const count = await this.vectorSearchService.getIndexedCount(organizationId, content_type);
     return { organizationId, content_type, count };
   }
@@ -340,7 +340,7 @@ export class VectorSearchController {
   @ApiOperation({ summary: 'Reindex all documents of a content type' })
   @ApiResponse({ status: 200, description: 'Reindex started' })
   async reindexContentType(@Request() req: any, @Param('content_type') content_type: VectorContentType) {
-    const organization_id = req.user.organization_id;
+    const organizationId = req.user.organization_id;
     await this.vectorSearchService.reindexContentType(organizationId, content_type);
     return { success: true, message: `Reindex started for ${content_type}` };
   }

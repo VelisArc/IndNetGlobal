@@ -1,14 +1,14 @@
 export {
   EpodDelivery,
-  EpodDeliveryStatus,
+  type EpodDeliveryStatus,
 } from './epod-entities';
 export {
   EpodPhoto,
-  EpodPhotoPurpose,
+  type EpodPhotoPurpose,
 } from './epod-entities';
 export {
   EpodException,
-  EpodExceptionType,
+  type EpodExceptionType,
 } from './epod-entities';
 export {
   EpodDocument,

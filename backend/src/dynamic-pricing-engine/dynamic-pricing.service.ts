@@ -4,8 +4,8 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository, DataSource } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In, DataSource } from 'typeorm';
 import {
   PricingRule,
   PricingStrategy,

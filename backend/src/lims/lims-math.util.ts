@@ -111,6 +111,8 @@ export interface QCInput {
   upper?: number | null;
 }
 
+export type QCResult = 'pass' | 'warning' | 'fail';
+
 /** Westgard-style simple QC: within +/-2s of target passes; beyond flags. */
 export function evaluateQC(input: QCInput): { check: LimitCheck; result: QCResult; z_score: number } {
   const measured = Number(input.measured);

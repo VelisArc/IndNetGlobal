@@ -327,7 +327,7 @@ export class SemanticReasoningService {
       properties: edge.properties || {},
       directed: edge.directed !== false,
       confidence: 1.0,
-      source: 'manual',
+      provenance_source: 'manual',
       created_at: new Date(),
       updated_at: new Date(),
       metadata: {},

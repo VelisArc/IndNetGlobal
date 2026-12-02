@@ -24,8 +24,9 @@ import {
   TimeWindow,
 } from './entities/operational-metric.entity';
 import { ModuleStatus } from './entities/module-health.entity';
-import { AlertCondition } from './entities/alert-rule.entity';
+import { AlertCondition, AlertRule } from './entities/alert-rule.entity';
 import { AlertSeverity, AlertStatus } from './entities/alert.entity';
+import { DashboardWidget, type WidgetType } from './entities/dashboard-widget.entity';
 
 @Controller('api/v1/operational-cockpit')
 @UseGuards(JwtAuthGuard, RolesGuard)

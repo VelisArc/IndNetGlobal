@@ -2,8 +2,8 @@
  * AI Decision Intelligence API Client
  */
 
-import { APIClient } from './index';
-import { APIClientConfig } from './index';
+import { APIClient } from './client';
+import type { APIClientConfig } from './client';
 
 export interface DecisionInsight {
   id: string;

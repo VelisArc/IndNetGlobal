@@ -508,12 +508,3 @@ export class GlossaryTermEntity {
   @JoinColumn({ name: 'glossaryId' })
   glossary: GlossaryEntity;
 }
-
-export { TranslationKeyEntity } from './i18n.entity';
-export { TranslationNamespaceEntity } from './i18n.entity';
-export { TranslationProjectEntity } from './i18n.entity';
-export { TranslationEntity } from './i18n.entity';
-export { LocaleTranslationEntity } from './i18n.entity';
-export { TranslationMemoryEntity } from './i18n.entity';
-export { GlossaryEntity } from './i18n.entity';
-export { GlossaryTermEntity } from './i18n.entity';

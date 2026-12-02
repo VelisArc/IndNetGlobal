@@ -211,7 +211,8 @@ export default function FinancialClosePage() {
         apiGet(`${BASE}/dashboard`),
       ]);
       
-      const pick = <T,>(i: number, fallback: T): T => periodsRes[i].status === 'fulfilled' ? (periodsRes[i] as PromiseFulfilledResult<T>).value : fallback;
+      const results = [periodsRes, dashboardRes];
+      const pick = <T,>(i: number, fallback: T): T => results[i]?.status === 'fulfilled' ? (results[i] as PromiseFulfilledResult<T>).value : fallback;
       
       setPeriods(pick(0, { items: [] }).items ?? []);
       setDashboard(pick(1, null));
@@ -292,7 +293,7 @@ export default function FinancialClosePage() {
     }
   };
 
-  const handleCompleteTask = (taskId: string, status: 'done' | 'blocked') => {
+  const handleCompleteTask = (taskId: string, status: 'pending' | 'in_progress' | 'done' | 'blocked') => {
     runAction(`task-${taskId}`, () => apiPut(`${BASE}/periods/${selectedPeriodId}/tasks/${taskId}`, { status }), `Task marked ${status}`);
   };
 

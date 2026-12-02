@@ -109,8 +109,8 @@ export default function OperationalCockpitPage() {
   // Modal state
   const [metricModalOpen, setMetricModalOpen] = useState(false);
   const [alertRuleModalOpen, setAlertRuleModalOpen] = useState(false);
-  const [] = Form.useForm();
-  const [] = Form.useForm();
+  const [metricForm] = Form.useForm();
+  const [alertRuleForm] = Form.useForm();
 
   const { data: overview, isLoading: overviewLoading } = useQuery<CockpitOverview>({
     queryKey: ['cockpit-overview'],

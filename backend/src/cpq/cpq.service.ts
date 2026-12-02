@@ -796,7 +796,7 @@ export class CpqService {
       throw new BadRequestException('Only a draft quote can be submitted');
     }
     quote.status = 'submitted';
-    await this.quoteRepo.save(quote);
+    const saved = await this.quoteRepo.save(quote);
     await this.emit(
       orgId,
       actorId,
@@ -835,7 +835,7 @@ export class CpqService {
       status: 'pending',
       requested_at: new Date(),
     } as any);
-    await this.quoteApprovalRepo.save(approval);
+    const saved = await this.quoteApprovalRepo.save(approval);
 
     quote.status = 'under_review';
     await this.quoteRepo.save(quote);

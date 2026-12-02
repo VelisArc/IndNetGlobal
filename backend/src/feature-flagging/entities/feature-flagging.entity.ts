@@ -438,10 +438,3 @@ export class FeatureFlagEnvironmentEntity {
   @Column({ type: Date, nullable: true })
   deletedAt: Date;
 }
-
-export { FeatureFlagVariantEntity } from './feature-flagging.entity';
-export { FeatureFlagRuleEntity } from './feature-flagging.entity';
-export { FeatureFlagEvaluationEntity } from './feature-flagging.entity';
-export { FeatureFlagSegmentEntity } from './feature-flagging.entity';
-export { FeatureFlagAuditEntity } from './feature-flagging.entity';
-export { FeatureFlagEnvironmentEntity } from './feature-flagging.entity';

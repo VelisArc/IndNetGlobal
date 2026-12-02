@@ -1,16 +1,16 @@
 export {
   CommandCenterWidget,
-  WidgetType,
-  WidgetModule,
+  type WidgetType,
+  type WidgetModule,
   WIDGET_TYPE,
   WIDGET_MODULE,
 } from './command-center-widget.entity';
 export {
   OperationalAlert,
-  OperationalAlertSource,
-  OperationalAlertType,
-  OperationalAlertSeverity,
-  OperationalAlertStatus,
+  type OperationalAlertSource,
+  type OperationalAlertType,
+  type OperationalAlertSeverity,
+  type OperationalAlertStatus,
   OPERATIONAL_ALERT_SOURCE,
   OPERATIONAL_ALERT_TYPE,
   OPERATIONAL_ALERT_SEVERITY,
@@ -18,6 +18,6 @@ export {
 } from './operational-alert.entity';
 export {
   MetricSnapshot,
-  MetricGranularity,
+  type MetricGranularity,
   METRIC_DIMENSION_GRANULARITY,
 } from './metric-snapshot.entity';

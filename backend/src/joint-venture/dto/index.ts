@@ -120,3 +120,10 @@ export class TerminateVentureDto {
   @IsOptional()
   notes?: string;
 }
+
+export {
+  ContributeDto as ContributionDto,
+  CreateVentureDto as CreateJointVentureDto,
+  DistributeDto as DistributionDto,
+  AddPartnerDto as PartnersDto,
+};

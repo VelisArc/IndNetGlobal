@@ -12,15 +12,22 @@ import { SupplierInvoice } from './supplier-invoice.entity';
 import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
 import { InboundPlan } from '../../inbound/entities/inbound.entity';
 
-export type MatchStatus = 'matched' | 'exception';
-export type ExceptionReason =
-  | 'quantity_over_billed'
-  | 'quantity_under_received'
-  | 'price_variance'
-  | 'amount_variance'
-  | 'no_po'
-  | 'no_receipt'
-  | 'duplicate_invoice_number';
+export const MatchStatus = {
+  MATCHED: 'matched',
+  EXCEPTION: 'exception',
+} as const;
+export type MatchStatus = (typeof MatchStatus)[keyof typeof MatchStatus];
+
+export const ExceptionReason = {
+  QUANTITY_OVER_BILLED: 'quantity_over_billed',
+  QUANTITY_UNDER_RECEIVED: 'quantity_under_received',
+  PRICE_VARIANCE: 'price_variance',
+  AMOUNT_VARIANCE: 'amount_variance',
+  NO_PO: 'no_po',
+  NO_RECEIPT: 'no_receipt',
+  DUPLICATE_INVOICE_NUMBER: 'duplicate_invoice_number',
+} as const;
+export type ExceptionReason = (typeof ExceptionReason)[keyof typeof ExceptionReason];
 
 @Entity('p2p_three_way_matches')
 @Index(['organizationId'])

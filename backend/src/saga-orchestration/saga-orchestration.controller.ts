@@ -13,7 +13,7 @@ import { ApiBearerAuth, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { SagaOrchestrationService } from './saga-orchestration.service';
 import { SagaDefinitionRegistry } from './saga-definition.registry';
-import {
+import type {
   CreateSagaDto,
   SagaQuery,
   SagaStepCompleteDto,

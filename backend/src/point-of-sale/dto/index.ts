@@ -14,7 +14,7 @@ import {
   IsDecimal,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { PosTerminalStatus, PosTerminalType, PosTransactionStatus, PosPaymentMethod } from '../entities/pos-transaction.entity';
+import { PosTerminalStatus, PosTerminalType, PosTransactionStatus, PosPaymentMethod } from '../entities';
 
 export class CreatePosTerminalDto {
   @IsString()

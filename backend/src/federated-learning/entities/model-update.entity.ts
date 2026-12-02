@@ -77,13 +77,13 @@ export class ModelUpdate {
   @Column({ type: 'text', name: 'validation_notes', nullable: true })
   validationNotes: string | null;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'timestamp with time zone', name='submitted_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'submitted_at', nullable: true })
   submittedAt: Date | null;
 
-  @Column({ type: 'timestamp with time zone', name='validated_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'validated_at', nullable: true })
   validatedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at' })

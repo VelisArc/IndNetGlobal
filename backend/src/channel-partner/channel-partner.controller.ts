@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -22,7 +23,7 @@ import {
   PartnerProgram,
   DealRegistration,
   PartnerCommission,
-} from './entities/channel-partner.entity';
+} from './entities';
 import {
   CreateChannelPartnerDto,
   UpdateChannelPartnerDto,

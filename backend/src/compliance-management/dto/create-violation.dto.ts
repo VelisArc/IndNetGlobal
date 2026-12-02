@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsEnum, IsObject, IsArray, IsDateString } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsEnum, IsObject, IsArray, IsDateString, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateComplianceViolationDto {

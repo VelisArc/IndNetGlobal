@@ -4,5 +4,11 @@
 // =============================================================================
 
 export * from './types';
-export * from './api';
+export { aiMlPlatformApi } from './api';
+export type {
+  UpsertFeatureValuesDto,
+  CreateEndpointDto,
+  ValidatePipelineDto,
+  InstantiateTemplateDto,
+} from './api';
 export * from './hooks';

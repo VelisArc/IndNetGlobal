@@ -23,6 +23,7 @@ interface DropdownMenuItemProps extends React.HTMLAttributes<HTMLButtonElement> 
   disabled?: boolean;
   inset?: boolean;
   destructive?: boolean;
+  asChild?: boolean;
 }
 
 /**
@@ -138,10 +139,28 @@ export function DropdownMenuItem({
   disabled,
   destructive,
   inset,
+  asChild,
   onClick,
   ...props
 }: DropdownMenuItemProps) {
   const { setOpen } = React.useContext(DropdownMenuContext);
+  const itemClasses = `flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+    destructive ? 'text-danger-600 hover:bg-danger-50' : 'text-text hover:bg-surface-hover'
+  } ${inset ? 'pl-8' : ''} ${className}`;
+
+  if (asChild && React.isValidElement(children)) {
+    const child = children as React.ReactElement<any>;
+    return React.cloneElement(child, {
+      role: 'menuitem',
+      className: `${itemClasses} ${child.props?.className ?? ''}`.trim(),
+      onClick: (event: React.MouseEvent<any>) => {
+        child.props?.onClick?.(event);
+        (onClick as any)?.(event);
+        if (!disabled && !event.defaultPrevented) setOpen(false);
+      },
+    });
+  }
+
   return (
     <button
       type="button"
@@ -151,9 +170,7 @@ export function DropdownMenuItem({
         onClick?.(event);
         if (!disabled && !event.defaultPrevented) setOpen(false);
       }}
-      className={`flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        destructive ? 'text-danger-600 hover:bg-danger-50' : 'text-text hover:bg-surface-hover'
-      } ${inset ? 'pl-8' : ''} ${className}`}
+      className={itemClasses}
       {...props}
     >
       {children}

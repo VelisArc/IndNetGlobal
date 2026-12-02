@@ -7,14 +7,17 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export const TravelClaimStatus = {
+  DRAFT: 'draft',
+  SUBMITTED: 'submitted',
+  UNDER_REVIEW: 'under_review',
+  APPROVED: 'approved',
+  REIMBURSED: 'reimbursed',
+  REJECTED: 'rejected',
+  CANCELLED: 'cancelled',
+} as const;
 export type TravelClaimStatus =
-  | 'draft'
-  | 'submitted'
-  | 'under_review'
-  | 'approved'
-  | 'reimbursed'
-  | 'rejected'
-  | 'cancelled';
+  (typeof TravelClaimStatus)[keyof typeof TravelClaimStatus];
 
 @Entity('travel_expense_claims')
 @Index(['organizationId'])

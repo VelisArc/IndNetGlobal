@@ -95,9 +95,9 @@ export default function BusinessRulesPage() {
 
   // Rule modal state
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
-  const [] = Form.useForm();
+  const [ruleForm] = Form.useForm();
 
-  const { data: rules, isLoading: rulesLoading } = useQuery<Rule[]>({
+  const { data: rules = [], isLoading: rulesLoading } = useQuery<Rule[]>({
     queryKey: ['business-rules'],
     queryFn: async () => {
       const res = await apiClient.get('/business-rules');
@@ -175,7 +175,7 @@ export default function BusinessRulesPage() {
       key: 'actions',
       width: 180,
       fixed: 'right',
-      render: (_, record: Rule) => (
+      render: (_: any, record: Rule) => (
         <Space>
           <Button type="link" icon={record.status === 'active' ? StopOutlined : PlayCircleOutlined} size="small" onClick={() => setRuleStatus(record.id, record.status === 'active' ? 'paused' : 'active')}>
             {record.status === 'active' ? 'Pause' : 'Activate'}

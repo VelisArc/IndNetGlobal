@@ -49,14 +49,15 @@ export default function CreateModelPage() {
   };
 
   const addTag = () => {
-    if (newTag.trim() && !formData.tags.includes(newTag.trim())) {
-      handleChange('tags', [...formData.tags, newTag.trim()]);
+    const currentTags = formData.tags ?? [];
+    if (newTag.trim() && !currentTags.includes(newTag.trim())) {
+      handleChange('tags', [...currentTags, newTag.trim()]);
       setNewTag('');
     }
   };
 
   const removeTag = (tag: string) => {
-    handleChange('tags', formData.tags.filter(t => t !== tag));
+    handleChange('tags', (formData.tags ?? []).filter(t => t !== tag));
   };
 
   return (
@@ -178,7 +179,7 @@ export default function CreateModelPage() {
                 Tags
               </Label>
               <div className="flex flex-wrap gap-2 mt-1">
-                {formData.tags.map(tag => (
+                {(formData.tags ?? []).map(tag => (
                   <span key={tag} className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 rounded text-sm">
                     {tag}
                     <button type="button" onClick={() => removeTag(tag)} className="text-gray-500 hover:text-gray-700">

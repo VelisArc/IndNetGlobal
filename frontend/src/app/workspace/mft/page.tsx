@@ -171,7 +171,7 @@ export default function MftPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {['overview', 'connections', 'transfers', 'messages'].map((item) => (
+        {(['overview', 'connections', 'transfers', 'messages'] as const).map((item) => (
           <Button key={item} size="sm" variant={tab === item ? 'primary' : 'outline'} onClick={() => setTab(item)}>
             {item.charAt(0).toUpperCase() + item.slice(1)}
           </Button>

@@ -49,7 +49,8 @@ export class TrustedDevice {
   @UpdateDateColumn() updated_at: Date;
 }
 
-export type SecurityEventSeverity = 'low' | 'medium' | 'high' | 'critical';
+export const SECURITY_EVENT_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
+export type SecurityEventSeverity = (typeof SECURITY_EVENT_SEVERITIES)[number];
 
 @Entity('security_events')
 @Index('IDX_security_event_org_type', ['organization_id', 'event_type'])

@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { SpendAnalysis } from './spend-analysis.entity';
 import { Organization } from '../../iam/entities/organization.entity';
+import { SpendTrend } from './spend-trend.entity';
 
 export enum SpendCategoryLevel {
   LEVEL_1 = 1,

@@ -82,7 +82,7 @@ import {
 } from '@/components/icons/lucide-fallback';
 
 import { useAuthStore } from '@/stores/auth-store';
-import { controlTowerAPI, ControlTowerAPI, Shipment, RiskAssessment, KPIMetrics, NetworkNode, WeatherAlert, CustomsAlert } from '@/lib/api-client';
+import { controlTowerAPI, ControlTowerAPI, Shipment as ApiShipment, RiskAssessment, KPIMetrics, NetworkNode, WeatherAlert, CustomsAlert } from '@/lib/api-client';
 
 // Types
 interface Shipment {

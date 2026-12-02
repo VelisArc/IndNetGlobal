@@ -87,7 +87,7 @@ export default function EinvoicingCompliancePage() {
         items: [],
         supplier: {},
         customer: {},
-        invoice_date: new Date(values.invoice_date),
+        invoice_date: values.invoice_date,
       });
       toast.success("E-invoice document created");
       setOpen(false);

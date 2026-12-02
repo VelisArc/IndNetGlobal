@@ -17,6 +17,7 @@ interface Session {
   currentVersion: number;
   conflictResolution: string;
   settings: any;
+  initialContent?: any;
   createdAt: string;
   updatedAt: string;
   endedAt?: string;
@@ -304,9 +305,7 @@ export default function RealtimeCollaborationPage() {
       setSessions(prev => prev.map(s => 
         s.id === data.sessionId ? { ...s, status: 'ended', endedAt: new Date().toISOString() } : s
       ));
-      if (selectedSession?.id === data.sessionId) {
-        setSelectedSession({ ...selectedSession, status: 'ended', endedAt: new Date().toISOString() });
-      }
+      setSelectedSession((prev): Session | null => (prev && prev.id === data.sessionId ? { ...prev, status: 'ended', endedAt: new Date().toISOString() } : prev));
     });
 
     setSocket(newSocket);

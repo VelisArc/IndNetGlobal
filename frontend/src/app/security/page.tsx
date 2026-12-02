@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import React, { Suspense } from 'react';
 
 const SecurityDashboard = React.lazy(() => import('./components/SecurityDashboard').then(m => ({ default: m.SecurityDashboard })));
 const SecurityEvents = React.lazy(() => import('./components/SecurityEvents').then(m => ({ default: m.SecurityEvents })));

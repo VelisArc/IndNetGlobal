@@ -453,11 +453,11 @@ export default function CompliancePage() {
                       </td>
                     </tr>
                   ) : (
-                    docTable.getRowModel().getRows().map((row) => (
+                    docTable.getRowModel().rows.map((row) => (
                       <tr key={row.id} className="hover:bg-slate-50">
-                        {docTable.getAllColumns().map((column) => (
-                          <td key={column.id} className="px-3 py-2">
-                            {flexRender(column.columnDef, row.getCellContext())}
+                        {row.getVisibleCells().map((cell) => (
+                          <td key={cell.id} className="px-3 py-2">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
                         ))}
                       </tr>
@@ -553,11 +553,11 @@ export default function CompliancePage() {
                     </td>
                   </tr>
                 ) : (
-                  filingTable.getRowModel().getRows().map((row) => (
+                  filingTable.getRowModel().rows.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50">
-                      {filingTable.getAllColumns().map((column) => (
-                        <td key={column.id} className="px-3 py-2">
-                          {flexRender(column.columnDef, row.getCellContext())}
+                      {row.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="px-3 py-2">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
                       ))}
                     </tr>

@@ -680,6 +680,7 @@ export class LLMOrchestrationService {
       options.abortSignal.addEventListener('abort', () => abortController.abort());
     }
 
+    const organizationId = chain.organizationId;
     try {
       const stepOutputs: Record<string, any> = { input };
       const stepDurations: Record<string, number> = {};
@@ -692,7 +693,6 @@ export class LLMOrchestrationService {
       // Build execution order (topological sort)
       const executionOrder = this.topologicalSort(chain.steps);
 
-      const organizationId = chain.organizationId;
       for (const stepId of executionOrder) {
         if (abortController.signal.aborted) {
           throw new Error('Execution aborted');

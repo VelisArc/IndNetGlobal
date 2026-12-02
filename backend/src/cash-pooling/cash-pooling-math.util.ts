@@ -205,4 +205,4 @@ export function confidenceByHorizon(horizonDays: number): number {
   return 50;
 }
 
-export { round2, nonNegative, computeSweepAmount, shouldSweepHeader, buildSweepCandidates, aggregateLiquidityByCurrency, computePoolTargetGap, projectForecast, confidenceByHorizon };
+export { round2 };

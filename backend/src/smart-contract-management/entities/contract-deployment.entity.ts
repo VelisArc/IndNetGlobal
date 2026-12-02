@@ -83,22 +83,22 @@ export class ContractDeployment {
   @Column({ type: 'jsonb', name: 'constructor_args', default: '{}' })
   constructorArgs: Record<string, unknown>;
 
-  @Column({ type: 'text', name='error_message', nullable: true })
+  @Column({ type: 'text', name: 'error_message', nullable: true })
   errorMessage: string | null;
 
-  @Column({ type: 'text', name='receipt', nullable: true })
+  @Column({ type: 'text', name: 'receipt', nullable: true })
   receipt: string | null;
 
-  @Column({ type: 'boolean', name='is_verified', default: false })
+  @Column({ type: 'boolean', name: 'is_verified', default: false })
   isVerified: boolean;
 
-  @Column({ type: 'timestamp with time zone', name='deployed_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'deployed_at', nullable: true })
   deployedAt: Date | null;
 
-  @Column({ type: 'timestamp with time zone', name='verified_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'verified_at', nullable: true })
   verifiedAt: Date | null;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

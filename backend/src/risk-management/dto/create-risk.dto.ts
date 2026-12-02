@@ -2,7 +2,7 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
-  IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -12,7 +12,16 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { RiskCategory, RiskStatus, RiskSeverity, RiskLikelihood } from '../entities/risk.entity';
+import {
+  RISK_CATEGORIES,
+  RISK_STATUSES,
+  RISK_SEVERITIES,
+  RISK_LIKELIHOODS,
+  type RiskCategory,
+  type RiskStatus,
+  type RiskSeverity,
+  type RiskLikelihood,
+} from '../entities/risk.entity';
 import { INCIDENT_SEVERITIES } from '../entities/risk-incident.entity';
 
 export class CreateRiskMitigationDto {
@@ -52,7 +61,7 @@ export class CreateRiskIncidentDto {
   @IsOptional()
   description?: string;
 
-  @IsEnum(INCIDENT_SEVERITIES)
+  @IsIn(INCIDENT_SEVERITIES)
   @IsOptional()
   severity?: string;
 
@@ -78,19 +87,19 @@ export class CreateRiskDto {
   @IsOptional()
   description?: string;
 
-  @IsEnum(RiskCategory, { message: 'Invalid risk category' })
+  @IsIn(RISK_CATEGORIES, { message: 'Invalid risk category' })
   @IsOptional()
   category?: RiskCategory;
 
-  @IsEnum(RiskStatus, { message: 'Invalid risk status' })
+  @IsIn(RISK_STATUSES, { message: 'Invalid risk status' })
   @IsOptional()
   status?: RiskStatus;
 
-  @IsEnum(RiskSeverity, { message: 'Invalid severity' })
+  @IsIn(RISK_SEVERITIES, { message: 'Invalid severity' })
   @IsOptional()
   severity?: RiskSeverity;
 
-  @IsEnum(RiskLikelihood, { message: 'Invalid likelihood' })
+  @IsIn(RISK_LIKELIHOODS, { message: 'Invalid likelihood' })
   @IsOptional()
   likelihood?: RiskLikelihood;
 
@@ -170,19 +179,19 @@ export class UpdateRiskDto {
   @IsOptional()
   description?: string;
 
-  @IsEnum(RiskCategory)
+  @IsIn(RISK_CATEGORIES)
   @IsOptional()
   category?: RiskCategory;
 
-  @IsEnum(RiskStatus)
+  @IsIn(RISK_STATUSES)
   @IsOptional()
   status?: RiskStatus;
 
-  @IsEnum(RiskSeverity)
+  @IsIn(RISK_SEVERITIES)
   @IsOptional()
   severity?: RiskSeverity;
 
-  @IsEnum(RiskLikelihood)
+  @IsIn(RISK_LIKELIHOODS)
   @IsOptional()
   likelihood?: RiskLikelihood;
 

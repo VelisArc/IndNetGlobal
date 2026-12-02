@@ -143,6 +143,8 @@ export type ExposureStatus =
   | 'matured'
   | 'closed';
 
+export type ExposureType = (typeof EXPOSURE_TYPES)[number];
+
 export class ExposureStatusDto {
   @IsIn(EXPOSURE_STATUSES)
   status!: ExposureStatus;

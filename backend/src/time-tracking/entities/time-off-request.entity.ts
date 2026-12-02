@@ -11,8 +11,23 @@ import {
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 
-export type TimeOffType = 'vacation' | 'sick' | 'personal' | 'bereavement' | 'jury_duty' | 'other';
-export type TimeOffStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export const TimeOffType = {
+  VACATION: 'vacation',
+  SICK: 'sick',
+  PERSONAL: 'personal',
+  BEREAVEMENT: 'bereavement',
+  JURY_DUTY: 'jury_duty',
+  OTHER: 'other',
+} as const;
+export type TimeOffType = (typeof TimeOffType)[keyof typeof TimeOffType];
+
+export const TimeOffStatus = {
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  CANCELLED: 'cancelled',
+} as const;
+export type TimeOffStatus = (typeof TimeOffStatus)[keyof typeof TimeOffStatus];
 
 @Entity('time_off_requests')
 export class TimeOffRequest {

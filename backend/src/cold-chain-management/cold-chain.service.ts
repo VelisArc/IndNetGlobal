@@ -14,13 +14,19 @@ import {
   ColdChainAsset,
   ColdChainAssetStatus,
   ColdChainAssetType,
+  COLD_CHAIN_ASSET_TYPE,
+  COLD_CHAIN_ASSET_STATUS,
   ColdChainShipment,
   ColdChainShipmentStatus,
   ColdChainShipmentMode,
+  COLD_CHAIN_SHIPMENT_STATUS,
+  COLD_CHAIN_SHIPMENT_MODE,
   ColdChainTemperatureLog,
   ColdChainTempSource,
+  COLD_CHAIN_TEMP_SOURCE,
   ColdChainComplianceRule,
   ColdChainComplianceScope,
+  COLD_CHAIN_COMPLIANCE_SCOPE,
   ColdChainAlert,
   ColdChainAlertSeverity,
   ColdChainAlertStatus,
@@ -28,6 +34,8 @@ import {
   ColdChainCertificate,
   ColdChainCertificateStatus,
   ColdChainCertificateType,
+  COLD_CHAIN_CERTIFICATE_STATUS,
+  COLD_CHAIN_CERTIFICATE_TYPE,
 } from './entities';
 import {
   detectExcursion,
@@ -151,7 +159,7 @@ export class ColdChainService {
       max: 60,
     }) as string;
     const existing = await this.assets.findOne({
-      where: { organization_id: actor.organization_id, asset_code },
+      where: { organization_id: actor.organization_id, asset_code: assetCode },
     });
     if (existing) throw new ConflictException('A cold chain asset with this code already exists');
 
@@ -164,7 +172,7 @@ export class ColdChainService {
 
     const asset = this.assets.create({
       organization_id: actor.organization_id,
-      asset_code,
+      asset_code: assetCode,
       asset_name: requireString(body.asset_name, 'asset_name', { required: true, min: 2, max: 200 }) as string,
       asset_type: requireEnum(body.asset_type, 'asset_type', COLD_CHAIN_ASSET_TYPE),
       status: requireEnum(body.status || 'active', 'status', COLD_CHAIN_ASSET_STATUS),
@@ -262,7 +270,7 @@ export class ColdChainService {
       max: 60,
     }) as string;
     const existing = await this.shipments.findOne({
-      where: { organization_id: actor.organization_id, shipment_number },
+      where: { organization_id: actor.organization_id, shipment_number: shipmentNumber },
     });
     if (existing) throw new ConflictException('A cold chain shipment with this number already exists');
 
@@ -275,7 +283,7 @@ export class ColdChainService {
 
     const shipment = this.shipments.create({
       organization_id: actor.organization_id,
-      shipment_number,
+      shipment_number: shipmentNumber,
       shipment_name: requireString(body.shipment_name, 'shipment_name', { required: true, min: 2, max: 200 }) as string,
       asset_id: body.asset_id,
       mode: requireEnum(body.mode || 'road', 'mode', COLD_CHAIN_SHIPMENT_MODE),
@@ -428,7 +436,7 @@ export class ColdChainService {
     const severity = log.temperature_c < minTemp - 5 || log.temperature_c > maxTemp + 5 ? 'critical' : 'warning';
     const alert = this.alerts.create({
       organization_id: actor.organization_id,
-      alert_code,
+      alert_code: alertCode,
       alert_type: 'temperature_excursion',
       severity,
       status: 'open',

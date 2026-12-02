@@ -12,7 +12,7 @@ import {
 import { ApiBearerAuth, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { GoldenRecordService } from './golden-record.service';
-import {
+import type {
   CreateGoldenRecordDto,
   GoldenRecordQuery,
   CreateSourceRecordDto,

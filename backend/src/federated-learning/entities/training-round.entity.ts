@@ -77,10 +77,10 @@ export class TrainingRound {
   @Column({ type: 'text', name: 'error_message', nullable: true })
   errorMessage: string | null;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

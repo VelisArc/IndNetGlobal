@@ -444,6 +444,7 @@ export class SupplyChainOrchestrationService {
         this.nodeRepo.find({ where: { organization_id: organizationId, is_active: true } }),
         this.connectionRepo.find({ where: { organization_id: organizationId, is_active: true } }),
       ]);
+      const job = jobs.find((j) => j.id === jobId);
 
       // Step 2: Generate forecasts
       const step2 = this.executionRepo.create({

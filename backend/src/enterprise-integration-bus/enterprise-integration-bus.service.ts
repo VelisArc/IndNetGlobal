@@ -5,12 +5,12 @@ import {
   ConflictException,
   Logger,
   Scope,
-  REQUEST,
-  InternalContext,
+  Inject,
 } from '@nestjs/common';
+import { REQUEST } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Between } from 'typeorm';
-import { Request } from 'express';
+import { Repository, In, Between, Not, IsNull } from 'typeorm';
+import type { Request } from 'express';
 import {
   IntegrationEndpoint,
   EndpointProtocol,
@@ -702,6 +702,3 @@ export class EnterpriseIntegrationBusService {
     return JSON.stringify(events, null, 2);
   }
 }
-
-// Helper for PostgreSQL Not operator
-import { Not, Null } from 'typeorm';

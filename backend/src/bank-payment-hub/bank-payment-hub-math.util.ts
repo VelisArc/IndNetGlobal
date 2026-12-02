@@ -198,4 +198,4 @@ export function autoReconcile(
   return { matches, unmatchedStatements, unmatchedPayments };
 }
 
-export { round2, rollForwardBalance, summarizePaymentBatch, autoReconcile, scoreReconciliationMatch };
+export { round2 };

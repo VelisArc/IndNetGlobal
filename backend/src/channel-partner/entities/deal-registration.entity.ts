@@ -12,14 +12,16 @@ import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 import { ChannelPartner } from './channel-partner.entity';
 
-export type DealStatus =
-  | 'registered'
-  | 'validated'
-  | 'accepted'
-  | 'rejected'
-  | 'expired'
-  | 'closed_won'
-  | 'closed_lost';
+export const DealStatus = {
+  REGISTERED: 'registered',
+  VALIDATED: 'validated',
+  ACCEPTED: 'accepted',
+  REJECTED: 'rejected',
+  EXPIRED: 'expired',
+  CLOSED_WON: 'closed_won',
+  CLOSED_LOST: 'closed_lost',
+} as const;
+export type DealStatus = (typeof DealStatus)[keyof typeof DealStatus];
 
 @Entity('deal_registrations')
 @Index(['organizationId'])

@@ -112,7 +112,7 @@ export class FranchiseService {
 
   private async franchiseeOrThrow(organizationId: string, id: string) {
     const franchisee = await this.franchisees.findOne({ where: { id, organizationId } });
-    if (!franchineeExists(franchinee)) throw new NotFoundException('Franchisee not found');
+    if (!franchisee) throw new NotFoundException('Franchisee not found');
     return franchisee as Franchisee;
   }
 
@@ -175,8 +175,8 @@ export class FranchiseService {
       currency: String(input.currency || 'INR').toUpperCase(),
       notes: input.notes || null,
     });
-    if (!franchinee.name) throw new BadRequestException('name is required');
-    const saved = await this.franchisees.save(franchinee);
+    if (!franchisee.name) throw new BadRequestException('name is required');
+    const saved = await this.franchisees.save(franchisee);
     await this.event(organizationId, actor.id, 'franchisee_created', saved.id, code);
     await this.log(actor, 'franchise.franchisee.created', 'franchisee', saved.id, { code });
     await this.emit(organizationId, 'franchise.franchisee.created', {
@@ -223,7 +223,7 @@ export class FranchiseService {
       .filter((row) => row.status === 'open' || row.status === 'invoiced')
       .reduce((sum, row) => sum + Number(row.totalDue), 0);
     return {
-      ...franchinee,
+      ...franchisee,
       royalties,
       compliance,
       summary: { ...summary, outstanding: round2(outstanding) },
@@ -264,8 +264,8 @@ export class FranchiseService {
     }
     const due = totalFranchiseDue({
       gross_sales: Number(input.gross_sales),
-      royalty_rate_pct: Number(franchinee.royaltyRatePct),
-      marketing_pct: Number(franchinee.marketingPct),
+      royalty_rate_pct: Number(franchisee.royaltyRatePct),
+      marketing_pct: Number(franchisee.marketingPct),
       other_fees: Number(input.other_fees) || 0,
     });
     const row = this.royalties.create({
@@ -273,7 +273,7 @@ export class FranchiseService {
       franchiseeId: franchisee.id,
       period,
       grossSales: round2(Number(input.gross_sales) || 0),
-      royaltyRatePct: Number(franchinee.royaltyRatePct),
+      royaltyRatePct: Number(franchisee.royaltyRatePct),
       royaltyAmount: due.royalty,
       marketingAmount: due.marketing,
       totalDue: due.total_due,
@@ -423,7 +423,7 @@ export class FranchiseService {
     });
     const actual = royalties.reduce((sum, row) => sum + Number(row.grossSales), 0);
     let target = 0;
-    if (franchinee.regionId) {
+    if (franchisee.regionId) {
       const region = await this.regions.findOne({
         where: { id: franchisee.regionId, organizationId },
       });
@@ -464,7 +464,7 @@ export class FranchiseService {
     const qb = this.events
       .createQueryBuilder('e')
       .where('e.organization_id = :organizationId', { organizationId });
-    if (franchineeId) qb.andWhere('e.franchisee_id = :franchiseeId', { franchiseeId });
+    if (franchiseeId) qb.andWhere('e.franchisee_id = :franchiseeId', { franchiseeId });
     return qb.orderBy('e.created_at', 'DESC').take(MAX_ROWS).getMany();
   }
 }

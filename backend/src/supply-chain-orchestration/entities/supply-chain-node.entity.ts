@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 import { SupplyChainEdge } from './supply-chain-edge.entity';
+import { SupplyChainEvent } from './supply-chain-event.entity';
 import { SupplyChainVisualization } from './supply-chain-visualization.entity';
 
 export enum NodeType {

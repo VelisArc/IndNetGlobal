@@ -1,5 +1,5 @@
 import { SupplyChainOrchestrationDashboard } from '@/components/supply-chain/SupplyChainOrchestrationDashboard';
-import { WorkspaceHeader } from '@/components/workspace-header';
+import { PageHeader } from '@/components/ui/page-header';
 
 export const metadata = {
   title: 'Supply Chain Orchestration | IndNetGlobal',
@@ -9,7 +9,7 @@ export const metadata = {
 export default function SupplyChainOrchestrationPage() {
   return (
     <div className="flex flex-col h-full">
-      <WorkspaceHeader
+      <PageHeader
         title="Supply Chain Orchestration"
         description="Visualize, monitor, and orchestrate your multi-tier supply chain"
       />

@@ -19,7 +19,7 @@ interface EmptyStateAction {
 interface EmptyStateProps {
   icon?: React.ReactNode;
   leftIcon?: React.ReactNode;
-  title: string;
+  title?: string;
   description?: string;
   /**
    * Call to action. Pass a `{ label, onClick }` pair for a default button, or
@@ -48,7 +48,7 @@ function renderAction(action: EmptyStateAction | React.ReactNode): React.ReactNo
 export function EmptyState({
   icon,
   leftIcon,
-  title,
+  title = 'No data found',
   description,
   action,
   secondaryAction,

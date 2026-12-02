@@ -1,11 +1,13 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ComplianceAssessment } from '../entities/compliance-assessment.entity';
+import { ComplianceRequirement } from '../entities/compliance-requirement.entity';
 import { CreateComplianceAssessmentDto } from '../dto/create-assessment.dto';
 import { AuditService } from '../../audit/audit.service';
 import { WebhooksService } from '../../webhooks/webhooks.service';
@@ -13,7 +15,7 @@ import { ComplianceRequirementService } from './compliance-requirement.service';
 
 @Injectable()
 export class ComplianceAssessmentService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(ComplianceAssessmentService.name);
 
   constructor(
     @InjectRepository(ComplianceAssessment)

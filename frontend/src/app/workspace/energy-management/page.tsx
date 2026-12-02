@@ -42,6 +42,7 @@ interface TargetView {
   target_value: number;
   unit: string;
   status: string;
+  target_date?: string;
 }
 
 interface Analytics {
@@ -314,7 +315,7 @@ export default function EnergyManagementPage() {
                     {t.status}
                   </span>
                 </div>
-                <div className="text-xs text-slate-500 mt-1">{t.target_value} {t.unit} by {new Date(t.target_date).toLocaleDateString()}</div>
+                <div className="text-xs text-slate-500 mt-1">{t.target_value} {t.unit}{t.target_date ? ` by ${new Date(t.target_date).toLocaleDateString()}` : ` (${t.target_type})`}</div>
               </div>
             ))}
             {targets.length === 0 && <p className="text-center text-slate-400 text-xs py-4">No targets set</p>}

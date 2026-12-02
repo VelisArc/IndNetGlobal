@@ -8,6 +8,7 @@ import {
   Body,
   Query,
   UseGuards,
+  UseInterceptors,
   Req,
   ParseUUIDPipe,
   HttpCode,

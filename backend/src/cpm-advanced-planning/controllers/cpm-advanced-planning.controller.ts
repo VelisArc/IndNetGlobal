@@ -18,7 +18,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { CPMAdvancedPlanningService } from '../services/cpm-advanced-planning.service';
-import { CPMMMRPlan } from '../entities/cpm-mrp-plan.entity';
+import { CPMMRPlan } from '../entities/cpm-mrp-plan.entity';
 import { CPMProductionSchedule } from '../entities/cpm-production-schedule.entity';
 import { CPMCapacityPlan } from '../entities/cpm-capacity-plan.entity';
 import { CPMDemandPlan } from '../entities/cpm-demand-plan.entity';
@@ -355,29 +355,6 @@ export class CPMAdvancedPlanningController {
   // ============================================================
   // BOM Management Endpoints
   // ============================================================
-
-  /**
-   * Generate BOM from forecasts
-   * POST /api/v1/private/cpm-advanced-planning/bom/generate
-   */
-  @Post('bom/generate')
-  @Roles(...WRITE_ROLES)
-  @HttpCode(HttpStatus.CREATED)
-  async generateBOMFromForecasts(
-    @Req() req: any,
-    @Body() body: {
-      item_id: string;
-      sku: string;
-      name: string;
-      quantity: number;
-    },
-  ): Promise<any[]> {
-    return this.cpmPlanningService.generateBOMFromForecasts(
-      req.user.organization_id,
-      body,
-      req.user.id,
-    );
-  }
 
   // ============================================================
   // Supply Chain Analysis Endpoints

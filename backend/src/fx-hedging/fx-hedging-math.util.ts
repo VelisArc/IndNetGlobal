@@ -131,15 +131,4 @@ export function daysBetween(start: Date, end: Date): number {
   return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
 }
 
-export {
-  forwardRate,
-  forwardPoints,
-  sizeHedgeNotional,
-  computeHedgeRatio,
-  dollarOffsetEffectiveness,
-  classifyEffectiveness,
-  markToMarketForward,
-  unrealizedPl,
-  isMatured,
-  daysBetween,
-};
+

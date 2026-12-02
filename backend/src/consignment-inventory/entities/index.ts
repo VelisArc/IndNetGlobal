@@ -1,15 +1,15 @@
 export {
   ConsignmentAgreement,
-  ConsignmentAgreementStatus,
+  type ConsignmentAgreementStatus,
 } from './consignment-entities';
 export {
   ConsignmentStock,
-  ConsignmentStockStatus,
+  type ConsignmentStockStatus,
 } from './consignment-entities';
 export {
   ConsignmentConsumption,
 } from './consignment-entities';
 export {
   ConsignmentSettlement,
-  ConsignmentSettlementStatus,
+  type ConsignmentSettlementStatus,
 } from './consignment-entities';

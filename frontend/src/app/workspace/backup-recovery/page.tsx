@@ -4,12 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { BackupRecoveryDashboard } from '@/components/backup-recovery/BackupRecoveryDashboard';
 import { useAuthStore } from '@/stores/auth-store';
 import { APIProvider } from '@/hooks/use-api';
-import { Metadata } from 'next';
-
-export const metadata: Metadata = {
-  title: 'Backup & Recovery | IndNetGlobal',
-  description: 'Data backup management, recovery operations, and disaster recovery planning',
-};
 
 export default function BackupRecoveryPage() {
   const { user } = useAuthStore();

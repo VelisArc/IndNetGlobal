@@ -15,10 +15,10 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { EquityService } from './equity.service';
 import {
-  CreateRoundDto,
+  CreateShareClassDto,
   CreateShareholderDto,
   DeclareDividendDto,
-  UpdateShareholderDto,
+  SetShareholdingDto,
 } from './dto';
 
 @ApiTags('equity-management')
@@ -35,10 +35,13 @@ export class EquityController {
     return this.equity.getDashboard(user.organization_id);
   }
 
-  @Get('cap-table')
+  @Get('cap-table/:shareClassId')
   @Roles('admin', 'owner', 'member', 'viewer')
-  capTable(@CurrentUser() user: any, @Query('pool') pool?: string) {
-    return this.equity.getCapTable(user.organization_id, Number(pool) || 0);
+  capTable(
+    @CurrentUser() user: any,
+    @Param('shareClassId', ParseUUIDPipe) shareClassId: string,
+  ) {
+    return this.equity.capTable(user.organization_id, shareClassId);
   }
 
   @Get('shareholders')
@@ -50,88 +53,69 @@ export class EquityController {
   @Post('shareholders')
   @Roles('admin', 'owner')
   createShareholder(@CurrentUser() user: any, @Body() dto: CreateShareholderDto) {
-    return this.equity.createShareholder(user.sub, user.organization_id, dto);
+    return this.equity.createShareholder(user.sub || user.id, user.organization_id, dto);
   }
 
-  @Post('shareholders/:id')
-  @Roles('admin', 'owner')
-  updateShareholder(
-    @CurrentUser() user: any,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateShareholderDto,
-  ) {
-    return this.equity.updateShareholder(user.sub, user.organization_id, id, dto);
-  }
-
-  @Get('rounds')
+  @Get('share-classes')
   @Roles('admin', 'owner', 'member', 'viewer')
-  listRounds(@CurrentUser() user: any) {
-    return this.equity.listRounds(user.organization_id);
+  listShareClasses(@CurrentUser() user: any) {
+    return this.equity.listShareClasses(user.organization_id);
   }
 
-  @Post('rounds')
+  @Post('share-classes')
   @Roles('admin', 'owner')
-  createRound(@CurrentUser() user: any, @Body() dto: CreateRoundDto) {
-    return this.equity.createRound(user.sub, user.organization_id, dto);
+  createShareClass(@CurrentUser() user: any, @Body() dto: CreateShareClassDto) {
+    return this.equity.createShareClass(user.sub || user.id, user.organization_id, dto);
   }
 
-  @Post('rounds/:id/close')
-  @Roles('admin', 'owner')
-  closeRound(
+  @Get('holdings')
+  @Roles('admin', 'owner', 'member', 'viewer')
+  listHoldings(
     @CurrentUser() user: any,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body('investor_name') investorName: string,
+    @Query('share_class_id') shareClassId?: string,
   ) {
-    return this.equity.closeRound(user.sub, user.organization_id, id, investorName);
+    return this.equity.listHoldings(user.organization_id, shareClassId);
+  }
+
+  @Post('holdings')
+  @Roles('admin', 'owner')
+  setShareholding(@CurrentUser() user: any, @Body() dto: SetShareholdingDto) {
+    return this.equity.setShareholding(user.sub || user.id, user.organization_id, dto);
   }
 
   @Get('dividends')
   @Roles('admin', 'owner', 'member', 'viewer')
-  listDividends(@CurrentUser() user: any) {
-    return this.equity.listDividends(user.organization_id);
+  listDividends(
+    @CurrentUser() user: any,
+    @Query('status') status?: string,
+  ) {
+    return this.equity.listDividends(user.organization_id, status);
+  }
+
+  @Get('dividends/:id')
+  @Roles('admin', 'owner', 'member', 'viewer')
+  getDividend(
+    @CurrentUser() user: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.equity.getDividend(user.organization_id, id);
   }
 
   @Post('dividends')
   @Roles('admin', 'owner')
   declareDividend(@CurrentUser() user: any, @Body() dto: DeclareDividendDto) {
-    return this.equity.declareDividend(user.sub, user.organization_id, dto);
+    return this.equity.declareDividend(user.sub || user.id, user.organization_id, dto);
   }
 
   @Post('dividends/:id/pay')
   @Roles('admin', 'owner')
   payDividend(@CurrentUser() user: any, @Param('id', ParseUUIDPipe) id: string) {
-    return this.equity.payDividend(user.sub, user.organization_id, id);
+    return this.equity.markDividendPaid(user.sub || user.id, user.organization_id, id);
   }
 
-  @Get('eps')
-  @Roles('admin', 'owner', 'member', 'viewer')
-  computeEps(
-    @CurrentUser() user: any,
-    @Query('net_income') netIncome: string,
-    @Query('weighted_shares') weightedShares: string,
-  ) {
-    return this.equity.computeEps(user.sub, user.organization_id, Number(netIncome), Number(weightedShares));
-  }
-
-  @Get('vesting-preview')
-  @Roles('admin', 'owner', 'member', 'viewer')
-  vestingPreview(
-    @Query('grant_shares') grantShares: string,
-    @Query('cliff_months') cliffMonths: string,
-    @Query('vest_months') vestMonths: string,
-    @Query('elapsed_months') elapsedMonths: string,
-  ) {
-    return this.equity.vestingPreview(
-      Number(grantShares),
-      Number(cliffMonths),
-      Number(vestMonths),
-      Number(elapsedMonths),
-    );
-  }
-
-  @Get('events')
-  @Roles('admin', 'owner', 'member', 'viewer')
-  listEvents(@CurrentUser() user: any) {
-    return this.equity.listEvents(user.organization_id);
+  @Post('dividends/:id/cancel')
+  @Roles('admin', 'owner')
+  cancelDividend(@CurrentUser() user: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.equity.cancelDividend(user.sub || user.id, user.organization_id, id);
   }
 }

@@ -6,7 +6,7 @@ import {
   IsOptional,
   IsObject,
   ValidateNested,
-  IsTimestamp,
+  IsDate,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -38,10 +38,12 @@ export class CreateModelCostDto {
   @IsString()
   resource_type?: string;
 
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   period_start: Date;
 
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   period_end: Date;
 
   @IsOptional()
@@ -143,11 +145,13 @@ export class CostOptimizationFilterDto {
   cost_types?: CostType[];
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   from?: Date;
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   to?: Date;
 
   @IsOptional()
@@ -170,11 +174,13 @@ export class CostReportQueryDto {
   model_id?: string;
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   from?: Date;
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   to?: Date;
 }
 
@@ -204,11 +210,13 @@ export class ModelPricingTierDto {
   };
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   effective_from?: Date;
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   effective_to?: Date;
 
   @IsOptional()

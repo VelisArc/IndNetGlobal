@@ -8,7 +8,7 @@ import {
   ValidateNested,
   IsArray,
   IsNumber,
-  IsTimestamp,
+  IsDate,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -185,11 +185,13 @@ export class AuditFiltersDto {
   risk_level?: RiskLevel;
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   from?: Date;
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   to?: Date;
 }
 
@@ -213,6 +215,7 @@ export class LogModelAccessDto {
   error_samples?: string[];
 
   @IsOptional()
-  @IsTimestamp()
+  @IsDate()
+  @Type(() => Date)
   access_time?: Date;
 }

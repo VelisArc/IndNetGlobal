@@ -11,6 +11,9 @@ import {
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
+import { SpendCategory } from './spend-category.entity';
+import { SpendTrend } from './spend-trend.entity';
+import { SavingsOpportunity } from './savings-opportunity.entity';
 
 export enum SpendAnalysisStatus {
   DRAFT = 'draft',

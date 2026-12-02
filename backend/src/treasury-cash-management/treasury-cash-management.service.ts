@@ -524,10 +524,30 @@ export class TreasuryCashManagementService {
     const currencyMap = new Map<string, { total: number; available: number }>();
     for (const acc of byAccount) {
       const existing = currencyMap.get(acc.currency) || { total: 0, available: 0 };
-      existing.total += a.current_balance;
-      existing.available += a.available_balance;
+      existing.total += acc.current_balance;
+      existing.available += acc.available_balance;
       currencyMap.set(acc.currency, existing);
     }
+
+    const lookbackDays = 30;
+    const recentTx = await this.transactionRepo.find({
+      where: {
+        organization_id: organizationId,
+        transaction_date: MoreThan(new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000)),
+      },
+    });
+    const dailyOutflows =
+      recentTx
+        .filter((t) =>
+          [
+            TransactionType.WITHDRAWAL,
+            TransactionType.PAYMENT,
+            TransactionType.VENDOR_PAYMENT,
+            TransactionType.TRANSFER_OUT,
+            TransactionType.PAYROLL,
+          ].includes(t.type),
+        )
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0) / lookbackDays;
 
     const byCurrency = Array.from(currencyMap.entries()).map(([currency, data]) => ({
       currency,

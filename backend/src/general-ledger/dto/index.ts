@@ -11,6 +11,7 @@ import {
   IsPositive,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -80,12 +81,12 @@ class CreateGlJournalLineDto {
 
 export class CreateGlAccountDto {
   @IsString()
-  @NotEmpty()
+  @IsNotEmpty()
   @MaxLength(40)
   code!: string;
 
   @IsString()
-  @NotEmpty()
+  @IsNotEmpty()
   @MaxLength(200)
   name!: string;
 
@@ -122,7 +123,7 @@ export class CreateGlAccountDto {
 export class UpdateGlAccountDto {
   @IsOptional()
   @IsString()
-  @NotEmpty()
+  @IsNotEmpty()
   @MaxLength(200)
   name?: string;
 
@@ -196,7 +197,7 @@ export class ReverseGlJournalEntryDto {
 
 export class CreateGlPeriodDto {
   @IsString()
-  @NotEmpty()
+  @IsNotEmpty()
   @MaxLength(20)
   code!: string;
 

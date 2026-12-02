@@ -382,7 +382,7 @@ export default function CashPoolingPage() {
         <Card>
           <div className="p-4">
             <h2 className="font-semibold mb-3">Create Cash Pool</h2>
-            <form onSubmit={handleCreatePool} className="space-y-3" disabled={openCreate && false}>
+            <form onSubmit={handleCreatePool} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <Input placeholder="Pool code (e.g. INR-MAIN)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
                 <Input placeholder="Pool name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

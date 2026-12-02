@@ -13,7 +13,7 @@ import {
 import { ApiBearerAuth, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { ApiMonetizationService } from './api-monetization.service';
-import {
+import type {
   CreateApiProductDto,
   ApiProductQuery,
   CreateApiPlanDto,

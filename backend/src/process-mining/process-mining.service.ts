@@ -109,12 +109,13 @@ export class ProcessMiningService {
     if (case_id) where.case_id = case_id;
     if (activity_name) where.activity_name = activity_name;
 
-    return this.eventRepository.findAndCount({
+    const [items, total] = await this.eventRepository.findAndCount({
       where,
       order: { timestamp: 'ASC', created_at: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,
     });
+    return { items, total };
   }
 
   /* ------------------------------------------------------------- Process discovery */
@@ -207,13 +208,14 @@ export class ProcessMiningService {
       metadata: { process_scope, name, case_count: caseCount },
     });
 
-    void this.bus.publish({
-      organization_id,
-      topic: 'pm.model.discovered',
-      payload: { model_id: saved.id, process_scope, name, case_count: caseCount },
-      message_type: 'integration_event',
-      actor_user_id,
-    });
+    void this.bus
+      .receiveEvent(organization_id, {
+        endpoint_id: 'pm.model.discovered',
+        event_type: 'pm.model.discovered',
+        source_system: 'process-mining',
+        payload: { model_id: saved.id, process_scope, name, case_count: caseCount },
+      })
+      .catch(() => undefined);
 
     return saved;
   }
@@ -528,12 +530,13 @@ export class ProcessMiningService {
     if (model_id) where.model_id = model_id;
     if (verdict) where.verdict = verdict;
 
-    return this.conformanceRepository.findAndCount({
+    const [items, total] = await this.conformanceRepository.findAndCount({
       where,
       order: { fitness_score: 'ASC', created_at: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });
+    return { items, total };
   }
 
   /* ------------------------------------------------------------- Metrics */

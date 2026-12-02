@@ -73,7 +73,7 @@ export class ContractAudit {
   @Column({ type: 'text', name: 'summary', nullable: true })
   summary: string | null;
 
-  @Column({ type: 'jsonb', name='findings', default: '[]' })
+  @Column({ type: 'jsonb', name: 'findings', default: '[]' })
   findings: Array<{
     finding_id: string;
     title: string;
@@ -84,34 +84,34 @@ export class ContractAudit {
     status: 'open' | 'fixed' | 'acknowledged' | 'false_positive';
   }>;
 
-  @Column({ type: 'int', name='critical_count', default: 0 })
+  @Column({ type: 'int', name: 'critical_count', default: 0 })
   criticalCount: number;
 
-  @Column({ type: 'int', name='high_count', default: 0 })
+  @Column({ type: 'int', name: 'high_count', default: 0 })
   highCount: number;
 
-  @Column({ type: 'int', name='medium_count', default: 0 })
+  @Column({ type: 'int', name: 'medium_count', default: 0 })
   mediumCount: number;
 
-  @Column({ type: 'int', name='low_count', default: 0 })
+  @Column({ type: 'int', name: 'low_count', default: 0 })
   lowCount: number;
 
-  @Column({ type: 'int', name='info_count', default: 0 })
+  @Column({ type: 'int', name: 'info_count', default: 0 })
   infoCount: number;
 
-  @Column({ type: 'text', name='report_url', nullable: true })
+  @Column({ type: 'text', name: 'report_url', nullable: true })
   reportUrl: string | null;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'timestamp with time zone', name='started_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'started_at', nullable: true })
   startedAt: Date | null;
 
-  @Column({ type: 'timestamp with time zone', name='completed_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'completed_at', nullable: true })
   completedAt: Date | null;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

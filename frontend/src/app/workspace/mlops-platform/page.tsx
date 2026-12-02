@@ -140,8 +140,10 @@ interface MLFeatureStore {
   id: string;
   name: string;
   version: string;
+  description?: string;
   entity_type: string;
   features: any[];
+  feature_groups?: any[];
   is_active: boolean;
   last_materialized_at?: string;
 }
@@ -499,7 +501,7 @@ export default function MLOpsPlatformPage() {
                         {model.metrics?.test && (
                           <div className="flex flex-wrap gap-4 text-xs text-slate-500">
                             {Object.entries(model.metrics.test).slice(0, 3).map(([k, v]) => (
-                              <span key={k}><span className="font-medium">{humanize(k)}:</span> <span className="font-mono">{typeof v === 'number' ? v.toFixed(4) : v}</span></span>
+                              <span key={k}><span className="font-medium">{humanize(k)}:</span> <span className="font-mono">{typeof v === 'number' ? v.toFixed(4) : String(v ?? '')}</span></span>
                             ))}
                           </div>
                         )}
@@ -540,7 +542,7 @@ export default function MLOpsPlatformPage() {
                             {exp.best_run?.metrics && (
                               <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-500">
                                 {Object.entries(exp.best_run.metrics).slice(0, 3).map(([k, v]) => (
-                                  <span key={k}><span className="font-medium">{humanize(k)}:</span> <span className="font-mono">{typeof v === 'number' ? v.toFixed(4) : v}</span></span>
+                                  <span key={k}><span className="font-medium">{humanize(k)}:</span> <span className="font-mono">{typeof v === 'number' ? v.toFixed(4) : String(v ?? '')}</span></span>
                                 ))}
                               </div>
                             )}

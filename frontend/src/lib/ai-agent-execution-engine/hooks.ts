@@ -30,7 +30,7 @@ export function useExecutions(
         page: pagination.page ?? 1,
         limit: pagination.limit ?? 50,
       }),
-    placeholderData: (previous, current) => {
+    placeholderData: (previous: any, current: any) => {
       if (previous?.data) {
         return {
           ...current,
@@ -110,7 +110,11 @@ export function useRetryExecution(organizationId: string) {
 
   return useMutation({
     mutationFn: ({ executionId, fromCheckpoint }: { executionId: string; fromCheckpoint?: boolean }) =>
-      aiAgentExecutionApi.retryExecution(organizationId, executionId, fromCheckpoint),
+      aiAgentExecutionApi.retryExecution(
+        organizationId,
+        executionId,
+        fromCheckpoint !== undefined ? { fromCheckpoint } : undefined,
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries(['ai-execution-engine', 'executions', organizationId]);
     },

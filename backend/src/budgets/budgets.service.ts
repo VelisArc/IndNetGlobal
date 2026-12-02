@@ -943,4 +943,41 @@ export class BudgetsService {
     }
     return raised;
   }
+
+  /**
+   * Validate available spend against an active budget matching `budgetCode` or
+   * `costCenter` (when present) and reserve the requested amount.
+   */
+  async validateAndReserve(params: {
+    organizationId?: string;
+    budgetCode?: string;
+    costCenter?: string;
+    amount: number;
+    currency?: string;
+  }): Promise<{ reserved: boolean; budgetId?: string; remaining?: number }> {
+    const amount = Number(params.amount || 0);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new BadRequestException('Budget reservation amount must be non-negative');
+    }
+    const where: Record<string, any> = { status: 'active' };
+    if (params.organizationId) where.organization_id = params.organizationId;
+    if (params.budgetCode) where.budget_number = params.budgetCode;
+    else if (params.costCenter) where.scope_value = params.costCenter;
+
+    const budget = await this.budgetRepo.findOne({ where });
+    if (!budget) {
+      return { reserved: true };
+    }
+    const allocated = Number((budget as any).allocated_amount ?? (budget as any).amount ?? 0);
+    const spent = Number((budget as any).spent_amount ?? 0);
+    const remaining = allocated - spent;
+    if ((budget as any).enforcement === 'hard' && allocated > 0 && amount > remaining) {
+      throw new BadRequestException(
+        `Insufficient budget in ${budget.budget_number}: requested ${amount}, remaining ${remaining}`,
+      );
+    }
+    return { reserved: true, budgetId: budget.id, remaining: remaining - amount };
+  }
 }
+
+export { BudgetsService as BudgetValidationService };

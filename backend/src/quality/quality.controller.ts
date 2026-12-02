@@ -28,8 +28,8 @@ import {
 } from './entities/quality-inspection.entity';
 import { QualityNcr, NcrStatus, NcrSeverity } from './entities/quality-ncr.entity';
 import { QualityAuditTrail, AUDIT_ACTIONS } from './entities/quality-audit.entity';
-import { QualityAlert, AlertSeverity, AlertStatus, AlertType } from './entities/quality-alert.entity';
-import { QualityMetric, MetricType } from './entities/quality-metrics.entity';
+import { QualityAlert, type AlertSeverity, type AlertStatus, type AlertType } from './entities/quality-alert.entity';
+import { QualityMetric, type MetricType } from './entities/quality-metrics.entity';
 
 const READ_ROLES = [
   Role.OWNER,

@@ -684,7 +684,3 @@ export class ApiLogEntity {
   @JoinColumn({ name: 'routeId' })
   route: ApiRouteEntity;
 }
-
-export { ApiRouteEntity } from '../../api-gateway/entities/api-route.entity';
-export { ApiPolicyEntity } from '../../api-governance/entities/api-policy.entity';
-export { ApiSubscriptionEntity } from '../../api-monetization/entities/api-subscription.entity';

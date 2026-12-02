@@ -248,7 +248,7 @@ export class VectorSearchService implements OnModuleInit {
       for (const content_type of contentTypes) {
         const defaultIndex = await this.vectorIndexService.getDefaultIndex(
           batch[0].organization_id,
-          contentType,
+          content_type,
         );
         if (defaultIndex && defaultIndex.status === 'ready') {
           const typeDocs = saved.filter(d => d.content_type === content_type);

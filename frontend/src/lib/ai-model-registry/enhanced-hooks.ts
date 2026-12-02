@@ -121,7 +121,7 @@ export function useModelComparison(params: {
       metrics: params.metrics,
       timeframe: params.timeframe,
     }),
-    enabled: !!params.modelIds?.length > 0 && (params.enabled !== false),
+    enabled: (params.modelIds?.length ?? 0) > 0 && (params.enabled !== false),
     staleTime: 60000,
   });
 }

@@ -37,7 +37,7 @@ import {
   ConnectionType,
 } from '../entities/integration-connection.entity';
 import { IntegrationEvent, EventStatus } from '../entities/integration-event.entity';
-import { Request } from 'express';
+import type { Request } from 'express';
 
 @Controller('api/v1/private/enterprise-integration')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)

@@ -385,7 +385,7 @@ function DemandSection({ demands, loading, onCreate }: { demands: any[]; loading
             <Input label="Source ID" value={form.sourceId} onChange={(e) => setForm({...form, sourceId: e.target.value})} />
             <Input type="number" step="0.0001" label="Quantity" value={form.quantity} onChange={(e) => setForm({...form, quantity: e.target.value})} />
             <Input type="date" label="Required Date" value={form.requiredDate} onChange={(e) => setForm({...form, requiredDate: e.target.value})} />
-            <Input type="number" label="Priority" value={form.priority} onChange={(e) => setForm({...form, priority: e.target.value})} />
+            <Input type="number" label="Priority" value={form.priority} onChange={(e) => setForm({...form, priority: Number(e.target.value) || 0})} />
             <Input label="Notes" value={form.notes} onChange={(e) => setForm({...form, notes: e.target.value})} className="md:col-span-2" />
             <div className="md:col-span-2 flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

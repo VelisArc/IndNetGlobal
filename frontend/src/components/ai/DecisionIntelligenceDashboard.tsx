@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { DollarSign, Battery } from 'lucide-react';
 import {
   Brain,
   BarChart3,
@@ -329,7 +330,7 @@ interface KPIMetric {
   change: number;
   trend: 'up' | 'down' | 'stable';
   color: string;
-  icon: React.ComponentType;
+  icon: React.ComponentType<{ className?: string }>;
 }
 
 interface ModelCardProps {
@@ -919,7 +920,7 @@ function MetricGrid({ value, label, unit }: { value: number; label: string; unit
   );
 }
 
-function MetricChart({ title, icon: Icon }: { title: string; icon: React.ComponentType }) {
+function MetricChart({ title, icon: Icon }: { title: string; icon: React.ComponentType<{ className?: string }> }) {
   return (
     <Card>
       <CardHeader>

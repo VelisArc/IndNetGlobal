@@ -366,12 +366,12 @@ export interface CreateEventStreamProcessingJobDto {
 
 export const getEventStreamTypes = (): { value: EventStreamType; label: string }[] => [
   { value: EventStreamType.KAFKA, label: 'Apache Kafka' },
-  { value: EventStreamType.PUBSUB, label: 'Google Pub/Sub' },
+  { value: EventStreamType.GOOGLE_PUBSUB, label: 'Google Pub/Sub' },
   { value: EventStreamType.NATS, label: 'NATS JetStream' },
   { value: EventStreamType.RABBITMQ, label: 'RabbitMQ' },
-  { value: EventStreamType.REDIS_STREAM, label: 'Redis Stream' },
+  { value: EventStreamType.REDIS_STREAMS, label: 'Redis Stream' },
   { value: EventStreamType.AWS_KINESIS, label: 'AWS Kinesis' },
-  { value: EventStreamType.AZURE_EVENTHUBS, label: 'Azure Event Hubs' },
+  { value: EventStreamType.AZURE_EVENT_HUBS, label: 'Azure Event Hubs' },
   { value: EventStreamType.CUSTOM, label: 'Custom Connector' },
 ];
 
@@ -379,7 +379,7 @@ export const getEventStreamStatuses = (): { value: EventStreamStatus; label: str
   { value: EventStreamStatus.CREATING, label: 'Creating', color: 'blue' },
   { value: EventStreamStatus.ACTIVE, label: 'Active', color: 'green' },
   { value: EventStreamStatus.PAUSED, label: 'Paused', color: 'orange' },
-  { value: EventStreamStatus.FAILED, label: 'Failed', color: 'red' },
+  { value: EventStreamStatus.ERROR, label: 'Failed', color: 'red' },
   { value: EventStreamStatus.DELETING, label: 'Deleting', color: 'gray' },
 ];
 

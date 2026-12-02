@@ -22,6 +22,8 @@ interface Agent {
   };
   isActive: boolean;
   isSystem: boolean;
+  systemPrompt?: string;
+  llmModelId?: string;
   createdAt: string;
   updatedAt: string;
 }

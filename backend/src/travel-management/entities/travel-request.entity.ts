@@ -7,13 +7,16 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export const TravelRequestStatus = {
+  DRAFT: 'draft',
+  SUBMITTED: 'submitted',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  CANCELLED: 'cancelled',
+  COMPLETED: 'completed',
+} as const;
 export type TravelRequestStatus =
-  | 'draft'
-  | 'submitted'
-  | 'approved'
-  | 'rejected'
-  | 'cancelled'
-  | 'completed';
+  (typeof TravelRequestStatus)[keyof typeof TravelRequestStatus];
 
 @Entity('travel_requests')
 @Index(['organizationId'])

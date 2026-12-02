@@ -13,7 +13,8 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { OrchestrationJobType, OrchestrationStatus, NodeType, ConnectionType, OptimizationGoal } from '../entities';
+import { OrchestrationJobType, OrchestrationStatus, NodeType, ConnectionType } from '../entities';
+import type { OptimizationGoal } from '../entities';
 
 export class CreateOrchestrationJobDto {
   @ApiProperty({ description: 'Job type', enum: OrchestrationJobType })

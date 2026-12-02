@@ -115,14 +115,12 @@ const emptyForm = () => ({
   duration_minutes: '30',
   interviewer_id: '',
   interviewer_name: '',
-  location: '',
   meeting_url: '',
   agenda: '',
   outcome: 'pending',
   recommendation: '',
   feedback: '',
   offered_ctc: '',
-  currency_code: 'INR',
   variable_pay: '0',
   signing_bonus: '0',
   start_date: today(),
@@ -377,7 +375,7 @@ export default function RecruitmentPage() {
                 {Object.entries(stats.applications.byStatus || {}).map(([status, count]) => (
                   <div key={status} className="flex justify-between text-sm">
                     <Badge variant={statusBadge(status)}>{status}</Badge>
-                    <span>{count}</span>
+                    <span>{String(count)}</span>
                   </div>
                 ))}
               </CardContent>
@@ -388,7 +386,7 @@ export default function RecruitmentPage() {
                 {Object.entries(stats.offers.byStatus || {}).map(([status, count]) => (
                   <div key={status} className="flex justify-between text-sm">
                     <Badge variant={statusBadge(status)}>{status}</Badge>
-                    <span>{count}</span>
+                    <span>{String(count)}</span>
                   </div>
                 ))}
               </CardContent>

@@ -38,7 +38,9 @@ type Action =
   | 'confirm-payment'
   | 'reject-payment'
   | 'transmit-file'
-  | 'ack-file';
+  | 'ack-file'
+  | 'detail-run'
+  | 'detail-payment';
 
 const FREQUENCIES = ['monthly', 'quarterly', 'annual', 'on_demand'];
 const PURPOSES = ['invoice', 'salary', 'vendor', 'utility', 'tax', 'loan', 'dividend', 'other'];

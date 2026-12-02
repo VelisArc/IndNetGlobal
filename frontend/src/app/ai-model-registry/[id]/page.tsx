@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { aiModelRegistryApi, useModel, useModelWithVersions, useVersions, useDeployments, useModelStatuses, useModelFrameworks, useModelTypes, useModelVisibilities } from '@/lib/ai-model-registry';
-import { Model, ModelVersion, ModelDeployment, ModelStatus, ModelType, ModelFramework, ModelVisibility, ModelVersionStatus, DeploymentStatus, DeploymentTarget } from '@/lib/ai-model-registry/types';
+import { Model, ModelVersion, ModelDeployment, ModelStatus, ModelType, ModelFramework, ModelVisibility, ModelVersionStatus, DeploymentStatus, DeploymentTarget, UpdateModelDto } from '@/lib/ai-model-registry/types';
 import { Button, Input, Textarea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Badge, Card, CardContent, CardHeader, CardTitle, Tabs, TabsList, TabsTrigger, TabsContent, Table, TableHeader, TableRow, TableHead, TableBody, TableCell, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, Label, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel, Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui';
 import { Edit, Trash2, Download, Eye, Copy, Github, FileText, Box, Rocket, AlertTriangle, Clock, CheckCircle, XCircle, Loader2, BarChart2, GitBranch, History, RefreshCw, Plus, ChevronDown, ChevronUp, ExternalLink, Settings, Share2, Tag, Brain, Cpu, HardDrive, Database, Zap, Shield, Users, Globe, Lock, Unlock, Package, ArrowUpRight } from '@/components/icons/lucide-fallback';
 import { formatDistanceToNow, format } from 'date-fns';
@@ -14,7 +14,7 @@ export default function ModelDetailPage() {
   const modelId = params.id as string;
   const [activeTab, setActiveTab] = useState('overview');
   const [showEditDialog, setShowEditDialog] = useState(false);
-  const [editForm, setEditForm] = useState<Partial<Model>>({});
+  const [editForm, setEditForm] = useState<UpdateModelDto>({});
 
   const { data: model, isLoading: modelLoading, error: modelError, refetch: refetchModel } = useModel(modelId);
   const { data: versionsData, isLoading: versionsLoading } = useVersions(modelId);

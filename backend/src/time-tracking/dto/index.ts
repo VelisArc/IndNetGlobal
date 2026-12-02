@@ -14,7 +14,7 @@ import {
   IsDecimal,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { TimeEntryStatus, TimeEntryType, TimesheetStatus, TimeOffType, TimeOffStatus } from '../entities/time-entry.entity';
+import { TimeEntryStatus, TimeEntryType, TimesheetStatus, TimeOffType, TimeOffStatus } from '../entities';
 
 export class CreateTimeEntryDto {
   @IsUUID()

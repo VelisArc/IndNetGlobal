@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   ConflictException,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -56,7 +57,7 @@ import {
 } from '../dto/integration-marketplace.dto';
 
 import { AuthService } from '../../auth/services/auth.service';
-import { NotificationsService } from '../../notifications/notifications.service';
+import { NotificationService } from '../../notifications/services/notification.service';
 import { CryptoService } from '../../auth/services/crypto.service';
 import { IntegrationConnectorsService } from '../../integration-connectors/service';
 
@@ -87,14 +88,15 @@ export class IntegrationMarketplaceService {
     @InjectRepository(IntegrationMarketplaceTemplate)
     private readonly templateRepository: Repository<IntegrationMarketplaceTemplate>,
 
-    private readonly configService: ConfigService,
-    private readonly eventEmitter: EventEmitter2,
-    private readonly authService: AuthService,
-    private readonly notificationsService: NotificationsService,
-    private readonly cryptoService: CryptoService,
-    private readonly httpService: HttpService,
+    @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+    @Optional() private readonly authService?: AuthService,
+    @Optional() private readonly notificationsService?: NotificationService,
+    @Optional() private readonly cryptoService?: CryptoService,
+    @Optional() private readonly httpService?: HttpService,
+    @Optional()
     @Inject(forwardRef(() => IntegrationConnectorsService))
-    private readonly connectorsService: IntegrationConnectorsService,
+    private readonly connectorsService?: IntegrationConnectorsService,
   ) {}
 
   // ==================== CONNECTOR MANAGEMENT ====================
@@ -1669,5 +1671,458 @@ export class IntegrationMarketplaceService {
       .execute();
 
     this.logger.log('Daily cleanup completed');
+  }
+
+  // ==================== CONTROLLER COMPATIBILITY API ====================
+
+  private mapConnectorToUi(connector: IntegrationConnector) {
+    return {
+      ...connector,
+      type: (connector.metadata as any)?.type || 'saas',
+      authenticationType: connector.authentication?.type || AuthenticationType.NONE,
+      isFree: connector.marketplace?.pricingModel === 'free' || Number(connector.marketplace?.price || 0) === 0,
+      priceMonthly: Number((connector.metadata as any)?.priceMonthly ?? connector.marketplace?.price ?? 0),
+      priceYearly: Number((connector.metadata as any)?.priceYearly ?? 0),
+      longDescription: (connector.metadata as any)?.longDescription ?? connector.description,
+      manifest: (connector.metadata as any)?.manifest ?? {},
+    };
+  }
+
+  async createIntegration(
+    organizationId: string,
+    _publisherId: string,
+    data: Record<string, any>,
+    userId: string,
+  ) {
+    const slugBase = String(data.name || 'integration')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'integration';
+    const slug = `${slugBase}-${Date.now().toString(36)}`;
+    const entity = this.connectorRepository.create({
+      organizationId,
+      publisherId: userId,
+      name: String(data.name || 'Untitled Integration'),
+      slug,
+      description: data.description || '',
+      category: data.category || ConnectorCategory.CUSTOM,
+      status: ConnectorStatus.DRAFT,
+      visibility: ConnectorVisibility.ORGANIZATION,
+      authentication: {
+        type: data.authenticationType || AuthenticationType.NONE,
+        config: data.authenticationConfig || {},
+        fields: [],
+        oauth2: data.oauthConfig || null,
+        testConnection: null,
+      },
+      marketplace: {
+        price: Number(data.priceMonthly || 0),
+        currency: 'USD',
+        pricingModel: data.isFree ? 'free' : 'subscription',
+        tiers: [],
+        trialDays: 14,
+        license: 'Proprietary',
+        supportLevel: 'standard',
+        sla: { responseTimeHours: 24, uptimePercent: 99.9, supportChannels: ['email'], escalationPath: [] },
+        categories: [data.category || ConnectorCategory.CUSTOM],
+        featured: false,
+        verified: false,
+        certified: false,
+        publisher: { name: 'Organization Publisher', email: '', website: null, supportEmail: null, verified: false },
+      },
+      metadata: {
+        type: data.type || 'saas',
+        longDescription: data.longDescription,
+        manifest: data.manifest || {},
+        configuration: data.configuration || {},
+        priceMonthly: Number(data.priceMonthly || 0),
+        priceYearly: Number(data.priceYearly || 0),
+      },
+    } as any);
+    const saved = (await this.connectorRepository.save(entity)) as unknown as IntegrationConnector;
+    return this.mapConnectorToUi(saved);
+  }
+
+  async getIntegrations(organizationId: string, query: Record<string, any> = {}) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
+    const qb = this.connectorRepository
+      .createQueryBuilder('c')
+      .where('(c.visibility IN (:...vis) OR c.organizationId = :organizationId)', {
+        vis: [ConnectorVisibility.PUBLIC, ConnectorVisibility.MARKETPLACE],
+        organizationId,
+      })
+      .andWhere('c.deletedAt IS NULL');
+
+    if (query.category) qb.andWhere('c.category = :category', { category: query.category });
+    if (query.status) qb.andWhere('c.status = :status', { status: query.status });
+    if (query.publisherId) qb.andWhere('c.publisherId = :publisherId', { publisherId: query.publisherId });
+    if (query.search) {
+      qb.andWhere('(LOWER(c.name) LIKE :q OR LOWER(COALESCE(c.description, \'\')) LIKE :q)', {
+        q: `%${String(query.search).toLowerCase()}%`,
+      });
+    }
+
+    qb.orderBy('c.createdAt', query.sortOrder === 'ASC' ? 'ASC' : 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    const [rows, total] = await qb.getManyAndCount();
+    return {
+      data: rows.map((r) => this.mapConnectorToUi(r)),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async searchIntegrations(organizationId: string, q: string, options: Record<string, any> = {}) {
+    return this.getIntegrations(organizationId, { ...options, search: q });
+  }
+
+  async getIntegration(id: string, organizationId: string) {
+    const connector = await this.connectorRepository.findOne({ where: { id } });
+    if (!connector || (connector.visibility === ConnectorVisibility.PRIVATE && connector.organizationId !== organizationId)) {
+      throw new NotFoundException(`Integration ${id} not found`);
+    }
+    return this.mapConnectorToUi(connector);
+  }
+
+  async updateIntegration(id: string, organizationId: string, data: Record<string, any>, userId: string) {
+    const connector = await this.getConnectorEntity(id, organizationId);
+    if (data.name !== undefined) connector.name = data.name;
+    if (data.description !== undefined) connector.description = data.description;
+    if (data.category !== undefined) connector.category = data.category;
+    connector.metadata = { ...(connector.metadata || {}), ...data, updatedBy: userId };
+    const saved = await this.connectorRepository.save(connector);
+    return this.mapConnectorToUi(saved);
+  }
+
+  async deleteIntegration(organizationId: string, id: string, userId: string): Promise<void> {
+    await this.deleteConnector(id, organizationId, userId);
+  }
+
+  async approveIntegration(organizationId: string, id: string, userId: string) {
+    const connector = await this.getConnectorEntity(id, organizationId);
+    connector.status = ConnectorStatus.PUBLISHED;
+    connector.publishedAt = new Date();
+    connector.metadata = { ...(connector.metadata || {}), approvedBy: userId, approvedAt: new Date().toISOString() };
+    const saved = await this.connectorRepository.save(connector);
+    return this.mapConnectorToUi(saved);
+  }
+
+  async rejectIntegration(id: string, organizationId: string, userId: string, reason: string) {
+    const connector = await this.getConnectorEntity(id, organizationId);
+    connector.status = ConnectorStatus.REJECTED;
+    connector.metadata = { ...(connector.metadata || {}), rejectedBy: userId, rejectionReason: reason };
+    const saved = await this.connectorRepository.save(connector);
+    return this.mapConnectorToUi(saved);
+  }
+
+  async publishIntegration(organizationId: string, id: string, userId: string) {
+    await this.publishConnector(id, organizationId, userId);
+    return this.getIntegration(id, organizationId);
+  }
+
+  async createIntegrationVersion(
+    integrationId: string,
+    organizationId: string,
+    data: { version: string; changelog?: string; manifest?: Record<string, any>; configuration?: Record<string, any> },
+    userId: string,
+  ) {
+    const connector = await this.getConnectorEntity(integrationId, organizationId);
+    const version = this.versionRepository.create({
+      connectorId: connector.id,
+      version: data.version,
+      changelog: data.changelog || '',
+      breakingChanges: false,
+      minPlatformVersion: '1.0.0',
+      deprecated: false,
+      artifacts: { packageUrl: '', checksum: '', sizeBytes: 0, signature: null },
+      metadata: { manifest: data.manifest || {}, configuration: data.configuration || {}, createdBy: userId },
+    });
+    return this.versionRepository.save(version);
+  }
+
+  async getVersions(integrationId: string, organizationId: string) {
+    await this.getIntegration(integrationId, organizationId);
+    return this.versionRepository.find({
+      where: { connectorId: integrationId },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async publishVersion(organizationId: string, id: string, userId: string) {
+    const version = await this.versionRepository.findOne({ where: { id } });
+    if (!version) throw new NotFoundException(`Version ${id} not found`);
+    await this.getConnectorEntity(version.connectorId, organizationId);
+    version.releasedAt = new Date();
+    version.metadata = { ...(version.metadata || {}), status: 'published', publishedBy: userId };
+    return this.versionRepository.save(version);
+  }
+
+  async installIntegration(
+    integrationId: string,
+    organizationId: string,
+    data: { versionId?: string; configuration?: Record<string, any>; credentials?: Record<string, any>; customConfig?: Record<string, any> },
+    userId: string,
+  ) {
+    const connector = await this.connectorRepository.findOne({ where: { id: integrationId } });
+    if (!connector) throw new NotFoundException(`Integration ${integrationId} not found`);
+    const installation = this.installationRepository.create({
+      connectorId: integrationId,
+      organizationId,
+      installedById: userId,
+      version: connector.versioning?.currentVersion || '1.0.0',
+      configuration: data.configuration || data.customConfig || {},
+      credentials: data.credentials || {},
+      customMappings: {},
+      enabledFeatures: { triggers: [], actions: [], objects: [] },
+      limits: { maxExecutionsPerMonth: 10000, maxConcurrentExecutions: 10, maxDataVolumeMb: 1000, customLimits: {} },
+      status: { state: 'active', progress: 100, error: null, lastSyncAt: new Date().toISOString(), lastErrorAt: null, health: 'healthy' },
+      subscription: { tier: 'free', status: 'active', currentPeriodStart: new Date().toISOString(), currentPeriodEnd: null, cancelAtPeriodEnd: false, paymentMethodId: null },
+      usage: { executionsThisMonth: 0, dataVolumeMb: 0, avgLatencyMs: 0, errorRate: 0, lastExecutionAt: null, topTriggers: [], topActions: [] },
+      metadata: { versionId: data.versionId },
+    });
+    const saved = await this.installationRepository.save(installation);
+    return { ...saved, integrationId: saved.connectorId, status: saved.status?.state || 'active', installedAt: saved.createdAt };
+  }
+
+  async getInstallations(organizationId: string, status?: string) {
+    const rows = await this.installationRepository.find({
+      where: { organizationId },
+      order: { createdAt: 'DESC' },
+    });
+    const mapped = rows.map((r) => ({
+      ...r,
+      integrationId: r.connectorId,
+      status: r.status?.state || 'active',
+      lastSyncAt: r.status?.lastSyncAt || null,
+      installedAt: r.createdAt,
+    }));
+    return status ? mapped.filter((r) => r.status === status) : mapped;
+  }
+
+  async getInstallation(id: string, organizationId: string) {
+    const inst = await this.installationRepository.findOne({ where: { id, organizationId } });
+    if (!inst) throw new NotFoundException(`Installation ${id} not found`);
+    return {
+      ...inst,
+      integrationId: inst.connectorId,
+      status: inst.status?.state || 'active',
+      lastSyncAt: inst.status?.lastSyncAt || null,
+      installedAt: inst.createdAt,
+    };
+  }
+
+  async updateInstallation(
+    id: string,
+    organizationId: string,
+    data: { configuration?: Record<string, any>; credentials?: Record<string, any>; customConfig?: Record<string, any> },
+    userId: string,
+  ) {
+    const inst = await this.installationRepository.findOne({ where: { id, organizationId } });
+    if (!inst) throw new NotFoundException(`Installation ${id} not found`);
+    if (data.configuration || data.customConfig) {
+      inst.configuration = { ...(inst.configuration || {}), ...(data.configuration || {}), ...(data.customConfig || {}) };
+    }
+    if (data.credentials) inst.credentials = data.credentials;
+    inst.metadata = { ...(inst.metadata || {}), updatedBy: userId };
+    const saved = await this.installationRepository.save(inst);
+    return { ...saved, integrationId: saved.connectorId, status: saved.status?.state || 'active', installedAt: saved.createdAt };
+  }
+
+  async uninstallIntegration(organizationId: string, id: string, userId: string): Promise<void> {
+    await this.uninstallConnector(id, organizationId, userId);
+  }
+
+  async syncInstallation(id: string, organizationId: string) {
+    const inst = await this.installationRepository.findOne({ where: { id, organizationId } });
+    if (!inst) throw new NotFoundException(`Installation ${id} not found`);
+    inst.status = { ...(inst.status || { state: 'active', progress: 100, error: null, lastErrorAt: null, health: 'healthy' }), lastSyncAt: new Date().toISOString() };
+    await this.installationRepository.save(inst);
+    return { id: inst.id, synced: true, lastSyncAt: inst.status.lastSyncAt };
+  }
+
+  async createIntegrationReview(
+    integrationId: string,
+    organizationId: string,
+    data: { rating: number; title?: string; comment?: string },
+    userId: string,
+  ) {
+    return this.createReview(
+      integrationId,
+      { rating: data.rating, title: data.title || '', content: data.comment || '', ratings: {} as any, useCase: {} as any } as ReviewDto,
+      organizationId,
+      userId,
+    );
+  }
+
+  async getReviews(integrationId: string, _organizationId: string) {
+    return this.reviewRepository.find({
+      where: { connectorId: integrationId },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async moderateReview(id: string, organizationId: string, data: { status: string; notes?: string }, userId: string) {
+    const review = await this.reviewRepository.findOne({ where: { id, organizationId } });
+    if (!review) throw new NotFoundException(`Review ${id} not found`);
+    review.helpful = data.status === 'approved';
+    const saved = await this.reviewRepository.save(review);
+    return { ...saved, status: data.status, notes: data.notes, moderatedBy: userId };
+  }
+
+  async createCategory(organizationId: string, data: Record<string, any>, userId: string) {
+    const tpl = this.templateRepository.create({
+      organizationId,
+      createdById: userId,
+      name: String(data.name || 'Category'),
+      slug: `cat-${Date.now().toString(36)}`,
+      description: data.description || '',
+      category: String(data.name || 'custom').toLowerCase(),
+      tags: ['__category__'],
+      connectors: [],
+      flowTemplate: { trigger: {}, steps: [] },
+      parameters: [],
+      useCases: [],
+      marketplace: { featured: false, difficulty: 'beginner', estimatedSetupMinutes: 5 },
+      status: 'published',
+      metadata: { kind: 'category', parentId: data.parentId || null, order: data.order || 0, icon: data.icon || null },
+    } as any);
+    return this.templateRepository.save(tpl);
+  }
+
+  async getCategories(organizationId: string, parentId?: string) {
+    const templates = await this.templateRepository.find({ where: { organizationId } });
+    const cats = templates.filter((t) => (t.metadata as any)?.kind === 'category');
+    return parentId ? cats.filter((c) => (c.metadata as any)?.parentId === parentId) : cats;
+  }
+
+  async getCategoryTree(organizationId: string) {
+    return this.getCategories(organizationId);
+  }
+
+  async createCollection(organizationId: string, data: Record<string, any>, userId: string) {
+    const tpl = this.templateRepository.create({
+      organizationId,
+      createdById: userId,
+      name: String(data.name || 'Collection'),
+      slug: `col-${Date.now().toString(36)}`,
+      description: data.description || '',
+      category: 'collection',
+      tags: ['__collection__'],
+      connectors: (data.integrationIds || []).map((id: string) => ({ connectorId: id, role: 'member', required: false })),
+      flowTemplate: { trigger: {}, steps: [] },
+      parameters: [],
+      useCases: [],
+      marketplace: { featured: Boolean(data.isFeatured), difficulty: 'beginner', estimatedSetupMinutes: 5 },
+      status: data.isPublic ? 'published' : 'draft',
+      metadata: { kind: 'collection', integrationIds: data.integrationIds || [], isPublic: Boolean(data.isPublic), isFeatured: Boolean(data.isFeatured) },
+    } as any);
+    return this.templateRepository.save(tpl);
+  }
+
+  async getCollections(organizationId: string, isPublic?: boolean) {
+    const templates = await this.templateRepository.find({ where: { organizationId } });
+    const cols = templates
+      .filter((t) => (t.metadata as any)?.kind === 'collection')
+      .map((t) => ({
+        ...t,
+        integrationIds: (t.metadata as any)?.integrationIds || [],
+        isPublic: Boolean((t.metadata as any)?.isPublic),
+        isFeatured: Boolean((t.metadata as any)?.isFeatured),
+      }));
+    return isPublic === undefined ? cols : cols.filter((c) => c.isPublic === Boolean(isPublic));
+  }
+
+  async addToCollection(id: string, organizationId: string, integrationId: string) {
+    const col = await this.templateRepository.findOne({ where: { id, organizationId } });
+    if (!col) throw new NotFoundException(`Collection ${id} not found`);
+    const ids: string[] = Array.isArray((col.metadata as any)?.integrationIds) ? (col.metadata as any).integrationIds : [];
+    if (!ids.includes(integrationId)) ids.push(integrationId);
+    col.metadata = { ...(col.metadata || {}), integrationIds: ids };
+    return this.templateRepository.save(col);
+  }
+
+  async removeFromCollection(id: string, organizationId: string, integrationId: string) {
+    const col = await this.templateRepository.findOne({ where: { id, organizationId } });
+    if (!col) throw new NotFoundException(`Collection ${id} not found`);
+    const ids: string[] = (Array.isArray((col.metadata as any)?.integrationIds) ? (col.metadata as any).integrationIds : []).filter(
+      (x: string) => x !== integrationId,
+    );
+    col.metadata = { ...(col.metadata || {}), integrationIds: ids };
+    return this.templateRepository.save(col);
+  }
+
+  async getDeveloperProfile(organizationId: string) {
+    const templates = await this.templateRepository.find({ where: { organizationId } });
+    const profile = templates.find((t) => (t.metadata as any)?.kind === 'developer_profile');
+    if (!profile) return null;
+    return {
+      id: profile.id,
+      organizationId: profile.organizationId,
+      displayName: profile.name,
+      bio: profile.description,
+      socialLinks: (profile.metadata as any)?.socialLinks || {},
+    };
+  }
+
+  async updateDeveloperProfile(organizationId: string, data: Record<string, any>, userId: string) {
+    const templates = await this.templateRepository.find({ where: { organizationId } });
+    let profile = templates.find((t) => (t.metadata as any)?.kind === 'developer_profile');
+    if (!profile) {
+      profile = this.templateRepository.create({
+        organizationId,
+        createdById: userId,
+        name: data.displayName || 'Developer',
+        slug: `dev-${organizationId.slice(0, 8)}`,
+        description: data.bio || '',
+        category: 'profile',
+        tags: ['__developer_profile__'],
+        connectors: [],
+        flowTemplate: { trigger: {}, steps: [] },
+        parameters: [],
+        useCases: [],
+        marketplace: { featured: false, difficulty: 'beginner', estimatedSetupMinutes: 0 },
+        status: 'published',
+        metadata: { kind: 'developer_profile', socialLinks: data.socialLinks || {} },
+      } as any);
+    } else {
+      if (data.displayName !== undefined) profile.name = data.displayName;
+      if (data.bio !== undefined) profile.description = data.bio;
+      profile.metadata = { ...(profile.metadata || {}), socialLinks: data.socialLinks ?? (profile.metadata as any)?.socialLinks ?? {} };
+    }
+    const saved = await this.templateRepository.save(profile);
+    return {
+      id: saved.id,
+      organizationId: saved.organizationId,
+      displayName: saved.name,
+      bio: saved.description,
+      socialLinks: (saved.metadata as any)?.socialLinks || {},
+    };
+  }
+
+  async getDeveloperIntegrations(organizationId: string, publisherId: string) {
+    const rows = await this.connectorRepository.find({ where: { organizationId, publisherId } });
+    return rows.map((r) => this.mapConnectorToUi(r));
+  }
+
+  async getAnalytics(id: string, organizationId: string, _startDate: Date, _endDate: Date) {
+    const connector = await this.connectorRepository.findOne({ where: { id, organizationId } });
+    if (!connector) return [];
+    return [
+      {
+        id: connector.id,
+        integrationId: connector.id,
+        organizationId,
+        date: new Date().toISOString().slice(0, 10),
+        views: 0,
+        installs: connector.installCount || 0,
+        uninstalls: 0,
+        conversions: connector.activeInstallCount || 0,
+      },
+    ];
   }
 }

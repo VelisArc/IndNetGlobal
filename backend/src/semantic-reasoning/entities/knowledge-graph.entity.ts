@@ -64,7 +64,7 @@ export class KnowledgeGraph {
     properties: Record<string, any>;
     directed: boolean;
     confidence: number;
-    source: string;
+    provenance_source?: string;
     created_at: Date;
     updated_at: Date;
     metadata: Record<string, any>;

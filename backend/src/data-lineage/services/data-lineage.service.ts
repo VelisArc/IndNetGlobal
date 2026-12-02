@@ -4,8 +4,6 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
 
 export interface DataLineageNode {
   id: string;
@@ -31,12 +29,7 @@ export class DataLineageService {
   private readonly nodes: Map<string, DataLineageNode[]> = new Map();
   private readonly edges: Map<string, DataLineageEdge[]> = new Map();
 
-  constructor(
-    @InjectRepository(DataLineageNode)
-    private readonly nodeRepo: Repository<DataLineageNode>,
-    @InjectRepository(DataLineageEdge)
-    private readonly edgeRepo: Repository<DataLineageEdge>,
-  ) {}
+  constructor() {}
 
   // ============================================================
   // NODE MANAGEMENT

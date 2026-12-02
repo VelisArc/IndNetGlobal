@@ -90,6 +90,8 @@ interface Form {
   off_task_due_date: string;
   off_task_order_index: string;
   off_task_notes: string;
+  target_id: string;
+  status: string;
 }
 
 const emptyForm = (): Form => ({
@@ -102,6 +104,7 @@ const emptyForm = (): Form => ({
   notice_period_days: '30', off_notes: '', off_task_id: '', off_task_process_id: '', off_task_title: '',
   off_task_category: 'clearance', off_task_status: 'pending', off_task_assignee_id: '', off_task_assignee_name: '',
   off_task_due_date: today(), off_task_order_index: '0', off_task_notes: '',
+  target_id: '', status: 'active',
 });
 
 export default function EmployeeOnboardingPage() {

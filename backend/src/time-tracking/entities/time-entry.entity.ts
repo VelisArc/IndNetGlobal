@@ -11,8 +11,23 @@ import {
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 
-export type TimeEntryStatus = 'open' | 'submitted' | 'approved' | 'rejected' | 'locked';
-export type TimeEntryType = 'regular' | 'overtime' | 'pto' | 'holiday' | 'break';
+export const TimeEntryStatus = {
+  OPEN: 'open',
+  SUBMITTED: 'submitted',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  LOCKED: 'locked',
+} as const;
+export type TimeEntryStatus = (typeof TimeEntryStatus)[keyof typeof TimeEntryStatus];
+
+export const TimeEntryType = {
+  REGULAR: 'regular',
+  OVERTIME: 'overtime',
+  PTO: 'pto',
+  HOLIDAY: 'holiday',
+  BREAK: 'break',
+} as const;
+export type TimeEntryType = (typeof TimeEntryType)[keyof typeof TimeEntryType];
 
 @Entity('time_entries')
 export class TimeEntry {

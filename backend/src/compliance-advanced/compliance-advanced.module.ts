@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AdvancedComplianceService } from './compliance-advanced.service';
+import {
+  AdvancedComplianceService,
+  ComplianceAdvancedService,
+  ComplianceScreeningService,
+} from './compliance-advanced.service';
 import { AdvancedComplianceController } from './compliance-advanced.controller';
 import { RegulatoryFiling } from './entities/regulatory-filing.entity';
 import { ComplianceAudit } from './entities/compliance-audit.entity';
@@ -16,7 +20,16 @@ import { NotificationsModule } from '../notifications/notifications.module';
     TypeOrmModule.forFeature([RegulatoryFiling, ComplianceAudit]),
   ],
   controllers: [AdvancedComplianceController],
-  providers: [AdvancedComplianceService],
-  exports: [AdvancedComplianceService],
+  providers: [
+    AdvancedComplianceService,
+    { provide: ComplianceAdvancedService, useExisting: AdvancedComplianceService },
+    { provide: ComplianceScreeningService, useExisting: AdvancedComplianceService },
+  ],
+  exports: [
+    AdvancedComplianceService,
+    ComplianceAdvancedService,
+    ComplianceScreeningService,
+  ],
 })
 export class AdvancedComplianceModule {}
+export { AdvancedComplianceModule as ComplianceAdvancedModule };

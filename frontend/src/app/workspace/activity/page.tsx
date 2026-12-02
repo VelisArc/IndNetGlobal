@@ -157,7 +157,7 @@ export default function ActivityPage() {
     data: events,
     columns,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: useReactTable,
+    getPaginationRowModel: getPaginationRowModel(),
   });
 
   if (loading) {

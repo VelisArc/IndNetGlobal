@@ -106,22 +106,22 @@ export class FederatedModel {
   })
   privacyLevel: PrivacyLevel;
 
-  @Column({ type: 'jsonb', name='privacy_config', default: '{}' })
+  @Column({ type: 'jsonb', name: 'privacy_config', default: '{}' })
   privacyConfig: Record<string, unknown>;
 
-  @Column({ type: 'jsonb', name='tags', default: '[]' })
+  @Column({ type: 'jsonb', name: 'tags', default: '[]' })
   tags: string[];
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'boolean', name='is_active', default: true })
+  @Column({ type: 'boolean', name: 'is_active', default: true })
   isActive: boolean;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
-  @Column({ type: 'varchar', length=200, name='created_by_name', nullable: true })
+  @Column({ type: 'varchar', length=200, name: 'created_by_name', nullable: true })
   createdByName: string | null;
 
   @CreateDateColumn({ name: 'created_at' })

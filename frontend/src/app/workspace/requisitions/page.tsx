@@ -74,7 +74,7 @@ const STATUS_COLORS: Record<RequisitionStatus, 'default' | 'primary' | 'secondar
   converted: 'primary',
 };
 
-const PRIORITY_COLORS: Record<PriorityLevel, 'default' | 'secondary' | 'warning' | 'destructive'> = {
+const PRIORITY_COLORS: Record<PriorityLevel, 'default' | 'secondary' | 'warning' | 'destructive' | 'outline'> = {
   low: 'outline',
   medium: 'secondary',
   high: 'warning',
@@ -385,11 +385,11 @@ export default function RequisitionsPage() {
                   </td>
                 </tr>
               ) : (
-                table.getRowModel().getRows().map((row) => (
+                table.getRowModel().rows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50">
-                    {table.getAllColumns().map((column) => (
-                      <td key={column.id} className="px-3 py-2">
-                        {flexRender(column.columnDef, row.getCellContext())}
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id} className="px-3 py-2">
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}
                   </tr>

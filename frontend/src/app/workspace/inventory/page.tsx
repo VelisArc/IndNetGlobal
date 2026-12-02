@@ -27,7 +27,7 @@ import { ColumnDef, flexRender, getCoreRowModel, getPaginationRowModel, useReact
 
 // ---------------------------------------------------------------- types
 
-const ITEM_STATUSES = ['active', 'inactive', 'out_of_stock', ' discontinued'] as const;
+const ITEM_STATUSES = ['active', 'inactive', 'out_of_stock', 'discontinued'] as const;
 type ItemStatus = (typeof ITEM_STATUSES)[number];
 
 interface Warehouse {
@@ -125,7 +125,7 @@ export default function InventoryPage() {
     active_items: number;
     low_stock_items: number;
     total_value: number;
-    total_warehouses: number;
+    total_warehouses?: number;
   } | null>(null);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -275,7 +275,7 @@ export default function InventoryPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="">All Statuses</option>
-              {(['active', 'inactive', 'out_of_stock', ' discontinued'] as ItemStatus[]).map(status => (
+              {(['active', 'inactive', 'out_of_stock', 'discontinued'] as ItemStatus[]).map(status => (
                 <option key={status} value={status}>
                   {status.replace('_', ' ').charAt(0).toUpperCase() + status.replace('_', ' ').slice(1)}
                 </option>
@@ -285,7 +285,7 @@ export default function InventoryPage() {
         </>
       )}
 
-      {activeTab !== 'dashboard' && activeTab !== 'alerts' && (
+      {activeTab !== 'alerts' && (
         <Card className="!rounded-none border-slate-200 bg-white shadow-none">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

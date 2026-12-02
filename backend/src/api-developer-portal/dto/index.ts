@@ -10,7 +10,6 @@ import {
   Min,
   Max,
   ValidateNested,
-  Type,
 } from 'class-validator';
 import { Type as TransformType } from 'class-transformer';
 import { ApiSpecStatus, ApiEndpointStatus, ApiKeyStatus, ConsoleSessionStatus } from '../entities';

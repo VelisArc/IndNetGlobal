@@ -31,9 +31,11 @@ export class RolesGuard implements CanActivate {
     const canonicalRole = (role: string) =>
       role === 'super_admin'
         ? 'owner'
-        : role === 'workspace_owner'
+        : role === 'workspace_owner' || role === 'admin'
           ? 'org_admin'
-          : role;
+          : role === 'system_admin'
+            ? 'platform_admin'
+            : role;
     const userRole = canonicalRole(String(user.role || ''));
     // The platform owner holds every workspace capability as well as every
     // platform one. Without this, the owner account is locked out of ordinary

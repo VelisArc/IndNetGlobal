@@ -90,9 +90,6 @@ export class ScheduledReport {
   @Index()
   created_by: string;
 
-  @Column({ nullable: true })
-  timezone: string;
-
   @CreateDateColumn()
   created_at: Date;
 

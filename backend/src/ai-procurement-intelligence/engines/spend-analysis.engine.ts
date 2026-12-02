@@ -8,7 +8,7 @@ import { Product } from '../../catalog/entities/product.entity';
 import { SupplierProfile } from '../../public-profile/entities/supplier-profile.entity';
 import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity';
 import { OrderItem } from '../../procurement/entities/order-item.entity';
-import { Invoice } from '../../compliance/entities/tax-invoice.entity';
+import { TaxInvoice as Invoice } from '../../compliance/entities/tax-invoice.entity';
 import { InventoryItem } from '../../inventory/entities';
 
 import {

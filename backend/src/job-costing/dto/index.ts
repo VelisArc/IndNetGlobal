@@ -52,6 +52,42 @@ export class CreateJobDto {
   notes?: string;
 }
 
+export class UpdateProgressDto {
+  @IsNumber()
+  @Min(0)
+  percent_complete!: number;
+}
+
+export class CreateEntryDto {
+  @IsString()
+  period!: string;
+
+  @IsIn(COST_TYPES)
+  cost_type!: string;
+
+  @IsNumber()
+  @Min(0.01)
+  amount!: number;
+
+  @IsString()
+  @IsOptional()
+  reference?: string;
+}
+
+export class CreateMilestoneDto {
+  @IsString()
+  name!: string;
+
+  @IsNumber()
+  @Min(0)
+  planned_value!: number;
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  planned_pct?: number;
+}
+
 export class UpdateJobDto {
   @IsString()
   @IsOptional()

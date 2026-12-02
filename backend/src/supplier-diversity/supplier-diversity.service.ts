@@ -1492,91 +1492,21 @@ export class SupplierDiversityService {
   // TENDER REQUIREMENTS - ENHANCED METHODS
   // ============================================================================
 
-  async createTenderRequirement(user: any, body: CreateTenderRequirementDto): Promise<any> {
-    const orgId = user.organization_id as string;
-    const requirement = this.dataSource.getRepository(DiversityTenderRequirement).create({
-      organization_id: orgId,
-      requirement_name: body.requirement_name,
-      rfx_id: body.rfx_id || null,
-      min_participation_percentage: round2(body.min_participation_percentage || 0),
-      target_award_percentage: round2(body.target_award_percentage || 0),
-      enforce_on_award: body.enforce_on_award ?? false,
-      invited_supplier_ids: body.invited_supplier_ids || [],
-      diverse_participant_ids: body.diverse_participant_ids || [],
-      diverse_awarded_ids: body.diverse_awarded_ids || [],
-      status: 'draft',
-      created_by: user.id,
-    });
-    const saved = await this.dataSource.getRepository(DiversityTenderRequirement).save(requirement);
-    await this.audit(orgId, user.id, 'diversity_tender.created', 'diversity_tender', saved.id);
-    return saved;
-  }
-
-  async updateTenderRequirement(user: any, id: string, body: UpdateTenderRequirementDto): Promise<any> {
-    const orgId = user.organization_id as string;
-    const requirement = await this.getTenderRequirement(orgId, id);
-
-    if (body.requirement_name !== undefined) {
-      requirement.requirement_name = body.requirement_name;
-    }
-    if (body.min_participation_percentage !== undefined) {
-      requirement.min_participation_percentage = round2(body.min_participation_percentage);
-    }
-    if (body.target_award_percentage !== undefined) {
-      requirement.target_award_percentage = round2(body.target_award_percentage);
-    }
-    if (body.enforce_on_award !== undefined) {
-      requirement.enforce_on_award = body.enforce_on_award;
-    }
-    if (body.invited_supplier_ids !== undefined) {
-      requirement.invited_supplier_ids = body.invited_supplier_ids;
-    }
-    if (body.diverse_participant_ids !== undefined) {
-      requirement.diverse_participant_ids = body.diverse_participant_ids;
-    }
-    if (body.diverse_awarded_ids !== undefined) {
-      requirement.diverse_awarded_ids = body.diverse_awarded_ids;
-    }
-
-    const saved = await this.dataSource.getRepository(DiversityTenderRequirement).save(requirement);
-    await this.evaluateTender(orgId, id);
-    await this.audit(orgId, user.id, 'diversity_tender.updated', 'diversity_tender', id);
-    return saved;
-  }
-
-  async setTenderStatus(user: any, id: string, body: SetTenderStatusDto): Promise<any> {
-    const orgId = user.organization_id as string;
-    const requirement = await this.getTenderRequirement(orgId, id);
-
-    if (body.reason !== undefined && body.status === 'waived') {
-      requirement.waiver_reason = body.reason;
-    }
-
-    requirement.status = body.status as any;
-    const saved = await this.dataSource.getRepository(DiversityTenderRequirement).save(requirement);
-
-    await this.audit(orgId, user.id, 'diversity_tender.status_changed', 'diversity_tender', id, {
-      to: body.status,
-      reason: body.reason,
-    });
-    return saved;
-  }
-
   async updateTenderParticipants(user: any, id: string, body: any): Promise<any> {
     const orgId = user.organization_id as string;
     const requirement = await this.getTenderRequirement(orgId, id);
 
     if (body.invited_supplier_ids !== undefined) {
-      requirement.invited_supplier_ids = body.invited_supplier_ids;
+      requirement.invited_supplier_ids = uuidList(body.invited_supplier_ids, 'invited_supplier_ids');
     }
     if (body.diverse_participant_ids !== undefined) {
-      requirement.diverse_participant_ids = body.diverse_participant_ids;
+      requirement.diverse_participant_ids = uuidList(body.diverse_participant_ids, 'diverse_participant_ids');
     }
     if (body.diverse_awarded_ids !== undefined) {
-      requirement.diverse_awarded_ids = body.diverse_awarded_ids;
+      requirement.diverse_awarded_ids = uuidList(body.diverse_awarded_ids, 'diverse_awarded_ids');
     }
 
-    const saved = await this.dataSource.getRepository(DiversityTenderRequirement).save(requirement);
+    await this.dataSource.getRepository(DiversityTenderRequirement).save(requirement);
     return this.evaluateTender(orgId, id);
   }
 
@@ -1591,44 +1521,5 @@ export class SupplierDiversityService {
     const saved = await this.dataSource.getRepository(DiversityProgramConfig).save(config);
     await this.audit(orgId, user.id, 'diversity_program.toggled', 'diversity_program_config', saved.id, { enabled });
     return saved;
-  }
-
-  async getProgramMetrics(orgId: string): Promise<any> {
-    const profiles = await this.listProfiles(orgId);
-    const assessments = await this.listAssessments(orgId);
-    const goals = await this.listGoals(orgId);
-
-    const verifiedCount = profiles.filter(p => p.verification_status === 'verified').length;
-    const activeCount = profiles.filter(p => p.status === 'active').length;
-    const avgScore = profiles.length
-      ? profiles.reduce((sum, p) => sum + Number(p.diversity_score || 0), 0) / profiles.length
-      : 0;
-
-    const goalAchievements = goals.filter(g => g.status === 'achieved').length;
-
-    return {
-      profiles: {
-        total: profiles.length,
-        verified: verifiedCount,
-        active: activeCount,
-        pending_verification: profiles.filter(p => p.verification_status === 'pending').length,
-      },
-      assessments: {
-        total: assessments.length,
-        average_score: round2(avgScore),
-        band_distribution: {
-          excellent: assessments.filter(a => a.score_band === 'excellent').length,
-          strong: assessments.filter(a => a.score_band === 'strong').length,
-          developing: assessments.filter(a => a.score_band === 'developing').length,
-          weak: assessments.filter(a => a.score_band === 'weak').length,
-        },
-      },
-      goals: {
-        total: goals.length,
-        achieved: goalAchievements,
-        at_risk: goals.filter(g => g.status === 'at_risk').length,
-        missed: goals.filter(g => g.status === 'missed').length,
-      },
-    };
   }
 }

@@ -15,6 +15,7 @@ import {
   RECONCILIATION_STATUS,
 } from './entities/reconciliation-match.entity';
 import {
+  requireEnum,
   requireFields,
   requireNumber,
   requireString,
@@ -191,7 +192,7 @@ export class AutomatedReconciliationService {
         if (bestMatch) {
           matchedPairs.push({
             bank_line_id: bankLine.line_id,
-            erp_line_id: erp.line_id,
+            erp_line_id: bestMatch.line_id,
             match_type: 'exact',
             confidence: 100,
             amount: bankLine.amount,

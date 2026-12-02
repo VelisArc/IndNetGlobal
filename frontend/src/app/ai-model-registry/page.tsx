@@ -82,7 +82,7 @@ export default function AIModelRegistryPage() {
   };
 
   const handleSort = (sortBy: ModelListFilters['sortBy']) => {
-    const newSortOrder = filters.sortBy === sortBy && filters.sortOrder === 'DESC' ? 'ASC' : 'DESC';
+    const newSortOrder: 'ASC' | 'DESC' = filters.sortBy === sortBy && filters.sortOrder === 'DESC' ? 'ASC' : 'DESC';
     const newFilters = { ...filters, sortBy, sortOrder: newSortOrder };
     setFilters(newFilters);
     

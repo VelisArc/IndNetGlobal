@@ -11,7 +11,14 @@ import {
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 
-export type TimesheetStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'locked';
+export const TimesheetStatus = {
+  DRAFT: 'draft',
+  SUBMITTED: 'submitted',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  LOCKED: 'locked',
+} as const;
+export type TimesheetStatus = (typeof TimesheetStatus)[keyof typeof TimesheetStatus];
 
 @Entity('time_sheets')
 export class Timesheet {

@@ -220,3 +220,49 @@ export function rollupJobs(
   totals.profit = round2(totals.revenue - totals.cost);
   return { jobs: rollups, totals };
 }
+
+/** Sum of posted cost amounts rounded to 2 decimal places. */
+export function actualCost(amounts: number[]): number {
+  return round2((amounts || []).reduce((sum, v) => sum + Math.max(0, Number(v) || 0), 0));
+}
+
+/** Sum of planned values for milestones marked achieved (or all planned milestones). */
+export function plannedValue(
+  milestones: Array<{ planned_value: number; achieved?: boolean }>,
+): number {
+  return round2(
+    (milestones || []).reduce((sum, m) => sum + Math.max(0, Number(m.planned_value) || 0), 0),
+  );
+}
+
+/** Cost-based percentage complete clamped to [0, 100]. */
+export function costBasedPercentComplete(budgetAtCompletion: number, actual: number): number {
+  const bac = Math.max(0, Number(budgetAtCompletion) || 0);
+  if (bac <= 0) return 0;
+  return round2(Math.min(100, (Math.max(0, Number(actual) || 0) / bac) * 100));
+}
+
+/** Earned-value summary computed from BAC, percent complete, AC and PV. */
+export function evmSummary(input: {
+  budgetAtCompletion: number;
+  percentComplete: number;
+  actualCost: number;
+  plannedValue: number;
+}) {
+  const bac = Math.max(0, Number(input.budgetAtCompletion) || 0);
+  const pct = Math.max(0, Math.min(100, Number(input.percentComplete) || 0));
+  const ev = round2(bac * (pct / 100));
+  const metrics = earnedValue({
+    budgetAtCompletion: bac,
+    actualCost: input.actualCost,
+    plannedValue: input.plannedValue,
+    earnedValue: ev,
+  });
+  return {
+    budget_at_completion: round2(bac),
+    earned_value: ev,
+    actual_cost: round2(input.actualCost),
+    planned_value: round2(input.plannedValue),
+    ...metrics,
+  };
+}

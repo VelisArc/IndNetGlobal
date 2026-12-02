@@ -59,14 +59,14 @@ export function PermissionTemplatesTab() {
 
   const { data: templates, isLoading } = useQuery({
     queryKey: ['permission-templates', orgId],
-    queryFn: () => listPermissionTemplates(orgId, { status: 'active' }),
+    queryFn: () => listPermissionTemplates(orgId || '', { status: 'active' }),
     enabled: !!orgId && !!user,
     staleTime: 5 * 60 * 1000,
   });
 
   const createMutation = useMutation({
     mutationFn: (data: Omit<PermissionTemplate, 'id' | 'organization_id' | 'status' | 'is_system' | 'created_at' | 'updated_at' | 'inheritance_level'>) =>
-      createPermissionTemplate(orgId, data),
+      createPermissionTemplate(orgId || '', data),
     onSuccess: () => {
       queryClient.invalidateQueries(['permission-templates', orgId]);
       setCreateDialogOpen(false);
@@ -79,7 +79,7 @@ export function PermissionTemplatesTab() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<PermissionTemplate> }) =>
-      updatePermissionTemplate(orgId, id, data),
+      updatePermissionTemplate(orgId || '', id, data),
     onSuccess: () => {
       queryClient.invalidateQueries(['permission-templates', orgId]);
       setEditingTemplate(null);
@@ -91,7 +91,7 @@ export function PermissionTemplatesTab() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deletePermissionTemplate(orgId, id),
+    mutationFn: (id: string) => deletePermissionTemplate(orgId || '', id),
     onSuccess: () => {
       queryClient.invalidateQueries(['permission-templates', orgId]);
       toast.success('Permission template deleted');
@@ -143,7 +143,7 @@ export function PermissionTemplatesTab() {
   };
 
   const handleDoClone = (newName: string) => {
-    if (cloningTemplate) {
+    if (cloningTemplate && orgId) {
       clonePermissionTemplate(orgId, {
         source_template_id: cloningTemplate.id,
         new_name: newName,

@@ -77,14 +77,22 @@ export function TooltipProvider({ children }: { children?: React.ReactNode; dela
   return <>{children}</>;
 }
 
-export function TooltipContent({ children, className = '' }: { children?: React.ReactNode; className?: string }) {
+export function TooltipContent({
+  children,
+  className = '',
+  side,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+}) {
   const { content, open, position, tooltipId } = useContext(TooltipContext);
   if (!open) return null;
   return (
     <div
       id={tooltipId}
       role="tooltip"
-      className={`absolute z-50 ${POSITIONS[position]} px-2 py-1 text-xs font-medium text-white bg-text rounded-md shadow-sm whitespace-nowrap animate-fade-in pointer-events-none ${className}`}
+      className={`absolute z-50 ${POSITIONS[side ?? position]} px-2 py-1 text-xs font-medium text-white bg-text rounded-md shadow-sm whitespace-nowrap animate-fade-in pointer-events-none ${className}`}
     >
       {children ?? content}
     </div>

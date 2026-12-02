@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/stores/auth-store';
 
 export function useOrganization() {
-  const { organization_id, user } = useAuthStore();
-  
+  const { user } = useAuthStore();
+  const organizationId = user?.organization_id ?? null;
+
   return {
-    orgId: organization_id,
-    organizationId: organization_id,
+    orgId: organizationId,
+    organizationId,
     user,
     isAuthenticated: !!user?.id,
   };

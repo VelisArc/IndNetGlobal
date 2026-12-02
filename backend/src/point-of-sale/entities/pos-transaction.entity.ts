@@ -12,8 +12,23 @@ import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 import { PosTerminal } from './pos-terminal.entity';
 
-export type PosTransactionStatus = 'draft' | 'completed' | 'voided' | 'refunded';
-export type PosPaymentMethod = 'cash' | 'card' | 'upi' | 'wallet' | 'cheque' | 'split';
+export const PosTransactionStatus = {
+  DRAFT: 'draft',
+  COMPLETED: 'completed',
+  VOIDED: 'voided',
+  REFUNDED: 'refunded',
+} as const;
+export type PosTransactionStatus = (typeof PosTransactionStatus)[keyof typeof PosTransactionStatus];
+
+export const PosPaymentMethod = {
+  CASH: 'cash',
+  CARD: 'card',
+  UPI: 'upi',
+  WALLET: 'wallet',
+  CHEQUE: 'cheque',
+  SPLIT: 'split',
+} as const;
+export type PosPaymentMethod = (typeof PosPaymentMethod)[keyof typeof PosPaymentMethod];
 
 @Entity('pos_transactions')
 export class PosTransaction {

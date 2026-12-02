@@ -705,8 +705,8 @@ export default function SupplierDevelopmentPage() {
   );
 }
 
-function CardHeader({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-1 items-start gap-4 border-b px-4 pt-4 pb-2">{children}</div>;
+function CardHeader({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <div className={`grid grid-cols-1 items-start gap-4 border-b px-4 pt-4 pb-2 ${className}`}>{children}</div>;
 }
 function CardTitle({ children }: { children: React.ReactNode }) {
   return <h3 className="text-lg font-semibold">{children}</h3>;

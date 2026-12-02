@@ -193,3 +193,11 @@ export class JvEvent {
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 }
+
+export {
+  JvVenture as JointVenture,
+  JvPartner as JointVenturePartner,
+  JvContribution as JointVentureContribution,
+  JvDistribution as JointVentureDistribution,
+  JvEvent as JointVentureEvent,
+};

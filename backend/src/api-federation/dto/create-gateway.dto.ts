@@ -5,9 +5,11 @@ import {
   IsNumber,
   IsBoolean,
   IsOptional,
-  Enum,
+  IsEnum,
+  ValidateNested,
   Min,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiGatewayStatus } from '../entities/api-gateway.entity';
 
 class HealthCheckConfig {

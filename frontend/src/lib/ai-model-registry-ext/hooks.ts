@@ -51,33 +51,30 @@ export const useMonitoringConfig = (modelId: string, enabled: boolean = true) =>
 
 export const useCreateMonitoringConfig = () => {
   const queryClient = useQueryClient();
-  return useMutation(
-    ({ modelId, config }: { modelId: string; config: CreateMonitoringConfigDto }) =>
+  return useMutation({
+    mutationFn: ({ modelId, config }: { modelId: string; config: CreateMonitoringConfigDto }) =>
       createMonitoringConfig(modelId, config),
-    {
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries(['monitoring-config', variables.modelId]);
-      },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries(['monitoring-config', variables.modelId]);
     },
-  );
+  });
 };
 
 export const useUpdateMonitoringConfig = () => {
   const queryClient = useQueryClient();
-  return useMutation(
-    ({ modelId, config }: { modelId: string; config: UpdateMonitoringConfigDto }) =>
+  return useMutation({
+    mutationFn: ({ modelId, config }: { modelId: string; config: UpdateMonitoringConfigDto }) =>
       updateMonitoringConfig(modelId, config),
-    {
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries(['monitoring-config', variables.modelId]);
-      },
-    }
-  );
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries(['monitoring-config', variables.modelId]);
+    },
+  });
 };
 
 export const useDeleteMonitoringConfig = () => {
   const queryClient = useQueryClient();
-  return useMutation(deleteMonitoringConfig, {
+  return useMutation({
+    mutationFn: deleteMonitoringConfig,
     onSuccess: (_, modelId) => {
       queryClient.invalidateQueries(['monitoring-config', modelId]);
     },
@@ -92,20 +89,18 @@ export const usePerformanceHistory = (modelId: string) =>
 
 export const useRecordPerformanceSnapshot = () => {
   const queryClient = useQueryClient();
-  return useMutation(
-    ({
+  return useMutation({
+    mutationFn: ({
       modelId,
       snapshot,
     }: {
       modelId: string;
       snapshot: Omit<ModelPerformanceSnapshot, 'id' | 'created_at' | 'model_id'>;
     }) => recordPerformanceSnapshot(modelId, snapshot),
-    {
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries(['performance-history', variables.modelId]);
-      },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries(['performance-history', variables.modelId]);
     },
-  );
+  });
 };
 
 // Retraining Hooks
@@ -134,16 +129,14 @@ export const useCreateRetrainingJob = () => {
 
 export const useUpdateRetrainingJob = () => {
   const queryClient = useQueryClient();
-  return useMutation(
-    ({ jobId, update }: { jobId: string; update: UpdateRetrainingJobDto }) =>
+  return useMutation({
+    mutationFn: ({ jobId, update }: { jobId: string; update: UpdateRetrainingJobDto }) =>
       updateRetrainingJob(jobId, update),
-    {
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries(['retraining-job', variables.jobId]);
-        queryClient.invalidateQueries(['retraining-jobs']);
-      },
-    }
-  );
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries(['retraining-job', variables.jobId]);
+      queryClient.invalidateQueries(['retraining-jobs']);
+    },
+  });
 };
 
 export const useCancelRetrainingJob = () => {
@@ -178,15 +171,13 @@ export const useComplianceAudits = (modelId: string) =>
 
 export const useCreateComplianceAudit = () => {
   const queryClient = useQueryClient();
-  return useMutation(
-    ({ modelId, audit }: { modelId: string; audit: CreateComplianceAuditDto }) =>
+  return useMutation({
+    mutationFn: ({ modelId, audit }: { modelId: string; audit: CreateComplianceAuditDto }) =>
       createComplianceAudit(modelId, audit),
-    {
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries(['compliance-audits', variables.modelId]);
-      },
-    }
-  );
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries(['compliance-audits', variables.modelId]);
+    },
+  });
 };
 
 // Cost Hooks

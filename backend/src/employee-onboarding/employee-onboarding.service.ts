@@ -19,6 +19,8 @@ import {
   InstanceStatus,
   OffboardingStatus,
   OffTaskStatus,
+  TaskCategory,
+  OffboardingReason,
 } from './entities';
 import { AuditService } from '../audit/audit.service';
 import {

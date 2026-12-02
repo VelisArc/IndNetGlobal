@@ -4,8 +4,6 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Between } from 'typeorm';
 
 export interface PredictionModel {
   id: string;
@@ -44,12 +42,7 @@ export class PredictiveAnalyticsService {
   private readonly models: Map<string, PredictionModel[]> = new Map();
   private readonly predictions: Map<string, PredictionResult[]> = new Map();
 
-  constructor(
-    @InjectRepository(PredictionModel)
-    private readonly modelRepo: Repository<PredictionModel>,
-    @InjectRepository(PredictionResult)
-    private readonly predictionRepo: Repository<PredictionResult>,
-  ) {}
+  constructor() {}
 
   // ============================================================
   // MODEL MANAGEMENT

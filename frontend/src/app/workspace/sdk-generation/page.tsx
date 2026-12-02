@@ -30,7 +30,7 @@ export default function SdkGenerationPage() {
   const [jobs, setJobs] = useState<SdkJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ spec_url: '', format: 'typescript' as const });
+  const [form, setForm] = useState({ spec_url: '', format: 'typescript' as string });
   const [viewing, setViewing] = useState<SdkJob | null>(null);
 
   useEffect(() => { load(); }, []);

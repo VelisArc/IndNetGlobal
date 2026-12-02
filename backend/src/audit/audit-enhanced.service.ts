@@ -513,7 +513,7 @@ export class AuditEnhancedService {
 
     const topActors = Object.entries(actorCounts)
       .map(([userId, count]) => ({ userId, count }))
-      .sort((_, __) => count)
+      .sort((a, b) => b.count - a.count)
       .slice(0, 10);
 
     const topResources = Object.entries(resourceCounts)

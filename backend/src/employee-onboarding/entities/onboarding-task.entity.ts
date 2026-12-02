@@ -6,12 +6,13 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { TaskCategory } from './onboarding-plan.entity';
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'skipped' | 'blocked';
 
 @Entity('onb_tasks')
 @Index(['organizationId'])
-@Index(['organizationId', 'plan_id'])
+@Index(['organizationId', 'planId'])
 @Index(['organizationId', 'status'])
 export class OnboardingTask {
   @PrimaryGeneratedColumn('uuid')

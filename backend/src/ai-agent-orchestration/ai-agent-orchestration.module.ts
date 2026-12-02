@@ -28,8 +28,6 @@ import {
   AiAgentFinetuningEvaluation,
   AiAgentModelRegistry,
   AiAgentPromptTemplate,
-  AiAgentCostOptimization,
-  AiAgentRegistry,
 } from './entities/index';
 
 @Module({
@@ -54,8 +52,6 @@ import {
       AiAgentFinetuningEvaluation,
       AiAgentModelRegistry,
       AiAgentPromptTemplate,
-      AiAgentCostOptimization,
-      AiAgentRegistry,
     ]),
     ScheduleModule.forRoot(),
   ],

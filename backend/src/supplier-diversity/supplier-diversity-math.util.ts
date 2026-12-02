@@ -347,3 +347,82 @@ export function trendSlope(data: number[]): number {
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
+
+export interface SpendRecord {
+  supplier_id: string | null;
+  amount: number;
+  is_diverse: boolean;
+  category: string;
+  period_key: string;
+}
+
+/**
+ * Evaluate certification validity relative to currentDate and warning window.
+ */
+export function certificationValidity(
+  expiryDate: string | Date | null | undefined,
+  currentDate: Date = new Date(),
+  warningDays: number = 90,
+): 'valid' | 'expiring' | 'expired' {
+  if (!expiryDate) return 'valid';
+  const expiry = new Date(expiryDate);
+  if (!Number.isFinite(expiry.getTime())) return 'valid';
+  const diffDays = Math.ceil((expiry.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays <= 0) return 'expired';
+  if (diffDays <= warningDays) return 'expiring';
+  return 'valid';
+}
+
+/**
+ * Derive a period key (YYYY, YYYY-Q[1-4], or YYYY-MM) from a Date and periodType.
+ */
+export function periodKeyFor(date: Date, periodType: 'annual' | 'quarterly' | 'monthly'): string {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  if (periodType === 'annual') return String(year);
+  if (periodType === 'quarterly') {
+    const q = Math.ceil(month / 3);
+    return `${year}-Q${q}`;
+  }
+  return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+/**
+ * Parse a periodKey (YYYY, YYYY-Q[1-4], YYYY-MM) into [start, end) Date bounds.
+ */
+export function periodWindow(periodKey: string): { start: Date; end: Date } {
+  const annual = /^(\d{4})$/.exec(periodKey);
+  if (annual) {
+    const y = Number(annual[1]);
+    return {
+      start: new Date(Date.UTC(y, 0, 1)),
+      end: new Date(Date.UTC(y + 1, 0, 1)),
+    };
+  }
+  const quarterly = /^(\d{4})-Q([1-4])$/.exec(periodKey);
+  if (quarterly) {
+    const y = Number(quarterly[1]);
+    const q = Number(quarterly[2]);
+    const startMonth = (q - 1) * 3;
+    return {
+      start: new Date(Date.UTC(y, startMonth, 1)),
+      end: new Date(Date.UTC(y, startMonth + 3, 1)),
+    };
+  }
+  const monthly = /^(\d{4})-(\d{2})$/.exec(periodKey);
+  if (monthly) {
+    const y = Number(monthly[1]);
+    const m = Number(monthly[2]) - 1;
+    if (m >= 0 && m <= 11) {
+      return {
+        start: new Date(Date.UTC(y, m, 1)),
+        end: new Date(Date.UTC(y, m + 1, 1)),
+      };
+    }
+  }
+  const fallbackYear = new Date().getUTCFullYear();
+  return {
+    start: new Date(Date.UTC(fallbackYear, 0, 1)),
+    end: new Date(Date.UTC(fallbackYear + 1, 0, 1)),
+  };
+}

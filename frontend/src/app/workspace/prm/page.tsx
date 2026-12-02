@@ -617,13 +617,13 @@ export default function PrmPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {[
+        {([
           { id: 'partners', label: 'Partners', icon: <Users className="h-4 w-4" /> },
           { id: 'deals', label: 'Deal Registrations', icon: <ClipboardList className="h-4 w-4" /> },
           { id: 'mdf', label: 'MDF Programs & Claims', icon: <Wallet className="h-4 w-4" /> },
           { id: 'certifications', label: 'Certifications', icon: <Award className="h-4 w-4" /> },
           { id: 'leads', label: 'Lead Distribution', icon: <Target className="h-4 w-4" /> },
-        ].map((item) => (
+        ] as const).map((item) => (
           <Button
             key={item.id}
             size="sm"

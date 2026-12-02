@@ -87,16 +87,16 @@ export class AggregationJob {
   @Column({ type: 'text', name: 'error_message', nullable: true })
   errorMessage: string | null;
 
-  @Column({ type: 'timestamp with time zone', name='started_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'started_at', nullable: true })
   startedAt: Date | null;
 
-  @Column({ type: 'timestamp with time zone', name='completed_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'completed_at', nullable: true })
   completedAt: Date | null;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

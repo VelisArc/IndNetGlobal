@@ -12,19 +12,23 @@ import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 import { ChannelPartner } from './channel-partner.entity';
 
-export type CommissionStatus =
-  | 'accrued'
-  | 'approved'
-  | 'paid'
-  | 'reversed'
-  | 'voided';
+export const CommissionStatus = {
+  ACCRUED: 'accrued',
+  APPROVED: 'approved',
+  PAID: 'paid',
+  REVERSED: 'reversed',
+  VOIDED: 'voided',
+} as const;
+export type CommissionStatus = (typeof CommissionStatus)[keyof typeof CommissionStatus];
 
-export type CommissionType =
-  | 'deal_registration'
-  | 'referral'
-  | 'resale'
-  | 'volume_bonus'
-  | 'renewal';
+export const CommissionType = {
+  DEAL_REGISTRATION: 'deal_registration',
+  REFERRAL: 'referral',
+  RESALE: 'resale',
+  VOLUME_BONUS: 'volume_bonus',
+  RENEWAL: 'renewal',
+} as const;
+export type CommissionType = (typeof CommissionType)[keyof typeof CommissionType];
 
 @Entity('partner_commissions')
 @Index(['organizationId'])

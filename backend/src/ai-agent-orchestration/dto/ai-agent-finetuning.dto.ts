@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -125,6 +125,9 @@ export class CreateFinetuningJobDto {
   @IsObject()
   metadata?: Record<string, any>;
 }
+
+
+export class UpdateFinetuningJobDto extends PartialType(CreateFinetuningJobDto) {}
 
 export class FinetuningHyperparametersDto {
   @ApiPropertyOptional()
@@ -600,6 +603,7 @@ export class CreateDatasetDto {
   metadata?: Record<string, any>;
 }
 
+
 // ==================== EVALUATION DTOS ====================
 
 export class CreateEvaluationDto {
@@ -689,6 +693,7 @@ export class CreateModelRegistryDto {
   metadata?: Record<string, any>;
 }
 
+
 // ==================== PROMPT TEMPLATE DTOS ====================
 
 export class CreatePromptTemplateDto {
@@ -742,6 +747,7 @@ export class CreatePromptTemplateDto {
   @IsObject()
   metadata?: Record<string, any>;
 }
+
 
 // ==================== QUERY DTOS ====================
 

@@ -1196,7 +1196,7 @@ export class QualityService {
       },
       trends,
       top_suppliers: topSuppliers,
-      defect_breakdown,
+      defect_breakdown: defectBreakdown,
     };
   }
 }

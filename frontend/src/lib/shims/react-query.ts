@@ -50,7 +50,7 @@ export class QueryClient {
   }
 
   invalidateQueries(filters?: QueryKey | { queryKey?: QueryKey }): void {
-    const queryKey = Array.isArray(filters) ? (filters as QueryKey) : filters?.queryKey;
+    const queryKey = Array.isArray(filters) ? (filters as QueryKey) : (filters as { queryKey?: QueryKey } | undefined)?.queryKey;
     const prefix = queryKey ? keyOf(queryKey) : null;
     for (const key of [...this.cache.keys()]) {
       if (!prefix || key === prefix || key.startsWith(prefix.slice(0, -1))) {
@@ -144,9 +144,9 @@ export type UseQueryOptions<TQueryFnData = any, TError = any, TData = TQueryFnDa
 
 export type UseMutationOptions<TData = any, TError = any, TVariables = any, TContext = any> = {
   mutationFn: (variables: TVariables) => Promise<TData>;
-  onSuccess?: (data: TData, variables: TVariables, context: TContext) => void;
-  onError?: (error: TError, variables: TVariables, context: TContext) => void;
-  onSettled?: (data: TData | undefined, error: TError | null, variables: TVariables, context: TContext) => void;
+  onSuccess?: (data: TData, variables: NoInfer<TVariables>, context: TContext) => void;
+  onError?: (error: TError, variables: NoInfer<TVariables>, context: TContext) => void;
+  onSettled?: (data: TData | undefined, error: TError | null, variables: NoInfer<TVariables>, context: TContext) => void;
   retry?: boolean | number;
   [key: string]: any;
 };
@@ -247,6 +247,13 @@ export function useQuery<TQueryFnData = any, TError = any, TData = TQueryFnData,
 }
 
 export function useMutation<TData = any, TError = any, TVariables = any, TContext = any>(
+  mutationFn: (variables: TVariables) => Promise<TData>,
+  options?: Omit<UseMutationOptions<TData, TError, TVariables, TContext>, 'mutationFn'>,
+): ReturnType<typeof useMutationImpl<TData, TError, TVariables, TContext>>;
+export function useMutation<TData = any, TError = any, TVariables = any, TContext = any>(
+  options: UseMutationOptions<TData, TError, TVariables, TContext>,
+): ReturnType<typeof useMutationImpl<TData, TError, TVariables, TContext>>;
+export function useMutation<TData = any, TError = any, TVariables = any, TContext = any>(
   optionsOrFn: UseMutationOptions<TData, TError, TVariables, TContext> | ((variables: TVariables) => Promise<TData>),
   maybeOptions?: Omit<UseMutationOptions<TData, TError, TVariables, TContext>, 'mutationFn'>,
 ) {
@@ -271,17 +278,18 @@ function useMutationImpl<TData = any, TError = any, TVariables = any, TContext =
   optionsRef.current = options;
 
   const mutateAsync = useCallback(async (variables?: TVariables): Promise<TData> => {
+    const vars = variables as TVariables;
     setState({ isPending: true, isError: false, isSuccess: false, data: undefined, error: null });
     try {
-      const data = await optionsRef.current.mutationFn(variables);
+      const data = await optionsRef.current.mutationFn(vars);
       setState({ isPending: false, isError: false, isSuccess: true, data, error: null });
-      optionsRef.current.onSuccess?.(data, variables, undefined as TContext);
-      optionsRef.current.onSettled?.(data, null, variables, undefined as TContext);
+      optionsRef.current.onSuccess?.(data, vars, undefined as TContext);
+      optionsRef.current.onSettled?.(data, null, vars, undefined as TContext);
       return data;
     } catch (error) {
       setState({ isPending: false, isError: true, isSuccess: false, data: undefined, error: error as TError });
-      optionsRef.current.onError?.(error as TError, variables, undefined as TContext);
-      optionsRef.current.onSettled?.(undefined, error as TError, variables, undefined as TContext);
+      optionsRef.current.onError?.(error as TError, vars, undefined as TContext);
+      optionsRef.current.onSettled?.(undefined, error as TError, vars, undefined as TContext);
       throw error;
     }
   }, []);

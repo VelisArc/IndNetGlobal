@@ -157,12 +157,54 @@ export default function LimsPage() {
     void load();
   }, [load]);
 
-  const open = async (next: Action, id = '') => {
+  const open = async (next: Action | null, id = '') => {
     setAction(next);
     setTargetId(id);
     setForm(emptyForm());
     setSaving(false);
   };
+
+  const renderFields = (
+    fields: Array<{ label: string; key: string; type?: string; options?: string[] }>,
+  ) =>
+    fields.map((f) => {
+      if (f.type === 'select') {
+        return (
+          <Select
+            key={f.key}
+            label={f.label}
+            value={form[f.key] ?? ''}
+            onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+          >
+            <option value="">Select {f.label}</option>
+            {(f.options ?? []).map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </Select>
+        );
+      }
+      if (f.type === 'textarea') {
+        return (
+          <Textarea
+            key={f.key}
+            label={f.label}
+            value={form[f.key] ?? ''}
+            onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+          />
+        );
+      }
+      return (
+        <Input
+          key={f.key}
+          label={f.label}
+          type={f.type ?? 'text'}
+          value={form[f.key] ?? ''}
+          onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+        />
+      );
+    });
 
   const submit = async () => {
     if (!action) return;
@@ -513,7 +555,7 @@ export default function LimsPage() {
         </section>
       )}
 
-      <Modal open={action !== null} onOpenChange={action === null ? undefined : () => open(null)} closable>
+      <Modal open={action !== null} onOpenChange={() => void open(null)}>
         <ModalTrigger asChild>
           <Button variant="outline" disabled>{action ? `Save ${action.replace('_', ' ')}` : ''}</Button>
         </ModalTrigger>
@@ -522,7 +564,7 @@ export default function LimsPage() {
           <ModalContentBody>
             <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
               <div className="space-y-3 p-4">
-                {action === 'sample' && [
+                {action === 'sample' && renderFields([
                   { label: 'Code', key: 'code' },
                   { label: 'Title', key: 'title' },
                   { label: 'Source', key: 'source' },
@@ -534,8 +576,8 @@ export default function LimsPage() {
                   { label: 'Technician', key: 'technician' },
                   { label: 'Due Date', key: 'due_date', type: 'date' },
                   { label: 'Notes', key: 'notes', type: 'textarea' },
-                ]}
-                {action === 'test' && [
+                ])}
+                {action === 'test' && renderFields([
                   { label: 'Sample ID', key: 'sample_id' },
                   { label: 'Test Name', key: 'name' },
                   { label: 'Method', key: 'method' },
@@ -548,14 +590,14 @@ export default function LimsPage() {
                   { label: 'QC Result', key: 'qc_result', type: 'select', options: QC_RESULTS },
                   { label: 'Tested By', key: 'tested_by' },
                   { label: 'Notes', key: 'test_notes', type: 'textarea' },
-                ]}
-                {action === 'test_result' && [
+                ])}
+                {action === 'test_result' && renderFields([
                   { label: 'Measured Value', key: 'action_measured_value', type: 'number' },
                   { label: 'QC Result', key: 'action_qc_result', type: 'select', options: QC_RESULTS },
                   { label: 'Tested By', key: 'tested_by' },
                   { label: 'Notes', key: 'action_notes', type: 'textarea' },
-                ]}
-                {action === 'instrument' && [
+                ])}
+                {action === 'instrument' && renderFields([
                   { label: 'Code', key: 'instrument_code' },
                   { label: 'Name', key: 'instrument_name' },
                   { label: 'Manufacturer', key: 'manufacturer' },
@@ -565,21 +607,21 @@ export default function LimsPage() {
                   { label: 'Last Calibrated', key: 'last_calibrated', type: 'date' },
                   { label: 'Calibration Interval (days)', key: 'calibration_interval_days', type: 'number' },
                   { label: 'Notes', key: 'instrument_notes', type: 'textarea' },
-                ]}
-                {action === 'instrument_calibrate' && [
+                ])}
+                {action === 'instrument_calibrate' && renderFields([
                   { label: 'Last Calibrated', key: 'last_calibrated', type: 'date' },
                   { label: 'Calibration Interval (days)', key: 'calibration_interval_days', type: 'number' },
-                ]}
-                {action === 'certificate' && [
+                ])}
+                {action === 'certificate' && renderFields([
                   { label: 'Sample ID', key: 'cert_sample_id' },
                   { label: 'Issued By', key: 'issued_by' },
                   { label: 'Summary', key: 'summary', type: 'textarea' },
                   { label: 'Notes', key: 'cert_notes', type: 'textarea' },
-                ]}
-                {(['sample_status','test_status'] as Action[]).includes(action as Action) && [
+                ])}
+                {(['sample_status','test_status'] as Action[]).includes(action as Action) && renderFields([
                   { label: 'Status', key: 'action_status' },
                   { label: 'Notes', key: 'action_notes', type: 'textarea' },
-                ]}
+                ])}
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button type="button" variant="outline" onClick={() => open(null)}>Cancel</Button>

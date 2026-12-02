@@ -21,7 +21,7 @@ import {
   PartnerCommission,
   CommissionStatus,
   CommissionType,
-} from './entities/channel-partner.entity';
+} from './entities';
 import {
   CreateChannelPartnerDto,
   UpdateChannelPartnerDto,

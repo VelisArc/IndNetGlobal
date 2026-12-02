@@ -1,12 +1,12 @@
-import { IsString, IsNotEmpty, IsOptional, IsEnum, IsObject, IsNumber, IsBoolean } from 'class-validator';
-import { SecurityEventSeverity } from '../entities';
+import { IsString, IsNotEmpty, IsOptional, IsIn, IsObject, IsNumber, IsBoolean } from 'class-validator';
+import { SECURITY_EVENT_SEVERITIES, type SecurityEventSeverity } from '../entities';
 
 export class CreateSecurityEventDto {
   @IsString()
   @IsNotEmpty()
   event_type: string;
 
-  @IsEnum(SecurityEventSeverity)
+  @IsIn(SECURITY_EVENT_SEVERITIES)
   @IsOptional()
   severity?: SecurityEventSeverity;
 
@@ -36,7 +36,7 @@ export class UpdateSecurityEventDto {
   @IsOptional()
   description?: string;
 
-  @IsEnum(SecurityEventSeverity)
+  @IsIn(SECURITY_EVENT_SEVERITIES)
   @IsOptional()
   severity?: SecurityEventSeverity;
 
@@ -54,7 +54,7 @@ export class SecurityEventQueryDto {
   @IsOptional()
   event_type?: string;
 
-  @IsEnum(SecurityEventSeverity)
+  @IsIn(SECURITY_EVENT_SEVERITIES)
   @IsOptional()
   severity?: SecurityEventSeverity;
 

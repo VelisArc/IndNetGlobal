@@ -12,6 +12,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { PartialType } from '@nestjs/swagger';
 import {
   EndpointProtocol,
   EndpointAuthMethod,
@@ -200,7 +201,7 @@ export class CreateIntegrationEndpointDto {
   events?: string[];
 }
 
-export class UpdateIntegrationEndpointDto extends Partial<CreateIntegrationEndpointDto> {
+export class UpdateIntegrationEndpointDto extends PartialType(CreateIntegrationEndpointDto) {
   @IsBoolean()
   @IsOptional()
   is_active?: boolean;

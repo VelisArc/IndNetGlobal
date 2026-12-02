@@ -523,14 +523,14 @@ export default function FeatureTargetingPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {evaluations.slice(0, 50).map(eval => (
-                    <Card key={eval.id}>
+                  {evaluations.slice(0, 50).map(ev => (
+                    <Card key={ev.id}>
                       <CardContent className="p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2"><VariantBadge value={eval.variant} /><span className="text-xs text-slate-400">{formatDateTime(eval.evaluatedAt)}</span></div>
-                            <h3 className="mt-1 text-sm font-semibold text-slate-900">{eval.flagId.slice(0, 8)}...</h3>
-                            <p className="mt-1 text-xs text-slate-500">User: {eval.userId} · {eval.matchedRuleId ? `Rule: ${eval.matchedRuleId.slice(0, 8)}...` : 'Default'}</p>
+                            <div className="flex flex-wrap items-center gap-2"><VariantBadge value={ev.variant} /><span className="text-xs text-slate-400">{formatDateTime(ev.evaluatedAt)}</span></div>
+                            <h3 className="mt-1 text-sm font-semibold text-slate-900">{ev.flagId.slice(0, 8)}...</h3>
+                            <p className="mt-1 text-xs text-slate-500">User: {ev.userId} · {ev.matchedRuleId ? `Rule: ${ev.matchedRuleId.slice(0, 8)}...` : 'Default'}</p>
                           </div>
                         </div>
                       </CardContent>

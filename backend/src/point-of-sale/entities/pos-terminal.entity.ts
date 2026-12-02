@@ -11,8 +11,21 @@ import {
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 
-export type PosTerminalStatus = 'active' | 'maintenance' | 'offline' | 'retired';
-export type PosTerminalType = 'counter' | 'mobile' | 'self_service' | 'kiosk';
+export const PosTerminalStatus = {
+  ACTIVE: 'active',
+  MAINTENANCE: 'maintenance',
+  OFFLINE: 'offline',
+  RETIRED: 'retired',
+} as const;
+export type PosTerminalStatus = (typeof PosTerminalStatus)[keyof typeof PosTerminalStatus];
+
+export const PosTerminalType = {
+  COUNTER: 'counter',
+  MOBILE: 'mobile',
+  SELF_SERVICE: 'self_service',
+  KIOSK: 'kiosk',
+} as const;
+export type PosTerminalType = (typeof PosTerminalType)[keyof typeof PosTerminalType];
 
 @Entity('pos_terminals')
 export class PosTerminal {

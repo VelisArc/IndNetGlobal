@@ -12,7 +12,6 @@ import {
   Max,
   ValidateNested,
   IsBoolean,
-  Type,
 } from 'class-validator';
 import { Type as TransformType } from 'class-transformer';
 import {

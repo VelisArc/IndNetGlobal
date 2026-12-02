@@ -313,7 +313,7 @@ export default function PerformancePage() {
                 {Object.entries(stats.objectives.byStatus || {}).map(([status, count]) => (
                   <div key={status} className="flex justify-between text-sm">
                     <Badge variant={statusBadge(status)}>{status}</Badge>
-                    <span>{count}</span>
+                    <span>{String(count)}</span>
                   </div>
                 ))}
               </CardContent>
@@ -324,7 +324,7 @@ export default function PerformancePage() {
                 {Object.entries(stats.key_results.byStatus || {}).map(([status, count]) => (
                   <div key={status} className="flex justify-between text-sm">
                     <Badge variant={statusBadge(status)}>{status}</Badge>
-                    <span>{count}</span>
+                    <span>{String(count)}</span>
                   </div>
                 ))}
               </CardContent>
@@ -335,7 +335,7 @@ export default function PerformancePage() {
                 {Object.entries(stats.reviews.byStatus || {}).map(([status, count]) => (
                   <div key={status} className="flex justify-between text-sm">
                     <Badge variant={statusBadge(status)}>{status}</Badge>
-                    <span>{count}</span>
+                    <span>{String(count)}</span>
                   </div>
                 ))}
               </CardContent>

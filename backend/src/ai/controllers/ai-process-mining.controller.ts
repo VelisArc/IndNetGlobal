@@ -18,7 +18,7 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { Role } from '../../auth/dto/login.dto';
-import { AiProcessMiningService, ProcessMiningAnalysisRequest, ProcessMiningEvent } from '../services/ai-process-mining.service';
+import { AiProcessMiningService, type ProcessMiningAnalysisRequest, type ProcessMiningEvent } from '../services/ai-process-mining.service';
 import { AiService } from '../ai.service';
 
 const READ_ROLES = [

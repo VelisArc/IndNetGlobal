@@ -7,19 +7,25 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export const TravelBookingType = {
+  FLIGHT: 'flight',
+  HOTEL: 'hotel',
+  TRAIN: 'train',
+  CAB: 'cab',
+  RAIL: 'rail',
+  OTHER: 'other',
+} as const;
 export type TravelBookingType =
-  | 'flight'
-  | 'hotel'
-  | 'train'
-  | 'cab'
-  | 'rail'
-  | 'other';
+  (typeof TravelBookingType)[keyof typeof TravelBookingType];
 
+export const TravelBookingStatus = {
+  BOOKED: 'booked',
+  CONFIRMED: 'confirmed',
+  CANCELLED: 'cancelled',
+  COMPLETED: 'completed',
+} as const;
 export type TravelBookingStatus =
-  | 'booked'
-  | 'confirmed'
-  | 'cancelled'
-  | 'completed';
+  (typeof TravelBookingStatus)[keyof typeof TravelBookingStatus];
 
 @Entity('travel_bookings')
 @Index(['organizationId'])

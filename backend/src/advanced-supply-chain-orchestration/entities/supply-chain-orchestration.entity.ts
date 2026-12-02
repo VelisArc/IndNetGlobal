@@ -68,7 +68,14 @@ export enum DisruptionType {
   CYBER_ATTACK = 'cyber_attack',
 }
 
-export type OptimizationGoal = 'cost' | 'speed' | 'sustainability' | 'risk' | 'balance';
+export const OptimizationGoal = {
+  COST: 'cost',
+  SPEED: 'speed',
+  SUSTAINABILITY: 'sustainability',
+  RISK: 'risk',
+  BALANCE: 'balance',
+} as const;
+export type OptimizationGoal = (typeof OptimizationGoal)[keyof typeof OptimizationGoal];
 
 @Entity('sc_orchestration_jobs')
 @Index(['organization_id', 'job_type'], { unique: false })

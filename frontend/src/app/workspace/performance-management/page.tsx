@@ -103,6 +103,7 @@ interface Form {
   rating_comments: string;
   evidence: string;
   assessed_by: string;
+  target_id: string;
 }
 
 const emptyForm = (): Form => ({
@@ -120,6 +121,7 @@ const emptyForm = (): Form => ({
   default_level: 'intermediate', is_core: 'false', competency_notes: '',
   rating_employee_id: '', rating_cycle_id: '', competency_id: '', review_id: '', rating_value: '0',
   rating_comments: '', evidence: '', assessed_by: '',
+  target_id: '',
 });
 
 export default function PerformanceManagementPage() {

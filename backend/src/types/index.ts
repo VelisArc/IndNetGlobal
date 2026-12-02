@@ -36,6 +36,25 @@ export enum UserRole {
   OPERATIONS_MANAGER = 'operations_manager',
   /** Business-process owner accountable for process-mining insights. */
   PROCESS_OWNER = 'process_owner',
+  /** Domain/enterprise role aliases used across workspace modules. */
+  ADMIN = 'admin',
+  SYSTEM_ADMIN = 'system_admin',
+  MANAGER = 'manager',
+  USER = 'user',
+  ANALYST = 'analyst',
+  CUSTOMER_SUCCESS_MANAGER = 'customer_success_manager',
+  AI_ADMIN = 'ai_admin',
+  DATA_SCIENTIST = 'data_scientist',
+  ML_ENGINEER = 'ml_engineer',
+  LEGAL_COUNSEL = 'legal_counsel',
+  DEVELOPER = 'developer',
+  FINANCE_MANAGER = 'finance_manager',
+  INFRA_ADMIN = 'infra_admin',
+  LOGISTICS_MANAGER = 'logistics_manager',
+  PARTICIPANT_NODE = 'participant_node',
+  SECURITY_ADMIN = 'security_admin',
+  SUPPLY_CHAIN_MANAGER = 'supply_chain_manager',
+  SYSTEM = 'system',
 }
 
 export enum OrganizationType {

@@ -305,6 +305,12 @@
     "src/freight/**/*",
     "src/predictive-maintenance/**/*",
     "src/advanced-analytics-platform/services/advanced-analytics.service.ts",
-    "src/advanced-analytics-platform/dto/advanced-analytics.dto.ts"
+    "src/advanced-analytics-platform/dto/advanced-analytics.dto.ts",
+    "src/process-mining/process-mining.scheduler.ts",
+    "src/process-mining/services/**/*",
+    "src/process-mining/entities/process-alert.entity.ts",
+    "src/process-mining/entities/process-event.entity.ts",
+    "src/process-mining/entities/process-instance.entity.ts",
+    "src/process-mining/entities/process-metric.entity.ts"
   ]
 }

@@ -14,7 +14,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { TimeTrackingService } from './time-tracking.service';
-import { TimeEntry, Timesheet, TimeOffRequest } from './entities/time-entry.entity';
+import { TimeEntry, Timesheet, TimeOffRequest } from './entities';
 import {
   CreateTimeEntryDto,
   UpdateTimeEntryDto,

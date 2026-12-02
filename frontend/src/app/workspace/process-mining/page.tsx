@@ -55,7 +55,7 @@ interface Bottleneck {
 export default function ProcessMiningPage() {
   const [activeTab, setActiveTab] = useState('discovery');
   const [showDiscoverModal, setShowDiscoverModal] = useState(false);
-  const [] = Form.useForm();
+  const [discoverDiscoverForm] = Form.useForm();
   const queryClient = useQueryClient();
 
   /* ------------------------------------------------- Models / discovery */

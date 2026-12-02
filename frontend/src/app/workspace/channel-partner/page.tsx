@@ -58,6 +58,7 @@ interface ChannelPartner {
   city?: string;
   state?: string;
   countryCode?: string;
+  description?: string;
   lifetimeRevenue: number;
   lifetimeCommission: number;
   commissionRate: number;
@@ -415,7 +416,7 @@ export default function ChannelPartnerPage() {
                   </Select.Trigger>
                   <Select.Content>
                     <Select.Item key="all" value="all">All tiers</Select.Item>
-                    {['bronze', 'silver', 'gold', 'platinum', 'diamond'].map((t) => (
+                    {(['bronze', 'silver', 'gold', 'platinum', 'diamond'] as const).map((t) => (
                       <Select.Item key={t} value={t}>
                         {TIER_LABELS[t]}
                       </Select.Item>
@@ -434,13 +435,13 @@ export default function ChannelPartnerPage() {
                   </Select.Trigger>
                   <Select.Content>
                     <Select.Item key="all" value="all">All statuses</Select.Item>
-                    {[
+                    {([
                       'prospect',
                       'active',
                       'suspended',
                       'terminated',
                       'onboarding',
-                    ].map((s) => (
+                    ] as const).map((s) => (
                       <Select.Item key={s} value={s}>
                         {STATUS_LABELS[s]}
                       </Select.Item>
@@ -461,7 +462,7 @@ export default function ChannelPartnerPage() {
                   </Select.Trigger>
                   <Select.Content>
                     <Select.Item key="all" value="all">All classifications</Select.Item>
-                    {[
+                    {([
                       'reseller',
                       'distributor',
                       'system_integrator',
@@ -469,7 +470,7 @@ export default function ChannelPartnerPage() {
                       'consultant',
                       'affiliate',
                       'oem',
-                    ].map((c) => (
+                    ] as const).map((c) => (
                       <Select.Item key={c} value={c}>
                         {CLASSIFICATION_LABELS[c]}
                       </Select.Item>
@@ -665,7 +666,7 @@ export default function ChannelPartnerPage() {
                     <Select.Value placeholder="Select classification" />
                   </Select.Trigger>
                   <Select.Content>
-                    {[
+                    {([
                       'reseller',
                       'distributor',
                       'system_integrator',
@@ -673,7 +674,7 @@ export default function ChannelPartnerPage() {
                       'consultant',
                       'affiliate',
                       'oem',
-                    ].map((c) => (
+                    ] as const).map((c) => (
                       <Select.Item key={c} value={c}>
                         {CLASSIFICATION_LABELS[c]}
                       </Select.Item>
@@ -693,7 +694,7 @@ export default function ChannelPartnerPage() {
                     <Select.Value placeholder="Select tier" />
                   </Select.Trigger>
                   <Select.Content>
-                    {['bronze', 'silver', 'gold', 'platinum', 'diamond'].map((t) => (
+                    {(['bronze', 'silver', 'gold', 'platinum', 'diamond'] as const).map((t) => (
                       <Select.Item key={t} value={t}>{TIER_LABELS[t]}</Select.Item>
                     ))}
                   </Select.Content>
@@ -711,13 +712,13 @@ export default function ChannelPartnerPage() {
                     <Select.Value placeholder="Select status" />
                   </Select.Trigger>
                   <Select.Content>
-                    {[
+                    {([
                       'prospect',
                       'active',
                       'suspended',
                       'terminated',
                       'onboarding',
-                    ].map((s) => (
+                    ] as const).map((s) => (
                       <Select.Item key={s} value={s}>{STATUS_LABELS[s]}</Select.Item>
                     ))}
                   </Select.Content>

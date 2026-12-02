@@ -109,6 +109,7 @@ interface Form {
   award_status: string;
   award_date: string;
   award_notes: string;
+  allocations: string;
 }
 
 const emptyForm = (): Form => ({
@@ -118,7 +119,7 @@ const emptyForm = (): Form => ({
   start_date: today(), end_date: '', pool_amount: '0', pool_currency: 'INR', distribution_rule: '', plan_notes: '',
   benefit_code: '', benefit_name: '', benefit_type: 'other', contribution_model: 'employer_paid',
   employer_share_pct: '100', employee_share_pct: '0', annual_cost: '0', benefit_currency: 'INR',
-  is_active: 'true', eligibility_rule: '', benefit_notes: '',
+  eligibility_rule: '', benefit_notes: '',
   enrollment_employee_id: '', enrollment_employee_name: '', benefit_id: '', enrollment_status: 'active',
   enrolled_at: today(), effective_from: today(), effective_to: '', employer_contribution: '0',
   employee_contribution: '0', enrollment_currency: 'INR', enrollment_notes: '',
@@ -126,6 +127,7 @@ const emptyForm = (): Form => ({
   starts_at: today(), ends_at: today(), auto_enroll_defaults: 'false', instructions: '', window_notes: '',
   award_employee_id: '', award_employee_name: '', award_plan_id: '', award_amount: '0',
   award_currency: 'INR', award_reason: '', award_status: 'proposed', award_date: today(), award_notes: '',
+  allocations: '',
 });
 
 export default function CompensationBenefitsPage() {

@@ -89,10 +89,10 @@ export class ParticipantNode {
   @Column({ type: 'timestamp with time zone', name: 'last_seen_at', nullable: true })
   lastSeenAt: Date | null;
 
-  @Column({ type: 'boolean', name='is_active', default: true })
+  @Column({ type: 'boolean', name: 'is_active', default: true })
   isActive: boolean;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

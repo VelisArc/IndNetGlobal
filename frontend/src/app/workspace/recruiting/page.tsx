@@ -514,6 +514,7 @@ export default function RecruitingPage() {
       offer: 'Draft offer',
       offerStatus: 'Offer decision',
       reqStatus: 'Requisition status',
+      detail: 'Details',
     };
     return titles[action as Exclude<Action, null>] || 'Action';
   };

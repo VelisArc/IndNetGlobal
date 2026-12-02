@@ -258,6 +258,7 @@ const ACTIVE_RISK_EVENTS: RiskEvent[] = [
   {
     id: 'EV-1001',
     category: 'Supply Chain Risk',
+    description: 'Inbound shipment disruption requiring contingency carrier activation',
     severity: 'high',
     status: 'active',
     createdAt: '2026-12-01T08:00:00Z',
@@ -268,6 +269,7 @@ const ACTIVE_RISK_EVENTS: RiskEvent[] = [
   {
     id: 'EV-1002',
     category: 'Market Risk',
+    description: 'Raw material price volatility across key procurement categories',
     severity: 'medium',
     status: 'mitigating',
     createdAt: '2026-11-28T14:30:00Z',
@@ -278,6 +280,7 @@ const ACTIVE_RISK_EVENTS: RiskEvent[] = [
   {
     id: 'EV-1003',
     category: 'Operational Risk',
+    description: 'Quality variance identified and resolved via corrective action plan',
     severity: 'low',
     status: 'resolved',
     createdAt: '2026-11-25T09:00:00Z',

@@ -8,7 +8,7 @@ import {
   PartnerProgram,
   DealRegistration,
   PartnerCommission,
-} from './entities/channel-partner.entity';
+} from './entities';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { AuditModule } from '../audit/audit.module';

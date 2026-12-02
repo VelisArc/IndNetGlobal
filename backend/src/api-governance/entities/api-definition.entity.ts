@@ -8,6 +8,7 @@ import {
   Index,
   OneToMany,
 } from 'typeorm';
+import { ApiVersion } from './api-version.entity';
 
 @Entity('api_definitions')
 @Index(['organization_id'])

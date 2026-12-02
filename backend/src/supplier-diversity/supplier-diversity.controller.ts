@@ -364,40 +364,6 @@ export class SupplierDiversityController {
   // TENDER REQUIREMENTS - ENHANCED ENDPOINTS
   // ============================================================================
 
-  /** Create tender requirement */
-  @Post('tenders')
-  @Roles(...WRITE_ROLES)
-  createTender(@Req() req: any, @Body() body: CreateTenderRequirementDto) {
-    return this.service.createTenderRequirement(req.user, body);
-  }
-
-  /** Update tender requirement */
-  @Get('tenders/:id')
-  @Roles(...READ_ROLES)
-  tenderDetail(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.getTenderRequirement(req.user.organization_id, id);
-  }
-
-  @Patch('tenders/:id')
-  @Roles(...WRITE_ROLES)
-  updateTender(
-    @Req() req: any,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: UpdateTenderRequirementDto,
-  ) {
-    return this.service.updateTenderRequirement(req.user, id, body);
-  }
-
-  @Patch('tenders/:id/status')
-  @Roles(...WRITE_ROLES)
-  setTenderStatus(
-    @Req() req: any,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: SetTenderStatusDto,
-  ) {
-    return this.service.setTenderStatus(req.user, id, body);
-  }
-
   /** Update tender supplier lists */
   @Patch('tenders/:id/participants')
   @Roles(...WRITE_ROLES)
@@ -412,13 +378,6 @@ export class SupplierDiversityController {
   // ============================================================================
   // PROGRAM CONFIGURATION - ENHANCED ENDPOINTS
   // ============================================================================
-
-  /** Update program configuration */
-  @Patch('config')
-  @Roles(...WRITE_ROLES)
-  updateConfig(@Req() req: any, @Body() body: UpdateProgramConfigDto) {
-    return this.service.updateConfig(req.user, body);
-  }
 
   /** Enable/disable program */
   @Patch('config/enable')

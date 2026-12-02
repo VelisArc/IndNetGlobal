@@ -12,6 +12,8 @@ import {
 import { Organization } from '../../iam/entities/organization.entity';
 import { SupplierProfile } from '../../public-profile/entities/supplier-profile.entity';
 import { User } from '../../iam/entities/user.entity';
+import { ContractClause } from './contract-clause.entity';
+import { ContractRisk } from './contract-risk.entity';
 
 export enum ContractAnalysisStatus {
   PENDING = 'pending',

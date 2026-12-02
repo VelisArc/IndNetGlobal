@@ -220,9 +220,6 @@ export class PrmDealRegistration {
   @Column({ name: 'accepted_by_user_id', length: 100, nullable: true })
   acceptedByUserId?: string | null;
 
-  @Column({ name: 'crm_opportunity_id', length: 100, nullable: true })
-  crmOpportunityId?: string | null;
-
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

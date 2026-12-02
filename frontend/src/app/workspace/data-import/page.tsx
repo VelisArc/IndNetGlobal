@@ -87,7 +87,7 @@ export default function DataImportPage() {
   const [createEntityType, setCreateEntityType] = useState<{ value: string; label: string }>(ENTITY_TYPES[0]);
   const [createFileName, setCreateFileName] = useState('');
 
-  const orgId = typeof localStorage !== 'undefined' ? localStorage.getItem('organization_id') : '';
+  const orgId = (typeof localStorage !== 'undefined' ? localStorage.getItem('organization_id') : '') || '';
 
   const loadJobs = useCallback(async () => {
     if (!orgId) return;

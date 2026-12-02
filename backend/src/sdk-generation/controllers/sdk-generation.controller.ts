@@ -21,7 +21,7 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { User } from '../../iam/entities/user.entity';
 import { SdkGenerationService } from '../sdk-generation.service';
 import { GenerateSdkDto, SdkGenerationOptionsDto, SdkLanguage } from '../dtos';
-import { Response } from 'express';
+import type { Response } from 'express';
 
 @ApiTags('SDK Generation')
 @Controller('api/v1/private/sdk-generation')

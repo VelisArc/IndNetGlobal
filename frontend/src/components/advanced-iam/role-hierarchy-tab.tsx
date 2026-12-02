@@ -101,7 +101,7 @@ export function RoleHierarchyTab() {
                     key={parentRole}
                     role={parentRole}
                     children={children as any[]}
-                    orgId={orgId}
+                    orgId={orgId || ''}
                   />
                 ))}
               </div>

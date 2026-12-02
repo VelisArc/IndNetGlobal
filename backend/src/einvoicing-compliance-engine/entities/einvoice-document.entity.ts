@@ -43,6 +43,24 @@ export enum ComplianceStatus {
   ERROR = 'error',
 }
 
+export enum TransmissionStatus {
+  PENDING = 'pending',
+  QUEUED = 'queued',
+  SENT = 'sent',
+  DELIVERED = 'delivered',
+  ACKNOWLEDGED = 'acknowledged',
+  FAILED = 'failed',
+  REJECTED = 'rejected',
+}
+
+export enum ValidationLevel {
+  BASIC = 'basic',
+  STANDARD = 'standard',
+  STRICT = 'strict',
+  SCHEMA_ONLY = 'schema_only',
+  FULL = 'full',
+}
+
 @Entity('einvoice_documents')
 @Index(['organizationId', 'complianceStatus'])
 @Index(['organizationId', 'invoiceType'])

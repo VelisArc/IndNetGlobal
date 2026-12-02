@@ -145,6 +145,9 @@ export default function ContractRenewalPage() {
         renewal_value: createForm.renewal_value ? Number(createForm.renewal_value) : undefined,
         current_expiry_date: createForm.current_expiry_date || undefined,
         renewal_date: createForm.renewal_date || undefined,
+        notified_user_ids: createForm.notified_user_ids
+          ? createForm.notified_user_ids.split(',').map((s) => s.trim()).filter(Boolean)
+          : undefined,
       });
       setOpenCreate(false);
       toast.success('Contract renewal created');
@@ -436,6 +439,6 @@ export default function ContractRenewalPage() {
   );
 }
 
-function TableHeaderCell({ children }: { children: React.ReactNode }) {
-  return <th className="text-left text-xs font-medium text-text-muted">{children}</th>;
+function TableHeaderCell({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <th className={`text-left text-xs font-medium text-text-muted ${className}`}>{children}</th>;
 }

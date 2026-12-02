@@ -87,6 +87,7 @@ type StatementTransaction = {
   amount: number;
   currency: string;
   counterpartyName?: string;
+  balanceAfter?: number;
   status: string;
   matchedPaymentId?: string;
 };
@@ -749,7 +750,7 @@ export default function BankPaymentHubPage() {
                           <TableCell>{t.transactionDate.slice(0,10)}</TableCell>
                           <TableCell>{t.debitCredit}</TableCell>
                           <TableCell className="text-right">{t.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
-                          <TableCell className="text-right">{t.balanceAfter.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                          <TableCell className="text-right">{(t.balanceAfter ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                           <TableCell>{t.counterpartyName || '—'}</TableCell>
                           <TableCell>{statusBadge(t.status)}</TableCell>
                         </TableRow>

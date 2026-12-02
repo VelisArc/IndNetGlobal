@@ -20,7 +20,7 @@ import { PointOfSaleService } from './point-of-sale.service';
 import {
   PosTerminal,
   PosTransaction,
-} from './entities/pos-terminal.entity';
+} from './entities';
 import { PosTransactionLine } from './entities/pos-transaction-line.entity';
 import {
   CreatePosTerminalDto,

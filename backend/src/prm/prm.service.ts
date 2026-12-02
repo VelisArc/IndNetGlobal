@@ -10,6 +10,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 
 import {
+  CertificationStatus,
+  LeadStatus,
+  MdfClaimStatus,
+  MdfProgramStatus,
   PrmDealRegistration,
   PrmEvent,
   PrmLeadDistribution,

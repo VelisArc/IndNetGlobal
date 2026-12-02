@@ -20,5 +20,6 @@
       "binding": "WORKER_SELF_REFERENCE",
       "service": "indnetglobal-frontend"
     }
-  ]
+  ],
+  "previews": {}
 }

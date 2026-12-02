@@ -56,11 +56,25 @@ export class IntegrationHubService implements OnModuleInit {
   // Connectors (templates)
   // ========================================================================
 
-  async listConnectors(): Promise<IntegrationConnector[]> {
-    return this.connectorRepo.find({
-      where: { is_active: true },
-      order: { category: 'ASC', install_count: 'DESC', name: 'ASC' },
-    });
+  async listConnectors(filters: {
+    search?: string; type?: string; category?: string; status?: string; page?: number; limit?: number;
+  } = {}): Promise<{ data: Array<IntegrationConnector & { status: string }>; total: number; page: number; limit: number }> {
+    const page = Math.max(1, Math.floor(Number(filters.page) || 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
+    const query = this.connectorRepo.createQueryBuilder('connector');
+    if (filters.status === 'active') query.andWhere('connector.is_active = true');
+    else if (filters.status === 'paused') query.andWhere('connector.is_active = false');
+    else if (filters.status) query.andWhere('1 = 0');
+    else query.andWhere('connector.is_active = true');
+    if (filters.type) query.andWhere('connector.type = :type', { type: filters.type });
+    if (filters.category) query.andWhere('connector.category = :category', { category: filters.category });
+    if (filters.search?.trim()) {
+      query.andWhere('(connector.name ILIKE :search OR connector.provider ILIKE :search)', { search: `%${filters.search.trim()}%` });
+    }
+    query.orderBy('connector.category', 'ASC').addOrderBy('connector.install_count', 'DESC').addOrderBy('connector.name', 'ASC');
+    query.skip((page - 1) * limit).take(limit);
+    const [data, total] = await query.getManyAndCount();
+    return { data: data.map(connector => ({ ...connector, status: connector.is_active ? 'active' : 'paused' })), total, page, limit };
   }
 
   async getConnector(id: string): Promise<IntegrationConnector> {
@@ -84,11 +98,21 @@ export class IntegrationHubService implements OnModuleInit {
   // Instances
   // ========================================================================
 
-  async listInstances(organizationId: string): Promise<IntegrationInstance[]> {
-    return this.instanceRepo.find({
-      where: { organization_id: organizationId },
-      order: { updated_at: 'DESC' },
-    });
+  async listInstances(organizationId: string, filters: {
+    search?: string; status?: string; connector_id?: string; page?: number; limit?: number;
+  } = {}): Promise<{ data: IntegrationInstance[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, Math.floor(Number(filters.page) || 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
+    const query = this.instanceRepo.createQueryBuilder('instance')
+      .where('instance.organization_id = :organizationId', { organizationId });
+    if (filters.status) query.andWhere('instance.status = :status', { status: filters.status });
+    if (filters.connector_id) query.andWhere('instance.connector_id = :connectorId', { connectorId: filters.connector_id });
+    if (filters.search?.trim()) {
+      query.andWhere('(instance.name ILIKE :search OR instance.connector_name ILIKE :search OR instance.connector_provider ILIKE :search)', { search: `%${filters.search.trim()}%` });
+    }
+    query.orderBy('instance.updated_at', 'DESC').skip((page - 1) * limit).take(limit);
+    const [data, total] = await query.getManyAndCount();
+    return { data, total, page, limit };
   }
 
   async getInstance(organizationId: string, instanceId: string): Promise<IntegrationInstance> {

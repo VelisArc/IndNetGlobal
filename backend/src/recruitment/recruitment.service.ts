@@ -523,6 +523,23 @@ export class RecruitmentService {
     return saved;
   }
 
+  async listOffers(organizationId: string, query: any = {}) {
+    const page = Math.max(1, parseInt(query.page ?? '1', 10));
+    const limit = Math.min(200, Math.max(1, parseInt(query.limit ?? '50', 10)));
+    const where: any = { organizationId };
+    if (query.status && query.status !== 'all') where.status = query.status;
+    if (query.applicationId || query.application_id) {
+      where.applicationId = query.applicationId || query.application_id;
+    }
+    const [items, total] = await this.offers.findAndCount({
+      where,
+      order: { createdAt: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    return { items, total, page, limit };
+  }
+
   async updateOfferStatus(actor: RecruitmentActor, id: string, dto: any) {
     const offer = await this.offers.findOne({
       where: { id, organizationId: actor.organization_id },

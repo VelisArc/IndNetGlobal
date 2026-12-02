@@ -60,6 +60,21 @@ export class EventStoreController {
 
   // ==================== SNAPSHOTS ====================
 
+  @Roles(Role.ADMIN, Role.MANAGER, Role.USER)
+  @Get('snapshots')
+  listSnapshots(
+    @Req() req: any,
+    @Query('aggregate_type') aggregateType?: string,
+    @Query('aggregate_id') aggregateId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.service.listSnapshots(req.user.organization_id, {
+      aggregate_type: aggregateType,
+      aggregate_id: aggregateId,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
   @Roles(Role.ADMIN, Role.MANAGER)
   @Post('snapshots')
   createSnapshot(@Body() body: any, @Req() req: any) {

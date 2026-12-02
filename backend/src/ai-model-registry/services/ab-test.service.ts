@@ -6,7 +6,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { ModelEntity } from '../entities/model.entity';
 import { ModelVersionEntity, ModelVersionStatus } from '../entities/model-version.entity';
-import { ModelDeploymentEntity, DeploymentStatus } from '../entities/model-deployment.entity';
+import { ModelDeploymentEntity, DeploymentStatus, DeploymentTarget, DeploymentStrategy } from '../entities/model-deployment.entity';
 import { ModelMetricsEntity, MetricType } from '../entities/model-metrics.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
@@ -246,14 +246,14 @@ export class AbTestService {
   ): Promise<ModelDeploymentEntity> {
     const model = await this.modelRepo.findOneOrFail({ where: { id: modelId } });
 
-    const deployment = await this.deploymentRepo.save({
+    const deploymentEntity = this.deploymentRepo.create({
       organization_id: organizationId,
       model_id: modelId,
       version_id: versionId,
       name: `${model.name}-abtest-${variant}-${Date.now()}`,
       status: DeploymentStatus.PENDING,
-      target: 'kubernetes',
-      strategy: 'rolling',
+      target: DeploymentTarget.KUBERNETES,
+      strategy: DeploymentStrategy.ROLLING,
       configuration: {
         replicas: 2,
         min_replicas: 1,
@@ -263,6 +263,7 @@ export class AbTestService {
       created_by: userId,
       tags: ['ab-test', `variant-${variant.toLowerCase()}`],
     });
+    const deployment = await this.deploymentRepo.save(deploymentEntity);
 
     // Simulate deployment
     deployment.status = DeploymentStatus.RUNNING;
@@ -661,8 +662,10 @@ export class AbTestService {
       winner: test.results.conclusion === 'A_wins' ? 'A' : test.results.conclusion === 'B_wins' ? 'B' : 'inconclusive',
       confidence: test.results.confidence,
       metrics: {
-        a: { conversion_rate: test.results.model_a.conversion_rate },
-        b: { conversion_rate: test.results.model_b.conversion_rate },
+        conversion_rate: {
+          a: test.results.model_a.conversion_rate,
+          b: test.results.model_b.conversion_rate,
+        },
       },
     });
 

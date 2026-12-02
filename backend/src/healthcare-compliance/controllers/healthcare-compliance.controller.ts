@@ -21,7 +21,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Healthcare Compliance')
 @ApiBearerAuth()
-@Controller('healthcare-compliance')
+@Controller(['api/v1/healthcare-compliance', 'api/v1/private/healthcare-compliance', 'healthcare-compliance'])
 @UseGuards(JwtAuthGuard)
 export class HealthcareComplianceController {
   constructor(private readonly healthcareComplianceService: HealthcareComplianceService) {}

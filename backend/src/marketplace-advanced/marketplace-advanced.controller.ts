@@ -209,6 +209,26 @@ export class MarketplaceAdvancedController {
 
   // ==================== DYNAMIC PRICING ENDPOINTS ====================
 
+  @Get('pricing-rules')
+  @Roles(UserRole.OWNER, UserRole.ORG_ADMIN, UserRole.PROCUREMENT_MANAGER, UserRole.VIEWER)
+  @ApiOperation({ summary: 'List dynamic pricing rules' })
+  async listPricingRules(
+    @Request() req: any,
+    @Query('type') type?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.maService.listPricingRules(req.user.organization_id, {
+      type,
+      status,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
   @Post('pricing-rules')
   @Roles(UserRole.OWNER, UserRole.ORG_ADMIN, UserRole.PROCUREMENT_MANAGER)
   @ApiOperation({ summary: 'Create a dynamic pricing rule' })

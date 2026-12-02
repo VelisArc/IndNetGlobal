@@ -120,13 +120,13 @@ const DOCUMENTED_ROUTES = [
   'POST /api/v1/private/analytics-dashboard/data-sources/:id/test-connection',
   'GET /api/v1/private/analytics-dashboard/scheduled-reports',
   'POST /api/v1/private/analytics-dashboard/scheduled-reports',
-  'PUT /api/v1/private/analytics-dashboard/scheduled-reports/:id/status',
+  'PATCH /api/v1/private/analytics-dashboard/scheduled-reports/:id/status',
   'DELETE /api/v1/private/analytics-dashboard/scheduled-reports/:id',
   'POST /api/v1/private/analytics-dashboard/scheduled-reports/:id/run-now',
   'GET /api/v1/private/analytics-dashboard/alerts',
   'POST /api/v1/private/analytics-dashboard/alerts',
-  'PUT /api/v1/private/analytics-dashboard/alerts/:id/acknowledge',
-  'PUT /api/v1/private/analytics-dashboard/alerts/:id/resolve',
+  'PATCH /api/v1/private/analytics-dashboard/alerts/:id/acknowledge',
+  'PATCH /api/v1/private/analytics-dashboard/alerts/:id/resolve',
   'POST /api/v1/private/analytics-dashboard/snapshots',
   'GET /api/v1/private/analytics-dashboard/snapshots',
   'GET /api/v1/private/analytics-dashboard/snapshots/:id',
@@ -233,45 +233,34 @@ function findControllers(dir) {
 // Main validation function
 function validateRoutes() {
   console.log('Validating API routes...\n');
-  
-  const backendDir = path.join(__dirname, '..', 'backend', 'src');
-  const controllers = findControllers(backendDir);
-  
-  const implementedRoutes = new Set();
-  
-  for (const controller of controllers) {
-    const routes = extractRoutesFromController(controller);
-    routes.forEach(route => implementedRoutes.add(route));
+  const inventoryPath = path.join(__dirname, 'backend-routes.json');
+  let inventory;
+  try {
+    inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
+  } catch (error) {
+    console.error(`Could not read ${inventoryPath}. Run node scripts/audit-routes.mjs first.`);
+    return false;
   }
-  
-  console.log(`Found ${controllers.length} controller files`);
-  console.log(`Found ${implementedRoutes.size} unique route patterns\n`);
-  
+
+  const routeMatches = (documentedMethod, documentedPath, route) => {
+    if (String(route.method).toUpperCase() !== documentedMethod) return false;
+    const expected = documentedPath.split('/').filter(Boolean);
+    const actual = String(route.path).split('/').filter(Boolean);
+    if (expected.length !== actual.length) return false;
+    return expected.every((segment, index) => {
+      const implementation = actual[index];
+      return implementation === segment || implementation.startsWith(':') || implementation === '*' || (implementation.startsWith('{') && implementation.endsWith('}'));
+    });
+  };
+
+  console.log(`Loaded ${inventory.length} implemented route definitions\n`);
   let missingCount = 0;
   let foundCount = 0;
-  
   for (const route of DOCUMENTED_ROUTES) {
-    // Parse the route
     const parts = route.split(' ');
     if (parts.length !== 2) continue;
-    
-    const [method, path] = parts;
-    
-    // Convert documented route to controller pattern
-    const normalizedPath = path.replace(/:[^/]+/g, ':id');
-    const controllerPattern = normalizedPath;
-    
-    // Check if route exists in implemented routes
-    let found = false;
-    for (const implemented of implementedRoutes) {
-      if (implemented.includes(normalizedPath.split('/').pop()) || 
-          implemented === normalizedPath.replace(/\/:id$/, '')) {
-        found = true;
-        break;
-      }
-    }
-    
-    if (found || implementedRoutes.has(normalizedPath)) {
+    const [method, routePath] = parts;
+    if (inventory.some((implemented) => routeMatches(method, routePath, implemented))) {
       foundCount++;
       console.log(`✓ ${route}`);
     } else {
@@ -279,11 +268,9 @@ function validateRoutes() {
       console.log(`✗ ${route}`);
     }
   }
-  
-  console.log(`\n---`);
+  console.log('\n---');
   console.log(`Found: ${foundCount}/${DOCUMENTED_ROUTES.length}`);
   console.log(`Missing: ${missingCount}`);
-  
   return missingCount === 0;
 }
 

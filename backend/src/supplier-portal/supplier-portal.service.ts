@@ -896,12 +896,12 @@ export class SupplierPortalService {
       // Send email notification
       await this.notificationsService.sendNotification({
         organization_id: user.organization_id,
-        user_id: user.id,
         type: notification.type,
         title: notification.title,
         message: notification.message,
         resource_type: 'supplier_portal_notification',
         resource_id: notif.id,
+        action_data: { recipient_user_id: user.id },
       }).catch(() => {});
     }
   }

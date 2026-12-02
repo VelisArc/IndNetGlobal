@@ -131,7 +131,7 @@ export const retailCommerceApi = {
   },
 
   async updateOrderStatus(id: string, organizationId: string, status: OrderStatus): Promise<RetailOrder> {
-    return apiClient.post(`/retail-commerce/orders/${encodeURIComponent(id)}/status?organizationId=${encodeURIComponent(organizationId)}`, {
+    return apiClient.put(`/retail-commerce/orders/${encodeURIComponent(id)}/status?organizationId=${encodeURIComponent(organizationId)}`, {
       status,
     });
   },
@@ -141,7 +141,7 @@ export const retailCommerceApi = {
     organizationId: string,
     status: FulfillmentStatus
   ): Promise<RetailOrder> {
-    return apiClient.post(`/retail-commerce/orders/${encodeURIComponent(id)}/fulfillment?organizationId=${encodeURIComponent(organizationId)}`, {
+    return apiClient.put(`/retail-commerce/orders/${encodeURIComponent(id)}/fulfillment-status?organizationId=${encodeURIComponent(organizationId)}`, {
       status,
     });
   },
@@ -149,9 +149,9 @@ export const retailCommerceApi = {
   // ==================== Payments ====================
 
   async recordPayment(dto: RecordPaymentDto & { organizationId: string }): Promise<RetailPayment> {
-    const { organizationId, ...paymentData } = dto;
+    const { organizationId, orderId, ...paymentData } = dto;
     const transactionId = `TXN-${Date.now()}-${Math.random().toString(36).substr(2, 8).toUpperCase()}`;
-    return apiClient.post('/retail-commerce/payments', {
+    return apiClient.post(`/retail-commerce/orders/${encodeURIComponent(orderId)}/payments`, {
       ...paymentData,
       organizationId,
       transactionId,
@@ -275,12 +275,12 @@ export const retailCommerceApi = {
     quantity: number,
     locationId?: string
   ): Promise<{ available: boolean; currentStock: number; availableStock: number }> {
-    const params = new URLSearchParams();
-    params.set('productId', productId);
-    if (locationId) {
-      params.set('locationId', locationId);
-    }
-    return apiClient.get(`/retail-commerce/inventory/availability?organizationId=${encodeURIComponent(organizationId)}&${params.toString()}&quantity=${quantity}`);
+    return apiClient.post('/retail-commerce/inventory/check-availability', {
+      organizationId,
+      productId,
+      quantity,
+      locationId,
+    });
   },
 
   async listInventory(organizationId: string, filters: RetailInventoryListFilters = {}): Promise<{ data: RetailInventory[]; total: number }> {
@@ -410,7 +410,7 @@ export const retailCommerceApi = {
     organizationId: string,
     options: {
       limit?: number;
-      sortBy?: 'revenue' | 'units' | 'margin' | 'rating';
+      sortBy?: 'revenue' | 'units';
       timeframe?: '7d' | '30d' | '90d' | '1y';
     } = {}
   ): Promise<any[]> {

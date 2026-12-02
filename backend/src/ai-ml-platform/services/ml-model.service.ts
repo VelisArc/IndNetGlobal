@@ -212,6 +212,22 @@ export class MLModelService {
     return { data, total };
   }
 
+  async findModelVersionById(
+    organizationId: string,
+    versionId: string,
+  ): Promise<MLModelVersion> {
+    const version = await this.modelVersionRepository.findOne({
+      where: { id: versionId, organizationId },
+      relations: ['model'],
+    });
+
+    if (!version) {
+      throw new NotFoundException('Model version not found');
+    }
+
+    return version;
+  }
+
   async approveModelVersion(
     organizationId: string,
     versionId: string,

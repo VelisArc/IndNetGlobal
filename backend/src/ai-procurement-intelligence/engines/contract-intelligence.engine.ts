@@ -28,6 +28,7 @@ interface ClauseAnalysis {
   title: string;
   category: ClauseCategory;
   text: string;
+  summary?: string;
   risk_level: ClauseRiskLevel;
   risk_score: number;
   standardness: ClauseStandardness;
@@ -99,6 +100,7 @@ export class ContractIntelligenceEngine {
     },
   ): Promise<ContractAnalysis> {
     const { contractReference, contractName, contractType, supplierId, documentContent } = data;
+    const startedAt = Date.now();
 
     // Create analysis record
     const analysis = this.contractRepo.create({
@@ -112,7 +114,6 @@ export class ContractIntelligenceEngine {
       document_hash: this.hashContent(documentContent),
       page_count: this.estimatePages(documentContent),
       created_by: userId,
-      started_at: new Date(),
     });
 
     const saved = await this.contractRepo.save(analysis);
@@ -152,8 +153,7 @@ export class ContractIntelligenceEngine {
       saved.intellectual_property = this.extractIPTerms(analyzedClauses);
       saved.confidentiality = this.extractConfidentialityTerms(analyzedClauses);
       saved.dispute_resolution = this.extractDisputeResolution(analyzedClauses);
-      saved.completed_at = new Date();
-      saved.processing_duration_ms = Date.now() - saved.started_at.getTime();
+      saved.processing_duration_ms = Date.now() - startedAt;
 
       await this.contractRepo.save(saved);
 
@@ -387,11 +387,11 @@ export class ContractIntelligenceEngine {
       { pattern: /waive/i, score: -10 },
     ];
 
-    for (const { pattern, score } of buyerFavorable) {
-      if (pattern.test(text)) score += score;
+    for (const { pattern, score: delta } of buyerFavorable) {
+      if (pattern.test(text)) score += delta;
     }
-    for (const { pattern, score } of sellerFavorable) {
-      if (pattern.test(text)) score += score;
+    for (const { pattern, score: delta } of sellerFavorable) {
+      if (pattern.test(text)) score += delta;
     }
 
     return Math.max(0, Math.min(100, score));
@@ -484,7 +484,7 @@ export class ContractIntelligenceEngine {
     }
 
     // Category-specific recommendations
-    const categoryRecs: Record<ClauseCategory, any[]> = {
+    const categoryRecs: Partial<Record<ClauseCategory, any[]>> = {
       [ClauseCategory.LIMITATION_OF_LIABILITY]: [
         { priority: 'critical', action: 'Cap liability at contract value', description: 'Unlimited liability exposure' },
         { priority: 'high', action: 'Exclude consequential damages', description: 'Standard market protection' },

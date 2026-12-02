@@ -500,5 +500,3 @@ export class AdvancedReportingController {
     return this.reportingService.unsubscribe(user.organization_id, user.id, subscriptionId);
   }
 }
-
-export * from './advanced-reporting.controller';

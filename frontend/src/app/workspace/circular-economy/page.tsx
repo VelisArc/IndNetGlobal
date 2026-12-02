@@ -170,7 +170,19 @@ const CircularEconomyPage: React.FC = () => {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: any) => api.post(`/private/circular-economy/${activeTab}`, data).then(r => r.data),
+    mutationFn: (data: any) => {
+      switch (activeTab) {
+        case 'dpp': return api.post('/private/circular-economy/dpps', data).then(r => r.data);
+        case 'instances': return api.post('/private/circular-economy/instances', data).then(r => r.data);
+        case 'materials': return api.post('/private/circular-economy/material-passports', data).then(r => r.data);
+        case 'lca': return api.post('/private/circular-economy/lcas', data).then(r => r.data);
+        case 'carbon': return api.post('/private/circular-economy/carbon-credits', data).then(r => r.data);
+        case 'nodes': return api.post('/private/circular-economy/nodes', data).then(r => r.data);
+        case 'flows': return api.post('/private/circular-economy/material-flows', data).then(r => r.data);
+        case 'symbiosis': return api.post('/private/circular-economy/symbiosis', data).then(r => r.data);
+        case 'kpis': return api.post('/private/circular-economy/kpis', data).then(r => r.data);
+      }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['circular-economy', activeTab] });
       setShowCreateDialog(false);
@@ -182,9 +194,9 @@ const CircularEconomyPage: React.FC = () => {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => api.patch(`/private/circular-economy/${activeTab}/${id}`, data).then(r => r.data),
+    mutationFn: ({ id, data }: { id: string; data: any }) => api.patch(`/private/circular-economy/dpps/${id}`, data).then(r => r.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['circular-economy', activeTab] });
+      queryClient.invalidateQueries({ queryKey: ['circular-economy', 'dpps'] });
       setSelectedItem(null);
       setToast({ message: 'Updated successfully', type: 'success' });
     },
@@ -194,9 +206,9 @@ const CircularEconomyPage: React.FC = () => {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.delete(`/private/circular-economy/${activeTab}/${id}`).then(r => r.data),
+    mutationFn: (id: string) => api.delete(`/private/circular-economy/dpps/${id}`).then(r => r.data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['circular-economy', activeTab] });
+      queryClient.invalidateQueries({ queryKey: ['circular-economy', 'dpps'] });
       setToast({ message: 'Deleted successfully', type: 'success' });
     },
     onError: (error: any) => {
@@ -606,9 +618,9 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>}
                                   {item.status !== 'published' && <Button variant="ghost" size="icon" onClick={() => handlePublishDPP(item.id)}><Globe className="w-4 h-4" /></Button>}
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -635,7 +647,7 @@ const CircularEconomyPage: React.FC = () => {
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
                                   <Button variant="ghost" size="icon" onClick={() => { setSelectedItem({ ...item, showLifecycleModal: true }); setShowCreateDialog(true); }}><ClipboardList className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -658,8 +670,8 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>}
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -675,8 +687,8 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>}
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -692,8 +704,8 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>}
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -712,8 +724,8 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>}
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -735,7 +747,7 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -757,8 +769,8 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>}
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>
@@ -778,8 +790,8 @@ const CircularEconomyPage: React.FC = () => {
                               <TableCell>
                                 <div className="flex items-center gap-1">
                                   <Button variant="ghost" size="icon" onClick={() => setSelectedItem(item)}><Eye className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>
-                                  <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => { setSelectedItem(item); setShowCreateDialog(true); }}><Edit className="w-4 h-4" /></Button>}
+                                  {activeTab === 'dpp' && item.status === 'draft' && <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>}
                                 </div>
                               </TableCell>
                             </>

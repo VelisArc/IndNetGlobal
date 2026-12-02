@@ -9,6 +9,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
+import { ApiDefinition } from './api-definition.entity';
 
 @Entity('api_versions')
 @Index(['organization_id'])
@@ -23,26 +24,42 @@ export class ApiVersion {
   @Index()
   organization_id: string;
 
-  @Column({ type: 'uuid' })
+  @Column({ type: 'uuid', nullable: true })
   @Index()
-  api_id: string;
+  api_id: string | null;
 
-  @Column({ type: 'uuid' })
+  @ManyToOne(() => ApiDefinition, (api) => api.versions, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'api_id' })
+  api?: ApiDefinition;
+
+  @Column({ type: 'int', default: 1 })
   @Index()
   version_number: number;
 
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  version: string | null;
+
   @Column({
-    type: 'enum',
-    enum: ['draft', 'published', 'deprecated', 'superseded'],
+    type: 'varchar',
+    length: 32,
     default: 'draft',
   })
   status: string;
 
-  @Column({ length: 200 })
+  @Column({ length: 200, default: '' })
   name: string;
 
   @Column({ type: 'text', nullable: true })
   description: string;
+
+  @Column({ type: 'simple-json', nullable: true })
+  endpoints: string[] | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  sunset_date: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  migration_guide: string | null;
 
   @Column({ type: 'jsonb', nullable: true })
   openapi_spec: Record<string, any>;

@@ -90,7 +90,7 @@ export class SessionAnalyticsRepository {
         .andWhere('session.created_at <= :to', { to: dateRange.to });
     }
 
-    return query.getQueryCount();
+    return query.getCount();
   }
 
   async getUniqueUserCount(orgId: string, dateRange?: { from: Date; to: Date }): Promise<number> {
@@ -136,7 +136,10 @@ export class SessionAnalyticsRepository {
       .where('session.organization_id = :orgId', { orgId })
       .andWhere('session.city IS NOT NULL')
       .andWhere('session.country_code IS NOT NULL')
-      .groupBy('session.city', 'session.country_code', 'session.latitude', 'session.longitude')
+      .groupBy('session.city')
+      .addGroupBy('session.country_code')
+      .addGroupBy('session.latitude')
+      .addGroupBy('session.longitude')
       .orderBy('count', 'DESC')
       .limit(limit)
       .getRawMany();

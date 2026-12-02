@@ -3,9 +3,10 @@ import {
   IsOptional,
   IsNumber,
   IsEnum,
-  IsArray,
+  IsArray, IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ExecutionStatus } from '../entities/ai-agent-execution.entity';
 
 export enum MetricType {
   DURATION = 'duration',

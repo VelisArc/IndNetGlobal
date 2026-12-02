@@ -117,7 +117,7 @@ export class ChannelPartner {
   tierReviewAt?: Date;
 
   @Column({ name: 'metadata', type: 'jsonb', default: '{}' })
-  metadata?: string;
+  metadata?: Record<string, any>;
 
   @Column({ name: 'created_by', length: 100, nullable: true })
   createdById?: string;

@@ -27,7 +27,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Contract Intelligence Platform')
 @ApiBearerAuth()
-@Controller('contract-intelligence')
+@Controller(['api/v1/private/contract-intelligence-platform', 'contract-intelligence'])
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class ContractIntelligenceController {
   constructor(private readonly service: ContractIntelligenceService) {}

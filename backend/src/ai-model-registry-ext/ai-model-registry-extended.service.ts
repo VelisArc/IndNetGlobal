@@ -288,6 +288,16 @@ export class AiModelRegistryExtendedService {
     );
   }
 
+  async listComplianceAudits(
+    organizationId: string,
+    modelId: string,
+  ): Promise<ModelComplianceAudit[]> {
+    return this.auditRepository.find({
+      where: { organization_id: organizationId, model_id: modelId },
+      order: { audit_date: 'DESC' },
+    });
+  }
+
   async logModelAccess(organizationId: string, userId: string, dto: AnyDto): Promise<ModelAccessLog> {
     return this.accessLogRepository.save(
       this.accessLogRepository.create({

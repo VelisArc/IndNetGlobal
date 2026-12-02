@@ -240,7 +240,7 @@ export class ContractClauseIntelligenceService {
         resource_type: 'contract',
         resource_id: contractId,
         metadata: {
-          contract_name,
+          contract_name: contractName,
           clauses_found: created.length,
           high_risk: highRisk,
           method,
@@ -605,7 +605,7 @@ export class ContractClauseIntelligenceService {
       organization_id: orgId,
       category,
       template_name: templateName,
-      clause_text,
+      clause_text: clauseText,
       risk_level: riskLevel,
       risk_score: riskScore,
       is_default: isDefault,
@@ -669,7 +669,7 @@ export class ContractClauseIntelligenceService {
 
   async getContractSummary(orgId: string, contractId: string) {
     const clauses = await this.clauseRepo.find({
-      where: { organization_id: orgId, contract_id },
+      where: { organization_id: orgId, contract_id: contractId },
       order: { risk_score: 'DESC' },
     });
 
@@ -777,7 +777,7 @@ export class ContractClauseIntelligenceService {
       reviewed_by: c.reviewed_by,
       created_by: c.created_by,
       created_at: c.created_at,
-      updated_at: c.updatedAt,
+      updated_at: c.updated_at,
     };
   }
 }

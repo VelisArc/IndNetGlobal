@@ -371,7 +371,7 @@ export default function VmiPage() {
                           key={status}
                           variant="ghost"
                           size="sm"
-                          onClick={() => void apiPatch(`/private/vmi/agreements/${a.id}/status`, { status }).then(load).catch((e) => toast.error(apiErrorMessage(e, 'Transition failed')))}
+                          onClick={() => void apiPost(`/private/vmi/agreements/${a.id}/status`, { status }).then(load).catch((e) => toast.error(apiErrorMessage(e, 'Transition failed')))}
                         >
                           {status}
                         </Button>

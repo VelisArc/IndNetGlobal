@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -21,7 +23,7 @@ import { ApiGovernanceService } from './api-governance.service';
 
 @ApiTags('API Governance')
 @Controller('api/v1/private/api-governance')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 @ApiBearerAuth()
 export class ApiGovernanceController {
   constructor(private readonly governanceService: ApiGovernanceService) {}
@@ -63,6 +65,20 @@ export class ApiGovernanceController {
   @ApiOperation({ summary: 'Delete API definition' })
   async deleteApi(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string) {
     return this.governanceService.deleteApi(user.organization_id, id, user.id);
+  }
+
+  @Post('apis/:id/publish')
+  @Roles('owner', 'admin', 'api_manager')
+  @ApiOperation({ summary: 'Publish an API definition' })
+  async publishApi(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string) {
+    return this.governanceService.publishApi(user.organization_id, id, user.id);
+  }
+
+  @Post('apis/:id/deprecate')
+  @Roles('owner', 'admin', 'api_manager')
+  @ApiOperation({ summary: 'Deprecate an API definition' })
+  async deprecateApi(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string) {
+    return this.governanceService.deprecateApi(user.organization_id, id, user.id);
   }
 
   // ============================================================
@@ -347,5 +363,62 @@ export class ApiGovernanceController {
       generation_url: `/api/v1/private/api-governance/apis/${apiId}/generate-sdk`,
       status: 'ready',
     };
+  }
+
+  // ============================================================
+  // Workspace Governance: Versions, Quotas, Usage, SLAs
+  // ============================================================
+
+  @Get('versions')
+  @Roles('owner', 'admin', 'api_manager', 'developer', 'viewer')
+  @ApiOperation({ summary: 'List API versions across organization' })
+  async listOrgVersions(@CurrentUser() user: User) {
+    return this.governanceService.listAllVersions(user.organization_id);
+  }
+
+  @Post('versions')
+  @Roles('owner', 'admin', 'api_manager')
+  @ApiOperation({ summary: 'Create an API version lifecycle record' })
+  async createOrgVersion(@CurrentUser() user: User, @Body() body: any) {
+    return this.governanceService.createStandaloneVersion(user.organization_id, user.id, body);
+  }
+
+  @Patch('versions/:id/status')
+  @Roles('owner', 'admin', 'api_manager')
+  @ApiOperation({ summary: 'Update API version status' })
+  async updateOrgVersionStatus(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { status: string },
+  ) {
+    return this.governanceService.updateVersionStatus(user.organization_id, id, user.id, body?.status);
+  }
+
+  @Get('quotas')
+  @Roles('owner', 'admin', 'api_manager', 'developer', 'viewer')
+  @ApiOperation({ summary: 'List API rate quotas' })
+  async listQuotas(@CurrentUser() user: User) {
+    return this.governanceService.listQuotas(user.organization_id);
+  }
+
+  @Post('quotas')
+  @Roles('owner', 'admin', 'api_manager')
+  @ApiOperation({ summary: 'Create an API rate quota' })
+  async createQuota(@CurrentUser() user: User, @Body() body: any) {
+    return this.governanceService.createQuota(user.organization_id, body);
+  }
+
+  @Get('slas')
+  @Roles('owner', 'admin', 'api_manager', 'developer', 'viewer')
+  @ApiOperation({ summary: 'List API SLAs' })
+  async listSlas(@CurrentUser() user: User) {
+    return this.governanceService.listSlas(user.organization_id);
+  }
+
+  @Get('usage')
+  @Roles('owner', 'admin', 'api_manager', 'developer', 'viewer')
+  @ApiOperation({ summary: 'List API usage logs' })
+  async listUsage(@CurrentUser() user: User, @Query('limit') limit?: string) {
+    return this.governanceService.listUsage(user.organization_id, limit ? parseInt(limit, 10) : 50);
   }
 }

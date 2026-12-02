@@ -42,21 +42,12 @@ export class PermissionPolicyRepository {
     action: string,
     principalTypes: string[],
   ): Promise<{ effect: 'allow' | 'deny'; policies: PermissionPolicy[] } | null> {
-    const policies = await this.repository
-      .createQueryBuilder('policy')
-      .where('policy.organization_id = :orgId', { orgId })
-      .andWhere('policy.is_active = true')
-      .andWhere('policy.priority >= 0')
-      .getQuery()
-      .setParameters({ orgId });
-
     // Build query to match resource types and actions
     const matchingPolicies = await this.repository
       .createQueryBuilder('policy')
       .where('policy.organization_id = :orgId', { orgId })
       .andWhere('policy.is_active = true')
       .andWhere('policy.conditions->>\'resource_types\' ILIKE :resourceType', {
-        orgId,
         resourceType: `%${resourceType}%`,
       })
       .andWhere('policy.conditions->>\'actions\' ILIKE :action', { action: `%${action}%` })

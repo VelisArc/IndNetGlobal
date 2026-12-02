@@ -420,29 +420,37 @@ export class SupplierCollaborationService implements OnModuleInit {
 
   // Analytics & Reporting
   async getCollaborationPortfolioSummary(organizationId: string): Promise<any> {
-    const collaborations = await this.collaborationRepository.find({ where: { organizationId } });
-
+    const collaborations = await this.collaborationRepository.find({
+      where: { organizationId },
+      relations: ['supplier'],
+      order: { updatedAt: 'DESC' },
+    });
+    const suppliers = await this.listNetworkSuppliers(organizationId);
     const byStatus = collaborations.reduce((acc, c) => {
       acc[c.status] = (acc[c.status] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
-
     const byType = collaborations.reduce((acc, c) => {
       acc[c.collaborationType] = (acc[c.collaborationType] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
-
     const byMaturity = collaborations.reduce((acc, c) => {
       acc[c.maturity] = (acc[c.maturity] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
-
-    const activeCollaborations = collaborations.filter(c => c.status === CollaborationStatus.ACTIVE);
+    const activeCollaborations = collaborations.filter((c) => c.status === CollaborationStatus.ACTIVE);
     const totalInvestment = activeCollaborations.reduce((sum, c) => sum + (c.resources?.budget?.buyer || 0) + (c.resources?.budget?.supplier || 0), 0);
     const totalRevenueGenerated = collaborations.reduce((sum, c) => sum + (c.outcomes?.revenueGenerated || 0), 0);
     const totalCostSavings = collaborations.reduce((sum, c) => sum + (c.outcomes?.costSavings || 0), 0);
+    const totalTargetSavings = collaborations.reduce((acc, c: any) => acc + Number(c.commercialModel?.targetSavings || 0), 0);
 
     return {
+      total_suppliers: suppliers.length,
+      active_suppliers: suppliers.filter((s) => s.status === 'active').length,
+      total_collaborations: collaborations.length,
+      active_collaborations: activeCollaborations.length,
+      total_target_savings: totalTargetSavings,
+      top_collaborations: collaborations.slice(0, 10),
       totalCollaborations: collaborations.length,
       byStatus,
       byType,
@@ -454,6 +462,63 @@ export class SupplierCollaborationService implements OnModuleInit {
       netValue: totalRevenueGenerated + totalCostSavings - totalInvestment,
       roi: totalInvestment > 0 ? ((totalRevenueGenerated + totalCostSavings - totalInvestment) / totalInvestment) * 100 : 0,
       topSuppliers: this.getTopCollaboratingSuppliers(collaborations),
+    };
+  }
+
+  async listNetworkSuppliers(organizationId: string): Promise<any[]> {
+    const suppliers = await this.supplierRepository.find({
+      where: { organizationId },
+      order: { updatedAt: 'DESC' },
+    });
+    return suppliers.map((s) => ({
+      id: s.id,
+      organization_id: s.organizationId,
+      supplier_profile_id: s.id,
+      supplier_name: s.name,
+      status: s.status || 'active',
+      collaboration_level: (s.tier as any) || 'preferred',
+      categories: s.category ? [s.category] : [],
+      contact_person: s.keyContacts?.[0]?.name || null,
+      contact_email: s.email || s.keyContacts?.[0]?.email || null,
+      contact_phone: s.phone || s.keyContacts?.[0]?.phone || null,
+      performance_score: Number(s.performanceScore || 0),
+      risk_score: Number(s.riskScore || 0),
+      created_at: s.createdAt,
+      updated_at: s.updatedAt,
+    }));
+  }
+
+  async createNetworkSupplier(organizationId: string, body: any): Promise<any> {
+    const supplier = this.supplierRepository.create({
+      organizationId,
+      name: String(body?.supplier_name || body?.name || 'Supplier').trim(),
+      status: body?.status || 'active',
+      tier: body?.collaboration_level || body?.tier || 'preferred',
+      category: Array.isArray(body?.categories) ? body.categories[0] : body?.category || null,
+      email: body?.contact_email || body?.email || null,
+      phone: body?.contact_phone || body?.phone || null,
+      keyContacts: body?.contact_person
+        ? [{ name: body.contact_person, email: body.contact_email, phone: body.contact_phone, isPrimary: true }]
+        : undefined,
+      performanceScore: Number(body?.performance_score || 0),
+      riskScore: Number(body?.risk_score || 0),
+    });
+    const saved = await this.supplierRepository.save(supplier);
+    return {
+      id: saved.id,
+      organization_id: saved.organizationId,
+      supplier_profile_id: saved.id,
+      supplier_name: saved.name,
+      status: saved.status,
+      collaboration_level: saved.tier || 'preferred',
+      categories: saved.category ? [saved.category] : [],
+      contact_person: body?.contact_person || null,
+      contact_email: saved.email || null,
+      contact_phone: saved.phone || null,
+      performance_score: Number(saved.performanceScore || 0),
+      risk_score: Number(saved.riskScore || 0),
+      created_at: saved.createdAt,
+      updated_at: saved.updatedAt,
     };
   }
 

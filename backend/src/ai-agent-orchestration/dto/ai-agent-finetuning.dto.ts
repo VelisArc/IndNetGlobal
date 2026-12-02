@@ -14,47 +14,19 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import {
+  FinetuningStatus,
+  FinetuningMethod,
+  BaseModelProvider,
+  DatasetType,
+} from '../entities/ai-agent-finetuning.entity';
 
-export enum FinetuningStatus {
-  DRAFT = 'draft',
-  PENDING = 'pending',
-  PREPARING = 'preparing',
-  TRAINING = 'training',
-  VALIDATING = 'validating',
-  COMPLETED = 'completed',
-  FAILED = 'failed',
-  CANCELLED = 'cancelled',
-  DEPLOYED = 'deployed',
-}
-
-export enum FinetuningMethod {
-  FULL_FINE_TUNING = 'full_finetuning',
-  LORA = 'lora',
-  QLORA = 'qlora',
-  ADAPTER = 'adapter',
-  PREFIX_TUNING = 'prefix_tuning',
-  P_TUNING = 'p_tuning',
-}
-
-export enum BaseModelProvider {
-  OPENAI = 'openai',
-  ANTHROPIC = 'anthropic',
-  GOOGLE = 'google',
-  AZURE = 'azure',
-  AWS = 'aws',
-  HUGGING_FACE = 'huggingface',
-  MISTRAL = 'mistral',
-  LLAMA = 'llama',
-  CUSTOM = 'custom',
-}
-
-export enum DatasetType {
-  INSTRUCTION = 'instruction',
-  CONVERSATION = 'conversation',
-  TEXT = 'text',
-  CODE = 'code',
-  EMBEDDING = 'embedding',
-}
+export {
+  FinetuningStatus,
+  FinetuningMethod,
+  BaseModelProvider,
+  DatasetType,
+};
 
 // ==================== CREATE DTOS ====================
 
@@ -90,6 +62,11 @@ export class CreateFinetuningJobDto {
   @ValidateNested()
   @Type(() => FinetuningHyperparametersDto)
   hyperparameters?: FinetuningHyperparametersDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  datasetId?: string;
 
   @ApiProperty()
   @ValidateNested()
@@ -185,13 +162,13 @@ export class FinetuningHyperparametersDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsEnum(['adam', 'adamw', 'sgd', 'rmsprop'])
-  optimizer?: 'adam' | 'adamw' | 'sgd' | 'rmsprop';
+  @IsEnum(['adam', 'adamw', 'sgd', 'rmsprop', 'adafactor'])
+  optimizer?: 'adam' | 'adamw' | 'sgd' | 'rmsprop' | 'adafactor';
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsEnum(['cosine', 'linear', 'constant', 'reduce_on_plateau'])
-  scheduler?: 'cosine' | 'linear' | 'constant' | 'reduce_on_plateau';
+  @IsEnum(['cosine', 'linear', 'constant', 'reduce_on_plateau', 'cosine_with_restarts'])
+  scheduler?: 'cosine' | 'linear' | 'constant' | 'reduce_on_plateau' | 'cosine_with_restarts';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -260,9 +237,9 @@ export class FinetuningDatasetDto {
   @IsString()
   datasetId?: string;
 
-  @ApiProperty({ enum: ['upload', 'database', 'api', 'synthetic', 'huggingface'] })
-  @IsEnum(['upload', 'database', 'api', 'synthetic', 'huggingface'])
-  dataSource: 'upload' | 'database' | 'api' | 'synthetic' | 'huggingface';
+  @ApiProperty({ enum: ['upload', 'database', 'api', 'synthetic', 'huggingface', 'existing_job'] })
+  @IsEnum(['upload', 'database', 'api', 'synthetic', 'huggingface', 'existing_job'])
+  dataSource: 'upload' | 'database' | 'api' | 'synthetic' | 'huggingface' | 'existing_job';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -289,14 +266,16 @@ export class FinetuningDatasetDto {
   @Min(0)
   testSplit: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsNumber()
   @Min(1)
-  maxSeqLength: number;
+  maxSeqLength?: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsBoolean()
-  packing: boolean;
+  packing?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -315,9 +294,9 @@ export class FinetuningDatasetDto {
 }
 
 export class FinetuningComputeDto {
-  @ApiProperty({ enum: ['local', 'aws', 'gcp', 'azure', 'kubernetes'] })
-  @IsEnum(['local', 'aws', 'gcp', 'azure', 'kubernetes'])
-  provider: 'local' | 'aws' | 'gcp' | 'azure' | 'kubernetes';
+  @ApiProperty({ enum: ['local', 'aws', 'gcp', 'azure', 'kubernetes', 'lambda', 'runpod', 'vast', 'custom'] })
+  @IsEnum(['local', 'aws', 'gcp', 'azure', 'kubernetes', 'lambda', 'runpod', 'vast', 'custom'])
+  provider: 'local' | 'aws' | 'gcp' | 'azure' | 'kubernetes' | 'lambda' | 'runpod' | 'vast' | 'custom';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -385,7 +364,7 @@ export class DistributedConfigDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  strategy?: 'ddp' | 'fsdp' | 'deepspeed' | 'horovod' | 'parameter_server';
+  strategy?: 'ddp' | 'fsdp' | 'deepspeed' | 'colossalai';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -784,6 +763,16 @@ export class FinetuningJobQueryDto {
   @Min(1)
   @Max(100)
   limit?: number = 20;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  sortBy?: string;
+
+  @ApiPropertyOptional({ enum: ['ASC', 'DESC'] })
+  @IsOptional()
+  @IsString()
+  sortOrder?: 'ASC' | 'DESC';
 }
 
 export class DatasetQueryDto {
@@ -804,6 +793,11 @@ export class DatasetQueryDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsNumber()
   @Min(1)
   page?: number = 1;
@@ -814,6 +808,16 @@ export class DatasetQueryDto {
   @Min(1)
   @Max(100)
   limit?: number = 20;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  sortBy?: string;
+
+  @ApiPropertyOptional({ enum: ['ASC', 'DESC'] })
+  @IsOptional()
+  @IsString()
+  sortOrder?: 'ASC' | 'DESC';
 }
 
 export class EvaluationQueryDto {
@@ -963,6 +967,9 @@ export class DatasetResponseDto {
   @ApiProperty()
   stats: Record<string, any>;
 
+  @ApiPropertyOptional()
+  schema?: Record<string, any>;
+
   @ApiProperty()
   preprocessing: Record<string, any>;
 
@@ -977,6 +984,9 @@ export class DatasetResponseDto {
 
   @ApiProperty()
   isActive: boolean;
+
+  @ApiPropertyOptional()
+  metadata?: Record<string, any>;
 
   @ApiPropertyOptional()
   createdAt?: Date;

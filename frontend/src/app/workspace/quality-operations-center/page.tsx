@@ -10,7 +10,7 @@ import {
   Users,
   Watch,
 } from '@/components/icons/lucide-fallback';
-import { apiErrorMessage, apiGet, apiPatch, apiPost } from '@/lib/api';
+import { apiDelete, apiErrorMessage, apiGet, apiPatch, apiPost, apiPut } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -183,7 +183,7 @@ export default function QualityOperationsCenterPage() {
     if (!window.confirm('Delete this dashboard?')) return;
     setLoading(true);
     try {
-      await apiPost(`/private/quality-operations-center/dashboards/${id}`, undefined);
+      await apiDelete(`/private/quality-operations-center/dashboards/${id}`);
       await loadDashboards();
       toast.success('Dashboard deleted');
     } catch (err) {
@@ -209,7 +209,7 @@ export default function QualityOperationsCenterPage() {
 
   const acknowledgeAlert = async (id: string) => {
     try {
-      await apiPatch(`/private/quality-operations-center/alerts/${id}/acknowledge`);
+      await apiPut(`/private/quality-operations-center/alerts/${id}/acknowledge`);
       await loadAlerts();
       toast.success('Alert acknowledged');
     } catch (err) {
@@ -219,7 +219,7 @@ export default function QualityOperationsCenterPage() {
 
   const resolveAlert = async (id: string) => {
     try {
-      await apiPatch(`/private/quality-operations-center/alerts/${id}/resolve`);
+      await apiPut(`/private/quality-operations-center/alerts/${id}/resolve`);
       await loadAlerts();
       toast.success('Alert resolved');
     } catch (err) {

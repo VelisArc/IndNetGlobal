@@ -63,6 +63,10 @@
   "exclude": [
     "node_modules",
     ".next",
+    ".open-next",
+    ".open-next*",
+    ".vercel",
+    ".wrangler",
     "out",
     "build"
   ]

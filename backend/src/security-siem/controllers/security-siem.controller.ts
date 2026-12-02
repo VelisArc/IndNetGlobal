@@ -586,6 +586,14 @@ export class SecuritySiemController {
 
   // ==================== COMPLIANCE ====================
 
+  @Get('compliance/frameworks')
+  @Roles('admin', 'owner', 'manager', 'member', 'viewer')
+  @ApiOperation({ summary: 'List compliance frameworks for the organization' })
+  @ApiResponse({ status: 200, type: [ComplianceFrameworkEntity] })
+  async listComplianceFrameworks(@Request() req?: any): Promise<ComplianceFrameworkEntity[]> {
+    return this.service.listComplianceFrameworks(req.user.organizationId);
+  }
+
   @Post('compliance/frameworks')
   @Roles('admin', 'owner', 'manager')
   @ApiOperation({ summary: 'Create a compliance framework' })

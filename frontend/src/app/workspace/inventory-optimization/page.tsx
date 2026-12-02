@@ -159,7 +159,7 @@ export default function InventoryOptimizationPage() {
         apiGet<Summary>('/private/inventory-optimization/summary'),
         apiGet<PolicyItem[]>('/private/inventory-optimization/policies'),
         apiGet<RecommendationItem[]>('/private/inventory-optimization/recommendations'),
-        apiGet<RiskItem[] | { risks?: RiskItem[] }>('/private/inventory-optimization/calculate-stockout-risks'),
+        apiPost<RiskItem[] | { risks?: RiskItem[] }>('/private/inventory-optimization/calculate-stockout-risks', {}),
       ]);
       setSummary(s);
       setPolicies(p || []);

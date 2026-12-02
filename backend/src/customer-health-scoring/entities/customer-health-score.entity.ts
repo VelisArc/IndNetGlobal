@@ -22,9 +22,9 @@ export enum HealthTrend {
 }
 
 @Entity({ name: 'chs_customer_health_score' })
-@Index(['organization_id', 'customer_id'], { unique: true })
-@Index(['organization_id', 'score_band'])
-@Index(['organization_id', 'trend'])
+@Index(['organizationId', 'customerId'], { unique: true })
+@Index(['organizationId', 'scoreBand'])
+@Index(['organizationId', 'trend'])
 export class CustomerHealthScore {
   @PrimaryGeneratedColumn('uuid')
   id: string;

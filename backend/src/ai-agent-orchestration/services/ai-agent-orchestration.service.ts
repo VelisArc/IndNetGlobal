@@ -63,6 +63,8 @@ import { AuthService } from '../../auth/services/auth.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { AiModule } from '../../ai/ai.module';
 import { AiService } from '../../ai/ai.service';
+import { AiAgentCollaborationService } from './ai-agent-collaboration.service';
+import { CollaborationType, AgentRole } from '../entities/ai-agent-collaboration.entity';
 
 @Injectable()
 export class AiAgentOrchestrationService {
@@ -105,6 +107,8 @@ export class AiAgentOrchestrationService {
     private readonly notificationsService: NotificationsService,
     @Inject(forwardRef(() => AiService))
     private readonly aiService: AiService,
+    @Inject(forwardRef(() => AiAgentCollaborationService))
+    private readonly collaborationService: AiAgentCollaborationService,
   ) {}
 
   // ==================== AGENT MANAGEMENT ====================
@@ -1296,5 +1300,32 @@ export class AiAgentOrchestrationService {
   async updateAnalytics(): Promise<void> {
     // This would update real-time analytics
     this.logger.debug('Updating real-time analytics...');
+  }
+
+  // ==================== COLLABORATION DELEGATION ====================
+
+  async createCollaboration(dto: {
+    participant1Id: string;
+    participant2Id: string;
+    organizationId: string;
+  }) {
+    const participants = [
+      dto.participant1Id ? { agentId: dto.participant1Id, role: AgentRole.COORDINATOR, order: 0 } : null,
+      dto.participant2Id ? { agentId: dto.participant2Id, role: AgentRole.EXECUTOR, order: 1 } : null,
+    ].filter((p): p is { agentId: string; role: AgentRole; order: number } => Boolean(p));
+
+    return this.collaborationService.createCollaboration(
+      {
+        name: `Collaboration ${new Date().toISOString()}`,
+        type: CollaborationType.SEQUENTIAL,
+        participants,
+      },
+      dto.organizationId,
+      dto.participant1Id || 'system',
+    );
+  }
+
+  async getCollaboration(sessionId: string, organizationId: string) {
+    return this.collaborationService.getCollaboration(sessionId, organizationId);
   }
 }

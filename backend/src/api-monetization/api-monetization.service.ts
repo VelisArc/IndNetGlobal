@@ -347,7 +347,7 @@ export class ApiMonetizationService {
   async updatePortalConfig(organizationId: string, dto: DeveloperPortalConfigDto): Promise<DeveloperPortalConfig> {
     let config = await this.portalConfigRepo.findOneBy({ organization_id: organizationId });
     if (!config) {
-      config = this.portalConfigRepo.create({ organization_id: organization_id, portal_name: 'Developer Portal', is_enabled: true });
+      config = this.portalConfigRepo.create({ organization_id: organizationId, portal_name: 'Developer Portal', is_enabled: true });
     }
     if (dto.portal_name !== undefined) config.portal_name = dto.portal_name;
     if (dto.theme !== undefined) config.theme = dto.theme;

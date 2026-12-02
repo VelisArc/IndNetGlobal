@@ -4,6 +4,7 @@
 
 import { APIClient } from './client';
 import type { APIClientConfig } from './client';
+import { API_BASE_URL } from '../api';
 
 export interface RiskEvent {
   id: string;
@@ -203,15 +204,6 @@ export class RiskRadarAPI {
 }
 
 // Export singleton instance
-export const riskRadarAPI = new RiskRadarAPI(
-  typeof window !== 'undefined' 
-    ? window.location.origin 
-    : 'http://localhost:3001',
-  {
-    credentials: {
-      accessToken: typeof window !== 'undefined' ? localStorage.getItem('accessToken') || undefined : undefined,
-    },
-  }
-);
+export const riskRadarAPI = new RiskRadarAPI(API_BASE_URL);
 
 export default RiskRadarAPI;

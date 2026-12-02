@@ -168,10 +168,10 @@ export class ScenarioPlannerController {
   @ApiOperation({ summary: 'Get scenario templates' })
   @ApiResponse({ status: 200, description: 'List of templates', type: [TemplateResponseDto] })
   async getTemplates(
+    @CurrentUser() user: User,
     @Query('scenarioType') scenarioType?: ScenarioType,
     @Query('isPublic') isPublic?: boolean,
     @Query('isActive') isActive?: boolean,
-    @CurrentUser() user: User,
   ) {
     return this.service.getTemplates(user.organization_id, { scenarioType, isPublic, isActive });
   }
@@ -220,11 +220,11 @@ export class ScenarioPlannerController {
   @ApiOperation({ summary: 'Get what-if analyses' })
   @ApiResponse({ status: 200, description: 'List of what-if analyses' })
   async getWhatIfAnalyses(
+    @CurrentUser() user: User,
     @Query('scenarioId') scenarioId?: string,
     @Query('status') status?: string,
     @Query('limit') limit: number = 50,
     @Query('offset') offset: number = 0,
-    @CurrentUser() user: User,
   ) {
     // Implementation would query what-if repo
     return { analyses: [], total: 0 };

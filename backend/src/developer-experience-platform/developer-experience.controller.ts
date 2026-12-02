@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -21,7 +23,7 @@ import { DeveloperExperienceService } from './developer-experience.service';
 
 @ApiTags('Developer Experience Platform')
 @Controller('api/v1/private/developer-experience')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 @ApiBearerAuth()
 export class DeveloperExperienceController {
   constructor(private readonly experienceService: DeveloperExperienceService) {}
@@ -35,6 +37,13 @@ export class DeveloperExperienceController {
   @ApiOperation({ summary: 'Get developer profiles' })
   async getProfiles(@CurrentUser() user: User, @Query() query: any) {
     return this.experienceService.getProfiles(user.organization_id, query);
+  }
+
+  @Post('profiles')
+  @Roles('owner', 'admin')
+  @ApiOperation({ summary: 'Invite a developer to the organization' })
+  async createDeveloper(@CurrentUser() user: User, @Body() body: any) {
+    return this.experienceService.createDeveloper(user.organization_id, user.id, body);
   }
 
   @Get('profiles/me')
@@ -56,6 +65,17 @@ export class DeveloperExperienceController {
   @ApiOperation({ summary: 'Get developer profile by ID' })
   async getProfile(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string) {
     return this.experienceService.getProfile(user.organization_id, id);
+  }
+
+  @Patch('profiles/:id')
+  @Roles('owner', 'admin')
+  @ApiOperation({ summary: 'Update a developer profile in the organization' })
+  async updateProfile(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+  ) {
+    return this.experienceService.updateDeveloper(user.organization_id, id, body);
   }
 
   // ============================================================
@@ -238,5 +258,39 @@ export class DeveloperExperienceController {
   @ApiOperation({ summary: 'Get environment details' })
   async getEnvironment(@CurrentUser() user: User, @Param('id', ParseUUIDPipe) id: string) {
     return this.experienceService.getEnvironment(user.organization_id, id);
+  }
+
+  // ============================================================
+  // Workspace Portal Collections (APIs, Subscriptions, Docs, Marketplace, Tiers)
+  // ============================================================
+
+  @Get(['apis', 'subscriptions', 'documentation', 'marketplace', 'tiers'])
+  @Roles('owner', 'admin', 'developer', 'viewer')
+  async listCollection(@CurrentUser() user: User, @Req() req: any, @Query() query: any) {
+    const kind = String(req.path || '').split('/').pop() || 'apis';
+    return this.experienceService.listCollection(user.organization_id, kind, query);
+  }
+
+  @Post(['apis', 'subscriptions', 'documentation', 'marketplace', 'tiers'])
+  @Roles('owner', 'admin', 'developer')
+  async createCollectionItem(@CurrentUser() user: User, @Req() req: any, @Body() body: any) {
+    const kind = String(req.path || '').split('/').pop() || 'apis';
+    return this.experienceService.createCollectionItem(user.organization_id, kind, user.id, body);
+  }
+
+  @Patch(['apis/:id', 'subscriptions/:id', 'documentation/:id', 'marketplace/:id', 'tiers/:id'])
+  @Roles('owner', 'admin', 'developer')
+  async updateCollectionItem(@CurrentUser() user: User, @Req() req: any, @Param('id') id: string, @Body() body: any) {
+    const parts = String(req.path || '').split('/');
+    const kind = parts[parts.length - 2] || 'apis';
+    return this.experienceService.updateCollectionItem(user.organization_id, kind, id, body);
+  }
+
+  @Delete(['apis/:id', 'subscriptions/:id', 'documentation/:id', 'marketplace/:id', 'tiers/:id'])
+  @Roles('owner', 'admin', 'developer')
+  async deleteCollectionItem(@CurrentUser() user: User, @Req() req: any, @Param('id') id: string) {
+    const parts = String(req.path || '').split('/');
+    const kind = parts[parts.length - 2] || 'apis';
+    return this.experienceService.deleteCollectionItem(user.organization_id, kind, id);
   }
 }

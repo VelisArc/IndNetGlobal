@@ -330,6 +330,12 @@ export class AiAgentCollaborationExecution {
   @Column({ type: 'simple-json', default: '{}', name: 'token_usage' })
   tokenUsage: Record<string, number>;
 
+  @Column({ type: 'simple-json', default: '{}', name: 'metadata' })
+  metadata?: Record<string, any>;
+
+  @Column({ type: 'simple-json', nullable: true, name: 'error_details' })
+  errorDetails?: { message?: string; code?: string } | null;
+
   @Column({ type: Date, nullable: true, name: 'started_at' })
   startedAt: Date;
 

@@ -120,7 +120,7 @@ export class VectorSearchScheduler {
 
     for (const content_type of contentTypes) {
       const indexes = await this.indexRepo.find({
-        where: { contentType, status: IndexStatus.READY, isDefault: true },
+        where: { contentType: content_type, status: IndexStatus.READY, isDefault: true },
       });
 
       for (const index of indexes) {

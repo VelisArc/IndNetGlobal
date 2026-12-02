@@ -1,4 +1,4 @@
-export { SmartContract } from './smart-contract.entity';
-export { ContractDeployment } from './contract-deployment.entity';
-export { ContractExecution } from './contract-execution.entity';
-export { ContractAudit } from './contract-audit.entity';
+export * from './smart-contract.entity';
+export * from './contract-deployment.entity';
+export * from './contract-execution.entity';
+export * from './contract-audit.entity';

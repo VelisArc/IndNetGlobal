@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApiGatewayService } from './api-gateway.service';
-import { ApiGatewayController } from './api-gateway.controller';
+import { ApiGatewayController, ApiGatewayPublicController } from './api-gateway.controller';
 import { ApiRoute } from './entities/api-route.entity';
 import { ApiGatewayKey } from './entities/api-gateway-key.entity';
 import { ApiGatewayLog } from './entities/api-gateway-log.entity';
@@ -20,7 +20,7 @@ import { IamModule } from '../iam/iam.module';
       ApiVersion,
     ]),
   ],
-  controllers: [ApiGatewayController],
+  controllers: [ApiGatewayController, ApiGatewayPublicController],
   providers: [ApiGatewayService],
   exports: [ApiGatewayService],
 })

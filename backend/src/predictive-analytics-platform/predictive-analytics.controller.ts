@@ -13,7 +13,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 
 import { PredictiveAnalyticsService } from './services/predictive-analytics.service';
 import type {
@@ -44,7 +45,7 @@ import {
 
 @ApiTags('Predictive Analytics')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard, OrgScopeGuard)
 @Controller('api/v1/private/predictive-analytics')
 export class PredictiveAnalyticsController {
   constructor(private readonly service: PredictiveAnalyticsService) {}

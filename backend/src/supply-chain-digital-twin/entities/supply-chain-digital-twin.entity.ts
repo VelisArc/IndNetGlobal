@@ -723,5 +723,3 @@ export class SCDTDashboard {
   @UpdateDateColumn()
   updated_at: Date;
 }
-
-export * from './supply-chain-digital-twin.entity';

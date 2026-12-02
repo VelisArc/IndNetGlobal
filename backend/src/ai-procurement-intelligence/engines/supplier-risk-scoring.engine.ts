@@ -57,7 +57,7 @@ export class SupplierRiskScoringEngine {
 
   async calculate(organizationId: string): Promise<SupplierRiskScore[]> {
     const suppliers = await this.supplierRepo.find({
-      where: { organization_id: organizationId, is_active: true },
+      where: { organization_id: organizationId, is_blacklisted: false },
     });
 
     const scores: SupplierRiskScore[] = [];
@@ -87,7 +87,7 @@ export class SupplierRiskScoringEngine {
     const geopolitical = this.calculateGeopoliticalScore(supplier);
     const cybersecurity = this.calculateCybersecurityScore(supplier);
     const esg = this.calculateESGScore(supplier);
-    const concentration = await this.calculateConcentrationScore(supplier.id, organizationId);
+    const concentration = await this.calculateConcentrationScore(supplier, organizationId);
 
     // Calculate weighted overall score
     const components: Record<RiskScoreComponent, ComponentScore> = {
@@ -181,7 +181,7 @@ export class SupplierRiskScoringEngine {
   private async calculateDeliveryScore(supplierId: string, organizationId: string): Promise<ComponentScore> {
     const pos = await this.poRepo.find({
       where: { supplier_id: supplierId, organization_id: organizationId },
-      relations: ['items'],
+      relations: ['order_items'],
     });
 
     if (pos.length === 0) {
@@ -237,7 +237,7 @@ export class SupplierRiskScoringEngine {
   private async calculateQualityScore(supplierId: string, organizationId: string): Promise<ComponentScore> {
     const inspections = await this.qualityRepo.find({
       where: { supplier_id: supplierId, organization_id: organizationId },
-      order: { inspection_date: 'DESC' },
+      order: { inspected_at: 'DESC' },
       take: 50,
     });
 
@@ -252,11 +252,11 @@ export class SupplierRiskScoringEngine {
     let minorDefects = 0;
 
     for (const insp of inspections) {
-      if (insp.result === 'passed') passedCount++;
-      totalDefects += insp.defect_count || 0;
-      criticalDefects += insp.critical_defects || 0;
-      majorDefects += insp.major_defects || 0;
-      minorDefects += insp.minor_defects || 0;
+      if (insp.disposition === 'passed' || (insp as any).result === 'passed') passedCount++;
+      totalDefects += insp.defects_found || (insp as any).defect_count || 0;
+      criticalDefects += (insp as any).critical_defects || 0;
+      majorDefects += (insp as any).major_defects || 0;
+      minorDefects += (insp as any).minor_defects || 0;
     }
 
     const passRate = passedCount / inspections.length;
@@ -362,10 +362,15 @@ export class SupplierRiskScoringEngine {
       if (certNames.some(n => n.includes('iso 45001'))) score += 5;
     }
 
+    const ext = supplier as any;
+    const complianceVerified = ext.compliance_verified ?? supplier.is_verified;
+    const regulatoryIssues = Boolean(ext.regulatory_issues || supplier.is_blacklisted);
+    const sanctionsScreened = ext.sanctions_screened ?? supplier.is_verified;
+
     // Compliance flags
-    if (supplier.compliance_verified) score += 10;
-    if (supplier.regulatory_issues) score -= 20;
-    if (supplier.sanctions_screened) score += 5;
+    if (complianceVerified) score += 10;
+    if (regulatoryIssues) score -= 20;
+    if (sanctionsScreened) score += 5;
 
     score = Math.max(0, Math.min(100, score));
 
@@ -373,9 +378,9 @@ export class SupplierRiskScoringEngine {
       score,
       details: {
         certifications: supplier.certifications?.map(c => c.name) || [],
-        compliance_verified: supplier.compliance_verified,
-        regulatory_issues: supplier.regulatory_issues,
-        sanctions_screened: supplier.sanctions_screened,
+        compliance_verified: complianceVerified,
+        regulatory_issues: regulatoryIssues,
+        sanctions_screened: sanctionsScreened,
       },
       weight: this.weights[RiskScoreComponent.COMPLIANCE],
     };
@@ -385,7 +390,7 @@ export class SupplierRiskScoringEngine {
     // Capacity utilization, lead time consistency, responsiveness
     const pos = await this.poRepo.find({
       where: { supplier_id: supplierId, organization_id: organizationId },
-      order: { order_date: 'DESC' },
+      order: { created_at: 'DESC' },
       take: 20,
     });
 
@@ -397,8 +402,11 @@ export class SupplierRiskScoringEngine {
 
     // Lead time consistency
     const leadTimes = pos
-      .filter(po => po.order_date && po.expected_delivery_date)
-      .map(po => (new Date(po.expected_delivery_date).getTime() - new Date(po.order_date).getTime()) / (1000 * 60 * 60 * 24));
+      .filter(po => ((po as any).order_date || po.created_at) && po.expected_delivery_date)
+      .map(po => {
+        const start = new Date((po as any).order_date || po.created_at).getTime();
+        return (new Date(po.expected_delivery_date).getTime() - start) / (1000 * 60 * 60 * 24);
+      });
 
     if (leadTimes.length > 3) {
       const mean = leadTimes.reduce((a, b) => a + b, 0) / leadTimes.length;
@@ -437,6 +445,8 @@ export class SupplierRiskScoringEngine {
 
   private calculateReputationalScore(supplier: SupplierProfile): ComponentScore {
     let score = 50;
+    const ext = supplier as any;
+    const awards = ext.awards || supplier.badges || [];
 
     // Customer references
     if (supplier.customer_references && supplier.customer_references.length > 0) {
@@ -444,18 +454,18 @@ export class SupplierRiskScoringEngine {
     }
 
     // Industry awards/recognition
-    if (supplier.awards && supplier.awards.length > 0) {
-      score += Math.min(10, supplier.awards.length * 2);
+    if (awards.length > 0) {
+      score += Math.min(10, awards.length * 2);
     }
 
     // Negative news (would come from external monitoring)
-    if (supplier.negative_news_count) {
-      score -= Math.min(30, supplier.negative_news_count * 5);
+    if (ext.negative_news_count) {
+      score -= Math.min(30, ext.negative_news_count * 5);
     }
 
     // Social responsibility
-    if (supplier.csr_activities && supplier.csr_activities.length > 0) {
-      score += Math.min(10, supplier.csr_activities.length * 2);
+    if (ext.csr_activities && ext.csr_activities.length > 0) {
+      score += Math.min(10, ext.csr_activities.length * 2);
     }
 
     score = Math.max(0, Math.min(100, score));
@@ -464,9 +474,9 @@ export class SupplierRiskScoringEngine {
       score,
       details: {
         customer_references: supplier.customer_references?.length || 0,
-        awards: supplier.awards?.length || 0,
-        negative_news: supplier.negative_news_count || 0,
-        csr_activities: supplier.csr_activities?.length || 0,
+        awards: awards.length,
+        negative_news: ext.negative_news_count || 0,
+        csr_activities: ext.csr_activities?.length || 0,
       },
       weight: this.weights[RiskScoreComponent.REPUTATIONAL],
     };
@@ -474,6 +484,7 @@ export class SupplierRiskScoringEngine {
 
   private calculateGeopoliticalScore(supplier: SupplierProfile): ComponentScore {
     let score = 50;
+    const ext = supplier as any;
 
     // Country risk
     const highRiskCountries = ['Russia', 'North Korea', 'Iran', 'Syria', 'Afghanistan', 'Myanmar'];
@@ -488,12 +499,12 @@ export class SupplierRiskScoringEngine {
     }
 
     // Trade restrictions
-    if (supplier.trade_restrictions) score -= 20;
-    if (supplier.export_controls) score -= 10;
+    if (ext.trade_restrictions || supplier.high_risk_country) score -= 20;
+    if (ext.export_controls) score -= 10;
 
     // Geographic concentration
-    if (supplier.single_country_operations) score -= 10;
-    if (supplier.multi_country_operations) score += 5;
+    if (ext.single_country_operations || supplier.single_site) score -= 10;
+    if (ext.multi_country_operations || (supplier.export_markets && supplier.export_markets.length > 2)) score += 5;
 
     score = Math.max(0, Math.min(100, score));
 
@@ -501,9 +512,9 @@ export class SupplierRiskScoringEngine {
       score,
       details: {
         country: supplier.country,
-        trade_restrictions: supplier.trade_restrictions,
-        export_controls: supplier.export_controls,
-        geographic_diversification: supplier.multi_country_operations ? 'high' : supplier.single_country_operations ? 'low' : 'medium',
+        trade_restrictions: Boolean(ext.trade_restrictions || supplier.high_risk_country),
+        export_controls: Boolean(ext.export_controls),
+        geographic_diversification: ext.multi_country_operations ? 'high' : (ext.single_country_operations || supplier.single_site) ? 'low' : 'medium',
       },
       weight: this.weights[RiskScoreComponent.GEOPOLITICAL],
     };
@@ -511,6 +522,7 @@ export class SupplierRiskScoringEngine {
 
   private calculateCybersecurityScore(supplier: SupplierProfile): ComponentScore {
     let score = 50;
+    const ext = supplier as any;
 
     // Security certifications
     if (supplier.certifications) {
@@ -524,15 +536,15 @@ export class SupplierRiskScoringEngine {
     }
 
     // Security practices
-    if (supplier.security_questionnaire_completed) score += 10;
-    if (supplier.penetration_testing) score += 10;
-    if (supplier.incident_response_plan) score += 5;
-    if (supplier.data_encryption) score += 5;
-    if (supplier.access_controls) score += 5;
+    if (ext.security_questionnaire_completed) score += 10;
+    if (ext.penetration_testing) score += 10;
+    if (ext.incident_response_plan) score += 5;
+    if (ext.data_encryption) score += 5;
+    if (ext.access_controls) score += 5;
 
     // Past incidents
-    if (supplier.security_incidents_count) {
-      score -= Math.min(30, supplier.security_incidents_count * 10);
+    if (ext.security_incidents_count) {
+      score -= Math.min(30, ext.security_incidents_count * 10);
     }
 
     score = Math.max(0, Math.min(100, score));
@@ -543,12 +555,12 @@ export class SupplierRiskScoringEngine {
         security_certifications: supplier.certifications?.filter(c => 
           c.name.toLowerCase().includes('iso 27001') || c.name.toLowerCase().includes('soc 2')
         ).map(c => c.name) || [],
-        security_questionnaire: supplier.security_questionnaire_completed,
-        pen_testing: supplier.penetration_testing,
-        incident_response: supplier.incident_response_plan,
-        encryption: supplier.data_encryption,
-        access_controls: supplier.access_controls,
-        past_incidents: supplier.security_incidents_count || 0,
+        security_questionnaire: Boolean(ext.security_questionnaire_completed),
+        pen_testing: Boolean(ext.penetration_testing),
+        incident_response: Boolean(ext.incident_response_plan),
+        encryption: Boolean(ext.data_encryption),
+        access_controls: Boolean(ext.access_controls),
+        past_incidents: ext.security_incidents_count || 0,
       },
       weight: this.weights[RiskScoreComponent.CYBERSECURITY],
     };
@@ -556,6 +568,7 @@ export class SupplierRiskScoringEngine {
 
   private calculateESGScore(supplier: SupplierProfile): ComponentScore {
     let score = 30; // Lower base for ESG
+    const ext = supplier as any;
 
     // Environmental
     if (supplier.carbon_footprint !== undefined) {
@@ -563,18 +576,18 @@ export class SupplierRiskScoringEngine {
       else if (supplier.carbon_footprint < 5000) score += 5;
     }
     if (supplier.renewable_energy_pct && supplier.renewable_energy_pct > 50) score += 10;
-    if (supplier.waste_reduction_program) score += 5;
-    if (supplier.water_conservation) score += 5;
+    if (ext.waste_reduction_program) score += 5;
+    if (ext.water_conservation) score += 5;
 
     // Social
-    if (supplier.diversity_inclusion_program) score += 5;
-    if (supplier.labor_standards_compliance) score += 10;
-    if (supplier.community_engagement) score += 5;
+    if (ext.diversity_inclusion_program) score += 5;
+    if (ext.labor_standards_compliance) score += 10;
+    if (ext.community_engagement) score += 5;
 
     // Governance
-    if (supplier.board_diversity) score += 5;
-    if (supplier.ethics_policy) score += 5;
-    if (supplier.whistleblower_policy) score += 5;
+    if (ext.board_diversity) score += 5;
+    if (ext.ethics_policy) score += 5;
+    if (ext.whistleblower_policy) score += 5;
 
     // Certifications
     if (supplier.esg_certifications && supplier.esg_certifications.length > 0) {
@@ -588,25 +601,25 @@ export class SupplierRiskScoringEngine {
       details: {
         carbon_footprint: supplier.carbon_footprint,
         renewable_energy_pct: supplier.renewable_energy_pct,
-        waste_reduction: supplier.waste_reduction_program,
-        water_conservation: supplier.water_conservation,
-        diversity_inclusion: supplier.diversity_inclusion_program,
-        labor_standards: supplier.labor_standards_compliance,
-        community_engagement: supplier.community_engagement,
-        board_diversity: supplier.board_diversity,
-        ethics_policy: supplier.ethics_policy,
-        esg_certifications: supplier.esg_certifications?.map(c => c.name) || [],
+        waste_reduction: Boolean(ext.waste_reduction_program),
+        water_conservation: Boolean(ext.water_conservation),
+        diversity_inclusion: Boolean(ext.diversity_inclusion_program),
+        labor_standards: Boolean(ext.labor_standards_compliance),
+        community_engagement: Boolean(ext.community_engagement),
+        board_diversity: Boolean(ext.board_diversity),
+        ethics_policy: Boolean(ext.ethics_policy),
+        esg_certifications: (supplier.esg_certifications || []).map((c: any) => (typeof c === 'string' ? c : c.name)),
       },
       weight: this.weights[RiskScoreComponent.ESG],
     };
   }
 
-  private async calculateConcentrationScore(supplierId: string, organizationId: string): Promise<ComponentScore> {
+  private async calculateConcentrationScore(supplier: SupplierProfile, organizationId: string): Promise<ComponentScore> {
     // Customer concentration - how dependent is supplier on this buyer
     const supplierRevenue = await this.poRepo
       .createQueryBuilder('po')
-      .where('po.supplier_id = :supplierId', { supplierId })
-      .andWhere('po.organization_id = :orgId', { org_id: organizationId })
+      .where('po.supplier_id = :supplierId', { supplierId: supplier.id })
+      .andWhere('po.organization_id = :orgId', { orgId: organizationId })
       .select('SUM(po.total_amount)', 'revenue')
       .getRawOne();
 
@@ -625,7 +638,7 @@ export class SupplierRiskScoringEngine {
     // Our concentration on this supplier
     const ourTotalSpend = await this.poRepo
       .createQueryBuilder('po')
-      .where('po.organization_id = :orgId', { org_id: organizationId })
+      .where('po.organization_id = :orgId', { orgId: organizationId })
       .select('SUM(po.total_amount)', 'total')
       .getRawOne();
 

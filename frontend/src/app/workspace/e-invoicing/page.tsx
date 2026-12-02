@@ -378,7 +378,7 @@ export default function EInvoicingPage() {
   const cancelInvoice = async (id: string, reason: string) => {
     setSaving(true);
     try {
-      await apiPatch(`/private/e-invoicing/invoices/${id}/cancel`, { reason });
+      await apiPost(`/private/e-invoicing/invoices/${id}/cancel`, { reason });
       toast.success('E-invoice cancelled');
       await loadAll();
     } catch (err) {

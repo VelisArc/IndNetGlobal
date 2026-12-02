@@ -199,7 +199,7 @@ export class ExecutionSchedulerService {
       context: task.payload?.context || {},
       scheduled_at: task.retry_policy.next_retry_at ? new Date(task.retry_policy.next_retry_at) : new Date(),
       timeout: task.timeout_ms ? { enabled: true, max_duration_ms: task.timeout_ms } : { enabled: false },
-      notifications: task.payload?.notifications || { on_success: false, on_failure: false },
+      notifications: task.payload?.notifications || { on_success: false, on_failure: false, on_completion: false, channels: {} },
     });
 
     return await this.executionRepository.save(execution);
@@ -210,13 +210,13 @@ export class ExecutionSchedulerService {
    */
   private async processTask(execution: AiAgentExecution, task: TaskQueue): Promise<void> {
     // Log task processing start
-    await this.logRepository.save(this.executionRepository.create({
+    await this.logRepository.save(this.logRepository.create({
       execution_id: execution.id,
       level: 'info',
       message: `Task processing started`,
       timestamp: new Date(),
       metadata: { task_id: task.id, queue_name: task.queue_name },
-    }));
+    } as any));
 
     // Record start metric
     await this.metricRepository.save({
@@ -225,7 +225,7 @@ export class ExecutionSchedulerService {
       value: task.created_at?.getTime() || Date.now(),
       unit: 'milliseconds',
       tags: { queue: task.queue_name, priority: task.priority.toString() },
-    } as ExecutionMetric);
+    } as unknown as ExecutionMetric);
 
     // Emit event for external processing
     this.eventEmitter.emit('ai-agent.task.processing', {

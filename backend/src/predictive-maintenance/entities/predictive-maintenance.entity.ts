@@ -621,6 +621,3 @@ export class AssetReliabilityAnalysis {
   @CreateDateColumn()
   created_at: Date;
 }
-
-export * from './predictive-maintenance.entity';
-

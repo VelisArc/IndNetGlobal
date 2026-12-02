@@ -92,6 +92,7 @@ export class ControlTowerDashboard {
       threshold: { warning: number; critical: number };
       trend: 'up' | 'down' | 'stable';
       weight: number;
+      enabled?: boolean;
     }>;
     secondaryKPIs: string[];
     benchmarking: { enabled: boolean; peerGroup: string; frequency: string };

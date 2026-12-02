@@ -12,7 +12,8 @@ import {
   Request,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 
 import { AdvancedContractIntelligenceService } from '../services/advanced-contract-intelligence.service';
 import {
@@ -27,7 +28,7 @@ import {
 
 @ApiTags('Advanced Contract Intelligence')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard, OrgScopeGuard)
 @Controller('api/v1/private/contract-intelligence')
 export class AdvancedContractIntelligenceController {
   constructor(private readonly service: AdvancedContractIntelligenceService) {}
@@ -134,5 +135,44 @@ export class AdvancedContractIntelligenceController {
   @ApiOperation({ summary: 'Activate a clause library entry' })
   async activateClause(@Request() req: any, @Param('id') id: string) {
     return this.service.activateClause(this.actor(req), id);
+  }
+
+  // Contract Intelligence Platform Workspace Endpoints
+  @Get('contracts')
+  @ApiOperation({ summary: 'List analyzed contracts' })
+  async listWorkspaceContracts(@Request() req: any) {
+    return this.service.listWorkspaceContracts(req.user.organization_id);
+  }
+
+  @Post('contracts')
+  @ApiOperation({ summary: 'Create contract record for intelligence analysis' })
+  @HttpCode(HttpStatus.CREATED)
+  async createWorkspaceContract(@Request() req: any, @Body() body: any) {
+    return this.service.createWorkspaceContract(this.actor(req), body);
+  }
+
+  @Post('clauses/:id/review')
+  @ApiOperation({ summary: 'Review and update extracted contract clause' })
+  async reviewWorkspaceClause(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body() body: { status: string; risk_level?: string; risk_score?: number; review_notes?: string; suggested_revision?: string },
+  ) {
+    return this.service.reviewWorkspaceClause(this.actor(req), id, body);
+  }
+
+  @Post('extract')
+  @ApiOperation({ summary: 'Extract clauses from contract text' })
+  async extractClauses(
+    @Request() req: any,
+    @Body() body: { contract_id: string; contract_name?: string; contract_text?: string; method?: string },
+  ) {
+    return this.service.extractContractClauses(this.actor(req), body);
+  }
+
+  @Get('dashboard')
+  @ApiOperation({ summary: 'Get contract intelligence platform dashboard' })
+  async getDashboard(@Request() req: any) {
+    return this.service.getIntelligenceDashboard(req.user.organization_id);
   }
 }

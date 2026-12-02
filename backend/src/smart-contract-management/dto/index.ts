@@ -1,9 +1,9 @@
-export { CreateSmartContractDto } from './create-smart-contract.dto';
-export { UpdateSmartContractDto } from './update-smart-contract.dto';
-export { DeployContractDto } from './deploy-contract.dto';
-export { ExecuteContractDto } from './execute-contract.dto';
-export { CreateContractAuditDto } from './create-contract-audit.dto';
-export { SmartContractQueryDto } from './smart-contract-query.dto';
-export { ContractDeploymentQueryDto } from './contract-deployment-query.dto';
-export { ContractExecutionQueryDto } from './contract-execution-query.dto';
-export { ContractAuditQueryDto } from './contract-audit-query.dto';
+export type { CreateSmartContractDto } from './create-smart-contract.dto';
+export type { UpdateSmartContractDto } from './update-smart-contract.dto';
+export type { DeployContractDto } from './deploy-contract.dto';
+export type { ExecuteContractDto } from './execute-contract.dto';
+export type { CreateContractAuditDto } from './create-contract-audit.dto';
+export type { SmartContractQueryDto } from './smart-contract-query.dto';
+export type { ContractDeploymentQueryDto } from './contract-deployment-query.dto';
+export type { ContractExecutionQueryDto } from './contract-execution-query.dto';
+export type { ContractAuditQueryDto } from './contract-audit-query.dto';

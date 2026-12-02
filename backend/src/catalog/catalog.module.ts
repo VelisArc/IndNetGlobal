@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CatalogService } from './catalog.service';
 import { CatalogController } from './catalog.controller';
+import { PrivateCatalogController } from './private-catalog.controller';
 import { Category } from './entities/category.entity';
 import { Product } from './entities/product.entity';
 import { ProductVariant } from './entities/product-variant.entity';
@@ -40,7 +41,7 @@ import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.
       CompanyLogoAsset,
     ]),
   ],
-  controllers: [CatalogController],
+  controllers: [CatalogController, PrivateCatalogController],
   providers: [CatalogService],
   exports: [CatalogService, TypeOrmModule],
 })

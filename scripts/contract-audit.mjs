@@ -25,7 +25,10 @@ const stripCommentLines = (src) =>
 
 // ---------- backend routes ----------
 const routes = [];
-for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts') || /[\\/]controller\.ts$/.test(p))) {
+for (const file of walk(
+  SRC('backend/src'),
+  (p) => p.endsWith('.controller.ts') || /[\\/]controller[^\\/]*\.ts$/i.test(p),
+)) {
   const src = stripCommentLines(fs.readFileSync(file, 'utf8'));
   const lines = src.split(/\r?\n/);
   // One file may declare several controllers (e.g. orders + shipping desk),
@@ -77,7 +80,7 @@ const matches = (callSegs, route) => {
 
 // ---------- frontend calls ----------
 const CALL_RE =
-  /\b(?:api|axios)\s*\.\s*(get|post|put|patch|delete|head)\s*(?:<[^>]*>)?\s*\(\s*(['"`])((?:[^'"`\\]|\\.)*)\2|api(Get|Post|Put|Patch|Delete|Upload)\s*(?:<[^>]*>)?\s*\(\s*(['"`])((?:[^'"`\\]|\\.)*)\5/g;
+  /\b(?:api|apiClient|axios)\s*\.\s*(get|post|put|patch|delete|head)\s*(?:<[^>]*>)?\s*\(\s*(['"`])((?:[^'"`\\]|\\.)*)\2|api(Get|Post|Put|Patch|Delete|Upload)\s*(?:<[^>]*>)?\s*\(\s*(['"`])((?:[^'"`\\]|\\.)*)\5/g;
 
 const calls = new Map();
 const addCall = (verb, url, file) => {
@@ -93,11 +96,27 @@ const addCall = (verb, url, file) => {
   calls.get(key).files.add(file);
 };
 
+function readConcatenatedUrl(src, match, initialUrl) {
+  let url = initialUrl;
+  let offset = match.index + match[0].length;
+  while (offset < src.length) {
+    const operand = src.slice(offset).match(/^\s*\+\s*(?:(['"`])((?:[^'"`\\]|\\.)*)\1|((?:[A-Za-z_$][\w$]*\.)*[A-Za-z_$][\w$]*(?:\([^)]*\))?))/);
+    if (!operand) break;
+    if (operand[2] !== undefined) {
+      url += operand[2];
+    } else if (!/^(query|params|searchParams)$/.test(operand[3].replace(/\([^)]*\)$/, ''))) {
+      url += ':p';
+    }
+    offset += operand[0].length;
+  }
+  return url;
+}
+
 for (const file of walk(SRC('frontend/src'), (p) => /\.tsx?$/.test(p) && !p.endsWith('.d.ts'))) {
   const src = stripCommentLines(fs.readFileSync(file, 'utf8'));
   for (const m of src.matchAll(CALL_RE)) {
     const verb = m[1] || m[4] || 'GET';
-    const url = m[3] !== undefined ? m[3] : m[6] || '';
+    const url = readConcatenatedUrl(src, m, m[3] !== undefined ? m[3] : m[6] || '');
     addCall(verb, url, file);
   }
   // fetch('/api/...') style
@@ -115,16 +134,40 @@ const withPrefix = (segs) => {
   return ['api', 'v1', ...segs];
 };
 
+// Keep the contract comparison proportional to the number of routes sharing a
+// verb and path length. Filtering the full route inventory once per call made
+// this audit allocate tens of millions of temporary arrays in this repository.
+const routeBuckets = new Map();
+for (const route of routes) {
+  const key = `${route.verb}:${route.segments.length}`;
+  if (!routeBuckets.has(key)) routeBuckets.set(key, []);
+  routeBuckets.get(key).push(route);
+}
+const matchingRoutes = (verb, segs) => {
+  const bucket = routeBuckets.get(`${verb}:${segs.length}`) || [];
+  const hits = [];
+  for (const route of bucket) if (matches(segs, route)) hits.push(route);
+  return hits;
+};
+
 const missing = [];
 const mismatchedVerb = [];
+const matchedRoutes = new Set();
 for (const call of calls.values()) {
   const segs = withPrefix(call.segs);
-  const pathHits = routes.filter((r) => matches(segs, r));
+  const pathHits = matchingRoutes(call.verb, segs);
   if (pathHits.length === 0) {
     // try to detect verb mismatch: same path, different verb
-    const anyVerb = routes.filter((r) => matchesPathOnly(segs, r));
-    if (anyVerb.length) mismatchedVerb.push({ ...call, candidates: anyVerb.map((r) => r.verb) });
+    const candidates = [];
+    for (const [key, bucket] of routeBuckets) {
+      if (!key.endsWith(`:${segs.length}`)) continue;
+      const verb = key.slice(0, key.lastIndexOf(':'));
+      if (verb !== call.verb && bucket.some((route) => matchesPathOnly(segs, route))) candidates.push(verb);
+    }
+    if (candidates.length) mismatchedVerb.push({ ...call, candidates });
     else missing.push(call);
+  } else {
+    for (const route of pathHits) matchedRoutes.add(route);
   }
 }
 
@@ -147,13 +190,18 @@ for (const m of mismatchedVerb) {
   console.log(`  ${m.verb.padEnd(6)} /${m.segs.join('/')}   backend has: ${m.candidates.join(',')}`);
 }
 
-const unused = routes.filter(
-  (r) =>
-    !([...calls.values()].some((c) => matches(withPrefix(c.segs), r) && c.verb === r.verb)),
-);
+const unused = routes.filter((route) => !matchedRoutes.has(route));
 console.log(`\n### BACKEND ROUTES WITH NO FRONTEND CALL (${unused.length}) — informational`);
 if (!fs.existsSync(SRC('.audit'))) fs.mkdirSync(SRC('.audit'), { recursive: true });
 fs.writeFileSync(
   SRC('.audit/contract.json'),
-  JSON.stringify({ missing, mismatchedVerb, unused: unused.map((r) => `${r.verb} ${r.full}`) }, null, 1),
+  JSON.stringify(
+    {
+      missing: missing.map((call) => ({ ...call, files: [...call.files].map((file) => path.relative(ROOT, file)).sort() })),
+      mismatchedVerb: mismatchedVerb.map((call) => ({ ...call, files: [...call.files].map((file) => path.relative(ROOT, file)).sort() })),
+      unused: unused.map((r) => `${r.verb} ${r.full}`),
+    },
+    null,
+    1,
+  ),
 );

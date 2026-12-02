@@ -15,10 +15,12 @@ import { RetailFulfillment } from '../entities/retail-commerce.entity';
 import { RetailReturn } from '../entities/retail-commerce.entity';
 import { RetailPromotion } from '../entities/retail-commerce.entity';
 import { RetailInventory } from '../entities/retail-commerce.entity';
+import { RetailInventoryLocation } from '../entities/retail-commerce.entity';
 import { RetailAnalyticsEvent } from '../entities/retail-commerce.entity';
 import { RetailLoyaltyTransaction } from '../entities/retail-commerce.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
+import { Product } from '../../catalog/entities/product.entity';
 import { CreateChannelDto, CreateCustomerDto, CreateOrderDto, CreateOrderItemDto, RecordPaymentDto, CreateFulfillmentDto, CreateReturnDto, CreatePromotionDto, UpdateInventoryDto, TrackAnalyticsEventDto, EarnLoyaltyPointsDto, RedeemLoyaltyPointsDto } from '../dto/create-retail-commerce.dto';
 
 @Injectable()
@@ -46,6 +48,10 @@ export class RetailCommerceService {
     private readonly analyticsRepository: Repository<RetailAnalyticsEvent>,
     @InjectRepository(RetailLoyaltyTransaction)
     private readonly loyaltyTransactionRepository: Repository<RetailLoyaltyTransaction>,
+    @InjectRepository(Product)
+    private readonly productRepository: Repository<Product>,
+    @InjectRepository(RetailInventoryLocation)
+    private readonly inventoryLocationRepository: Repository<RetailInventoryLocation>,
   ) {}
 
   // ==================== Channels ====================
@@ -93,6 +99,23 @@ export class RetailCommerceService {
     });
     if (!channel) throw new NotFoundException('Channel not found');
     return channel;
+  }
+
+  async updateChannel(
+    organizationId: string,
+    channelId: string,
+    updates: Partial<CreateChannelDto>,
+  ): Promise<RetailChannel> {
+    const channel = await this.findChannelById(organizationId, channelId);
+    const allowedFields: (keyof CreateChannelDto)[] = [
+      'code', 'name', 'description', 'channelType', 'configuration',
+      'integrationConfig', 'fulfillmentConfig', 'paymentConfig', 'taxConfig',
+      'shippingConfig', 'returnConfig', 'tags', 'metadata',
+    ];
+    for (const field of allowedFields) {
+      if (updates[field] !== undefined) (channel as any)[field] = updates[field];
+    }
+    return this.channelRepository.save(channel);
   }
 
   // ==================== Customers ====================
@@ -173,16 +196,22 @@ export class RetailCommerceService {
   }
 
   async updateCustomerLoyalty(
+    organizationId: string,
     customerId: string,
     lifetimeValue?: number,
     totalOrders?: number,
     totalSpent?: number,
   ): Promise<RetailCustomer> {
-    const customer = await this.customerRepository.findOne({ where: { id: customerId } });
+    for (const [label, value] of Object.entries({ lifetimeValue, totalOrders, totalSpent })) {
+      if (value !== undefined && (!Number.isFinite(value) || value < 0)) {
+        throw new BadRequestException(`${label} must be a non-negative number`);
+      }
+    }
+    const customer = await this.customerRepository.findOne({ where: { id: customerId, organizationId } });
     if (!customer) throw new NotFoundException('Customer not found');
 
     if (lifetimeValue !== undefined) customer.lifetimeValue = lifetimeValue;
-    if (totalOrders !== undefined) customer.totalOrders = totalOrders;
+    if (totalOrders !== undefined) customer.totalOrders = Math.floor(totalOrders);
     if (totalSpent !== undefined) customer.totalSpent = totalSpent;
 
     // Update tier based on lifetime value
@@ -202,46 +231,75 @@ export class RetailCommerceService {
     organizationId: string,
     createOrderDto: CreateOrderDto,
   ): Promise<RetailOrder> {
-    const orderNumber = await this.generateOrderNumber(organizationId);
-
-    // Calculate totals
-    let subtotal = 0;
-    const items = createOrderDto.items || [];
-
-    // Get product prices (in real implementation, would fetch from catalog)
-    for (const item of items) {
-      // Assume unitPrice is provided or would be fetched
-      subtotal += (item.unitPrice || 0) * (item.quantity || 1);
+    await this.findChannelById(organizationId, createOrderDto.channelId);
+    if (createOrderDto.customerId) {
+      await this.findCustomerById(organizationId, createOrderDto.customerId);
     }
+    const { items: itemDtos = [], ...orderData } = createOrderDto;
+    if (itemDtos.length === 0) throw new BadRequestException('An order must contain at least one item');
+    await this.assertProductsAvailable(organizationId, itemDtos.map((item) => item.productId));
+    const productIds = [...new Set(itemDtos.map((item) => item.productId))];
+    const catalogProducts = productIds.length
+      ? await this.productRepository.createQueryBuilder('product')
+        .select(['product.id', 'product.base_price', 'product.moq_tiers'])
+        .where('product.id IN (:...productIds)', { productIds })
+        .getMany()
+      : [];
+    const productsById = new Map(catalogProducts.map((product) => [product.id, product]));
 
-    const order = this.orderRepository.create({
-      ...createOrderDto,
-      organizationId,
-      orderNumber,
-      status: OrderStatus.PENDING,
-      paymentStatus: PaymentStatus.PENDING,
-      fulfillmentStatus: FulfillmentStatus.PENDING,
-      subtotal,
-      total: subtotal + (createOrderDto.taxAmount || 0) + (createOrderDto.shippingAmount || 0) - (createOrderDto.discountAmount || 0),
+    const normalizedItems = itemDtos.map((item) => {
+      const quantity = Number(item.quantity ?? 1);
+      const product = productsById.get(item.productId);
+      const tierPrice = product?.moq_tiers
+        ?.filter((tier) => quantity >= Number(tier.quantity) && Number.isFinite(Number(tier.price)))
+        .sort((left, right) => Number(right.quantity) - Number(left.quantity))[0]?.price;
+      const catalogPrice = tierPrice ?? product?.base_price;
+      const unitPrice = Number(catalogPrice ?? item.unitPrice ?? 0);
+      if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+        throw new BadRequestException('Order item quantity must be positive and unit price must be a non-negative number');
+      }
+      return { ...item, quantity, unitPrice, total: unitPrice * quantity };
     });
+    const subtotal = normalizedItems.reduce((sum, item) => sum + item.total, 0);
 
-    const savedOrder = await this.orderRepository.save(order);
-
-    // Create order items
-    for (const itemDto of items) {
-      const orderItem = this.orderItemRepository.create({
-        ...itemDto,
-        orderId: savedOrder.id,
-        total: (itemDto.unitPrice || 0) * (itemDto.quantity || 1),
+    // Save the order and all of its lines together so a failed line insert cannot leave a partial order.
+    return this.orderRepository.manager.transaction(async (manager) => {
+      const orders = manager.getRepository(RetailOrder);
+      const orderItems = manager.getRepository(RetailOrderItem);
+      const orderNumber = await this.generateOrderNumber(organizationId, orders);
+      const order = orders.create({
+        ...orderData,
+        organizationId,
+        orderNumber,
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.PENDING,
+        fulfillmentStatus: FulfillmentStatus.PENDING,
+        subtotal,
+        total: Math.max(0, subtotal + Number(orderData.taxAmount || 0) + Number(orderData.shippingAmount || 0) - Number(orderData.discountAmount || 0)),
       });
-      await this.orderItemRepository.save(orderItem);
-    }
-
-    return savedOrder;
+      const savedOrder = await orders.save(order);
+      savedOrder.items = normalizedItems.length
+        ? await orderItems.save(normalizedItems.map((item) => orderItems.create({ ...item, orderId: savedOrder.id })))
+        : [];
+      return savedOrder;
+    });
   }
 
-  private async generateOrderNumber(organizationId: string): Promise<string> {
-    const count = await this.orderRepository.count({ where: { organizationId } });
+  private async assertProductsAvailable(organizationId: string, productIds: string[]): Promise<void> {
+    const uniqueIds = [...new Set(productIds)];
+    if (!uniqueIds.length) return;
+    const ownedProducts = await this.productRepository.createQueryBuilder('product')
+      .where('product.id IN (:...productIds)', { productIds: uniqueIds })
+      .andWhere('(product.organization_id = :organizationId OR (product.organization_id IS NULL AND product.visibility = :visibility))', {
+        organizationId,
+        visibility: 'public',
+      })
+      .getCount();
+    if (ownedProducts !== uniqueIds.length) throw new BadRequestException('One or more products are unavailable to this organization');
+  }
+
+  private async generateOrderNumber(organizationId: string, orders: Repository<RetailOrder> = this.orderRepository): Promise<string> {
+    const count = await orders.count({ where: { organizationId } });
     return `ORD-${new Date().getFullYear()}-${String(count + 1).padStart(8, '0')}`;
   }
 
@@ -366,7 +424,8 @@ export class RetailCommerceService {
     return savedPayment;
   }
 
-  async findPayments(orderId: string): Promise<RetailPayment[]> {
+  async findPayments(organizationId: string, orderId: string): Promise<RetailPayment[]> {
+    await this.findOrderById(organizationId, orderId);
     return this.paymentRepository.find({
       where: { orderId },
       order: { createdAt: 'DESC' },
@@ -379,32 +438,49 @@ export class RetailCommerceService {
     organizationId: string,
     createFulfillmentDto: CreateFulfillmentDto,
   ): Promise<RetailFulfillment> {
-    const order = await this.findOrderById(organizationId, createFulfillmentDto.orderId);
+    const fulfillmentItems = createFulfillmentDto.items ?? [];
+    if (fulfillmentItems.length === 0) throw new BadRequestException('A fulfillment must contain at least one order item');
+    return this.fulfillmentRepository.manager.transaction(async (manager) => {
+      const orderRepository = manager.getRepository(RetailOrder);
+      const supportsPessimisticLock = manager.connection.options.type === 'postgres';
+      const order = await orderRepository.findOne({
+        where: { id: createFulfillmentDto.orderId, organizationId },
+        ...(supportsPessimisticLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!order) throw new NotFoundException('Order not found');
+      const itemRepository = manager.getRepository(RetailOrderItem);
+      for (const fulfillmentItem of fulfillmentItems) {
+        const lock = supportsPessimisticLock ? { mode: 'pessimistic_write' as const } : undefined;
+        const item = await itemRepository.findOne({
+          where: { id: fulfillmentItem.orderItemId, orderId: order.id },
+          ...(lock ? { lock } : {}),
+        });
+        if (!item) throw new BadRequestException('Fulfillment item does not belong to this order');
+        const quantity = Number(fulfillmentItem.quantity);
+        if (!Number.isFinite(quantity) || quantity <= 0 || Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 1e-9 || quantity + Number(item.quantityFulfilled) > Number(item.quantity)) {
+          throw new BadRequestException('Fulfillment quantity must be positive, use at most three decimals, and not exceed the remaining order quantity');
+        }
+        item.quantityFulfilled = Number(item.quantityFulfilled) + quantity;
+        await itemRepository.save(item);
+      }
 
-    const fulfillment = this.fulfillmentRepository.create({
-      ...createFulfillmentDto,
-      status: FulfillmentStatus.SHIPPED,
-      shippedAt: new Date(),
+      const fulfillmentRepository = manager.getRepository(RetailFulfillment);
+      const fulfillment = fulfillmentRepository.create({
+        ...createFulfillmentDto,
+        status: FulfillmentStatus.SHIPPED,
+        shippedAt: new Date(),
+      });
+      const savedFulfillment = await fulfillmentRepository.save(fulfillment);
+
+      const remainingItems = await itemRepository.createQueryBuilder('item')
+        .where('item.orderId = :orderId', { orderId: order.id })
+        .andWhere('item.quantityFulfilled < item.quantity')
+        .getCount();
+      order.fulfillmentStatus = remainingItems === 0 ? FulfillmentStatus.SHIPPED : FulfillmentStatus.PARTIALLY_SHIPPED;
+      order.status = remainingItems === 0 ? OrderStatus.SHIPPED : OrderStatus.PARTIALLY_SHIPPED;
+      await orderRepository.save(order);
+      return savedFulfillment;
     });
-
-    const savedFulfillment = await this.fulfillmentRepository.save(fulfillment);
-
-    // Update order fulfillment status
-    const allItemsFulfilled = await this.checkAllItemsFulfilled(createFulfillmentDto.orderId);
-    order.fulfillmentStatus = allItemsFulfilled ? FulfillmentStatus.DELIVERED : FulfillmentStatus.SHIPPED;
-    await this.orderRepository.save(order);
-
-    return savedFulfillment;
-  }
-
-  private async checkAllItemsFulfilled(orderId: string): Promise<boolean> {
-    const result = await this.orderItemRepository
-      .createQueryBuilder('item')
-      .where('item.orderId = :orderId', { orderId })
-      .andWhere('item.quantityFulfilled < item.quantity')
-      .getCount();
-
-    return result === 0;
   }
 
   // ==================== Returns ====================
@@ -598,12 +674,137 @@ export class RetailCommerceService {
     return this.promotionRepository.save(promotion);
   }
 
+  async listCustomerLoyaltyTransactions(organizationId: string, customerId: string): Promise<RetailLoyaltyTransaction[]> {
+    await this.findCustomerById(organizationId, customerId);
+    return this.loyaltyTransactionRepository.find({
+      where: { customerId },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async getCustomerInsights(organizationId: string, customerId: string): Promise<Record<string, any>> {
+    const customer = await this.findCustomerById(organizationId, customerId);
+    const stats = await this.orderRepository.createQueryBuilder('order')
+      .where('order.organizationId = :organizationId', { organizationId })
+      .andWhere('order.customerId = :customerId', { customerId })
+      .andWhere('order.status IN (:...statuses)', { statuses: [OrderStatus.SHIPPED, OrderStatus.DELIVERED] })
+      .select('COUNT(order.id)', 'totalOrders')
+      .addSelect('COALESCE(SUM(order.total), 0)', 'totalSpent')
+      .addSelect('MAX(order.createdAt)', 'lastPurchaseAt')
+      .getRawOne();
+    const orders = await this.orderRepository.find({
+      where: { organizationId, customerId, status: In([OrderStatus.SHIPPED, OrderStatus.DELIVERED]) },
+      order: { createdAt: 'DESC' },
+      take: 10,
+    });
+    const categories = await this.orderItemRepository.createQueryBuilder('item')
+      .innerJoin(
+        'item.order',
+        'order',
+        'order.organizationId = :organizationId AND order.customerId = :customerId AND order.status IN (:...statuses)',
+        { organizationId, customerId, statuses: [OrderStatus.SHIPPED, OrderStatus.DELIVERED] },
+      )
+      .leftJoin('item.product', 'product')
+      .leftJoin('product.category', 'category')
+      .select('category.name', 'name')
+      .addSelect('SUM(item.quantity)', 'units')
+      .where('category.name IS NOT NULL')
+      .groupBy('category.name')
+      .orderBy('SUM(item.quantity)', 'DESC')
+      .limit(5)
+      .getRawMany();
+    const totalOrders = Number(stats?.totalOrders ?? 0);
+    const totalSpent = Number(stats?.totalSpent ?? 0);
+    return {
+      customerId: customer.id,
+      totalOrders,
+      totalSpent,
+      lifetimeValue: totalSpent,
+      averageOrderValue: totalOrders ? totalSpent / totalOrders : 0,
+      avgOrderValue: totalOrders ? totalSpent / totalOrders : 0,
+      loyaltyTier: customer.loyaltyTier,
+      loyaltyPoints: customer.loyaltyPoints,
+      lastOrderAt: stats?.lastPurchaseAt ?? null,
+      lastPurchaseAt: stats?.lastPurchaseAt ?? null,
+      favoriteCategories: categories.map((category) => category.name),
+      recentOrders: orders,
+    };
+  }
+
+  async getProductPerformance(
+    organizationId: string,
+    filters: { productId?: string; categoryId?: string; startDate?: Date; endDate?: Date; page?: number; limit?: number; sortBy?: 'revenue' | 'units' } = {},
+  ): Promise<{ data: Array<Record<string, any>>; total: number }> {
+    const query = this.orderItemRepository.createQueryBuilder('item')
+      .innerJoin('item.order', 'order', 'order.organizationId = :organizationId', { organizationId })
+      .leftJoin('item.product', 'product')
+      .leftJoin('product.category', 'category')
+      .where('order.status IN (:...statuses)', { statuses: [OrderStatus.SHIPPED, OrderStatus.DELIVERED] });
+    if (filters.productId) query.andWhere('item.productId = :productId', { productId: filters.productId });
+    if (filters.categoryId) query.andWhere('product.category_id = :categoryId', { categoryId: filters.categoryId });
+    if (filters.startDate) query.andWhere('order.createdAt >= :startDate', { startDate: filters.startDate });
+    if (filters.endDate) query.andWhere('order.createdAt <= :endDate', { endDate: filters.endDate });
+
+    const totalResult = await query.clone().select('COUNT(DISTINCT item.productId)', 'total').getRawOne();
+    const page = Math.max(1, Math.floor(Number(filters.page) || 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
+    const data = await query.clone()
+      .select('item.productId', 'productId')
+      .addSelect('item.productName', 'productName')
+      .addSelect('product.category_id', 'categoryId')
+      .addSelect('category.name', 'categoryName')
+      .addSelect('SUM(item.quantity)', 'unitsSold')
+      .addSelect('SUM(item.total)', 'revenue')
+      .addSelect('COUNT(DISTINCT order.id)', 'orderCount')
+      .groupBy('item.productId')
+      .addGroupBy('item.productName')
+      .addGroupBy('product.category_id')
+      .addGroupBy('category.name')
+      .orderBy(filters.sortBy === 'units' ? 'SUM(item.quantity)' : 'SUM(item.total)', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getRawMany();
+    return { data, total: Number(totalResult?.total ?? 0) };
+  }
+
+  async getTopProducts(
+    organizationId: string,
+    options: { limit?: number; sortBy?: 'revenue' | 'units'; timeframe?: '7d' | '30d' | '90d' | '1y' } = {},
+  ): Promise<Array<Record<string, any>>> {
+    const daysByTimeframe = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
+    const days = daysByTimeframe[options.timeframe ?? '30d'] ?? 30;
+    const result = await this.getProductPerformance(organizationId, {
+      startDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000),
+      page: 1,
+      limit: Math.min(100, Math.max(1, Math.floor(Number(options.limit) || 10))),
+      sortBy: options.sortBy,
+    });
+    return result.data;
+  }
+
+  async listOrderFulfillments(organizationId: string, orderId: string): Promise<RetailFulfillment[]> {
+    await this.findOrderById(organizationId, orderId);
+    return this.fulfillmentRepository.find({ where: { orderId }, order: { createdAt: 'DESC' } });
+  }
+
+  async findInventoryById(organizationId: string, inventoryId: string): Promise<RetailInventory> {
+    const inventory = await this.inventoryRepository.findOne({ where: { id: inventoryId, organizationId } });
+    if (!inventory) throw new NotFoundException('Inventory record not found');
+    return inventory;
+  }
+
   // ==================== Inventory ====================
 
   async updateInventory(
     organizationId: string,
     updateInventoryDto: UpdateInventoryDto,
   ): Promise<RetailInventory> {
+    await this.assertProductsAvailable(organizationId, [updateInventoryDto.productId]);
+    const location = await this.inventoryLocationRepository.findOne({
+      where: { id: updateInventoryDto.locationId, organizationId },
+    });
+    if (!location) throw new NotFoundException('Inventory location not found');
+
     let inventory = await this.inventoryRepository.findOne({
       where: {
         organizationId,
@@ -746,7 +947,7 @@ export class RetailCommerceService {
     const query = this.orderRepository
       .createQueryBuilder('order')
       .where('order.organizationId = :organizationId', { organizationId })
-      .andWhere('order.status = :status', { status: OrderStatus.COMPLETED })
+      .andWhere('order.status IN (:...statuses)', { statuses: [OrderStatus.SHIPPED, OrderStatus.DELIVERED] })
       .andWhere('order.createdAt >= :startDate', { startDate })
       .andWhere('order.createdAt <= :endDate', { endDate });
 

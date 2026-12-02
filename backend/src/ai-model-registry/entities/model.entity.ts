@@ -110,6 +110,30 @@ export class ModelEntity {
       memory?: string;
       gpu?: string;
       storage?: string;
+      latency?: number;
+      throughput?: number;
+    };
+    performance_targets?: {
+      latency_ms?: number;
+      target_latency_ms?: number;
+      target_throughput?: number;
+      target_accuracy?: number;
+    };
+    intended_use?: {
+      domain?: string;
+      users?: string[];
+      out_of_scope?: string[];
+      limitations?: string[];
+      [key: string]: any;
+    };
+    monitoring_plan?: Record<string, any>;
+    retraining_schedule?: Record<string, any>;
+    drift_detection?: Record<string, any>;
+    ethical?: {
+      fairness_assessed?: boolean;
+      bias_tested?: boolean;
+      transparency_documented?: boolean;
+      [key: string]: any;
     };
     explainability?: {
       supported: boolean;
@@ -123,6 +147,7 @@ export class ModelEntity {
       applied: boolean;
       techniques?: string[];
     };
+    [key: string]: any;
   };
 
   @Column({ type: 'jsonb', nullable: true })

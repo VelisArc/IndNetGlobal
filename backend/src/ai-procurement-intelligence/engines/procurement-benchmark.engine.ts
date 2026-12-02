@@ -19,6 +19,8 @@ interface BenchmarkData {
   trend: string;
   improvementPotential: number;
   priority: string;
+  category_id?: string;
+  [key: string]: any;
 }
 
 @Injectable()
@@ -111,8 +113,10 @@ export class ProcurementBenchmarkEngine {
     let avgCycleTime = 14;
     if (pos.length > 0) {
       const cycleTimes = pos.map(po => {
-        if (po.order_date && po.approved_at) {
-          return (new Date(po.approved_at).getTime() - new Date(po.order_date).getTime()) / (1000 * 60 * 60 * 24);
+        const orderDate = (po as any).order_date || po.created_at;
+        const approvedAt = (po as any).approved_at || po.acknowledgment_date;
+        if (orderDate && approvedAt) {
+          return (new Date(approvedAt).getTime() - new Date(orderDate).getTime()) / (1000 * 60 * 60 * 24);
         }
         return 14;
       });
@@ -215,7 +219,7 @@ export class ProcurementBenchmarkEngine {
       improvement_potential: improvementPotential,
       priority,
       action_items: this.generateActionItems(metric, gapPercentage, isAbove),
-    };
+    } as any;
   }
 
   private getMetricName(metric: BenchmarkMetric): string {
@@ -263,7 +267,7 @@ export class ProcurementBenchmarkEngine {
       return [{ action: 'Maintain current performance', priority: 'low', description: 'Continue best practices' }];
     }
 
-    const actions: Record<BenchmarkMetric, any[]> = {
+    const actions: Partial<Record<BenchmarkMetric, any[]>> = {
       [BenchmarkMetric.SPEND_UNDER_MANAGEMENT]: [
         { action: 'Implement guided buying', priority: 'high' },
         { action: 'Expand contract coverage', priority: 'high' },

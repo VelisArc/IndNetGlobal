@@ -192,6 +192,17 @@ export class AIAgentOrchestrationController {
     return this.service.updateWorkflow(user.organizationId, workflowId, user.id, data);
   }
 
+  @Delete('workflows/:workflowId')
+  @Roles('admin', 'manager', 'ai_operator')
+  @ApiOperation({ summary: 'Delete a draft workflow without execution history' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteWorkflow(
+    @CurrentUser() user: User,
+    @Param('workflowId') workflowId: string,
+  ): Promise<void> {
+    return this.service.deleteWorkflow(user.organizationId, workflowId, user.id);
+  }
+
   @Post('workflows/:workflowId/publish')
   @Roles('admin', 'manager', 'ai_operator')
   @ApiOperation({ summary: 'Publish a workflow for execution' })

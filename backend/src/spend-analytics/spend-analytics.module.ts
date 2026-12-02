@@ -57,5 +57,3 @@ import { AuthModule } from '../auth/auth.module';
   exports: [SpendAnalyticsService, TypeOrmModule],
 })
 export class SpendAnalyticsModule {}
-
-export * from './spend-analytics.module';

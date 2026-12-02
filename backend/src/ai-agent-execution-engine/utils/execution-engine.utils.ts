@@ -103,13 +103,14 @@ export function truncateString(str: string, maxLength: number, suffix = '...'): 
  * Deep merge objects
  */
 export function deepMerge<T extends Record<string, any>>(base: T, override: Partial<T>): T {
-  const result = { ...base };
+  const result: Record<string, any> = { ...base };
   for (const key in override) {
-    if (override[key] && typeof override[key] === 'object' && !Array.isArray(override[key])) {
-      result[key] = deepMerge(result[key] as Record<string, any>, override[key] as Record<string, any>);
-    } else {
-      result[key] = override[key];
+    const val = override[key];
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      result[key] = deepMerge((result[key] || {}) as Record<string, any>, val as Record<string, any>);
+    } else if (val !== undefined) {
+      result[key] = val;
     }
   }
-  return result;
+  return result as T;
 }

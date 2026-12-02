@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RetailCommerceService } from './services/retail-commerce.service';
 import { RetailCommerceController } from './controllers/retail-commerce.controller';
+import { Product } from '../catalog/entities/product.entity';
 import {
   RetailChannel,
   RetailCustomer,
@@ -36,6 +37,7 @@ import {
       RetailInventoryLocation,
       RetailInventory,
       RetailAnalyticsEvent,
+      Product,
     ]),
   ],
   controllers: [RetailCommerceController],

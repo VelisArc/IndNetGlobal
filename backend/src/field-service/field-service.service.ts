@@ -239,8 +239,8 @@ export class FieldServiceService {
     if (filters?.status) qb.andWhere('sr.status = :status', { status: filters.status });
     if (filters?.type) qb.andWhere('sr.type = :type', { type: filters.type });
     if (filters?.priority) qb.andWhere('sr.priority = :priority', { priority: filters.priority });
-    if (filters?.customerId) qb.andWhere('sr.customer_id = :customerId', { customer_id: filters.customerId });
-    if (filters?.assignedToId) qb.andWhere('sr.assigned_to_id = :assignedToId', { assigned_to_id: filters.assignedToId });
+    if (filters?.customerId) qb.andWhere('sr.customer_id = :customerId', { customerId: filters.customerId });
+    if (filters?.assignedToId) qb.andWhere('sr.assigned_to_id = :assignedToId', { assignedToId: filters.assignedToId });
     if (filters?.dateFrom) qb.andWhere('sr.requested_date >= :dateFrom', { dateFrom: filters.dateFrom });
     if (filters?.dateTo) qb.andWhere('sr.requested_date <= :dateTo', { dateTo: filters.dateTo });
 
@@ -290,6 +290,71 @@ export class FieldServiceService {
     });
 
     this.eventEmitter.emit('fsm.service_request.triaged', { serviceRequest: saved });
+    return saved;
+  }
+
+  async updateServiceRequest(
+    organizationId: string,
+    userId: string,
+    serviceRequestId: string,
+    updates: Partial<CreateServiceRequestDto> & { status?: ServiceRequestStatus },
+  ): Promise<ServiceRequest> {
+    const request = await this.getServiceRequest(organizationId, serviceRequestId);
+    const entityFields: Partial<Record<keyof CreateServiceRequestDto, keyof ServiceRequest>> = {
+      title: 'title',
+      description: 'description',
+      type: 'type',
+      customerId: 'customer_id',
+      customerContactName: 'customer_contact_name',
+      customerContactPhone: 'customer_contact_phone',
+      customerContactEmail: 'customer_contact_email',
+      serviceAddress: 'service_address',
+      productId: 'product_id',
+      productSerialNumber: 'product_serial_number',
+      productModel: 'product_model',
+      problemDescription: 'problem_description',
+      symptoms: 'symptoms',
+      requestedDate: 'requested_date',
+      preferredDate: 'preferred_date',
+      priority: 'priority',
+      metadata: 'metadata',
+      customFields: 'custom_fields',
+    };
+    for (const [dtoField, entityField] of Object.entries(entityFields)) {
+      if (updates[dtoField as keyof CreateServiceRequestDto] !== undefined) {
+        (request as any)[entityField] = updates[dtoField as keyof CreateServiceRequestDto];
+      }
+    }
+
+    if (updates.status !== undefined) {
+      const allowedTransitions: Record<ServiceRequestStatus, ServiceRequestStatus[]> = {
+        [ServiceRequestStatus.DRAFT]: [ServiceRequestStatus.SUBMITTED, ServiceRequestStatus.CANCELLED],
+        [ServiceRequestStatus.SUBMITTED]: [ServiceRequestStatus.TRIAGED, ServiceRequestStatus.DISPATCHED, ServiceRequestStatus.CANCELLED],
+        [ServiceRequestStatus.TRIAGED]: [ServiceRequestStatus.SCHEDULED, ServiceRequestStatus.DISPATCHED, ServiceRequestStatus.CANCELLED],
+        [ServiceRequestStatus.SCHEDULED]: [ServiceRequestStatus.DISPATCHED, ServiceRequestStatus.CANCELLED],
+        [ServiceRequestStatus.DISPATCHED]: [ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.ON_HOLD, ServiceRequestStatus.CANCELLED],
+        [ServiceRequestStatus.IN_PROGRESS]: [ServiceRequestStatus.ON_HOLD, ServiceRequestStatus.COMPLETED, ServiceRequestStatus.CANCELLED],
+        [ServiceRequestStatus.ON_HOLD]: [ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.CANCELLED],
+        [ServiceRequestStatus.COMPLETED]: [ServiceRequestStatus.CLOSED],
+        [ServiceRequestStatus.CANCELLED]: [],
+        [ServiceRequestStatus.CLOSED]: [],
+      };
+      if (!allowedTransitions[request.status]?.includes(updates.status)) {
+        throw new BadRequestException(`Invalid status transition from ${request.status} to ${updates.status}`);
+      }
+      request.status = updates.status;
+    }
+
+    const saved = await this.serviceRequestRepo.save(request);
+    await this.auditService.log({
+      organizationId,
+      userId,
+      action: 'service_request.update',
+      entityType: 'service_request',
+      entityId: request.id,
+      metadata: { changedFields: Object.keys(updates) },
+    });
+    this.eventEmitter.emit('fsm.service_request.updated', { serviceRequest: saved });
     return saved;
   }
 

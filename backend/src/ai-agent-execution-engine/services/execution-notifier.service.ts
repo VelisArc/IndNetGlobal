@@ -19,6 +19,7 @@ export interface NotificationChannel {
     token?: string;
     channelId?: string;
     webhookSecret?: string;
+    events?: string[];
   };
 }
 
@@ -77,8 +78,8 @@ export class ExecutionNotifierService {
   async notifyProgress(
     executionId: string,
     progress: number,
-    message?: string,
     organizationId: string,
+    message?: string,
   ): Promise<void> {
     const execution = await this.executionRepository.findOne({
       where: { id: executionId, organization_id: organizationId },
@@ -101,15 +102,15 @@ export class ExecutionNotifierService {
     };
 
     // Send via platform notification center
-    await this.notificationsService.create({
-      user_id: 'system',
+    await this.notificationsService.sendNotification({
       organization_id: organizationId,
       type: 'execution_progress',
       title: `Execution Progress: ${progress}%`,
-      body: message || `Execution ${execution.name} is ${progress}% complete`,
+      message: message || `Execution ${execution.name} is ${progress}% complete`,
       priority: progress > 90 ? 'high' : 'normal',
-      data: progressData,
-      channel: 'ai_executions',
+      resource_type: 'ai_execution',
+      resource_id: executionId,
+      action_data: { ...progressData, channel: 'ai_executions', user_id: execution.triggered_by || 'system' },
     });
 
     // Emit event for external listeners
@@ -246,14 +247,15 @@ Completed: ${execution.completed_at ? new Date(execution.completed_at).toLocaleS
 Duration: ${execution.metrics?.duration ? `${execution.metrics.duration}ms` : 'N/A'}
     `.trim();
 
-    await this.notificationsService.create({
-      user_id: 'system',
+    await this.notificationsService.sendNotification({
       organization_id: execution.organization_id,
       type: 'email',
       title: `[AI Agent] ${title}`,
-      body,
+      message: body,
       priority: 'normal',
-      recipients,
+      resource_type: 'ai_execution',
+      resource_id: execution.id,
+      action_data: { recipients, user_id: execution.triggered_by || 'system' },
     });
   }
 
@@ -307,18 +309,19 @@ Duration: ${execution.metrics?.duration ? `${execution.metrics.duration}ms` : 'N
     const channels: NotificationChannel[] = [];
     const notifications = execution.notifications;
 
-    // Check for configured notification endpoints
-    if (notifications.webhook) {
-      notifications.webhook.forEach(url => {
+    const webhooks = notifications?.channels?.webhook || notifications?.webhook || [];
+    if (webhooks.length) {
+      webhooks.forEach(url => {
         channels.push({
           type: 'webhook',
-          config: { url, webhookSecret: notifications.webhookSecret },
+          config: { url, webhookSecret: notifications?.webhookSecret },
         });
       });
     }
 
-    if (notifications.email) {
-      notifications.email.forEach(email => {
+    const emails = notifications?.channels?.email || notifications?.email || [];
+    if (emails.length) {
+      emails.forEach(email => {
         channels.push({
           type: 'email',
           config: { recipients: [email] },
@@ -326,8 +329,9 @@ Duration: ${execution.metrics?.duration ? `${execution.metrics.duration}ms` : 'N
       });
     }
 
-    if (notifications.slack) {
-      notifications.slack.forEach(channelId => {
+    const slacks = notifications?.channels?.slack || notifications?.slack || [];
+    if (slacks.length) {
+      slacks.forEach(channelId => {
         channels.push({
           type: 'slack',
           config: { channelId },

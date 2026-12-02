@@ -118,5 +118,10 @@ export class ModelMetricsEntity {
     threshold_value?: number;
     alert_triggered?: boolean;
     alert_severity?: 'info' | 'warning' | 'critical';
+    psi_value?: number;
+    ks_value?: number;
+    distribution?: Record<string, any>;
+    source?: string;
+    [key: string]: any;
   };
 }

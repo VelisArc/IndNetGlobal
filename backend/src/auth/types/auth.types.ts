@@ -1,5 +1,7 @@
 export interface JwtUser {
   id: string;
+  /** Alias of {@link JwtUser.id} matching JWT `sub` claim used by domain controllers. */
+  sub?: string;
   email: string;
   organization_id: string;
   /**

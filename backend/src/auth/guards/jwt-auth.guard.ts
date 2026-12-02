@@ -132,6 +132,7 @@ export class JwtAuthGuard implements CanActivate {
         (user.organization as any)?.id || user.organization_id;
       request.user = {
         id: user.id,
+        sub: user.id,
         email: user.email,
         first_name: user.first_name,
         last_name: user.last_name,
@@ -221,6 +222,7 @@ export class JwtAuthGuard implements CanActivate {
 
       request.user = {
         id: user.id,
+        sub: user.id,
         email: user.email,
         first_name: user.first_name,
         last_name: user.last_name,

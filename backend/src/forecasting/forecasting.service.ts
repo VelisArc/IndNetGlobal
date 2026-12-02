@@ -945,7 +945,12 @@ export class ForecastingService {
     const segments = await Promise.all(
       itemIds.map(async (itemId) => {
         const forecast = await this.runForecastForItem(organizationId, itemId);
-        const volatility = forecast.histories?.[forecast.histories.length - 1]?.stdDev ?? 0;
+        const vals = (forecast.points || []).map((p: any) => Number(p.value || 0));
+        const mean = vals.length > 0 ? vals.reduce((a: number, b: number) => a + b, 0) / vals.length : 0;
+        const volatility =
+          mean > 0 && vals.length > 0
+            ? Math.sqrt(vals.reduce((s: number, v: number) => s + (v - mean) ** 2, 0) / vals.length) / mean
+            : 0;
         
         let segment = 'stable';
         if (volatility > 0.5) segment = 'volatile';

@@ -266,7 +266,7 @@ export async function updateNode(
   nodeId: string,
   updates: Partial<SupplyChainNode>,
 ): Promise<SupplyChainNode> {
-  const response = await apiPut<SupplyChainNode>(
+  const response = await apiPatch<SupplyChainNode>(
     `/private/supply-chain/nodes/${nodeId}?orgId=${encodeURIComponent(organizationId)}`,
     updates,
   );
@@ -340,7 +340,7 @@ export async function updateEdge(
   edgeId: string,
   updates: Partial<SupplyChainEdge>,
 ): Promise<SupplyChainEdge> {
-  const response = await apiPut<SupplyChainEdge>(
+  const response = await apiPatch<SupplyChainEdge>(
     `/private/supply-chain/edges/${edgeId}?orgId=${encodeURIComponent(organizationId)}`,
     updates,
   );

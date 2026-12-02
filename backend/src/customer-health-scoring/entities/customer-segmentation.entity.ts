@@ -24,9 +24,9 @@ export enum SegmentTier {
 }
 
 @Entity({ name: 'chs_customer_segmentation' })
-@Index(['organization_id', 'customer_id'], { unique: true, where: '"is_active" = true' })
-@Index(['organization_id', 'segment_name'])
-@Index(['organization_id', 'tier'])
+@Index(['organizationId', 'customerId'], { unique: true, where: '"is_active" = true' })
+@Index(['organizationId', 'segmentName'])
+@Index(['organizationId', 'tier'])
 export class CustomerSegmentation {
   @PrimaryGeneratedColumn('uuid')
   id: string;

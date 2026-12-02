@@ -177,7 +177,7 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
       supplierId,
       financialHealth: intelligence?.financialHealth || 50,
       operationalStability: intelligence?.operationalStability || 50,
-      geopoliticalExposure: this.calculateGeopoliticalExposure(supplier),
+      geopoliticalExposure: this.calculateGeopoliticalExposure(Supplier),
       cyberPosture: intelligence?.cyberPosture || 50,
       complianceStatus: complianceStatus?.overallScore || 50,
       esgPerformance: intelligence?.esgScore || 50,

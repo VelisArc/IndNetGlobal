@@ -12,7 +12,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 
 import { BusinessNetworkService } from './business-network.service';
 import {
@@ -47,7 +48,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 @ApiTags('Business Network')
 @ApiBearerAuth()
 @Controller('api/v1/private/business-network')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class BusinessNetworkController {
   constructor(private readonly service: BusinessNetworkService) {}
 

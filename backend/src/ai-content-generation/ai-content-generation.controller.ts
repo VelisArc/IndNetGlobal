@@ -12,6 +12,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseEnumPipe,
+  ParseIntPipe,
   DefaultValuePipe,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -26,7 +27,7 @@ import { ExecuteGenerationDto, GenerationPriority } from './dto/execute-generati
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiParam } from '@nestjs/swagger';
 
 @ApiTags('AI Content Generation')
-@Controller('private')
+@Controller(['api/v1/private/ai-content-generation', 'private/ai-content-generation'])
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class AiContentGenerationController {
@@ -45,8 +46,8 @@ export class AiContentGenerationController {
     @Query('type') type?: ContentType,
     @Query('status') status?: ContentGenerationStatus,
     @Query('search') search?: string,
-    @Query('page', new DefaultValuePipe(1), new ParseEnumPipe(Number)) page: number = 1,
-    @Query('limit', new DefaultValuePipe(20), new ParseEnumPipe(Number)) limit: number = 20,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number = 1,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number = 20,
   ) {
     return this.contentService.findAllGenerators(req.user.organizationId, {
       type,
@@ -138,8 +139,8 @@ export class AiContentGenerationController {
     @Request() req,
     @Query('status') status?: string,
     @Query('tags') tags?: string,
-    @Query('page', new DefaultValuePipe(1), new ParseEnumPipe(Number)) page: number = 1,
-    @Query('limit', new DefaultValuePipe(20), new ParseEnumPipe(Number)) limit: number = 20,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number = 1,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number = 20,
   ) {
     return this.contentService.getJobHistory(req.user.organizationId, {
       status,

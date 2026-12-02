@@ -308,7 +308,7 @@ export class EmployeeOnboardingService {
       exitInterviewerId: dto.exit_interviewer_id ?? entity.exitInterviewerId,
       assetsReturned: dto.assets_returned ?? entity.assetsReturned,
       clearanceCertificate: dto.clearance_certificate ?? entity.clearanceCertificate,
-      feedbackSummary: dto.feedback_summary ?? entity.feedbackSummary,
+      feedbackSummary: dto.feedback_summary ?? entity.feedback_summary,
       notes: dto.notes ?? entity.notes,
     });
     const saved = await this.offProcesses.save(entity);

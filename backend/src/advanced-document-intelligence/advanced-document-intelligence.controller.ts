@@ -23,7 +23,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiConsume
 import { AdvancedDocumentIntelligenceService } from './services/advanced-document-intelligence.service';
 
 @ApiTags('Advanced Document Intelligence')
-@Controller('private')
+@Controller(['api/v1/private/advanced-document-intelligence', 'private/advanced-document-intelligence'])
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class AdvancedDocumentIntelligenceController {

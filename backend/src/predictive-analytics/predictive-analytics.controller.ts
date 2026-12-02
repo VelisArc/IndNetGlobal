@@ -24,8 +24,15 @@ const WRITE_ROLES = [Role.OWNER, Role.WORKSPACE_OWNER, Role.SUPER_ADMIN, Role.OR
 export class PredictiveAnalyticsController {
   constructor(private readonly svc: PredictiveAnalyticsService) {}
 
-  private org(req: any, query: any) { return query?.organizationId || req.user?.organization_id; }
-  private user(req: any, query: any) { return query?.userId || req.user?.id; }
+  private org(req: any, query: any) {
+    // Only platform owners may inspect another tenant via query; workspace users are pinned to their JWT tenant.
+    const role = req.user?.role;
+    if ((role === 'owner' || role === 'super_admin') && query?.organizationId) {
+      return query.organizationId;
+    }
+    return req.user?.organization_id;
+  }
+  private user(req: any, _query: any) { return req.user?.id; }
 
   @Get('models')
   @Roles(...READ_ROLES)

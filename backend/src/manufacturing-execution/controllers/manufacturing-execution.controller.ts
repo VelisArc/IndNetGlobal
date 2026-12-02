@@ -21,7 +21,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Manufacturing Execution System (MES)')
 @ApiBearerAuth()
-@Controller('manufacturing-execution')
+@Controller(['api/v1/manufacturing-execution', 'api/v1/private/manufacturing-execution', 'manufacturing-execution'])
 @UseGuards(JwtAuthGuard)
 export class ManufacturingExecutionController {
   constructor(private readonly mesService: ManufacturingExecutionService) {}

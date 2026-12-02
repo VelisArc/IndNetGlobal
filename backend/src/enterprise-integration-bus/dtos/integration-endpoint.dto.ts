@@ -18,6 +18,7 @@ import {
   EndpointAuthMethod,
   EndpointDirection,
 } from '../entities/integration-endpoint.entity';
+import { ConnectionType } from '../entities/integration-connection.entity';
 
 export class ApiKeyAuthConfig {
   @IsString()
@@ -292,11 +293,4 @@ export class CreateIntegrationConnectionDto {
   @IsBoolean()
   @IsOptional()
   requires_acknowledgment?: boolean = false;
-}
-
-export enum ConnectionType {
-  STANDARD = 'STANDARD',
-  BATCH = 'BATCH',
-  STREAMING = 'STREAMING',
-  WEBHOOK = 'WEBHOOK',
 }

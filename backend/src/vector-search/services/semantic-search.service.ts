@@ -99,7 +99,7 @@ export class SemanticSearchService {
       const embeddingStart = Date.now();
       const embeddingResponse = await this.embeddingService.generateEmbeddings({
         texts: [finalQuery],
-        organizationId: request.organization_id,
+        organizationId: request.organizationId,
         userId: request.userId,
       });
       embeddingTimeMs = Date.now() - embeddingStart;
@@ -109,7 +109,7 @@ export class SemanticSearchService {
       let indexId = request.indexId;
       if (!indexId && request.contentTypes && request.contentTypes.length > 0) {
         const defaultIndex = await this.vectorIndexService.getDefaultIndex(
-          request.organization_id,
+          request.organizationId,
           request.contentTypes[0],
         );
         if (defaultIndex) indexId = defaultIndex.id;
@@ -149,7 +149,7 @@ export class SemanticSearchService {
 
       if (request.contentTypes && request.contentTypes.length > 1) {
         for (const contentType of request.contentTypes.slice(1)) {
-          const typeIndex = await this.vectorIndexService.getDefaultIndex(request.organization_id, contentType);
+          const typeIndex = await this.vectorIndexService.getDefaultIndex(request.organizationId, contentType);
           if (typeIndex) {
             const typeResults = await this.vectorIndexService.search({
               ...searchOptions,
@@ -173,7 +173,7 @@ export class SemanticSearchService {
       const searchTimeMs = Date.now() - startTime;
 
       const analytics = await this.recordAnalytics({
-        organizationId: request.organization_id,
+        organizationId: request.organizationId,
         userId: request.userId,
         sessionId: request.sessionId,
         query: request.query,
@@ -214,12 +214,12 @@ export class SemanticSearchService {
   async findSimilar(request: SimilaritySearchRequest): Promise<SemanticSearchResponse> {
     const vectorDoc = await this.vectorSearchRepo.findOne({
       where: {
-        organizationId: request.organization_id,
-        entityId: request.entityId,
-        entityType: request.entityType,
-        contentType: request.contentType,
-        isActive: true,
-        isDeleted: false,
+        organization_id: request.organizationId,
+        entity_id: request.entityId,
+        entity_type: request.entityType,
+        content_type: request.contentType,
+        is_active: true,
+        is_deleted: false,
       },
     });
 
@@ -227,7 +227,7 @@ export class SemanticSearchService {
       throw new Error('Source document not found or not indexed');
     }
 
-    const index = await this.vectorIndexService.getDefaultIndex(request.organization_id, request.contentType);
+    const index = await this.vectorIndexService.getDefaultIndex(request.organizationId, request.contentType);
     if (!index) {
       throw new Error('No index available for content type');
     }

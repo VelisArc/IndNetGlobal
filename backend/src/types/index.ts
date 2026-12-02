@@ -45,6 +45,8 @@ export enum UserRole {
   CUSTOMER_SUCCESS_MANAGER = 'customer_success_manager',
   AI_ADMIN = 'ai_admin',
   DATA_SCIENTIST = 'data_scientist',
+  DATA_STEWARD = 'data_steward',
+  DATA_ENGINEER = 'data_engineer',
   ML_ENGINEER = 'ml_engineer',
   LEGAL_COUNSEL = 'legal_counsel',
   DEVELOPER = 'developer',

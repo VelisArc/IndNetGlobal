@@ -236,7 +236,7 @@ export default function MLAnalyticsPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(pipelineFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/ml-analytics/pipelines?${params}`);
+      const res = await apiClient.get(`/private/ai-ml-platform/pipelines?${params}`);
       return res.data as MLPipelineResponse;
     },
   });
@@ -247,7 +247,7 @@ export default function MLAnalyticsPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(datasetFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/ml-analytics/datasets?${params}`);
+      const res = await apiClient.get(`/private/ai-ml-platform/feature-store/feature-groups?${params}`);
       return res.data as MLDatasetResponse;
     },
   });
@@ -258,7 +258,7 @@ export default function MLAnalyticsPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(experimentFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/ml-analytics/experiments?${params}`);
+      const res = await apiClient.get(`/private/ai-ml-platform/experiments?${params}`);
       return res.data as MLExperimentResponse;
     },
   });
@@ -266,9 +266,9 @@ export default function MLAnalyticsPage() {
   const createMutation = useMutation({
     mutationFn: (data: any) => {
       const endpoint = activeTab === 'models' ? '/private/ml-analytics/models' :
-        activeTab === 'pipelines' ? '/private/ml-analytics/pipelines' :
-        activeTab === 'datasets' ? '/private/ml-analytics/datasets' :
-        '/private/ml-analytics/experiments';
+        activeTab === 'pipelines' ? '/private/ai-ml-platform/pipelines' :
+        activeTab === 'datasets' ? '/private/ai-ml-platform/feature-store/feature-groups' :
+        '/private/ai-ml-platform/experiments';
       return apiClient.post(endpoint, data);
     },
     onSuccess: () => {
@@ -281,9 +281,9 @@ export default function MLAnalyticsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: any }) => {
       const endpoint = activeTab === 'models' ? `/private/ml-analytics/models/${id}` :
-        activeTab === 'pipelines' ? `/private/ml-analytics/pipelines/${id}` :
-        activeTab === 'datasets' ? `/private/ml-analytics/datasets/${id}` :
-        `/private/ml-analytics/experiments/${id}`;
+        activeTab === 'pipelines' ? `/private/ai-ml-platform/pipelines/${id}` :
+        activeTab === 'datasets' ? `/private/ai-ml-platform/feature-store/feature-groups/${id}` :
+        `/private/ai-ml-platform/experiments/${id}`;
       return apiClient.put(endpoint, data);
     },
     onSuccess: () => {
@@ -301,14 +301,14 @@ export default function MLAnalyticsPage() {
   });
 
   const retrainMutation = useMutation({
-    mutationFn: (modelId: string) => apiClient.post(`/private/ml-analytics/models/${modelId}/retrain`),
+    mutationFn: (modelId: string) => apiClient.post(`/private/ml-analytics/models/${modelId}/train`, {}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ml-models'] });
     },
   });
 
   const runPipelineMutation = useMutation({
-    mutationFn: (pipelineId: string) => apiClient.post(`/private/ml-analytics/pipelines/${pipelineId}/run`),
+    mutationFn: (pipelineId: string) => apiClient.post(`/private/ai-ml-platform/pipelines/${pipelineId}/run`, {}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ml-pipelines'] });
     },
@@ -503,7 +503,7 @@ export default function MLAnalyticsPage() {
       <Space>
         <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewExperiment(record)}>View</Button>
         <Button type="link" icon={<EditOutlined />} onClick={() => handleEdit(record)}>Config</Button>
-        {record.status === 'running' && <Button type="link" danger onClick={() => apiClient.post(`/private/ml-analytics/experiments/${record.id}/stop`).then(() => queryClient.invalidateQueries({ queryKey: ['ml-experiments'] }))}>Stop</Button>}
+        {record.status === 'running' && <Button type="link" danger onClick={() => apiClient.post(`/private/ai-ml-platform/experiments/${record.id}/pause`, {}).then(() => queryClient.invalidateQueries({ queryKey: ['ml-experiments'] }))}>Stop</Button>}
       </Space>
     )},
   ];

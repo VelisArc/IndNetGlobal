@@ -129,8 +129,8 @@ export default function CashPoolingPage() {
     try {
       const res = await apiGet<Account[]>(`/api/v1/private/cash-pooling/pools/${poolId}/accounts`);
       setAccounts(res ?? []);
-      const candRes = await apiGet<{ candidates: SweepCandidate[] }>(
-        `/api/v1/private/cash-pooling/sweeps/compute-candidates?poolId=${poolId}`,
+      const candRes = await apiPost<{ candidates: SweepCandidate[] }>(
+        `/api/v1/private/cash-pooling/sweeps/compute-candidates?poolId=${encodeURIComponent(poolId)}`,
       );
       setCandidates(candRes.candidates ?? []);
     } catch (error) {
@@ -169,7 +169,7 @@ export default function CashPoolingPage() {
 
   const handleSetStatus = async (id: string, status: string) => {
     try {
-      await apiPatch(`/api/v1/private/cash-pooling/pools/${id}/status`, { status });
+      await apiPost(`/api/v1/private/cash-pooling/pools/${id}/status`, { status });
       toast.success(`Pool status set to ${status}`);
       load();
     } catch (error) {

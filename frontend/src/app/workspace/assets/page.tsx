@@ -13,7 +13,7 @@ import {
   CheckCircle,
   XCircle,
 } from '@/components/icons/lucide-fallback';
-import { apiGet, apiPost, apiPut, apiDelete, apiErrorMessage } from '@/lib/api';
+import { apiGet, apiPost, apiPatch, apiDelete, apiErrorMessage } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -93,6 +93,41 @@ const dateLabel = (value?: string | null): string => {
   return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
+const toAssetStatus = (value: string): AssetStatus => ({
+  in_use: 'active',
+  available: 'inactive',
+  maintenance: 'maintenance',
+  lost: 'broken',
+  retired: 'retired',
+}[value] as AssetStatus) || 'inactive';
+
+const fromAssetStatus = (value: AssetStatus) => ({
+  active: 'in_use',
+  inactive: 'available',
+  maintenance: 'maintenance',
+  broken: 'lost',
+  retired: 'retired',
+}[value]);
+
+const assetFromApi = (row: any): Asset => ({
+  id: row.id,
+  facility_id: row.facilityId ?? row.facility_id ?? '',
+  facility_name: row.facility?.name,
+  name: row.name ?? '',
+  code: row.assetTag ?? row.asset_tag ?? '',
+  description: row.description ?? null,
+  asset_type: ASSET_TYPES.includes(row.category) ? row.category : 'equipment',
+  status: toAssetStatus(row.status ?? 'available'),
+  serial_number: row.serialNumber ?? row.serial_number ?? null,
+  location: row.locationNotes ?? row.location_notes ?? null,
+  purchase_date: row.purchaseDate ?? row.purchase_date ?? null,
+  purchase_price: row.purchaseCost == null ? null : num(row.purchaseCost),
+  warranty_end_date: row.warrantyExpiry ?? row.warranty_expiry ?? null,
+  assigned_to: row.assignedTo ?? row.assigned_to ?? null,
+  next_maintenance_date: row.nextMaintenanceDue ?? row.next_maintenance_due ?? null,
+  created_at: row.createdAt ?? row.created_at ?? new Date(0).toISOString(),
+});
+
 // ---------------------------------------------------------------- page
 
 export default function AssetsPage() {
@@ -103,6 +138,7 @@ export default function AssetsPage() {
     total_value: number;
   } | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [facilities, setFacilities] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -111,6 +147,7 @@ export default function AssetsPage() {
   const [assetModalOpen, setAssetModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
   const [assetForm, setAssetForm] = useState({
+    facility_id: '',
     name: '',
     code: '',
     description: '',
@@ -126,12 +163,23 @@ export default function AssetsPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [summaryRes, assetsRes] = await Promise.all([
-        apiGet<{ total_assets: number; active_assets: number; maintenance_assets: number; total_value: number }>('/private/facilities/assets/summary'),
-        apiGet<Asset[]>('/private/facilities/assets'),
+      const [facilitiesRes, assetsRes] = await Promise.all([
+        apiGet<Array<{ id: string; name: string }>>('/private/facilities'),
+        apiGet<any[]>('/private/facilities/assets'),
       ]);
-      setSummary(summaryRes || null);
-      setAssets(Array.isArray(assetsRes) ? assetsRes : []);
+      const facilityRows = Array.isArray(facilitiesRes) ? facilitiesRes : [];
+      const assetRows = Array.isArray(assetsRes) ? assetsRes.map(assetFromApi) : [];
+      setFacilities(facilityRows);
+      setAssets(assetRows);
+      setAssetForm((current) => current.facility_id || !facilityRows.length
+        ? current
+        : { ...current, facility_id: facilityRows[0].id });
+      setSummary({
+        total_assets: assetRows.length,
+        active_assets: assetRows.filter((asset) => asset.status === 'active').length,
+        maintenance_assets: assetRows.filter((asset) => asset.status === 'maintenance').length,
+        total_value: assetRows.reduce((total, asset) => total + num(asset.purchase_price), 0),
+      });
     } catch (err) {
       toast.error(apiErrorMessage(err, 'Could not load assets data'));
     } finally {
@@ -148,15 +196,42 @@ export default function AssetsPage() {
     e.preventDefault();
     try {
       if (editingAsset) {
-        await apiPut(`/private/facilities/assets/${editingAsset.id}`, assetForm);
+        await apiPatch(`/private/facilities/assets/${editingAsset.id}`, {
+          facility_id: assetForm.facility_id,
+          asset_tag: assetForm.code,
+          name: assetForm.name,
+          description: assetForm.description,
+          category: assetForm.asset_type,
+          status: fromAssetStatus(assetForm.status),
+          serialNumber: assetForm.serial_number,
+          locationNotes: assetForm.location,
+          purchaseDate: assetForm.purchase_date || undefined,
+          purchaseCost: assetForm.purchase_price || undefined,
+          warrantyExpiry: assetForm.warranty_end_date || undefined,
+          assignedTo: assetForm.assigned_to,
+        });
         toast.success('Asset updated successfully');
       } else {
-        await apiPost('/private/facilities/assets', assetForm);
+        await apiPost('/private/facilities/assets', {
+          facility_id: assetForm.facility_id,
+          asset_tag: assetForm.code,
+          name: assetForm.name,
+          description: assetForm.description,
+          category: assetForm.asset_type,
+          status: fromAssetStatus(assetForm.status),
+          serialNumber: assetForm.serial_number,
+          locationNotes: assetForm.location,
+          purchaseDate: assetForm.purchase_date || undefined,
+          purchaseCost: assetForm.purchase_price || undefined,
+          warrantyExpiry: assetForm.warranty_end_date || undefined,
+          assignedTo: assetForm.assigned_to,
+        });
         toast.success('Asset created successfully');
       }
       setAssetModalOpen(false);
       setEditingAsset(null);
       setAssetForm({
+        facility_id: facilities[0]?.id || '',
         name: '',
         code: '',
         description: '',
@@ -179,6 +254,7 @@ export default function AssetsPage() {
     if (asset) {
       setEditingAsset(asset);
       setAssetForm({
+        facility_id: asset.facility_id,
         name: asset.name,
         code: asset.code,
         description: asset.description || '',
@@ -194,6 +270,7 @@ export default function AssetsPage() {
     } else {
       setEditingAsset(null);
       setAssetForm({
+        facility_id: facilities[0]?.id || '',
         name: '',
         code: '',
         description: '',
@@ -213,7 +290,7 @@ export default function AssetsPage() {
   const handleDeleteAsset = async (id: string) => {
     try {
       await apiDelete(`/private/facilities/assets/${id}`);
-      toast.success('Asset deleted successfully');
+      toast.success('Asset retired and archived');
       await loadAll();
     } catch (err) {
       toast.error(apiErrorMessage(err, 'Could not delete asset'));
@@ -226,7 +303,7 @@ export default function AssetsPage() {
       const matchesSearch = a.name.toLowerCase().includes(search.toLowerCase()) ||
                            a.code.toLowerCase().includes(search.toLowerCase()) ||
                            (a.serial_number && a.serial_number.toLowerCase().includes(search.toLowerCase()));
-      const matchesStatus = !statusFilter || a.status === statusFilter;
+      const matchesStatus = statusFilter ? a.status === statusFilter : a.status !== 'retired';
       const matchesType = !typeFilter || a.asset_type === typeFilter;
       return matchesSearch && matchesStatus && matchesType;
     });
@@ -449,6 +526,17 @@ export default function AssetsPage() {
           <ModalHeader>{editingAsset ? 'Edit Asset' : 'New Asset'}</ModalHeader>
           <ModalBody>
             <div className="space-y-3">
+              <Select
+                label="Facility"
+                value={assetForm.facility_id}
+                onChange={(e) => setAssetForm({ ...assetForm, facility_id: e.target.value })}
+                required
+              >
+                <option value="">Select a facility</option>
+                {facilities.map((facility) => (
+                  <option key={facility.id} value={facility.id}>{facility.name}</option>
+                ))}
+              </Select>
               <Input
                 label="Code"
                 name="code"

@@ -13,7 +13,7 @@ import {
   ValidateNested,
   IsBoolean,
 } from 'class-validator';
-import { Type as TransformType } from 'class-transformer';
+import { Type as TransformType, Type } from 'class-transformer';
 import {
   ListType,
   ListSource,

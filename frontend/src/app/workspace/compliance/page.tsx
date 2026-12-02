@@ -169,7 +169,7 @@ export default function CompliancePage() {
   const handleProfileUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiPatch('/private/compliance/profile', profile || {});
+      await apiPost('/private/compliance/profile', profile || {});
       toast.success('Profile updated successfully');
       await loadAll();
     } catch (err) {

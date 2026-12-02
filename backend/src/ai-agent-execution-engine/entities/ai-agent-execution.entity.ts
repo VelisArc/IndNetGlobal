@@ -14,6 +14,7 @@ import { AiAgentInstallation } from '../../ai-agent-marketplace/entities/ai-agen
 export enum ExecutionStatus {
   PENDING = 'pending',
   QUEUED = 'queued',
+  PROCESSING = 'processing',
   RUNNING = 'running',
   COMPLETED = 'completed',
   FAILED = 'failed',
@@ -36,7 +37,7 @@ export enum ExecutionTrigger {
   CI_CD = 'ci_cd',
 }
 
-@Entity('ai_agent_executions')
+@Entity('ai_execution_engine_executions')
 @Index(['organization_id', 'status'])
 @Index(['installation_id', 'status'])
 @Index(['created_at'])
@@ -64,6 +65,9 @@ export class AiAgentExecution {
   @Column({ type: 'enum', enum: ExecutionStatus, default: ExecutionStatus.PENDING })
   @Index()
   status: ExecutionStatus;
+
+  @Column({ default: 0 })
+  priority: number;
 
   @Column({ type: 'simple-json' })
   input: Record<string, any>;
@@ -208,6 +212,11 @@ export class AiAgentExecution {
     on_success: boolean;
     on_failure: boolean;
     on_completion: boolean;
+    on_progress?: boolean;
+    webhookSecret?: string;
+    webhook?: string[];
+    email?: string[];
+    slack?: string[];
     channels: {
       email?: string[];
       slack?: string[];
@@ -218,8 +227,8 @@ export class AiAgentExecution {
   @Column({ type: 'simple-json', nullable: true })
   timeout: {
     enabled: boolean;
-    max_duration_ms: number;
-    warning_at_ms: number;
+    max_duration_ms?: number;
+    warning_at_ms?: number;
   };
 
   @Column({ type: 'simple-json', default: '{}' })

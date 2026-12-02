@@ -21,6 +21,7 @@ export interface CreateQCPCommand {
   name: string;
   description?: string;
   frequency: InspectionFrequency;
+  is_active?: boolean;
   product_id?: string;
   product_name?: string;
   sku?: string;

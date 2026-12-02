@@ -233,6 +233,63 @@ export class RecruitingService {
     return { items, total, page, limit };
   }
 
+  async listApplications(
+    organizationId: string,
+    filters: { stage?: string; requisitionId?: string; page?: number; limit?: number } = {},
+  ) {
+    const page = Math.max(1, filters.page || 1);
+    const limit = Math.min(MAX_ROWS, Math.max(1, filters.limit || 20));
+    const query = this.applications
+      .createQueryBuilder('application')
+      .where('application.organization_id = :organizationId', { organizationId });
+    if (filters.stage && filters.stage !== 'all') query.andWhere('application.stage = :stage', { stage: filters.stage });
+    if (filters.requisitionId) query.andWhere('application.requisition_id = :requisitionId', { requisitionId: filters.requisitionId });
+    const [items, total] = await query
+      .orderBy('application.applied_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { items, total, page, limit };
+  }
+
+  async listInterviews(
+    organizationId: string,
+    filters: { status?: string; applicationId?: string; page?: number; limit?: number } = {},
+  ) {
+    const page = Math.max(1, filters.page || 1);
+    const limit = Math.min(MAX_ROWS, Math.max(1, filters.limit || 20));
+    const query = this.interviews
+      .createQueryBuilder('interview')
+      .where('interview.organization_id = :organizationId', { organizationId });
+    if (filters.status && filters.status !== 'all') query.andWhere('interview.status = :status', { status: filters.status });
+    if (filters.applicationId) query.andWhere('interview.application_id = :applicationId', { applicationId: filters.applicationId });
+    const [items, total] = await query
+      .orderBy('interview.scheduled_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { items, total, page, limit };
+  }
+
+  async listOffers(
+    organizationId: string,
+    filters: { status?: string; applicationId?: string; page?: number; limit?: number } = {},
+  ) {
+    const page = Math.max(1, filters.page || 1);
+    const limit = Math.min(MAX_ROWS, Math.max(1, filters.limit || 20));
+    const query = this.offers
+      .createQueryBuilder('offer')
+      .where('offer.organization_id = :organizationId', { organizationId });
+    if (filters.status && filters.status !== 'all') query.andWhere('offer.status = :status', { status: filters.status });
+    if (filters.applicationId) query.andWhere('offer.application_id = :applicationId', { applicationId: filters.applicationId });
+    const [items, total] = await query
+      .orderBy('offer.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { items, total, page, limit };
+  }
+
   async createApplication(userId: string, organizationId: string, input: any) {
     const actor = this.actor(userId, organizationId);
     const requisition = await this.reqOrThrow(organizationId, input.requisition_id);
@@ -402,7 +459,7 @@ export class RecruitingService {
       completedInterviews: ints.filter((i) => i.status === 'completed').length,
       offers: offs.length,
       acceptedOffers: offs.filter((o) => o.status === 'accepted').length,
-      requisitionHealth: reqs.map((r) => requisitionHealth({ openings: r.openings, filled: r.filled, created_at: r.created_at, target_date: r.targetDate, status: r.status, applications: apps.filter((a) => a.requisitionId === r.id).length })),
+      requisitionHealth: reqs.map((r) => requisitionHealth({ openings: r.openings, filled: r.filled, created_at: r.createdAt, target_date: r.targetDate, status: r.status, applications: apps.filter((a) => a.requisitionId === r.id).length })),
       funnel: funnelMetrics(apps.map((a) => ({ stage: a.stage }))),
       offerAcceptance: offerAcceptance(offs.map((o) => ({ status: o.status }))),
       hiringStats: hiringStats(apps.map((a) => ({ stage: a.stage, rating: Number(a.rating) }))),
@@ -412,6 +469,6 @@ export class RecruitingService {
   async getRequisitionHealth(organizationId: string, id: string) {
     const req = await this.reqOrThrow(organizationId, id);
     const apps = await this.applications.find({ where: { organizationId, requisitionId: id } });
-    return requisitionHealth({ openings: req.openings, filled: req.filled, created_at: req.created_at, target_date: req.targetDate, status: req.status, applications: apps.length });
+    return requisitionHealth({ openings: req.openings, filled: req.filled, created_at: req.createdAt, target_date: req.targetDate, status: req.status, applications: apps.length });
   }
 }

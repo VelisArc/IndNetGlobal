@@ -342,8 +342,8 @@ function collectBindings(sourceFile, target) {
       }
     }
 
-    if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isCaseBlock(node) || ts.isModuleBlock(node)) {
-      for (const statement of node.statements) {
+    if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isCaseClause(node) || ts.isDefaultClause(node) || ts.isModuleBlock(node)) {
+      for (const statement of node.statements || []) {
         if (ts.isVariableStatement(statement)) {
           for (const declaration of statement.declarationList.declarations) {
             if (!ts.isIdentifier(declaration.name)) continue;
@@ -731,20 +731,22 @@ for (const error of errors) {
     // adding the import, not by renaming the use.
     const moduleName = KNOWN_IMPORTS[missing];
     if (moduleName) {
-      const importEdit = planImportEdit(source, missing, moduleName);
-      if (!importEdit) {
+      const importEdits = planImportEdits(source, new Map([[moduleName, new Set([missing])]]));
+      if (!importEdits.length) {
         report.skipped += 1;
         continue;
       }
 
-      recordEdit(
-        absolute,
-        importEdit.start,
-        importEdit.end,
-        importEdit.replacement,
-        importEdit.reason,
-        text.slice(importEdit.start, importEdit.end),
-      );
+      for (const importEdit of importEdits) {
+        recordEdit(
+          absolute,
+          importEdit.start,
+          importEdit.end,
+          importEdit.replacement,
+          importEdit.reason,
+          text.slice(importEdit.start, importEdit.end),
+        );
+      }
       report.fixed += 1;
       continue;
     }

@@ -45,6 +45,9 @@ export class IntegrationMessage {
   @Column()
   organization_id: string;
 
+  @Column({ type: 'uuid', nullable: true })
+  created_by_user_id: string;
+
   @Column({ length: 200 })
   topic: string;
 
@@ -86,6 +89,9 @@ export class IntegrationMessage {
 
   @Column({ length: 100, nullable: true })
   consumed_by: string;
+
+  @Column({ type: 'text', nullable: true })
+  last_error: string;
 
   @CreateDateColumn()
   created_at: Date;

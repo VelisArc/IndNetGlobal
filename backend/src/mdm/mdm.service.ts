@@ -306,7 +306,7 @@ export class MdmService {
     record.completeness_score = completeness.score;
     record.quality_score = completeness.score;
     const saved = await this.records.save(record);
-    await this.log(actor, 'mdm.record.update', 'mdm_record', id, dto);
+    await this.log(actor, 'mdm.record.update', 'mdm_record', id, dto as unknown as Record<string, unknown>);
     return saved;
   }
 
@@ -550,7 +550,7 @@ export class MdmService {
 
   async listSurvivorshipRules(actor: Actor, domainId: string) {
     return this.survivorshipRules.find({
-      where: { organization_id: actor.organization_id, domain_id, is_active: true },
+      where: { organization_id: actor.organization_id, domain_id: domainId, is_active: true },
       order: { created_at: 'ASC' },
     });
   }

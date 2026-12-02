@@ -16,9 +16,9 @@ export enum CatalogEntryType {
 }
 
 @Entity({ name: 'dl_data_catalog' })
-@Index(['organization_id', 'entry_type'])
-@Index(['organization_id', 'name'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'entryType'])
+@Index(['organizationId', 'name'])
+@Index(['organizationId', 'createdAt'])
 export class DataCatalog {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -26,55 +26,55 @@ export class DataCatalog {
   @Column({ type: 'uuid', name: 'organization_id' })
   organizationId: string;
 
-  @Column({ type: 'varchar', length=200, name: 'name' })
+  @Column({ type: 'varchar', length: 200, name: 'name' })
   name: string;
 
   @Column({ type: 'text', name: 'description', nullable: true })
   description: string | null;
 
-  @Column({ type: 'varchar', length=100, name='entry_type' })
+  @Column({ type: 'varchar', length: 100, name: 'entry_type' })
   entryType: CatalogEntryType;
 
-  @Column({ type: 'varchar', length=500, name='asset_url', nullable: true })
+  @Column({ type: 'varchar', length: 500, name: 'asset_url', nullable: true })
   assetUrl: string | null;
 
-  @Column({ type: 'jsonb', name='schema', default: '{}' })
+  @Column({ type: 'jsonb', name: 'schema', default: '{}' })
   schema: Record<string, unknown>;
 
-  @Column({ type: 'jsonb', name='sample_data', default: '[]' })
+  @Column({ type: 'jsonb', name: 'sample_data', default: '[]' })
   sampleData: unknown[];
 
-  @Column({ type: 'jsonb', name='tags', default: '[]' })
+  @Column({ type: 'jsonb', name: 'tags', default: '[]' })
   tags: string[];
 
-  @Column({ type: 'jsonb', name='business_terms', default: '[]' })
+  @Column({ type: 'jsonb', name: 'business_terms', default: '[]' })
   businessTerms: string[];
 
-  @Column({ type: 'jsonb', name='owners', default: '[]' })
+  @Column({ type: 'jsonb', name: 'owners', default: '[]' })
   owners: Array<{ user_id: string; user_name: string }>;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'int', name='view_count', default: 0 })
+  @Column({ type: 'int', name: 'view_count', default: 0 })
   viewCount: number;
 
-  @Column({ type: 'int', name='download_count', default: 0 })
+  @Column({ type: 'int', name: 'download_count', default: 0 })
   downloadCount: number;
 
-  @Column({ type: 'float', name='rating', default: 0 })
+  @Column({ type: 'float', name: 'rating', default: 0 })
   rating: number;
 
-  @Column({ type: 'int', name='review_count', default: 0 })
+  @Column({ type: 'int', name: 'review_count', default: 0 })
   reviewCount: number;
 
-  @Column({ type: 'boolean', name='is_featured', default: false })
+  @Column({ type: 'boolean', name: 'is_featured', default: false })
   isFeatured: boolean;
 
-  @Column({ type: 'boolean', name='is_active', default: true })
+  @Column({ type: 'boolean', name: 'is_active', default: true })
   isActive: boolean;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

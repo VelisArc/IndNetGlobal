@@ -294,7 +294,7 @@ export class SupplyChainOrchestrationUtils {
         visited.add(current);
         affectedNodes.add(current);
         
-        const neighbors = this.getAffectedNeighbors(current, nodes, disruption.maxHops);
+        const neighbors = this.getAffectedNeighbors(current, nodes, disruption.maxHops ?? disruption.propagation.maxHops);
         neighbors.forEach(n => {
           if (!visited.has(n.id) && Math.random() < disruption.propagation.probability) {
             queue.push(n.id);
@@ -391,6 +391,7 @@ export interface CriticalPathResult {
 
 export interface DisruptionScenario {
   affectedNodes: string[];
+  maxHops?: number;
   propagation?: {
     maxHops: number;
     probability: number;

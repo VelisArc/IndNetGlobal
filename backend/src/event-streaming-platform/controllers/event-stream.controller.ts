@@ -1,5 +1,6 @@
 import {
   Controller,
+  BadRequestException,
   Get,
   Post,
   Put,
@@ -21,10 +22,16 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Event Streaming Platform')
 @ApiBearerAuth()
-@Controller('event-streaming-platform')
+@Controller(['api/v1/event-streaming-platform', 'api/v1/private/event-streaming-platform', 'event-streaming-platform'])
 @UseGuards(JwtAuthGuard)
 export class EventStreamController {
   constructor(private readonly eventStreamService: EventStreamService) {}
+
+  @Get('dashboard')
+  @ApiOperation({ summary: 'Get event streaming dashboard metrics' })
+  async getDashboard(@OrganizationContext() organizationId: string) {
+    return this.eventStreamService.getDashboard(organizationId);
+  }
 
   // ==================== Event Streams ====================
 
@@ -168,10 +175,11 @@ export class EventStreamController {
   @ApiOperation({ summary: 'Update topic metrics' })
   @ApiResponse({ status: 200, description: 'Metrics updated successfully' })
   async updateTopicMetrics(
+    @OrganizationContext() organizationId: string,
     @Param('topicId') topicId: string,
     @Body() metrics: any,
   ) {
-    return this.eventStreamService.updateTopicMetrics(topicId, metrics);
+    return this.eventStreamService.updateTopicMetrics(organizationId, topicId, metrics);
   }
 
   // ==================== Schemas ====================
@@ -191,35 +199,62 @@ export class EventStreamController {
   @ApiOperation({ summary: 'List schemas for a topic' })
   @ApiResponse({ status: 200, description: 'List of schemas' })
   async findSchemas(
+    @OrganizationContext() organizationId: string,
     @Param('topicId') topicId: string,
     @Query('isLatest') isLatest?: boolean,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
   ) {
-    return this.eventStreamService.findSchemas(topicId, {
+    return this.eventStreamService.findSchemas(organizationId, topicId, {
       isLatest,
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
   }
 
+  @Get('topics/:topicId/schemas/versions')
+  @ApiOperation({ summary: 'List all schema versions for a topic' })
+  async listSchemaVersions(
+    @OrganizationContext() organizationId: string,
+    @Param('topicId') topicId: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.eventStreamService.findSchemas(organizationId, topicId, {
+      page: page ? Number(page) : 1,
+      limit: limit ? Number(limit) : 100,
+    });
+  }
+
+  @Get('topics/:topicId/schemas/version/:version')
+  @ApiOperation({ summary: 'Get a specific schema version' })
+  async getSchemaVersion(
+    @OrganizationContext() organizationId: string,
+    @Param('topicId') topicId: string,
+    @Param('version') version: string,
+  ) {
+    return this.eventStreamService.getSchemaVersion(organizationId, topicId, Number(version));
+  }
+
   @Get('topics/:topicId/schemas/latest')
   @ApiOperation({ summary: 'Get latest schema for a topic' })
   @ApiResponse({ status: 200, description: 'Latest schema' })
   async getLatestSchema(
+    @OrganizationContext() organizationId: string,
     @Param('topicId') topicId: string,
   ) {
-    return this.eventStreamService.getLatestSchema(topicId);
+    return this.eventStreamService.getLatestSchema(organizationId, topicId);
   }
 
   @Post('topics/:topicId/schemas/compatibility')
   @ApiOperation({ summary: 'Check schema compatibility' })
   @ApiResponse({ status: 200, description: 'Compatibility check result' })
   async checkSchemaCompatibility(
+    @OrganizationContext() organizationId: string,
     @Param('topicId') topicId: string,
     @Body() body: { schema: Record<string, any> },
   ) {
-    return this.eventStreamService.checkSchemaCompatibility(topicId, body.schema);
+    return this.eventStreamService.checkSchemaCompatibility(organizationId, topicId, body.schema);
   }
 
   // ==================== Consumer Groups ====================
@@ -256,10 +291,32 @@ export class EventStreamController {
   @ApiOperation({ summary: 'Update consumer group metrics' })
   @ApiResponse({ status: 200, description: 'Metrics updated successfully' })
   async updateConsumerGroupMetrics(
+    @OrganizationContext() organizationId: string,
     @Param('consumerGroupId') consumerGroupId: string,
     @Body() metrics: any,
   ) {
-    return this.eventStreamService.updateConsumerGroupMetrics(consumerGroupId, metrics);
+    return this.eventStreamService.updateConsumerGroupMetrics(organizationId, consumerGroupId, metrics);
+  }
+
+  @Get('consumer-groups/:consumerGroupId/lag')
+  @ApiOperation({ summary: 'Get a consumer group lag' })
+  async getConsumerLag(
+    @OrganizationContext() organizationId: string,
+    @Param('consumerGroupId') consumerGroupId: string,
+  ) {
+    return this.eventStreamService.getConsumerLag(organizationId, consumerGroupId);
+  }
+
+  @Post('consumer-groups/:consumerGroupId/reset-offset')
+  async resetConsumerOffset(
+    @OrganizationContext() organizationId: string,
+    @Param('consumerGroupId') consumerGroupId: string,
+    @Body() body: { topicId: string; partition: number },
+  ) {
+    if (!body?.topicId || !Number.isInteger(Number(body.partition))) {
+      throw new BadRequestException('topicId and integer partition are required');
+    }
+    return this.eventStreamService.resetConsumerOffset(organizationId, consumerGroupId, body.topicId, Number(body.partition));
   }
 
   // ==================== Connectors ====================
@@ -297,6 +354,31 @@ export class EventStreamController {
     });
   }
 
+  @Get('connectors/:connectorId')
+  @ApiOperation({ summary: 'Get connector details' })
+  async getConnector(
+    @OrganizationContext() organizationId: string,
+    @Param('connectorId') connectorId: string,
+  ) {
+    return this.eventStreamService.findConnectorById(organizationId, connectorId);
+  }
+
+  @Post('connectors/:connectorId/test')
+  async testConnector(
+    @OrganizationContext() organizationId: string,
+    @Param('connectorId') connectorId: string,
+  ) {
+    return this.eventStreamService.testConnector(organizationId, connectorId);
+  }
+
+  @Post('connectors/:connectorId/sync')
+  async triggerConnectorSync(
+    @OrganizationContext() organizationId: string,
+    @Param('connectorId') connectorId: string,
+  ) {
+    return this.eventStreamService.triggerConnectorSync(organizationId, connectorId);
+  }
+
   @Post('connectors/:connectorId/start')
   @ApiOperation({ summary: 'Start connector' })
   @ApiResponse({ status: 200, description: 'Connector started successfully' })
@@ -321,10 +403,11 @@ export class EventStreamController {
   @ApiOperation({ summary: 'Update connector metrics' })
   @ApiResponse({ status: 200, description: 'Metrics updated successfully' })
   async updateConnectorMetrics(
+    @OrganizationContext() organizationId: string,
     @Param('connectorId') connectorId: string,
     @Body() metrics: any,
   ) {
-    return this.eventStreamService.updateConnectorMetrics(connectorId, metrics);
+    return this.eventStreamService.updateConnectorMetrics(organizationId, connectorId, metrics);
   }
 
   // ==================== Processing Jobs ====================
@@ -358,6 +441,24 @@ export class EventStreamController {
     });
   }
 
+  @Get('processing-jobs/:jobId')
+  @ApiOperation({ summary: 'Get processing job details' })
+  async getProcessingJob(
+    @OrganizationContext() organizationId: string,
+    @Param('jobId') jobId: string,
+  ) {
+    return this.eventStreamService.findProcessingJobById(organizationId, jobId);
+  }
+
+  @Get('processing-jobs/:jobId/logs')
+  async getProcessingJobLogs(
+    @OrganizationContext() organizationId: string,
+    @Param('jobId') jobId: string,
+    @Query('lines') lines?: number,
+  ) {
+    return this.eventStreamService.getProcessingJobLogs(organizationId, jobId, lines ? Number(lines) : 100);
+  }
+
   @Post('processing-jobs/:jobId/start')
   @ApiOperation({ summary: 'Start processing job' })
   @ApiResponse({ status: 200, description: 'Processing job started successfully' })
@@ -376,5 +477,14 @@ export class EventStreamController {
     @Param('jobId') jobId: string,
   ) {
     return this.eventStreamService.stopProcessingJob(organizationId, jobId);
+  }
+
+  @Post('publish')
+  async publishMessage(
+    @OrganizationContext() organizationId: string,
+    @Body() body: { streamId: string; topicId: string; key?: string; value: Record<string, any>; headers?: Record<string, string> },
+  ) {
+    if (!body?.streamId || !body?.topicId) throw new BadRequestException('streamId and topicId are required');
+    return this.eventStreamService.publishMessage(organizationId, body);
   }
 }

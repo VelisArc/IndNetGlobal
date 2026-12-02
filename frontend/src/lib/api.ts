@@ -14,7 +14,7 @@ function normalizeApiBaseUrl(raw: string | undefined): string {
   return `${value}/api/v1`;
 }
 
-const API_BASE_URL = normalizeApiBaseUrl(
+export const API_BASE_URL = normalizeApiBaseUrl(
   process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL,
 );
 
@@ -2881,7 +2881,7 @@ export async function scoGetNode(orgId: string, nodeId: string): Promise<SupplyC
 }
 
 export async function scoUpdateNode(orgId: string, nodeId: string, updates: Partial<SupplyChainNode>): Promise<SupplyChainNode> {
-  const response = await api.put(`/private/supply-chain/nodes/${encodeURIComponent(nodeId)}?orgId=${encodeURIComponent(orgId)}`, updates);
+  const response = await api.patch(`/private/supply-chain/nodes/${encodeURIComponent(nodeId)}?orgId=${encodeURIComponent(orgId)}`, updates);
   return response.data;
 }
 

@@ -9,7 +9,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Advanced Security & Compliance')
 @ApiBearerAuth()
-@Controller('advanced-security')
+@Controller(['api/v1/private/advanced-security', 'api/v1/advanced-security', 'advanced-security'])
 @UseGuards(JwtAuthGuard)
 export class SecurityComplianceController {
   constructor(private readonly securityService: SecurityComplianceService) {}

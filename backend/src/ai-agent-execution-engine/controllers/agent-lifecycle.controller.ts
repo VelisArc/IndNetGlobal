@@ -216,6 +216,7 @@ export class AgentLifecycleController {
         executionId: string;
         status: 'paused' | 'resumed' | 'terminated';
         reason?: string;
+        resumeFromCheckpoint?: boolean;
         resources?: { cpu?: string; memory?: string; gpu?: number };
       }>;
     },

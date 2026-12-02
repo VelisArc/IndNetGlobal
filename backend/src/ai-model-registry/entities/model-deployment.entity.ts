@@ -118,6 +118,8 @@ export class ModelDeploymentEntity {
       failure_threshold?: number;
     };
     traffic_split?: Record<string, number>;
+    strategy?: string;
+    ab_test_variant?: string;
     canary_config?: {
       traffic_percentage: number;
       duration_minutes: number;

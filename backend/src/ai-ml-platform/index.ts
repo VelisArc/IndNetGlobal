@@ -1,5 +1,4 @@
 export * from './entities';
-export * from './entities/ml-experiment.entity';
 export * from './services/ml-model.service';
 export * from './services/ml-pipeline.service';
 export * from './services/ml-experiment.service';
@@ -8,11 +7,5 @@ export * from './controllers/ml-model.controller';
 export * from './controllers/ml-pipeline.controller';
 export * from './controllers/ml-experiment.controller';
 export * from './controllers/ml-feature.controller';
-export * from './dto/create-ml-model.dto';
-export * from './dto/update-ml-model.dto';
-export * from './dto/create-ml-model-version.dto';
-export * from './dto/create-ml-experiment.dto';
-export * from './dto/create-ml-pipeline.dto';
-export * from './dto/create-ml-feature.dto';
-export * from './dto/create-ml-feature-group.dto';
+export * from './dto';
 export { AiMlPlatformModule } from './ai-ml-platform.module';

@@ -2,6 +2,7 @@ import {
   Injectable,
   Inject,
   Logger,
+  Optional,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -84,7 +85,7 @@ export class CustomerHealthScoringService {
     @InjectRepository(HealthMetric)
     private readonly metricRepo: Repository<HealthMetric>,
     private readonly audit: AuditService,
-    @Inject(WebhooksService) private readonly webhooks?: WebhooksService,
+    @Inject(WebhooksService) @Optional() private readonly webhooks?: WebhooksService,
   ) {}
 
   private async log(
@@ -131,7 +132,7 @@ export class CustomerHealthScoringService {
     actorId?: string,
   ): Promise<CustomerHealthScore> {
     const existing = await this.healthScoreRepo.findOne({
-      where: { organization_id: orgId, customer_id: dto.customer_id },
+      where: { organizationId: orgId, customerId: dto.customer_id },
     });
 
     const now = new Date();
@@ -139,25 +140,26 @@ export class CustomerHealthScoringService {
     const scoreBand = this.determineScoreBand(overallScore);
 
     if (existing) {
-      existing.overall_score = overallScore;
-      existing.score_band = scoreBand;
-      existing.trend = this.calculateTrend(existing.score_value, overallScore);
-      existing.adoption_score = dto.adoption_score ?? existing.adoption_score;
-      existing.sentiment_score = dto.sentiment_score ?? existing.sentiment_score;
-      existing.support_score = dto.support_score ?? existing.support_score;
-      existing.financial_score = dto.financial_score ?? existing.financial_score;
-      existing.engagement_score = dto.engagement_score ?? existing.engagement_score;
+      const previousScore = existing.overallScore;
+      existing.overallScore = overallScore;
+      existing.scoreBand = scoreBand;
+      existing.trend = this.calculateTrend(previousScore, overallScore);
+      existing.adoptionScore = dto.adoption_score ?? existing.adoptionScore;
+      existing.sentimentScore = dto.sentiment_score ?? existing.sentimentScore;
+      existing.supportScore = dto.support_score ?? existing.supportScore;
+      existing.financialScore = dto.financial_score ?? existing.financialScore;
+      existing.engagementScore = dto.engagement_score ?? existing.engagementScore;
       existing.dimensions = dto.dimensions ?? existing.dimensions;
-      existing.risk_factors = dto.risk_factors ?? existing.risk_factors;
+      existing.riskFactors = dto.risk_factors ?? existing.riskFactors;
       existing.opportunities = dto.opportunities ?? existing.opportunities;
-      existing.recommended_actions = dto.recommended_actions ?? existing.recommended_actions;
-      existing.churn_probability = dto.churn_probability ?? existing.churn_probability;
-      existing.last_assessed_at = now;
+      existing.recommendedActions = dto.recommended_actions ?? existing.recommendedActions;
+      existing.churnProbability = dto.churn_probability ?? existing.churnProbability;
+      existing.lastAssessedAt = now;
       existing.metadata = { ...existing.metadata, ...dto.metadata };
-      if (dto.csm_id) existing.csm_id = dto.csm_id;
-      if (dto.csm_name) existing.csm_name = dto.csm_name;
-      if (dto.customer_name) existing.customer_name = dto.customer_name;
-      existing.updated_at = now;
+      if (dto.csm_id) existing.csmId = dto.csm_id;
+      if (dto.csm_name) existing.csmName = dto.csm_name;
+      if (dto.customer_name) existing.customerName = dto.customer_name;
+      existing.updatedAt = now;
 
       const saved = await this.healthScoreRepo.save(existing);
       await this.log(orgId, actorId, 'chs.health_score.updated', 'chs_customer_health_score', saved.id, {
@@ -174,39 +176,39 @@ export class CustomerHealthScoringService {
     }
 
     const score = this.healthScoreRepo.create({
-      organization_id: orgId,
-      customer_id: dto.customer_id,
-      customer_name: dto.customer_name || '',
-      overall_score: overallScore,
-      adoption_score: dto.adoption_score || 0,
-      sentiment_score: dto.sentiment_score || 0,
-      support_score: dto.support_score || 0,
-      financial_score: dto.financial_score || 0,
-      engagement_score: dto.engagement_score || 0,
-      score_band: scoreBand,
+      organizationId: orgId,
+      customerId: dto.customer_id,
+      customerName: dto.customer_name || '',
+      overallScore,
+      adoptionScore: dto.adoption_score || 0,
+      sentimentScore: dto.sentiment_score || 0,
+      supportScore: dto.support_score || 0,
+      financialScore: dto.financial_score || 0,
+      engagementScore: dto.engagement_score || 0,
+      scoreBand,
       trend: HealthTrend.STABLE,
       dimensions: dto.dimensions || {},
-      risk_factors: dto.risk_factors || [],
+      riskFactors: dto.risk_factors || [],
       opportunities: dto.opportunities || [],
-      recommended_actions: dto.recommended_actions || [],
-      churn_probability: dto.churn_probability || 0,
-      last_assessed_at: now,
-      next_assessment_due: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-      csm_id: dto.csm_id || null,
-      csm_name: dto.csm_name || null,
+      recommendedActions: dto.recommended_actions || [],
+      churnProbability: dto.churn_probability || 0,
+      lastAssessedAt: now,
+      nextAssessmentDue: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+      csmId: dto.csm_id || null,
+      csmName: dto.csm_name || null,
       metadata: dto.metadata || {},
-    } as any);
+    });
 
-    const saved: CustomerHealthScore = await this.healthScoreRepo.save(score);
+    const saved = await this.healthScoreRepo.save(score);
     await this.log(orgId, actorId, 'chs.health_score.created', 'chs_customer_health_score', saved.id, {
       customer_id: dto.customer_id,
       score: overallScore,
       band: scoreBand,
     });
     await this.emit(orgId, 'chs.health_score.created', {
-      customer_id: saved.customer_id,
-      score: saved.overall_score,
-      band: saved.score_band,
+      customer_id: saved.customerId,
+      score: saved.overallScore,
+      band: saved.scoreBand,
     });
     return saved;
   }
@@ -290,7 +292,7 @@ export class CustomerHealthScoringService {
 
   async getHealthScore(orgId: string, customerId: string): Promise<CustomerHealthScore> {
     const score = await this.healthScoreRepo.findOne({
-      where: { organization_id: orgId, customer_id: customerId },
+      where: { organizationId: orgId, customerId },
     });
     if (!score) throw new NotFoundException('Customer health score not found');
     return score;
@@ -298,7 +300,7 @@ export class CustomerHealthScoringService {
 
   async getHealthSummary(orgId: string): Promise<CustomerHealthSummary> {
     const scores = await this.healthScoreRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byBand: Record<HealthScoreBand, number> = {
@@ -321,14 +323,14 @@ export class CustomerHealthScoringService {
     let totalArrAtRisk = 0;
 
     for (const s of scores) {
-      byBand[s.score_band] = (byBand[s.score_band] || 0) + 1;
+      byBand[s.scoreBand] = (byBand[s.scoreBand] || 0) + 1;
       byTrend[s.trend] = (byTrend[s.trend] || 0) + 1;
-      totalScore += s.overall_score;
-      totalChurn += s.churn_probability;
-      if (s.score_band === HealthScoreBand.CRITICAL || s.score_band === HealthScoreBand.AT_RISK) {
+      totalScore += s.overallScore;
+      totalChurn += s.churnProbability;
+      if (s.scoreBand === HealthScoreBand.CRITICAL || s.scoreBand === HealthScoreBand.AT_RISK) {
         highRiskCount++;
       }
-      if (s.score_band === HealthScoreBand.ADVOCATE) advocateCount++;
+      if (s.scoreBand === HealthScoreBand.ADVOCATE) advocateCount++;
     }
 
     return {
@@ -354,41 +356,41 @@ export class CustomerHealthScoringService {
     actorId?: string,
   ): Promise<ChurnPrediction> {
     const existing = await this.churnPredictionRepo.findOne({
-      where: { organization_id: orgId, customer_id: dto.customer_id, is_active: true },
+      where: { organizationId: orgId, customerId: dto.customer_id, isActive: true },
     });
     if (existing) {
-      existing.is_active = false;
+      existing.isActive = false;
       await this.churnPredictionRepo.save(existing);
     }
 
     const prediction = this.churnPredictionRepo.create({
-      organization_id: orgId,
-      customer_id: dto.customer_id,
-      customer_name: dto.customer_name || '',
-      churn_probability: dto.churn_probability,
-      risk_level: dto.risk_level,
+      organizationId: orgId,
+      customerId: dto.customer_id,
+      customerName: dto.customer_name || '',
+      churnProbability: dto.churn_probability,
+      riskLevel: dto.risk_level,
       model: dto.model,
-      model_version: dto.model_version,
-      feature_importance: dto.feature_importance || {},
-      top_risk_drivers: dto.top_risk_drivers || [],
-      protective_factors: dto.protective_factors || [],
-      recommended_interventions: dto.recommended_interventions || [],
-      predicted_churn_date: dto.predicted_churn_date || null,
-      expected_arr_at_risk: dto.expected_arr_at_risk || 0,
-      confidence_score: dto.confidence_score || 0,
-      predicted_at: new Date(),
-    } as any);
+      modelVersion: dto.model_version,
+      featureImportance: dto.feature_importance || {},
+      topRiskDrivers: dto.top_risk_drivers || [],
+      protectiveFactors: dto.protective_factors || [],
+      recommendedInterventions: dto.recommended_interventions || [],
+      predictedChurnDate: dto.predicted_churn_date || null,
+      expectedArrAtRisk: dto.expected_arr_at_risk || 0,
+      confidenceScore: dto.confidence_score || 0,
+      predictedAt: new Date(),
+    });
 
-    const saved: ChurnPrediction = await this.churnPredictionRepo.save(prediction);
+    const saved = await this.churnPredictionRepo.save(prediction);
     await this.log(orgId, actorId, 'chs.churn_prediction.created', 'chs_churn_prediction', saved.id, {
       customer_id: dto.customer_id,
       probability: dto.churn_probability,
       risk_level: dto.risk_level,
     });
     await this.emit(orgId, 'chs.churn_prediction.created', {
-      customer_id: saved.customer_id,
-      probability: saved.churn_probability,
-      risk_level: saved.risk_level,
+      customer_id: saved.customerId,
+      probability: saved.churnProbability,
+      risk_level: saved.riskLevel,
     });
     return saved;
   }
@@ -428,7 +430,7 @@ export class CustomerHealthScoringService {
 
   async getChurnSummary(orgId: string): Promise<ChurnPredictionSummary> {
     const predictions = await this.churnPredictionRepo.find({
-      where: { organization_id: orgId, is_active: true },
+      where: { organizationId: orgId, isActive: true },
     });
 
     const byRiskLevel: Record<ChurnRiskLevel, number> = {
@@ -456,17 +458,17 @@ export class CustomerHealthScoringService {
     }> = [];
 
     for (const p of predictions) {
-      byRiskLevel[p.risk_level] = (byRiskLevel[p.risk_level] || 0) + 1;
+      byRiskLevel[p.riskLevel] = (byRiskLevel[p.riskLevel] || 0) + 1;
       byModel[p.model] = (byModel[p.model] || 0) + 1;
-      totalProbability += p.churn_probability;
-      totalArrAtRisk += p.expected_arr_at_risk;
-      if (p.risk_level === ChurnRiskLevel.HIGH || p.risk_level === ChurnRiskLevel.CRITICAL) {
+      totalProbability += p.churnProbability;
+      totalArrAtRisk += p.expectedArrAtRisk;
+      if (p.riskLevel === ChurnRiskLevel.HIGH || p.riskLevel === ChurnRiskLevel.CRITICAL) {
         highRiskCustomers.push({
-          customer_id: p.customer_id,
-          customer_name: p.customer_name,
-          churn_probability: p.churn_probability,
-          risk_level: p.risk_level,
-          expected_arr_at_risk: p.expected_arr_at_risk,
+          customer_id: p.customerId,
+          customer_name: p.customerName,
+          churn_probability: p.churnProbability,
+          risk_level: p.riskLevel,
+          expected_arr_at_risk: p.expectedArrAtRisk,
         });
       }
     }
@@ -493,20 +495,20 @@ export class CustomerHealthScoringService {
     actorId?: string,
   ): Promise<SuccessPlaybook> {
     const playbook = this.playbookRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       name: dto.name,
       description: dto.description || null,
-      playbook_type: dto.playbook_type,
+      playbookType: dto.playbook_type,
       status: PlaybookStatus.DRAFT,
-      entry_conditions: dto.entry_conditions || [],
+      entryConditions: dto.entry_conditions || [],
       steps: dto.steps || [],
-      exit_conditions: dto.exit_conditions || [],
-      default_duration_days: dto.default_duration_days || 30,
-      created_by: actorId || '',
+      exitConditions: dto.exit_conditions || [],
+      defaultDurationDays: dto.default_duration_days || 30,
+      createdBy: actorId || '',
       metadata: dto.metadata || {},
-    } as any);
+    });
 
-    const saved: SuccessPlaybook = await this.playbookRepo.save(playbook);
+    const saved = await this.playbookRepo.save(playbook);
     await this.log(orgId, actorId, 'chs.playbook.created', 'chs_success_playbook', saved.id, {
       name: dto.name,
       type: dto.playbook_type,
@@ -542,7 +544,7 @@ export class CustomerHealthScoringService {
 
   async activatePlaybook(orgId: string, id: string, actorId?: string): Promise<SuccessPlaybook> {
     const playbook = await this.playbookRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!playbook) throw new NotFoundException('Playbook not found');
 
@@ -562,33 +564,33 @@ export class CustomerHealthScoringService {
     actorId?: string,
   ): Promise<HealthIntervention> {
     const intervention = this.interventionRepo.create({
-      organization_id: orgId,
-      customer_id: dto.customer_id,
-      customer_name: dto.customer_name || '',
-      intervention_type: dto.intervention_type,
+      organizationId: orgId,
+      customerId: dto.customer_id,
+      customerName: dto.customer_name || '',
+      interventionType: dto.intervention_type,
       status: InterventionStatus.PENDING,
       title: dto.title,
       description: dto.description || null,
-      trigger_data: dto.trigger_data || {},
-      playbook_id: dto.playbook_id || null,
-      playbook_name: dto.playbook_name || null,
-      step_number: dto.step_number || null,
-      assigned_to: dto.assigned_to || null,
-      assigned_to_name: dto.assigned_to_name || null,
-      scheduled_at: dto.scheduled_at || new Date(),
-      due_at: dto.due_at || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      triggerData: dto.trigger_data || {},
+      playbookId: dto.playbook_id || null,
+      playbookName: dto.playbook_name || null,
+      stepNumber: dto.step_number || null,
+      assignedTo: dto.assigned_to || null,
+      assignedToName: dto.assigned_to_name || null,
+      scheduledAt: dto.scheduled_at || new Date(),
+      dueAt: dto.due_at || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       channel: dto.channel || null,
       metadata: dto.metadata || {},
-    } as any);
+    });
 
-    const saved: HealthIntervention = await this.interventionRepo.save(intervention);
+    const saved = await this.interventionRepo.save(intervention);
     await this.log(orgId, actorId, 'chs.intervention.created', 'chs_health_intervention', saved.id, {
       customer_id: dto.customer_id,
       type: dto.intervention_type,
     });
     await this.emit(orgId, 'chs.intervention.created', {
-      customer_id: saved.customer_id,
-      type: saved.intervention_type,
+      customer_id: saved.customerId,
+      type: saved.interventionType,
       status: saved.status,
     });
     return saved;
@@ -635,14 +637,14 @@ export class CustomerHealthScoringService {
     actorId?: string,
   ): Promise<HealthIntervention> {
     const intervention = await this.interventionRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!intervention) throw new NotFoundException('Intervention not found');
 
     intervention.status = InterventionStatus.COMPLETED;
     intervention.outcome = outcome;
-    intervention.outcome_notes = notes || null;
-    intervention.completed_at = new Date();
+    intervention.outcomeNotes = notes || null;
+    intervention.completedAt = new Date();
 
     const saved = await this.interventionRepo.save(intervention);
     await this.log(orgId, actorId, 'chs.intervention.completed', 'chs_health_intervention', id, {
@@ -662,31 +664,31 @@ export class CustomerHealthScoringService {
     actorId?: string,
   ): Promise<CustomerSegmentation> {
     const existing = await this.segmentationRepo.findOne({
-      where: { organization_id: orgId, customer_id: dto.customer_id, is_active: true },
+      where: { organizationId: orgId, customerId: dto.customer_id, isActive: true },
     });
     if (existing) {
-      existing.is_active = false;
+      existing.isActive = false;
       await this.segmentationRepo.save(existing);
     }
 
     const segmentation = this.segmentationRepo.create({
-      organization_id: orgId,
-      customer_id: dto.customer_id,
-      customer_name: dto.customer_name || '',
-      segment_name: dto.segment_name,
+      organizationId: orgId,
+      customerId: dto.customer_id,
+      customerName: dto.customer_name || '',
+      segmentName: dto.segment_name,
       model: dto.model,
-      model_version: dto.model_version,
+      modelVersion: dto.model_version,
       tier: dto.tier,
-      rfm_scores: dto.rfm_scores || null,
+      rfmScores: dto.rfm_scores || null,
       clv: dto.clv || 0,
-      clv_confidence: dto.clv_confidence || 0,
-      behavioral_traits: dto.behavioral_traits || [],
+      clvConfidence: dto.clv_confidence || 0,
+      behavioralTraits: dto.behavioral_traits || [],
       characteristics: dto.characteristics || {},
-      recommended_offers: dto.recommended_offers || [],
-      computed_at: new Date(),
-    } as any);
+      recommendedOffers: dto.recommended_offers || [],
+      computedAt: new Date(),
+    });
 
-    const saved: CustomerSegmentation = await this.segmentationRepo.save(segmentation);
+    const saved = await this.segmentationRepo.save(segmentation);
     await this.log(orgId, actorId, 'chs.segmentation.created', 'chs_customer_segmentation', saved.id, {
       customer_id: dto.customer_id,
       segment: dto.segment_name,
@@ -732,22 +734,22 @@ export class CustomerHealthScoringService {
     actorId?: string,
   ): Promise<HealthMetric> {
     const metric = this.metricRepo.create({
-      organization_id: orgId,
-      customer_id: dto.customer_id,
-      customer_name: dto.customer_name || null,
-      metric_type: dto.metric_type,
-      metric_name: dto.metric_name,
+      organizationId: orgId,
+      customerId: dto.customer_id,
+      customerName: dto.customer_name || null,
+      metricType: dto.metric_type,
+      metricName: dto.metric_name,
       value: dto.value,
       unit: dto.unit || null,
-      aggregation_period: dto.aggregation_period,
-      period_start: new Date(dto.period_start),
-      period_end: new Date(dto.period_end),
+      aggregationPeriod: dto.aggregation_period,
+      periodStart: new Date(dto.period_start),
+      periodEnd: new Date(dto.period_end),
       dimensions: dto.dimensions || {},
       metadata: dto.metadata || {},
-      recorded_at: dto.recorded_at ? new Date(dto.recorded_at) : new Date(),
-    } as any);
+      recordedAt: dto.recorded_at ? new Date(dto.recorded_at) : new Date(),
+    });
 
-    const saved: HealthMetric = await this.metricRepo.save(metric);
+    const saved = await this.metricRepo.save(metric);
     await this.log(orgId, actorId, 'chs.metric.recorded', 'chs_health_metric', saved.id, {
       customer_id: dto.customer_id,
       metric_type: dto.metric_type,

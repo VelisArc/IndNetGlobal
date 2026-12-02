@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsIn, IsObject, IsNumber, IsBoolean } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsIn, IsObject, IsNumber, IsBoolean, IsEnum } from 'class-validator';
 import { SECURITY_EVENT_SEVERITIES, type SecurityEventSeverity } from '../entities';
 
 export class CreateSecurityEventDto {
@@ -88,7 +88,7 @@ export class AlertRuleDto {
   @IsNotEmpty()
   event_type: string;
 
-  @IsEnum(SecurityEventSeverity)
+  @IsIn(SECURITY_EVENT_SEVERITIES)
   @IsNotEmpty()
   severity_threshold: SecurityEventSeverity;
 

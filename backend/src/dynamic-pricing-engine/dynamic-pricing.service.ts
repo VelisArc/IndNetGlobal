@@ -364,7 +364,7 @@ export class DynamicPricingService {
         current_price: currentPrice,
         recommended_price: recommendedPrice,
         change_type: bestRule.change_type,
-        change_value,
+        change_value: changeValue,
         change_percent: changePercent,
         confidence_score: confidence,
         reasoning,
@@ -636,7 +636,7 @@ export class DynamicPricingService {
       conditions: r.conditions,
       created_by: r.created_by,
       created_at: r.created_at,
-      updated_at: r.updatedAt,
+      updated_at: r.updated_at,
     };
   }
 

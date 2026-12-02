@@ -84,18 +84,20 @@ export class SupplierRecommendationEngine {
     const qb = this.poRepo
       .createQueryBuilder('po')
       .leftJoinAndSelect('po.supplier', 'supplier')
-      .leftJoin('po.items', 'item')
-      .where('po.organization_id = :orgId', { org_id: organizationId })
-      .andWhere('po.order_date >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) });
+      .leftJoin('po.order_items', 'item')
+      .leftJoin('item.product', 'product')
+      .where('po.organization_id = :orgId', { orgId: organizationId })
+      .andWhere('po.created_at >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) });
 
     if (categoryId) {
-      qb.andWhere('item.category_id = :categoryId', { categoryId });
+      qb.andWhere('product.category_id = :categoryId', { categoryId });
     }
 
     const pos = await qb.getMany();
     const supplierIds = [...new Set(pos.map(po => po.supplier_id).filter(Boolean))];
+    if (supplierIds.length === 0) return [];
     
-    return this.supplierRepo.findByIds(supplierIds);
+    return this.supplierRepo.findBy({ id: In(supplierIds) });
   }
 
   private async getPotentialSuppliers(
@@ -189,11 +191,11 @@ export class SupplierRecommendationEngine {
     const overallScore = 
       capabilityMatch * weights.capabilityMatch +
       costCompetitiveness * weights.costCompetitiveness +
-      qualityScore * weights.qualityScore +
-      reliabilityScore * weights.reliabilityScore +
+      qualityScore * weights.quality_score +
+      reliabilityScore * weights.reliability_score +
       innovationScore * weights.innovationScore +
       sustainabilityScore * weights.sustainabilityScore +
-      (100 - riskScore) * weights.riskScore +
+      (100 - riskScore) * weights.risk_score +
       financialHealthScore * weights.financialHealthScore;
 
     return {
@@ -215,7 +217,9 @@ export class SupplierRecommendationEngine {
     
     // Category match
     if (categoryId && supplier.categories) {
-      const hasCategory = supplier.categories.some(c => c.id === categoryId);
+      const hasCategory = (supplier.categories as any[]).some((c) =>
+        typeof c === 'string' ? c === categoryId : c?.id === categoryId,
+      );
       if (hasCategory) score += 30;
     }
     

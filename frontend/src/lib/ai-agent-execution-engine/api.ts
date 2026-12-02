@@ -473,7 +473,7 @@ export const aiAgentExecutionApi = {
     by_trigger: Record<string, number>;
     by_status: Record<string, number>;
   }> {
-    return apiClient.get(`/api/v1/ai-execution-engine/analytics/summary?periodDays=${periodDays}`, {
+    return apiClient.get(`/api/v1/execution-analytics/summary?periodDays=${periodDays}`, {
       organizationId,
     });
   },
@@ -491,7 +491,7 @@ export const aiAgentExecutionApi = {
     cost_by_trigger: Record<string, number>;
     daily_costs: Array<{ date: string; cost: number }>;
   }> {
-    return apiClient.get(`/api/v1/ai-execution-engine/analytics/costs?periodDays=${periodDays}`, {
+    return apiClient.get(`/api/v1/execution-analytics/costs?periodDays=${periodDays}`, {
       organizationId,
     });
   },
@@ -510,7 +510,7 @@ export const aiAgentExecutionApi = {
     total_computes: number;
     efficiency_score: number;
   }> {
-    return apiClient.get(`/api/v1/ai-execution-engine/analytics/performance?periodDays=${periodDays}`, {
+    return apiClient.get(`/api/v1/execution-analytics/performance/insights?periodDays=${periodDays}`, {
       organizationId,
     });
   },
@@ -522,7 +522,7 @@ export const aiAgentExecutionApi = {
     organizationId: string,
     periodDays: number = 30,
   ): Promise<Array<{ date: string; count: number; completed: number; failed: number }>> {
-    return apiClient.get(`/api/v1/ai-execution-engine/analytics/trend?periodDays=${periodDays}`, {
+    return apiClient.get(`/api/v1/execution-analytics/executions/metrics/trends?days=${periodDays}`, {
       organizationId,
     });
   },
@@ -536,8 +536,9 @@ export const aiAgentExecutionApi = {
     limit: number = 10,
     periodDays: number = 30,
   ): Promise<AiAgentExecution[]> {
+    const period = periodDays <= 1 ? '24h' : periodDays <= 7 ? '7d' : periodDays <= 30 ? '30d' : 'all';
     return apiClient.get(
-      `/api/v1/ai-execution-engine/analytics/top-executions?metric=${metric}&limit=${limit}&periodDays=${periodDays}`,
+      `/api/v1/execution-analytics/executions/metrics/top?metric=${metric}&limit=${limit}&period=${period}`,
       { organizationId },
     );
   },
@@ -554,7 +555,7 @@ export const aiAgentExecutionApi = {
     performance: any;
     recommendations: string[];
   }> {
-    return apiClient.get(`/api/v1/ai-execution-engine/analytics/insights?periodDays=${periodDays}`, {
+    return apiClient.get(`/api/v1/execution-analytics/insights?periodDays=${periodDays}`, {
       organizationId,
     });
   },
@@ -569,7 +570,7 @@ export const aiAgentExecutionApi = {
     avg_memory_utilization: number;
     worker_types: Record<string, number>;
   }> {
-    return apiClient.get('/api/v1/ai-execution-engine/analytics/resources', {
+    return apiClient.get('/api/v1/execution-analytics/resources/utilization', {
       organizationId,
     });
   },

@@ -28,3 +28,4 @@ import { PerformanceService } from './performance.service';
   exports: [PerformanceService],
 })
 export class PerformanceModule {}
+export { PerformanceModule as PerformanceManagementModule };

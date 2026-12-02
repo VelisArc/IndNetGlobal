@@ -97,6 +97,16 @@ export class OrderManagementController {
     return this.orderManagementService.getOrder(req.user.organization_id, id);
   }
 
+  @Get('orders/:id/items')
+  @Roles(...READ_ROLES)
+  async items(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const order = await this.orderManagementService.getOrder(req.user.organization_id, id);
+    return order.lines || [];
+  }
+
   @Get('orders/:id/events')
   @Roles(...READ_ROLES)
   events(

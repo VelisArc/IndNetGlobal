@@ -127,7 +127,7 @@ export class CustomerHealthScoringController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { outcome: string; notes?: string },
   ) {
-    return this.chs.completeIntervention(req.user.organization_id, id, body.outcome, body.notes, req.user.id);
+    return this.chs.completeIntervention(req.user.organization_id, id, body.outcome as any, body.notes, req.user.id);
   }
 
   // ------------------------------------------------------------ Customer Segmentation

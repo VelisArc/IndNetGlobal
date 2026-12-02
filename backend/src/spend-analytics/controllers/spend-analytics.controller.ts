@@ -227,7 +227,7 @@ export class SpendAnalyticsController {
   ): Promise<SpendForecastResponseDto[]> {
     const query = this.spendAnalyticsService['spendForecastRepo']
       .createQueryBuilder('forecast')
-      .where('forecast.organization_id = :organizationId', { organization_id: user.organization_id });
+      .where('forecast.organization_id = :organizationId', { organizationId: user.organization_id });
 
     if (period) query.andWhere('forecast.forecast_period = :period', { period });
     if (categoryId) query.andWhere('forecast.category_id = :categoryId', { categoryId });
@@ -260,7 +260,7 @@ export class SpendAnalyticsController {
   ): Promise<ConcentrationAnalysisResponseDto> {
     const query = this.spendAnalyticsService['concentrationRepo']
       .createQueryBuilder('ca')
-      .where('ca.organization_id = :organizationId', { organization_id: user.organization_id });
+      .where('ca.organization_id = :organizationId', { organizationId: user.organization_id });
 
     if (categoryId) query.andWhere('ca.category_id = :categoryId', { categoryId });
 
@@ -290,5 +290,3 @@ export class SpendAnalyticsController {
     return this.spendAnalyticsService.createCategory(user.organization_id, user.id, dto);
   }
 }
-
-export * from './spend-analytics.controller';

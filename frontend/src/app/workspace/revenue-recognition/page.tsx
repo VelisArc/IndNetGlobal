@@ -215,9 +215,13 @@ export default function RevenueRecognitionPage() {
 
   const handleCreatePO = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!poForm.contract_id) {
+      toast.error('Select a contract first');
+      return;
+    }
     setSummaryLoading(true);
     try {
-      await apiPost('/private/revenue-recognition/performance-obligations', {
+      await apiPost(`/private/revenue-recognition/contracts/${encodeURIComponent(poForm.contract_id)}/performance-obligations`, {
         ...poForm,
         transaction_price: Number(poForm.transaction_price || 0),
         standalone_selling_price: Number(poForm.standalone_selling_price || 0),

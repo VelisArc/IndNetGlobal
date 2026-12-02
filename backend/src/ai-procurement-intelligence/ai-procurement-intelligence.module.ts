@@ -36,11 +36,6 @@ import {
   ProcurementInsight,
   MarketIntelligence,
   CategoryTaxonomy,
-  AiProcurementInsight,
-  AiSupplierScorecard,
-  AiSupplierScorecardMetric,
-  AiSpendAnalysis,
-  AiDemandForecast,
 } from './entities';
 
 import { CatalogModule } from '../catalog/catalog.module';
@@ -75,11 +70,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
       ProcurementInsight,
       MarketIntelligence,
       CategoryTaxonomy,
-      AiProcurementInsight,
-      AiSupplierScorecard,
-      AiSupplierScorecardMetric,
-      AiSpendAnalysis,
-      AiDemandForecast,
     ]),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),

@@ -47,5 +47,3 @@ import { AuthModule } from '../auth/auth.module';
   exports: [TypeOrmModule],
 })
 export class PredictiveMaintenanceModule {}
-
-export * from './predictive-maintenance.module';

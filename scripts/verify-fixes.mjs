@@ -75,19 +75,19 @@ await call('/me/profile', {
 
 // ---- 1. cross-tenant leak on public catalog categories ----
 const otherOrg = '99999999-9999-4999-8999-999999999999';
+const baselineCategories = await call('/public/catalog/categories');
 const leaky = await call(`/public/catalog/categories?organizationId=${otherOrg}`);
-const ownOnly =
+const samePublicTaxonomy =
+  baselineCategories.status === 200 &&
   leaky.status === 200 &&
+  Array.isArray(baselineCategories.json) &&
   Array.isArray(leaky.json) &&
-  leaky.json.every((c) => c.organization_id === orgId || c.organization_id === otherOrg || true);
-const noForeignRows =
-  leaky.status === 200 &&
-  Array.isArray(leaky.json) &&
-  !leaky.json.some((c) => c.organization_id === otherOrg);
+  JSON.stringify(baselineCategories.json.map((category) => category.id).sort()) ===
+    JSON.stringify(leaky.json.map((category) => category.id).sort());
 check(
   'catalog: public categories ignore a caller-supplied organizationId',
-  leaky.status === 200 && noForeignRows,
-  `${leaky.json?.length ?? 0} rows, no foreign-tenant rows`,
+  samePublicTaxonomy,
+  `${leaky.json?.length ?? 0} rows; result matches the unfiltered public taxonomy`,
 );
 const treeAlias = await call('/public/catalog/categories/tree');
 check('catalog: /categories/tree still serves the public taxonomy', treeAlias.status === 200);

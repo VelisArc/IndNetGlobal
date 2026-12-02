@@ -844,6 +844,23 @@ export class IPPortfolioService {
     };
   }
 
+  /** Recompute and persist fee status for one organization only. */
+  async refreshFeeStatuses(organizationId: string) {
+    const fees = await this.fees.find({ where: { organizationId } });
+    const changed = fees.filter((fee) => {
+      const computed = maintenanceFeeStatus(
+        fee.dueDate,
+        fee.gracePeriodDays,
+        fee.paidAt,
+      );
+      if (fee.status === computed) return false;
+      fee.status = computed;
+      return true;
+    });
+    if (changed.length) await this.fees.save(changed);
+    return { total: fees.length, updated: changed.length };
+  }
+
   /**
    * Bulk docket registration. Either every asset in the batch is written or
    * none is: a partially docketed portfolio is worse than a rejected batch.

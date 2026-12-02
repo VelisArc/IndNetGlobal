@@ -507,5 +507,3 @@ export class SupplierMarketIntelligence {
   @UpdateDateColumn()
   updated_at: Date;
 }
-
-export * from './supplier-profile-intelligence.entity';

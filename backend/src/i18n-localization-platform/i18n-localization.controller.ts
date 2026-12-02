@@ -13,7 +13,8 @@ import {
   Request,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 
 import { I18nLocalizationService } from './i18n-localization.service';
 import {
@@ -32,16 +33,16 @@ import {
 } from './entities/i18n.entity';
 
 function getOrganizationId(req: any): string {
-  return req.user?.organizationId || req.headers['x-organization-id'];
+  return req.user?.organization_id || req.user?.organizationId;
 }
 
 function getUserId(req: any): string {
-  return req.user?.sub || req.headers['x-user-id'];
+  return req.user?.id || req.user?.sub;
 }
 
 @ApiTags('I18n Localization Platform')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard, OrgScopeGuard)
 @Controller('api/v1/private/i18n-localization')
 export class I18nLocalizationController {
   constructor(private readonly service: I18nLocalizationService) {}

@@ -21,7 +21,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('AI/ML Platform - Models')
 @ApiBearerAuth()
-@Controller('ai-ml-platform/models')
+@Controller(['api/v1/ai-ml-platform/models', 'api/v1/private/ai-ml-platform/models', 'ai-ml-platform/models'])
 @UseGuards(JwtAuthGuard)
 export class MLModelController {
   constructor(private readonly mlModelService: MLModelService) {}
@@ -146,6 +146,16 @@ export class MLModelController {
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get('versions/:versionId')
+  @ApiOperation({ summary: 'Get model version by ID' })
+  @ApiResponse({ status: 200, description: 'Model version details' })
+  async findModelVersionById(
+    @OrganizationContext() organizationId: string,
+    @Param('versionId') versionId: string,
+  ) {
+    return this.mlModelService.findModelVersionById(organizationId, versionId);
   }
 
   @Post('versions/:versionId/approve')

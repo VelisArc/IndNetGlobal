@@ -290,7 +290,7 @@ export class EventSourcingService {
       await this.projectionRepo.save(projection);
 
       await this.domainEventsService.emit({
-        organization_id,
+        organization_id: organizationId,
         event_type: 'projection.rebuilt',
         data: { projectionKey: dto.projection_key, eventsProcessed: events.length },
       });
@@ -362,7 +362,7 @@ export class EventSourcingService {
       await this.replayRepo.save(replay);
 
       await this.domainEventsService.emit({
-        organization_id,
+        organization_id: organizationId,
         event_type: 'replay.completed',
         data: { replayId, eventsProcessed: events.length },
       });

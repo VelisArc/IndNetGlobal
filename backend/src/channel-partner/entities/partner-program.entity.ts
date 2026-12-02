@@ -54,10 +54,10 @@ export class PartnerProgram {
   discountAllowed!: number;
 
   @Column({ name: 'benefits', type: 'jsonb', default: '{}' })
-  benefits?: string;
+  benefits?: Record<string, any>;
 
   @Column({ name: 'requirements', type: 'jsonb', default: '{}' })
-  requirements?: string;
+  requirements?: Record<string, any>;
 
   @Column({ type: 'varchar', length: 20, default: 'active' })
   status!: ProgramStatus;

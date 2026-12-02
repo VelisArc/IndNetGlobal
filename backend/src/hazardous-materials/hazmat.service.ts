@@ -154,7 +154,7 @@ export class HazmatService {
       : 'active';
 
     const existing = await this.registerRepo.findOne({
-      where: { organization_id: orgId, un_number, proper_shipping_name: properShippingName },
+      where: { organization_id: orgId, un_number: unNumber, proper_shipping_name: properShippingName },
     });
     if (existing) {
       throw new ConflictException(

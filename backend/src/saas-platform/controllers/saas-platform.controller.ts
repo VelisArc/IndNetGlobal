@@ -21,7 +21,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('SaaS Platform')
 @ApiBearerAuth()
-@Controller('saas-platform')
+@Controller(['api/v1/saas-platform', 'api/v1/private/saas-platform', 'saas-platform'])
 @UseGuards(JwtAuthGuard)
 export class SaaSPlatformController {
   constructor(private readonly saasPlatformService: SaaSPlatformService) {}

@@ -101,7 +101,7 @@ export class ChannelPartnerService {
       action: 'channel_partner.create',
       entityType: 'channel_partners',
       entityId: saved.id,
-      metadata: { partnerCode: saved.code, name: saved.name, classification: saved.classification },
+      metadata: { partnerCode: saved.partnerCode, name: saved.name, classification: saved.classification },
     });
 
     this.eventEmitter.emit('channel.partner.created', {
@@ -250,10 +250,10 @@ export class ChannelPartnerService {
         organizationId,
         status: In(['accrued', 'approved']),
       },
-      select: ['commission_amount'],
+      select: ['commissionAmount'],
     });
     const pendingCommissions = pendingCommissionsResult.reduce(
-      (acc, c) => acc + Number(c.commission_amount),
+      (acc, c) => acc + Number(c.commissionAmount),
       0,
     );
 
@@ -279,6 +279,8 @@ export class ChannelPartnerService {
     const program = this.programRepo.create({
       ...data,
       organizationId,
+      effectiveFrom: data.effectiveFrom ? new Date(data.effectiveFrom) : new Date(),
+      effectiveTo: data.effectiveTo ? new Date(data.effectiveTo) : undefined,
     });
 
     const saved = await this.programRepo.save(program);

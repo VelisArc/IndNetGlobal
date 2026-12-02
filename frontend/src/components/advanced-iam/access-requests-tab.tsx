@@ -17,6 +17,7 @@ import { Key, Plus, Check, X, Shield } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { useQuery } from '@tanstack/react-query';
 import { useOrgId } from '@/hooks/useOrgId';
+import { apiGet, apiPost } from '@/lib/api';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CardFooter } from '@/components/ui/card';
@@ -29,10 +30,8 @@ export function AccessRequestsTab() {
 
   const { data: requests, isLoading } = useQuery({
     queryKey: ['access-requests', orgId],
-    queryFn: async () => {
-      const response = await fetch(`/api/v1/private/advanced-iam/access-requests?orgId=${orgId}`);
-      return response.json();
-    },
+    queryFn: () =>
+      apiGet(`/private/advanced-iam/access-requests?orgId=${encodeURIComponent(orgId || '')}`),
     enabled: !!orgId && !!user,
     staleTime: 30000,
   });
@@ -204,18 +203,12 @@ function CreateAccessRequestForm({ onSuccess }: { onSuccess: () => void }) {
     }
 
     try {
-      const response = await fetch('/api/v1/private/advanced-iam/access-requests?orgId=', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          resource_type: resourceType,
-          resource_id: resourceId,
-          permissions,
-          justification,
-        }),
+      await apiPost('/private/advanced-iam/access-requests', {
+        resource_type: resourceType,
+        resource_id: resourceId,
+        permissions,
+        justification,
       });
-
-      if (!response.ok) throw new Error('Failed to create request');
 
       toast.success('Access request created successfully');
       onSuccess();

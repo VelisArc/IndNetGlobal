@@ -31,6 +31,7 @@ import {
   AssessmentTrigger,
   AssessmentScope,
 } from './entities/risk-assessment.entity';
+import { RiskMitigationAction, RiskWatchlist, RiskWatchlistItem } from './entities/risk-management.entity';
 import { RiskRadarMathUtil, ScoredIndicator, CompositeResult, EarlyWarning } from './risk-radar-math.util';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
@@ -38,7 +39,7 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ActivityService } from '../activity/activity.service';
 import { DomainEventsService } from '../events/domain-events.service';
-import { AiDecisionIntelligenceService, InsightType, InsightSeverity, SignalSourceModule, SignalType, SignalPriority } from '../ai-decision-intelligence';
+import { AiDecisionIntelligenceService, InsightType, InsightSeverity, InsightSource, SignalSourceModule, SignalType, SignalPriority } from '../ai-decision-intelligence';
 
 export interface CreateRiskDto {
   title: string;
@@ -106,6 +107,12 @@ export class RiskRadarService {
     private readonly indicatorRepo: Repository<RiskRadarIndicator>,
     @InjectRepository(RiskRadarAssessment)
     private readonly assessmentRepo: Repository<RiskRadarAssessment>,
+    @InjectRepository(RiskWatchlist)
+    private readonly watchlistRepo: Repository<RiskWatchlist>,
+    @InjectRepository(RiskWatchlistItem)
+    private readonly watchlistItemRepo: Repository<RiskWatchlistItem>,
+    @InjectRepository(RiskMitigationAction)
+    private readonly mitigationActionRepo: Repository<RiskMitigationAction>,
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
     @InjectRepository(User)
@@ -208,6 +215,8 @@ export class RiskRadarService {
       page = 1,
       limit = 50,
     } = query;
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 50)));
 
     const qb = this.riskRepo.createQueryBuilder('r')
       .where('r.organization_id = :organizationId', { organizationId });
@@ -224,9 +233,9 @@ export class RiskRadarService {
 
     const total = await qb.getCount();
     qb.orderBy('r.composite_score', 'DESC').addOrderBy('r.created_at', 'DESC');
-    qb.skip((page - 1) * limit).take(limit);
+    qb.skip((safePage - 1) * safeLimit).take(safeLimit);
 
-    return { data: await qb.getMany(), total, page, limit };
+    return { data: await qb.getMany(), total, page: safePage, limit: safeLimit };
   }
 
   async getRisk(organizationId: string, id: string): Promise<RiskRadarRisk> {
@@ -350,7 +359,7 @@ export class RiskRadarService {
         label: i.label,
         weight,
         score,
-        contribution: (score * weight) / Math.max(1e-9, weight),
+        contribution: score * weight,
         breaching,
       };
     });
@@ -588,6 +597,243 @@ export class RiskRadarService {
     this.eventEmitter.emit('risk_radar.sweep', { assessed: due.length });
   }
 
+  async getEarlyWarnings(organizationId: string, hours = 24) {
+    const lookbackHours = Math.min(720, Math.max(1, Math.floor(Number(hours) || 24)));
+    const since = new Date(Date.now() - lookbackHours * 60 * 60 * 1000);
+    const assessments = await this.assessmentRepo.find({
+      where: { organization_id: organizationId, is_early_warning: true, assessed_at: MoreThan(since) },
+      relations: ['risk'],
+      order: { assessed_at: 'DESC' },
+      take: 500,
+    });
+    return assessments.filter((item) => item.risk).map((item) => ({
+      assessment_id: item.id,
+      assessed_at: item.assessed_at,
+      trigger: item.trigger,
+      snapshot: item.snapshot,
+      risk: { id: item.risk.id, title: item.risk.title, category: item.risk.category, severity: item.risk.severity, status: item.risk.status },
+    }));
+  }
+
+  async createWatchlist(organizationId: string, userId: string, input: any) {
+    const name = String(input?.name || '').trim();
+    if (!name) throw new BadRequestException('Watchlist name is required');
+    if (name.length > 200) throw new BadRequestException('Watchlist name must be at most 200 characters');
+    const list = this.watchlistRepo.create({
+      organization_id: organizationId,
+      created_by_user_id: userId,
+      name,
+      description: input.description ? String(input.description).trim() : null,
+      criteria: input.criteria && typeof input.criteria === 'object' ? input.criteria : {},
+      is_active: input.is_active ?? true,
+    });
+    return this.watchlistRepo.save(list);
+  }
+
+  async listWatchlists(organizationId: string) {
+    const lists = await this.watchlistRepo.find({ where: { organization_id: organizationId }, order: { updated_at: 'DESC' } });
+    const counts = await Promise.all(lists.map((list) => this.watchlistItemRepo.count({ where: { organization_id: organizationId, watchlist_id: list.id } })));
+    return lists.map((list, index) => ({ ...list, item_count: counts[index] }));
+  }
+
+  async getWatchlist(organizationId: string, id: string) {
+    const list = await this.watchlistRepo.findOne({ where: { id, organization_id: organizationId } });
+    if (!list) throw new NotFoundException('Risk watchlist not found');
+    const items = await this.watchlistItemRepo.find({ where: { organization_id: organizationId, watchlist_id: id }, order: { created_at: 'ASC' } });
+    return { ...list, items };
+  }
+
+  async updateWatchlist(organizationId: string, id: string, userId: string, input: any) {
+    const list = await this.watchlistRepo.findOne({ where: { id, organization_id: organizationId } });
+    if (!list) throw new NotFoundException('Risk watchlist not found');
+    if (input.name !== undefined) {
+      const name = String(input.name).trim();
+      if (!name || name.length > 200) throw new BadRequestException('Watchlist name must contain 1 to 200 characters');
+      list.name = name;
+    }
+    if (input.description !== undefined) list.description = input.description === null ? null : String(input.description).trim();
+    if (input.criteria !== undefined) {
+      if (!input.criteria || typeof input.criteria !== 'object' || Array.isArray(input.criteria)) throw new BadRequestException('criteria must be an object');
+      list.criteria = input.criteria;
+    }
+    if (input.is_active !== undefined) list.is_active = Boolean(input.is_active);
+    const saved = await this.watchlistRepo.save(list);
+    this.logActivity(organizationId, userId, 'risk.watchlist.updated', `Risk watchlist updated: ${saved.name}`, id);
+    return saved;
+  }
+
+  async addWatchlistItem(organizationId: string, watchlistId: string, userId: string, input: any) {
+    const list = await this.watchlistRepo.findOne({ where: { id: watchlistId, organization_id: organizationId, is_active: true } });
+    if (!list) throw new NotFoundException('Active risk watchlist not found');
+    const itemType = String(input?.item_type || input?.entity_type || '').trim();
+    const itemId = String(input?.item_id || input?.entity_id || '').trim();
+    if (!itemType || !itemId) throw new BadRequestException('item_type and item_id are required');
+    if (itemType === 'risk') await this.getRisk(organizationId, itemId);
+    const existing = await this.watchlistItemRepo.findOne({ where: { organization_id: organizationId, watchlist_id: watchlistId, item_type: itemType, item_id: itemId } });
+    if (existing) return existing;
+    const item = this.watchlistItemRepo.create({
+      organization_id: organizationId,
+      watchlist_id: watchlistId,
+      item_type: itemType,
+      item_id: itemId,
+      item_label: input.item_label ? String(input.item_label).slice(0, 255) : null,
+      metadata: input.metadata && typeof input.metadata === 'object' ? input.metadata : {},
+    });
+    const saved = await this.watchlistItemRepo.save(item);
+    this.logActivity(organizationId, userId, 'risk.watchlist.item_added', `Added ${itemType} to watchlist ${list.name}`, saved.id);
+    return saved;
+  }
+
+  async removeWatchlistItem(organizationId: string, watchlistId: string, itemId: string, userId: string) {
+    const list = await this.watchlistRepo.findOne({ where: { id: watchlistId, organization_id: organizationId } });
+    if (!list) throw new NotFoundException('Risk watchlist not found');
+    const item = await this.watchlistItemRepo.findOne({ where: { id: itemId, watchlist_id: watchlistId, organization_id: organizationId } });
+    if (!item) throw new NotFoundException('Risk watchlist item not found');
+    await this.watchlistItemRepo.remove(item);
+    this.logActivity(organizationId, userId, 'risk.watchlist.item_removed', `Removed ${item.item_type} from watchlist ${list.name}`, item.id);
+    return { removed: true, id: item.id };
+  }
+
+  async deleteWatchlist(organizationId: string, id: string, userId: string) {
+    const list = await this.watchlistRepo.findOne({ where: { id, organization_id: organizationId } });
+    if (!list) throw new NotFoundException('Risk watchlist not found');
+    await this.watchlistItemRepo.delete({ organization_id: organizationId, watchlist_id: id });
+    await this.watchlistRepo.remove(list);
+    this.logActivity(organizationId, userId, 'risk.watchlist.deleted', `Risk watchlist deleted: ${list.name}`, id);
+    return { deleted: true, id };
+  }
+
+  async runWatchlistAssessment(organizationId: string, id: string, userId: string) {
+    const list = await this.getWatchlist(organizationId, id);
+    if (!list.is_active) throw new BadRequestException('Watchlist is inactive');
+    const targets = new Set<string>(list.items.filter((item) => item.item_type === 'risk').map((item) => item.item_id));
+    for (const item of list.items.filter((entry) => entry.item_type !== 'risk')) {
+      const matched = await this.riskRepo.find({ where: { organization_id: organizationId, entity_type: item.item_type, entity_id: item.item_id } });
+      for (const risk of matched) targets.add(risk.id);
+    }
+    if (!targets.size && Object.keys(list.criteria || {}).length) {
+      const query = await this.listRisks(organizationId, list.criteria as RiskQuery);
+      for (const risk of query.data) targets.add(risk.id);
+    }
+    const assessed = [];
+    for (const riskId of targets) {
+      assessed.push(await this.reassessRisk(organizationId, riskId, userId, AssessmentTrigger.MANUAL, { watchlist_id: id }));
+    }
+    return { watchlist_id: id, matched: targets.size, assessed: assessed.length, risks: assessed };
+  }
+
+  async getPortfolioExposures(organizationId: string) {
+    const risks = await this.riskRepo.find({ where: { organization_id: organizationId, status: In([RiskStatus.MONITORING, RiskStatus.ACTIVE, RiskStatus.ESCALATED, RiskStatus.MITIGATING, RiskStatus.CONTAINED]) } });
+    const grouped = new Map<string, { count: number; expected_loss: number; impact_estimate: number; weighted_score: number }>();
+    for (const risk of risks) {
+      const key = `${risk.category}:${risk.entity_type || 'portfolio'}`;
+      const row = grouped.get(key) || { count: 0, expected_loss: 0, impact_estimate: 0, weighted_score: 0 };
+      row.count += 1;
+      row.expected_loss += Number(risk.expected_loss || 0);
+      row.impact_estimate += Number(risk.impact_estimate || 0);
+      row.weighted_score += Number(risk.composite_score || 0);
+      grouped.set(key, row);
+    }
+    return [...grouped.entries()].map(([key, value]) => {
+      const [category, entity_type] = key.split(':');
+      return { category, entity_type, ...value, average_score: value.count ? Math.round(value.weighted_score / value.count * 100) / 100 : 0 };
+    }).sort((a, b) => b.expected_loss - a.expected_loss);
+  }
+
+  async getRiskConcentration(organizationId: string, category?: string) {
+    if (category && !Object.values(RiskCategory).includes(category as RiskCategory)) throw new BadRequestException('Invalid risk category');
+    const risks = await this.riskRepo.find({ where: { organization_id: organizationId, status: In([RiskStatus.MONITORING, RiskStatus.ACTIVE, RiskStatus.ESCALATED, RiskStatus.MITIGATING, RiskStatus.CONTAINED]), ...(category ? { category: category as RiskCategory } : {}) } });
+    const total = risks.reduce((sum, risk) => sum + Number(risk.expected_loss ?? risk.impact_estimate ?? 0), 0);
+    const groups = new Map<string, { risks: number; exposure: number; severe: number }>();
+    for (const risk of risks) {
+      const key = risk.entity_type || risk.category;
+      const row = groups.get(key) || { risks: 0, exposure: 0, severe: 0 };
+      row.risks += 1;
+      row.exposure += Number(risk.expected_loss ?? risk.impact_estimate ?? 0);
+      if ([RiskSeverityBand.HIGH, RiskSeverityBand.SEVERE].includes(risk.severity)) row.severe += 1;
+      groups.set(key, row);
+    }
+    return [...groups.entries()].map(([group, value]) => ({ group, ...value, share_pct: total ? Math.round(value.exposure / total * 10000) / 100 : 0 }))
+      .sort((a, b) => b.share_pct - a.share_pct);
+  }
+
+  async addMitigationAction(organizationId: string, riskId: string, userId: string, input: any) {
+    await this.getRisk(organizationId, riskId);
+    const title = String(input?.title || '').trim();
+    if (!title) throw new BadRequestException('Action title is required');
+    let ownerId = input.owner_user_id || null;
+    if (ownerId && !await this.userRepo.findOne({ where: { id: ownerId, organization_id: organizationId } })) {
+      throw new BadRequestException('Action owner must belong to this organization');
+    }
+    const dueAt = input.due_at ? new Date(input.due_at) : null;
+    if (dueAt && !Number.isFinite(dueAt.getTime())) throw new BadRequestException('due_at must be a valid date');
+    const action = this.mitigationActionRepo.create({
+      organization_id: organizationId, risk_id: riskId, title,
+      description: input.description ? String(input.description) : null,
+      owner_user_id: ownerId, due_at: dueAt,
+      status: input.status === 'in_progress' ? 'in_progress' : 'planned',
+      evidence: null, metadata: input.metadata && typeof input.metadata === 'object' ? input.metadata : {},
+    });
+    const saved = await this.mitigationActionRepo.save(action);
+    this.logActivity(organizationId, userId, 'risk.mitigation_action.created', `Mitigation action created: ${title}`, saved.id);
+    return saved;
+  }
+
+  async listMitigationActions(organizationId: string, riskId: string) {
+    await this.getRisk(organizationId, riskId);
+    return this.mitigationActionRepo.find({ where: { organization_id: organizationId, risk_id: riskId }, order: { due_at: 'ASC', created_at: 'DESC' } });
+  }
+
+  async completeMitigationAction(organizationId: string, actionId: string, userId: string, input: any) {
+    const action = await this.mitigationActionRepo.findOne({ where: { id: actionId, organization_id: organizationId } });
+    if (!action) throw new NotFoundException('Mitigation action not found');
+    if (action.status === 'cancelled') throw new BadRequestException('Cancelled action cannot be completed');
+    action.status = 'completed';
+    action.completed_at ||= new Date();
+    action.completed_by_user_id ||= userId;
+    if (input?.evidence !== undefined) action.evidence = String(input.evidence);
+    const saved = await this.mitigationActionRepo.save(action);
+    this.logActivity(organizationId, userId, 'risk.mitigation_action.completed', `Mitigation action completed: ${action.title}`, action.id);
+    return saved;
+  }
+
+  async getRiskRegister(organizationId: string, query: RiskQuery = {}) {
+    const result = await this.listRisks(organizationId, query);
+    return { ...result, generated_at: new Date().toISOString() };
+  }
+
+  async getKriDashboard(organizationId: string) {
+    const indicators = await this.indicatorRepo.find({ where: { organization_id: organizationId, is_active: true }, relations: ['risk'] });
+    const byBand: Record<string, number> = {};
+    for (const indicator of indicators) byBand[indicator.band] = (byBand[indicator.band] || 0) + 1;
+    const breaches = indicators.filter((indicator) => Number(indicator.current_score) >= (indicator.risk?.tolerance?.critical ?? 70))
+      .sort((a, b) => Number(b.current_score) - Number(a.current_score)).slice(0, 25)
+      .map((indicator) => ({ id: indicator.id, code: indicator.code, label: indicator.label, score: Number(indicator.current_score), band: indicator.band, risk_id: indicator.risk_id, risk_title: indicator.risk?.title, last_recorded_at: indicator.last_recorded_at }));
+    return { total_indicators: indicators.length, by_band: byBand, breach_count: indicators.filter((indicator) => Number(indicator.current_score) >= (indicator.risk?.tolerance?.critical ?? 70)).length, top_breaches: breaches };
+  }
+
+  async generateRiskReport(organizationId: string, userId: string, input: any) {
+    const query = input?.filters && typeof input.filters === 'object' ? input.filters as RiskQuery : {};
+    const [register, exposures, concentration, kri] = await Promise.all([
+      this.getRiskRegister(organizationId, query),
+      this.getPortfolioExposures(organizationId),
+      this.getRiskConcentration(organizationId, query.category),
+      this.getKriDashboard(organizationId),
+    ]);
+    const report = {
+      report_id: `risk-${Date.now()}`,
+      title: String(input?.title || 'Risk Portfolio Report'),
+      generated_at: new Date().toISOString(),
+      generated_by: userId,
+      organization_id: organizationId,
+      register,
+      exposures,
+      concentration,
+      key_risk_indicators: kri,
+    };
+    return report;
+  }
+
   // ==================== PRIVATE ====================
 
   private trendOf(risk: RiskRadarRisk, scoreChange: number) {
@@ -649,7 +895,7 @@ export class RiskRadarService {
         severity,
         title: `Risk radar ${warning.level}: ${risk.title}`,
         description: `${warning.message}. Composite ${warning.composite}/100 (delta ${delta.scoreChange}).`,
-        source: 'ai_model',
+        source: InsightSource.RULE_ENGINE,
         entity_type: 'risk',
         entity_id: risk.id,
         confidence: warning.level === 'critical' ? 0.9 : 0.75,

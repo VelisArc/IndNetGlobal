@@ -292,6 +292,8 @@
     // Supplier Diversity Module
     "src/supplier-diversity/**/*",
     "src/data-import/**/*",
+    "src/ai-agent-execution-engine/**/*",
+    "src/performance-management/**/*",
   ],
   "exclude": [
     "node_modules",
@@ -311,6 +313,7 @@
     "src/process-mining/entities/process-alert.entity.ts",
     "src/process-mining/entities/process-event.entity.ts",
     "src/process-mining/entities/process-instance.entity.ts",
-    "src/process-mining/entities/process-metric.entity.ts"
+    "src/process-mining/entities/process-metric.entity.ts",
+    "src/iam/controllers/advanced-iam.controller.ts"
   ]
 }

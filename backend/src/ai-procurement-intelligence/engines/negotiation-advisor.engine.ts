@@ -104,7 +104,7 @@ export class NegotiationAdvisorEngine {
     category: SpendCategory | null,
   ): NegotiationApproach {
     // Collaborative for strategic suppliers
-    if (supplier.is_strategic || (riskScore && riskScore.overall_risk_level === 'low' && riskScore.overall_score < 30)) {
+    if ((supplier as any).is_strategic || supplier.is_preferred || (riskScore && riskScore.overall_risk_level === 'low' && riskScore.overall_score < 30)) {
       return NegotiationApproach.COLLABORATIVE;
     }
 
@@ -299,7 +299,7 @@ export class NegotiationAdvisorEngine {
     issues.push({
       issue: 'Payment Terms',
       importance: 'high',
-      current_position: supplier.payment_terms || 'Net 30',
+      current_position: (supplier as any).payment_terms || 'Net 30',
       target: 'Net 45 with 2/10 discount',
       flexibility: 'medium',
     });
@@ -595,7 +595,7 @@ export class NegotiationAdvisorEngine {
     }
 
     // Supplier power factors
-    if (supplier.is_strategic) supplierPower += 20;
+    if ((supplier as any).is_strategic || supplier.is_preferred) supplierPower += 20;
     if (category && category.unique_suppliers && category.unique_suppliers < 3) supplierPower += 25;
     if (supplier.annual_revenue && supplier.annual_revenue > 100000000) supplierPower += 10;
     if (supplier.patent_count && supplier.patent_count > 10) supplierPower += 15;

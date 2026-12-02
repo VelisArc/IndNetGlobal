@@ -145,7 +145,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
     hours = 168, // 7 days default
   ): Promise<AssetHealthMonitoring[]> {
     const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-    
+
     const query = this.healthRepo
       .createQueryBuilder('health')
       .where('health.organization_id = :organizationId', { organizationId })
@@ -223,8 +223,8 @@ export class PredictiveMaintenanceService implements OnModuleInit {
         model_id: 'asset-failure-prediction-v1',
         failure_mode: mlResult.prediction.failure_mode || request.failureMode || 'general',
         prediction_date: new Date(),
-        predicted_failure_date: mlResult.prediction.predicted_failure_date 
-          ? new Date(mlResult.prediction.predicted_failure_date) 
+        predicted_failure_date: mlResult.prediction.predicted_failure_date
+          ? new Date(mlResult.prediction.predicted_failure_date)
           : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
         probability: mlResult.prediction.probability || 50,
         risk_level: this.calculateRiskLevel(mlResult.prediction.probability || 50),
@@ -530,7 +530,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
     if (!asset) throw new Error('Asset not found');
 
     const { startDate, endDate } = this.getPeriodRange(period);
-    
+
     // Get work orders in period
     const workOrders = await this.workOrderRepo.find({
       where: {
@@ -633,7 +633,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
       const max = Math.max(...values);
       const min = Math.min(...values);
       const trend = values.length > 1 ? (values[values.length - 1] - values[0]) / values.length : 0;
-      
+
       features[`${param}_avg`] = avg;
       features[`${param}_max`] = max;
       features[`${param}_min`] = min;
@@ -651,7 +651,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
     // Simple rule-based prediction based on health trends
     const criticalParams = healthData.filter(h => h.health_status === 'critical').length;
     const warningParams = healthData.filter(h => h.health_status === 'warning').length;
-    
+
     let probability = 10;
     if (criticalParams > 0) probability = 85;
     else if (warningParams > 2) probability = 65;
@@ -772,7 +772,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
     history: any[],
   ): MaintenanceOptimization['optimized_strategy'] {
     const failureRate = history.length / Math.max(1, (Date.now() - new Date(history[history.length - 1]?.date || Date.now()).getTime()) / (1000 * 60 * 60 * 24 * 365));
-    
+
     return {
       type: 'condition_based',
       tasks: [
@@ -868,12 +868,12 @@ export class PredictiveMaintenanceService implements OnModuleInit {
     const leadTimeDays = part.failure_data.lead_time_days;
     const unitCost = part.current_inventory.unit_cost;
     const carryingCostPct = part.current_inventory.carrying_cost_pct;
-    
+
     // EOQ calculation
     const orderingCost = 5000; // Assumed
     const carryingCostPerUnit = unitCost * (carryingCostPct / 100);
     const eoq = Math.sqrt((2 * annualDemand * orderingCost) / carryingCostPerUnit);
-    
+
     // Safety stock for 95% service level
     const zScore = 1.65;
     const demandStdDev = forecast.average_monthly_demand * forecast.demand_variability;
@@ -967,7 +967,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
 
   private analyzeFailures(workOrders: any[]): any {
     const corrective = workOrders.filter(wo => wo.work_type === 'corrective');
-    
+
     const byMode: Record<string, any> = {};
     const byCause: Record<string, number> = {};
     const byComponent: Record<string, number> = {};
@@ -976,7 +976,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
       const mode = wo.title || 'unknown';
       byMode[mode] = byMode[mode] || { count: 0, mtbf: 0, avg_repair_time: 0 };
       byMode[mode].count++;
-      
+
       // Would parse cause/component from description
     }
 
@@ -1064,7 +1064,7 @@ export class PredictiveMaintenanceService implements OnModuleInit {
   private getPeriodRange(period: string): { startDate: Date; endDate: Date } {
     const end = new Date();
     const start = new Date();
-    
+
     switch (period) {
       case 'monthly': start.setMonth(start.getMonth() - 1); break;
       case 'quarterly': start.setMonth(start.getMonth() - 3); break;
@@ -1074,5 +1074,3 @@ export class PredictiveMaintenanceService implements OnModuleInit {
     return { startDate: start, endDate: end };
   }
 }
-
-export * from './predictive-maintenance.service';

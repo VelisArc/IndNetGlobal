@@ -13,7 +13,8 @@ import {
   Request,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 
 import { ApiGatewayAdvancedService } from './api-gateway-advanced.service';
 import {
@@ -30,16 +31,16 @@ import {
 } from './entities/api-gateway.entity';
 
 function getOrganizationId(req: any): string {
-  return req.user?.organizationId || req.headers['x-organization-id'];
+  return req.user?.organization_id || req.user?.organizationId;
 }
 
 function getUserId(req: any): string {
-  return req.user?.sub || req.headers['x-user-id'];
+  return req.user?.id || req.user?.sub;
 }
 
 @ApiTags('API Gateway Advanced')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard, OrgScopeGuard)
 @Controller('api/v1/private/api-gateway-advanced')
 export class ApiGatewayAdvancedController {
   constructor(private readonly service: ApiGatewayAdvancedService) {}

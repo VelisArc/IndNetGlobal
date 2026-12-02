@@ -100,6 +100,34 @@ export class AdvancedAnalyticsDashboardService {
     await this.templateRepo.softDelete(templateId);
   }
 
+  async duplicateTemplate(user: User, templateId: string) {
+    const original = await this.getTemplate(user.organization_id, templateId);
+    const baseName = `${original.name.slice(0, 180)} (Copy)`;
+    let name = baseName;
+    let suffix = 2;
+
+    while (await this.templateRepo.findOne({ where: { name }, withDeleted: true })) {
+      name = `${baseName} ${suffix++}`;
+    }
+
+    const duplicate = this.templateRepo.create({
+      organization_id: user.organization_id,
+      name,
+      description: original.description,
+      category: original.category,
+      configuration: original.configuration || {},
+      widget_templates: original.widget_templates || [],
+      data_source_templates: original.data_source_templates || [],
+      version: original.version,
+      is_public: false,
+      tags: original.tags,
+      created_by: user.id,
+      is_active: true,
+    });
+
+    return this.templateRepo.save(duplicate);
+  }
+
   // ============================================================
   // Custom Dashboards
   // ============================================================
@@ -603,7 +631,7 @@ export class AdvancedAnalyticsDashboardService {
       where.dashboard_id = filters.dashboard_id;
     }
 
-    const snapshots = await this.snapshotRepo.find({
+    let snapshots = await this.snapshotRepo.find({
       where,
       order: { created_at: 'DESC' },
     });

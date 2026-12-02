@@ -30,6 +30,7 @@ import {
   OperationalAlertType,
   OperationalAlertSeverity,
   OperationalAlertStatus,
+  OPERATIONAL_ALERT_SOURCE,
   OPERATIONAL_ALERT_TYPE,
   OPERATIONAL_ALERT_SEVERITY,
   OPERATIONAL_ALERT_STATUS,
@@ -75,14 +76,14 @@ export class OperationsCommandCenterService {
     resourceId: string,
     metadata: Record<string, unknown> = {},
   ): Promise<void> {
-    await this.audit.writeLog(
-      actor.organization_id,
-      actor.id || actor.user_id,
+    await this.audit.log({
+      organization_id: actor.organization_id,
+      actor_user_id: actor.id || actor.user_id,
       action,
-      resourceType,
-      resourceId,
+      resource_type: resourceType,
+      resource_id: resourceId,
       metadata,
-    ).catch((err) => this.logger.warn(`Audit write failed: ${err.message}`));
+    }).catch((err) => this.logger.warn(`Audit write failed: ${err.message}`));
   }
 
   // ============================================================

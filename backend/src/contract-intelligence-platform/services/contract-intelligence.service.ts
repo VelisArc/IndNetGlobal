@@ -369,7 +369,7 @@ export class ContractIntelligenceService implements OnModuleInit {
 
     // Create analysis record
     const analysis = this.analysisRepository.create({
-      organizationId: contract.organizationId,
+      organizationId: contract.organization_id,
       contractId: contract.id,
       supplierId: contract.supplierId,
       analysisType,

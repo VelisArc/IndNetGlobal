@@ -254,7 +254,7 @@ export class AdvancedIamController {
       target_user: req.target_user_id,
       resource_type: req.resource_type,
       resource_id: req.resource_id,
-      permissions: req.permissions,
+      permissions: req.requested_permissions,
       status: req.status,
       granted_at: req.granted_at,
       expires_at: req.expires_at,
@@ -360,7 +360,7 @@ export class AdvancedIamController {
     );
   }
 
-  @Get('private/advanced-iam/session/analytics')
+  @Get(['private/advanced-iam/session/analytics', 'private/advanced-iam/session-analytics'])
   @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
   @Roles(Role.ORG_ADMIN, Role.SUPER_ADMIN)
   async getSessionAnalytics(

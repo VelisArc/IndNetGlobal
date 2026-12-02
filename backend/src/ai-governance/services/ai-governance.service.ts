@@ -9,11 +9,12 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
+import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual, DeepPartial } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import * as crypto from 'crypto';
+import { isIP } from 'node:net';
 
 import {
   AiModel,
@@ -345,7 +346,7 @@ export class AiGovernanceService {
         },
         ...createDto.security,
       },
-    });
+    } as DeepPartial<AiModel>);
 
     const saved = await this.modelRepository.save(model);
 
@@ -359,9 +360,9 @@ export class AiGovernanceService {
   }
 
   async getModel(id: string, organizationId: string): Promise<ModelResponseDto> {
-    const model = await this.modelRepository.findOne({
-      where: { id, organizationId },
-    });
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :id AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { id, organizationId })
+      .getOne();
 
     if (!model) {
       throw new NotFoundException(`Model ${id} not found`);
@@ -394,10 +395,12 @@ export class AiGovernanceService {
     }
 
     if (riskLevel) {
-      qb.andWhere('model.governance.riskAssessment.overallRisk = :riskLevel', { riskLevel });
+      qb.andWhere('model.governance LIKE :riskLevel', { riskLevel: `%"overallRisk":"${riskLevel}"%` });
     }
 
-    qb.orderBy(`model.${sortBy}`, sortOrder)
+    const sortableColumns = new Set(['name', 'modelType', 'status', 'deploymentStatus', 'createdAt', 'updatedAt']);
+    const safeSortBy = sortableColumns.has(sortBy) ? sortBy : 'createdAt';
+    qb.orderBy(`model.${safeSortBy}`, sortOrder === 'ASC' ? 'ASC' : 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
@@ -418,7 +421,9 @@ export class AiGovernanceService {
     organizationId: string,
     userId: string,
   ): Promise<ModelResponseDto> {
-    const model = await this.modelRepository.findOne({ where: { id, organizationId } });
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :id AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { id, organizationId })
+      .getOne();
     if (!model) {
       throw new NotFoundException(`Model ${id} not found`);
     }
@@ -435,8 +440,22 @@ export class AiGovernanceService {
     return this.mapModelToResponse(saved);
   }
 
+  async deleteModel(id: string, organizationId: string, userId: string): Promise<void> {
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :id AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { id, organizationId })
+      .getOne();
+    if (!model) throw new NotFoundException(`Model ${id} not found`);
+    model.deletedAt = new Date();
+    model.status = ModelStatus.ARCHIVED;
+    model.deploymentStatus = 'deleted';
+    await this.modelRepository.save(model);
+    this.eventEmitter.emit('model.deleted', { modelId: id, organizationId, userId });
+  }
+
   async submitForReview(id: string, organizationId: string, userId: string): Promise<ModelResponseDto> {
-    const model = await this.modelRepository.findOne({ where: { id, organizationId } });
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :id AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { id, organizationId })
+      .getOne();
     if (!model) {
       throw new NotFoundException(`Model ${id} not found`);
     }
@@ -479,7 +498,9 @@ export class AiGovernanceService {
   }
 
   async approveModel(id: string, organizationId: string, userId: string, approverRole: string): Promise<ModelResponseDto> {
-    const model = await this.modelRepository.findOne({ where: { id, organizationId } });
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :id AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { id, organizationId })
+      .getOne();
     if (!model) {
       throw new NotFoundException(`Model ${id} not found`);
     }
@@ -515,7 +536,9 @@ export class AiGovernanceService {
     userId: string,
     environment: string,
   ): Promise<ModelResponseDto> {
-    const model = await this.modelRepository.findOne({ where: { id, organizationId } });
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :id AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { id, organizationId })
+      .getOne();
     if (!model) {
       throw new NotFoundException(`Model ${id} not found`);
     }
@@ -542,7 +565,9 @@ export class AiGovernanceService {
   }
 
   private async performDeployment(modelId: string): Promise<void> {
-    const model = await this.modelRepository.findOne({ where: { id: modelId } });
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :modelId AND model.deletedAt IS NULL', { modelId })
+      .getOne();
     if (!model) return;
 
     try {
@@ -573,7 +598,9 @@ export class AiGovernanceService {
     organizationId: string,
     userId: string,
   ): Promise<AuditResponseDto> {
-    const model = await this.modelRepository.findOne({ where: { id: createDto.modelId, organizationId } });
+    const model = await this.modelRepository.createQueryBuilder('model')
+      .where('model.id = :modelId AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { modelId: createDto.modelId, organizationId })
+      .getOne();
     if (!model) {
       throw new NotFoundException(`Model ${createDto.modelId} not found`);
     }
@@ -615,7 +642,9 @@ export class AiGovernanceService {
     await this.auditRepository.save(audit);
 
     try {
-      const model = await this.modelRepository.findOne({ where: { id: audit.modelId } });
+      const model = await this.modelRepository.createQueryBuilder('model')
+        .where('model.id = :modelId AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { modelId: audit.modelId, organizationId: audit.organizationId })
+        .getOne();
       if (!model) throw new Error('Model not found');
 
       const findings: any[] = [];
@@ -962,7 +991,36 @@ export class AiGovernanceService {
   }
 
   private async runCustomCheck(model: AiModel, check: string): Promise<{ findings: any[]; passed: number; failed: number; warning: number }> {
-    return { findings: [], passed: 0, failed: 0, warning: 0 };
+    const normalized = check.trim().toLowerCase().replace(/[ -]+/g, '_');
+    const checks: Record<string, () => Promise<{ findings: any[]; passed: number; failed: number; warning: number }>> = {
+      model_card: () => this.auditModelCard(model),
+      data_lineage: () => this.auditDataLineage(model),
+      bias_assessment: () => this.auditBias(model),
+      fairness_test: () => this.auditFairness(model),
+      security_scan: () => this.auditSecurity(model),
+      performance_benchmark: () => this.auditPerformance(model),
+      drift_detection: () => this.auditDrift(model),
+      explainability: () => this.auditExplainability(model),
+      robustness: () => this.auditRobustness(model),
+      privacy: () => this.auditPrivacy(model),
+    };
+    const execute = checks[normalized];
+    if (execute) return execute();
+
+    return {
+      findings: [{
+        id: crypto.randomUUID(),
+        category: 'custom',
+        severity: 'warning',
+        title: `Unsupported custom check: ${check}`,
+        description: 'This custom check is not implemented, so it was not treated as a passing check.',
+        recommendation: 'Use a supported audit check or implement this check before relying on its result.',
+        status: 'open',
+      }],
+      passed: 0,
+      failed: 0,
+      warning: 1,
+    };
   }
 
   private calculateCategoryScores(findings: any[]): Record<string, number> {
@@ -995,7 +1053,9 @@ export class AiGovernanceService {
     if (type) qb.andWhere('audit.type = :type', { type });
     if (status) qb.andWhere('audit.status = :status', { status });
 
-    qb.orderBy(`audit.${sortBy}`, sortOrder)
+    const sortableColumns = new Set(['name', 'type', 'status', 'createdAt', 'updatedAt', 'startedAt', 'completedAt', 'progressPercent']);
+    const safeSortBy = sortableColumns.has(sortBy) ? sortBy : 'createdAt';
+    qb.orderBy(`audit.${safeSortBy}`, sortOrder === 'ASC' ? 'ASC' : 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
@@ -1010,6 +1070,155 @@ export class AiGovernanceService {
     };
   }
 
+  async getComplianceStatus(organizationId: string): Promise<Record<string, any>> {
+    const [models, auditRows] = await Promise.all([
+      this.modelRepository.createQueryBuilder('model')
+        .where('model.organizationId = :organizationId', { organizationId })
+        .andWhere('model.deletedAt IS NULL')
+        .getMany(),
+      this.auditRepository.find({ where: { organizationId, type: 'compliance_assessment' } }),
+    ]);
+    const activeModelIds = new Set(models.map((model) => model.id));
+    const audits = auditRows.filter((audit) => activeModelIds.has(audit.modelId));
+    const frameworkLabels: Record<ComplianceFramework, string> = {
+      [ComplianceFramework.EU_AI_ACT]: 'EU AI Act',
+      [ComplianceFramework.NIST_AI_RMF]: 'NIST AI RMF',
+      [ComplianceFramework.ISO_42001]: 'ISO 42001',
+      [ComplianceFramework.GDPR]: 'GDPR',
+      [ComplianceFramework.CCPA]: 'CCPA',
+      [ComplianceFramework.HIPAA]: 'HIPAA',
+      [ComplianceFramework.SOX]: 'SOX',
+      [ComplianceFramework.PCI_DSS]: 'PCI DSS',
+      [ComplianceFramework.CUSTOM]: 'Custom',
+    };
+    const frameworks = Object.values(ComplianceFramework).map((framework) => {
+      const applicableModels = models.filter((model) =>
+        model.governance?.compliance?.frameworks?.includes(framework)
+        || model.governance?.compliance?.assessments?.some((assessment) => assessment.framework === framework),
+      );
+      const declaredAssessments = models.flatMap((model) =>
+        (model.governance?.compliance?.assessments || [])
+          .filter((assessment) => assessment.framework === framework)
+          .map((assessment) => ({ model, assessment })),
+      );
+      const readinessAudits = audits.filter((audit) => audit.metadata?.frameworks?.includes(framework));
+      let status = 'not_assessed';
+      if (declaredAssessments.length) {
+        const statuses = declaredAssessments.map(({ assessment }) => assessment.status);
+        status = statuses.includes('non_compliant') ? 'non_compliant'
+          : statuses.includes('partial') || applicableModels.some((model) => !declaredAssessments.some((record) => record.model.id === model.id)) ? 'partial'
+            : statuses.every((value) => value === 'compliant') ? 'compliant' : 'not_assessed';
+      }
+      const complianceDates = declaredAssessments
+        .map(({ assessment }) => new Date(assessment.assessedAt))
+        .filter((date) => Number.isFinite(date.getTime()));
+      const readinessDates: Date[] = [];
+      for (const audit of readinessAudits) {
+        const date = audit.completedAt || audit.startedAt || audit.createdAt;
+        if (date) readinessDates.push(new Date(date));
+      }
+      const readinessStatus = readinessAudits.length === 0 ? 'not_started'
+        : readinessAudits.some((audit) => audit.status === 'pending' || audit.status === 'in_progress') ? 'in_progress'
+          : readinessAudits.some((audit) => audit.status === 'failed') ? 'failed' : 'complete';
+      return {
+        framework,
+        name: frameworkLabels[framework],
+        status,
+        modelsInScope: applicableModels.length,
+        modelsAssessed: new Set(declaredAssessments.map(({ model }) => model.id)).size,
+        lastAssessed: complianceDates.sort((a, b) => b.getTime() - a.getTime())[0] || null,
+        readinessAssessment: {
+          status: readinessStatus,
+          modelsCovered: new Set(readinessAudits.map((audit) => audit.modelId)).size,
+          lastRun: readinessDates.sort((a, b) => b.getTime() - a.getTime())[0] || null,
+        },
+      };
+    });
+    const certifications = new Map<string, any>();
+    for (const model of models) {
+      for (const certification of model.governance?.compliance?.certifications || []) {
+        const key = `${certification.name}|${certification.issuer}`;
+        if (!certifications.has(key)) certifications.set(key, { ...certification, modelId: model.id });
+      }
+    }
+    return {
+      organizationId,
+      modelCount: models.length,
+      frameworks,
+      pendingAssessments: audits.filter((audit) => audit.status === 'pending' || audit.status === 'in_progress').length,
+      certifications: [...certifications.values()],
+    };
+  }
+
+  async createComplianceAssessment(
+    input: { modelId?: string; frameworks?: ComplianceFramework[]; dueDate?: string },
+    organizationId: string,
+    userId: string,
+  ): Promise<{ status: string; frameworks: ComplianceFramework[]; assessments: AuditResponseDto[] }> {
+    const modelsQuery = this.modelRepository.createQueryBuilder('model')
+      .where('model.organizationId = :organizationId', { organizationId })
+      .andWhere('model.deletedAt IS NULL');
+    if (input.modelId) modelsQuery.andWhere('model.id = :modelId', { modelId: input.modelId });
+    const models = await modelsQuery.getMany();
+    if (input.modelId && models.length === 0) throw new NotFoundException(`Model ${input.modelId} not found`);
+    if (models.length === 0) throw new BadRequestException('No active models are available for assessment');
+
+    const availableFrameworks = new Set(Object.values(ComplianceFramework));
+    const frameworks = [...new Set(input.frameworks?.length
+      ? input.frameworks
+      : models.flatMap((model) => model.governance?.compliance?.frameworks || []))];
+    if (frameworks.length === 0) throw new BadRequestException('Provide at least one compliance framework to assess');
+    if (frameworks.some((framework) => !availableFrameworks.has(framework))) {
+      throw new BadRequestException('One or more compliance frameworks are unsupported');
+    }
+    const dueDate = input.dueDate ? new Date(input.dueDate) : null;
+    if (dueDate && !Number.isFinite(dueDate.getTime())) throw new BadRequestException('dueDate must be a valid date');
+
+    const assessmentRows: AiModelAudit[] = [];
+    for (const model of models) {
+      const audit = this.auditRepository.create({
+        modelId: model.id,
+        organizationId,
+        initiatedById: userId,
+        type: 'compliance_assessment',
+        name: `Governance readiness: ${model.name}`.slice(0, 255),
+        description: `Internal governance checks for ${frameworks.join(', ')}. Results are readiness findings, not certification decisions.`,
+        status: 'pending',
+        scope: {
+          includeModelCard: true,
+          includeDataLineage: true,
+          includeBiasAssessment: true,
+          includeFairnessTests: true,
+          includeSecurityScan: true,
+          includePerformanceBenchmark: true,
+          includeDriftDetection: true,
+          includeExplainability: true,
+          includeRobustness: true,
+          includePrivacy: true,
+          customChecks: [],
+        },
+        findings: [],
+        results: { overallScore: null, categoryScores: {}, passedChecks: 0, failedChecks: 0, warningChecks: 0, summary: '', artifacts: [] },
+        configuration: { assessmentKind: 'framework_readiness', frameworks },
+        metadata: { assessmentKind: 'framework_readiness', frameworks },
+        progressPercent: 0,
+        dueDate,
+      });
+      assessmentRows.push(await this.auditRepository.save(audit));
+    }
+
+    for (const assessment of assessmentRows) {
+      void this.runAudit(assessment.id).catch((error) => {
+        this.logger.error(`Compliance assessment ${assessment.id} failed: ${error?.message || error}`);
+      });
+    }
+    return {
+      status: 'pending',
+      frameworks,
+      assessments: assessmentRows.map(this.mapAuditToResponse),
+    };
+  }
+
   // ==================== POLICY MANAGEMENT ====================
 
   async createPolicy(
@@ -1017,13 +1226,19 @@ export class AiGovernanceService {
     organizationId: string,
     userId: string,
   ): Promise<PolicyResponseDto> {
+    if (createDto.modelId) {
+      const model = await this.modelRepository.createQueryBuilder('model')
+        .where('model.id = :id AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { id: createDto.modelId, organizationId })
+        .getOne();
+      if (!model) throw new NotFoundException(`Model ${createDto.modelId} not found`);
+    }
     const policy = this.policyRepository.create({
       ...createDto,
       organizationId,
       createdById: userId,
       enabled: true,
       priority: 0,
-    });
+    } as DeepPartial<AiModelPolicy>);
 
     const saved = await this.policyRepository.save(policy);
 
@@ -1034,6 +1249,54 @@ export class AiGovernanceService {
     });
 
     return this.mapPolicyToResponse(saved);
+  }
+
+  async getPolicy(id: string, organizationId: string): Promise<PolicyResponseDto> {
+    const policy = await this.policyRepository.createQueryBuilder('policy')
+      .where('policy.id = :id AND policy.organizationId = :organizationId AND policy.deletedAt IS NULL', { id, organizationId })
+      .getOne();
+    if (!policy) throw new NotFoundException(`Policy ${id} not found`);
+    return this.mapPolicyToResponse(policy);
+  }
+
+  async updatePolicy(id: string, updateDto: Partial<CreatePolicyDto>, organizationId: string, userId: string): Promise<PolicyResponseDto> {
+    const policy = await this.policyRepository.createQueryBuilder('policy')
+      .where('policy.id = :id AND policy.organizationId = :organizationId AND policy.deletedAt IS NULL', { id, organizationId })
+      .getOne();
+    if (!policy) throw new NotFoundException(`Policy ${id} not found`);
+    if (updateDto.modelId) {
+      const model = await this.modelRepository.createQueryBuilder('model')
+        .where('model.id = :modelId AND model.organizationId = :organizationId AND model.deletedAt IS NULL', { modelId: updateDto.modelId, organizationId })
+        .getOne();
+      if (!model) throw new NotFoundException(`Model ${updateDto.modelId} not found`);
+    }
+    const { name, description, type, modelId, rules, enforcement, scope, metadata } = updateDto;
+    if (name !== undefined) policy.name = name;
+    if (description !== undefined) policy.description = description;
+    if (type !== undefined) policy.type = type;
+    if (modelId !== undefined) policy.modelId = modelId;
+    if (rules !== undefined) policy.rules = rules as any;
+    if (enforcement !== undefined) policy.enforcement = enforcement as any;
+    if (scope !== undefined) policy.scope = scope as any;
+    if (metadata !== undefined) policy.metadata = metadata;
+    if ((updateDto as any).enabled !== undefined) policy.enabled = Boolean((updateDto as any).enabled);
+    if ((updateDto as any).priority !== undefined) policy.priority = Number((updateDto as any).priority);
+    if ((updateDto as any).effectiveFrom !== undefined) policy.effectiveFrom = (updateDto as any).effectiveFrom;
+    if ((updateDto as any).effectiveUntil !== undefined) policy.effectiveUntil = (updateDto as any).effectiveUntil;
+    const saved = await this.policyRepository.save(policy);
+    this.eventEmitter.emit('policy.updated', { policyId: id, organizationId, userId });
+    return this.mapPolicyToResponse(saved);
+  }
+
+  async deletePolicy(id: string, organizationId: string, userId: string): Promise<void> {
+    const policy = await this.policyRepository.createQueryBuilder('policy')
+      .where('policy.id = :id AND policy.organizationId = :organizationId AND policy.deletedAt IS NULL', { id, organizationId })
+      .getOne();
+    if (!policy) throw new NotFoundException(`Policy ${id} not found`);
+    policy.deletedAt = new Date();
+    policy.enabled = false;
+    await this.policyRepository.save(policy);
+    this.eventEmitter.emit('policy.deleted', { policyId: id, organizationId, userId });
   }
 
   async getPolicies(query: PolicyQueryDto, organizationId: string): Promise<PaginatedResponseDto<PolicyResponseDto>> {
@@ -1047,7 +1310,9 @@ export class AiGovernanceService {
     if (modelId) qb.andWhere('policy.modelId = :modelId', { modelId });
     if (enabled !== undefined) qb.andWhere('policy.enabled = :enabled', { enabled });
 
-    qb.orderBy(`policy.${sortBy}`, sortOrder)
+    const sortableColumns = new Set(['name', 'type', 'enabled', 'priority', 'createdAt', 'updatedAt', 'effectiveFrom', 'effectiveUntil']);
+    const safeSortBy = sortableColumns.has(sortBy) ? sortBy : 'priority';
+    qb.orderBy(`policy.${safeSortBy}`, sortOrder === 'ASC' ? 'ASC' : 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
@@ -1063,9 +1328,12 @@ export class AiGovernanceService {
   }
 
   async evaluatePolicy(policyId: string, context: Record<string, any>): Promise<{ allowed: boolean; actions: string[]; metadata: Record<string, any> }> {
-    const policy = await this.policyRepository.findOne({ where: { id: policyId, enabled: true } });
-    if (!policy) {
-      return { allowed: true, actions: [], metadata: {} };
+    const policy = await this.policyRepository.createQueryBuilder('policy')
+      .where('policy.id = :policyId AND policy.organizationId = :organizationId AND policy.deletedAt IS NULL', { policyId, organizationId: context.organizationId })
+      .getOne();
+    if (!policy) throw new NotFoundException(`Policy ${policyId} not found`);
+    if (!policy.enabled || (policy.effectiveFrom && policy.effectiveFrom > new Date()) || (policy.effectiveUntil && policy.effectiveUntil < new Date())) {
+      return { allowed: true, actions: [], metadata: { reason: 'Policy is disabled or outside its effective dates' } };
     }
 
     // Check scope
@@ -1083,7 +1351,11 @@ export class AiGovernanceService {
           case 'allow':
             return { allowed: true, actions: ['allow'], metadata: { ruleId: rule.id } };
           case 'deny':
-            return { allowed: false, actions: ['deny'], metadata: { ruleId: rule.id, reason: 'Policy denied' } };
+            return {
+              allowed: policy.enforcement?.mode !== 'monitoring' && policy.enforcement?.mode !== 'advisory',
+              actions: ['deny'],
+              metadata: { ruleId: rule.id, reason: 'Policy denied', mode: policy.enforcement?.mode || 'blocking' },
+            };
           case 'log':
             this.logger.log(`Policy ${policyId} rule ${rule.id} triggered: log`);
             break;
@@ -1091,11 +1363,9 @@ export class AiGovernanceService {
             await this.triggerPolicyAlert(policy, rule, context);
             break;
           case 'transform':
-            // Transform context
-            break;
+            return { allowed: true, actions: ['transform'], metadata: { ruleId: rule.id, parameters: rule.parameters } };
           case 'redirect':
-            // Redirect to alternative
-            break;
+            return { allowed: true, actions: ['redirect'], metadata: { ruleId: rule.id, parameters: rule.parameters } };
         }
       }
     }
@@ -1113,18 +1383,151 @@ export class AiGovernanceService {
       const ipMatch = scope.ipRanges.some((range: string) => this.ipInRange(context.ip, range));
       if (!ipMatch) return false;
     }
+    if (scope.timeWindows?.length) {
+      const matchesWindow = scope.timeWindows.some((window: any) => {
+        try {
+          const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: window.timezone || 'UTC', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+          }).formatToParts(new Date());
+          const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+          const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(values.weekday);
+          const toMinutes = (time: string) => {
+            const match = /^(\d{2}):(\d{2})$/.exec(time || '');
+            if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return null;
+            return Number(match[1]) * 60 + Number(match[2]);
+          };
+          const start = toMinutes(window.startTime);
+          const end = toMinutes(window.endTime);
+          const current = Number(values.hour) * 60 + Number(values.minute);
+          if (start === null || end === null || !window.days?.includes(weekday)) return false;
+          return start <= end ? current >= start && current < end : current >= start || current < end;
+        } catch {
+          return false;
+        }
+      });
+      if (!matchesWindow) return false;
+    }
     return true;
   }
 
   private ipInRange(ip: string, range: string): boolean {
-    // Simple CIDR check
-    return true;
+    if (!ip || !range) return false;
+    const [network, prefixText, extra] = range.trim().split('/');
+    if (extra !== undefined) return false;
+    const version = isIP(ip);
+    if (!version || isIP(network) !== version) return false;
+    const parse = (address: string): bigint | null => {
+      if (version === 4) {
+        const octets = address.split('.').map(Number);
+        if (octets.length !== 4 || octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
+        return octets.reduce((value, part) => (value << 8n) | BigInt(part), 0n);
+      }
+      let expanded = address.toLowerCase();
+      if (expanded.includes('.')) {
+        const splitAt = expanded.lastIndexOf(':');
+        const ipv4 = expanded.slice(splitAt + 1).split('.').map(Number);
+        if (ipv4.length !== 4 || ipv4.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
+        const first = ((ipv4[0] << 8) | ipv4[1]).toString(16);
+        const second = ((ipv4[2] << 8) | ipv4[3]).toString(16);
+        expanded = `${expanded.slice(0, splitAt + 1)}${first}:${second}`;
+      }
+      const halves = expanded.split('::');
+      if (halves.length > 2) return null;
+      const left = halves[0] ? halves[0].split(':') : [];
+      const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+      const missing = 8 - left.length - right.length;
+      if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+      const groups = [...left, ...Array(Math.max(0, missing)).fill('0'), ...right];
+      if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+      return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group}`), 0n);
+    };
+    const ipValue = parse(ip);
+    const networkValue = parse(network);
+    if (ipValue === null || networkValue === null) return false;
+    if (prefixText === undefined) return ipValue === networkValue;
+    const prefix = Number(prefixText);
+    const bits = version === 4 ? 32 : 128;
+    if (!Number.isInteger(prefix) || prefix < 0 || prefix > bits) return false;
+    const mask = prefix === 0 ? 0n : ((1n << BigInt(prefix)) - 1n) << BigInt(bits - prefix);
+    return (ipValue & mask) === (networkValue & mask);
   }
 
   private evaluateRuleCondition(condition: string, context: Record<string, any>): boolean {
     try {
-      // Simple condition evaluation - in production use a proper expression evaluator
-      return new Function('context', `return ${condition}`)(context);
+      let expression = String(condition || '').trim();
+      if (!expression) return false;
+      const splitLogical = (source: string, operator: '||' | '&&'): string[] => {
+        const parts: string[] = [];
+        let start = 0;
+        let depth = 0;
+        let quote = '';
+        for (let index = 0; index < source.length - 1; index += 1) {
+          const char = source[index];
+          if (quote) {
+            if (char === quote && source[index - 1] !== '\\') quote = '';
+            continue;
+          }
+          if (char === '"' || char === "'") { quote = char; continue; }
+          if (char === '(') depth += 1;
+          else if (char === ')') depth -= 1;
+          else if (depth === 0 && source.slice(index, index + 2) === operator) {
+            parts.push(source.slice(start, index).trim());
+            start = index + 2;
+            index += 1;
+          }
+        }
+        if (!parts.length) return [source];
+        parts.push(source.slice(start).trim());
+        return parts;
+      };
+      const wrapsExpression = (source: string) => {
+        if (!source.startsWith('(') || !source.endsWith(')')) return false;
+        let depth = 0;
+        let quote = '';
+        for (let index = 0; index < source.length; index += 1) {
+          const char = source[index];
+          if (quote) { if (char === quote && source[index - 1] !== '\\') quote = ''; continue; }
+          if (char === '"' || char === "'") { quote = char; continue; }
+          if (char === '(') depth += 1;
+          else if (char === ')' && --depth === 0 && index < source.length - 1) return false;
+        }
+        return depth === 0;
+      };
+      const resolve = (token: string): any => {
+        const value = token.trim();
+        if (/^(['"]).*\1$/.test(value)) return value.slice(1, -1).replace(/\\(['"\\])/g, '$1');
+        if (value === 'true') return true;
+        if (value === 'false') return false;
+        if (value === 'null') return null;
+        if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(value)) return Number(value);
+        const key = value.replace(/^context\./, '');
+        if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(key)) return undefined;
+        return key.split('.').reduce((current, part) => current == null ? undefined : current[part], context);
+      };
+      const evaluate = (source: string): boolean => {
+        let expr = source.trim();
+        while (wrapsExpression(expr)) expr = expr.slice(1, -1).trim();
+        const ors = splitLogical(expr, '||');
+        if (ors.length > 1) return ors.some(evaluate);
+        const ands = splitLogical(expr, '&&');
+        if (ands.length > 1) return ands.every(evaluate);
+        if (expr.startsWith('!')) return !evaluate(expr.slice(1));
+        const comparison = /^(.*?)\s*(===|!==|==|!=|>=|<=|>|<)\s*(.*?)$/.exec(expr);
+        if (!comparison) return Boolean(resolve(expr));
+        const left = resolve(comparison[1]);
+        const right = resolve(comparison[3]);
+        if (left === undefined || right === undefined) return false;
+        switch (comparison[2]) {
+          case '===': case '==': return left === right;
+          case '!==': case '!=': return left !== right;
+          case '>': return typeof left === 'number' && typeof right === 'number' && left > right;
+          case '>=': return typeof left === 'number' && typeof right === 'number' && left >= right;
+          case '<': return typeof left === 'number' && typeof right === 'number' && left < right;
+          case '<=': return typeof left === 'number' && typeof right === 'number' && left <= right;
+          default: return false;
+        }
+      };
+      return evaluate(expression);
     } catch {
       return false;
     }
@@ -1138,7 +1541,7 @@ export class AiGovernanceService {
         title: `Policy Alert: ${policy.name}`,
         body: `Rule "${rule.name}" triggered`,
         priority: policy.enforcement.severity,
-        actionData: { policyId: policy.id, ruleId: rule.id, context },
+        action_data: { policyId: policy.id, ruleId: rule.id, context },
       });
     }
   }
@@ -1178,7 +1581,7 @@ export class AiGovernanceService {
       title: `Incident: ${saved.title}`,
       body: saved.description || 'New incident reported',
       priority: saved.severity === IncidentSeverity.CRITICAL ? 'critical' : 'high',
-      actionData: { incidentId: saved.id },
+      action_data: { incidentId: saved.id },
     });
 
     return this.mapIncidentToResponse(saved);
@@ -1265,7 +1668,10 @@ export class AiGovernanceService {
 
     incident.actions.push({
       id: crypto.randomUUID(),
-      ...action,
+      type: action.type as AiModelIncident['actions'][number]['type'],
+      description: action.description,
+      assignee: action.assignee,
+      dueDate: action.dueDate ?? null,
       status: 'pending',
       completedAt: null,
       outcome: null,
@@ -1425,11 +1831,17 @@ export class AiGovernanceService {
   ): Promise<RegistryResponseDto> {
     const entry = this.registryRepository.create({
       ...createDto,
+      type: createDto.type as AiRegistry['type'],
+      lineage: createDto.lineage as AiRegistry['lineage'],
       organizationId,
-      createdById: userId,
+      metadata: {
+        ...createDto.metadata,
+        createdById: userId,
+      },
     });
 
-    return this.registryRepository.save(entry);
+    const saved = await this.registryRepository.save(entry);
+    return this.mapRegistryToResponse(saved);
   }
 
   async getRegistryEntries(query: RegistryQueryDto, organizationId: string): Promise<PaginatedResponseDto<RegistryResponseDto>> {
@@ -1489,7 +1901,7 @@ export class AiGovernanceService {
       architecture: model.architecture,
       framework: model.framework,
       frameworkVersion: model.frameworkVersion,
-      status: model.status,
+      status: model.status as ModelStatus,
       deploymentStatus: model.deploymentStatus,
       organizationId: model.organizationId,
       createdById: model.createdById,
@@ -1513,7 +1925,7 @@ export class AiGovernanceService {
       organizationId: audit.organizationId,
       initiatedById: audit.initiatedById,
       assignedToId: audit.assignedToId,
-      type: audit.type,
+      type: audit.type as AuditType,
       name: audit.name,
       description: audit.description,
       status: audit.status,
@@ -1536,7 +1948,7 @@ export class AiGovernanceService {
       modelId: policy.modelId,
       organizationId: policy.organizationId,
       createdById: policy.createdById,
-      type: policy.type,
+      type: policy.type as PolicyType,
       name: policy.name,
       description: policy.description,
       rules: policy.rules,
@@ -1562,8 +1974,8 @@ export class AiGovernanceService {
       title: incident.title,
       description: incident.description,
       category: incident.category,
-      severity: incident.severity,
-      status: incident.status,
+      severity: incident.severity as IncidentSeverity,
+      status: incident.status as IncidentStatus,
       impact: incident.impact,
       rootCause: incident.rootCause,
       timeline: incident.timeline,
@@ -1663,7 +2075,7 @@ export class AiGovernanceService {
   }
 
   private async runDriftCheck(modelId: string): Promise<void> {
-    const model = await this.modelRepository.findOne({ where: { id: modelId } });
+    const model = await this.modelRepository.findOne({ where: { id: modelId, deletedAt: null } });
     if (!model) return;
 
     // Run drift detection
@@ -1726,7 +2138,7 @@ export class AiGovernanceService {
             title: 'AI Cost Budget Alert',
             body: `Cost optimization "${opt.name}" has reached ${percentUsed.toFixed(1)}% of budget`,
             priority: 'warning',
-            actionData: { optimizationId: opt.id },
+            action_data: { optimizationId: opt.id },
           });
         }
       }

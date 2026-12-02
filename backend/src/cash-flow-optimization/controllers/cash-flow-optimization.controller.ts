@@ -227,5 +227,3 @@ export class CashFlowOptimizationController {
     return this.cashFlowService.compareScenarios(user.organization_id, data.scenarioIds);
   }
 }
-
-export * from './cash-flow-optimization.controller';

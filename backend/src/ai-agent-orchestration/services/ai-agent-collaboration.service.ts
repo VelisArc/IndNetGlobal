@@ -867,14 +867,14 @@ export class AiAgentCollaborationService {
       .reduce((sum, v) => sum + v.weight, 0);
     const consensusRatio = totalWeight > 0 ? approveWeight / totalWeight : 0;
 
-    const consensus = {
+    const consensus: AiAgentCollaborationExecution['consensus'] = {
       required: true,
       achieved: consensusRatio >= collaboration.orchestration.consensusThreshold,
       votes: validVotes.map(v => ({
         agentId: v.agentId,
-        vote: v.vote,
-        reasoning: v.reasoning,
-        weight: v.weight,
+        vote: (v.vote || 'abstain') as 'approve' | 'reject' | 'abstain',
+        reasoning: String(v.reasoning || ''),
+        weight: Number(v.weight ?? 1),
         timestamp: new Date().toISOString(),
       })),
       finalDecision: consensusRatio >= collaboration.orchestration.consensusThreshold ? 'approved' : 'rejected',
@@ -1083,7 +1083,7 @@ export class AiAgentCollaborationService {
       title: 'Collaboration Requires Human Intervention',
       body: `Collaboration ${collaboration.name} execution ${execution.id} has been escalated: ${error}`,
       priority: 'high',
-      actionData: { executionId: execution.id, collaborationId: collaboration.id },
+      action_data: { executionId: execution.id, collaborationId: collaboration.id },
     });
   }
 
@@ -1254,10 +1254,16 @@ export class AiAgentCollaborationService {
         name: `${template.name} (from template)`,
         description: template.description,
         type: template.type,
-        participantTemplate: template.participantTemplate,
-        orchestrationTemplate: template.orchestrationTemplate,
-        communicationTemplate: template.communicationTemplate,
-        monitoringTemplate: template.monitoringTemplate,
+        participants: (template.participantTemplate || []).map((p, idx) => ({
+          agentId: (p as any).agentId || '',
+          role: p.role,
+          order: p.order ?? idx,
+          weight: p.weight,
+          config: p.configTemplate,
+        })),
+        orchestration: template.orchestrationTemplate as any,
+        communication: template.communicationTemplate as any,
+        monitoring: template.monitoringTemplate as any,
       },
       organizationId,
       userId,
@@ -1330,7 +1336,16 @@ export class AiAgentCollaborationService {
       orchestrationTemplate: template.orchestrationTemplate,
       communicationTemplate: template.communicationTemplate,
       monitoringTemplate: template.monitoringTemplate,
-      useCases: template.useCases,
+      useCases: (template.useCases || []).map((u: any) => ({
+        name: u.name,
+        description: u.description,
+        industry: u.industry || 'general',
+        complexity: u.complexity || 'medium',
+        estimatedTimeMinutes: u.estimatedTimeMinutes || 15,
+        prerequisites: u.prerequisites || [],
+        exampleInput: u.exampleInput || {},
+        expectedOutput: u.expectedOutput || {},
+      })),
       metadata: template.metadata,
       isPublic: template.isPublic,
       usageCount: template.usageCount,

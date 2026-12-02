@@ -91,7 +91,7 @@ export class AnomalyDetectionService {
       anomaly_count: r.anomaly_count,
       false_positive_rate: Number(r.false_positive_rate || 0),
       created_at: r.created_at,
-      updated_at: r.updatedAt,
+      updated_at: r.updated_at,
     }));
   }
 
@@ -203,7 +203,7 @@ export class AnomalyDetectionService {
       created_by: rule.created_by,
       updated_by: rule.updated_by,
       created_at: rule.created_at,
-      updated_at: rule.updatedAt,
+      updated_at: rule.updated_at,
     };
   }
 
@@ -688,7 +688,7 @@ export class AnomalyDetectionService {
       resolved_by: a.resolved_by,
       resolved_at: a.resolved_at,
       detected_at: a.detected_at,
-      updated_at: a.updatedAt,
+      updated_at: a.updated_at,
     };
   }
 

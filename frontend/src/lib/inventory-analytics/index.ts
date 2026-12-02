@@ -37,7 +37,7 @@ export const inventoryAnalyticsApi = {
   // ==================== INVENTORY VALUATION ====================
 
   getValuationReport: (params: InventoryValuationParams): Promise<ValuationReport> =>
-    apiPost<ValuationReport>('/private/warehouse-management/warehouses/' + params.warehouseId + '/inventory/valuation', {
+    apiGet<ValuationReport>(`/private/warehouse-management/warehouses/${params.warehouseId}/inventory/valuation`, {
       method: params.method,
       fromDate: params.fromDate,
       toDate: params.toDate,

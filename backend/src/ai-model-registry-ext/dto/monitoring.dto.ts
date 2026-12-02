@@ -7,11 +7,16 @@ import {
   IsNumber,
   IsOptional,
   IsObject,
+  IsDate,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
 import { DataType, MonitoringStatus, MetricAggregationMode } from '../entities/model-monitoring.entity';
+
+function IsTimestamp(): PropertyDecorator {
+  return IsDate();
+}
 
 export class CreateMonitoringConfigDto {
   @IsArray()
@@ -147,10 +152,6 @@ export class MonitoringFiltersDto {
   @IsOptional()
   @IsTimestamp()
   to?: Date;
-}
-
-class IsTimestamp {
-  // Custom decorator for timestamp validation
 }
 
 export class ModelPerformanceQueryDto {

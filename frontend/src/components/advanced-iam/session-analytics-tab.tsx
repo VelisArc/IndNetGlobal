@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { BarChart3, AlertTriangle, Users, DeviceMobile, Globe, MapPin } from '@/components/icons/lucide-fallback';
 import { useQuery } from '@tanstack/react-query';
 import { useOrgId } from '@/hooks/useOrgId';
+import { apiGet } from '@/lib/api';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 
@@ -24,8 +25,9 @@ export function SessionAnalyticsTab() {
         date_from: new Date(Date.now() - (dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : 90) * 24 * 60 * 60 * 1000).toISOString(),
         date_to: new Date().toISOString(),
       });
-      const response = await fetch(`/api/v1/private/advanced-iam/session-analytics?orgId=${orgId}&${params.toString()}`);
-      return response.json();
+      return apiGet(
+        `/private/advanced-iam/session/analytics?orgId=${encodeURIComponent(orgId || '')}&${params.toString()}`,
+      );
     },
     enabled: !!orgId,
     staleTime: 60000,

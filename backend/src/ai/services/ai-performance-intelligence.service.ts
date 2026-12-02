@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
 import { AiPerformanceMetric } from '../entities/ai-performance-metric.entity';
 import { AiPerformanceAnomaly } from '../entities/ai-performance-anomaly.entity';
 import { AiPerformanceForecast } from '../entities/ai-performance-forecast.entity';
@@ -72,7 +72,7 @@ export class AiPerformanceIntelligenceService {
   async recordMetric(metric: PerformanceMetric): Promise<AiPerformanceMetric> {
     const entity = this.metricRepo.create({
       ...metric,
-      organization_id: metric.organizationId || metric.organization_id,
+      organization_id: metric.organization_id || metric.organization_id,
       baseline_value: metric.baseline_value || metric.value,
       target_value: metric.target_value || metric.value,
       deviation_percent: this.calculateDeviation(metric.value, metric.baseline_value || metric.value),
@@ -83,7 +83,7 @@ export class AiPerformanceIntelligenceService {
   async recordBatchMetrics(metrics: PerformanceMetric[]): Promise<AiPerformanceMetric[]> {
     const entities = metrics.map((m) => this.metricRepo.create({
       ...m,
-      organizationId: m.organizationId || m.organization_id,
+      organization_id: m.organization_id,
       baseline_value: m.baseline_value || m.value,
       target_value: m.target_value || m.value,
       deviation_percent: this.calculateDeviation(m.value, m.baseline_value || m.value),
@@ -109,22 +109,26 @@ export class AiPerformanceIntelligenceService {
     const where: any = { organization_id: organizationId };
     if (processId) where.process_id = processId;
     if (dateRange) {
-      where.measured_at = {};
-      if (dateRange.from) where.measured_at.$gte = dateRange.from;
-      if (dateRange.to) where.measured_at.$lte = dateRange.to;
+      if (dateRange.from && dateRange.to) {
+        where.measured_at = Between(dateRange.from, dateRange.to);
+      } else if (dateRange.from) {
+        where.measured_at = MoreThanOrEqual(dateRange.from);
+      } else if (dateRange.to) {
+        where.measured_at = LessThanOrEqual(dateRange.to);
+      }
     }
 
     const query = this.metricRepo.find({ where, order: { measured_at: 'DESC' } });
 
-    const allMetrics = metrics && metrics.length > 0
-      ? this.metricRepo.find({
+    const allMetrics = (metrics && metrics.length > 0
+      ? await this.metricRepo.find({
           where: {
             ...where,
             metric_name: In(metrics),
           },
           order: { measured_at: 'DESC' },
         })
-      : await query;
+      : await query) as PerformanceMetric[];
 
     const anomalies = await this.detectAnomalies(organizationId, processId, allMetrics);
 
@@ -251,7 +255,7 @@ export class AiPerformanceIntelligenceService {
           evidence: { z_score: zScore, std_dev: stdDev },
         });
 
-        anomalies.push(await this.anomalyRepo.save(anomaly));
+        anomalies.push((await this.anomalyRepo.save(anomaly)) as PerformanceAnomaly);
       }
     }
 
@@ -342,16 +346,17 @@ export class AiPerformanceIntelligenceService {
   } | null> {
     const tasks = await this.taskRepo.find({
       where: {
-        process_id: processId,
-        status: 'completed',
+        organization_id: orgId,
+        resource_id: processId,
+        status: 'done',
       },
     });
 
     if (tasks.length === 0) return null;
 
     const durations = tasks
-      .filter((t) => t.completed_at && t.started_at)
-      .map((t) => (t.completed_at!.getTime() - t.started_at!.getTime()));
+      .filter((t) => t.completed_at && t.created_at)
+      .map((t) => (t.completed_at.getTime() - t.created_at.getTime()));
 
     if (durations.length === 0) return null;
 
@@ -359,21 +364,21 @@ export class AiPerformanceIntelligenceService {
 
     // Identify tasks that took longer than 1.5x the average
     const bottlenecks = tasks.filter((t) =>
-      t.completed_at && t.started_at &&
-      (t.completed_at.getTime() - t.started_at.getTime()) > avgDuration * 1.5,
+      t.completed_at && t.created_at &&
+      (t.completed_at.getTime() - t.created_at.getTime()) > avgDuration * 1.5,
     );
 
     if (bottlenecks.length === 0) return null;
 
     return {
-      bottleneck: bottlenecks[0].name || 'Unknown task',
+      bottleneck: bottlenecks[0].title || 'Unknown task',
       average_duration_ms: avgDuration,
       expected_duration_ms: avgDuration,
-      exceedance_percent: (bottlenecks[0].completed_at && bottlenecks[0].started_at)
-        ? ((bottlenecks[0].completed_at!.getTime() - bottlenecks[0].started_at!.getTime()) - avgDuration) / avgDuration * 100
+      exceedance_percent: (bottlenecks[0].completed_at && bottlenecks[0].created_at)
+        ? ((bottlenecks[0].completed_at.getTime() - bottlenecks[0].created_at.getTime()) - avgDuration) / avgDuration * 100
         : 0,
       affected_tasks: bottlenecks.length,
-      recommendation: `Review process for ${bottlenecks[0].name} and consider adding resources or parallelizing the task`,
+      recommendation: `Review process for ${bottlenecks[0].title} and consider adding resources or parallelizing the task`,
     };
   }
 
@@ -387,9 +392,13 @@ export class AiPerformanceIntelligenceService {
   }> {
     const where: any = { organization_id: orgId };
     if (dateRange) {
-      where.measured_at = {};
-      if (dateRange.from) where.measured_at.$gte = dateRange.from;
-      if (dateRange.to) where.measured_at.$lte = dateRange.to;
+      if (dateRange.from && dateRange.to) {
+        where.measured_at = Between(dateRange.from, dateRange.to);
+      } else if (dateRange.from) {
+        where.measured_at = MoreThanOrEqual(dateRange.from);
+      } else if (dateRange.to) {
+        where.measured_at = LessThanOrEqual(dateRange.to);
+      }
     }
 
     const uniqueMetrics = [...new Set((await this.metricRepo.find({ where, select: ['metric_name'] })).map((m) => m.metric_name))];
@@ -405,7 +414,7 @@ export class AiPerformanceIntelligenceService {
           where: {
             organization_id: orgId,
             metric_name: metric,
-            measured_at: { $gte: new Date(period), $lte: new Date(period + ' 23:59:59') },
+            measured_at: Between(new Date(period), new Date(period + ' 23:59:59')),
           },
         });
         row.push(metricInPeriod?.value || 0);

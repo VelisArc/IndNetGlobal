@@ -32,7 +32,7 @@ export type GenerateFunctionalAckResult = {
     transaction_id: string;
     transaction_type: string;
     result: 'A' | 'E' | 'R' | 'P';
-    errors: Array<{ segment: string; code: string; message: string }>;
+    errors: Array<{ segment: string; element?: number; code: string; message: string }>;
   }>;
 };
 
@@ -57,6 +57,7 @@ export class EdiAcknowledgmentService {
         result: txResult,
         errors: txErrors.map((e) => ({
           segment: e.segment,
+          element: e.element,
           code: e.code,
           message: e.message,
         })),

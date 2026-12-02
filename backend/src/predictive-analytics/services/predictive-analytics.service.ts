@@ -139,7 +139,7 @@ export class PredictiveAnalyticsService {
       input_data: inputData,
       prediction: this.generatePrediction(model, inputData),
       confidence: model.accuracy ?? 0.5,
-      organization_id,
+      organization_id: organizationId,
       created_at: new Date(),
     };
 

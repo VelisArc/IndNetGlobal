@@ -1386,5 +1386,3 @@ export class SpendAnalyticsService implements OnModuleInit {
     // Would run concentration analysis for all active organizations
   }
 }
-
-export * from './spend-analytics.service';

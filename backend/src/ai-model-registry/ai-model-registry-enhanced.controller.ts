@@ -45,6 +45,7 @@ import type {
   ModelDeploymentTargetConfig,
 } from './ai-model-registry.enhanced.service';
 import { ModelStatus } from './entities/model.entity';
+import { ExperimentType } from './entities/model-experiment.entity';
 
 @ApiTags('AI Model Registry Enhanced')
 @ApiBearerAuth()
@@ -85,8 +86,8 @@ export class AiModelRegistryEnhancedController {
     @Query('business_impact') businessImpact?: string,
     @Query('has_drift_issues', new DefaultValuePipe(false)) hasDriftIssues?: boolean,
     @Query('needs_attention', new DefaultValuePipe(false)) needsAttention?: boolean,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ) {
     const filters: EnhancedModelListFilters = {
       use_case: useCase,
@@ -211,12 +212,12 @@ export class AiModelRegistryEnhancedController {
     @OrganizationContext() organizationId: string,
     @Req() req: any,
   ) {
-    const experimentTypeMap = {
-      'hyperparameter_tuning': 'hyperparameter_tuning' as const,
-      'architecture_search': 'architecture_search' as const,
-      'feature_engineering': 'feature_engineering' as const,
-      'ensemble': 'ensemble' as const,
-      'distillation': 'distillation' as const,
+    const experimentTypeMap: Record<string, ExperimentType> = {
+      'hyperparameter_tuning': ExperimentType.HYPERPARAMETER_TUNING,
+      'architecture_search': ExperimentType.ARCHITECTURE_SEARCH,
+      'feature_engineering': ExperimentType.FEATURE_ENGINEERING,
+      'ensemble': ExperimentType.ENSEMBLE,
+      'distillation': ExperimentType.DISTILLATION,
     };
 
     return this.enhancedService.createExperiment(
@@ -238,9 +239,9 @@ export class AiModelRegistryEnhancedController {
   @ApiParam({ name: 'modelId', description: 'Model UUID' })
   async getFullLineage(
     @Param('modelId', ParseUUIDPipe) modelId: string,
-    @Query('depth', ParseIntPipe, new DefaultValuePipe(10)) depth: number,
-    @Query('includeMetrics', new DefaultValuePipe(false)) includeMetrics?: boolean,
     @OrganizationContext() organizationId: string,
+    @Query('depth', new DefaultValuePipe(10), ParseIntPipe) depth: number,
+    @Query('includeMetrics', new DefaultValuePipe(false)) includeMetrics?: boolean,
   ) {
     // This would call an enhanced lineage method that includes metrics
     // For now, returning basic lineage structure

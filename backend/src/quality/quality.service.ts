@@ -20,7 +20,7 @@ import {
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { INSPECTION_DISPOSITIONS, InspectionCheckItem, InspectionDisposition, QualityInspection } from './entities/quality-inspection.entity';
 import { NCR_DEFECT_CATEGORIES, NCR_SEVERITIES, NCR_STATUSES, NcrSeverity, NcrStatus, QualityNcr } from './entities/quality-ncr.entity';
-import { QualityAuditTrail, AUDIT_ACTIONS } from './entities/quality-audit.entity';
+import { QualityAuditTrail, AUDIT_ACTIONS, type AuditAction } from './entities/quality-audit.entity';
 import { QualityAlert, ALERT_SEVERITIES, AlertSeverity, ALERT_STATUSES } from './entities/quality-alert.entity';
 import { QualityMetric, METRIC_TYPES, MetricType } from './entities/quality-metrics.entity';
 
@@ -581,7 +581,7 @@ export class QualityService {
 
   async createAuditTrail(
     organizationId: string,
-    action: AUDIT_ACTIONS,
+    action: AuditAction,
     resourceType: string,
     resourceId: string,
     actor: { id: string; name?: string; email?: string } | null,
@@ -609,7 +609,7 @@ export class QualityService {
   async listAuditTrail(
     organizationId: string,
     filters: {
-      action?: AUDIT_ACTIONS;
+      action?: AuditAction;
       resource_type?: string;
       resource_id?: string;
       user_id?: string;
@@ -675,7 +675,7 @@ export class QualityService {
       metric_type: data.metric_type,
       metric_name: data.metric_name,
       value: data.value,
-      date: data.date || new Date(),
+      date: (data.date ? new Date(data.date) : new Date()).toISOString().slice(0, 10),
       product_id: data.product_id || null,
       product_sku: data.product_sku || null,
       product_name: data.product_name || null,
@@ -762,12 +762,15 @@ export class QualityService {
     const result: Record<string, any[]> = {};
     const metricTypes = options.metric_types || (Object.keys(METRIC_TYPES) as MetricType[]);
 
+    const fmtDate = (d: Date | string) =>
+      (d instanceof Date ? d : new Date(d)).toISOString().slice(0, 10);
+
     for (const metricType of metricTypes) {
       const metrics = await this.metricsRepo.find({
         where: {
           organization_id: organizationId,
           metric_type: metricType,
-          date: Between(options.date_from, options.date_to),
+          date: Between(fmtDate(options.date_from), fmtDate(options.date_to)),
         },
         order: { date: 'ASC' },
       });
@@ -1016,7 +1019,7 @@ export class QualityService {
       preventive_action?: string;
     },
   ): Promise<QualityNcr> {
-    return this.updateNcr(organizationId, actor, ncrId, {
+    return this.updateNcr({ ...(actor || {}), organization_id: organizationId }, ncrId, {
       status: 'closed',
       root_cause_analysis: closureData.root_cause_analysis,
       corrective_action: closureData.corrective_action,

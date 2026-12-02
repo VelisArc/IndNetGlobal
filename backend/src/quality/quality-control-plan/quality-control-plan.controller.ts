@@ -20,7 +20,7 @@ import { User } from '../../iam/entities/user.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { QualityControlPlanService } from './quality-control-plan.service';
-import { QualityControlPlan } from './quality-control-plan.entity';
+import { QualityControlPlan, InspectionFrequency } from './quality-control-plan.entity';
 
 const QC_READ_ROLES = [
   'owner', 'org_admin', 'admin', 'quality_manager', 'procurement_manager', 'viewer', 'analyst'
@@ -68,7 +68,7 @@ export class QualityControlPlanController {
     @Query('product_id') product_id?: string,
     @Query('supplier_id') supplier_id?: string,
     @Query('approval_status') approval_status?: string,
-    @Query('frequency') frequency?: string,
+    @Query('frequency') frequency?: InspectionFrequency,
     @Query('page') page = 1,
     @Query('limit') limit = 50,
   ): Promise<{ data: QualityControlPlan[]; total: number; page: number; limit: number }> {

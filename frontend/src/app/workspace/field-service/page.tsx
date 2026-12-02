@@ -14,6 +14,7 @@ const { Content } = Layout;
 
 interface Technician {
   id: string;
+  user_id?: string;
   employee_id: string;
   name: string;
   email: string;
@@ -162,6 +163,49 @@ const categoryIcons: Record<string, React.ReactNode> = {
   warranty: <DollarCircleOutlined />,
 };
 
+const requestToTicket = (request: any): ServiceTicket => {
+  const statusMap: Record<string, ServiceTicket['status']> = {
+    draft: 'open', submitted: 'open', triaged: 'dispatched', scheduled: 'dispatched',
+    dispatched: 'dispatched', in_progress: 'in_progress', on_hold: 'on_hold',
+    completed: 'completed', closed: 'resolved', cancelled: 'cancelled',
+  };
+  const metadata = request.metadata || {};
+  const location = request.service_address || {};
+  const createdAt = request.created_at || new Date().toISOString();
+  return {
+    ...request,
+    ticket_number: request.service_request_number || request.ticket_number || request.id,
+    category: metadata.uiCategory || request.type || 'repair',
+    priority: priorityFromRequest(request.priority || 'normal') as ServiceTicket['priority'],
+    status: statusMap[request.status] || 'open',
+    customer_id: request.customer_id,
+    customer_name: request.customer?.name || request.customer_contact_name || '',
+    customer_phone: request.customer_contact_phone || '',
+    customer_email: request.customer_contact_email || '',
+    customer_address: location.address || '',
+    location,
+    sla_hours: metadata.sla_hours || 24,
+    sla_due_at: request.sla_deadline || request.slas?.[0]?.resolution_deadline || new Date(new Date(createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString(),
+    technician_id: request.assigned_to_id,
+    technician_name: request.assignedTo?.name,
+    estimated_duration: metadata.estimated_duration || 60,
+    parts_used: (request.parts || []).map((part: any) => ({ part_id: part.id, name: part.part?.name || '', quantity: part.quantity || 0, cost: Number(part.unit_cost || 0) })),
+    labor_cost: Number(metadata.labor_cost || 0),
+    parts_cost: Number(metadata.parts_cost || 0),
+    total_cost: Number(metadata.total_cost || 0),
+    warranty_covered: Boolean(metadata.warranty_covered),
+    warranty_id: metadata.warranty_id,
+    resolution_summary: metadata.resolution_summary,
+    technician_notes: metadata.technician_notes,
+    attachments: metadata.attachments || [],
+    created_at: createdAt,
+    updated_at: request.updated_at || createdAt,
+  } as ServiceTicket;
+};
+
+const priorityToRequest = (priority: string) => ({ low: 'low', medium: 'normal', high: 'high', critical: 'urgent', emergency: 'emergency' }[priority] || 'normal');
+const priorityFromRequest = (priority: string) => ({ normal: 'medium', urgent: 'critical' }[priority] || priority);
+
 export default function FieldServicePage() {
   const [activeTab, setActiveTab] = useState<'tickets' | 'technicians' | 'dispatch' | 'analytics'>('tickets');
   const [ticketFilters, setTicketFilters] = useState<ServiceFilters>({ page: 1, limit: 20 });
@@ -180,9 +224,20 @@ export default function FieldServicePage() {
     queryKey: ['field-service-tickets', ticketFilters],
     queryFn: async () => {
       const params = new URLSearchParams();
-      Object.entries(ticketFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/field-service/tickets?${params}`);
-      return res.data as ServiceResponse;
+      if (ticketFilters.category) params.set('type', ticketFilters.category === 'emergency' ? 'repair' : ticketFilters.category);
+      if (ticketFilters.priority) params.set('priority', priorityToRequest(ticketFilters.priority));
+      if (ticketFilters.technician_id) params.set('assignedToId', ticketFilters.technician_id);
+      if (ticketFilters.date_from) params.set('dateFrom', ticketFilters.date_from);
+      if (ticketFilters.date_to) params.set('dateTo', ticketFilters.date_to);
+      const res = await apiClient.get(`/private/field-service/service-requests?${params}`);
+      const rows = (Array.isArray(res.data) ? res.data : res.data?.data || []).map(requestToTicket);
+      const filtered = ticketFilters.status ? rows.filter((ticket: ServiceTicket) => ticket.status === ticketFilters.status) : rows;
+      const searched = ticketFilters.search
+        ? filtered.filter((ticket: ServiceTicket) => `${ticket.title} ${ticket.ticket_number} ${ticket.customer_name}`.toLowerCase().includes(ticketFilters.search!.toLowerCase()))
+        : filtered;
+      const page = ticketFilters.page || 1;
+      const limit = ticketFilters.limit || 20;
+      return { data: searched.slice((page - 1) * limit, page * limit), total: searched.length, page, limit } as ServiceResponse;
     },
   });
 
@@ -208,7 +263,16 @@ export default function FieldServicePage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: Partial<ServiceTicket>) => apiClient.post('/private/field-service/tickets', data),
+    mutationFn: (data: Partial<ServiceTicket>) => apiClient.post('/private/field-service/service-requests', {
+      title: data.title,
+      description: data.description,
+      type: data.category === 'emergency' ? 'repair' : data.category,
+      customerId: data.customer_id,
+      serviceAddress: typeof data.location === 'string' ? (() => { try { return JSON.parse(data.location); } catch { return { address: data.location }; } })() : data.location || {},
+      productId: data.asset_id || undefined,
+      priority: priorityToRequest(data.priority || 'medium'),
+      metadata: { uiCategory: data.category, sla_hours: data.sla_hours, estimated_duration: data.estimated_duration, warranty_covered: data.warranty_covered, warranty_id: data.warranty_id },
+    }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['field-service-tickets'] });
       setModalVisible(false);
@@ -217,7 +281,16 @@ export default function FieldServicePage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<ServiceTicket> }) => apiClient.put(`/private/field-service/tickets/${id}`, data),
+    mutationFn: ({ id, data }: { id: string; data: Partial<ServiceTicket> }) => apiClient.patch(`/private/field-service/service-requests/${id}`, {
+      title: data.title,
+      description: data.description,
+      type: data.category === 'emergency' ? 'repair' : data.category,
+      customerId: data.customer_id,
+      serviceAddress: typeof data.location === 'string' ? (() => { try { return JSON.parse(data.location); } catch { return { address: data.location }; } })() : data.location,
+      productId: data.asset_id || undefined,
+      priority: data.priority ? priorityToRequest(data.priority) : undefined,
+      metadata: { uiCategory: data.category, sla_hours: data.sla_hours, estimated_duration: data.estimated_duration, warranty_covered: data.warranty_covered, warranty_id: data.warranty_id },
+    }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['field-service-tickets'] });
       setModalVisible(false);
@@ -226,7 +299,7 @@ export default function FieldServicePage() {
   });
 
   const dispatchMutation = useMutation({
-    mutationFn: ({ ticketId, techId }: { ticketId: string; techId: string }) => apiClient.post(`/private/field-service/tickets/${ticketId}/dispatch`, { technician_id: techId }),
+    mutationFn: ({ ticketId, techId }: { ticketId: string; techId: string }) => apiClient.post(`/private/field-service/service-requests/${ticketId}/triage`, { assignedToId: techId }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['field-service-tickets'] });
       queryClient.invalidateQueries({ queryKey: ['field-service-dispatch'] });
@@ -234,7 +307,7 @@ export default function FieldServicePage() {
   });
 
   const statusUpdateMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) => apiClient.put(`/private/field-service/tickets/${id}/status`, { status }),
+    mutationFn: ({ id, status }: { id: string; status: string }) => apiClient.patch(`/private/field-service/service-requests/${id}`, { status }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['field-service-tickets'] });
       queryClient.invalidateQueries({ queryKey: ['field-service-dispatch'] });
@@ -243,11 +316,13 @@ export default function FieldServicePage() {
 
   const handleNew = () => {
     setEditingTicket(null);
+    form.resetFields();
     setModalVisible(true);
   };
 
   const handleEdit = (ticket: ServiceTicket) => {
     setEditingTicket(ticket);
+    form.setFieldsValue({ ...ticket, location: JSON.stringify(ticket.location || {}) });
     setModalVisible(true);
   };
 
@@ -710,7 +785,7 @@ export default function FieldServicePage() {
       >
         <Form form={form} layout="vertical" initialValues={editingTicket || { category: 'maintenance', priority: 'medium', status: 'open', sla_hours: 24, estimated_duration: 60, warranty_covered: false }}>
           <Row gutter={16}>
-            <Col span={12}><Form.Item name="ticket_number" label="Ticket Number" rules={[{ required: true }]}><Input placeholder="AUTO" disabled={!editingTicket} /></Form.Item></Col>
+            <Col span={12}><Form.Item name="ticket_number" label="Ticket Number"><Input placeholder="AUTO" disabled /></Form.Item></Col>
             <Col span={12}><Form.Item name="title" label="Title" rules={[{ required: true }]}><Input placeholder="Brief title" /></Form.Item></Col>
             <Col span={12}><Form.Item name="category" label="Category" rules={[{ required: true }]}><Select placeholder="Select Category"><Option value="installation">Installation</Option><Option value="maintenance">Maintenance</Option><Option value="repair">Repair</Option><Option value="calibration">Calibration</Option><Option value="inspection">Inspection</Option><Option value="emergency">Emergency</Option><Option value="warranty">Warranty</Option></Select></Form.Item></Col>
             <Col span={12}><Form.Item name="priority" label="Priority" rules={[{ required: true }]}><Select placeholder="Select Priority"><Option value="low">Low</Option><Option value="medium">Medium</Option><Option value="high">High</Option><Option value="critical">Critical</Option><Option value="emergency">Emergency</Option></Select></Form.Item></Col>

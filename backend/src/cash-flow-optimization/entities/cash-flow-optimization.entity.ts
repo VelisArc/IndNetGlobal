@@ -607,5 +607,3 @@ export class CashFlowScenario {
   @UpdateDateColumn()
   updated_at: Date;
 }
-
-export * from './cash-flow-optimization.entity';

@@ -67,11 +67,55 @@ export class EnterpriseIntegrationBusController {
     return { items: result.items, total: result.total, page, limit, skip, take };
   }
 
+  @Post('messages/consume')
+  @Roles(Role.ORG_ADMIN, Role.OPERATIONS_MANAGER, Role.SYSTEM_ADMIN)
+  async consumeMessages(@Body() body: any, @Req() req: any) {
+    requireFields(body, ['topic', 'consumer_id']);
+    return this.bus.consumeMessages(
+      this.orgId(req),
+      requireString(body.topic, 'topic', { required: true }),
+      requireString(body.consumer_id, 'consumer_id', { required: true }),
+      body.batch_size,
+    );
+  }
+
   @Get('messages/:id')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.OPERATIONS_MANAGER, Role.SYSTEM_ADMIN)
   async getMessage(@Param('id') id: string, @Req() req: any) {
     requireUuid(id, 'id');
     return this.bus.getMessage(id, this.orgId(req));
+  }
+
+  @Post('messages/:id/replay')
+  @Roles(Role.ORG_ADMIN, Role.SYSTEM_ADMIN)
+  async replayMessage(@Param('id') id: string, @Req() req: any) {
+    requireUuid(id, 'id');
+    return this.bus.replayMessage(id, this.orgId(req), this.actorId(req));
+  }
+
+  @Post('messages/:id/ack')
+  @Roles(Role.ORG_ADMIN, Role.OPERATIONS_MANAGER, Role.SYSTEM_ADMIN)
+  async acknowledgeMessage(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    requireUuid(id, 'id');
+    requireFields(body, ['consumer_id']);
+    return this.bus.acknowledgeMessage(
+      id,
+      this.orgId(req),
+      requireString(body.consumer_id, 'consumer_id', { required: true }),
+    );
+  }
+
+  @Post('messages/:id/fail')
+  @Roles(Role.ORG_ADMIN, Role.OPERATIONS_MANAGER, Role.SYSTEM_ADMIN)
+  async failMessage(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    requireUuid(id, 'id');
+    requireFields(body, ['consumer_id', 'error']);
+    return this.bus.failMessage(
+      id,
+      this.orgId(req),
+      requireString(body.consumer_id, 'consumer_id', { required: true }),
+      requireString(body.error, 'error', { required: true }),
+    );
   }
 
   /* ---------------------------------------------------------------- Schemas */
@@ -86,7 +130,6 @@ export class EnterpriseIntegrationBusController {
       topic: body.topic,
       schema: body.schema,
       description: body.description,
-      actor_user_id: this.actorId(req),
     });
   }
 
@@ -102,7 +145,8 @@ export class EnterpriseIntegrationBusController {
   @Roles(Role.ORG_ADMIN, Role.SYSTEM_ADMIN)
   async createRoutingRule(@Body() body: any, @Req() req: any) {
     requireFields(body, ['name', 'source_topic', 'condition', 'target_topics']);
-    if (!Array.isArray(body.target_topics) || body.target_topics.length === 0) {
+    const action = body.action || 'forward';
+    if (!Array.isArray(body.target_topics) || (action !== 'drop' && body.target_topics.length === 0)) {
       throw new BadRequestException('target_topics must be a non-empty array');
     }
     return this.bus.createRoutingRule({
@@ -111,10 +155,9 @@ export class EnterpriseIntegrationBusController {
       source_topic: requireString(body.source_topic, 'source_topic', { required: true }),
       condition: body.condition,
       target_topics: body.target_topics,
-      action: body.action || 'forward',
+      action,
       transformation_id: body.transformation_id,
       priority: body.priority,
-      actor_user_id: this.actorId(req),
     });
   }
 
@@ -135,7 +178,6 @@ export class EnterpriseIntegrationBusController {
       source_topic: requireString(body.source_topic, 'source_topic', { required: true }),
       target_topic: requireString(body.target_topic, 'target_topic', { required: true }),
       mapping: body.mapping,
-      actor_user_id: this.actorId(req),
     });
   }
 
@@ -169,6 +211,17 @@ export class EnterpriseIntegrationBusController {
   }
 
   /* ------------------------------------------------------------- Replay jobs */
+  @Get('replay')
+  @Roles(Role.ORG_ADMIN, Role.SYSTEM_ADMIN)
+  async listReplayJobs(@Req() req: any, @Query() query: any) {
+    const { page, limit } = parsePagination(query, { defaultLimit: 25, maxLimit: 100 });
+    return this.bus.listReplayJobs(this.orgId(req), {
+      status: query.status,
+      page,
+      limit,
+    });
+  }
+
   @Post('replay')
   @Roles(Role.ORG_ADMIN, Role.SYSTEM_ADMIN)
   async createReplay(@Body() body: any, @Req() req: any) {
@@ -178,7 +231,6 @@ export class EnterpriseIntegrationBusController {
       name: requireString(body.name, 'name', { required: true }),
       source_topic: requireString(body.source_topic, 'source_topic', { required: true }),
       filter: body.filter,
-      actor_user_id: this.actorId(req),
     });
   }
 

@@ -37,7 +37,6 @@ import {
   ConnectionType,
 } from '../entities/integration-connection.entity';
 import { IntegrationEvent, EventStatus } from '../entities/integration-event.entity';
-import type { Request } from 'express';
 
 @Controller('api/v1/private/enterprise-integration')
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
@@ -57,7 +56,7 @@ export class EnterpriseIntegrationBusController {
   @Post('endpoints')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async createEndpoint(
-    @Req() req: Request,
+    @Req() req: any,
     @Body() dto: CreateIntegrationEndpointDto,
   ) {
     return this.integrationService.createEndpoint(
@@ -70,7 +69,7 @@ export class EnterpriseIntegrationBusController {
   @Get('endpoints')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN, Role.VIEWER)
   async listEndpoints(
-    @Req() req: Request,
+    @Req() req: any,
     @Query('protocol') protocol?: EndpointProtocol,
     @Query('authMethod') authMethod?: EndpointAuthMethod,
     @Query('direction') direction?: EndpointDirection,
@@ -97,7 +96,7 @@ export class EnterpriseIntegrationBusController {
   @Get('endpoints/:id')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN, Role.VIEWER)
   async getEndpoint(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.integrationService.getEndpoint(req.user.organization_id, id);
@@ -106,7 +105,7 @@ export class EnterpriseIntegrationBusController {
   @Put('endpoints/:id')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async updateEndpoint(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateIntegrationEndpointDto,
   ) {
@@ -121,7 +120,7 @@ export class EnterpriseIntegrationBusController {
   @Delete('endpoints/:id')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async deleteEndpoint(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     await this.integrationService.deleteEndpoint(req.user.organization_id, id);
@@ -131,7 +130,7 @@ export class EnterpriseIntegrationBusController {
   @Post('endpoints/:id/test')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async testEndpointConnection(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     // First get the endpoint
@@ -178,7 +177,7 @@ export class EnterpriseIntegrationBusController {
   @Post('connections')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async createConnection(
-    @Req() req: Request,
+    @Req() req: any,
     @Body() dto: CreateIntegrationConnectionDto,
   ) {
     return this.integrationService.createConnection(
@@ -191,7 +190,7 @@ export class EnterpriseIntegrationBusController {
   @Get('connections')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN, Role.VIEWER)
   async listConnections(
-    @Req() req: Request,
+    @Req() req: any,
     @Query('status') status?: ConnectionStatus,
     @Query('type') type?: ConnectionType,
     @Query('endpointId') endpointId?: string,
@@ -217,7 +216,7 @@ export class EnterpriseIntegrationBusController {
   @Get('connections/:id')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN, Role.VIEWER)
   async getConnection(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.integrationService.getConnection(req.user.organization_id, id);
@@ -226,7 +225,7 @@ export class EnterpriseIntegrationBusController {
   @Put('connections/:id')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async updateConnection(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Partial<IntegrationConnection>,
   ) {
@@ -241,7 +240,7 @@ export class EnterpriseIntegrationBusController {
   @Post('connections/:id/test')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async testConnection(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.integrationService.testConnection(id);
@@ -250,7 +249,7 @@ export class EnterpriseIntegrationBusController {
   @Delete('connections/:id')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async deleteConnection(
-    @Req() req: Request,
+    @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     await this.integrationService.deleteConnection(req.user.organization_id, id);
@@ -262,7 +261,7 @@ export class EnterpriseIntegrationBusController {
   @Post('events')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN, Role.SYSTEM)
   async receiveEvent(
-    @Req() req: Request,
+    @Req() req: any,
     @Body() body: {
       endpoint_id: string;
       event_type: string;
@@ -295,7 +294,7 @@ export class EnterpriseIntegrationBusController {
   @Get('events')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN, Role.VIEWER)
   async listEvents(
-    @Req() req: Request,
+    @Req() req: any,
     @Query('status') status?: EventStatus,
     @Query('eventType') eventType?: string,
     @Query('sourceSystem') sourceSystem?: string,
@@ -320,7 +319,7 @@ export class EnterpriseIntegrationBusController {
   @Get('events/export')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN)
   async exportEvents(
-    @Req() req: Request,
+    @Req() req: any,
     @Query('format') format?: 'json' | 'csv' | 'ndjson',
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
@@ -357,7 +356,7 @@ export class EnterpriseIntegrationBusController {
   @Get('health')
   @Roles(Role.ORG_ADMIN, Role.AI_ADMIN, Role.VIEWER)
   async getHealth(
-    @Req() req: Request,
+    @Req() req: any,
   ) {
     return this.integrationService.getIntegrationHealth(req.user.organization_id);
   }

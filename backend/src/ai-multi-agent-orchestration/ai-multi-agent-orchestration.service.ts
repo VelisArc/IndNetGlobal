@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
   Inject,
   forwardRef,
   Logger,
@@ -446,6 +447,27 @@ export class AIAgentOrchestrationService {
     });
 
     return saved;
+  }
+
+  async deleteWorkflow(organizationId: string, workflowId: string, userId: string): Promise<void> {
+    const workflow = await this.getWorkflow(organizationId, workflowId);
+    if (workflow.status !== WorkflowStatus.DRAFT) {
+      throw new BadRequestException('Only draft workflows can be deleted');
+    }
+
+    const executionCount = await this.executionRepo.count({ where: { organizationId, workflowId } });
+    if (executionCount > 0) {
+      throw new ConflictException('A workflow with execution history cannot be deleted');
+    }
+
+    await this.workflowRepo.delete({ id: workflowId, organizationId });
+    await this.auditService.log({
+      organizationId,
+      userId,
+      action: 'ai_workflow.delete',
+      entityType: 'ai_workflow',
+      entityId: workflowId,
+    });
   }
 
   // ==================== WORKFLOW EXECUTION ====================

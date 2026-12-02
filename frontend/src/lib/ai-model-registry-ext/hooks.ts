@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiGet } from '../api';
 import {
   createMonitoringConfig,
   getMonitoringConfig,
@@ -152,9 +153,7 @@ export const useAutoRetrainPolicy = (modelId: string) =>
   useQuery({
     queryKey: ['auto-retrain-policy', modelId],
     queryFn: () =>
-      fetch(`/api/v1/private/ai-model-registry-ext/models/${modelId}/auto-retrain-policy`).then((res) =>
-        res.json()
-      ),
+      apiGet(`/private/ai-model-registry-ext/models/${modelId}/auto-retrain-policy`),
     enabled: !!modelId,
   });
 
@@ -163,9 +162,7 @@ export const useComplianceAudits = (modelId: string) =>
   useQuery({
     queryKey: ['compliance-audits', modelId],
     queryFn: () =>
-      fetch(`/api/v1/private/ai-model-registry-ext/models/${modelId}/compliance-audits`).then((res) =>
-        res.json()
-      ),
+      apiGet(`/private/ai-model-registry-ext/models/${modelId}/compliance-audits`),
     enabled: !!modelId,
   });
 

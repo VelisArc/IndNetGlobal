@@ -156,3 +156,12 @@ export interface QCInspectionCriterion {
   minor: boolean;
   ltpv: boolean;
 }
+
+export interface QCCorrectiveActionPlan {
+  trigger: string;
+  action: string;
+  owner_id: string;
+  due_date: Date;
+  completed: boolean;
+  completed_at?: Date;
+}

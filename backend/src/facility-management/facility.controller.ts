@@ -66,6 +66,12 @@ export class FacilityController {
     return this.service.summary(req.user.organization_id);
   }
 
+  @Get()
+  @Roles(...READ_ROLES)
+  listFacilities(@Req() req: any, @Query('status') status?: FacilityStatus) {
+    return this.service.listFacilities(req.user.organization_id, status);
+  }
+
   @Get('spaces')
   @Roles(...READ_ROLES)
   listSpaces(
@@ -118,6 +124,22 @@ export class FacilityController {
   @Roles(...WRITE_ROLES)
   createAsset(@Req() req: any, @Body() body: Record<string, any>) {
     return this.service.createAsset(this.actor(req), body || {});
+  }
+
+  @Patch('assets/:id')
+  @Roles(...WRITE_ROLES)
+  updateAsset(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, any>,
+  ) {
+    return this.service.updateAsset(this.actor(req), id, body || {});
+  }
+
+  @Delete('assets/:id')
+  @Roles(...WRITE_ROLES)
+  retireAsset(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.retireAsset(this.actor(req), id);
   }
 
   @Get('pm-plans')

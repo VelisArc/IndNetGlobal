@@ -79,7 +79,7 @@ export class SupplyChainOrchestrationController {
   @ApiOperation({ summary: 'List supply chain nodes' })
   @ApiQuery({ name: 'nodeType', required: false, enum: Object.values(NodeType) })
   @ApiQuery({ name: 'status', required: false, enum: Object.values(NodeStatus) })
-  @ApiQuery({ name: 'tearch', required: false, type: String })
+  @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'tierLevel', required: false, type: Number })
   @ApiQuery({ name: 'riskLevel', required: false, type: String })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
@@ -89,10 +89,10 @@ export class SupplyChainOrchestrationController {
     @Query('nodeType') nodeType?: NodeType,
     @Query('status') status?: NodeStatus,
     @Query('search') search?: string,
-    @Query('tierLevel', ParseIntPipe) tierLevel?: number,
+    @Query('tierLevel', new ParseIntPipe({ optional: true })) tierLevel?: number,
     @Query('riskLevel') riskLevel?: string,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ): Promise<{ data: SupplyChainNode[]; total: number }> {
     return this.supplyChainService.findNodes(user.organization_id, {
       nodeType,
@@ -169,7 +169,7 @@ export class SupplyChainOrchestrationController {
   async getNodeHierarchy(
     @CurrentUser() user: User,
     @Param('nodeId', ParseUUIDPipe) nodeId: string,
-    @Query('maxDepth', ParseIntPipe, new DefaultValuePipe(5)) maxDepth = 5,
+    @Query('maxDepth', new DefaultValuePipe(5), ParseIntPipe) maxDepth = 5,
   ): Promise<{ nodes: SupplyChainNode[]; edges: SupplyChainEdge[] }> {
     return this.supplyChainService.getNodeHierarchy(
       user.organization_id,
@@ -210,8 +210,8 @@ export class SupplyChainOrchestrationController {
     @Query('toNodeId') toNodeId?: string,
     @Query('edgeType') edgeType?: EdgeType,
     @Query('status') status?: EdgeStatus,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ): Promise<{ data: SupplyChainEdge[]; total: number }> {
     return this.supplyChainService.findEdges(user.organization_id, {
       fromNodeId,
@@ -297,8 +297,8 @@ export class SupplyChainOrchestrationController {
     @Query('priority') priority?: EventPriority,
     @Query('status') status?: string,
     @Query('sourceNodeId') sourceNodeId?: string,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ): Promise<{ data: SupplyChainEvent[]; total: number }> {
     return this.supplyChainService.findEvents(user.organization_id, {
       eventType,
@@ -385,8 +385,8 @@ export class SupplyChainOrchestrationController {
     @CurrentUser() user: User,
     @Query('status') status?: OrchestrationStatus,
     @Query('search') search?: string,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(20)) limit = 20,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit = 20,
   ): Promise<{ data: SupplyChainOrchestration[]; total: number }> {
     return this.supplyChainService.findOrchestrations(user.organization_id, {
       status,
@@ -443,6 +443,21 @@ export class SupplyChainOrchestrationController {
       orchestrationId,
       user.id,
       body.reason,
+    );
+  }
+
+  @Post('orchestrations/:orchestrationId/pause')
+  @RequirePermissions('supply_chain:write')
+  @ApiOperation({ summary: 'Pause a supply chain orchestration' })
+  @ApiResponse({ status: 200, description: 'Orchestration paused', type: SupplyChainOrchestration })
+  @ApiParam({ name: 'orchestrationId', description: 'Orchestration UUID' })
+  async pauseOrchestration(
+    @CurrentUser() user: User,
+    @Param('orchestrationId', ParseUUIDPipe) orchestrationId: string,
+  ): Promise<SupplyChainOrchestration> {
+    return this.supplyChainService.pauseOrchestration(
+      user.organization_id,
+      orchestrationId,
     );
   }
 

@@ -21,7 +21,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Retail Commerce Platform')
 @ApiBearerAuth()
-@Controller('retail-commerce')
+@Controller(['api/v1/retail-commerce', 'api/v1/private/retail-commerce', 'retail-commerce'])
 @UseGuards(JwtAuthGuard)
 export class RetailCommerceController {
   constructor(private readonly retailService: RetailCommerceService) {}
@@ -54,6 +54,23 @@ export class RetailCommerceController {
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get('channels/:channelId')
+  async findChannelById(
+    @OrganizationContext() organizationId: string,
+    @Param('channelId') channelId: string,
+  ) {
+    return this.retailService.findChannelById(organizationId, channelId);
+  }
+
+  @Put('channels/:channelId')
+  async updateChannel(
+    @OrganizationContext() organizationId: string,
+    @Param('channelId') channelId: string,
+    @Body() updates: Partial<CreateChannelDto>,
+  ) {
+    return this.retailService.updateChannel(organizationId, channelId, updates);
   }
 
   // ==================== Customers ====================
@@ -100,6 +117,37 @@ export class RetailCommerceController {
     @Param('customerId') customerId: string,
   ) {
     return this.retailService.findCustomerById(organizationId, customerId);
+  }
+
+  @Post('customers/:customerId/loyalty')
+  async updateCustomerLoyalty(
+    @OrganizationContext() organizationId: string,
+    @Param('customerId') customerId: string,
+    @Body() body: { lifetimeValue?: number; totalOrders?: number; totalSpent?: number },
+  ) {
+    return this.retailService.updateCustomerLoyalty(
+      organizationId,
+      customerId,
+      body.lifetimeValue,
+      body.totalOrders,
+      body.totalSpent,
+    );
+  }
+
+  @Get('customers/:customerId/insights')
+  async getCustomerInsights(
+    @OrganizationContext() organizationId: string,
+    @Param('customerId') customerId: string,
+  ) {
+    return this.retailService.getCustomerInsights(organizationId, customerId);
+  }
+
+  @Get('customers/:customerId/loyalty-transactions')
+  async listCustomerLoyaltyTransactions(
+    @OrganizationContext() organizationId: string,
+    @Param('customerId') customerId: string,
+  ) {
+    return this.retailService.listCustomerLoyaltyTransactions(organizationId, customerId);
   }
 
   // ==================== Orders ====================
@@ -191,9 +239,10 @@ export class RetailCommerceController {
   @ApiOperation({ summary: 'List payments for an order' })
   @ApiResponse({ status: 200, description: 'List of payments' })
   async findPayments(
+    @OrganizationContext() organizationId: string,
     @Param('orderId') orderId: string,
   ) {
-    return this.retailService.findPayments(orderId);
+    return this.retailService.findPayments(organizationId, orderId);
   }
 
   // ==================== Fulfillments ====================
@@ -206,6 +255,14 @@ export class RetailCommerceController {
     @Body() createFulfillmentDto: CreateFulfillmentDto,
   ) {
     return this.retailService.createFulfillment(organizationId, createFulfillmentDto);
+  }
+
+  @Get('orders/:orderId/fulfillments')
+  async listOrderFulfillments(
+    @OrganizationContext() organizationId: string,
+    @Param('orderId') orderId: string,
+  ) {
+    return this.retailService.listOrderFulfillments(organizationId, orderId);
   }
 
   // ==================== Returns ====================
@@ -309,6 +366,15 @@ export class RetailCommerceController {
     );
   }
 
+  @Post('promotions/:promotionId/apply')
+  async applyPromotion(
+    @OrganizationContext() organizationId: string,
+    @Param('promotionId') promotionId: string,
+    @Body() body: { discountAmount: number },
+  ) {
+    return this.retailService.applyPromotion(organizationId, promotionId, body.discountAmount);
+  }
+
   // ==================== Inventory ====================
 
   @Post('inventory')
@@ -339,6 +405,14 @@ export class RetailCommerceController {
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get('inventory/:inventoryId')
+  async findInventoryById(
+    @OrganizationContext() organizationId: string,
+    @Param('inventoryId') inventoryId: string,
+  ) {
+    return this.retailService.findInventoryById(organizationId, inventoryId);
   }
 
   @Post('inventory/check-availability')
@@ -407,6 +481,40 @@ export class RetailCommerceController {
       new Date(endDate),
       channelId,
     );
+  }
+
+  @Get('analytics/product-performance')
+  async getProductPerformance(
+    @OrganizationContext() organizationId: string,
+    @Query('productId') productId?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.retailService.getProductPerformance(organizationId, {
+      productId,
+      categoryId,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Get('analytics/top-products')
+  async getTopProducts(
+    @OrganizationContext() organizationId: string,
+    @Query('limit') limit?: number,
+    @Query('sortBy') sortBy?: 'revenue' | 'units',
+    @Query('timeframe') timeframe?: '7d' | '30d' | '90d' | '1y',
+  ) {
+    return this.retailService.getTopProducts(organizationId, {
+      limit: limit ? Number(limit) : undefined,
+      sortBy,
+      timeframe,
+    });
   }
 
   // ==================== Loyalty ====================

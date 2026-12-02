@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { apiGet, apiPost } from '@/lib/api';
 
 interface ThreatIndicator {
   id: string;
@@ -22,10 +23,9 @@ export function ThreatIntel() {
   });
 
   useEffect(() => {
-    fetch('/api/v1/private/security/threat-indicators')
-      .then((res) => res.json())
-      .then((data: ThreatIndicator[]) => {
-        setIndicators(data);
+    apiGet<ThreatIndicator[]>('/private/security/threat-indicators')
+      .then((data) => {
+        setIndicators(Array.isArray(data) ? data : []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -34,13 +34,8 @@ export function ThreatIntel() {
   const addIndicator = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/v1/private/security/threat-indicators', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newIndicator),
-      });
-      if (res.ok) {
-        const added = await res.json();
+      const added = await apiPost<ThreatIndicator>('/private/security/threat-indicators', newIndicator);
+      if (added) {
         setIndicators([added, ...indicators]);
         setNewIndicator({ type: '', value: '', description: '' });
       }

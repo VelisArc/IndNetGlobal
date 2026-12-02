@@ -75,22 +75,21 @@ export class PriceOptimizationEngine {
     productId: string,
     supplierId?: string,
   ): Promise<SupplierProfile[]> {
-    let query = this.orderItemRepo
+    const qb = this.orderItemRepo
       .createQueryBuilder('oi')
-      .leftJoin('oi.order', 'po')
-      .leftJoin('po.supplier', 'supplier')
-      .where('po.organization_id = :orgId', { org_id: organizationId })
+      .leftJoin('oi.purchase_order', 'po')
+      .where('po.organization_id = :orgId', { orgId: organizationId })
       .andWhere('oi.product_id = :productId', { productId })
-      .andWhere('po.order_date >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) })
-      .select('DISTINCT supplier.id')
-      .getMany();
+      .andWhere('po.created_at >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) });
 
     if (supplierId) {
-      query = query.filter(q => q.supplier.id === supplierId) as any;
+      qb.andWhere('po.supplier_id = :supplierId', { supplierId });
     }
 
-    const supplierIds = (await query).map(r => r.supplier.id);
-    return this.supplierRepo.findByIds(supplierIds);
+    const rows = await qb.select('DISTINCT po.supplier_id', 'supplier_id').getRawMany();
+    const supplierIds = rows.map(r => r.supplier_id).filter(Boolean);
+    if (supplierIds.length === 0) return [];
+    return this.supplierRepo.findBy({ id: In(supplierIds) });
   }
 
   private async optimizeProductSupplier(
@@ -179,13 +178,13 @@ export class PriceOptimizationEngine {
   ): Promise<{ date: Date; unit_price: number; quantity: number }[]> {
     const items = await this.orderItemRepo
       .createQueryBuilder('oi')
-      .leftJoin('oi.order', 'po')
-      .where('po.organization_id = :orgId', { org_id: organizationId })
+      .leftJoin('oi.purchase_order', 'po')
+      .where('po.organization_id = :orgId', { orgId: organizationId })
       .andWhere('oi.product_id = :productId', { productId })
       .andWhere('po.supplier_id = :supplierId', { supplierId })
-      .andWhere('po.order_date >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) })
-      .orderBy('po.order_date', 'ASC')
-      .select(['po.order_date as date', 'oi.unit_price as unit_price', 'oi.quantity as quantity'])
+      .andWhere('po.created_at >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) })
+      .orderBy('po.created_at', 'ASC')
+      .select(['po.created_at as date', 'oi.unit_price as unit_price', 'oi.quantity as quantity'])
       .getRawMany();
 
     return items.map(i => ({
@@ -324,7 +323,7 @@ export class PriceOptimizationEngine {
     const dutyPct = 0.05;
     const qualityCostPct = 0.02;
     const inventoryCarryingPct = 0.15; // Annual
-    const paymentTermsCost = supplier.payment_terms === 'Net 60' ? 0.015 : 0; // Opportunity cost
+    const paymentTermsCost = (supplier as any).payment_terms === 'Net 60' ? 0.015 : 0; // Opportunity cost
 
     const currentTCO = unitPrice * (1 + shippingPct + dutyPct + qualityCostPct + inventoryCarryingPct / 12 + paymentTermsCost);
     const targetTCO = targetUnitPrice * (1 + shippingPct + dutyPct + qualityCostPct + inventoryCarryingPct / 12 + paymentTermsCost);
@@ -372,11 +371,11 @@ export class PriceOptimizationEngine {
   ): Promise<{ volume: number; spend: number }> {
     const result = await this.orderItemRepo
       .createQueryBuilder('oi')
-      .leftJoin('oi.order', 'po')
-      .where('po.organization_id = :orgId', { org_id: organizationId })
+      .leftJoin('oi.purchase_order', 'po')
+      .where('po.organization_id = :orgId', { orgId: organizationId })
       .andWhere('oi.product_id = :productId', { productId })
       .andWhere('po.supplier_id = :supplierId', { supplierId })
-      .andWhere('po.order_date >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) })
+      .andWhere('po.created_at >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) })
       .select(['SUM(oi.quantity) as volume', 'SUM(oi.total_price) as spend'])
       .getRawOne();
 

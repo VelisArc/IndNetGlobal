@@ -457,5 +457,3 @@ export class SupplierBenchmarksResponseDto {
   @ApiProperty()
   at_risk: any[];
 }
-
-export * from './supplier-intelligence.dto';

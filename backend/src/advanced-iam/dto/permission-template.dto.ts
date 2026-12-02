@@ -65,7 +65,7 @@ export class UpdatePermissionTemplateDto {
   resource_scopes?: Record<string, string[]>;
 
   @IsOptional()
-  @IsEnum('draft' | 'active' | 'deprecated')
+  @IsEnum(['draft', 'active', 'deprecated'])
   status?: string;
 
   @IsOptional()

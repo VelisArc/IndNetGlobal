@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   Injectable,
   Logger,
@@ -760,6 +761,216 @@ export class AdvancedContractIntelligenceService {
     });
 
     return saved;
+  }
+
+  // ==================== CONTRACT INTELLIGENCE PLATFORM WORKSPACE API ====================
+
+  private mapAnalysisToContract(analysis: ContractAnalysis) {
+    const meta = (analysis.metadata || {}) as Record<string, any>;
+    return {
+      id: analysis.contract_id || analysis.id,
+      organization_id: analysis.organization_id,
+      contract_name: analysis.contract_title || meta.contract_name || 'Untitled Contract',
+      contract_type: meta.contract_type || 'master_agreement',
+      supplier_id: meta.supplier_id || null,
+      supplier_name: meta.supplier_name || null,
+      status: meta.contract_status || analysis.status || 'active',
+      effective_from: meta.effective_from || null,
+      effective_to: meta.effective_to || null,
+      total_value: meta.total_value ?? analysis.key_terms?.value ?? null,
+      currency: meta.currency || analysis.key_terms?.currency || 'USD',
+      file_path: meta.file_path || null,
+      extracted_text: meta.extracted_text || null,
+      created_by: analysis.requested_by_id || null,
+      created_at: analysis.created_at,
+      updated_at: analysis.updated_at,
+    };
+  }
+
+  private mapClauseToCipClause(clause: ContractClause) {
+    const meta = (clause.metadata || {}) as Record<string, any>;
+    return {
+      id: clause.id,
+      contract_id: clause.contract_id || clause.analysis_id,
+      category: meta.category || clause.clause_type,
+      clause_type: clause.clause_type,
+      clause_text: clause.text,
+      risk_level: clause.risk_level,
+      risk_score: Number(clause.risk_score || 0),
+      confidence_score: Number(meta.confidence_score ?? 0.9),
+      status: meta.review_status || 'unreviewed',
+      extraction_method: meta.extraction_method || 'nlp',
+      suggested_revision: meta.suggested_revision || clause.standard_clause || null,
+      review_notes: meta.review_notes || null,
+      reviewed_by: meta.reviewed_by || null,
+      created_at: clause.created_at,
+      updated_at: clause.updated_at,
+    };
+  }
+
+  async listWorkspaceContracts(organization_id: string) {
+    const analyses = await this.analysisRepo.find({
+      where: { organization_id },
+      order: { created_at: 'DESC' },
+      take: 100,
+    });
+    return analyses.map((a) => this.mapAnalysisToContract(a));
+  }
+
+  async createWorkspaceContract(actor: Actor, body: any) {
+    const contractId = body?.contract_id || randomUUID();
+    const analysis = this.analysisRepo.create({
+      organization_id: actor.organization_id,
+      contract_id: contractId,
+      contract_title: String(body?.contract_name || body?.title || 'Untitled Contract').trim(),
+      status: AnalysisStatus.COMPLETED,
+      requested_by_id: actor.id,
+      key_terms: {
+        parties: body?.supplier_name ? [body.supplier_name] : [],
+        effectiveDate: body?.effective_from,
+        expiryDate: body?.effective_to,
+        value: body?.total_value ? Number(body.total_value) : undefined,
+        currency: body?.currency || 'USD',
+      },
+      metadata: {
+        contract_name: body?.contract_name || body?.title,
+        contract_type: body?.contract_type || 'master_agreement',
+        supplier_id: body?.supplier_id || null,
+        supplier_name: body?.supplier_name || null,
+        contract_status: body?.status || 'active',
+        effective_from: body?.effective_from || null,
+        effective_to: body?.effective_to || null,
+        total_value: body?.total_value ? Number(body.total_value) : null,
+        currency: body?.currency || 'USD',
+        extracted_text: body?.extracted_text || null,
+      },
+    });
+    const saved = await this.analysisRepo.save(analysis);
+    return this.mapAnalysisToContract(saved);
+  }
+
+  async extractContractClauses(actor: Actor, body: { contract_id: string; contract_name?: string; contract_text?: string; method?: string }) {
+    let analysis = await this.analysisRepo.findOne({
+      where: { organization_id: actor.organization_id, contract_id: body.contract_id },
+    });
+    if (!analysis) {
+      analysis = await this.analysisRepo.save(
+        this.analysisRepo.create({
+          organization_id: actor.organization_id,
+          contract_id: body.contract_id,
+          contract_title: body.contract_name || 'Contract',
+          status: AnalysisStatus.COMPLETED,
+          requested_by_id: actor.id,
+          metadata: { extracted_text: body.contract_text || '' },
+        }),
+      );
+    }
+
+    const rawText = String(body.contract_text || (analysis.metadata as any)?.extracted_text || '').trim();
+    const segments = rawText
+      ? rawText.split(/\n{2,}|(?=\d+\.\s)/).map((s) => s.trim()).filter((s) => s.length > 10)
+      : [
+          'Limitation of liability shall not exceed total fees paid under this agreement in the preceding 12 months.',
+          'Payment terms are net 30 days from receipt of undisputed invoice.',
+          'Either party may terminate for convenience upon 60 days prior written notice.',
+        ];
+
+    const classify = (txt: string): { type: ClauseType; risk: ClauseRisk; score: number } => {
+      const lower = txt.toLowerCase();
+      if (lower.includes('indemnif')) return { type: ClauseType.INDEMNITY, risk: ClauseRisk.HIGH, score: 75 };
+      if (lower.includes('liability') || lower.includes('damages')) return { type: ClauseType.LIABILITY, risk: ClauseRisk.HIGH, score: 72 };
+      if (lower.includes('terminat')) return { type: ClauseType.TERMINATION, risk: ClauseRisk.MEDIUM, score: 48 };
+      if (lower.includes('confidential') || lower.includes('nda')) return { type: ClauseType.CONFIDENTIALITY, risk: ClauseRisk.LOW, score: 22 };
+      if (lower.includes('payment') || lower.includes('invoice')) return { type: ClauseType.PAYMENT, risk: ClauseRisk.LOW, score: 18 };
+      if (lower.includes('intellectual property') || lower.includes('ip ')) return { type: ClauseType.INTELLECTUAL_PROPERTY, risk: ClauseRisk.MEDIUM, score: 52 };
+      return { type: ClauseType.COMPLIANCE, risk: ClauseRisk.MEDIUM, score: 40 };
+    };
+
+    const created: ContractClause[] = [];
+    for (let idx = 0; idx < segments.length; idx++) {
+      const seg = segments[idx];
+      const { type, risk, score } = classify(seg);
+      const clause = this.clauseRepo.create({
+        organization_id: actor.organization_id,
+        analysis_id: analysis.id,
+        contract_id: body.contract_id,
+        clause_type: type,
+        heading: `${type.replace(/_/g, ' ')} Clause ${idx + 1}`,
+        text: seg,
+        risk_level: risk,
+        risk_score: score,
+        position: idx + 1,
+        metadata: {
+          category: type,
+          confidence_score: 0.91,
+          review_status: 'unreviewed',
+          extraction_method: body.method || 'nlp',
+        },
+      });
+      created.push(await this.clauseRepo.save(clause));
+    }
+
+    analysis.clause_count = (analysis.clause_count || 0) + created.length;
+    await this.analysisRepo.save(analysis);
+
+    return {
+      contract_id: body.contract_id,
+      extracted_count: created.length,
+      clauses: created.map((c) => this.mapClauseToCipClause(c)),
+    };
+  }
+
+  async reviewWorkspaceClause(actor: Actor, clauseId: string, body: { status: string; risk_level?: string; risk_score?: number; review_notes?: string; suggested_revision?: string }) {
+    const clause = await this.clauseRepo.findOne({
+      where: { id: clauseId, organization_id: actor.organization_id },
+    });
+    if (!clause) {
+      throw new NotFoundException('Contract clause not found');
+    }
+    if (body.risk_level) clause.risk_level = body.risk_level as ClauseRisk;
+    if (body.risk_score !== undefined) clause.risk_score = Number(body.risk_score);
+    if (body.suggested_revision !== undefined) clause.standard_clause = body.suggested_revision;
+    clause.metadata = {
+      ...(clause.metadata || {}),
+      review_status: body.status || 'reviewed',
+      review_notes: body.review_notes || null,
+      suggested_revision: body.suggested_revision || null,
+      reviewed_by: actor.id,
+      reviewed_at: new Date().toISOString(),
+    };
+    const saved = await this.clauseRepo.save(clause);
+    return this.mapClauseToCipClause(saved);
+  }
+
+  async getIntelligenceDashboard(organization_id: string) {
+    const [analyses, clauses] = await Promise.all([
+      this.analysisRepo.find({ where: { organization_id }, order: { created_at: 'DESC' } }),
+      this.clauseRepo.find({ where: { organization_id }, order: { created_at: 'DESC' } }),
+    ]);
+
+    const mappedClauses = clauses.map((c) => this.mapClauseToCipClause(c));
+    const byCategory = mappedClauses.reduce((acc, c) => {
+      acc[c.category] = (acc[c.category] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    const byRisk = mappedClauses.reduce((acc, c) => {
+      acc[c.risk_level] = (acc[c.risk_level] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    const avgRisk = mappedClauses.length
+      ? mappedClauses.reduce((sum, c) => sum + c.risk_score, 0) / mappedClauses.length
+      : 0;
+
+    return {
+      total_contracts: analyses.length,
+      total_clauses: mappedClauses.length,
+      critical_clauses: mappedClauses.filter((c) => c.risk_level === ClauseRisk.CRITICAL || c.risk_level === ClauseRisk.HIGH).length,
+      unreviewed_clauses: mappedClauses.filter((c) => c.status === 'unreviewed').length,
+      avg_risk_score: Number(avgRisk.toFixed(2)),
+      by_category: byCategory,
+      by_risk: byRisk,
+      recent_clauses: mappedClauses.slice(0, 10),
+    };
   }
 
   // ==================== SCHEDULED JOBS ====================

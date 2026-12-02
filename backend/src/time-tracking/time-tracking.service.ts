@@ -310,6 +310,22 @@ export class TimeTrackingService {
 
   // ==================== TIMESHEETS ====================
 
+  async listTimesheets(
+    organizationId: string,
+    filters: { status?: TimesheetStatus | 'all'; userId?: string; limit?: number } = {},
+  ): Promise<Timesheet[]> {
+    const limit = Math.min(200, Math.max(1, Number(filters.limit) || 100));
+    return this.timesheetRepo.find({
+      where: {
+        organizationId,
+        ...(filters.status && filters.status !== 'all' ? { status: filters.status } : {}),
+        ...(filters.userId ? { userId: filters.userId } : {}),
+      },
+      order: { weekStart: 'DESC', createdAt: 'DESC' },
+      take: limit,
+    });
+  }
+
   async submitTimesheet(
     organizationId: string,
     userId: string,
@@ -331,7 +347,7 @@ export class TimeTrackingService {
       where: {
         organizationId,
         userId,
-        entryDate: [MoreThan(weekStart), LessThan(weekEnd)],
+        entryDate: Between(weekStart, weekEnd),
         status: In(['submitted', 'approved']),
       },
     });
@@ -527,7 +543,7 @@ export class TimeTrackingService {
       byType[e.type] = (byType[e.type] ?? 0) + 1;
       if (e.type === 'overtime') overtimeHours += Number(e.hours);
       else regularHours += Number(e.hours);
-      if (e.status === 'pending') pending++;
+      if (e.status === 'submitted' || e.status === 'draft') pending++;
       else if (e.status === 'approved') approved++;
       else if (e.status === 'rejected') rejected++;
     }

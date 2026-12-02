@@ -12,7 +12,8 @@
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 
 import { GenerativeContractIntelligenceService } from './generative-contract-intelligence.service';
 import {
@@ -44,7 +45,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 @ApiTags('Generative Contract Intelligence')
 @ApiBearerAuth()
 @Controller('api/v1/private/generative-contract-intelligence')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class GenerativeContractIntelligenceController {
   constructor(private readonly service: GenerativeContractIntelligenceService) {}
 

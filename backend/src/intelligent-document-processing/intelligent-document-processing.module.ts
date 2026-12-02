@@ -61,5 +61,3 @@ import { AuthModule } from '../auth/auth.module';
   exports: [TypeOrmModule],
 })
 export class IntelligentDocumentProcessingModule {}
-
-export * from './intelligent-document-processing.module';

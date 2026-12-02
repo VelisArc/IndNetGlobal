@@ -606,5 +606,3 @@ export class CategoryTaxonomyResponseDto {
   @ApiProperty()
   categoryManager: any;
 }
-
-export * from './spend-analytics.dto';

@@ -110,6 +110,14 @@ export default function EIBPage() {
     },
   });
 
+  const replayPublishedMessage = useMutation({
+    mutationFn: ({ id }: { id: string }) => apiClient.post(`/private/eib/messages/${id}/replay`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['eib-messages'] });
+      queryClient.invalidateQueries({ queryKey: ['eib-metrics'] });
+    },
+  });
+
   const discardMessage = useMutation({
     mutationFn: ({ id }: { id: string }) => apiClient.post(`/private/eib/dead-letters/${id}/discard`),
     onSuccess: () => {
@@ -220,7 +228,7 @@ export default function EIBPage() {
                       <Space>
                         <Button type="link" icon={<EyeOutlined />} size="small" onClick={() => alert(JSON.stringify(record.payload, null, 2))}>Payload</Button>
                         {record.status === 'failed' && (
-                          <Button type="link" icon={<BugOutlined />} danger size="small" onClick={() => void replayMessage.mutate({ id: record.id })}>Replay</Button>
+                          <Button type="link" icon={<BugOutlined />} danger size="small" onClick={() => void replayPublishedMessage.mutate({ id: record.id })}>Replay</Button>
                         )}
                       </Space>
                     ),

@@ -137,13 +137,13 @@ export class IotEdgeComputingService {
 
     const saved: EdgeDevice = await this.deviceRepo.save(device);
     await this.log(orgId, actorId, 'iot.device.created', 'iot_edge_device', saved.id, {
-      device_id: saved.device_id,
-      type: saved.device_type,
+      device_id: saved.deviceId,
+      type: saved.deviceType,
     });
     await this.emit(orgId, 'iot.device.created', {
-      device_id: saved.device_id,
+      device_id: saved.deviceId,
       name: saved.name,
-      type: saved.device_type,
+      type: saved.deviceType,
     });
     return saved;
   }
@@ -231,7 +231,7 @@ export class IotEdgeComputingService {
     device.isActive = false;
     await this.deviceRepo.save(device);
     await this.log(orgId, actorId, 'iot.device.deleted', 'iot_edge_device', id, {
-      device_id: device.device_id,
+      device_id: device.deviceId,
     });
     return { deleted: true };
   }
@@ -557,7 +557,7 @@ export class IotEdgeComputingService {
     await this.emit(orgId, 'iot.command.created', {
       command_id: saved.id,
       device_id: dto.device_id,
-      type: saved.command_type,
+      type: saved.commandType,
       status: saved.status,
     });
     return saved;
@@ -767,8 +767,8 @@ export class IotEdgeComputingService {
     if (!alert) throw new NotFoundException('Alert not found');
 
     alert.status = AlertStatus.ACKNOWLEDGED;
-    alert.acknowledged_by = actorId || null;
-    alert.acknowledged_at = new Date();
+    alert.acknowledgedBy = actorId || null;
+    alert.acknowledgedAt = new Date();
 
     const saved = await this.alertRepo.save(alert);
     await this.log(orgId, actorId, 'iot.alert.acknowledged', 'iot_edge_alert', id, {
@@ -789,8 +789,8 @@ export class IotEdgeComputingService {
     if (!alert) throw new NotFoundException('Alert not found');
 
     alert.status = AlertStatus.RESOLVED;
-    alert.resolved_at = new Date();
-    alert.resolution_notes = notes || null;
+    alert.resolvedAt = new Date();
+    alert.resolutionNotes = notes || null;
 
     const saved = await this.alertRepo.save(alert);
     await this.log(orgId, actorId, 'iot.alert.resolved', 'iot_edge_alert', id, {

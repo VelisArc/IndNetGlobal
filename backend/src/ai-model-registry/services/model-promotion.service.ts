@@ -651,23 +651,25 @@ export class ModelPromotionService {
       if (currentVersionIndex < versions.length - 1) {
         const previousVersion = versions[currentVersionIndex + 1];
 
-        const rollbackDeployment = await this.deploymentRepo.save({
-          organization_id: organizationId,
-          model_id: execution.request.model_id,
-          version_id: previousVersion.id,
-          name: `rollback-${currentDeployment.name}-${Date.now()}`,
-          status: DeploymentStatus.PENDING,
-          target: currentDeployment.target,
-          strategy: DeploymentStrategy.ROLLING,
-          configuration: currentDeployment.configuration,
-          rollback_info: {
-            previous_deployment_id: currentDeployment.id,
-            reason,
-            rolled_back_at: new Date(),
-            rolled_back_by: userId,
-          },
-          created_by: userId,
-        });
+        const rollbackDeployment = await this.deploymentRepo.save(
+          this.deploymentRepo.create({
+            organization_id: organizationId,
+            model_id: execution.request.model_id,
+            version_id: previousVersion.id,
+            name: `rollback-${currentDeployment.name}-${Date.now()}`,
+            status: DeploymentStatus.PENDING,
+            target: currentDeployment.target,
+            strategy: DeploymentStrategy.ROLLING,
+            configuration: currentDeployment.configuration,
+            rollback_info: {
+              previous_deployment_id: currentDeployment.id,
+              reason,
+              rolled_back_at: new Date(),
+              rolled_back_by: userId,
+            },
+            created_by: userId,
+          }),
+        );
 
         execution.rollback_deployment_id = rollbackDeployment.id;
 
@@ -723,25 +725,27 @@ export class ModelPromotionService {
     }
 
     // Create canary deployment
-    const canaryDeployment = await this.deploymentRepo.save({
-      organization_id: organizationId,
-      model_id: modelId,
-      version_id: versionId,
-      name: `${model.name}-canary-${Date.now()}`,
-      status: DeploymentStatus.PENDING,
-      target: currentDeployment.target,
-      strategy: DeploymentStrategy.CANARY,
-      configuration: {
-        ...currentDeployment.configuration,
-        traffic_split: {
-          [currentDeployment.version_id]: 100 - config.traffic_percentage,
-          [versionId]: config.traffic_percentage,
+    const canaryDeployment = await this.deploymentRepo.save(
+      this.deploymentRepo.create({
+        organization_id: organizationId,
+        model_id: modelId,
+        version_id: versionId,
+        name: `${model.name}-canary-${Date.now()}`,
+        status: DeploymentStatus.PENDING,
+        target: currentDeployment.target,
+        strategy: DeploymentStrategy.CANARY,
+        configuration: {
+          ...currentDeployment.configuration,
+          traffic_split: {
+            [currentDeployment.version_id]: 100 - config.traffic_percentage,
+            [versionId]: config.traffic_percentage,
+          },
+          canary_config: config,
         },
-        canary_config: config,
-      },
-      created_by: userId,
-      tags: ['canary'],
-    });
+        created_by: userId,
+        tags: ['canary'],
+      }),
+    );
 
     canaryDeployment.status = DeploymentStatus.DEPLOYING;
     await this.deploymentRepo.save(canaryDeployment);

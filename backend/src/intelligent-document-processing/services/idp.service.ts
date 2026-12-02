@@ -1309,5 +1309,3 @@ export class IDPService implements OnModuleInit {
     return { items, total };
   }
 }
-
-export * from './idp.service';

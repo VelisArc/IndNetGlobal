@@ -121,7 +121,7 @@ export const aiMlPlatformApi = {
   },
 
   async getModelVersion(id: string, organizationId: string): Promise<MLModelVersion> {
-    return apiClient.get(`/ai-ml-platform/versions/${encodeURIComponent(id)}?orgId=${encodeURIComponent(organizationId)}`);
+    return apiClient.get(`/ai-ml-platform/models/versions/${encodeURIComponent(id)}?orgId=${encodeURIComponent(organizationId)}`);
   },
 
   async approveModelVersion(
@@ -130,7 +130,7 @@ export const aiMlPlatformApi = {
     userId: string,
     notes?: string
   ): Promise<MLModelVersion> {
-    return apiClient.post(`/ai-ml-platform/versions/${encodeURIComponent(id)}/approve?orgId=${encodeURIComponent(organizationId)}`, {
+    return apiClient.post(`/ai-ml-platform/models/versions/${encodeURIComponent(id)}/approve?orgId=${encodeURIComponent(organizationId)}`, {
       userId,
       notes,
     });
@@ -142,7 +142,7 @@ export const aiMlPlatformApi = {
     userId: string,
     deploymentConfig: Record<string, any>
   ): Promise<MLModelVersion> {
-    return apiClient.post(`/ai-ml-platform/versions/${encodeURIComponent(id)}/deploy?orgId=${encodeURIComponent(organizationId)}`, {
+    return apiClient.post(`/ai-ml-platform/models/versions/${encodeURIComponent(id)}/deploy?orgId=${encodeURIComponent(organizationId)}`, {
       userId,
       deploymentConfig,
     });
@@ -227,7 +227,7 @@ export const aiMlPlatformApi = {
 
   async createFeatureGroup(dto: CreateMLFeatureGroupDto & { organizationId: string; userId: string }): Promise<MLFeatureGroup> {
     const { organizationId, userId, ...groupData } = dto;
-    return apiClient.post(`/ai-ml-platform/feature-groups?orgId=${encodeURIComponent(organizationId)}`, {
+    return apiClient.post(`/ai-ml-platform/feature-store/feature-groups?orgId=${encodeURIComponent(organizationId)}`, {
       ...groupData,
       createdById: userId,
       status: 'draft',
@@ -236,7 +236,7 @@ export const aiMlPlatformApi = {
 
   async createFeature(dto: CreateMLFeatureDto & { organizationId: string; userId: string }): Promise<MLFeature> {
     const { organizationId, userId, ...featureData } = dto;
-    return apiClient.post(`/ai-ml-platform/features?orgId=${encodeURIComponent(organizationId)}`, {
+    return apiClient.post(`/ai-ml-platform/feature-store/features?orgId=${encodeURIComponent(organizationId)}`, {
       ...featureData,
       createdById: userId,
       status: 'draft',
@@ -253,7 +253,7 @@ export const aiMlPlatformApi = {
         params.set(key, String(value));
       }
     });
-    return apiClient.get(`/ai-ml-platform/features?orgId=${encodeURIComponent(organizationId)}&${params.toString()}`);
+    return apiClient.get(`/ai-ml-platform/feature-store/features?orgId=${encodeURIComponent(organizationId)}&${params.toString()}`);
   },
 
   async getFeatureValues(
@@ -261,7 +261,7 @@ export const aiMlPlatformApi = {
     featureGroupId: string,
     dto: GetFeatureValuesDto
   ): Promise<Record<string, any>> {
-    return apiClient.post(`/ai-ml-platform/feature-groups/${encodeURIComponent(featureGroupId)}/values?orgId=${encodeURIComponent(organizationId)}`, dto);
+    return apiClient.post(`/ai-ml-platform/feature-store/feature-groups/${encodeURIComponent(featureGroupId)}/values?orgId=${encodeURIComponent(organizationId)}`, dto);
   },
 
   async promoteFeature(
@@ -269,7 +269,7 @@ export const aiMlPlatformApi = {
     organizationId: string,
     userId: string
   ): Promise<MLFeature> {
-    return apiClient.post(`/ai-ml-platform/features/${encodeURIComponent(featureId)}/promote?orgId=${encodeURIComponent(organizationId)}`, {
+    return apiClient.post(`/ai-ml-platform/models/features/${encodeURIComponent(featureId)}/promote?orgId=${encodeURIComponent(organizationId)}`, {
       userId,
     });
   },
@@ -393,7 +393,7 @@ export const aiMlPlatformApi = {
   },
 
   updatePipeline(id: string, organizationId: string, dto: Partial<MLPipeline>): Promise<MLPipeline> {
-    return apiClient.patch(`/ai-ml-platform/pipelines/${encodeURIComponent(id)}?orgId=${encodeURIComponent(organizationId)}`, dto);
+    return apiClient.put(`/ai-ml-platform/pipelines/${encodeURIComponent(id)}?orgId=${encodeURIComponent(organizationId)}`, dto);
   },
 
   deletePipeline(id: string, organizationId: string): Promise<void> {
@@ -401,11 +401,11 @@ export const aiMlPlatformApi = {
   },
 
   stopPipelineRun(runId: string, organizationId: string, userId: string): Promise<MLPipelineRun> {
-    return apiClient.post(`/ai-ml-platform/runs/${encodeURIComponent(runId)}/stop?orgId=${encodeURIComponent(organizationId)}`, { userId });
+    return apiClient.post(`/ai-ml-platform/pipelines/runs/${encodeURIComponent(runId)}/stop?orgId=${encodeURIComponent(organizationId)}`, { userId });
   },
 
   getPipelineRun(runId: string, organizationId: string): Promise<MLPipelineRun> {
-    return apiClient.get(`/ai-ml-platform/runs/${encodeURIComponent(runId)}?orgId=${encodeURIComponent(organizationId)}`);
+    return apiClient.get(`/ai-ml-platform/pipelines/runs/${encodeURIComponent(runId)}?orgId=${encodeURIComponent(organizationId)}`);
   },
 
   validatePipeline(pipelineId: string, organizationId: string, validationResults: { valid: boolean; errors: string[]; warnings: string[] }): Promise<MLPipeline> {
@@ -460,11 +460,11 @@ export const aiMlPlatformApi = {
   },
 
   getTrial(trialId: string, organizationId: string): Promise<MLExperimentTrial> {
-    return apiClient.get(`/ai-ml-platform/trials/${encodeURIComponent(trialId)}?orgId=${encodeURIComponent(organizationId)}`);
+    return apiClient.get(`/ai-ml-platform/experiments/trials/${encodeURIComponent(trialId)}?orgId=${encodeURIComponent(organizationId)}`);
   },
 
   completeTrial(trialId: string, organizationId: string, body: { metrics: Record<string, number>; artifactPath?: string; status?: 'completed' | 'failed' | 'skipped'; error?: string }): Promise<MLExperimentTrial> {
-    return apiClient.post(`/ai-ml-platform/trials/${encodeURIComponent(trialId)}/complete?orgId=${encodeURIComponent(organizationId)}`, body);
+    return apiClient.post(`/ai-ml-platform/experiments/trials/${encodeURIComponent(trialId)}/complete?orgId=${encodeURIComponent(organizationId)}`, body);
   },
 
   // ==================== Experiment Results ====================

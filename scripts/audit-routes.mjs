@@ -9,7 +9,8 @@ const METHODS = new Map(['Get', 'Post', 'Put', 'Patch', 'Delete', 'Head', 'Optio
 function walk(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => {
     const file = path.join(directory, entry.name);
-    return entry.isDirectory() ? walk(file) : file.endsWith('.controller.ts') ? [file] : [];
+    if (entry.isDirectory()) return walk(file);
+    return file.endsWith('.controller.ts') || /^controller.*\.ts$/i.test(entry.name) ? [file] : [];
   });
 }
 function decorators(node) {

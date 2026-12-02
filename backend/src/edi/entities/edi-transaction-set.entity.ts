@@ -110,6 +110,6 @@ export class EdiTransactionSet {
   @UpdateDateColumn()
   updated_at!: Date;
 
-  @OneToMany(() => EdiSegment, (segment) => segment.transactionSet, { cascade: true })
+  @OneToMany(() => EdiSegment, (segment) => segment.transaction, { cascade: true })
   segmentsRel?: EdiSegment[];
 }

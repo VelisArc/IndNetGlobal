@@ -22,12 +22,10 @@ import {
   ConflictException,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual, In as TypeORMIn } from 'typeorm';
+import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
+import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual, In as TypeORMIn, DataSource } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { InjectConnection } from 'nestjs-typeorm';
-import { Connection } from 'typeorm';
 
 import {
   ModelEntity,
@@ -60,7 +58,7 @@ export interface ModelMetricComparison {
 export interface ModelComparisonRow {
   id: string;
   name: string;
-  type: string;
+  type: ModelType;
   metrics_comparison: Record<string, ModelMetricComparison>;
   recommendation: 'promote' | 'demote' | 'keep' | 'retire';
 }
@@ -208,8 +206,14 @@ export class AiModelRegistryEnhancedService {
     private readonly auditService: AuditService,
     private readonly domainEvents: DomainEventsService,
     private readonly notificationsService: NotificationsService,
-    @InjectConnection() private readonly connection: Connection,
+    @InjectDataSource() private readonly connection: DataSource,
   ) {}
+
+  async getModel(organizationId: string, modelId: string): Promise<ModelEntity | null> {
+    return this.modelRepo.findOne({
+      where: { id: modelId, organization_id: organizationId },
+    });
+  }
 
   /**
    * Create an enhanced model with business context and requirements

@@ -311,7 +311,7 @@ export default function SustainabilityPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(supplierFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/sustainability/suppliers?${params}`);
+      const res = await apiClient.get(`/private/sustainability/supplier-assessments?${params}`);
       return res.data as SupplierSustainabilityResponse;
     },
   });
@@ -322,7 +322,7 @@ export default function SustainabilityPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(productFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/sustainability/products?${params}`);
+      const res = await apiClient.get(`/private/sustainability/product-sustainability?${params}`);
       return res.data as ProductSustainabilityResponse;
     },
   });

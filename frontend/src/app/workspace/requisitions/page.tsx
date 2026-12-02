@@ -16,7 +16,7 @@ import {
   ThumbsUp,
   XCircle,
 } from '@/components/icons/lucide-fallback';
-import { apiGet, apiPost, apiPatch, apiErrorMessage } from '@/lib/api';
+import { apiGet, apiPost, apiPut, apiErrorMessage } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -155,7 +155,7 @@ export default function RequisitionsPage() {
     e.preventDefault();
     try {
       if (editingRequisition) {
-        await apiPatch(`/private/requisitions/${editingRequisition.id}`, requisitionForm);
+        await apiPut(`/private/requisitions/${editingRequisition.id}`, requisitionForm);
         toast.success('Requisition updated successfully');
       } else {
         await apiPost('/private/requisitions', requisitionForm);

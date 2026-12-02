@@ -548,6 +548,8 @@ import { ConsignmentModule } from './consignment-inventory/consignment.module';
 // Data Import & Validation Hub — bulk import with field mapping, validation and transactional commit
 import { DataImportModule } from './data-import/data-import.module';
 import { B2bCommerceCheckoutModule } from './b2b-commerce-checkout/b2b-commerce-checkout.module';
+import { AiAgentExecutionEngineModule } from './ai-agent-execution-engine/ai-agent-execution-engine.module';
+import { PerformanceModule as PerformanceManagementModule } from './performance-management/performance.module';
 
 // ============================================================
 // INDUSTRY-GRADE EXPANSION CYCLE — dormant subsystems activated
@@ -908,7 +910,6 @@ import { P2PMatchModule } from './p2p-match/p2p-match.module';
     FinancialManagementModule,
     ContractManagementModule,
     ApiGatewayAdvancedModule,
-    // AdvancedAnalyticsPlatformModule,
     BiModule,
     // New Expansion Modules (built this cycle)
     FeatureTargetingModule,
@@ -1011,7 +1012,7 @@ import { P2PMatchModule } from './p2p-match/p2p-match.module';
     OrganizationSecuritySettingsModule,
     // New cycle — Supply Chain Orchestration & Control Tower
     SupplyChainOrchestrationModule,
-    
+
     // New cycle — Enterprise Intelligence & Autonomous Operations
     EnterpriseIntegrationBusModule,
     MasterDataManagementModule,
@@ -1028,8 +1029,10 @@ import { P2PMatchModule } from './p2p-match/p2p-match.module';
     HazmatModule,
     EpodModule,
     ConsignmentModule,
-    
+
     // AI Agent Execution Engine - Full orchestration, worker pools, monitoring    // Data Import & Validation Hub
+    AiAgentExecutionEngineModule,
+    PerformanceManagementModule,
     DataImportModule,
     // B2B Commerce Checkout — cart, multi-supplier split checkout, payment splits
     B2bCommerceCheckoutModule,

@@ -714,5 +714,3 @@ export class ReportSubscription {
   @UpdateDateColumn()
   updated_at: Date;
 }
-
-export * from './advanced-reporting.entity';

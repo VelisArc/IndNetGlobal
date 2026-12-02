@@ -111,13 +111,13 @@ export default function BudgetsPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(filters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/budgets/budgets?${params}`);
+      const res = await apiClient.get(`/private/budgets?${params}`);
       return res.data as BudgetResponse;
     },
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: Partial<Budget>) => apiClient.post('/private/budgets/budgets', data),
+    mutationFn: (data: Partial<Budget>) => apiClient.post('/private/budgets', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budgets'] });
       setModalVisible(false);
@@ -126,7 +126,7 @@ export default function BudgetsPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<Budget> }) => apiClient.put(`/private/budgets/budgets/${id}`, data),
+    mutationFn: ({ id, data }: { id: string; data: Partial<Budget> }) => apiClient.patch(`/private/budgets/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budgets'] });
       setModalVisible(false);

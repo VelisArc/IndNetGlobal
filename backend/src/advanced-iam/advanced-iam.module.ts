@@ -10,6 +10,8 @@ import {
 } from './entities/jit-access.entity';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { User } from '../iam/entities/user.entity';
+import { AdvancedIamController as ExtendedAdvancedIamController } from '../iam/controllers/advanced-iam.controller';
 
 @Module({
   imports: [
@@ -21,9 +23,10 @@ import { NotificationsModule } from '../notifications/notifications.module';
       SessionAnalytics,
       JustInTimeAccessRequest,
       RoleHierarchy,
+      User,
     ]),
   ],
-  controllers: [AdvancedIamController],
+  controllers: [AdvancedIamController, ExtendedAdvancedIamController],
   providers: [AdvancedIamService],
   exports: [AdvancedIamService],
 })

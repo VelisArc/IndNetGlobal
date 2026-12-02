@@ -107,3 +107,19 @@ The Enterprise Integration Bus provides a comprehensive platform for managing cr
 - TLS required for production endpoints
 - Rate limiting on event ingestion
 - Audit logging for all operations
+
+## Persisted Message Bus
+
+The authenticated message bus is available under `/api/v1/private/eib`. All message, schema, routing, replay and dead-letter queries are scoped to the caller's organization.
+
+- `POST /publish` validates a payload against the active topic schema, persists it, and applies enabled routing rules.
+- `GET /messages` and `GET /messages/:id` inspect the persisted message ledger.
+- `POST /messages/consume` leases due messages for a topic to a named consumer; `POST /messages/:id/ack` acknowledges delivery.
+- `POST /messages/:id/fail` schedules a bounded retry with exponential backoff and creates a dead letter after the retry limit.
+- `POST /messages/:id/replay` creates a fresh pending message linked to the source message.
+- `POST` and `GET` on `/schemas`, `/routing`, and `/transformations` manage tenant-owned message contracts and routing behavior.
+- `GET /dead-letters`, `POST /dead-letters/:id/replay`, and `POST /dead-letters/:id/discard` support dead-letter recovery.
+- `POST /replay` requeues matching messages from a topic and records a replay job; `GET /replay` and `GET /replay/:id` report its result.
+- `GET /metrics` returns message counts by status and topic, open dead letters, and pending retries.
+
+The additive `EibMessageBus` migration creates the message bus tables and the endpoint capability columns. SQLite development databases create the same schema through TypeORM synchronization.

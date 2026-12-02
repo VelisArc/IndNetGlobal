@@ -272,6 +272,14 @@ export class AutoReplenishmentController {
     return this.ar.getProcurementIntelligence(days ? Number(days) : 90);
   }
 
+  // ==================== SUPPLIER PERFORMANCE ====================
+
+  @Get('supplier-performance')
+  @Roles(...readRoles)
+  async listSupplierPerformance() {
+    return this.ar.listSupplierPerformance();
+  }
+
   // ==================== REPLENISHMENT ANALYSIS ====================
 
   @Get('replenishment-analysis/:itemId')
@@ -280,5 +288,17 @@ export class AutoReplenishmentController {
     @Param('itemId') itemId: string,
   ) {
     return this.ar.getReplenishmentAnalysis(itemId);
+  }
+}
+
+@Controller('api/v1/private/suppliers')
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+export class PrivateSuppliersController {
+  constructor(private readonly ar: AutoReplenishmentService) {}
+
+  @Get(':supplierId/performance')
+  @Roles(...readRoles)
+  async getSupplierPerformance(@Param('supplierId') supplierId: string) {
+    return this.ar.getSupplierPerformance(supplierId);
   }
 }

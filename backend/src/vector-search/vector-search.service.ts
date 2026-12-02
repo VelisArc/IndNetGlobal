@@ -100,14 +100,14 @@ export class VectorSearchService implements OnModuleInit {
 
       if (!defaultModel) continue;
 
-      for (const content_type of Object.values(VectorContentType)) {
+      for (const contentType of Object.values(VectorContentType)) {
         const existing = await this.vectorIndexRepo.findOne({
           where: { organizationId: org.id, contentType, isDefault: true },
         });
 
         if (!existing) {
           await this.vectorIndexService.createIndex(org.id, {
-            name: `Default ${content_type} Index`,
+            name: `Default ${contentType} Index`,
             contentType,
             embeddingModelId: defaultModel.id,
             isDefault: true,
@@ -122,17 +122,17 @@ export class VectorSearchService implements OnModuleInit {
   async indexDocument(request: IndexDocumentRequest): Promise<VectorSearchEntity> {
     const embeddingResponse = await this.embeddingService.generateEmbeddings({
       texts: [request.content],
-      organizationId: request.organizationId,
+      organizationId: request.organization_id,
     });
 
     const embedding = embeddingResponse.embeddings[0];
 
     let vectorDoc = await this.vectorSearchRepo.findOne({
       where: {
-        organizationId: request.organizationId,
-        entityId: request.entityId,
-        entityType: request.entityType,
-        content_type: request.contentType,
+        organization_id: request.organization_id,
+        entity_id: request.entity_id,
+        entity_type: request.entity_type,
+        content_type: request.content_type,
       },
     });
 
@@ -149,10 +149,10 @@ export class VectorSearchService implements OnModuleInit {
       vectorDoc.is_deleted = false;
     } else {
       vectorDoc = this.vectorSearchRepo.create({
-        organizationId: request.organizationId,
-        content_type: request.contentType,
-        entityId: request.entityId,
-        entityType: request.entityType,
+        organization_id: request.organization_id,
+        content_type: request.content_type,
+        entity_id: request.entity_id,
+        entity_type: request.entity_type,
         content: request.content,
         metadata: request.metadata || {},
         filters: request.filters || {},
@@ -170,7 +170,7 @@ export class VectorSearchService implements OnModuleInit {
 
     const defaultIndex = await this.vectorIndexService.getDefaultIndex(
       request.organization_id,
-      request.contentType,
+      request.content_type,
     );
 
     if (defaultIndex && defaultIndex.status === 'ready') {
@@ -190,7 +190,7 @@ export class VectorSearchService implements OnModuleInit {
 
       const embeddingResponse = await this.embeddingService.generateEmbeddings({
         texts,
-        organization_id: batch[0].organization_id,
+        organizationId: batch[0].organization_id,
       });
 
       const vectorDocs: VectorSearchEntity[] = [];
@@ -204,7 +204,7 @@ export class VectorSearchService implements OnModuleInit {
             organization_id: doc.organization_id,
             entity_id: doc.entity_id,
             entity_type: doc.entity_type,
-            content_type: doc.contentType,
+            content_type: doc.content_type,
           },
         });
 
@@ -222,7 +222,7 @@ export class VectorSearchService implements OnModuleInit {
         } else {
           vectorDoc = this.vectorSearchRepo.create({
             organization_id: doc.organization_id,
-            content_type: doc.contentType,
+            content_type: doc.content_type,
             entity_id: doc.entity_id,
             entity_type: doc.entity_type,
             content: doc.content,
@@ -286,7 +286,7 @@ export class VectorSearchService implements OnModuleInit {
     if (request.searchType === 'hybrid') {
       const hybridResponse = await this.hybridSearchService.search({
         query: request.query,
-        organizationId: request.organizationId,
+        organizationId: request.organization_id,
         userId: request.userId,
         sessionId: request.sessionId,
         contentTypes: request.contentTypes,
@@ -305,8 +305,8 @@ export class VectorSearchService implements OnModuleInit {
           score: r.fusedScore,
           content: r.content,
           metadata: r.metadata,
-          entity_id: r.entity_id,
-          entity_type: r.entity_type,
+          entity_id: r.entityId,
+          entity_type: r.entityType,
           content_type: r.contentType,
           matchedTerms: r.matchedTerms,
           explanation: `Vector: ${r.vectorScore.toFixed(4)}, Keyword: ${r.keywordScore.toFixed(4)}, Fused: ${r.fusedScore.toFixed(4)}`,
@@ -320,7 +320,7 @@ export class VectorSearchService implements OnModuleInit {
 
     const semanticResponse = await this.semanticSearchService.search({
       query: request.query,
-      organizationId: request.organizationId,
+      organizationId: request.organization_id,
       userId: request.userId,
       sessionId: request.sessionId,
       contentTypes: request.contentTypes,
@@ -333,7 +333,17 @@ export class VectorSearchService implements OnModuleInit {
     });
 
     return {
-      results: semanticResponse.results,
+      results: semanticResponse.results.map((r) => ({
+        id: r.id,
+        score: r.score,
+        content: r.content,
+        metadata: r.metadata,
+        entity_id: r.entityId,
+        entity_type: r.entityType,
+        content_type: r.contentType,
+        highlights: r.highlights,
+        explanation: r.explanation,
+      })),
       query: request.query,
       rewrittenQuery: semanticResponse.rewrittenQuery,
       totalResults: semanticResponse.totalResults,
@@ -350,15 +360,25 @@ export class VectorSearchService implements OnModuleInit {
     topK: number = 10,
   ): Promise<SearchResponse> {
     const response = await this.semanticSearchService.findSimilar({
-      entity_id,
-      entity_type,
-      organization_id,
-      contentType,
+      entityId: entity_id,
+      entityType: entity_type,
+      organizationId: organization_id,
+      contentType: content_type,
       topK,
     });
 
     return {
-      results: response.results,
+      results: response.results.map((r) => ({
+        id: r.id,
+        score: r.score,
+        content: r.content,
+        metadata: r.metadata,
+        entity_id: r.entityId,
+        entity_type: r.entityType,
+        content_type: r.contentType,
+        highlights: r.highlights,
+        explanation: r.explanation,
+      })),
       query: response.query,
       totalResults: response.totalResults,
       searchTimeMs: response.searchTimeMs,

@@ -80,7 +80,7 @@ export class AiSupplierScorecardMetric {
   @Column('decimal', { precision: 5, scale: 2, nullable: true })
   weightedScore: number;
 
-  @Column({ name: 'benchmark_value', 'decimal': { precision: 10, scale: 4 }, nullable: true })
+  @Column({ name: 'benchmark_value', type: 'decimal', precision: 10, scale: 4, nullable: true })
   benchmarkValue: number;
 
   @Column({ name: 'benchmark_source', nullable: true })

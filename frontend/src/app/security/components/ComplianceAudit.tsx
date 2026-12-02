@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { apiGet, apiPost } from '@/lib/api';
 
 interface ComplianceAudit {
   id: string;
@@ -26,10 +27,9 @@ export function ComplianceAudit() {
   });
 
   useEffect(() => {
-    fetch('/api/v1/private/security/compliance/audit?limit=50')
-      .then((res) => res.json())
-      .then((data: any) => {
-        setAudits(data || []);
+    apiGet<ComplianceAudit[]>('/private/security/compliance/audit?limit=50')
+      .then((data) => {
+        setAudits(Array.isArray(data) ? data : []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -38,13 +38,8 @@ export function ComplianceAudit() {
   const createAudit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/v1/private/security/compliance/audit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newAudit),
-      });
-      if (res.ok) {
-        const added = await res.json();
+      const added = await apiPost<ComplianceAudit>('/private/security/compliance/audit', newAudit);
+      if (added) {
         setAudits([added, ...audits]);
         setNewAudit({ audit_type: '', related_entity_id: '', action_performed: '', compliance_standard: 'GDPR', is_compliant: true });
       }

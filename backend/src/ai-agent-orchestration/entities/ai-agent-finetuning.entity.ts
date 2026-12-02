@@ -14,6 +14,7 @@ import { User } from '../../iam/entities/user.entity';
 import { AiAgent } from './ai-agent.entity';
 
 export enum FinetuningStatus {
+  DRAFT = 'draft',
   PENDING = 'pending',
   PREPARING = 'preparing',
   TRAINING = 'training',
@@ -26,6 +27,7 @@ export enum FinetuningStatus {
 
 export enum FinetuningMethod {
   FULL = 'full',
+  FULL_FINE_TUNING = 'full_finetuning',
   LORA = 'lora',
   QLORA = 'qlora',
   PREFIX_TUNING = 'prefix_tuning',
@@ -39,10 +41,13 @@ export enum BaseModelProvider {
   OPENAI = 'openai',
   ANTHROPIC = 'anthropic',
   HUGGINGFACE = 'huggingface',
+  HUGGING_FACE = 'huggingface',
   COHERE = 'cohere',
   GOOGLE = 'google',
   AZURE = 'azure',
   AWS = 'aws',
+  MISTRAL = 'mistral',
+  LLAMA = 'llama',
   LOCAL = 'local',
   CUSTOM = 'custom',
 }
@@ -50,12 +55,15 @@ export enum BaseModelProvider {
 export enum DatasetType {
   INSTRUCTION = 'instruction',
   CHAT = 'chat',
+  CONVERSATION = 'conversation',
+  TEXT = 'text',
   COMPLETION = 'completion',
   CLASSIFICATION = 'classification',
   QA = 'qa',
   SUMMARIZATION = 'summarization',
   TRANSLATION = 'translation',
   CODE = 'code',
+  EMBEDDING = 'embedding',
   MULTIMODAL = 'multimodal',
   CUSTOM = 'custom',
 }
@@ -122,6 +130,9 @@ export class AiAgentFinetuningJob {
   @Column({ name: 'base_model_version', length: 100, nullable: true })
   baseModelVersion: string;
 
+  @Column({ name: 'dataset_id', type: 'uuid', nullable: true })
+  datasetId?: string;
+
   @Column({ type: 'simple-json', default: '{}' })
   hyperparameters: {
     learningRate: number;
@@ -131,8 +142,8 @@ export class AiAgentFinetuningJob {
     weightDecay: number;
     maxSeqLength: number;
     gradientAccumulationSteps: number;
-    optimizer: 'adamw' | 'adam' | 'sgd' | 'adafactor';
-    scheduler: 'linear' | 'cosine' | 'constant' | 'cosine_with_restarts';
+    optimizer: 'adamw' | 'adam' | 'sgd' | 'adafactor' | 'rmsprop';
+    scheduler: 'linear' | 'cosine' | 'constant' | 'cosine_with_restarts' | 'reduce_on_plateau';
     loraRank: number;
     loraAlpha: number;
     loraDropout: number;
@@ -146,15 +157,17 @@ export class AiAgentFinetuningJob {
     type: DatasetType;
     name: string;
     description: string;
-    format: 'jsonl' | 'csv' | 'parquet' | 'huggingface' | 'custom';
+    format: string;
     trainSplit: number;
     validationSplit: number;
     testSplit: number;
+    maxSeqLength?: number;
+    packing?: boolean;
     totalSamples: number;
     trainSamples: number;
     validationSamples: number;
     testSamples: number;
-    dataSource: 'upload' | 'database' | 'api' | 'synthetic' | 'existing_job';
+    dataSource: 'upload' | 'database' | 'api' | 'synthetic' | 'existing_job' | 'huggingface';
     sourceConfig: Record<string, any>;
     preprocessing: {
       tokenizer: string;
@@ -353,10 +366,10 @@ export class AiAgentFinetuningDataset {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'job_id', type: 'uuid' })
-  jobId: string;
+  @Column({ name: 'job_id', type: 'uuid', nullable: true })
+  jobId?: string | null;
 
-  @ManyToOne(() => AiAgentFinetuningJob, { onDelete: 'CASCADE' })
+  @ManyToOne(() => AiAgentFinetuningJob, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'job_id' })
   job: AiAgentFinetuningJob;
 
@@ -449,6 +462,9 @@ export class AiAgentFinetuningDataset {
 
   @Column({ type: 'boolean', default: false, name: 'is_active' })
   isActive: boolean;
+
+  @Column({ type: 'simple-json', default: '{}' })
+  metadata: Record<string, any>;
 
   @Column({ type: Date, nullable: true, name: 'deleted_at' })
   deletedAt: Date;
@@ -626,6 +642,7 @@ export class AiAgentModelRegistry {
   deployment: {
     endpoint: string | null;
     environment: string | null;
+    deployedAt?: string | null;
     replicas: number;
     autoScaling: boolean;
     minReplicas: number;
@@ -765,6 +782,12 @@ export class AiAgentPromptTemplate {
     metrics: Record<string, number>;
     lastEvaluatedAt: string | null;
   };
+
+  @Column({ type: 'simple-json', default: '{}' })
+  guardrails: Record<string, any>;
+
+  @Column({ type: 'simple-json', default: '{}' })
+  metadata: Record<string, any>;
 
   @Column({ type: 'int', default: 1, name: 'version' })
   version: number;

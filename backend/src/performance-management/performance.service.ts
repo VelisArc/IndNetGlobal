@@ -15,7 +15,9 @@ import {
   Competency,
   CompetencyRating,
   CycleStatus,
+  CycleFrequency,
   GoalStatus,
+  GoalType,
   ReviewType,
   ReviewStatus,
   CompetencyLevel,
@@ -243,7 +245,7 @@ export class PerformanceService {
       overallRating: dto.overall_rating != null ? Math.max(0, Math.min(5, Number(dto.overall_rating))) : null,
       strengths: dto.strengths ?? null,
       improvements: dto.improvements ?? null,
-      developmentPlan: dto.development_plan ?? null,
+      development_plan: dto.development_plan ?? null,
       comments: dto.comments ?? null,
     });
     const saved = await this.reviews.save(entity);
@@ -280,7 +282,7 @@ export class PerformanceService {
       overallRating: dto.overall_rating != null ? Math.max(0, Math.min(5, Number(dto.overall_rating))) : entity.overallRating,
       strengths: dto.strengths ?? entity.strengths,
       improvements: dto.improvements ?? entity.improvements,
-      developmentPlan: dto.development_plan ?? entity.developmentPlan,
+      development_plan: dto.development_plan ?? entity.development_plan,
       comments: dto.comments ?? entity.comments,
     });
     if (dto.status === 'submitted' && !entity.submittedAt) entity.submittedAt = new Date();

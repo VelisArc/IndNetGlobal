@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { apiGet } from '@/lib/api';
 
 interface SecurityEvent {
   id: string;
@@ -22,10 +23,9 @@ export function SecurityEvents() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    fetch('/api/v1/private/security/events/enhanced?limit=50')
-      .then((res) => res.json())
-      .then((data: any) => {
-        setEvents(data.events || []);
+    apiGet<{ events?: SecurityEvent[] }>('/private/security/events/enhanced?limit=50')
+      .then((data) => {
+        setEvents(data?.events || []);
         setLoading(false);
       })
       .catch(() => setLoading(false));

@@ -10,12 +10,12 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { EdiTradingPartner } from './entities/edi-trading-partner.entity';
-import { EdiInterchange } from './entities/edi-interchange.entity';
+import { EdiInterchange, EdiDirection, EdiInterchangeStatus } from './entities/edi-interchange.entity';
 import { EdiTransactionSet } from './entities/edi-transaction-set.entity';
 import { EdiSegment } from './entities/edi-segment.entity';
 import { EdiMessage } from './entities/edi-message.entity';
-import { EdiAcknowledgment } from './entities/edi-acknowledgment.entity';
-import { EdiMapping } from './entities/edi-mapping.entity';
+import { EdiAcknowledgment, EdiAckStatus } from './entities/edi-acknowledgment.entity';
+import { EdiMapping, EdiMappingStatus } from './entities/edi-mapping.entity';
 import { EdiTranslationJob } from './entities/edi-translation-job.entity';
 import { EdiMailbox } from './entities/edi-mailbox.entity';
 import { EdiX12ParserService } from './services/edi-x12-parser.service';
@@ -226,11 +226,11 @@ export class EdiService {
   async getPartnerStats(orgId: string, partnerId: string) {
     const partner = await this.getPartner(orgId, partnerId);
     const interchanges = await this.interchangeRepo.find({
-      where: { organization_id: orgId, partner_id: partnerId },
+      where: { organizationId: orgId, partnerId: partner.id },
     });
-    const sent = interchanges.filter((i) => i.direction === 'OUTBOUND').length;
-    const received = interchanges.filter((i) => i.direction === 'INBOUND').length;
-    const errored = interchanges.filter((i) => i.status === 'ERRORED').length;
+    const sent = interchanges.filter((i) => i.direction === EdiDirection.OUTBOUND).length;
+    const received = interchanges.filter((i) => i.direction === EdiDirection.INBOUND).length;
+    const errored = interchanges.filter((i) => i.status === EdiInterchangeStatus.FAILED).length;
     return {
       partner_id: partner.partner_id,
       partner_name: partner.partner_name,
@@ -274,14 +274,19 @@ export class EdiService {
     } catch (error) {
       // Persist the failed interchange for audit/repair
       const interchange = this.interchangeRepo.create({
-        organization_id: orgId,
-        partner_id: partner?.id,
-        interchange_id: `FAIL-${Date.now()}`,
-        direction: 'INBOUND',
-        standard,
-        status: 'ERRORED',
-        raw_payload: dto.payload,
-        error_message: (error as Error).message,
+        organizationId: orgId,
+        partnerId: partner?.id ?? '',
+        direction: EdiDirection.INBOUND,
+        protocol: standard.toLowerCase(),
+        controlNumber: `FAIL-${Date.now()}`,
+        senderId: 'UNKNOWN',
+        receiverId: 'UNKNOWN',
+        senderQualifier: 'ZZ',
+        receiverQualifier: 'ZZ',
+        rawPayload: dto.payload,
+        status: EdiInterchangeStatus.FAILED,
+        errorMessage: (error as Error).message,
+        createdBy: actor.id,
       });
       await this.interchangeRepo.save(interchange);
 
@@ -310,18 +315,28 @@ export class EdiService {
     parsed: any,
   ) {
     const interchange = this.interchangeRepo.create({
-      organization_id: orgId,
-      partner_id: partner?.id,
-      interchange_id: parsed.interchange.control_id,
-      direction: 'INBOUND',
-      standard: parsed.standard,
-      sender_id: parsed.interchange.sender_id,
-      receiver_id: parsed.interchange.receiver_id,
-      version: parsed.interchange.version,
-      status: 'PARSED',
-      raw_payload: rawPayload,
-      parsed_header: parsed.interchange,
-      transaction_count: parsed.transactions.length,
+      organizationId: orgId,
+      partnerId: partner?.id ?? '',
+      direction: EdiDirection.INBOUND,
+      protocol: String(parsed.standard || 'x12').toLowerCase(),
+      controlNumber: parsed.interchange.control_id,
+      senderId: parsed.interchange.sender_id || 'UNKNOWN',
+      receiverId: parsed.interchange.receiver_id || 'UNKNOWN',
+      senderQualifier: parsed.interchange.sender_qualifier || 'ZZ',
+      receiverQualifier: parsed.interchange.receiver_qualifier || 'ZZ',
+      rawPayload,
+      functionalGroups: [
+        {
+          id: parsed.interchange.control_id,
+          controlNumber: parsed.interchange.control_id,
+          transactionCount: parsed.transactions.length,
+          status: 'processed',
+        },
+      ],
+      status: EdiInterchangeStatus.PROCESSED,
+      receivedAt: new Date(),
+      processedAt: new Date(),
+      createdBy: actorId,
     });
     const savedInterchange = await this.interchangeRepo.save(interchange);
 
@@ -343,11 +358,16 @@ export class EdiService {
       // Persist segments
       const segments = (tx.segments || []).map((seg: any, idx: number) =>
         this.segmentRepo.create({
-          transaction_set_id: savedTx.id,
-          position: idx,
-          segment_code: seg.code,
-          elements: seg.elements,
-          element_descriptions: seg.element_descriptions,
+          organizationId: orgId,
+          transactionId: savedTx.id,
+          segmentId: seg.code,
+          segmentOrder: idx,
+          elements: Array.isArray(seg.elements)
+            ? seg.elements.map((value: any, pos: number) => ({
+                position: pos + 1,
+                value: String(value ?? ''),
+              }))
+            : null,
         }),
       );
       if (segments.length) await this.segmentRepo.save(segments);
@@ -369,7 +389,7 @@ export class EdiService {
       resource_type: 'edi_interchange',
       resource_id: savedInterchange.id,
       metadata: {
-        interchange_id: savedInterchange.interchange_id,
+        interchange_id: savedInterchange.controlNumber,
         standard: parsed.standard,
         transaction_count: transactionSets.length,
         partner_id: partner?.partner_id,
@@ -394,10 +414,10 @@ export class EdiService {
     const partner = await this.getPartnerByPartnerId(orgId, dto.partner_id);
 
     const mapping = dto.mapping_id
-      ? await this.mappingRepo.findOne({ id: dto.mapping_id, organization_id: orgId })
+      ? await this.mappingRepo.findOne({ where: { id: dto.mapping_id, organizationId: orgId } })
       : await this.mappingService.getDefaultMapping(orgId, dto.transaction_type, 'OUTBOUND');
 
-    const generated = this.translator.toEdi({
+    const generated = await this.translator.toEdi({
       standard: partner.standard as any,
       transaction_type: dto.transaction_type,
       data: dto.data,
@@ -413,18 +433,27 @@ export class EdiService {
 
     // Persist outbound interchange
     const interchange = this.interchangeRepo.create({
-      organization_id: orgId,
-      partner_id: partner.id,
-      interchange_id: generated.interchange.control_id,
-      direction: 'OUTBOUND',
-      standard: partner.standard as any,
-      sender_id: generated.interchange.sender_id,
-      receiver_id: generated.interchange.receiver_id,
-      version: generated.interchange.version,
-      status: 'SENT',
-      raw_payload: generated.edi,
-      parsed_header: generated.interchange,
-      transaction_count: generated.transactions.length,
+      organizationId: orgId,
+      partnerId: partner.id,
+      direction: EdiDirection.OUTBOUND,
+      protocol: String(partner.protocol || 'as2').toLowerCase(),
+      controlNumber: generated.interchange.control_id,
+      senderId: generated.interchange.sender_id || 'INETGLOBAL',
+      receiverId: generated.interchange.receiver_id || partner.partner_id,
+      senderQualifier: generated.interchange.sender_qualifier || 'ZZ',
+      receiverQualifier: generated.interchange.receiver_qualifier || 'ZZ',
+      rawPayload: generated.edi,
+      functionalGroups: [
+        {
+          id: generated.interchange.control_id,
+          controlNumber: generated.interchange.control_id,
+          transactionCount: generated.transactions.length,
+          status: 'processed',
+        },
+      ],
+      status: EdiInterchangeStatus.PROCESSED,
+      processedAt: new Date(),
+      createdBy: actor.id,
     });
     const savedInterchange = await this.interchangeRepo.save(interchange);
 
@@ -434,9 +463,13 @@ export class EdiService {
         interchange_id: savedInterchange.id,
         transaction_id: tx.control_number,
         transaction_type: tx.transaction_type as any,
-        reference_number: tx.reference_number,
-        status: 'SENT',
-        segments: tx.segments,
+        reference_number: tx.reference_number ?? undefined,
+        status: 'PARSED',
+        segments: tx.segments.map((seg: any, idx: number) => ({
+          id: `${tx.control_number}-${idx}`,
+          code: seg.code,
+          elements: seg.elements,
+        })),
         parsed_data: tx.parsed_data,
         acknowledgment_required: true,
       });
@@ -463,7 +496,7 @@ export class EdiService {
       resource_type: 'edi_interchange',
       resource_id: savedInterchange.id,
       metadata: {
-        interchange_id: savedInterchange.interchange_id,
+        interchange_id: savedInterchange.controlNumber,
         standard: partner.standard,
         transaction_type: dto.transaction_type,
         partner_id: partner.partner_id,
@@ -504,7 +537,7 @@ export class EdiService {
 
     try {
       const result = await this.translator.toDomain({
-        standard: (tx.interchange?.standard || 'X12') as any,
+        standard: (tx.interchange?.protocol?.toUpperCase() || 'X12') as any,
         transaction_type: tx.transaction_type,
         parsed_data: tx.parsed_data || {},
         segments: tx.segments || [],
@@ -563,24 +596,32 @@ export class EdiService {
     note?: string,
   ) {
     const interchange = await this.interchangeRepo.findOne({
-      where: { id: interchangeId, organization_id: orgId },
+      where: { id: interchangeId, organizationId: orgId },
     });
     if (!interchange) throw new NotFoundException('Interchange not found');
 
+    const txSets = await this.transactionSetRepo.find({
+      where: { interchange_id: interchangeId, organization_id: orgId },
+    });
     const ack = await this.acknowledgmentService.generateFunctionalAck({
       organization_id: orgId,
       original_interchange_id: interchangeId,
-      partner_id: interchange.partner_id,
-      standard: interchange.standard as any,
+      partner_id: interchange.partnerId,
+      standard: (interchange.protocol || 'X12').toUpperCase() as any,
       result,
       note,
-      transactions: await this.transactionSetRepo.find({
-        where: { interchange_id: interchangeId, organization_id: orgId },
-      }),
+      transactions: txSets.map((t) => ({
+        id: t.id,
+        transaction_id: t.transaction_id,
+        transaction_type: t.transaction_type,
+        reference_number: t.reference_number ?? null,
+        status: t.status,
+        validation_errors: t.validation_errors,
+      })),
     });
 
-    interchange.acknowledgment_id = ack.id;
-    interchange.status = 'ACKNOWLEDGED';
+    interchange.ackSent = true;
+    interchange.status = EdiInterchangeStatus.ACKNOWLEDGED;
     await this.interchangeRepo.save(interchange);
 
     await this.auditService.log({
@@ -599,14 +640,14 @@ export class EdiService {
     orgId: string,
     { page = 1, limit = 20, ack_type, status }: any = {},
   ) {
-    const where: any = { organization_id: orgId };
-    if (ack_type) where.ack_type = ack_type;
+    const where: any = { organizationId: orgId };
+    if (ack_type) where.ackType = ack_type;
     if (status) where.status = status;
     const take = Math.min(Number(limit), 100);
     const skip = (Math.max(Number(page), 1) - 1) * take;
     const [items, total] = await this.acknowledgmentRepo.findAndCount({
       where,
-      order: { created_at: 'DESC' },
+      order: { createdAt: 'DESC' },
       take,
       skip,
     });
@@ -664,14 +705,14 @@ export class EdiService {
   // ------------------------------------------------------------------
 
   async listMappings(orgId: string, { page = 1, limit = 20, transaction_type, direction }: any = {}) {
-    const where: any = { organization_id: orgId };
-    if (transaction_type) where.transaction_type = transaction_type;
-    if (direction) where.direction = direction;
+    const where: any = { organizationId: orgId };
+    if (transaction_type) where.transactionType = transaction_type;
+    if (direction) where.direction = String(direction).toLowerCase();
     const take = Math.min(Number(limit), 100);
     const skip = (Math.max(Number(page), 1) - 1) * take;
     const [items, total] = await this.mappingRepo.findAndCount({
       where,
-      order: { updated_at: 'DESC' },
+      order: { updatedAt: 'DESC' },
       take,
       skip,
     });
@@ -679,17 +720,24 @@ export class EdiService {
   }
 
   async getMapping(orgId: string, id: string) {
-    const mapping = await this.mappingRepo.findOne({ where: { id, organization_id: orgId } });
+    const mapping = await this.mappingRepo.findOne({ where: { id, organizationId: orgId } });
     if (!mapping) throw new NotFoundException('Mapping not found');
     return mapping;
   }
 
   async createMapping(orgId: string, actorId: string, dto: any) {
     const mapping = this.mappingRepo.create({
-      ...dto,
-      organization_id: orgId,
-      status: dto.status ?? 'DRAFT',
-      usage_count: 0,
+      organizationId: orgId,
+      mappingName: dto.mappingName ?? dto.mapping_name ?? 'Untitled Mapping',
+      direction: (dto.direction ? String(dto.direction).toLowerCase() : 'inbound') as 'inbound' | 'outbound',
+      transactionType: dto.transactionType ?? dto.transaction_type ?? '850',
+      sourceProtocol: dto.sourceProtocol ?? dto.standard ?? 'X12',
+      sourceSchema: dto.sourceSchema ?? dto.source_schema ?? null,
+      targetSchema: dto.targetSchema ?? dto.target_schema ?? null,
+      fieldMappings: dto.fieldMappings ?? dto.segment_mappings ?? [],
+      description: dto.description ?? null,
+      status: (dto.status ? String(dto.status).toLowerCase() : EdiMappingStatus.DRAFT) as EdiMappingStatus,
+      createdBy: actorId,
     });
     const saved = await this.mappingRepo.save(mapping);
 
@@ -699,7 +747,7 @@ export class EdiService {
       action: 'edi.mapping.create',
       resource_type: 'edi_mapping',
       resource_id: saved.id,
-      metadata: { mapping_name: saved.mapping_name, transaction_type: saved.transaction_type },
+      metadata: { mapping_name: saved.mappingName, transaction_type: saved.transactionType },
     });
 
     return saved;
@@ -709,10 +757,15 @@ export class EdiService {
     const mapping = await this.getMapping(orgId, id);
     // Deactivate other active mappings for same transaction_type + direction
     await this.mappingRepo.update(
-      { organization_id: orgId, transaction_type: mapping.transaction_type, direction: mapping.direction, status: 'ACTIVE' },
-      { status: 'INACTIVE' },
+      {
+        organizationId: orgId,
+        transactionType: mapping.transactionType,
+        direction: mapping.direction,
+        status: EdiMappingStatus.ACTIVE,
+      },
+      { status: EdiMappingStatus.INACTIVE },
     );
-    mapping.status = 'ACTIVE';
+    mapping.status = EdiMappingStatus.ACTIVE;
     const saved = await this.mappingRepo.save(mapping);
 
     await this.auditService.log({
@@ -721,7 +774,7 @@ export class EdiService {
       action: 'edi.mapping.activate',
       resource_type: 'edi_mapping',
       resource_id: saved.id,
-      metadata: { mapping_name: saved.mapping_name },
+      metadata: { mapping_name: saved.mappingName },
     });
 
     return saved;
@@ -734,22 +787,22 @@ export class EdiService {
   async getDashboard(orgId: string) {
     const [partners, interchanges, messages, acknowledgments] = await Promise.all([
       this.partnerRepo.count({ where: { organization_id: orgId } }),
-      this.interchangeRepo.count({ where: { organization_id: orgId } }),
+      this.interchangeRepo.count({ where: { organizationId: orgId } }),
       this.messageRepo.count({ where: { organization_id: orgId } }),
-      this.acknowledgmentRepo.count({ where: { organization_id: orgId } }),
+      this.acknowledgmentRepo.count({ where: { organizationId: orgId } }),
     ]);
 
     const inbound = await this.interchangeRepo.count({
-      where: { organization_id: orgId, direction: 'INBOUND' },
+      where: { organizationId: orgId, direction: EdiDirection.INBOUND },
     });
     const outbound = await this.interchangeRepo.count({
-      where: { organization_id: orgId, direction: 'OUTBOUND' },
+      where: { organizationId: orgId, direction: EdiDirection.OUTBOUND },
     });
     const errored = await this.interchangeRepo.count({
-      where: { organization_id: orgId, status: 'ERRORED' },
+      where: { organizationId: orgId, status: EdiInterchangeStatus.FAILED },
     });
     const pendingAck = await this.acknowledgmentRepo.count({
-      where: { organization_id: orgId, status: 'PENDING' },
+      where: { organizationId: orgId, status: EdiAckStatus.PENDING },
     });
 
     return {
@@ -786,7 +839,7 @@ export class EdiService {
       id: i.id,
       organizationId: i.organizationId,
       partnerId: i.partnerId,
-      partnerName: partnerMap.get(i.partnerId)?.name ?? null,
+      partnerName: partnerMap.get(i.partnerId)?.partner_name ?? null,
       direction: i.direction,
       protocol: i.protocol,
       controlNumber: i.controlNumber,
@@ -826,10 +879,10 @@ export class EdiService {
     const [totalPartners, activePartners, totalInterchanges, pendingInterchanges, failedInterchanges, totalTransactions] =
       await Promise.all([
         this.partnerRepo.count({ where: { organization_id: orgId } }),
-        this.partnerRepo.count({ where: { organization_id: orgId, status: 'active' } }),
-        this.interchangeRepo.count({ where: { organization_id: orgId } }),
-        this.interchangeRepo.count({ where: { organization_id: orgId, status: 'received' } }),
-        this.interchangeRepo.count({ where: { organization_id: orgId, status: 'failed' } }),
+        this.partnerRepo.count({ where: { organization_id: orgId, status: 'ACTIVE' } }),
+        this.interchangeRepo.count({ where: { organizationId: orgId } }),
+        this.interchangeRepo.count({ where: { organizationId: orgId, status: EdiInterchangeStatus.RECEIVED } }),
+        this.interchangeRepo.count({ where: { organizationId: orgId, status: EdiInterchangeStatus.FAILED } }),
         this.transactionSetRepo.count({ where: { organization_id: orgId } }),
       ]);
     return {

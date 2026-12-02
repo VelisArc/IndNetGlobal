@@ -44,7 +44,7 @@ export class ContractDeployment {
   @Column({ type: 'uuid', name: 'contract_id' })
   contractId: string;
 
-  @Column({ type: 'varchar', length=200, name: 'contract_name', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'contract_name', nullable: true })
   contractName: string | null;
 
   @Column({
@@ -62,16 +62,16 @@ export class ContractDeployment {
   })
   network: Network;
 
-  @Column({ type: 'varchar', length=100, name: 'contract_address', nullable: true })
+  @Column({ type: 'varchar', length: 100, name: 'contract_address', nullable: true })
   contractAddress: string | null;
 
-  @Column({ type: 'varchar', length=200, name: 'deployer_address', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'deployer_address', nullable: true })
   deployerAddress: string | null;
 
   @Column({ type: 'text', name: 'transaction_hash', nullable: true })
   transactionHash: string | null;
 
-  @Column({ type: 'varchar', length=100, name: 'block_number', nullable: true })
+  @Column({ type: 'varchar', length: 100, name: 'block_number', nullable: true })
   blockNumber: string | null;
 
   @Column({ type: 'bigint', name: 'gas_used', nullable: true })

@@ -121,7 +121,7 @@ export class FederatedModel {
   @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
-  @Column({ type: 'varchar', length=200, name: 'created_by_name', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'created_by_name', nullable: true })
   createdByName: string | null;
 
   @CreateDateColumn({ name: 'created_at' })

@@ -12,6 +12,7 @@ import {
   CPMCapacityPlan,
   CPMDemandPlan,
   CPMBoMLine,
+  DemandPlanStatus,
   MRPPlanStatus,
   ScheduleStatus,
   CapacityStatus,
@@ -26,8 +27,8 @@ export class CPMAdvancedPlanningService {
   private readonly logger = new Logger(CPMAdvancedPlanningService.name);
 
   constructor(
-    @InjectRepository(CPMMMRPlan)
-    private readonly mrpPlanRepo: Repository<CPMMMRPlan>,
+    @InjectRepository(CPMMRPlan)
+    private readonly mrpPlanRepo: Repository<CPMMRPlan>,
     @InjectRepository(CPMProductionSchedule)
     private readonly scheduleRepo: Repository<CPMProductionSchedule>,
     @InjectRepository(CPMCapacityPlan)
@@ -57,7 +58,7 @@ export class CPMAdvancedPlanningService {
       constraints?: Record<string, any>;
       actorId?: string;
     } = {},
-  ): Promise<CPMMMRPlan> {
+  ): Promise<CPMMRPlan> {
     const plan = this.mrpPlanRepo.create({
       organization_id: organizationId,
       plan_type: planType,

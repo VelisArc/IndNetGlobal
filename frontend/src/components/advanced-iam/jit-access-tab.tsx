@@ -19,6 +19,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useQuery } from '@tanstack/react-query';
 import { useOrgId } from '@/hooks/useOrgId';
+import { apiGet, apiPost } from '@/lib/api';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 
@@ -29,10 +30,8 @@ export function JITAccessTab() {
 
   const { data: activeJIT, isLoading } = useQuery({
     queryKey: ['jit-access-active', orgId, user?.id],
-    queryFn: async () => {
-      const response = await fetch(`/api/v1/private/advanced-iam/jit-access/user/${user?.id}?orgId=${orgId}`);
-      return response.json();
-    },
+    queryFn: () =>
+      apiGet(`/private/advanced-iam/jit-access/user/${encodeURIComponent(user?.id || '')}?orgId=${encodeURIComponent(orgId || '')}`),
     enabled: !!orgId && !!user,
     staleTime: 30000,
   });
@@ -253,21 +252,15 @@ function CreateJITForm({ onSuccess }: { onSuccess: () => void }) {
     }
 
     try {
-      const response = await fetch('/api/v1/private/advanced-iam/jit-access?orgId=', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          resource_type: resourceType,
-          resource_id: resourceId,
-          permissions,
-          reason,
-          urgency,
-          access_type: accessType,
-          auto_revoke_after_minutes: accessType === 'break_glass' ? 1440 : 240,
-        }),
+      await apiPost('/private/advanced-iam/jit-access', {
+        resource_type: resourceType,
+        resource_id: resourceId,
+        permissions,
+        reason,
+        urgency,
+        access_type: accessType,
+        auto_revoke_after_minutes: accessType === 'break_glass' ? 1440 : 240,
       });
-
-      if (!response.ok) throw new Error('Failed to request JIT access');
 
       toast.success('JIT access request submitted successfully');
       onSuccess();

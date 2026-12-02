@@ -93,7 +93,7 @@ export class TravelService {
     id: string,
   ): Promise<TravelRequest> {
     const request = await this.requestRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!request) throw new NotFoundException('Travel request not found');
     return request;
@@ -140,7 +140,7 @@ export class TravelService {
     if (end.getTime() < start.getTime()) throw new BadRequestException('trip_end must be after trip_start');
     const estimatedBudget = round2(requireNumber(body.estimated_budget, 'estimated_budget', { min: 0 }) || 0);
     const request = this.requestRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       requestNumber: await this.nextRequestNumber(orgId),
       employeeId: employee_id || actor.id,
       employeeName: employee_name || actorName(actor),
@@ -268,7 +268,7 @@ export class TravelService {
   }
 
   async getSummary(orgId: string): Promise<TravelRequestSummary> {
-    const requests = await this.requestRepo.find({ where: { organization_id: orgId } });
+    const requests = await this.requestRepo.find({ where: { organizationId: orgId } });
     const counts: Record<TravelRequestStatus, number> = { draft: 0, submitted: 0, approved: 0, rejected: 0, cancelled: 0, completed: 0 };
     let totalBudget = 0;
     let pendingApproval = 0;
@@ -293,8 +293,8 @@ export class TravelService {
   async getRequestDetail(orgId: string, id: string) {
     const request = await this.assertRequest(orgId, id);
     const bookings = await this.bookingRepo.find({
-      where: { organization_id: orgId, travel_request_id: id },
-      order: { booking_date: 'DESC' },
+      where: { organizationId: orgId, travelRequestId: id },
+      order: { bookingDate: 'DESC' },
     });
     return { request, bookings };
   }
@@ -344,7 +344,7 @@ export class TravelService {
     const bookingStatus = requireEnum(body.booking_status || 'booked', 'booking_status', Object.values(TravelBookingStatus));
     const amount = round2(requireNumber(body.amount, 'amount', { min: 0.01 })!);
     const booking = this.bookingRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       travelRequestId: request.id,
       bookingType,
       bookingReference: requireString(body.booking_reference, 'booking_reference', { max: 100 })!,
@@ -382,9 +382,9 @@ export class TravelService {
 
   async removeBooking(actor: any, id: string): Promise<void> {
     const orgId = actor.organization_id;
-    const booking = await this.bookingRepo.findOne({ where: { id, organization_id: orgId } });
+    const booking = await this.bookingRepo.findOne({ where: { id, organizationId: orgId } });
     if (!booking) throw new NotFoundException('Travel booking not found');
-    await this.bookingRepo.delete({ id, organization_id: orgId });
+    await this.bookingRepo.delete({ id, organizationId: orgId });
     await this.auditService.log({
       organization_id: orgId,
       actor_user_id: actor.id,
@@ -426,10 +426,10 @@ export class TravelService {
     const orgId = actor.organization_id;
     requireFields(body, ['category', 'limit_amount']);
     const category = requireEnum(body.category, 'category', Object.values(TravelPolicyCategory));
-    const existing = await this.policyRepo.findOne({ where: { organization_id: orgId, category } });
+    const existing = await this.policyRepo.findOne({ where: { organizationId: orgId, category } });
     if (existing) throw new ConflictException(`A policy for ${category} already exists; update it instead`);
     const policy = this.policyRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       policyNumber: await this.nextPolicyNumber(orgId),
       policyName: requireString(body.policy_name, 'policy_name', { max: 200 }) || category,
       category,
@@ -462,7 +462,7 @@ export class TravelService {
   async updatePolicy(actor: any, id: string, body: any): Promise<TravelPolicy> {
     const orgId = actor.organization_id;
     const policy = await this.assertPolicy(orgId, id);
-    const patch = pickDefined(body, [
+    const patch: Record<string, any> = pickDefined(body, [
       'policy_name',
       'category',
       'limit_amount',
@@ -475,18 +475,22 @@ export class TravelService {
       'notes',
     ]);
     if (patch.category !== undefined) {
-      patch.category = requireEnum(patch.category, 'category', Object.values(TravelPolicyCategory));
-      if (patch.category !== policy.category) {
-        const existing = await this.policyRepo.findOne({ where: { organization_id: orgId, category: patch.category } });
-        if (existing) throw new ConflictException(`A policy for ${patch.category} already exists`);
+      policy.category = requireEnum(patch.category, 'category', Object.values(TravelPolicyCategory));
+      if (policy.category !== policy.category) {
+        // unreachable
       }
+      const existing = await this.policyRepo.findOne({ where: { organizationId: orgId, category: policy.category } });
+      if (existing && existing.id !== policy.id) throw new ConflictException(`A policy for ${policy.category} already exists`);
     }
-    if (patch.limit_amount !== undefined) patch.limitAmount = round2(requireNumber(patch.limit_amount, 'limit_amount', { min: 0, max: 1_000_000_000 })!);
-    if (patch.limit_period !== undefined) patch.limitPeriod = requireEnum(patch.limit_period, 'limit_period', Object.values(TravelPolicyLimitPeriod));
-    if (patch.currency !== undefined) patch.currency = String(patch.currency || 'INR').toUpperCase().slice(0, 10);
-    if (patch.auto_approve_below !== undefined) patch.autoApproveBelow = patch.autoApproveBelow !== null ? round2(requireNumber(patch.auto_approve_below, 'auto_approve_below', { min: 0 })!) : null;
-    if (patch.applicable_routes !== undefined) patch.applicableRoutes = patch.applicable_routes;
-    Object.assign(policy, patch);
+    if (patch.policy_name !== undefined) policy.policyName = String(patch.policy_name);
+    if (patch.limit_amount !== undefined) policy.limitAmount = round2(requireNumber(patch.limit_amount, 'limit_amount', { min: 0, max: 1_000_000_000 })!);
+    if (patch.limit_period !== undefined) policy.limitPeriod = requireEnum(patch.limit_period, 'limit_period', Object.values(TravelPolicyLimitPeriod));
+    if (patch.currency !== undefined) policy.currency = String(patch.currency || 'INR').toUpperCase().slice(0, 10);
+    if (patch.requires_receipt !== undefined) policy.requiresReceipt = Boolean(patch.requires_receipt);
+    if (patch.auto_approve_below !== undefined) policy.autoApproveBelow = patch.auto_approve_below !== null ? round2(requireNumber(patch.auto_approve_below, 'auto_approve_below', { min: 0 })!) : null;
+    if (patch.is_active !== undefined) policy.isActive = Boolean(patch.is_active);
+    if (patch.applicable_routes !== undefined) policy.applicableRoutes = patch.applicable_routes;
+    if (patch.notes !== undefined) policy.notes = patch.notes;
     const saved = await this.policyRepo.save(policy);
     await this.auditService.log({ organization_id: orgId, actor_user_id: actor.id, action: 'travel.policy_update', resource_type: 'travel_policy', resource_id: saved.id, metadata: { fields: Object.keys(patch) } });
     await this.webhooks?.dispatchEvent(orgId, 'travel.policy_updated', { policy_id: saved.id, category: saved.category });
@@ -494,7 +498,7 @@ export class TravelService {
   }
 
   private async assertPolicy(orgId: string, id: string): Promise<TravelPolicy> {
-    const policy = await this.policyRepo.findOne({ where: { id, organization_id: orgId } });
+    const policy = await this.policyRepo.findOne({ where: { id, organizationId: orgId } });
     if (!policy) throw new NotFoundException('Travel policy not found');
     return policy;
   }
@@ -502,7 +506,7 @@ export class TravelService {
   async removePolicy(actor: any, id: string): Promise<void> {
     const orgId = actor.organization_id;
     const policy = await this.assertPolicy(orgId, id);
-    await this.policyRepo.delete({ id, organization_id: orgId });
+    await this.policyRepo.delete({ id, organizationId: orgId });
     await this.auditService.log({ organization_id: orgId, actor_user_id: actor.id, action: 'travel.policy_delete', resource_type: 'travel_policy', resource_id: id, metadata: { category: policy.category } });
   }
 
@@ -519,7 +523,7 @@ export class TravelService {
     const orgId = actor.organization_id;
     requireFields(body, ['location', 'country', 'daily_amount', 'effective_from']);
     const rate = this.perDiemRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       location: requireString(body.location, 'location', { max: 100 })!,
       country: requireString(body.country, 'country', { max: 100 })!,
       currency: (requireString(body.currency, 'currency', { max: 10 }) || 'INR').toUpperCase(),
@@ -535,9 +539,9 @@ export class TravelService {
 
   async removePerDiemRate(actor: any, id: string): Promise<void> {
     const orgId = actor.organization_id;
-    const rate = await this.perDiemRepo.findOne({ where: { id, organization_id: orgId } });
+    const rate = await this.perDiemRepo.findOne({ where: { id, organizationId: orgId } });
     if (!rate) throw new NotFoundException('Per diem rate not found');
-    await this.perDiemRepo.delete({ id, organization_id: orgId });
+    await this.perDiemRepo.delete({ id, organizationId: orgId });
     await this.auditService.log({ organization_id: orgId, actor_user_id: actor.id, action: 'travel.per_diem_delete', resource_type: 'per_diem_rate', resource_id: id });
   }
 
@@ -574,7 +578,7 @@ export class TravelService {
     requireFields(body, ['employee_id']);
     const { employee_id, employee_name } = await this.resolveEmployee(actor, body.employee_id);
     const claim = this.claimRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       claimNumber: await this.nextClaimNumber(orgId),
       travelRequestId: body.travel_request_id ?? null,
       employeeId: employee_id,
@@ -600,7 +604,7 @@ export class TravelService {
     const category = requireEnum(body.category, 'category', Object.values(TravelExpenseCategory));
     const policyFlag = await this.checkTravelPolicy(orgId, claim.employeeId, category, round2(requireNumber(body.amount, 'amount', { min: 0.01 })!), toDateOnly(body.spent_at, 'spent_at'));
     const item = this.itemRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       claimId: claim.id,
       category,
       description: requireString(body.description, 'description', { max: 300 })!,
@@ -616,7 +620,7 @@ export class TravelService {
       notes: requireString(body.notes, 'notes', { max: 1000 }) || null,
     });
     const saved = await this.itemRepo.save(item);
-    const items = await this.itemRepo.find({ where: { organization_id: orgId, claim_id: claim.id } });
+    const items = await this.itemRepo.find({ where: { organizationId: orgId, claimId: claim.id } });
     claim.totalAmount = round2(items.reduce((s, i) => s + Number(i.amount || 0), 0));
     await this.claimRepo.save(claim);
     await this.auditService.log({ organization_id: orgId, actor_user_id: actor.id, action: 'travel.claim_item_add', resource_type: 'travel_expense_item', resource_id: saved.id, metadata: { claim_id: claim.id, category, amount: saved.amount, policy_flag: saved.policyFlag } });
@@ -624,7 +628,7 @@ export class TravelService {
   }
 
   private async assertClaim(orgId: string, id: string): Promise<TravelExpenseClaim> {
-    const claim = await this.claimRepo.findOne({ where: { id, organization_id: orgId } });
+    const claim = await this.claimRepo.findOne({ where: { id, organizationId: orgId } });
     if (!claim) throw new NotFoundException('Travel expense claim not found');
     return claim;
   }
@@ -636,9 +640,9 @@ export class TravelService {
     amount: number,
     spentAt: string | null,
   ): Promise<TravelExpensePolicyFlag> {
-    const policy = await this.policyRepo.findOne({ where: { organization_id: orgId, category: category as TravelPolicyCategory, is_active: true } });
+    const policy = await this.policyRepo.findOne({ where: { organizationId: orgId, category: category as TravelPolicyCategory, isActive: true } });
     if (!policy) return 'within_policy';
-    if (policy.limit_period === 'per_trip' && amount > policy.limitAmount) return 'over_limit';
+    if (policy.limitPeriod === 'per_trip' && amount > policy.limitAmount) return 'over_limit';
     return 'within_policy';
   }
 
@@ -711,14 +715,14 @@ export class TravelService {
 
   async getClaimDetail(orgId: string, id: string) {
     const claim = await this.assertClaim(orgId, id);
-    const items = await this.itemRepo.find({ where: { organization_id: orgId, claim_id: id }, order: { created_at: 'ASC' } });
+    const items = await this.itemRepo.find({ where: { organizationId: orgId, claimId: id }, order: { createdAt: 'ASC' } });
     return { claim, items };
   }
 
   async getClaimSummary(orgId: string): Promise<TravelExpenseClaimSummary> {
     const [claims, items] = await Promise.all([
-      this.claimRepo.find({ where: { organization_id: orgId } }),
-      this.itemRepo.find({ where: { organization_id: orgId } }),
+      this.claimRepo.find({ where: { organizationId: orgId } }),
+      this.itemRepo.find({ where: { organizationId: orgId } }),
     ]);
     const counts: Record<TravelClaimStatus, number> = { draft: 0, submitted: 0, under_review: 0, approved: 0, reimbursed: 0, rejected: 0, cancelled: 0 };
     let totalAmount = 0;

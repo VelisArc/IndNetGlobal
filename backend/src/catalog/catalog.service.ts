@@ -1134,6 +1134,25 @@ export class CatalogService {
     if (!category) throw new BadRequestException('Invalid category');
   }
 
+  async getWorkspaceSummary(organizationId: string) {
+    const [total_products, active_products, total_categories, total_images] = await Promise.all([
+      this.productRepo.count({ where: { organization_id: organizationId, is_active: true } }),
+      this.productRepo.count({ where: { organization_id: organizationId, is_active: true, status: 'active' } }),
+      this.categoryRepo.count({ where: { organization_id: organizationId, status: 'active' } }),
+      this.imageRepo
+        .createQueryBuilder('img')
+        .innerJoin('img.product', 'p')
+        .where('p.organization_id = :organizationId', { organizationId })
+        .getCount(),
+    ]);
+    return {
+      total_products,
+      active_products,
+      total_categories,
+      total_images,
+    };
+  }
+
   private async removeStoredImage(storagePath?: string): Promise<void> {
     if (!storagePath) return;
     const resolvedPath = resolve(storagePath);

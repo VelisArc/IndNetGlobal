@@ -346,7 +346,7 @@ export class CheckpointService {
     organizationId: string,
     targetExecutionId: string,
   ): Promise<CheckpointMetadata> {
-    const sourceCheckpoints = this.checkpoints.get(checkpointId);
+    const sourceCheckpoint = this.checkpoints.get(checkpointId);
 
     if (!sourceCheckpoint) {
       throw new NotFoundException(`Checkpoint ${checkpointId} not found`);

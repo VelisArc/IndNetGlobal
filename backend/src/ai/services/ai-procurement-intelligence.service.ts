@@ -181,15 +181,17 @@ export class AiProcurementIntelligenceService {
     orgId: string,
     products: Product[],
   ): Promise<Record<string, any>> {
-    const supplierIds = [...new Set(products.map((p) => p.supplier_id).filter(Boolean))];
+    const orgIds = [...new Set(products.map((p) => p.organization_id).filter(Boolean))];
 
-    const suppliers = await this.supplierRepo.find({
-      where: { id: In(supplierIds) },
-    });
+    const suppliers = orgIds.length > 0
+      ? await this.supplierRepo.find({
+          where: { org_id: In(orgIds) },
+        })
+      : [];
 
     const supplierMetrics: Record<string, any> = {};
     for (const supplier of suppliers) {
-      const supplierProducts = products.filter((p) => p.supplier_id === supplier.id);
+      const supplierProducts = products.filter((p) => p.organization_id === supplier.org_id);
       supplierMetrics[supplier.id] = {
         supplier_name: supplier.company_name,
         product_count: supplierProducts.length,
@@ -306,7 +308,7 @@ export class AiProcurementIntelligenceService {
     last_updated: Date;
   }>> {
     const suppliers = await this.supplierRepo.find({
-      where: supplierIds ? { id: In(supplierIds) } : { org_id: orgId, status: 'active' },
+      where: supplierIds ? { id: In(supplierIds) } : { org_id: orgId, is_blacklisted: false },
     });
 
     const scorecard: Record<string, any> = {};

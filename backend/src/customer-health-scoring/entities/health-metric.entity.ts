@@ -27,9 +27,9 @@ export enum AggregationPeriod {
 }
 
 @Entity({ name: 'chs_health_metric' })
-@Index(['organization_id', 'customer_id', 'metric_type'])
-@Index(['organization_id', 'period_start'])
-@Index(['organization_id', 'recorded_at'])
+@Index(['organizationId', 'customerId', 'metricType'])
+@Index(['organizationId', 'periodStart'])
+@Index(['organizationId', 'recordedAt'])
 export class HealthMetric {
   @PrimaryGeneratedColumn('uuid')
   id: string;

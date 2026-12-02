@@ -166,9 +166,10 @@ export class WarehouseManagementService {
     const qb = this.warehouseRepo
       .createQueryBuilder('w')
       .leftJoinAndSelect('w.manager', 'manager')
-      .where('w.organization_id = :orgId', { org_id: organizationId });
+      .where('w.organization_id = :orgId', { orgId: organizationId });
 
     if (filters?.status) qb.andWhere('w.status = :status', { status: filters.status });
+    else qb.andWhere('w.status != :decommissioned', { decommissioned: WarehouseStatus.DECOMMISSIONED });
     if (filters?.type) qb.andWhere('w.type = :type', { type: filters.type });
     if (filters?.managerId) qb.andWhere('w.manager_id = :managerId', { managerId: filters.managerId });
 
@@ -191,8 +192,45 @@ export class WarehouseManagementService {
     data: Partial<Warehouse>,
   ): Promise<Warehouse> {
     const warehouse = await this.getWarehouseById(organizationId, warehouseId);
-    Object.assign(warehouse, data);
+    const allowedFields: (keyof Warehouse)[] = [
+      'code',
+      'name',
+      'description',
+      'type',
+      'address',
+      'contact',
+      'operating_hours',
+      'capacity',
+      'features',
+      'sla',
+      'integrations',
+      'manager_id',
+      'status',
+    ];
+    for (const field of allowedFields) {
+      if (data[field] !== undefined) (warehouse as any)[field] = data[field];
+    }
     return this.warehouseRepo.save(warehouse);
+  }
+
+  async decommissionWarehouse(
+    organizationId: string,
+    userId: string,
+    warehouseId: string,
+  ): Promise<Warehouse> {
+    const warehouse = await this.getWarehouseById(organizationId, warehouseId);
+    if (warehouse.status === WarehouseStatus.DECOMMISSIONED) return warehouse;
+    warehouse.status = WarehouseStatus.DECOMMISSIONED;
+    const saved = await this.warehouseRepo.save(warehouse);
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: userId,
+      action: 'warehouse_decommissioned',
+      resource_type: 'warehouse',
+      resource_id: warehouseId,
+      metadata: { code: warehouse.code, name: warehouse.name },
+    });
+    return saved;
   }
 
   // ==================== ZONE MANAGEMENT ====================
@@ -250,9 +288,51 @@ export class WarehouseManagementService {
       .where('z.warehouse_id = :warehouseId', { warehouseId });
 
     if (filters?.type) qb.andWhere('z.type = :type', { type: filters.type });
-    if (filters?.isActive !== undefined) qb.andWhere('z.is_active = :isActive', { is_active: filters.isActive });
+    if (filters?.isActive !== undefined) qb.andWhere('z.is_active = :isActive', { isActive: filters.isActive });
 
     return qb.orderBy('z.priority', 'DESC').addOrderBy('z.created_at', 'ASC').getMany();
+  }
+
+  async updateZone(
+    organizationId: string,
+    zoneId: string,
+    data: {
+      code?: string;
+      name?: string;
+      description?: string;
+      type?: ZoneType;
+      boundaries?: WarehouseZone['boundaries'];
+      capacity?: WarehouseZone['capacity'];
+      environment?: WarehouseZone['environment'];
+      allowedProducts?: WarehouseZone['allowed_products'];
+      equipment?: WarehouseZone['equipment'];
+      priority?: number;
+      is_active?: boolean;
+      isActive?: boolean;
+    },
+  ): Promise<WarehouseZone> {
+    const zone = await this.zoneRepo
+      .createQueryBuilder('z')
+      .innerJoinAndSelect('z.warehouse', 'wh')
+      .where('z.id = :zoneId', { zoneId })
+      .andWhere('wh.organization_id = :orgId', { orgId: organizationId })
+      .getOne();
+    if (!zone) throw new NotFoundException('Zone not found');
+
+    if (data.code !== undefined) zone.code = data.code;
+    if (data.name !== undefined) zone.name = data.name;
+    if (data.description !== undefined) zone.description = data.description;
+    if (data.type !== undefined) zone.type = data.type;
+    if (data.boundaries !== undefined) zone.boundaries = data.boundaries;
+    if (data.capacity !== undefined) zone.capacity = data.capacity;
+    if (data.environment !== undefined) zone.environment = data.environment;
+    if (data.allowedProducts !== undefined) zone.allowed_products = data.allowedProducts;
+    if (data.equipment !== undefined) zone.equipment = data.equipment;
+    if (data.priority !== undefined) zone.priority = data.priority;
+    if (data.is_active !== undefined) zone.is_active = data.is_active;
+    else if (data.isActive !== undefined) zone.is_active = data.isActive;
+
+    return this.zoneRepo.save(zone);
   }
 
   // ==================== LOCATION MANAGEMENT ====================
@@ -319,7 +399,7 @@ export class WarehouseManagementService {
 
     if (filters?.zoneId) qb.andWhere('l.zone_id = :zoneId', { zoneId: filters.zoneId });
     if (filters?.type) qb.andWhere('l.type = :type', { type: filters.type });
-    if (filters?.isActive !== undefined) qb.andWhere('l.is_active = :isActive', { is_active: filters.isActive });
+    if (filters?.isActive !== undefined) qb.andWhere('l.is_active = :isActive', { isActive: filters.isActive });
     if (filters?.isPickable !== undefined) qb.andWhere('l.is_pickable = :isPickable', { isPickable: filters.isPickable });
 
     return qb.orderBy('l.code', 'ASC').getMany();
@@ -583,50 +663,76 @@ export class WarehouseManagementService {
     },
   ): Promise<WarehouseMovement> {
     await this.getWarehouseById(organizationId, data.warehouseId);
-
-    const movementType = data.adjustmentType === 'increase' ? MovementType.ADJUSTMENT : MovementType.ADJUSTMENT;
-
-    const movement = await this.createMovement(organizationId, userId, {
-      warehouse_id: data.warehouseId,
-      movement_type: movementType,
-      product_id: data.productId,
-      to_location_id: data.locationId,
-      lot_number: data.lotNumber,
-      serial_number: data.serialNumber,
-      quantity: data.quantity,
-      uom: data.uom,
-      reference_id: data.referenceId,
-      reference_type: data.referenceType,
-      reference_number: data.referenceNumber,
-      performed_by_id: userId,
-      metadata: {
-        adjustment_type: data.adjustmentType,
-        reason: data.reason,
-      },
-    });
-
-    // Update inventory
-    const inventoryQuery = this.inventoryRepo.createQueryBuilder('inv')
-      .where('inv.warehouse_id = :warehouseId', { warehouseId: data.warehouseId })
-      .andWhere('inv.product_id = :productId', { productId: data.productId });
-
-    if (data.locationId) inventoryQuery.andWhere('inv.location_id = :locationId', { locationId: data.locationId });
-    if (data.lotNumber) inventoryQuery.andWhere('inv.lot_number = :lotNumber', { lotNumber: data.lotNumber });
-    if (data.serialNumber) inventoryQuery.andWhere('inv.serial_number = :serialNumber', { serialNumber: data.serialNumber });
-
-    const inventory = await inventoryQuery.getOne();
-    if (inventory) {
-      if (data.adjustmentType === 'increase') {
-        inventory.quantity_on_hand += data.quantity;
-      } else {
-        if (inventory.quantity_on_hand < data.quantity) {
-          throw new BadRequestException('Insufficient inventory for decrease adjustment');
-        }
-        inventory.quantity_on_hand -= data.quantity;
-      }
-      await this.inventoryRepo.save(inventory);
+    const quantity = Number(data.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new BadRequestException('Adjustment quantity must be a positive number');
+    }
+    if (data.locationId && !await this.locationRepo.findOne({ where: { id: data.locationId, warehouse_id: data.warehouseId } })) {
+      throw new NotFoundException('Location not found in this warehouse');
     }
 
+    const movement = await this.inventoryRepo.manager.transaction(async (manager) => {
+      const inventoryRepository = manager.getRepository(WarehouseInventory);
+      const query = inventoryRepository.createQueryBuilder('inv')
+        .where('inv.warehouse_id = :warehouseId', { warehouseId: data.warehouseId })
+        .andWhere('inv.product_id = :productId', { productId: data.productId });
+      if (data.locationId) query.andWhere('inv.location_id = :locationId', { locationId: data.locationId });
+      else query.andWhere('inv.location_id IS NULL');
+      if (data.lotNumber) query.andWhere('inv.lot_number = :lotNumber', { lotNumber: data.lotNumber });
+      else query.andWhere('inv.lot_number IS NULL');
+      if (data.serialNumber) query.andWhere('inv.serial_number = :serialNumber', { serialNumber: data.serialNumber });
+      else query.andWhere('inv.serial_number IS NULL');
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+
+      let inventory = await query.getOne();
+      if (!inventory && data.adjustmentType === 'decrease') {
+        throw new BadRequestException('Insufficient inventory for decrease adjustment');
+      }
+      if (!inventory) {
+        inventory = inventoryRepository.create({
+          warehouse_id: data.warehouseId,
+          product_id: data.productId,
+          location_id: data.locationId,
+          lot_number: data.lotNumber,
+          serial_number: data.serialNumber,
+          quantity_on_hand: 0,
+          uom: data.uom || 'EA',
+        });
+      }
+
+      const currentQuantity = Number(inventory.quantity_on_hand || 0);
+      if (data.adjustmentType === 'decrease' && currentQuantity < quantity) {
+        throw new BadRequestException('Insufficient inventory for decrease adjustment');
+      }
+      inventory.quantity_on_hand = currentQuantity + (data.adjustmentType === 'increase' ? quantity : -quantity);
+      await inventoryRepository.save(inventory);
+
+      const movementRepository = manager.getRepository(WarehouseMovement);
+      return movementRepository.save(movementRepository.create({
+        warehouse_id: data.warehouseId,
+        movement_type: MovementType.ADJUSTMENT,
+        product_id: data.productId,
+        to_location_id: data.locationId,
+        lot_number: data.lotNumber,
+        serial_number: data.serialNumber,
+        quantity,
+        uom: data.uom || 'EA',
+        reference_id: data.referenceId,
+        reference_type: data.referenceType,
+        reference_number: data.referenceNumber,
+        performed_by_id: userId,
+        metadata: { adjustment_type: data.adjustmentType, reason: data.reason },
+      }));
+    });
+
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: userId,
+      action: 'warehouse_movement_created',
+      resource_type: 'warehouse_movement',
+      resource_id: movement.id,
+      metadata: { type: MovementType.ADJUSTMENT, product: data.productId, quantity },
+    });
     return movement;
   }
 
@@ -729,6 +835,7 @@ export class WarehouseManagementService {
       reference_number?: string;
       performed_by_id?: string;
       quality_check?: WarehouseMovement['quality_check'];
+      completed_at?: Date;
       metadata?: Record<string, any>;
     },
   ): Promise<WarehouseMovement> {
@@ -747,6 +854,8 @@ export class WarehouseManagementService {
       reference_number: data.reference_number,
       performed_by_id: data.performed_by_id,
       quality_check: data.quality_check,
+      completed_at: data.completed_at,
+      metadata: data.metadata,
     });
 
     const saved = await this.movementRepo.save(movement);
@@ -817,7 +926,7 @@ export class WarehouseManagementService {
       .createQueryBuilder('w')
       .innerJoin('w.warehouse', 'wh')
       .where('w.id = :waveId', { waveId })
-      .andWhere('wh.organization_id = :orgId', { org_id: organizationId })
+      .andWhere('wh.organization_id = :orgId', { orgId: organizationId })
       .getOne();
   }
 
@@ -841,7 +950,7 @@ export class WarehouseManagementService {
       .innerJoin('w.warehouse', 'wh')
       .leftJoinAndSelect('w.releasedBy', 'releaser')
       .leftJoinAndSelect('w.createdBy', 'creator')
-      .where('wh.organization_id = :orgId', { org_id: organizationId })
+      .where('wh.organization_id = :orgId', { orgId: organizationId })
       .andWhere('w.warehouse_id = :warehouseId', { warehouseId });
 
     if (filters?.status) qb.andWhere('w.status = :status', { status: filters.status });
@@ -855,7 +964,7 @@ export class WarehouseManagementService {
     const count = await this.waveRepo
       .createQueryBuilder('w')
       .innerJoin('w.warehouse', 'wh')
-      .where('wh.organization_id = :orgId', { org_id: organizationId })
+      .where('wh.organization_id = :orgId', { orgId: organizationId })
       .getCount();
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     return `WAV-${dateStr}-${String(count + 1).padStart(6, '0')}`;
@@ -915,7 +1024,7 @@ export class WarehouseManagementService {
       .createQueryBuilder('t')
       .innerJoin('t.warehouse', 'wh')
       .where('t.id = :taskId', { taskId })
-      .andWhere('wh.organization_id = :orgId', { org_id: organizationId })
+      .andWhere('wh.organization_id = :orgId', { orgId: organizationId })
       .getOne();
   }
 
@@ -958,7 +1067,9 @@ export class WarehouseManagementService {
 
     task.status = TaskStatus.COMPLETED;
     task.completed_at = new Date();
-    task.actual_duration_seconds = Math.floor((task.completed_at.getTime() - task.started_at!.getTime()) / 1000);
+    task.actual_duration_seconds = task.started_at
+      ? Math.floor((task.completed_at.getTime() - task.started_at.getTime()) / 1000)
+      : 0;
     if (data.verification) task.verification = data.verification;
     if (data.exceptions) task.exceptions = data.exceptions;
     if (data.actualQuantity !== undefined) task.quantity = data.actualQuantity;
@@ -978,7 +1089,7 @@ export class WarehouseManagementService {
       .leftJoinAndSelect('t.fromLocation', 'fl')
       .leftJoinAndSelect('t.toLocation', 'tl')
       .leftJoinAndSelect('t.assignedTo', 'u')
-      .where('wh.organization_id = :orgId', { org_id: organizationId })
+      .where('wh.organization_id = :orgId', { orgId: organizationId })
       .andWhere('t.warehouse_id = :warehouseId', { warehouseId });
 
     if (filters?.waveId) qb.andWhere('t.wave_id = :waveId', { waveId: filters.waveId });
@@ -993,7 +1104,7 @@ export class WarehouseManagementService {
     const count = await this.taskRepo
       .createQueryBuilder('t')
       .innerJoin('t.warehouse', 'wh')
-      .where('wh.organization_id = :orgId', { org_id: organizationId })
+      .where('wh.organization_id = :orgId', { orgId: organizationId })
       .getCount();
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     return `TSK-${dateStr}-${String(count + 1).padStart(8, '0')}`;
@@ -1104,7 +1215,7 @@ export class WarehouseManagementService {
       .createQueryBuilder('l')
       .innerJoin('l.warehouse', 'wh')
       .leftJoinAndSelect('l.user', 'u')
-      .where('wh.organization_id = :orgId', { org_id: organizationId })
+      .where('wh.organization_id = :orgId', { orgId: organizationId })
       .andWhere('l.warehouse_id = :warehouseId', { warehouseId });
 
     if (filters?.userId) qb.andWhere('l.user_id = :userId', { userId: filters.userId });
@@ -1212,7 +1323,7 @@ export class WarehouseManagementService {
     const qb = this.kpiRepo
       .createQueryBuilder('k')
       .innerJoin('k.warehouse', 'wh')
-      .where('wh.organization_id = :orgId', { org_id: organizationId })
+      .where('wh.organization_id = :orgId', { orgId: organizationId })
       .andWhere('k.warehouse_id = :warehouseId', { warehouseId });
 
     if (filters?.fromDate) qb.andWhere('k.date >= :fromDate', { fromDate: filters.fromDate });
@@ -1277,9 +1388,11 @@ export class WarehouseManagementService {
    * Get inventory summary with value analytics
    */
   async getInventorySummary(
+    organizationId: string,
     warehouseId: string,
     options?: { fromDate?: Date; toDate?: Date }
   ): Promise<any> {
+    await this.getWarehouseById(organizationId, warehouseId);
     const inventory = await this.inventoryRepo.find({
       where: { warehouse_id: warehouseId },
       relations: ['product'],
@@ -1298,7 +1411,8 @@ export class WarehouseManagementService {
     const byCategory = inventory
       .filter((item) => item.product?.category)
       .reduce((acc, item) => {
-        const cat = item.product!.category;
+        const catObj: any = item.product!.category;
+        const cat = typeof catObj === 'string' ? catObj : catObj?.name || catObj?.id || 'uncategorized';
         acc[cat] = (acc[cat] || 0) + Number(item.quantity_on_hand);
         return acc;
       }, {} as Record<string, number>);
@@ -1318,9 +1432,11 @@ export class WarehouseManagementService {
    * Get movement summary and trending
    */
   async getMovementSummary(
+    organizationId: string,
     warehouseId: string,
     options?: { fromDate?: Date; toDate?: Date }
   ): Promise<any> {
+    await this.getWarehouseById(organizationId, warehouseId);
     const movements = await this.movementRepo.find({
       where: { warehouse_id: warehouseId },
       relations: ['product'],
@@ -1332,7 +1448,7 @@ export class WarehouseManagementService {
     }, {} as Record<string, number>);
 
     const inbound = movements.filter((m) => [MovementType.RECEIPT, MovementType.TRANSFER_IN].includes(m.movement_type));
-    const outbound = movements.filter((m) => [MovementType.SHIP, MovementType.TRANSFER_OUT, MovementType.DISCOSAL].includes(m.movement_type));
+    const outbound = movements.filter((m) => [MovementType.SHIP, MovementType.TRANSFER_OUT, MovementType.DISPOSAL].includes(m.movement_type));
 
     return {
       totalMovements: movements.length,
@@ -1395,7 +1511,7 @@ export class WarehouseManagementService {
         warehouse_id: data.warehouseId,
         movement_type: MovementType.CYCLE_COUNT,
         product_id: inventory.product_id,
-        location_id: inventory.location_id,
+        to_location_id: inventory.location_id,
         lot_number: data.lotNumber || inventory.lot_number,
         serial_number: undefined,
         quantity: data.countedQuantity,
@@ -1605,7 +1721,7 @@ export class WarehouseManagementService {
     const wave = this.waveRepo.create({
       warehouse_id: warehouseId,
       wave_number: waveNumber,
-      name: `Auto-scheduled Wave ${new Date().toISOString().toLocaleDateString()}`,
+      name: `Auto-scheduled Wave ${new Date().toLocaleDateString()}`,
       criteria: {
         order_types: ['standard'],
         priority: ['high', 'medium'],
@@ -1613,7 +1729,7 @@ export class WarehouseManagementService {
       status: WaveStatus.PLANNED,
       planned_start: now,
       planned_end: waveEnd,
-      created_by_id: (pendingTasks[0]?.performed_by_id) || undefined,
+      created_by_id: pendingTasks[0]?.assigned_to_id || undefined,
     });
 
     return this.waveRepo.save(wave);
@@ -1699,7 +1815,7 @@ export class WarehouseManagementService {
     const movements = await this.movementRepo.find({
       where: {
         product_id: productId,
-        movement_type: In([MovementType.SHIP, MovementType.DAMAGE]),
+        movement_type: In([MovementType.SHIP, MovementType.DISPOSAL]),
       },
     });
 
@@ -1960,26 +2076,53 @@ export class WarehouseManagementService {
    * Calculate inventory valuation using different methods
    */
   async getInventoryValuation(
+    organizationId: string,
     warehouseId: string,
-    method: 'FIFO' | 'LIFO' | 'WAC' | 'standard' = 'FIFO'
+    method?: 'FIFO' | 'LIFO' | 'WAC' | 'standard',
+    options: { fromDate?: Date; toDate?: Date; includeAdjustments?: boolean; topN?: number } = {},
   ): Promise<{
+    warehouseId: string;
+    period: string;
     totalValue: number;
+    currency: string;
     byCategory: Array<{
       category: string;
       value: number;
       quantity: number;
+      costPerUnit: number;
     }>;
     byStatus: Array<{
       status: string;
       value: number;
       quantity: number;
+      percentage: number;
     }>;
     method: string;
+    topValuableItems: Array<{ itemId: string; sku: string; name: string; value: number; quantity: number; location?: string }>;
+    adjustments: Array<{ id: string; date: string; type: string; quantity: number; cost: number; reason: string }>;
+    generatedAt: string;
   }> {
+    if (options.fromDate && Number.isNaN(options.fromDate.getTime())) throw new BadRequestException('Invalid fromDate');
+    if (options.toDate && Number.isNaN(options.toDate.getTime())) throw new BadRequestException('Invalid toDate');
+    if (options.fromDate && options.toDate && options.fromDate > options.toDate) throw new BadRequestException('fromDate must not be after toDate');
+    await this.getWarehouseById(organizationId, warehouseId);
     const inventory = await this.inventoryRepo.find({
       where: { warehouse_id: warehouseId },
-      relations: ['product'],
+      relations: ['product', 'product.category', 'location'],
     });
+    const storedMethods = new Set(inventory.map((item) => item.cost?.valuation_method).filter(Boolean));
+    if (storedMethods.size > 1) {
+      throw new BadRequestException('Inventory contains mixed valuation methods; normalize item costs before generating a single-method report');
+    }
+    const storedMethod = [...storedMethods][0] as 'FIFO' | 'LIFO' | 'WAC' | 'standard' | undefined;
+    const hasUnclassifiedCost = inventory.some((item) => item.cost?.unit_cost != null && !item.cost.valuation_method);
+    if (method && storedMethod && method !== storedMethod) {
+      throw new BadRequestException(`Inventory unit costs are recorded as ${storedMethod}; they cannot be revalued as ${method} without cost layers`);
+    }
+    if (method && method !== 'standard' && hasUnclassifiedCost) {
+      throw new BadRequestException(`Inventory unit costs have no recorded valuation method and cannot be revalued as ${method}`);
+    }
+    const valuationMethod = method || storedMethod || 'standard';
 
     const byCategory: Record<string, { value: number; quantity: number }> = {};
     const byStatus: Record<string, { value: number; quantity: number }> = {};
@@ -1991,7 +2134,8 @@ export class WarehouseManagementService {
       const value = cost * qty;
 
       // By category
-      const category = item.product?.category || 'uncategorized';
+      const catObj: any = item.product?.category;
+      const category = typeof catObj === 'string' ? catObj : catObj?.name || catObj?.id || 'uncategorized';
       if (!byCategory[category]) {
         byCategory[category] = { value: 0, quantity: 0 };
       }
@@ -2008,19 +2152,61 @@ export class WarehouseManagementService {
       totalValue += value;
     }
 
+    const topN = Math.min(100, Math.max(1, Math.floor(Number(options.topN) || 10)));
+    const topValuableItems = inventory
+      .map((item) => ({
+        itemId: item.id,
+        sku: item.product?.sku || item.product_id,
+        name: item.product?.name || 'Product',
+        value: round2(Number(item.cost?.unit_cost || 0) * Number(item.quantity_on_hand || 0)),
+        quantity: Number(item.quantity_on_hand || 0),
+        location: item.location?.code || item.location?.name || undefined,
+      }))
+      .sort((left, right) => right.value - left.value)
+      .slice(0, topN);
+    const adjustmentQuery = this.movementRepo.createQueryBuilder('movement')
+      .where('movement.warehouse_id = :warehouseId', { warehouseId })
+      .andWhere('movement.movement_type = :type', { type: MovementType.ADJUSTMENT });
+    if (options.fromDate) adjustmentQuery.andWhere('movement.created_at >= :fromDate', { fromDate: options.fromDate });
+    if (options.toDate) adjustmentQuery.andWhere('movement.created_at <= :toDate', { toDate: options.toDate });
+    const adjustmentRows = options.includeAdjustments
+      ? await adjustmentQuery.orderBy('movement.created_at', 'DESC').take(1000).getMany()
+      : [];
+    const unitCostByProduct = new Map(inventory.map((item) => [item.product_id, Number(item.cost?.unit_cost || 0)]));
+    const adjustments = adjustmentRows.map((movement) => ({
+      id: movement.id,
+      date: new Date(movement.created_at).toISOString(),
+      type: movement.movement_type,
+      quantity: Number(movement.quantity || 0),
+      cost: round2(Number(movement.metadata?.unit_cost ?? unitCostByProduct.get(movement.product_id) ?? 0) * Number(movement.quantity || 0)),
+      reason: String(movement.metadata?.reason || movement.metadata?.notes || movement.reference_type || 'Inventory adjustment'),
+    }));
+    const currency = inventory.find((item) => item.cost?.currency)?.cost?.currency || 'USD';
+    const adjustmentPeriod = options.fromDate || options.toDate
+      ? `; adjustment filter ${options.fromDate?.toISOString().slice(0, 10) || 'beginning'} to ${options.toDate?.toISOString().slice(0, 10) || 'now'}`
+      : '';
+
     return {
+      warehouseId,
+      period: `Current inventory snapshot${adjustmentPeriod}`,
       totalValue: round2(totalValue),
+      currency,
       byCategory: Object.entries(byCategory).map(([category, data]) => ({
         category,
         value: round2(data.value),
         quantity: data.quantity,
+        costPerUnit: data.quantity > 0 ? round2(data.value / data.quantity) : 0,
       })),
       byStatus: Object.entries(byStatus).map(([status, data]) => ({
         status,
         value: round2(data.value),
         quantity: data.quantity,
+        percentage: totalValue > 0 ? round2((data.value / totalValue) * 100) : 0,
       })),
-      method,
+      method: valuationMethod,
+      topValuableItems,
+      adjustments,
+      generatedAt: new Date().toISOString(),
     };
   }
 
@@ -2043,7 +2229,6 @@ export class WarehouseManagementService {
 
     wave.status = WaveStatus.IN_PROGRESS;
     wave.started_at = new Date();
-    wave.started_by_id = userId;
 
     return this.waveRepo.save(wave);
   }
@@ -2065,7 +2250,6 @@ export class WarehouseManagementService {
 
     wave.status = WaveStatus.COMPLETED;
     wave.completed_at = new Date();
-    wave.completed_by_id = userId;
 
     // Update statistics
     const tasks = await this.taskRepo.find({ where: { wave_id: waveId } });
@@ -2097,14 +2281,13 @@ export class WarehouseManagementService {
     if (!wave) throw new NotFoundException('Wave not found');
 
     wave.status = WaveStatus.CANCELLED;
-    wave.cancelled_at = new Date();
-    wave.cancelled_by_id = userId;
-
     if (reason) {
-      wave.metadata = {
-        ...wave.metadata,
+      wave.criteria = {
+        ...(wave.criteria || {}),
         cancellation_reason: reason,
-      };
+        cancelled_by_id: userId,
+        cancelled_at: new Date().toISOString(),
+      } as any;
     }
 
     return this.waveRepo.save(wave);
@@ -2285,6 +2468,7 @@ export class WarehouseManagementService {
    * Digital twin simulation - test warehouse changes
    */
   async simulateWarehouseChanges(
+    organizationId: string,
     warehouseId: string,
     changes: Array<{
       type: 'add_location' | 'remove_location' | 'move_inventory' | 'change_capacity';
@@ -2296,6 +2480,7 @@ export class WarehouseManagementService {
     recommendations: string[];
     simulationResults: any;
   }> {
+    await this.getWarehouseById(organizationId, warehouseId);
     // This would run simulation with a digital twin engine
     const affectedZones = new Set<string>();
     const recommendations: string[] = [];
@@ -2318,6 +2503,789 @@ export class WarehouseManagementService {
         pickingEfficiency: 0,
         spaceUtilization: 0,
       },
+    };
+  }
+
+  // ==================== TRANSFER ORDERS ====================
+
+  async listTransferOrders(
+    organizationId: string,
+    warehouseId: string,
+    filters?: { status?: string; fromDate?: Date; toDate?: Date },
+  ): Promise<any[]> {
+    await this.getWarehouseById(organizationId, warehouseId);
+    const qb = this.movementRepo
+      .createQueryBuilder('m')
+      .leftJoinAndSelect('m.product', 'p')
+      .where('(m.warehouse_id = :warehouseId OR m.reference_type = :refType)', {
+        warehouseId,
+        refType: 'transfer_order',
+      })
+      .andWhere('m.movement_type IN (:...types)', {
+        types: [MovementType.TRANSFER_OUT, MovementType.TRANSFER_IN],
+      });
+
+    if (filters?.fromDate) qb.andWhere('m.created_at >= :fromDate', { fromDate: filters.fromDate });
+    if (filters?.toDate) qb.andWhere('m.created_at <= :toDate', { toDate: filters.toDate });
+
+    const movements = await qb.orderBy('m.created_at', 'DESC').getMany();
+    const orgWhIds = new Set(await this.orgWarehouseIds(organizationId));
+    const grouped = new Map<string, WarehouseMovement[]>();
+
+    for (const m of movements) {
+      if (!orgWhIds.has(m.warehouse_id)) continue;
+      const meta = m.metadata || {};
+      if (
+        m.warehouse_id !== warehouseId &&
+        meta.destination_warehouse !== warehouseId &&
+        meta.toWarehouseId !== warehouseId &&
+        meta.source_warehouse !== warehouseId &&
+        meta.fromWarehouseId !== warehouseId
+      ) {
+        continue;
+      }
+      const key = m.reference_id || m.reference_number || m.id;
+      const list = grouped.get(key) || [];
+      list.push(m);
+      grouped.set(key, list);
+    }
+
+    const orders = Array.from(grouped.entries()).map(([key, rows]) =>
+      this.mapMovementsToTransferOrder(key, rows),
+    );
+
+    if (filters?.status) {
+      return orders.filter(o => o.status === filters.status);
+    }
+    return orders;
+  }
+
+  async createTransferOrder(
+    organizationId: string,
+    userId: string,
+    data: {
+      fromWarehouseId: string;
+      toWarehouseId: string;
+      items: Array<{ productId: string; quantity: number; uom?: string; reason?: string }>;
+      notes?: string;
+    },
+  ): Promise<any> {
+    await this.getWarehouseById(organizationId, data.fromWarehouseId);
+    await this.getWarehouseById(organizationId, data.toWarehouseId);
+    if (!data.items || data.items.length === 0) {
+      throw new BadRequestException('At least one transfer item is required');
+    }
+
+    const transferId = crypto.randomUUID();
+    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const transferNumber = `TO-${dateStr}-${transferId.slice(0, 6).toUpperCase()}`;
+
+    const movements: WarehouseMovement[] = [];
+    for (const item of data.items) {
+      const m = await this.createMovement(organizationId, userId, {
+        warehouse_id: data.fromWarehouseId,
+        movement_type: MovementType.TRANSFER_OUT,
+        product_id: item.productId,
+        quantity: item.quantity,
+        uom: item.uom || 'EA',
+        reference_id: transferId,
+        reference_type: 'transfer_order',
+        reference_number: transferNumber,
+        performed_by_id: userId,
+        metadata: {
+          status: 'in_transit',
+          fromWarehouseId: data.fromWarehouseId,
+          toWarehouseId: data.toWarehouseId,
+          destination_warehouse: data.toWarehouseId,
+          transferNumber,
+          notes: data.notes,
+          reason: item.reason,
+        },
+      });
+      movements.push(m);
+    }
+
+    return this.mapMovementsToTransferOrder(transferId, movements);
+  }
+
+  async receiveTransferOrder(
+    organizationId: string,
+    userId: string,
+    transferId: string,
+    data?: {
+      receivedDate?: string;
+      notes?: string;
+      items?: Array<{ id: string; receivedQuantity: number; damageNotes?: string; qualityIssues?: string }>;
+    },
+  ): Promise<any> {
+    const rows = await this.findTransferMovementsInOrg(organizationId, transferId);
+    if (rows.length === 0) throw new NotFoundException('Transfer order not found');
+
+    const receivedAt = data?.receivedDate ? new Date(data.receivedDate) : new Date();
+    const qtyOverride = new Map((data?.items || []).map(i => [i.id, i.receivedQuantity]));
+
+    for (const m of rows) {
+      const meta = m.metadata || {};
+      const toWhId = meta.toWarehouseId || meta.destination_warehouse || m.warehouse_id;
+      const qty = qtyOverride.get(m.product_id) ?? Number(m.quantity);
+
+      m.completed_at = receivedAt;
+      m.metadata = {
+        ...meta,
+        status: 'received',
+        receivedAt: receivedAt.toISOString(),
+        receiveNotes: data?.notes,
+      };
+      await this.movementRepo.save(m);
+
+      if (m.movement_type === MovementType.TRANSFER_OUT && toWhId) {
+        await this.createMovement(organizationId, userId, {
+          warehouse_id: toWhId,
+          movement_type: MovementType.TRANSFER_IN,
+          product_id: m.product_id,
+          quantity: qty,
+          uom: m.uom,
+          reference_id: m.reference_id || m.id,
+          reference_type: 'transfer_order',
+          reference_number: m.reference_number,
+          performed_by_id: userId,
+          completed_at: receivedAt,
+          metadata: {
+            ...meta,
+            status: 'received',
+            source_warehouse: m.warehouse_id,
+          },
+        });
+      }
+    }
+
+    return this.mapMovementsToTransferOrder(transferId, rows);
+  }
+
+  async cancelTransferOrder(
+    organizationId: string,
+    userId: string,
+    transferId: string,
+    reason?: string,
+  ): Promise<any> {
+    const rows = await this.findTransferMovementsInOrg(organizationId, transferId);
+    if (rows.length === 0) throw new NotFoundException('Transfer order not found');
+
+    for (const m of rows) {
+      m.metadata = {
+        ...(m.metadata || {}),
+        status: 'cancelled',
+        cancelReason: reason,
+        cancelledBy: userId,
+        cancelledAt: new Date().toISOString(),
+      };
+      await this.movementRepo.save(m);
+    }
+
+    return this.mapMovementsToTransferOrder(transferId, rows);
+  }
+
+  private async findTransferMovementsInOrg(
+    organizationId: string,
+    transferId: string,
+  ): Promise<WarehouseMovement[]> {
+    const orgWhIds = await this.orgWarehouseIds(organizationId);
+    if (orgWhIds.length === 0) return [];
+    return this.movementRepo
+      .createQueryBuilder('m')
+      .leftJoinAndSelect('m.product', 'p')
+      .where('m.warehouse_id IN (:...whIds)', { whIds: orgWhIds })
+      .andWhere('(m.reference_id = :transferId OR m.id = :transferId OR m.reference_number = :transferId)', {
+        transferId,
+      })
+      .getMany();
+  }
+
+  private mapMovementsToTransferOrder(key: string, rows: WarehouseMovement[]): any {
+    const outRows = rows.filter(r => r.movement_type === MovementType.TRANSFER_OUT);
+    const sourceRows = outRows.length > 0 ? outRows : rows;
+    const first = sourceRows[0];
+    const meta = first?.metadata || {};
+
+    const items = sourceRows.map(r => {
+      const qty = Number(r.quantity) || 0;
+      const unitCost = Number((r.product as any)?.price || (r.product as any)?.cost || 0);
+      return {
+        itemId: r.product_id,
+        sku: (r.product as any)?.sku || r.product_id,
+        name: (r.product as any)?.name || 'Product',
+        quantity: qty,
+        uom: r.uom || 'EA',
+        unitCost,
+        totalCost: round2(qty * unitCost),
+      };
+    });
+
+    return {
+      id: first?.reference_id || key,
+      transferNumber: first?.reference_number || meta.transferNumber || `TO-${key.slice(0, 8)}`,
+      fromWarehouseId: meta.fromWarehouseId || first?.warehouse_id || '',
+      toWarehouseId: meta.toWarehouseId || meta.destination_warehouse || '',
+      status: meta.status || (first?.completed_at ? 'received' : 'in_transit'),
+      created_at: first?.created_at?.toISOString?.() || new Date().toISOString(),
+      received_at: meta.receivedAt || first?.completed_at?.toISOString?.(),
+      created_by_id: first?.performed_by_id || '',
+      items,
+      totalQuantity: items.reduce((s, i) => s + i.quantity, 0),
+      totalValue: round2(items.reduce((s, i) => s + i.totalCost, 0)),
+      estimatedTransitDays: 3,
+      notes: meta.notes || meta.cancelReason,
+    };
+  }
+
+  // ==================== LOTS & EXPIRY TRACKING ====================
+
+  async listLots(
+    organizationId: string,
+    warehouseId: string,
+    filters?: { productId?: string; lotNumber?: string; fromDate?: Date; toDate?: Date },
+  ): Promise<any[]> {
+    await this.getWarehouseById(organizationId, warehouseId);
+    const qb = this.inventoryRepo
+      .createQueryBuilder('inv')
+      .leftJoinAndSelect('inv.product', 'p')
+      .leftJoinAndSelect('inv.location', 'loc')
+      .where('inv.warehouse_id = :warehouseId', { warehouseId })
+      .andWhere('inv.lot_number IS NOT NULL');
+
+    if (filters?.productId) qb.andWhere('inv.product_id = :productId', { productId: filters.productId });
+    if (filters?.lotNumber) qb.andWhere('inv.lot_number = :lotNumber', { lotNumber: filters.lotNumber });
+    if (filters?.fromDate) qb.andWhere('inv.received_date >= :fromDate', { fromDate: filters.fromDate });
+    if (filters?.toDate) qb.andWhere('inv.received_date <= :toDate', { toDate: filters.toDate });
+
+    const rows = await qb.orderBy('inv.received_date', 'DESC').getMany();
+    return rows.map(inv => this.mapInventoryToLot(inv));
+  }
+
+  async getExpiringLots(
+    organizationId: string,
+    warehouseId: string,
+    daysThreshold = 30,
+    limit = 50,
+  ): Promise<any[]> {
+    await this.getWarehouseById(organizationId, warehouseId);
+    const cutoff = new Date(Date.now() + daysThreshold * 24 * 60 * 60 * 1000);
+
+    const rows = await this.inventoryRepo
+      .createQueryBuilder('inv')
+      .leftJoinAndSelect('inv.product', 'p')
+      .leftJoinAndSelect('inv.location', 'loc')
+      .where('inv.warehouse_id = :warehouseId', { warehouseId })
+      .andWhere('inv.expiry_date IS NOT NULL')
+      .andWhere('inv.expiry_date <= :cutoff', { cutoff })
+      .orderBy('inv.expiry_date', 'ASC')
+      .take(limit)
+      .getMany();
+
+    return rows.map(inv => this.mapInventoryToLot(inv));
+  }
+
+  private mapInventoryToLot(inv: WarehouseInventory): any {
+    return {
+      lotNumber: inv.lot_number || `LOT-${inv.id.slice(0, 8)}`,
+      productId: inv.product_id,
+      sku: (inv.product as any)?.sku || inv.product_id,
+      quantity: Number(inv.quantity_on_hand) || 0,
+      receivedDate: (inv.received_date || inv.created_at || new Date()).toISOString(),
+      expiryDate: inv.expiry_date ? new Date(inv.expiry_date).toISOString() : undefined,
+      manufactureDate: inv.manufacture_date ? new Date(inv.manufacture_date).toISOString() : undefined,
+      supplier: inv.supplier_info?.supplier_name || inv.supplier_info?.supplier_id,
+      location: inv.location?.code || inv.location_id,
+      status: inv.status,
+      countryOfOrigin: inv.supplier_info?.country_of_origin,
+    };
+  }
+
+  // ==================== STOCK ALERTS ====================
+
+  async getStockAlerts(
+    organizationId: string,
+    warehouseId: string,
+    filters?: { alertType?: string; priority?: string; productId?: string; unresolvedOnly?: boolean },
+  ): Promise<any> {
+    await this.getWarehouseById(organizationId, warehouseId);
+    const qb = this.inventoryRepo
+      .createQueryBuilder('inv')
+      .leftJoinAndSelect('inv.product', 'p')
+      .leftJoinAndSelect('inv.location', 'loc')
+      .where('inv.warehouse_id = :warehouseId', { warehouseId });
+
+    if (filters?.productId) qb.andWhere('inv.product_id = :productId', { productId: filters.productId });
+    const rows = await qb.getMany();
+    const now = Date.now();
+    const alerts: any[] = [];
+
+    for (const inv of rows) {
+      const qty = Number(inv.quantity_on_hand) || 0;
+      const alertMeta = (inv.attributes?.alerts || {}) as Record<string, any>;
+      const pushAlert = (
+        alertType: 'stockout' | 'low_stock' | 'expiring_soon' | 'quality_issue',
+        priority: 'critical' | 'high' | 'medium' | 'low',
+        recommendedAction: string,
+      ) => {
+        const state = alertMeta[alertType];
+        if (state?.status === 'dismissed') return;
+        if (filters?.unresolvedOnly && state?.status === 'resolved') return;
+        alerts.push({
+          id: `${inv.id}:${alertType}`,
+          itemId: inv.product_id,
+          sku: (inv.product as any)?.sku || inv.product_id,
+          name: (inv.product as any)?.name || 'Inventory Item',
+          alertType,
+          currentStock: qty,
+          reorderPoint: 10,
+          safetyStock: 5,
+          location: inv.location?.code || inv.location_id,
+          lotNumber: inv.lot_number,
+          expiryDate: inv.expiry_date ? new Date(inv.expiry_date).toISOString() : undefined,
+          priority,
+          createdAt: (inv.updated_at || inv.created_at || new Date()).toISOString(),
+          resolvedAt: state?.resolvedAt,
+          resolutionNotes: state?.resolutionNotes,
+          recommendedAction,
+        });
+      };
+
+      if (qty <= 0) {
+        pushAlert('stockout', 'critical', 'Trigger immediate replenishment PO');
+      } else if (qty < 10) {
+        pushAlert('low_stock', 'high', 'Schedule reorder soon');
+      }
+
+      if (inv.expiry_date) {
+        const daysToExpiry = (new Date(inv.expiry_date).getTime() - now) / (1000 * 60 * 60 * 24);
+        if (daysToExpiry <= 30) {
+          pushAlert('expiring_soon', daysToExpiry <= 7 ? 'critical' : 'high', 'Prioritize FEFO dispatch or inspect lot');
+        }
+      }
+
+      if (inv.status === InventoryStatus.DAMAGED || inv.status === InventoryStatus.QUARANTINE || Number(inv.quantity_damaged) > 0) {
+        pushAlert('quality_issue', 'medium', 'Complete quality inspection and disposition');
+      }
+    }
+
+    const filtered = alerts.filter(a => {
+      if (filters?.alertType && a.alertType !== filters.alertType) return false;
+      if (filters?.priority && a.priority !== filters.priority) return false;
+      return true;
+    });
+
+    const byType: Record<string, number> = {};
+    const byPriority: Record<string, number> = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const a of filtered) {
+      byType[a.alertType] = (byType[a.alertType] || 0) + 1;
+      byPriority[a.priority] = (byPriority[a.priority] || 0) + 1;
+    }
+
+    return {
+      warehouseId,
+      alerts: filtered,
+      summary: {
+        totalAlerts: filtered.length,
+        byType,
+        byPriority,
+        oldestAlert: filtered.length > 0 ? filtered[filtered.length - 1].createdAt : new Date().toISOString(),
+        newestAlert: filtered.length > 0 ? filtered[0].createdAt : new Date().toISOString(),
+      },
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  async resolveStockAlert(
+    organizationId: string,
+    userId: string,
+    alertId: string,
+    resolutionNotes: string,
+  ): Promise<any> {
+    return this.updateAlertStatus(organizationId, userId, alertId, 'resolved', { resolutionNotes });
+  }
+
+  async dismissStockAlert(
+    organizationId: string,
+    userId: string,
+    alertId: string,
+    reason?: string,
+  ): Promise<any> {
+    return this.updateAlertStatus(organizationId, userId, alertId, 'dismissed', { reason });
+  }
+
+  private async updateAlertStatus(
+    organizationId: string,
+    userId: string,
+    alertId: string,
+    status: 'resolved' | 'dismissed',
+    details: { resolutionNotes?: string; reason?: string },
+  ): Promise<any> {
+    const [invId, alertType = 'low_stock'] = alertId.split(':');
+    const orgWhIds = await this.orgWarehouseIds(organizationId);
+    if (orgWhIds.length === 0) throw new NotFoundException('Alert not found');
+
+    const inv = await this.inventoryRepo.findOne({
+      where: { id: invId, warehouse_id: In(orgWhIds) },
+      relations: ['product', 'location'],
+    });
+    if (!inv) throw new NotFoundException('Alert inventory record not found');
+
+    const nowIso = new Date().toISOString();
+    inv.attributes = {
+      ...(inv.attributes || {}),
+      alerts: {
+        ...(inv.attributes?.alerts || {}),
+        [alertType]: {
+          status,
+          resolvedAt: nowIso,
+          resolvedBy: userId,
+          resolutionNotes: details.resolutionNotes || details.reason || status,
+        },
+      },
+    };
+    await this.inventoryRepo.save(inv);
+
+    return {
+      id: alertId,
+      itemId: inv.product_id,
+      sku: (inv.product as any)?.sku || inv.product_id,
+      name: (inv.product as any)?.name || 'Inventory Item',
+      alertType,
+      currentStock: Number(inv.quantity_on_hand) || 0,
+      priority: 'medium',
+      createdAt: (inv.created_at || new Date()).toISOString(),
+      resolvedAt: nowIso,
+      resolutionNotes: details.resolutionNotes || details.reason,
+      recommendedAction: status === 'resolved' ? 'Resolved' : 'Dismissed',
+    };
+  }
+
+  // ==================== BULK INVENTORY OPERATIONS ====================
+
+  async bulkUpdateOnHand(
+    organizationId: string,
+    userId: string,
+    updates: Array<{ inventoryId: string; quantity: number; reason: string; referenceId?: string }>,
+  ): Promise<{ success: number; failures: number }> {
+    const orgWhIds = new Set(await this.orgWarehouseIds(organizationId));
+    let success = 0;
+    let failures = 0;
+
+    for (const upd of updates || []) {
+      try {
+        const inv = await this.inventoryRepo.findOne({ where: { id: upd.inventoryId } });
+        if (!inv || !orgWhIds.has(inv.warehouse_id)) {
+          failures++;
+          continue;
+        }
+        const delta = Number(upd.quantity) - Number(inv.quantity_on_hand);
+        inv.quantity_on_hand = Number(upd.quantity);
+        await this.inventoryRepo.save(inv);
+
+        await this.createMovement(organizationId, userId, {
+          warehouse_id: inv.warehouse_id,
+          movement_type: MovementType.ADJUSTMENT,
+          product_id: inv.product_id,
+          to_location_id: inv.location_id,
+          quantity: Math.abs(delta),
+          uom: inv.uom || 'EA',
+          reference_id: upd.referenceId,
+          performed_by_id: userId,
+          metadata: { reason: upd.reason, previous_qty: Number(inv.quantity_on_hand) - delta, new_qty: upd.quantity },
+        });
+        success++;
+      } catch {
+        failures++;
+      }
+    }
+
+    return { success, failures };
+  }
+
+  async bulkInventoryAdjustment(
+    organizationId: string,
+    userId: string,
+    data: {
+      warehouseId: string;
+      adjustments: Array<{
+        productId: string;
+        adjustmentType: 'increase' | 'decrease';
+        quantity: number;
+        reason: string;
+        locationId?: string;
+      }>;
+    },
+  ): Promise<{ adjusted: number; errors: string[] }> {
+    await this.getWarehouseById(organizationId, data.warehouseId);
+    let adjusted = 0;
+    const errors: string[] = [];
+
+    for (const adj of data.adjustments || []) {
+      try {
+        await this.adjustInventory(organizationId, userId, {
+          warehouseId: data.warehouseId,
+          productId: adj.productId,
+          locationId: adj.locationId,
+          adjustmentType: adj.adjustmentType,
+          quantity: adj.quantity,
+          uom: 'EA',
+          reason: adj.reason,
+        });
+        adjusted++;
+      } catch (err: any) {
+        errors.push(`${adj.productId}: ${err?.message || 'Adjustment failed'}`);
+      }
+    }
+
+    return { adjusted, errors };
+  }
+
+  // ==================== ABC, AGING & TURNOVER ANALYTICS ====================
+
+  async getABCAnalysis(
+    organizationId: string,
+    warehouseId: string,
+    options?: { period?: string; methodology?: string; fromDate?: Date; toDate?: Date },
+  ): Promise<any> {
+    await this.getWarehouseById(organizationId, warehouseId);
+    const inventory = await this.inventoryRepo.find({
+      where: { warehouse_id: warehouseId },
+      relations: ['product'],
+    });
+
+    const enriched = inventory
+      .map(inv => {
+        const qty = Number(inv.quantity_on_hand) || 0;
+        const unitCost = Number(inv.cost?.unit_cost || (inv.product as any)?.price || 1);
+        const totalValue = round2(qty * unitCost);
+        return {
+          itemId: inv.product_id,
+          sku: (inv.product as any)?.sku || inv.product_id,
+          name: (inv.product as any)?.name || 'Product',
+          totalValue,
+          annualUsageValue: totalValue,
+          annualUsageQuantity: qty,
+        };
+      })
+      .sort((a, b) => b.totalValue - a.totalValue);
+
+    const grandTotal = enriched.reduce((s, i) => s + i.totalValue, 0);
+    let running = 0;
+    const summary = {
+      aClass: { itemCount: 0, totalValue: 0, percentage: 0 },
+      bClass: { itemCount: 0, totalValue: 0, percentage: 0 },
+      cClass: { itemCount: 0, totalValue: 0, percentage: 0 },
+      totalItems: enriched.length,
+      totalValue: round2(grandTotal),
+    };
+
+    const items = enriched.map(item => {
+      running += item.totalValue;
+      const pct = grandTotal > 0 ? round2((running / grandTotal) * 100) : 100;
+      let abcClass: 'A' | 'B' | 'C' = 'C';
+      let recommendedAction: 'review_tier_1' | 'review_tier_2' | 'review_tier_3' = 'review_tier_3';
+      if (pct <= 80 || summary.aClass.itemCount === 0) {
+        abcClass = 'A';
+        recommendedAction = 'review_tier_1';
+        summary.aClass.itemCount++;
+        summary.aClass.totalValue += item.totalValue;
+      } else if (pct <= 95) {
+        abcClass = 'B';
+        recommendedAction = 'review_tier_2';
+        summary.bClass.itemCount++;
+        summary.bClass.totalValue += item.totalValue;
+      } else {
+        summary.cClass.itemCount++;
+        summary.cClass.totalValue += item.totalValue;
+      }
+      return { ...item, abcClass, percentile: pct, recommendedAction };
+    });
+
+    if (grandTotal > 0) {
+      summary.aClass.percentage = round2((summary.aClass.totalValue / grandTotal) * 100);
+      summary.bClass.percentage = round2((summary.bClass.totalValue / grandTotal) * 100);
+      summary.cClass.percentage = round2((summary.cClass.totalValue / grandTotal) * 100);
+    }
+
+    return {
+      warehouseId,
+      analysisDate: new Date().toISOString(),
+      period: (options?.period as any) || 'annual',
+      methodology: (options?.methodology as any) || 'pareto',
+      items,
+      summary,
+      recommendations: [
+        {
+          priority: 'high',
+          action: 'Tighten cycle counts and safety stock reviews for Class A items',
+          items: items.filter(i => i.abcClass === 'A').slice(0, 5).map(i => i.itemId),
+        },
+      ],
+    };
+  }
+
+  async getStockAgingReport(
+    organizationId: string,
+    warehouseId: string,
+    options?: { daysThreshold?: number; status?: string; limit?: number },
+  ): Promise<any> {
+    await this.getWarehouseById(organizationId, warehouseId);
+    const rows = await this.inventoryRepo.find({
+      where: { warehouse_id: warehouseId },
+      relations: ['product'],
+    });
+
+    const buckets = {
+      '0-30': { count: 0, value: 0, percentage: 0 },
+      '31-60': { count: 0, value: 0, percentage: 0 },
+      '61-90': { count: 0, value: 0, percentage: 0 },
+      '91-180': { count: 0, value: 0, percentage: 0 },
+      '180+': { count: 0, value: 0, percentage: 0 },
+    };
+
+    const now = Date.now();
+    let totalValue = 0;
+    const mapped: any[] = [];
+
+    for (const inv of rows) {
+      if (options?.status && inv.status !== options.status) continue;
+      const received = new Date(inv.received_date || inv.created_at).getTime();
+      const ageDays = Math.max(0, Math.floor((now - received) / (1000 * 60 * 60 * 24)));
+      const qty = Number(inv.quantity_on_hand) || 0;
+      const unitCost = Number(inv.cost?.unit_cost || (inv.product as any)?.price || 0);
+      const val = round2(qty * unitCost);
+      totalValue += val;
+
+      const bucket: '0-30' | '31-60' | '61-90' | '91-180' | '180+' =
+        ageDays <= 30 ? '0-30' : ageDays <= 60 ? '31-60' : ageDays <= 90 ? '61-90' : ageDays <= 180 ? '91-180' : '180+';
+
+      buckets[bucket].count++;
+      buckets[bucket].value = round2(buckets[bucket].value + val);
+
+      mapped.push({
+        itemId: inv.product_id,
+        sku: (inv.product as any)?.sku || inv.product_id,
+        name: (inv.product as any)?.name || 'Product',
+        lotNumber: inv.lot_number,
+        serialNumber: inv.serial_number,
+        currentQuantity: qty,
+        unitCost,
+        totalValue: val,
+        oldestExpiryDate: inv.expiry_date ? new Date(inv.expiry_date).toISOString() : undefined,
+        daysSinceReceived: ageDays,
+        agingBucket: bucket,
+        ageInDays: ageDays,
+        riskLevel: ageDays > 180 ? 'critical' : ageDays > 90 ? 'high' : ageDays > 60 ? 'medium' : 'low',
+        recommendedAction: ageDays > 180 ? 'promote' : 'first_in_first_out',
+      });
+    }
+
+    if (totalValue > 0) {
+      for (const k of Object.keys(buckets) as Array<keyof typeof buckets>) {
+        buckets[k].percentage = round2((buckets[k].value / totalValue) * 100);
+      }
+    }
+
+    const threshold = options?.daysThreshold ?? 30;
+    const expiringSoon = mapped
+      .filter(i => i.oldestExpiryDate && (new Date(i.oldestExpiryDate).getTime() - now) / 86400000 <= threshold)
+      .slice(0, options?.limit || 25);
+
+    return {
+      warehouseId,
+      reportDate: new Date().toISOString(),
+      buckets,
+      totalItems: mapped.length,
+      totalValue: round2(totalValue),
+      expiringSoon,
+      overStocked: mapped.filter(i => i.ageInDays > 90).slice(0, options?.limit || 25),
+      negativeCycles: 0,
+      recommendations: mapped.filter(i => i.ageInDays > 90).length > 0
+        ? [{ category: 'aging', priority: 'high', count: mapped.filter(i => i.ageInDays > 90).length, suggestedAction: 'Liquidate or transfer aged stock over 90 days' }]
+        : [],
+    };
+  }
+
+  async getInventoryTurnover(
+    organizationId: string,
+    warehouseId: string,
+    options?: { fromDate?: Date; toDate?: Date; category?: string },
+  ): Promise<any> {
+    await this.getWarehouseById(organizationId, warehouseId);
+    const [inventory, movements] = await Promise.all([
+      this.inventoryRepo.find({ where: { warehouse_id: warehouseId }, relations: ['product'] }),
+      this.movementRepo.find({
+        where: {
+          warehouse_id: warehouseId,
+          movement_type: In([MovementType.SHIP, MovementType.TRANSFER_OUT, MovementType.CONSUMPTION]),
+        },
+      }),
+    ]);
+
+    const outboundQtyByProduct = new Map<string, number>();
+    for (const m of movements) {
+      if (options?.fromDate && new Date(m.created_at) < options.fromDate) continue;
+      if (options?.toDate && new Date(m.created_at) > options.toDate) continue;
+      outboundQtyByProduct.set(
+        m.product_id,
+        (outboundQtyByProduct.get(m.product_id) || 0) + (Number(m.quantity) || 0),
+      );
+    }
+
+    const items = inventory
+      .filter(inv => !options?.category || (inv.product as any)?.category === options.category)
+      .map(inv => {
+        const avgInv = Math.max(0, Number(inv.quantity_on_hand) || 0);
+        const unitCost = Number(inv.cost?.unit_cost || (inv.product as any)?.price || 1);
+        const outQty = outboundQtyByProduct.get(inv.product_id) || 0;
+        const cogs = round2(outQty * unitCost);
+        const avgInvVal = round2(avgInv * unitCost);
+        const turnover = avgInv > 0 ? round2(outQty / avgInv) : 0;
+        const daysOfSupply = turnover > 0 ? round2(365 / turnover) : avgInv > 0 ? 365 : 0;
+        return {
+          itemId: inv.product_id,
+          sku: (inv.product as any)?.sku || inv.product_id,
+          name: (inv.product as any)?.name || 'Product',
+          category: (inv.product as any)?.category || 'General',
+          averageInventory: avgInvVal,
+          costOfGoodsSold: cogs,
+          inventoryTurnover: turnover,
+          daysOfSupply,
+          turnoverRating: turnover >= 6 ? 'excellent' : turnover >= 3 ? 'good' : turnover >= 1 ? 'average' : 'poor',
+          trend: turnover >= 3 ? 'improving' : 'stable',
+          benchmark: 4,
+        };
+      });
+
+    const turned = items.filter(i => i.inventoryTurnover > 0);
+    const avgTurnover = items.length > 0 ? round2(items.reduce((s, i) => s + i.inventoryTurnover, 0) / items.length) : 0;
+    const avgDays = items.length > 0 ? round2(items.reduce((s, i) => s + i.daysOfSupply, 0) / items.length) : 0;
+
+    return {
+      warehouseId,
+      period: options?.fromDate ? `${options.fromDate.toISOString().slice(0, 10)}` : 'rolling_365d',
+      summary: {
+        averageTurnover: avgTurnover,
+        itemsTurnedOver: turned.length,
+        itemsNotTurnedOver: items.length - turned.length,
+        averageDaysOfSupply: avgDays,
+        daysOnHand: avgDays,
+      },
+      byCategory: [],
+      ranking: [...items]
+        .sort((a, b) => b.inventoryTurnover - a.inventoryTurnover)
+        .slice(0, 20)
+        .map((i, idx) => ({
+          position: idx + 1,
+          itemId: i.itemId,
+          sku: i.sku,
+          name: i.name,
+          turnover: i.inventoryTurnover,
+          daysOfSupply: i.daysOfSupply,
+          performance: i.inventoryTurnover > i.benchmark ? 'above_benchmark' : i.inventoryTurnover === i.benchmark ? 'at_benchmark' : 'below_benchmark',
+        })),
+      items,
     };
   }
 

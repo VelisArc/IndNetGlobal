@@ -99,6 +99,12 @@ export class EpodController {
 
   // ---- Exceptions ----
 
+  @Get('exceptions')
+  @Roles(...READ_ROLES)
+  listAllExceptions(@Req() req: any) {
+    return this.epodService.listExceptions(req.user.organization_id);
+  }
+
   @Get('deliveries/:id/exceptions')
   @Roles(...READ_ROLES)
   listExceptions(
@@ -129,6 +135,12 @@ export class EpodController {
   }
 
   // ---- Documents ----
+
+  @Get('documents')
+  @Roles(...READ_ROLES)
+  listAllDocuments(@Req() req: any) {
+    return this.epodService.listDocuments(req.user.organization_id);
+  }
 
   @Get('deliveries/:id/documents')
   @Roles(...READ_ROLES)

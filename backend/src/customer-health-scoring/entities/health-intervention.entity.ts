@@ -35,10 +35,10 @@ export enum InterventionOutcome {
 }
 
 @Entity({ name: 'chs_health_intervention' })
-@Index(['organization_id', 'customer_id'])
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'intervention_type'])
-@Index(['organization_id', 'scheduled_at'])
+@Index(['organizationId', 'customerId'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'interventionType'])
+@Index(['organizationId', 'scheduledAt'])
 export class HealthIntervention {
   @PrimaryGeneratedColumn('uuid')
   id: string;

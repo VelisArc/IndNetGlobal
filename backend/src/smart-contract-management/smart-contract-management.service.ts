@@ -134,12 +134,12 @@ export class SmartContractManagementService {
 
     const saved: SmartContract = await this.contractRepo.save(contract);
     await this.log(orgId, actorId, 'scm.contract.created', 'scm_smart_contract', saved.id, {
-      contract_code: saved.contract_code,
-      type: saved.contract_type,
+      contract_code: saved.contractCode,
+      type: saved.contractType,
     });
     await this.emit(orgId, 'scm.contract.created', {
       contract_id: saved.id,
-      contract_code: saved.contract_code,
+      contract_code: saved.contractCode,
       status: saved.status,
     });
     return saved;
@@ -229,7 +229,7 @@ export class SmartContractManagementService {
     contract.isActive = false;
     await this.contractRepo.save(contract);
     await this.log(orgId, actorId, 'scm.contract.deleted', 'scm_smart_contract', id, {
-      contract_code: contract.contract_code,
+      contract_code: contract.contractCode,
     });
     return { deleted: true };
   }
@@ -274,7 +274,7 @@ export class SmartContractManagementService {
     const contract = await this.getContract(orgId, id);
 
     // Simulate compilation
-    contract.compiledBytecode = `0x${Buffer.from(contract.source_code).toString('hex')}`;
+    contract.compiledBytecode = `0x${Buffer.from(contract.sourceCode).toString('hex')}`;
     contract.abi = JSON.stringify([
       { type: 'function', name: 'execute', inputs: [], outputs: [] },
       { type: 'event', name: 'Executed', inputs: [] },
@@ -284,11 +284,11 @@ export class SmartContractManagementService {
 
     const saved = await this.contractRepo.save(contract);
     await this.log(orgId, actorId, 'scm.contract.compiled', 'scm_smart_contract', id, {
-      contract_code: contract.contract_code,
+      contract_code: contract.contractCode,
     });
     await this.emit(orgId, 'scm.contract.compiled', {
       contract_id: saved.id,
-      contract_code: saved.contract_code,
+      contract_code: saved.contractCode,
       status: saved.status,
     });
     return saved;
@@ -438,7 +438,7 @@ export class SmartContractManagementService {
     await this.emit(orgId, 'scm.execution.created', {
       execution_id: saved.id,
       contract_id: dto.contract_id,
-      function_name: saved.function_name,
+      function_name: saved.functionName,
       status: saved.status,
     });
     return saved;
@@ -623,8 +623,8 @@ export class SmartContractManagementService {
 
     for (const a of audits) {
       byStatus[a.status] = (byStatus[a.status] || 0) + 1;
-      criticalCount += a.critical_count;
-      highCount += a.high_count;
+      criticalCount += a.criticalCount;
+      highCount += a.highCount;
     }
 
     return {
@@ -648,7 +648,7 @@ export class SmartContractManagementService {
 
     audit.status = AuditStatus.COMPLETED;
     audit.summary = summary;
-    audit.completed_at = new Date();
+    audit.completedAt = new Date();
 
     const saved = await this.auditRepo.save(audit);
     await this.log(orgId, actorId, 'scm.audit.completed', 'scm_contract_audit', id, {

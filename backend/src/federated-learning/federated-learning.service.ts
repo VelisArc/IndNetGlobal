@@ -141,12 +141,12 @@ export class FederatedLearningService {
 
     const saved: FederatedModel = await this.modelRepo.save(model);
     await this.log(orgId, actorId, 'fl.model.created', 'fl_federated_model', saved.id, {
-      model_code: saved.model_code,
-      type: saved.model_type,
+      model_code: saved.modelCode,
+      type: saved.modelType,
     });
     await this.emit(orgId, 'fl.model.created', {
       model_id: saved.id,
-      model_code: saved.model_code,
+      model_code: saved.modelCode,
       status: saved.status,
     });
     return saved;
@@ -230,7 +230,7 @@ export class FederatedLearningService {
     model.isActive = false;
     await this.modelRepo.save(model);
     await this.log(orgId, actorId, 'fl.model.deleted', 'fl_federated_model', id, {
-      model_code: model.model_code,
+      model_code: model.modelCode,
     });
     return { deleted: true };
   }
@@ -293,7 +293,7 @@ export class FederatedLearningService {
 
     const lastRound = await this.roundRepo.findOne({
       where: { organization_id: orgId, model_id: dto.model_id },
-      order: { round_number: 'DESC' },
+      order: { roundNumber: 'DESC' },
     });
     const roundNumber = lastRound ? lastRound.roundNumber + 1 : 1;
 
@@ -540,13 +540,13 @@ export class FederatedLearningService {
 
     const saved: ParticipantNode = await this.nodeRepo.save(node);
     await this.log(orgId, actorId, 'fl.node.created', 'fl_participant_node', saved.id, {
-      node_id: saved.node_id,
-      type: saved.node_type,
+      node_id: saved.nodeId,
+      type: saved.nodeType,
     });
     await this.emit(orgId, 'fl.node.created', {
-      node_id: saved.node_id,
+      node_id: saved.nodeId,
       name: saved.name,
-      type: saved.node_type,
+      type: saved.nodeType,
     });
     return saved;
   }

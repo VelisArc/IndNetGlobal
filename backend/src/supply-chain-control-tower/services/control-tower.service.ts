@@ -32,7 +32,7 @@ import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity'
 import { Shipment } from '../../shipment/entities/shipment.entity';
 
 import { InventoryOptimizationService } from '../../inventory-optimization/inventory-optimization.service';
-import { DemandForecastingService } from '../../forecasting/forecasting.service';
+import { ForecastingService as DemandForecastingService } from '../../forecasting/forecasting.service';
 import { SupplierIntelligenceService } from '../../supplier-intelligence/services/supplier-intelligence.service';
 import { SpendAnalyticsService } from '../../spend-analytics/services/spend-analytics.service';
 import { PredictiveRiskIntelligenceService } from '../../predictive-risk-intelligence/services/predictive-risk.service';
@@ -202,11 +202,12 @@ export class ControlTowerService implements OnModuleInit {
     }
     
     await this.auditService.log({
+      organizationId: saved.organizationId,
+      userId: saved.createdById,
       entityType: 'control_tower_dashboard',
       entityId: saved.id,
       action: 'created',
-      actorType: 'user',
-      details: { name: saved.name, scope: saved.scope },
+      metadata: { name: saved.name, scope: saved.scope },
     });
     
     return saved;
@@ -273,7 +274,20 @@ export class ControlTowerService implements OnModuleInit {
     };
   }
 
-  private async calculateAllKPIs(dashboard: ControlTowerDashboard): Promise<KPICalculation[]> {
+  private async getRecentKPISnapshots(
+    dashboardId: string,
+    hours: number = 24,
+  ): Promise<ControlTowerKPISnapshot[]> {
+    return this.kpiSnapshotRepository.find({
+      where: {
+        dashboardId,
+        timestamp: MoreThanOrEqual(new Date(Date.now() - hours * 60 * 60 * 1000)),
+      },
+      order: { timestamp: 'ASC' },
+    });
+  }
+
+  async calculateAllKPIs(dashboard: ControlTowerDashboard): Promise<KPICalculation[]> {
     const enabledKPIs = dashboard.kpiConfiguration?.primaryKPIs?.filter(k => k.enabled !== false) || [];
     const results: KPICalculation[] = [];
 
@@ -313,7 +327,7 @@ export class ControlTowerService implements OnModuleInit {
     return 'on_track';
   }
 
-  private async getActiveAlerts(dashboard: ControlTowerDashboard): Promise<ControlTowerAlert[]> {
+  async getActiveAlerts(dashboard: ControlTowerDashboard): Promise<ControlTowerAlert[]> {
     return this.alertRepository.find({
       where: { 
         dashboardId: dashboard.id,
@@ -324,7 +338,7 @@ export class ControlTowerService implements OnModuleInit {
     });
   }
 
-  private async calculateHealthScore(dashboard: ControlTowerDashboard): Promise<SupplyChainHealthScore> {
+  async calculateHealthScore(dashboard: ControlTowerDashboard): Promise<SupplyChainHealthScore> {
     const kpis = await this.calculateAllKPIs(dashboard);
     
     const dimensions = {
@@ -471,7 +485,7 @@ export class ControlTowerService implements OnModuleInit {
 
     const turnover =
       movement?.cogs && result?.totalValue ? Number(movement.cogs) / Number(result.totalValue) : 0;
-    return { id: '', name: '', value: Math.round(turnover * 100) / 100, trend: 'stable' };
+    return { id: '', name: '', value: Math.round(turnover * 100) / 100, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateDaysOfInventory(orgId: string): Promise<KPICalculation> {
@@ -486,7 +500,7 @@ export class ControlTowerService implements OnModuleInit {
     const onHand = Number(result?.onHand || 0);
     const dailyDemand = Number(result?.reorderQuantity || 0) / 30;
     const days = dailyDemand > 0 ? onHand / dailyDemand : 0;
-    return { id: '', name: '', value: Math.round(days), trend: 'stable' };
+    return { id: '', name: '', value: Math.round(days), status: 'on_track', trend: 'stable' };
   }
 
   private async calculateStockoutRate(orgId: string): Promise<KPICalculation> {
@@ -502,7 +516,7 @@ export class ControlTowerService implements OnModuleInit {
       .andWhere('inv.quantity_on_hand <= 0')
       .getCount();
     const rate = totalSkus > 0 ? (stockouts / totalSkus) * 100 : 0;
-    return { id: '', name: '', value: Math.round(rate * 100) / 100, trend: 'stable' };
+    return { id: '', name: '', value: Math.round(rate * 100) / 100, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateExcessInventoryValue(orgId: string): Promise<KPICalculation> {
@@ -516,139 +530,147 @@ export class ControlTowerService implements OnModuleInit {
       .where('wh.organization_id = :orgId', { orgId })
       .getRawOne();
 
-    return { id: '', name: '', value: Math.round(result?.excessValue || 0), trend: 'stable' };
+    return { id: '', name: '', value: Math.round(result?.excessValue || 0), status: 'on_track', trend: 'stable' };
   }
 
   private async calculateInventoryAccuracy(orgId: string): Promise<KPICalculation> {
     // Would integrate with cycle count data
-    return { id: '', name: '', value: 98.5, trend: 'stable' };
+    return { id: '', name: '', value: 98.5, status: 'on_track', trend: 'stable' };
   }
 
   private async calculatePOCycleTime(orgId: string): Promise<KPICalculation> {
     const result = await this.poRepository
       .createQueryBuilder('po')
-      .select('AVG(EXTRACT(EPOCH FROM (po.orderDate - po.createdAt))/3600)', 'avgHours')
-      .where('po.organizationId = :orgId', { orgId })
-      .andWhere('po.orderDate IS NOT NULL')
-      .andWhere('po.createdAt >= :date', { date: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) })
+      .select('AVG(EXTRACT(EPOCH FROM (po.acknowledgment_date - po.created_at))/3600)', 'avgHours')
+      .where('po.organization_id = :orgId', { orgId })
+      .andWhere('po.acknowledgment_date IS NOT NULL')
+      .andWhere('po.created_at >= :date', { date: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) })
       .getRawOne();
     
-    return { id: '', name: '', value: Math.round(result?.avgHours || 0), trend: 'stable' };
+    return { id: '', name: '', value: Math.round(result?.avgHours || 0), status: 'on_track', trend: 'stable' };
   }
 
   private async calculateSupplierOTD(orgId: string): Promise<KPICalculation> {
     const pos = await this.poRepository.find({
-      where: { organizationId: orgId, status: 'delivered' },
-      relations: ['items'],
+      where: { organization_id: orgId, status: 'delivered' },
+      relations: ['order_items'],
       take: 1000,
     });
     
     let onTime = 0, total = 0;
     for (const po of pos) {
-      for (const item of po.items) {
-        if (item.expectedDeliveryDate && item.actualDeliveryDate) {
-          total++;
-          if (item.actualDeliveryDate <= item.expectedDeliveryDate) onTime++;
-        }
+      if (po.expected_delivery_date && po.actual_delivery_date) {
+        total++;
+        if (po.actual_delivery_date <= po.expected_delivery_date) onTime++;
       }
     }
     
-    return { id: '', name: '', value: total > 0 ? Math.round((onTime / total) * 10000) / 100 : 100, trend: 'stable' };
+    return { id: '', name: '', value: total > 0 ? Math.round((onTime / total) * 10000) / 100 : 100, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateProcurementCostReduction(orgId: string): Promise<KPICalculation> {
-    const savings = await this.spendAnalytics.getCostSavings(orgId, '30d');
-    return { id: '', name: '', value: savings?.percentage || 0, trend: 'stable' };
+    const pipeline = await this.spendAnalytics.getSavingsPipeline(orgId);
+    const pct = pipeline?.total_target > 0
+      ? Math.round(((pipeline.realized || 0) / pipeline.total_target) * 10000) / 100
+      : 0;
+    return { id: '', name: '', value: pct, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateMaverickSpendRate(orgId: string): Promise<KPICalculation> {
-    const rate = await this.spendAnalytics.getMaverickSpendRate(orgId);
-    return { id: '', name: '', value: rate || 0, trend: 'stable' };
+    const kpis = await this.supplierIntelligence.getProcurementKPIs(orgId);
+    const rate = Number(kpis?.maverick_spending_ratio || 0) * 100;
+    return { id: '', name: '', value: Math.round(rate * 100) / 100, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateContractCompliance(orgId: string): Promise<KPICalculation> {
     // Would integrate with contract management
-    return { id: '', name: '', value: 92.5, trend: 'stable' };
+    return { id: '', name: '', value: 92.5, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateFreightCostPerUnit(orgId: string): Promise<KPICalculation> {
     // Would integrate with logistics/transport module
-    return { id: '', name: '', value: 12.50, trend: 'stable' };
+    return { id: '', name: '', value: 12.50, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateShipmentVisibility(orgId: string): Promise<KPICalculation> {
     const shipments = await this.shipmentRepository.find({
-      where: { organizationId: orgId, status: In(['in_transit', 'delivered']) },
+      where: { organization_id: orgId, status: In(['in_transit', 'delivered']) },
     });
-    const withTracking = shipments.filter(s => s.trackingNumber).length;
-    return { id: '', name: '', value: shipments.length > 0 ? Math.round((withTracking / shipments.length) * 10000) / 100 : 100, trend: 'stable' };
+    const withTracking = shipments.filter(s => s.tracking_number).length;
+    return { id: '', name: '', value: shipments.length > 0 ? Math.round((withTracking / shipments.length) * 10000) / 100 : 100, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateCarrierPerformance(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 87.3, trend: 'stable' };
+    return { id: '', name: '', value: 87.3, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateWarehouseUtilization(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 78.5, trend: 'stable' };
+    return { id: '', name: '', value: 78.5, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateDefectRate(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 0.85, trend: 'stable' };
+    return { id: '', name: '', value: 0.85, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateFirstPassYield(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 96.2, trend: 'stable' };
+    return { id: '', name: '', value: 96.2, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateSupplierQualityRating(orgId: string): Promise<KPICalculation> {
     const suppliers = await this.supplierRepository.find({ where: { organizationId: orgId } });
-    const avgRating = suppliers.reduce((sum, s) => sum + (s.qualityRating || 0), 0) / suppliers.length || 0;
-    return { id: '', name: '', value: Math.round(avgRating * 100) / 100, trend: 'stable' };
+    const avgRating = suppliers.length > 0
+      ? suppliers.reduce((sum, s) => sum + Number(s.qualityRating || 0), 0) / suppliers.length
+      : 0;
+    return { id: '', name: '', value: Math.round(avgRating * 100) / 100, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateSupplierRiskScore(orgId: string): Promise<KPICalculation> {
     const riskData = await this.predictiveRisk.getAggregateRiskScore(orgId);
-    return { id: '', name: '', value: riskData?.overallScore || 50, trend: 'stable' };
+    return { id: '', name: '', value: riskData?.overallScore || 50, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateSupplierConcentration(orgId: string): Promise<KPICalculation> {
-    const concentration = await this.spendAnalytics.getSupplierConcentration(orgId);
-    return { id: '', name: '', value: concentration?.top10Percent || 0, trend: 'stable' };
+    const concentration = await this.spendAnalytics.runConcentrationAnalysis(orgId, 'system');
+    return { id: '', name: '', value: concentration?.overall_metrics?.top_10_supplier_pct || 0, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateSupplierInnovationIndex(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 65.4, trend: 'stable' };
+    return { id: '', name: '', value: 65.4, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateForecastAccuracy(orgId: string): Promise<KPICalculation> {
-    const accuracy = await this.demandForecasting.getOverallAccuracy(orgId);
-    return { id: '', name: '', value: accuracy || 0, trend: 'stable' };
+    const summary = await this.demandForecasting.getSummary(orgId);
+    const accuracy = summary?.average_mape != null
+      ? Math.max(0, Math.round((100 - Number(summary.average_mape)) * 100) / 100)
+      : 0;
+    return { id: '', name: '', value: accuracy, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateDemandVolatility(orgId: string): Promise<KPICalculation> {
-    const volatility = await this.demandForecasting.getDemandVolatility(orgId);
-    return { id: '', name: '', value: volatility || 0, trend: 'stable' };
+    const summary = await this.demandForecasting.getSummary(orgId);
+    const volatility = Number(summary?.average_mape || 0);
+    return { id: '', name: '', value: volatility, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateFillRate(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 94.7, trend: 'stable' };
+    return { id: '', name: '', value: 94.7, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateSupplyChainRiskIndex(orgId: string): Promise<KPICalculation> {
     const risk = await this.predictiveRisk.getSupplyChainRiskIndex(orgId);
-    return { id: '', name: '', value: risk || 0, trend: 'stable' };
+    return { id: '', name: '', value: risk || 0, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateBCReadiness(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 82.1, trend: 'stable' };
+    return { id: '', name: '', value: 82.1, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateCarbonFootprint(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 12500, trend: 'stable' };
+    return { id: '', name: '', value: 12500, status: 'on_track', trend: 'stable' };
   }
 
   private async calculateSustainableSourcingPct(orgId: string): Promise<KPICalculation> {
-    return { id: '', name: '', value: 34.5, trend: 'stable' };
+    return { id: '', name: '', value: 34.5, status: 'on_track', trend: 'stable' };
   }
 
   // Widget Data Methods
@@ -686,27 +708,27 @@ export class ControlTowerService implements OnModuleInit {
   }
 
   private async getInventoryHealthData(config: any, orgId: string): Promise<any> {
-    return await this.inventoryOptimization.getHealthOverview(orgId);
+    return await this.inventoryOptimization.getSummary(orgId);
   }
 
   private async getSupplierPerformanceData(config: any, orgId: string): Promise<any> {
-    return await this.supplierIntelligence.getPerformanceOverview(orgId);
+    return await this.supplierIntelligence.getProcurementDashboard(orgId);
   }
 
   private async getLogisticsTrackerData(config: any, orgId: string): Promise<any> {
     const shipments = await this.shipmentRepository.find({
-      where: { organizationId: orgId, status: 'in_transit' },
+      where: { organization_id: orgId, status: 'in_transit' },
       take: 50,
     });
     return shipments.map(s => ({
       id: s.id,
-      trackingNumber: s.trackingNumber,
+      trackingNumber: s.tracking_number,
       carrier: s.carrier,
-      origin: s.origin,
-      destination: s.destination,
+      origin: s.origin_address || s.origin_country,
+      destination: s.destination_address || s.destination_country,
       status: s.status,
-      estimatedDelivery: s.estimatedDelivery,
-      currentLocation: s.currentLocation,
+      estimatedDelivery: s.estimated_delivery,
+      currentLocation: s.tracking_events?.[s.tracking_events.length - 1]?.location || null,
     }));
   }
 
@@ -784,12 +806,11 @@ export class ControlTowerService implements OnModuleInit {
       details: { assignedTo: userId },
     });
     
-    await this.notifications.send({
-      userId,
+    await this.notifications.sendInApp(userId, {
       type: 'alert_assigned',
       title: 'Alert Assigned',
-      message: `Alert "${alert.title}" has been assigned to you`,
-      data: { alertId: alert.id },
+      body: `Alert "${alert.title}" has been assigned to you`,
+      metadata: { alertId: alert.id },
       priority: 'high',
     });
     
@@ -801,12 +822,11 @@ export class ControlTowerService implements OnModuleInit {
     const recipients = alert.context?.recommendedActions?.map(a => a.owner) || [];
     
     for (const recipient of recipients) {
-      await this.notifications.send({
-        userId: recipient,
+      await this.notifications.sendInApp(recipient, {
         type: 'critical_alert',
         title: `[${alert.severity.toUpperCase()}] ${alert.title}`,
-        message: alert.description,
-        data: { alertId: alert.id, severity: alert.severity },
+        body: alert.description,
+        metadata: { alertId: alert.id, severity: alert.severity },
         priority: 'urgent',
       });
     }
@@ -982,15 +1002,20 @@ export class ControlTowerService implements OnModuleInit {
   private async simulateScenario(scenario: ControlTowerScenario): Promise<any> {
     // Use AI service to simulate scenario impact
     const prompt = this.buildScenarioPrompt(scenario);
-    const aiResponse = await this.aiService.generateCompletion({
-      prompt,
-      systemPrompt: 'You are a supply chain simulation expert. Analyze the scenario and provide quantitative impact estimates.',
-      temperature: 0.3,
-      maxTokens: 2000,
-    });
+    const aiResponse = await this.aiService.chat(
+      { id: scenario.createdById || 'system', organization_id: scenario.organizationId },
+      {
+        message: prompt,
+        useRag: false,
+        temperature: 0.3,
+        metadata: {
+          systemPrompt: 'You are a supply chain simulation expert. Analyze the scenario and provide quantitative impact estimates.',
+        },
+      },
+    );
     
     // Parse AI response and combine with quantitative models
-    return this.parseScenarioResults(aiResponse, scenario);
+    return this.parseScenarioResults(aiResponse.content, scenario);
   }
 
   private buildScenarioPrompt(scenario: ControlTowerScenario): string {
@@ -1134,6 +1159,20 @@ Provide:
         timestamp: MoreThanOrEqual(new Date(Date.now() - hours * 60 * 60 * 1000)),
       },
       order: { timestamp: 'ASC' },
+    });
+  }
+
+  async getAlert(id: string): Promise<ControlTowerAlert> {
+    return this.alertRepository.findOne({
+      where: { id },
+      relations: ['organization', 'dashboard', 'assignedTo', 'acknowledgedBy', 'resolvedBy'],
+    });
+  }
+
+  async getScenario(id: string): Promise<ControlTowerScenario> {
+    return this.scenarioRepository.findOne({
+      where: { id },
+      relations: ['organization', 'createdBy'],
     });
   }
 

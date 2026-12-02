@@ -67,7 +67,7 @@ export class ApiGatewayAdvanced20261130120000 implements MigrationInterface {
           { name: 'gateway_id', type: 'uuid', isNullable: false },
           { name: 'organization_id', type: 'uuid', isNullable: false },
           { name: 'path', type: 'varchar', length: '500', isNullable: false },
-          { name: 'methods', type: 'text', array: true, isNullable: false },
+          { name: 'methods', type: 'text', isArray: true, isNullable: false },
           { name: 'name', type: 'varchar', length: '255', isNullable: true },
           { name: 'description', type: 'text', isNullable: true },
           { name: 'upstream', type: 'jsonb', default: '{}', isNullable: false },

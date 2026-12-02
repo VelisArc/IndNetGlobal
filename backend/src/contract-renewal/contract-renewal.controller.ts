@@ -134,7 +134,7 @@ export class ContractRenewalController {
     return this.service.transitionRenewal(
       this.getOrgId(req),
       id,
-      body.status,
+      body.status as any,
       this.getActorId(req),
       body.note,
     );
@@ -228,7 +228,7 @@ export class ContractRenewalController {
     return this.service.decideRenewalQuote(
       this.getOrgId(req),
       id,
-      body.decision,
+      body.decision as any,
       this.getActorId(req),
       body.note,
     );

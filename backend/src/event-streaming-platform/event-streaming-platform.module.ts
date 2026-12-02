@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventStreamService } from './services/event-stream.service';
 import { EventStreamController } from './controllers/event-stream.controller';
-import { EventStream, EventStreamTopic, EventStreamSchema, EventStreamConsumerGroup, EventStreamConsumer, EventStreamConnector, EventStreamProcessingJob } from './entities/event-stream.entity';
+import { EventStream, EventStreamTopic, EventStreamSchema, EventStreamConsumerGroup, EventStreamConsumer, EventStreamConnector, EventStreamProcessingJob, EventStreamMessage } from './entities/event-stream.entity';
 
 @Module({
   imports: [
@@ -14,6 +14,7 @@ import { EventStream, EventStreamTopic, EventStreamSchema, EventStreamConsumerGr
       EventStreamConsumer,
       EventStreamConnector,
       EventStreamProcessingJob,
+      EventStreamMessage,
     ]),
   ],
   controllers: [EventStreamController],

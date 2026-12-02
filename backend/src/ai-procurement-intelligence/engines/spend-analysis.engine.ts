@@ -149,30 +149,31 @@ export class SpendAnalysisEngine {
     const pos = await this.poRepo.find({
       where: {
         organization_id: organizationId,
-        order_date: Between(periodStart, periodEnd),
+        created_at: Between(periodStart, periodEnd),
       },
-      relations: ['items', 'supplier'],
+      relations: ['order_items', 'supplier'],
     });
 
     for (const po of pos) {
-      for (const item of po.items) {
+      for (const item of po.order_items || []) {
+        const contractId = (po as any).contract_id || po.parent_po_id || null;
         transactions.push({
           id: `po_${po.id}_${item.id}`,
           type: 'purchase_order',
           po_id: po.id,
           po_number: po.po_number,
           supplier_id: po.supplier_id,
-          supplier_name: po.supplier?.company_name,
+          supplier_name: po.supplier?.name || po.supplier_name,
           product_id: item.product_id,
-          product_name: item.product_name,
-          category_id: item.category_id,
+          product_name: item.component_name,
+          category_id: (item as any).category_id || po.category,
           quantity: item.quantity,
           unit_price: item.unit_price,
           amount: item.total_price,
           currency: po.currency,
-          date: po.order_date,
-          contract_id: po.contract_id,
-          is_contract_purchase: !!po.contract_id,
+          date: po.created_at,
+          contract_id: contractId,
+          is_contract_purchase: !!contractId,
         });
       }
     }
@@ -181,9 +182,11 @@ export class SpendAnalysisEngine {
     const invoices = await this.invoiceRepo.find({
       where: {
         organization_id: organizationId,
-        invoice_date: Between(periodStart, periodEnd),
+        invoice_date: Between(
+          periodStart.toISOString().slice(0, 10),
+          periodEnd.toISOString().slice(0, 10),
+        ),
       },
-      relations: ['supplier'],
     });
 
     for (const inv of invoices) {
@@ -192,9 +195,9 @@ export class SpendAnalysisEngine {
         type: 'invoice',
         invoice_id: inv.id,
         invoice_number: inv.invoice_number,
-        supplier_id: inv.supplier_id,
-        supplier_name: inv.supplier?.company_name,
-        amount: inv.total_amount,
+        supplier_id: inv.source_po_id || null,
+        supplier_name: inv.counterparty_name,
+        amount: inv.grand_total,
         currency: inv.currency,
         date: inv.invoice_date,
         is_contract_purchase: false,
@@ -435,17 +438,19 @@ export class SpendAnalysisEngine {
     const opportunities: Partial<SavingsOpportunity>[] = [];
 
     for (const cat of categories) {
+      const catId = cat.id || cat.category_code;
+      const spendAmt = Number(cat.spend_amount || 0);
       // Supplier consolidation
-      if (cat.unique_suppliers && cat.unique_suppliers > 5 && cat.spend_amount > 100000) {
+      if (cat.unique_suppliers && cat.unique_suppliers > 5 && spendAmt > 100000) {
         opportunities.push({
-          category_id: cat.category_id,
+          category_id: catId,
           title: `Consolidate suppliers in ${cat.category_name}`,
           description: `Category has ${cat.unique_suppliers} suppliers. Consolidating to top 3 could yield 5-15% savings.`,
           type: SavingsOpportunityType.SUPPLIER_CONSOLIDATION,
           status: SavingsOpportunityStatus.IDENTIFIED,
           complexity: SavingsOpportunityComplexity.MEDIUM,
-          estimated_annual_savings: cat.spend_amount * 0.08,
-          affected_spend: cat.spend_amount,
+          estimated_annual_savings: spendAmt * 0.08,
+          affected_spend: spendAmt,
           affected_suppliers: cat.unique_suppliers,
           affected_categories: 1,
           confidence_score: 75,
@@ -462,14 +467,14 @@ export class SpendAnalysisEngine {
       // Maverick spend control
       if (cat.maverick_spend_percentage && cat.maverick_spend_percentage > 15) {
         opportunities.push({
-          category_id: cat.category_id,
+          category_id: catId,
           title: `Control maverick spend in ${cat.category_name}`,
           description: `${cat.maverick_spend_percentage.toFixed(1)}% of spend is off-contract. Implement guided buying.`,
           type: SavingsOpportunityType.MAVERICK_SPEND_CONTROL,
           status: SavingsOpportunityStatus.IDENTIFIED,
           complexity: SavingsOpportunityComplexity.LOW,
-          estimated_annual_savings: cat.maverick_spend_amount * 0.25,
-          affected_spend: cat.maverick_spend_amount,
+          estimated_annual_savings: (cat.maverick_spend_amount || 0) * 0.25,
+          affected_spend: cat.maverick_spend_amount || 0,
           confidence_score: 85,
           timeline_weeks: 8,
           implementation_steps: [
@@ -482,16 +487,16 @@ export class SpendAnalysisEngine {
       }
 
       // Volume leverage
-      if (cat.spend_amount > 500000 && cat.supplier_count > 1) {
+      if (spendAmt > 500000 && (cat.supplier_count || 0) > 1) {
         opportunities.push({
-          category_id: cat.category_id,
+          category_id: catId,
           title: `Volume leverage in ${cat.category_name}`,
           description: `High spend category with multiple suppliers. Leverage total volume for better pricing.`,
           type: SavingsOpportunityType.VOLUME_LEVERAGE,
           status: SavingsOpportunityStatus.IDENTIFIED,
           complexity: SavingsOpportunityComplexity.MEDIUM,
-          estimated_annual_savings: cat.spend_amount * 0.06,
-          affected_spend: cat.spend_amount,
+          estimated_annual_savings: spendAmt * 0.06,
+          affected_spend: spendAmt,
           confidence_score: 70,
           timeline_weeks: 16,
         });
@@ -500,14 +505,14 @@ export class SpendAnalysisEngine {
       // Contract renegotiation
       if (cat.contract_coverage_percentage && cat.contract_coverage_percentage < 70) {
         opportunities.push({
-          category_id: cat.category_id,
+          category_id: catId,
           title: `Improve contract coverage in ${cat.category_name}`,
           description: `Only ${cat.contract_coverage_percentage.toFixed(1)}% of spend is under contract.`,
           type: SavingsOpportunityType.CONTRACT_RENEGOTIATION,
           status: SavingsOpportunityStatus.IDENTIFIED,
           complexity: SavingsOpportunityComplexity.HIGH,
-          estimated_annual_savings: cat.spend_amount * 0.1,
-          affected_spend: cat.spend_amount,
+          estimated_annual_savings: spendAmt * 0.1,
+          affected_spend: spendAmt,
           confidence_score: 65,
           timeline_weeks: 20,
         });
@@ -516,14 +521,14 @@ export class SpendAnalysisEngine {
       // Tail spend consolidation
       if (cat.tail_spend_percentage && cat.tail_spend_percentage > 20) {
         opportunities.push({
-          category_id: cat.category_id,
+          category_id: catId,
           title: `Consolidate tail spend in ${cat.category_name}`,
           description: `${cat.tail_spend_percentage.toFixed(1)}% of transactions are low-value tail spend.`,
           type: SavingsOpportunityType.TAIL_SPEND_CONSOLIDATION,
           status: SavingsOpportunityStatus.IDENTIFIED,
           complexity: SavingsOpportunityComplexity.LOW,
-          estimated_annual_savings: cat.tail_spend_amount * 0.15,
-          affected_spend: cat.tail_spend_amount,
+          estimated_annual_savings: (cat.tail_spend_amount || 0) * 0.15,
+          affected_spend: cat.tail_spend_amount || 0,
           confidence_score: 80,
           timeline_weeks: 6,
         });

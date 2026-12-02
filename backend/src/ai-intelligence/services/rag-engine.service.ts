@@ -200,10 +200,10 @@ Always cite your sources using [source: chunkId] format.`,
 
             // Store in vector search
             await this.vectorSearchService.indexDocument({
-              organizationId: job.organizationId,
-              contentType: VectorContentType.KNOWLEDGE_BASE,
-              entityId: chunk.documentId,
-              entityType: 'rag_documents',
+              organization_id: job.organizationId,
+              content_type: VectorContentType.KNOWLEDGE_BASE,
+              entity_id: chunk.documentId,
+              entity_type: 'rag_documents',
               content: chunk.content,
               metadata: {
                 ...chunk.metadata,
@@ -363,7 +363,7 @@ Always cite your sources using [source: chunkId] format.`,
     // Retrieve relevant chunks
     const retrievalResult = await this.vectorSearchService.search({
       query: request.question,
-      organizationId,
+      organization_id: organizationId,
       contentTypes: [VectorContentType.KNOWLEDGE_BASE],
       topK: config.retrievalTopK,
       similarityThreshold: config.retrievalThreshold,
@@ -375,7 +375,7 @@ Always cite your sources using [source: chunkId] format.`,
       id: r.id,
       content: r.content,
       metadata: r.metadata,
-      documentId: r.metadata.documentId ?? r.entityId,
+      documentId: r.metadata.documentId ?? r.entity_id,
       chunkIndex: r.metadata.chunkIndex ?? 0,
     }));
 

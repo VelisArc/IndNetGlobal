@@ -1,8 +1,8 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, MoreThanOrEqual } from 'typeorm';
 import { AiRisk } from '../entities/ai-risk.entity';
-import { AiSupplierRiskConfig } from '../../risk/entities/supplier-risk-config.entity';
+import { SupplierRiskConfig } from '../../risk/entities/supplier-risk-config.entity';
 import { SupplierProfile } from '../../public-profile/entities/supplier-profile.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { AiService } from '../ai.service';
@@ -78,8 +78,8 @@ export class AiRiskIntelligenceService {
   constructor(
     @InjectRepository(AiRisk)
     private readonly riskRepo: Repository<AiRisk>,
-    @InjectRepository(AiSupplierRiskConfig)
-    private readonly riskConfigRepo: Repository<AiSupplierRiskConfig>,
+    @InjectRepository(SupplierRiskConfig)
+    private readonly riskConfigRepo: Repository<SupplierRiskConfig>,
     @InjectRepository(SupplierProfile)
     private readonly supplierRepo: Repository<SupplierProfile>,
     @InjectRepository(Organization)
@@ -339,11 +339,14 @@ export class AiRiskIntelligenceService {
     supplierId: string,
     months?: number,
   ): Promise<Array<{ date: string; risk_score: number; event_count: number }>> {
+    const cutoffDate = new Date();
+    cutoffDate.setMonth(cutoffDate.getMonth() - (months || 12));
+
     const riskEvents = await this.riskRepo.find({
       where: {
         organization_id: orgId,
         supplier_id: supplierId,
-        detected_at: () => `${months ? `NOW() - INTERVAL '${months}' MONTH` : 'DATE_TRUNC(\'month\', detected_at)'}`,
+        detected_at: MoreThanOrEqual(cutoffDate),
       },
       order: { detected_at: 'ASC' },
     });
@@ -368,9 +371,7 @@ export class AiRiskIntelligenceService {
     action: string,
     details: any,
   ): Promise<void> {
-    // Use the audit service to log the risk event action
-    const auditService = (await import('../audit/audit.service')).AuditService;
-    // Note: In production, this would properly inject and use the audit service
+    this.logger.debug(`Risk event audit [${orgId}] ${action} (${eventId}): ${JSON.stringify(details)}`);
   }
 
   async predictRiskChanges(

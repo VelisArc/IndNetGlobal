@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, IsNull } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -31,13 +31,14 @@ export class WorkerPoolService {
    */
   async acquireWorker(organizationId: string): Promise<WorkerNode | null> {
     // Mark all workers as available first
-    await this.updateWorkerPoolStatus();
+    await this.updateWorkerPoolStatus(organizationId);
 
     // Find available workers
     const workers = await this.workerNodeRepository.find({
-      where: {
-        status: WorkerStatus.ONLINE,
-      },
+      where: [
+        { status: WorkerStatus.ONLINE, organization_id: organizationId },
+        { status: WorkerStatus.ONLINE, organization_id: IsNull() },
+      ],
     });
 
     if (workers.length === 0) {
@@ -78,8 +79,13 @@ export class WorkerPoolService {
   /**
    * Release a worker back to the pool
    */
-  async releaseWorker(workerId: string): Promise<void> {
-    const worker = await this.workerNodeRepository.findOne({ where: { id: workerId } });
+  async releaseWorker(workerId: string, organizationId: string): Promise<void> {
+    const worker = await this.workerNodeRepository.findOne({
+      where: [
+        { id: workerId, organization_id: organizationId },
+        { id: workerId, organization_id: IsNull() },
+      ],
+    });
     if (worker) {
       this.busyWorkers.delete(workerId);
       worker.resource_utilization.active_executions = 
@@ -229,9 +235,14 @@ export class WorkerPoolService {
   /**
    * Update worker pool status based on last heartbeat
    */
-  private async updateWorkerPoolStatus(): Promise<void> {
+  private async updateWorkerPoolStatus(organizationId: string): Promise<void> {
     const now = new Date();
-    const workers = await this.workerNodeRepository.find();
+    const workers = await this.workerNodeRepository.find({
+      where: [
+        { organization_id: organizationId },
+        { organization_id: IsNull() },
+      ],
+    });
 
     for (const worker of workers) {
       if (worker.status === WorkerStatus.ONLINE) {
@@ -262,6 +273,7 @@ export class WorkerPoolService {
    */
   async updateHeartbeat(
     workerId: string,
+    organizationId: string,
     metrics?: {
       cpu_percent?: number;
       memory_percent?: number;
@@ -270,7 +282,9 @@ export class WorkerPoolService {
       pending_tasks?: number;
     },
   ): Promise<WorkerNode> {
-    const worker = await this.workerNodeRepository.findOne({ where: { id: workerId } });
+    const worker = await this.workerNodeRepository.findOne({
+      where: { id: workerId, organization_id: organizationId },
+    });
     if (!worker) {
       throw new NotFoundException('Worker not found');
     }
@@ -392,8 +406,10 @@ export class WorkerPoolService {
   /**
    * Unregister/decommission a worker
    */
-  async unregisterWorker(workerId: string): Promise<void> {
-    const worker = await this.workerNodeRepository.findOne({ where: { id: workerId } });
+  async unregisterWorker(workerId: string, organizationId: string): Promise<void> {
+    const worker = await this.workerNodeRepository.findOne({
+      where: { id: workerId, organization_id: organizationId },
+    });
     if (!worker) {
       throw new NotFoundException('Worker not found');
     }

@@ -133,6 +133,24 @@ export class TimeTrackingController {
 
   // ==================== TIMESHEETS ====================
 
+  @Get('timesheets')
+  @Roles('admin', 'employee', 'manager', 'viewer')
+  @ApiOperation({ summary: 'List timesheets in the current workspace' })
+  @ApiResponse({ status: 200, type: [Timesheet] })
+  async listTimesheets(
+    @CurrentOrg() org: Organization,
+    @CurrentUser() user: User,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ): Promise<Timesheet[]> {
+    const privileged = ['admin', 'owner', 'manager', 'viewer', 'org_admin'].includes(user.role);
+    return this.service.listTimesheets(org.id, {
+      status: status as Timesheet['status'],
+      userId: privileged ? undefined : user.id,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
   @Post('timesheets')
   @Roles('admin', 'employee', 'manager')
   @ApiOperation({ summary: 'Submit a weekly timesheet' })

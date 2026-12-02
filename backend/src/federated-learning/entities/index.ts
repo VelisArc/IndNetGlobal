@@ -1,5 +1,5 @@
-export { FederatedModel } from './federated-model.entity';
-export { TrainingRound } from './training-round.entity';
-export { ModelUpdate } from './model-update.entity';
-export { ParticipantNode } from './participant-node.entity';
-export { AggregationJob } from './aggregation-job.entity';
+export * from './federated-model.entity';
+export * from './training-round.entity';
+export * from './model-update.entity';
+export * from './participant-node.entity';
+export * from './aggregation-job.entity';

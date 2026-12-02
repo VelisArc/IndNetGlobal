@@ -9,6 +9,9 @@ import { ApiDefinition } from './entities/api-definition.entity';
 import { ApiVersion } from './entities/api-version.entity';
 import { ApiContract } from './entities/api-contract.entity';
 import { ApiPolicy } from './entities/api-policy.entity';
+import { ApiQuota } from './entities/api-quota.entity';
+import { ApiSla } from './entities/api-sla.entity';
+import { ApiUsageLog } from './entities/api-usage-log.entity';
 
 @Injectable()
 export class ApiGovernanceService {
@@ -21,6 +24,12 @@ export class ApiGovernanceService {
     private readonly contractRepo: Repository<ApiContract>,
     @InjectRepository(ApiPolicy)
     private readonly policyRepo: Repository<ApiPolicy>,
+    @InjectRepository(ApiQuota)
+    private readonly quotaRepo: Repository<ApiQuota>,
+    @InjectRepository(ApiSla)
+    private readonly slaRepo: Repository<ApiSla>,
+    @InjectRepository(ApiUsageLog)
+    private readonly usageRepo: Repository<ApiUsageLog>,
   ) {}
 
   // ============================================================
@@ -61,10 +70,21 @@ export class ApiGovernanceService {
   }
 
   async createApi(orgId: string, userId: string, dto: any) {
+    const name = String(dto?.name || '').trim();
+    const category = String(dto?.category || '').trim();
+    if (!name || !category) {
+      throw new BadRequestException('name and category are required');
+    }
+
     const api = this.apiRepo.create({
       organization_id: orgId,
       created_by: userId,
-      ...dto,
+      name,
+      description: dto?.description ?? null,
+      category,
+      tags: Array.isArray(dto?.tags) ? dto.tags : [],
+      metadata: dto?.metadata ?? null,
+      openapi_spec: dto?.openapi_spec ?? null,
       status: 'draft',
       version: 1,
     });
@@ -75,9 +95,47 @@ export class ApiGovernanceService {
   async updateApi(orgId: string, apiId: string, userId: string, dto: any) {
     const api = await this.getApi(orgId, apiId);
 
-    Object.assign(api, dto);
+    if (dto?.name !== undefined) {
+      const name = String(dto.name).trim();
+      if (!name) throw new BadRequestException('name cannot be empty');
+      api.name = name;
+    }
+    if (dto?.description !== undefined) api.description = dto.description;
+    if (dto?.category !== undefined) {
+      const category = String(dto.category).trim();
+      if (!category) throw new BadRequestException('category cannot be empty');
+      api.category = category;
+    }
+    if (dto?.tags !== undefined) {
+      if (!Array.isArray(dto.tags)) throw new BadRequestException('tags must be an array');
+      api.tags = dto.tags;
+    }
+    if (dto?.metadata !== undefined) api.metadata = dto.metadata;
+    if (dto?.openapi_spec !== undefined) api.openapi_spec = dto.openapi_spec;
     api.updated_by = userId;
 
+    return this.apiRepo.save(api);
+  }
+
+  async publishApi(orgId: string, apiId: string, userId: string) {
+    const api = await this.getApi(orgId, apiId);
+    if (api.status === 'deprecated' || api.status === 'archived') {
+      throw new BadRequestException(`Cannot publish an API with status ${api.status}`);
+    }
+
+    api.status = 'published';
+    api.updated_by = userId;
+    return this.apiRepo.save(api);
+  }
+
+  async deprecateApi(orgId: string, apiId: string, userId: string) {
+    const api = await this.getApi(orgId, apiId);
+    if (api.status !== 'published') {
+      throw new BadRequestException('Only published APIs can be deprecated');
+    }
+
+    api.status = 'deprecated';
+    api.updated_by = userId;
     return this.apiRepo.save(api);
   }
 
@@ -99,14 +157,24 @@ export class ApiGovernanceService {
 
   async createVersion(orgId: string, apiId: string, userId: string, dto: any) {
     const api = await this.getApi(orgId, apiId);
+    const versionNumber = api.version + 1;
 
     const version = this.versionRepo.create({
       organization_id: orgId,
       api_id: apiId,
       created_by: userId,
-      ...dto,
       status: 'draft',
-      version_number: api.version + 1,
+      version_number: versionNumber,
+      version: dto?.version ?? null,
+      name: dto?.name ?? `v${versionNumber}`,
+      description: dto?.description ?? null,
+      endpoints: Array.isArray(dto?.endpoints) ? dto.endpoints : [],
+      sunset_date: dto?.sunset_date ? new Date(dto.sunset_date) : null,
+      migration_guide: dto?.migration_guide ?? null,
+      openapi_spec: dto?.openapi_spec ?? null,
+      server_config: dto?.server_config ?? null,
+      security_schemes: dto?.security_schemes ?? null,
+      deprecation_info: dto?.deprecation_info ?? null,
     });
 
     const saved = await this.versionRepo.save(version);
@@ -142,16 +210,32 @@ export class ApiGovernanceService {
   async getContracts(orgId: string, apiId: string) {
     return this.contractRepo.find({
       where: { api_id: apiId, organization_id: orgId },
-      order: { valid_from: 'DESC' },
+      order: { effective_from: 'DESC' },
     });
   }
 
   async createContract(orgId: string, apiId: string, userId: string, dto: any) {
+    const contractType = String(dto?.contract_type || '').trim();
+    const title = String(dto?.title || '').trim();
+    const effectiveFrom = new Date(dto?.effective_from);
+    if (!contractType || !title || !dto?.effective_from || Number.isNaN(effectiveFrom.getTime())) {
+      throw new BadRequestException('contract_type, title, and a valid effective_from date are required');
+    }
+
     const contract = this.contractRepo.create({
       organization_id: orgId,
       api_id: apiId,
       created_by: userId,
-      ...dto,
+      contract_type: contractType,
+      title,
+      description: dto?.description ?? null,
+      effective_from: effectiveFrom,
+      effective_to: dto?.effective_to ? new Date(dto.effective_to) : null,
+      terms: dto?.terms ?? null,
+      service_level_agreement: dto?.service_level_agreement ?? null,
+      rate_limits: dto?.rate_limits ?? null,
+      quotas: dto?.quotas ?? null,
+      security_requirements: dto?.security_requirements ?? null,
       status: 'active',
     });
 
@@ -177,12 +261,23 @@ export class ApiGovernanceService {
   }
 
   async createPolicy(orgId: string, userId: string, dto: any) {
+    const name = String(dto?.name || '').trim();
+    const policyTypes = ['rate_limit', 'authentication', 'authorization', 'validation', 'logging', 'caching', 'monitoring', 'quota'];
+    const appliedToValues = ['api', 'version', 'global', 'endpoint', 'client'];
+    if (!name || !policyTypes.includes(dto?.type)) {
+      throw new BadRequestException('A name and valid policy type are required');
+    }
+
     const policy = this.policyRepo.create({
       organization_id: orgId,
       created_by: userId,
-      ...dto,
+      name,
+      description: dto?.description ?? null,
+      type: dto.type,
+      applied_to: appliedToValues.includes(dto?.applied_to) ? dto.applied_to : 'global',
       status: 'active',
       rules: dto.rules || [],
+      priority: Number.isFinite(Number(dto?.priority)) ? Number(dto.priority) : 0,
     });
 
     return this.policyRepo.save(policy);
@@ -197,7 +292,36 @@ export class ApiGovernanceService {
       throw new NotFoundException('Policy not found');
     }
 
-    Object.assign(policy, dto);
+    if (dto?.name !== undefined) {
+      const name = String(dto.name).trim();
+      if (!name) throw new BadRequestException('name cannot be empty');
+      policy.name = name;
+    }
+    if (dto?.description !== undefined) policy.description = dto.description;
+    if (dto?.type !== undefined) {
+      const allowed = ['rate_limit', 'authentication', 'authorization', 'validation', 'logging', 'caching', 'monitoring', 'quota'];
+      if (!allowed.includes(dto.type)) throw new BadRequestException('Invalid policy type');
+      policy.type = dto.type;
+    }
+    if (dto?.applied_to !== undefined) {
+      const allowed = ['api', 'version', 'global', 'endpoint', 'client'];
+      if (!allowed.includes(dto.applied_to)) throw new BadRequestException('Invalid applied_to value');
+      policy.applied_to = dto.applied_to;
+    }
+    if (dto?.rules !== undefined) {
+      if (!Array.isArray(dto.rules)) throw new BadRequestException('rules must be an array');
+      policy.rules = dto.rules;
+    }
+    if (dto?.priority !== undefined) {
+      const priority = Number(dto.priority);
+      if (!Number.isFinite(priority)) throw new BadRequestException('priority must be a number');
+      policy.priority = priority;
+    }
+    if (dto?.status !== undefined) {
+      const allowed = ['draft', 'active', 'disabled'];
+      if (!allowed.includes(dto.status)) throw new BadRequestException('Invalid policy status');
+      policy.status = dto.status;
+    }
     policy.updated_by = userId;
 
     return this.policyRepo.save(policy);
@@ -625,9 +749,112 @@ export class ApiGovernanceService {
         total_apis: metrics.length,
         high_risk: metrics.filter((m: any) => m.deprecation_risk === 'high').length,
         medium_risk: metrics.filter((m: any) => m.deprecation_risk === 'medium').length,
-        average_stability: metrics.reduce((sum: number, m: any) => sum + m.stability_score, 0) / metrics.length,
+        average_stability: metrics.length
+          ? metrics.reduce((sum: number, m: any) => sum + m.stability_score, 0) / metrics.length
+          : 100,
       },
     };
+  }
+
+  async listAllVersions(orgId: string) {
+    const rows = await this.versionRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+    return rows.map((row) => ({
+      ...row,
+      version: row.version || `v${row.version_number}`,
+      endpoints: Array.isArray(row.endpoints) ? row.endpoints : [],
+      migration_guide: row.migration_guide || '',
+    }));
+  }
+
+  async createStandaloneVersion(orgId: string, userId: string, dto: any) {
+    const parsedNum = parseInt(String(dto?.version || '').replace(/[^\d]/g, ''), 10);
+    const versionNumber = Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : 1;
+    const version = this.versionRepo.create({
+      organization_id: orgId,
+      api_id: dto?.api_id || null,
+      version_number: versionNumber,
+      version: String(dto?.version || `v${versionNumber}`),
+      name: String(dto?.name || dto?.version || `v${versionNumber}`),
+      status: dto?.status || 'active',
+      description: dto?.description || '',
+      endpoints: Array.isArray(dto?.endpoints) ? dto.endpoints : [],
+      sunset_date: dto?.sunset_date ? new Date(dto.sunset_date) : null,
+      migration_guide: dto?.migration_guide || '',
+      created_by: userId,
+    });
+    return this.versionRepo.save(version);
+  }
+
+  async updateVersionStatus(orgId: string, versionId: string, userId: string, status: string) {
+    const allowed = ['active', 'deprecated', 'sunset', 'draft', 'published', 'superseded'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException(`Invalid status. Must be one of: ${allowed.join(', ')}`);
+    }
+    const version = await this.versionRepo.findOne({
+      where: { id: versionId, organization_id: orgId },
+    });
+    if (!version) {
+      throw new NotFoundException('API version not found');
+    }
+    version.status = status;
+    version.updated_by = userId;
+    if (status === 'deprecated' || status === 'sunset') {
+      version.deprecation_date = new Date();
+      version.retired_by = userId;
+    }
+    return this.versionRepo.save(version);
+  }
+
+  async listQuotas(orgId: string) {
+    return this.quotaRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async createQuota(orgId: string, dto: any) {
+    const endpointPattern = String(dto?.endpoint_pattern || '').trim();
+    if (!endpointPattern) {
+      throw new BadRequestException('endpoint_pattern is required');
+    }
+    const limit = Number(dto?.limit);
+    const windowSeconds = Number(dto?.window_seconds);
+    if (!Number.isFinite(limit) || limit <= 0) {
+      throw new BadRequestException('limit must be a positive number');
+    }
+    if (!Number.isFinite(windowSeconds) || windowSeconds <= 0) {
+      throw new BadRequestException('window_seconds must be a positive number');
+    }
+    const enforcement = ['hard', 'soft', 'monitor'].includes(dto?.enforcement) ? dto.enforcement : 'hard';
+    const quota = this.quotaRepo.create({
+      organization_id: orgId,
+      api_key_id: dto?.api_key_id || null,
+      endpoint_pattern: endpointPattern,
+      limit,
+      window_seconds: windowSeconds,
+      enforcement,
+      reset_at: new Date(Date.now() + windowSeconds * 1000),
+    });
+    return this.quotaRepo.save(quota);
+  }
+
+  async listSlas(orgId: string) {
+    return this.slaRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async listUsage(orgId: string, limit = 50) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    return this.usageRepo.find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC' },
+      take: safeLimit,
+    });
   }
 
   async generateSdk(orgId: string, apiId: string, language: string, options: any) {

@@ -400,4 +400,237 @@ export class ExecutionAnalyticsService {
       recommendations,
     };
   }
+
+  async getExecutionMetrics(
+    executionId: string,
+    organizationId: string,
+    metricTypes?: string[],
+  ): Promise<ExecutionMetric[]> {
+    const execution = await this.executionRepository.findOne({
+      where: { id: executionId, organization_id: organizationId },
+    });
+    if (!execution) {
+      throw new NotFoundException(`Execution ${executionId} not found`);
+    }
+    const qb = this.metricRepository
+      .createQueryBuilder('metric')
+      .where('metric.execution_id = :executionId', { executionId });
+    if (metricTypes && metricTypes.length > 0) {
+      qb.andWhere('metric.metric_type IN (:...metricTypes)', { metricTypes });
+    }
+    return qb.orderBy('metric.created_at', 'ASC').getMany();
+  }
+
+  async getMetricsTrends(
+    organizationId: string,
+    period: 'hourly' | 'daily' | 'weekly' | 'monthly' = 'daily',
+    days: number = 7,
+  ) {
+    const trend = await this.getExecutionTrend(organizationId, days);
+    return { period, days, points: trend };
+  }
+
+  async getExecutionProfiles(
+    organizationId: string,
+    executionId?: string,
+    limit: number = 100,
+  ) {
+    const where: any = { organization_id: organizationId };
+    if (executionId) where.id = executionId;
+    const executions = await this.executionRepository.find({
+      where,
+      order: { created_at: 'DESC' },
+      take: limit,
+    });
+    return executions.map((e) => ({
+      id: e.id,
+      name: e.name,
+      status: e.status,
+      duration_ms: e.metrics?.duration || 0,
+      cpu_time_ms: e.metrics?.cpu_time_ms || 0,
+      memory_peak_mb: e.metrics?.memory_peak_mb || 0,
+      cost_usd: e.metrics?.cost_usd || 0,
+      created_at: e.created_at,
+    }));
+  }
+
+  async getCostBreakdown(
+    organizationId: string,
+    metric: 'per-execution' | 'per-user' | 'per-template' = 'per-execution',
+    period: '24h' | '7d' | '30d' | '90d' = '7d',
+  ) {
+    const days = period === '24h' ? 1 : period === '7d' ? 7 : period === '30d' ? 30 : 90;
+    const analysis = await this.getCostAnalysis(organizationId, days);
+    return { metric, period, ...analysis };
+  }
+
+  async getPerformanceBenchmarks(organizationId: string) {
+    const insights = await this.getPerformanceInsights(organizationId, 30);
+    return {
+      organizationId,
+      benchmarks: insights,
+      targets: {
+        avg_cpu_time_ms: 2000,
+        avg_memory_mb: 512,
+        efficiency_score: 85,
+      },
+    };
+  }
+
+  async getPerformanceTrends(
+    organizationId: string,
+    metrics: string[] = ['cpu_time_ms', 'memory_peak_mb', 'duration_ms'],
+    period: '24h' | '7d' | '30d' = '7d',
+  ) {
+    const days = period === '24h' ? 1 : period === '7d' ? 7 : 30;
+    const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const executions = await this.executionRepository.find({
+      where: { organization_id: organizationId, created_at: MoreThanOrEqual(startDate) },
+      order: { created_at: 'ASC' },
+    });
+    return {
+      period,
+      metrics,
+      series: executions.map((e) => ({
+        executionId: e.id,
+        timestamp: e.created_at,
+        cpu_time_ms: e.metrics?.cpu_time_ms || 0,
+        memory_peak_mb: e.metrics?.memory_peak_mb || 0,
+        duration_ms: e.metrics?.duration || 0,
+      })),
+    };
+  }
+
+  async getDetectedAnomalies(
+    organizationId: string,
+    type: 'performance' | 'cost' | 'usage' | 'all' = 'all',
+    severity: 'low' | 'medium' | 'high' | 'critical' = 'medium',
+  ) {
+    const executions = await this.executionRepository.find({
+      where: { organization_id: organizationId },
+      order: { created_at: 'DESC' },
+      take: 200,
+    });
+    const anomalies: Array<{
+      executionId: string;
+      type: string;
+      severity: 'low' | 'medium' | 'high' | 'critical';
+      message: string;
+    }> = [];
+    for (const e of executions) {
+      const duration = e.metrics?.duration || 0;
+      const cost = e.metrics?.cost_usd || 0;
+      if ((type === 'all' || type === 'performance') && duration > 60000) {
+        anomalies.push({
+          executionId: e.id,
+          type: 'performance',
+          severity: duration > 180000 ? 'critical' : 'high',
+          message: `Slow execution (${duration}ms)`,
+        });
+      }
+      if ((type === 'all' || type === 'cost') && cost > 5) {
+        anomalies.push({
+          executionId: e.id,
+          type: 'cost',
+          severity: cost > 25 ? 'critical' : 'medium',
+          message: `High execution cost ($${cost.toFixed(2)})`,
+        });
+      }
+    }
+    const rank: Record<string, number> = { low: 1, medium: 2, high: 3, critical: 4 };
+    return {
+      anomalies: anomalies.filter((a) => rank[a.severity] >= rank[severity]),
+      total: anomalies.length,
+    };
+  }
+
+  async runAnomalyAnalysis(
+    organizationId: string,
+    startTime: Date,
+    endTime: Date,
+    metrics: string[],
+    threshold: number = 2,
+  ) {
+    const executions = await this.executionRepository
+      .createQueryBuilder('e')
+      .where('e.organization_id = :organizationId', { organizationId })
+      .andWhere('e.created_at BETWEEN :startTime AND :endTime', { startTime, endTime })
+      .getMany();
+    return {
+      analyzedExecutions: executions.length,
+      metrics,
+      threshold,
+      anomaliesDetected: executions.filter((e) => e.status === ExecutionStatus.FAILED).length,
+    };
+  }
+
+  async generateReport(
+    organizationId: string,
+    type: 'performance' | 'cost' | 'usage' | 'custom',
+    filters: { startTime: string; endTime: string; status?: string[]; templateId?: string; executionId?: string },
+    format: 'json' | 'csv' | 'pdf' = 'json',
+    aggregations: 'sum' | 'avg' | 'min' | 'max' | 'count' = 'avg',
+  ) {
+    const insights = await this.generateInsights(organizationId, 30);
+    return {
+      reportId: `rep_${Date.now()}`,
+      type,
+      format,
+      aggregations,
+      filters,
+      generatedAt: new Date(),
+      ...insights,
+    };
+  }
+
+  getReportTemplates() {
+    return [
+      { id: 'performance-summary', name: 'Performance Summary', type: 'performance' },
+      { id: 'cost-breakdown', name: 'Cost Breakdown', type: 'cost' },
+      { id: 'usage-overview', name: 'Usage Overview', type: 'usage' },
+    ];
+  }
+
+  async compareWithBenchmark(
+    organizationId: string,
+    executionIds: string[],
+    benchmarkType: 'best_practice' | 'historical' | 'peer_group' = 'historical',
+  ) {
+    const executions = executionIds.length
+      ? await this.executionRepository.find({ where: { id: In(executionIds), organization_id: organizationId } })
+      : [];
+    const insights = await this.getPerformanceInsights(organizationId, 30);
+    return {
+      benchmarkType,
+      baseline: insights,
+      executions: executions.map((e) => ({
+        id: e.id,
+        name: e.name,
+        duration_ms: e.metrics?.duration || 0,
+        cost_usd: e.metrics?.cost_usd || 0,
+      })),
+    };
+  }
+
+  async compareExecutions(
+    organizationId: string,
+    executionIds: string[],
+    dimensions: string[] = ['duration_ms', 'cpu_time_ms', 'memory_peak_mb', 'cost_usd'],
+  ) {
+    const executions = executionIds.length
+      ? await this.executionRepository.find({ where: { id: In(executionIds), organization_id: organizationId } })
+      : [];
+    return {
+      dimensions,
+      executions: executions.map((e) => ({
+        id: e.id,
+        name: e.name,
+        status: e.status,
+        duration_ms: e.metrics?.duration || 0,
+        cpu_time_ms: e.metrics?.cpu_time_ms || 0,
+        memory_peak_mb: e.metrics?.memory_peak_mb || 0,
+        cost_usd: e.metrics?.cost_usd || 0,
+      })),
+    };
+  }
 }

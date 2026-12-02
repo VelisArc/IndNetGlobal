@@ -125,6 +125,17 @@ export class CircularEconomyController {
     return this.service.updateDPP(req.user.organization_id, req.user.sub, id, data);
   }
 
+  @Delete('dpps/:id')
+  @Roles('admin', 'sustainability_manager', 'product_manager')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a draft Digital Product Passport without registered instances' })
+  async deleteDPP(
+    @Request() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.service.deleteDPP(req.user.organization_id, req.user.sub, id);
+  }
+
   // ==================== PRODUCT INSTANCES ====================
 
   @Post('instances')

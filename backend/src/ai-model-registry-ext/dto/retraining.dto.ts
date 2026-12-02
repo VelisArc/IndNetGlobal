@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsBoolean,
   IsObject,
+  IsDate,
   ValidateNested,
   IsArray,
 } from 'class-validator';
@@ -16,6 +17,10 @@ import {
   RetrainingStrategy,
   RetrainingStatus,
 } from '../entities/model-retraining.entity';
+
+function IsTimestamp(): PropertyDecorator {
+  return IsDate();
+}
 
 export class CreateRetrainingJobDto {
   @IsUUID()
@@ -209,8 +214,4 @@ export class RetrainingJobSummaryDto {
   @IsOptional()
   @IsNumber()
   progress_percent?: number;
-}
-
-class IsTimestamp {
-  // Custom decorator for timestamp validation
 }

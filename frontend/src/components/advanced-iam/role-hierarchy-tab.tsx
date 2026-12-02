@@ -17,6 +17,7 @@ import {
 import { Users, Plus, Trash2, User, Shield, Network, Edit } from '@/components/icons/lucide-fallback';
 import { useQuery } from '@tanstack/react-query';
 import { useOrgId } from '@/hooks/useOrgId';
+import { apiGet, apiPost, apiDelete } from '@/lib/api';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 
@@ -32,10 +33,8 @@ export function RoleHierarchyTab() {
 
   const { data: hierarchies, isLoading } = useQuery({
     queryKey: ['role-hierarchies', orgId],
-    queryFn: async () => {
-      const response = await fetch(`/api/v1/private/advanced-iam/role-hierarchy?orgId=${orgId}`);
-      return response.json();
-    },
+    queryFn: () =>
+      apiGet(`/private/advanced-iam/role-hierarchy?orgId=${encodeURIComponent(orgId || '')}`),
     enabled: !!orgId,
     staleTime: 60000,
   });
@@ -162,9 +161,7 @@ function RoleNode({ role, children, orgId }: {
   const handleDelete = async () => {
     if (!roleToDelete) return;
     try {
-      await fetch(`/api/v1/private/advanced-iam/role-hierarchy?orgId=${orgId}&parent_role=${encodeURIComponent(role)}&child_role=${encodeURIComponent(roleToDelete)}`, {
-        method: 'DELETE',
-      });
+      await apiDelete(`/private/advanced-iam/role-hierarchy?orgId=${encodeURIComponent(orgId)}&parent_role=${encodeURIComponent(role)}&child_role=${encodeURIComponent(roleToDelete)}`);
       toast.success('Role hierarchy relationship removed');
       setDeleteDialogOpen(false);
       setRoleToDelete(null);
@@ -270,17 +267,11 @@ function CreateHierarchyForm({ onSuccess }: { onSuccess: () => void }) {
     }
 
     try {
-      const response = await fetch('/api/v1/private/advanced-iam/role-hierarchy?orgId=', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          parent_role: parentRole,
-          child_role: childRole,
-          notes,
-        }),
+      await apiPost('/private/advanced-iam/role-hierarchy', {
+        parent_role: parentRole,
+        child_role: childRole,
+        notes,
       });
-
-      if (!response.ok) throw new Error('Failed to create role hierarchy');
 
       toast.success('Role hierarchy relationship created');
       onSuccess();

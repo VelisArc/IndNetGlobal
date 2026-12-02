@@ -1393,13 +1393,28 @@ export class ParticipantResponseDto {
   status: ParticipantStatus;
 
   @ApiProperty()
-  permissions: PermissionsDto;
+  permissions: {
+    canEdit: boolean;
+    canComment: boolean;
+    canSuggest: boolean;
+    canViewHistory: boolean;
+    canManageParticipants: boolean;
+    canExport: boolean;
+    canPresent: boolean;
+    canAnnotate: boolean;
+    custom: Record<string, boolean>;
+  };
 
   @ApiProperty()
   presence: Record<string, any>;
 
   @ApiProperty()
-  ui: UISettingsDto;
+  ui: {
+    theme: string | null;
+    language: string | null;
+    fontSize: number | null;
+    customSettings: Record<string, any>;
+  };
 
   @ApiProperty()
   stats: Record<string, any>;

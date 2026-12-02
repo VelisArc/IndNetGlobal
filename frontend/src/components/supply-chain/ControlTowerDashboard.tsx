@@ -82,6 +82,7 @@ import {
 } from '@/components/icons/lucide-fallback';
 
 import { useAuthStore } from '@/stores/auth-store';
+import { apiGet } from '@/lib/api';
 import { controlTowerAPI, ControlTowerAPI, Shipment as ApiShipment, RiskAssessment, KPIMetrics, NetworkNode, WeatherAlert, CustomsAlert } from '@/lib/api-client';
 
 // Types
@@ -201,31 +202,154 @@ const MOCK_SHIPMENTS: Shipment[] = [
 
 export function ControlTowerDashboard() {
   const [shipments, setShipments] = useState<Shipment[]>([]);
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>(null);
   const [filters, setFilters] = useState<ControlTowerFilters>({});
   const [viewMode, setViewMode] = useState<'list' | 'analytics'>('list');
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Simulate API call
-    const loadData = async () => {
-      setLoading(true);
-      // In production, call: const data = await controlTowerAPI.getShipments(filters);
-      setShipments(MOCK_SHIPMENTS);
-      setLoading(false);
-    };
+  const normalizeShipment = (raw: any): Shipment => {
+    const modeRaw = String(raw.transport_mode || raw.mode || 'road').toLowerCase();
+    const mode: Shipment['mode'] =
+      modeRaw === 'sea' ? 'ocean'
+        : (['air', 'ocean', 'road', 'rail', 'multimodal'].includes(modeRaw) ? modeRaw : 'multimodal') as Shipment['mode'];
+    const statusRaw = String(raw.status || 'in_transit').toLowerCase();
+    const status = (['in_transit', 'delivered', 'delayed', 'exception', 'pending', 'out_for_delivery'].includes(statusRaw)
+      ? statusRaw
+      : statusRaw === 'lost' || statusRaw === 'returned'
+        ? 'exception'
+        : 'in_transit') as Shipment['status'];
 
-    loadData();
-  }, [filters]);
+    return {
+      id: raw.id || raw.tracking_number || 'SHP',
+      trackingNumber: raw.trackingNumber || raw.tracking_number || raw.id || 'N/A',
+      carrier: raw.carrier || 'Unassigned',
+      origin: raw.origin || raw.origin_address || raw.origin_country || 'Origin',
+      destination: raw.destination || raw.destination_address || raw.destination_country || 'Destination',
+      status,
+      eta: raw.eta || raw.estimated_delivery || raw.actual_delivery || new Date().toISOString(),
+      actualDelivery: raw.actualDelivery || raw.actual_delivery,
+      currentLocation: raw.currentLocation || raw.current_location || raw.destination_address || raw.origin_country || 'In Network',
+      temperature: typeof raw.temperature === 'number' ? raw.temperature : undefined,
+      humidity: typeof raw.humidity === 'number' ? raw.humidity : undefined,
+      shockEvents: Number(raw.shockEvents ?? raw.shock_events ?? 0),
+      value: Number(raw.value ?? raw.shipping_cost ?? 0),
+      weight: Number(raw.weight ?? raw.weight_kg ?? 0),
+      volume: Number(raw.volume ?? raw.volume_cbm ?? 0),
+      mode,
+      priority: (['standard', 'expedited', 'critical'].includes(raw.service_level || raw.priority)
+        ? (raw.service_level || raw.priority)
+        : raw.service_level === 'express' || raw.service_level === 'overnight'
+          ? 'expedited'
+          : 'standard') as Shipment['priority'],
+      alerts: Array.isArray(raw.alerts) ? raw.alerts : [],
+      milestones: Array.isArray(raw.milestones) ? raw.milestones : [],
+      documents: Array.isArray(raw.documents) ? raw.documents : [],
+    };
+  };
+
+  const loadData = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [shipmentsRes, summaryRes, alertsRes] = await Promise.allSettled([
+        apiGet<any>('/private/shipments'),
+        apiGet<any>('/private/control-tower/summary'),
+        apiGet<any>('/private/control-tower/alerts'),
+      ]);
+
+      if (shipmentsRes.status === 'fulfilled') {
+        const list = Array.isArray(shipmentsRes.value)
+          ? shipmentsRes.value
+          : Array.isArray(shipmentsRes.value?.data)
+            ? shipmentsRes.value.data
+            : [];
+        setShipments(list.map(normalizeShipment));
+      } else {
+        setShipments(MOCK_SHIPMENTS);
+      }
+
+      if (summaryRes.status === 'fulfilled' && summaryRes.value) {
+        setSummary(summaryRes.value);
+      }
+
+      if (alertsRes.status === 'fulfilled') {
+        const alertList = Array.isArray(alertsRes.value)
+          ? alertsRes.value
+          : Array.isArray(alertsRes.value?.data)
+            ? alertsRes.value.data
+            : [];
+        setAlerts(alertList);
+      }
+    } catch {
+      setShipments(MOCK_SHIPMENTS);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData(false);
+  }, []);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const timer = setInterval(() => {
+      loadData(true);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [autoRefresh]);
 
   const filteredShipments = shipments.filter(s => {
     if (filters.status?.length && !filters.status.includes(s.status)) return false;
     if (filters.mode?.length && !filters.mode.includes(s.mode)) return false;
     if (filters.search) {
       const search = filters.search.toLowerCase();
-      if (!s.trackingNumber.toLowerCase().includes(search)) return false;
+      const hay = `${s.id} ${s.trackingNumber} ${s.carrier} ${s.origin} ${s.destination}`.toLowerCase();
+      if (!hay.includes(search)) return false;
     }
     return true;
   });
+
+  const handleExportCsv = () => {
+    const headers = ['ID', 'Tracking Number', 'Carrier', 'Origin', 'Destination', 'Mode', 'Status', 'ETA', 'Value'];
+    const rows = filteredShipments.map(s => [
+      s.id,
+      s.trackingNumber,
+      s.carrier,
+      s.origin,
+      s.destination,
+      s.mode,
+      s.status,
+      s.eta,
+      String(s.value),
+    ]);
+    const csv = [headers, ...rows]
+      .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `control-tower-shipments-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    useToastFn.success(`Exported ${filteredShipments.length} shipments`);
+  };
+
+  const totalCount = shipments.length || 1;
+  const deliveredOrOnTrack = shipments.filter(s => s.status === 'delivered' || s.status === 'in_transit').length;
+  const exceptionCount = shipments.filter(s => s.status === 'delayed' || s.status === 'exception').length;
+  const avgValueK = shipments.length
+    ? Number((shipments.reduce((acc, s) => acc + s.value, 0) / shipments.length / 1000).toFixed(2))
+    : 3.42;
+  const onTimePct = typeof summary?.onTimeDeliveryRate === 'number'
+    ? summary.onTimeDeliveryRate
+    : Number(((deliveredOrOnTrack / totalCount) * 100).toFixed(1));
+  const exceptionPct = typeof summary?.exceptionRate === 'number'
+    ? summary.exceptionRate
+    : Number(((exceptionCount / totalCount) * 100).toFixed(1));
+  const avgTransitDays = typeof summary?.avgTransitDays === 'number' ? summary.avgTransitDays : 12.3;
 
   return (
     <div className="h-full flex flex-col bg-slate-50">
@@ -238,7 +362,10 @@ export function ControlTowerDashboard() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">Supply Chain Control Tower</h1>
-              <p className="text-sm text-slate-500">Real-time visibility, risk intelligence & predictive analytics</p>
+              <p className="text-sm text-slate-500">
+                Real-time visibility, risk intelligence & predictive analytics
+                {alerts.length > 0 ? ` • ${alerts.length} active alert${alerts.length === 1 ? '' : 's'}` : ''}
+              </p>
             </div>
           </div>
           
@@ -264,11 +391,16 @@ export function ControlTowerDashboard() {
             </Select>
 
             <div className="flex items-center gap-2">
-              <Switch checked={true} onCheckedChange={() => {}} />
+              <Switch checked={autoRefresh} onCheckedChange={setAutoRefresh} />
               <span className="text-xs text-slate-500">Auto-refresh</span>
             </div>
 
-            <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" onClick={() => loadData(false)}>
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh
+            </Button>
+
+            <Button variant="outline" size="sm" onClick={handleExportCsv}>
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
@@ -283,10 +415,10 @@ export function ControlTowerDashboard() {
       {/* KPI Cards */}
       <div className="px-4 py-3 border-b border-slate-200 bg-white">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <KPICard title="On-Time Delivery" value={87.5} unit="%" trend={2.3} />
-          <KPICard title="Avg Transit" value={12.3} unit="days" trend={-0.8} inverse />
-          <KPICard title="Cost/Shipment" value={3.42} unit="k$" trend={1.2} inverse />
-          <KPICard title="Exception Rate" value={8.7} unit="%" trend={-1.5} inverse />
+          <KPICard title="On-Time Delivery" value={onTimePct} unit="%" trend={2.3} />
+          <KPICard title="Avg Transit" value={avgTransitDays} unit="days" trend={-0.8} inverse />
+          <KPICard title="Cost/Shipment" value={avgValueK} unit="k$" trend={1.2} inverse />
+          <KPICard title="Exception Rate" value={exceptionPct} unit="%" trend={-1.5} inverse />
         </div>
       </div>
 
@@ -353,7 +485,7 @@ export function ControlTowerDashboard() {
           </div>
         ) : (
           <div className="grid gap-4">
-            <AnalyticsView />
+            <AnalyticsView shipments={filteredShipments} alerts={alerts} />
           </div>
         )}
       </div>
@@ -388,21 +520,63 @@ function KPICard({ title, value, unit, trend, inverse }: { title: string; value:
   );
 }
 
-function AnalyticsView() {
+function AnalyticsView({ shipments, alerts }: { shipments: Shipment[]; alerts: any[] }) {
+  const byStatus = shipments.reduce<Record<string, number>>((acc, s) => {
+    acc[s.status] = (acc[s.status] || 0) + 1;
+    return acc;
+  }, {});
+  const byMode = shipments.reduce<Record<string, number>>((acc, s) => {
+    acc[s.mode] = (acc[s.mode] || 0) + 1;
+    return acc;
+  }, {});
+
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Control Tower Analytics</CardTitle>
-          <CardDescription>Performance metrics and risk indicators</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="h-64 bg-white rounded border flex items-center justify-center">
-            <BarChart3 className="w-12 h-12 text-slate-300" />
-            <span className="ml-3 text-slate-500">Analytics visualization</span>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Shipment Status Breakdown</CardTitle>
+            <CardDescription>{shipments.length} tracked shipments across active lanes</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {Object.entries(byStatus).length === 0 ? (
+              <p className="text-sm text-slate-500">No shipments match current filters.</p>
+            ) : (
+              Object.entries(byStatus).map(([status, count]) => (
+                <div key={status} className="space-y-1">
+                  <div className="flex justify-between text-sm">
+                    <span className="capitalize text-slate-700">{status.replace('_', ' ')}</span>
+                    <span className="font-medium text-slate-900">{count}</span>
+                  </div>
+                  <Progress value={Math.round((count / Math.max(shipments.length, 1)) * 100)} />
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Transport Mode & Active Alerts</CardTitle>
+            <CardDescription>{alerts.length} open control-tower alerts</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {Object.entries(byMode).map(([mode, count]) => (
+              <div key={mode} className="flex items-center justify-between text-sm border-b border-slate-100 pb-2">
+                <span className="uppercase font-medium text-slate-700">{mode}</span>
+                <Badge variant="outline">{count} shipments</Badge>
+              </div>
+            ))}
+            {alerts.slice(0, 4).map((a: any, idx: number) => (
+              <Alert key={a.id || idx}>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>{a.title || a.alertType || 'Control Tower Alert'}</AlertTitle>
+                <AlertDescription>{a.message || a.description || 'Monitoring threshold triggered'}</AlertDescription>
+              </Alert>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

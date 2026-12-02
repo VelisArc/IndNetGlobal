@@ -614,7 +614,7 @@ export class AiModelAudit {
 
   @Column({
     type: 'simple-enum',
-    enum: ['pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled'],
+    enum: ['pending', 'in_progress', 'completed', 'failed', 'cancelled'],
     default: 'pending',
   })
   status: string;

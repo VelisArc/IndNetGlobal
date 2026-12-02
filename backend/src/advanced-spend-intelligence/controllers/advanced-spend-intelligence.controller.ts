@@ -19,6 +19,7 @@ import { SpendIntelligenceInsight, SpendInsightType, InsightStatus } from '../en
 import { SpendIntelligenceModel } from '../entities/spend-intelligence.entity';
 import { SpendIntelligencePrediction } from '../entities/spend-intelligence.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -26,8 +27,8 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Advanced Spend Intelligence')
 @ApiBearerAuth()
-@Controller('advanced-spend-intelligence')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller(['api/v1/private/advanced-spend-intelligence', 'advanced-spend-intelligence'])
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class AdvancedSpendIntelligenceController {
   constructor(private readonly service: AdvancedSpendIntelligenceService) {}
 

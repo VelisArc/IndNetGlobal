@@ -212,7 +212,7 @@ export class EdiTranslatorService {
     data: Record<string, any>,
     mapping: EdiMapping | null,
     partner: EdiTradingPartner,
-  ): { interchange: any; transactions: TranslateToEdiResult['transactions'] } {
+  ): { interchange: any; functionalGroup?: any; transactions: TranslateToEdiResult['transactions'] } {
     const controlNumber = `EDI${Date.now()}`;
     const reference = data.reference_number || data.po_number || data.invoice_number || controlNumber;
 
@@ -330,7 +330,7 @@ export class EdiTranslatorService {
     data: Record<string, any>,
     mapping: EdiMapping | null,
     partner: EdiTradingPartner,
-  ): { interchange: any; transactions: TranslateToEdiResult['transactions'] } {
+  ): { interchange: any; functionalGroup?: any; transactions: TranslateToEdiResult['transactions'] } {
     const controlNumber = `EDI${Date.now()}`;
     const reference = data.reference_number || data.po_number || data.invoice_number || controlNumber;
 

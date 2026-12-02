@@ -1,5 +1,6 @@
 import {
   Controller,
+  BadRequestException,
   Get,
   Post,
   Put,
@@ -13,6 +14,7 @@ import {
   HttpStatus,
   UseGuards,
 } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../../guards/org-scope.guard';
@@ -95,7 +97,7 @@ export class AdvancedIamController {
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    await this.advancedIamService.deleteRoleTemplate(req.user.organization_id, req.user);
+    await this.advancedIamService.deleteRoleTemplate(req.user.organization_id, req.user, id);
   }
 
   @Post('role-templates/assign')
@@ -169,7 +171,7 @@ export class AdvancedIamController {
   ) {
     // Allow self-requesting for some roles
     if (!['org_admin', 'owner', 'super_admin', 'workspace_owner'].includes(req.user.role)) {
-      throw new Error('Insufficient permissions to request JIT access');
+      throw new ForbiddenException('Insufficient permissions to request JIT access');
     }
 
     return this.advancedIamService.requestJitAccess(
@@ -186,11 +188,7 @@ export class AdvancedIamController {
     @Req() req: any,
     @Body() dto: ApproveAccessRequestDto,
   ) {
-    return this.advancedIamService.approveAccessRequest(
-      req.user.organization_id,
-      req.user,
-      dto.requestId,
-    );
+    return this.advancedIamService.approveJitAccessRequest(req.user.organization_id, req.user, dto.requestId);
   }
 
   @Post('jit-access/reject')
@@ -200,12 +198,7 @@ export class AdvancedIamController {
     @Req() req: any,
     @Body() dto: RejectAccessRequestDto,
   ) {
-    return this.advancedIamService.rejectAccessRequest(
-      req.user.organization_id,
-      req.user,
-      dto.requestId,
-      dto.reason,
-    );
+    return this.advancedIamService.rejectJitAccessRequest(req.user.organization_id, req.user, dto.requestId, dto.reason);
   }
 
   @Post('jit-access/tokens')
@@ -221,6 +214,7 @@ export class AdvancedIamController {
       dto.role,
       dto.permissions,
       new Date(Date.now() + (dto.durationMinutes || 60) * 60 * 1000),
+      req.user.id,
     );
   }
 
@@ -235,7 +229,7 @@ export class AdvancedIamController {
     return {
       valid: !!token,
       role: token?.role_assigned || null,
-      permissions: token?.permissions || [],
+      permissions: token?.requested_permissions || [],
       expires_at: token?.expires_at || null,
     };
   }
@@ -294,20 +288,31 @@ export class AdvancedIamController {
 
     if (userId) filter.userId = userId;
     if (status) filter.status = status as 'active' | 'ended';
-    if (dateFrom) filter.dateFrom = new Date(dateFrom);
-    if (dateTo) filter.dateTo = new Date(dateTo);
-    if (minRiskScore) filter.minRiskScore = parseInt(minRiskScore, 10);
+    if (status && !['active', 'ended'].includes(status)) throw new BadRequestException('status must be active or ended');
+    if (dateFrom) {
+      filter.dateFrom = new Date(dateFrom);
+      if (!Number.isFinite(filter.dateFrom.getTime())) throw new BadRequestException('dateFrom must be a valid date');
+    }
+    if (dateTo) {
+      filter.dateTo = new Date(dateTo);
+      if (!Number.isFinite(filter.dateTo.getTime())) throw new BadRequestException('dateTo must be a valid date');
+    }
+    if (minRiskScore) filter.minRiskScore = Number.parseFloat(minRiskScore);
 
-    return this.advancedIamService.getSessionAnalytics(req.user.organization_id, filter);
+    return this.advancedIamService.getSessionAnalytics(req.user.organization_id, {
+      user_id: filter.userId,
+      status: filter.status,
+      date_from: filter.dateFrom?.toISOString(),
+      date_to: filter.dateTo?.toISOString(),
+      min_risk_score: filter.minRiskScore,
+    });
   }
 
   @Get('sessions/active')
   @Roles(...ADMIN_ROLES)
   @ApiOperation({ summary: 'List active sessions' })
   async listActiveSessions(@Req() req: any) {
-    return this.advancedIamService.getSessionAnalytics(req.user.organization_id, {
-      status: 'active',
-    });
+    return this.advancedIamService.listActiveSessions(req.user.organization_id);
   }
 
   @Get('sessions/geographic')
@@ -328,11 +333,7 @@ export class AdvancedIamController {
     @Query('limit') limit?: string,
   ) {
     const pageSize = parseBoundedInt(limit, 50, 1, 100);
-    // Return latest sessions for the user
-    const analytics = await this.advancedIamService.getSessionAnalytics(req.user.organization_id, {
-      userId,
-    });
-    return analytics;
+    return this.advancedIamService.getUserSessions(req.user.organization_id, userId, pageSize);
   }
 
   // ============================================================
@@ -358,13 +359,9 @@ export class AdvancedIamController {
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get permissions for current user' })
   async getMyPermissions(@Req() req: any) {
-    const permissions = req.user.permissions || [];
-    const roles = req.user.all_roles || [req.user.role];
-    
+    const snapshot = await this.advancedIamService.getUserPermissionSnapshot(req.user.id, req.user.organization_id);
     return {
-      user_id: req.user.id,
-      roles: roles,
-      rbac_permissions: permissions,
+      ...snapshot,
       api_key_scopes: req.apiKeyContext?.scopes || [],
     };
   }

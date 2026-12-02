@@ -775,6 +775,30 @@ export class MarketplaceAdvancedService {
 
   // ==================== DYNAMIC PRICING ====================
 
+  async listPricingRules(
+    organizationId: string,
+    filters: { type?: string; status?: string; search?: string; page?: number; limit?: number } = {},
+  ): Promise<{ data: DynamicPricingRule[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, Number(filters.page) || 1);
+    const limit = Math.min(200, Math.max(1, Number(filters.limit) || 20));
+    const query = this.pricingRuleRepo
+      .createQueryBuilder('rule')
+      .where('rule.organization_id = :organizationId', { organizationId });
+
+    if (filters.type) query.andWhere('rule.type = :type', { type: filters.type });
+    if (filters.status === 'active') query.andWhere('rule.is_active = true');
+    if (filters.status === 'inactive') query.andWhere('rule.is_active = false');
+    if (filters.search) query.andWhere('rule.name ILIKE :search', { search: `%${filters.search}%` });
+
+    const [data, total] = await query
+      .orderBy('rule.priority', 'DESC')
+      .addOrderBy('rule.created_at', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { data, total, page, limit };
+  }
+
   async createPricingRule(
     organizationId: string,
     userId: string,

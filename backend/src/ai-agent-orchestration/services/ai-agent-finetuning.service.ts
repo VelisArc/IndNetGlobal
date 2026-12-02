@@ -261,7 +261,7 @@ export class AiAgentFinetuningService {
       currentStep: 0,
       totalSteps: 0,
       progressPercent: 0,
-    });
+    } as any) as unknown as AiAgentFinetuningJob;
 
     const savedJob = await this.jobRepository.save(job);
 
@@ -279,10 +279,11 @@ export class AiAgentFinetuningService {
   }
 
   async getFinetuningJob(id: string, organizationId: string): Promise<FinetuningJobResponseDto> {
-    const job = await this.jobRepository.findOne({
-      where: { id, organizationId },
-      relations: ['datasets', 'evaluations'],
-    });
+    const job = await this.jobRepository.createQueryBuilder('job')
+      .leftJoinAndSelect('job.datasets', 'datasets')
+      .leftJoinAndSelect('job.evaluations', 'evaluations')
+      .where('job.id = :id AND job.organizationId = :organizationId AND job.deletedAt IS NULL', { id, organizationId })
+      .getOne();
 
     if (!job) {
       throw new NotFoundException(`Finetuning job ${id} not found`);
@@ -292,14 +293,17 @@ export class AiAgentFinetuningService {
   }
 
   async getFinetuningJobs(query: FinetuningJobQueryDto, organizationId: string): Promise<PaginatedResponseDto<FinetuningJobResponseDto>> {
-    const { search, status, provider, baseModel, page = 1, limit = 20, sortBy = 'createdAt', sortOrder = 'DESC' } = query;
+    const { search, status, provider, baseModel, page = 1, limit = 20 } = query;
+    const requestedSort = String((query as any).sortBy || 'createdAt');
+    const sortBy = ['createdAt', 'updatedAt', 'name', 'status', 'provider', 'baseModel'].includes(requestedSort) ? requestedSort : 'createdAt';
+    const sortOrder = String((query as any).sortOrder || 'DESC').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
     const qb = this.jobRepository.createQueryBuilder('job')
       .where('job.organizationId = :organizationId', { organizationId })
       .andWhere('job.deletedAt IS NULL');
 
     if (search) {
-      qb.andWhere('(job.name ILIKE :search OR job.description ILIKE :search)', { search: `%${search}%` });
+      qb.andWhere('(LOWER(job.name) LIKE LOWER(:search) OR LOWER(job.description) LIKE LOWER(:search))', { search: `%${search}%` });
     }
 
     if (status) {
@@ -311,7 +315,7 @@ export class AiAgentFinetuningService {
     }
 
     if (baseModel) {
-      qb.andWhere('job.baseModel ILIKE :baseModel', { baseModel: `%${baseModel}%` });
+      qb.andWhere('LOWER(job.baseModel) LIKE LOWER(:baseModel)', { baseModel: `%${baseModel}%` });
     }
 
     qb.orderBy(`job.${sortBy}`, sortOrder)
@@ -649,6 +653,7 @@ export class AiAgentFinetuningService {
       rougeScores: validationMetrics.rouge || {},
       customMetrics: validationMetrics.custom || {},
       benchmarkResults: {},
+      humanEvalResults: null,
     };
 
     // Run benchmark datasets
@@ -700,7 +705,7 @@ export class AiAgentFinetuningService {
       title: 'Finetuning Job Completed',
       body: `Your finetuning job "${job.name}" has completed successfully.`,
       priority: 'normal',
-      actionData: { jobId: job.id },
+      action_data: { jobId: job.id },
     });
   }
 
@@ -733,7 +738,7 @@ export class AiAgentFinetuningService {
       title: 'Finetuning Job Failed',
       body: `Your finetuning job "${job.name}" has failed: ${error}`,
       priority: 'high',
-      actionData: { jobId: job.id },
+      action_data: { jobId: job.id },
     });
   }
 
@@ -751,6 +756,12 @@ export class AiAgentFinetuningService {
     const dataset = this.datasetRepository.create({
       ...createDatasetDto,
       organizationId,
+      metadata: {
+        ...(createDatasetDto.metadata || {}),
+        dataSource: createDatasetDto.dataSource,
+        sourceUrl: createDatasetDto.sourceUrl,
+        sourceConfig: createDatasetDto.sourceConfig || {},
+      },
       stats: {
         totalSamples: 0,
         trainSamples: 0,
@@ -804,9 +815,9 @@ export class AiAgentFinetuningService {
   }
 
   async getDataset(id: string, organizationId: string): Promise<DatasetResponseDto> {
-    const dataset = await this.datasetRepository.findOne({
-      where: { id, organizationId },
-    });
+    const dataset = await this.datasetRepository.createQueryBuilder('dataset')
+      .where('dataset.id = :id AND dataset.organizationId = :organizationId AND dataset.deletedAt IS NULL', { id, organizationId })
+      .getOne();
 
     if (!dataset) {
       throw new NotFoundException(`Dataset ${id} not found`);
@@ -815,15 +826,28 @@ export class AiAgentFinetuningService {
     return this.mapDatasetToResponse(dataset);
   }
 
+  async deleteDataset(id: string, organizationId: string): Promise<void> {
+    const dataset = await this.datasetRepository.createQueryBuilder('dataset')
+      .where('dataset.id = :id AND dataset.organizationId = :organizationId AND dataset.deletedAt IS NULL', { id, organizationId })
+      .getOne();
+    if (!dataset) throw new NotFoundException(`Dataset ${id} not found`);
+    dataset.deletedAt = new Date();
+    dataset.isActive = false;
+    await this.datasetRepository.save(dataset);
+  }
+
   async getDatasets(query: DatasetQueryDto, organizationId: string): Promise<PaginatedResponseDto<DatasetResponseDto>> {
-    const { search, type, isActive, page = 1, limit = 20, sortBy = 'createdAt', sortOrder = 'DESC' } = query;
+    const { search, type, isActive, page = 1, limit = 20 } = query;
+    const requestedSort = String((query as any).sortBy || 'createdAt');
+    const sortBy = ['createdAt', 'updatedAt', 'name', 'type', 'isActive'].includes(requestedSort) ? requestedSort : 'createdAt';
+    const sortOrder = String((query as any).sortOrder || 'DESC').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
     const qb = this.datasetRepository.createQueryBuilder('dataset')
       .where('dataset.organizationId = :organizationId', { organizationId })
       .andWhere('dataset.deletedAt IS NULL');
 
     if (search) {
-      qb.andWhere('(dataset.name ILIKE :search OR dataset.description ILIKE :search)', { search: `%${search}%` });
+      qb.andWhere('(LOWER(dataset.name) LIKE LOWER(:search) OR LOWER(dataset.description) LIKE LOWER(:search))', { search: `%${search}%` });
     }
 
     if (type) {
@@ -850,7 +874,9 @@ export class AiAgentFinetuningService {
   }
 
   private async processDataset(datasetId: string): Promise<void> {
-    const dataset = await this.datasetRepository.findOne({ where: { id: datasetId } });
+    const dataset = await this.datasetRepository.createQueryBuilder('dataset')
+      .where('dataset.id = :datasetId AND dataset.deletedAt IS NULL', { datasetId })
+      .getOne();
     if (!dataset) return;
 
     try {
@@ -996,6 +1022,35 @@ export class AiAgentFinetuningService {
     return this.mapModelToResponse(model);
   }
 
+  async getModelRegistry(query: any, organizationId: string): Promise<PaginatedResponseDto<ModelRegistryResponseDto>> {
+    const page = Math.max(1, Math.floor(Number(query?.page) || 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(query?.limit) || 20)));
+    const qb = this.modelRegistryRepository.createQueryBuilder('model')
+      .where('model.organizationId = :organizationId', { organizationId })
+      .andWhere('model.deletedAt IS NULL');
+    if (query?.type) qb.andWhere('model.modelType = :type', { type: query.type });
+    if (query?.status) qb.andWhere('model.status = :status', { status: query.status });
+    const [models, total] = await qb.orderBy('model.createdAt', 'DESC')
+      .skip((page - 1) * limit).take(limit).getManyAndCount();
+    return { data: models.map((model) => this.mapModelToResponse(model)), total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  async verifyModel(id: string, organizationId: string): Promise<ModelRegistryResponseDto> {
+    const model = await this.modelRegistryRepository.findOne({ where: { id, organizationId, deletedAt: null } });
+    if (!model) throw new NotFoundException(`Model ${id} not found`);
+    const checks = {
+      identity: Boolean(model.name?.trim() && model.version?.trim() && model.baseModel?.trim()),
+      artifacts: Boolean(model.artifacts?.modelPath?.trim() && model.artifacts?.checksum?.trim()),
+      governance: Boolean(model.governance?.modelCard?.intendedUse?.trim()),
+    };
+    model.metadata = {
+      ...(model.metadata || {}),
+      verification: { checkedAt: new Date().toISOString(), checks, passed: Object.values(checks).every(Boolean) },
+    };
+    await this.modelRegistryRepository.save(model);
+    return this.mapModelToResponse(model);
+  }
+
   async promoteModel(id: string, organizationId: string, userId: string, environment: string): Promise<ModelRegistryResponseDto> {
     const model = await this.modelRegistryRepository.findOne({
       where: { id, organizationId },
@@ -1090,6 +1145,10 @@ export class AiAgentFinetuningService {
     return templates.map(this.mapPromptTemplateToResponse);
   }
 
+  getTemplates(organizationId: string, category?: string, isPublic?: boolean): Promise<PromptTemplateResponseDto[]> {
+    return this.getPromptTemplates(organizationId, category, isPublic);
+  }
+
   async usePromptTemplate(templateId: string, organizationId: string, userId: string, variables: Record<string, any>): Promise<string> {
     const template = await this.promptTemplateRepository.findOne({ where: { id: templateId } });
     if (!template) {
@@ -1117,6 +1176,39 @@ export class AiAgentFinetuningService {
     await this.promptTemplateRepository.save(template);
 
     return rendered;
+  }
+
+  useTemplate(templateId: string, organizationId: string, userId: string): Promise<string> {
+    return this.usePromptTemplate(templateId, organizationId, userId, {});
+  }
+
+  async estimateCost(input: any, organizationId: string) {
+    const job = input?.jobId ? await this.getJobEntity(String(input.jobId), organizationId) : undefined;
+    let dataset: AiAgentFinetuningDataset | undefined;
+    if (input?.datasetId) {
+      dataset = await this.datasetRepository.createQueryBuilder('dataset')
+        .where('dataset.id = :id AND dataset.organizationId = :organizationId AND dataset.deletedAt IS NULL', { id: String(input.datasetId), organizationId })
+        .getOne() || undefined;
+      if (!dataset) throw new NotFoundException(`Dataset ${input.datasetId} not found`);
+    }
+    const samples = Number(input?.trainSamples ?? input?.dataset?.trainSamples ?? dataset?.stats?.trainSamples ?? job?.dataset?.trainSamples ?? 0);
+    const epochs = Number(input?.numEpochs ?? input?.hyperparameters?.numEpochs ?? job?.hyperparameters?.numEpochs ?? 3);
+    const batchSize = Number(input?.batchSize ?? input?.hyperparameters?.batchSize ?? job?.hyperparameters?.batchSize ?? 4);
+    const gpuCount = Number(input?.gpuCount ?? input?.compute?.gpuCount ?? job?.compute?.gpuCount ?? 1);
+    const configuredRate = input?.gpuPricePerHour ?? input?.compute?.hourlyRateUsd;
+    const configuredPriceCap = input?.compute?.maxPricePerHour ?? job?.compute?.maxPricePerHour;
+    const gpuPricePerHour = Number(configuredRate ?? (Number(configuredPriceCap) > 0 ? configuredPriceCap : 2.5));
+    const secondsPerBatch = Number(input?.secondsPerBatch ?? 3.6);
+    if (![samples, epochs, batchSize, gpuCount, gpuPricePerHour, secondsPerBatch].every(Number.isFinite) || samples <= 0 || epochs <= 0 || batchSize <= 0 || gpuCount <= 0 || gpuPricePerHour < 0 || secondsPerBatch <= 0) {
+      throw new BadRequestException('Cost estimate requires valid sample, epoch, batch, GPU, and rate values');
+    }
+    const batches = Math.ceil(samples / batchSize) * epochs;
+    const gpuHours = batches * secondsPerBatch / 3600 * gpuCount;
+    return {
+      estimatedCostUsd: Math.round(gpuHours * gpuPricePerHour * 100) / 100,
+      estimatedGpuHours: Math.round(gpuHours * 10000) / 10000,
+      assumptions: { samples, epochs, batchSize, gpuCount, gpuPricePerHour, secondsPerBatch },
+    };
   }
 
   // ==================== HELPER METHODS ====================
@@ -1184,7 +1276,15 @@ export class AiAgentFinetuningService {
     };
   }
 
-  private async runFullEvaluation(job: AiAgentFinetuningJob, split: string): Promise<Record<string, number>> {
+  private async runFullEvaluation(job: AiAgentFinetuningJob, split: string): Promise<{
+    loss: number;
+    accuracy: number;
+    f1: number;
+    perplexity: number;
+    bleu: number;
+    rouge: Record<string, number>;
+    custom: Record<string, number>;
+  }> {
     return {
       loss: Math.random() * 0.3 + 0.15,
       accuracy: Math.random() * 0.15 + 0.85,
@@ -1294,9 +1394,9 @@ export class AiAgentFinetuningService {
   }
 
   private async getJobEntity(id: string, organizationId: string): Promise<AiAgentFinetuningJob> {
-    const job = await this.jobRepository.findOne({
-      where: { id, organizationId },
-    });
+    const job = await this.jobRepository.createQueryBuilder('job')
+      .where('job.id = :id AND job.organizationId = :organizationId AND job.deletedAt IS NULL', { id, organizationId })
+      .getOne();
 
     if (!job) {
       throw new NotFoundException(`Finetuning job ${id} not found`);

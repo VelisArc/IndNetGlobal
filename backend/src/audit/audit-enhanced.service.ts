@@ -428,6 +428,32 @@ export class AuditEnhancedService {
   // EXPORT & REPORTING EXTENSIONS
   // ============================================================
 
+  async findByOrganization(params: {
+    organization_id: string;
+    startDate?: Date;
+    endDate?: Date;
+    action?: string;
+    resourceType?: string;
+    limit?: number;
+  }): Promise<AuditLog[]> {
+    const where: any = { organization_id: params.organization_id };
+    if (params.action) where.action = params.action;
+    if (params.resourceType) where.resource_type = params.resourceType;
+    if (params.startDate && params.endDate) {
+      where.created_at = Between(params.startDate, params.endDate);
+    } else if (params.startDate) {
+      where.created_at = MoreThan(params.startDate);
+    } else if (params.endDate) {
+      where.created_at = LessThan(params.endDate);
+    }
+
+    return this.auditLogRepository.find({
+      where,
+      order: { created_at: 'DESC' },
+      take: params.limit || 5000,
+    });
+  }
+
   async exportToJSON(
     params: {
       organization_id: string;

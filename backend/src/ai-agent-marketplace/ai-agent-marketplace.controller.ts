@@ -278,6 +278,22 @@ export class AiAgentMarketplaceController {
     return this.marketplaceService.executeAgent(organizationId, executeAgentDto, req.user.id);
   }
 
+  @Get('executions')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'List organization AI agent executions' })
+  async listExecutions(
+    @OrganizationContext() organizationId: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: ExecutionStatus,
+  ) {
+    return this.marketplaceService.listExecutions(organizationId, {
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+      status,
+    });
+  }
+
   @Get('executions/:id')
   @Roles('admin', 'owner', 'developer', 'viewer')
   @ApiOperation({ summary: 'Get execution details' })

@@ -325,6 +325,42 @@ export class CpqService {
     );
   }
 
+  async listProducts(orgId: string, search?: string, status?: string, page = 1, limit = 50) {
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 50)));
+    const query = this.productRepo.createQueryBuilder('product')
+      .where('product.organization_id = :orgId', { orgId });
+    if (status && status !== 'all') query.andWhere('product.status = :status', { status });
+    if (search?.trim()) {
+      query.andWhere('(LOWER(product.code) LIKE :search OR LOWER(product.name) LIKE :search)', {
+        search: `%${search.trim().toLowerCase()}%`,
+      });
+    }
+    const [items, total] = await query.orderBy('product.created_at', 'DESC')
+      .skip((safePage - 1) * safeLimit).take(safeLimit).getManyAndCount();
+    return { items, total, page: safePage, limit: safeLimit };
+  }
+
+  getProduct(orgId: string, id: string) {
+    return this.getProductConfiguration(orgId, id);
+  }
+
+  createProduct(orgId: string, dto: CreateProductConfigurationDto, actorId?: string) {
+    return this.createProductConfiguration(orgId, dto, actorId);
+  }
+
+  updateProduct(orgId: string, id: string, dto: Partial<CreateProductConfigurationDto>, actorId?: string) {
+    return this.updateProductConfiguration(orgId, id, dto, actorId);
+  }
+
+  activateProduct(orgId: string, id: string, actorId?: string) {
+    return this.updateProductConfiguration(orgId, id, { status: 'active' }, actorId);
+  }
+
+  archiveProduct(orgId: string, id: string, actorId?: string) {
+    return this.updateProductConfiguration(orgId, id, { status: 'archived' }, actorId);
+  }
+
   // ============================================================
   // Configuration Options
   // ============================================================
@@ -434,6 +470,37 @@ export class CpqService {
     );
   }
 
+  listOptions(orgId: string, productId: string) {
+    return this.listConfigurationOptions(orgId, productId);
+  }
+
+  createOption(orgId: string, dto: CreateConfigurationOptionDto, actorId?: string) {
+    return this.createConfigurationOption(orgId, dto, actorId);
+  }
+
+  async updateOption(orgId: string, id: string, dto: Partial<CreateConfigurationOptionDto>, actorId?: string): Promise<CpqConfigurationOption> {
+    requireUuid(id, 'id');
+    const option = await this.optionRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!option) throw new NotFoundException('Configuration option not found');
+    const fields: Array<keyof CreateConfigurationOptionDto> = [
+      'group_code', 'group_name', 'code', 'name', 'description', 'price_adjustment',
+      'sort_order', 'is_default', 'is_active', 'tags', 'attributes',
+    ];
+    for (const field of fields) {
+      if (dto[field] !== undefined) (option as any)[field] = dto[field];
+    }
+    if (dto.price_adjustment !== undefined) {
+      option.price_adjustment = requireNumber(dto.price_adjustment, 'price_adjustment', { min: 0 }) as number;
+    }
+    const saved = await this.optionRepo.save(option);
+    await this.emit(orgId, actorId, 'configuration_option.update', 'cpq_configuration_option', id);
+    return saved;
+  }
+
+  deleteOption(orgId: string, id: string, actorId?: string) {
+    return this.deleteConfigurationOption(orgId, id, actorId);
+  }
+
   // ============================================================
   // Configuration Rules
   // ============================================================
@@ -503,6 +570,37 @@ export class CpqService {
     });
   }
 
+  listRules(orgId: string, productId: string) {
+    return this.listConfigurationRules(orgId, productId);
+  }
+
+  createRule(orgId: string, dto: CreateConfigurationRuleDto, actorId?: string) {
+    return this.createConfigurationRule(orgId, dto, actorId);
+  }
+
+  async updateRule(orgId: string, id: string, dto: Partial<CreateConfigurationRuleDto>, actorId?: string): Promise<CpqConfigurationRule> {
+    requireUuid(id, 'id');
+    const rule = await this.ruleRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!rule) throw new NotFoundException('Configuration rule not found');
+    const fields: Array<keyof CreateConfigurationRuleDto> = [
+      'rule_type', 'name', 'description', 'condition', 'action', 'priority', 'is_active', 'status',
+    ];
+    for (const field of fields) {
+      if (dto[field] !== undefined) (rule as any)[field] = dto[field];
+    }
+    const saved = await this.ruleRepo.save(rule);
+    await this.emit(orgId, actorId, 'configuration_rule.update', 'cpq_configuration_rule', id);
+    return saved;
+  }
+
+  async deleteRule(orgId: string, id: string, actorId?: string): Promise<void> {
+    requireUuid(id, 'id');
+    const rule = await this.ruleRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!rule) throw new NotFoundException('Configuration rule not found');
+    await this.ruleRepo.remove(rule);
+    await this.emit(orgId, actorId, 'configuration_rule.delete', 'cpq_configuration_rule', id);
+  }
+
   // ============================================================
   // Pricing Rules
   // ============================================================
@@ -565,11 +663,44 @@ export class CpqService {
     return saved;
   }
 
-  async listPricingRules(orgId: string): Promise<CpqPricingRule[]> {
+  async listPricingRules(orgId: string, productId?: string): Promise<CpqPricingRule[]> {
+    if (productId) {
+      requireUuid(productId, 'product_id');
+      await this.assertProductOwnership(orgId, productId);
+    }
     return this.pricingRuleRepo.find({
-      where: { organization_id: orgId },
+      where: { organization_id: orgId, ...(productId ? { product_id: productId } : {}) },
       order: { priority: 'DESC', created_at: 'ASC' },
     });
+  }
+
+  async updatePricingRule(orgId: string, id: string, dto: Partial<CreatePricingRuleDto>, actorId?: string): Promise<CpqPricingRule> {
+    requireUuid(id, 'id');
+    const rule = await this.pricingRuleRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!rule) throw new NotFoundException('Pricing rule not found');
+    if (dto.code && dto.code !== rule.code) {
+      const duplicate = await this.pricingRuleRepo.findOne({ where: { organization_id: orgId, code: dto.code } });
+      if (duplicate) throw new ConflictException(`A pricing rule with code "${dto.code}" already exists`);
+    }
+    if (dto.product_id) await this.assertProductOwnership(orgId, dto.product_id);
+    const fields: Array<keyof CreatePricingRuleDto> = [
+      'product_id', 'code', 'name', 'description', 'rule_type', 'condition', 'adjustment',
+      'priority', 'effective_from', 'effective_to', 'currency', 'is_active', 'status',
+    ];
+    for (const field of fields) {
+      if (dto[field] !== undefined) (rule as any)[field] = dto[field];
+    }
+    const saved = await this.pricingRuleRepo.save(rule);
+    await this.emit(orgId, actorId, 'pricing_rule.update', 'cpq_pricing_rule', id);
+    return saved;
+  }
+
+  async deletePricingRule(orgId: string, id: string, actorId?: string): Promise<void> {
+    requireUuid(id, 'id');
+    const rule = await this.pricingRuleRepo.findOne({ where: { id, organization_id: orgId } });
+    if (!rule) throw new NotFoundException('Pricing rule not found');
+    await this.pricingRuleRepo.remove(rule);
+    await this.emit(orgId, actorId, 'pricing_rule.delete', 'cpq_pricing_rule', id);
   }
 
   // ============================================================
@@ -834,8 +965,8 @@ export class CpqService {
       approver_role: approverRole,
       status: 'pending',
       requested_at: new Date(),
-    } as any);
-    const saved = await this.quoteApprovalRepo.save(approval);
+    } as any) as unknown as CpqQuoteApproval;
+    const saved = await this.quoteApprovalRepo.save(approval) as CpqQuoteApproval;
 
     quote.status = 'under_review';
     await this.quoteRepo.save(quote);

@@ -42,6 +42,13 @@ export class DataLineageController {
     return this.dl.listAssets(req.user.organization_id, query);
   }
 
+  @Get('assets/summary')
+  @Roles(Role.ORG_ADMIN, Role.OWNER, Role.WORKSPACE_OWNER, Role.DATA_STEWARD, Role.DATA_ENGINEER, Role.VIEWER)
+  @ApiOperation({ summary: 'Get data asset summary' })
+  getAssetSummary(@Req() req: any) {
+    return this.dl.getAssetSummary(req.user.organization_id);
+  }
+
   @Get('assets/:id')
   @Roles(Role.ORG_ADMIN, Role.OWNER, Role.WORKSPACE_OWNER, Role.DATA_STEWARD, Role.DATA_ENGINEER, Role.VIEWER)
   @ApiOperation({ summary: 'Get a data asset' })
@@ -65,13 +72,6 @@ export class DataLineageController {
   @ApiOperation({ summary: 'Delete a data asset' })
   deleteAsset(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.dl.deleteAsset(req.user.organization_id, id, req.user.id);
-  }
-
-  @Get('assets/summary')
-  @Roles(Role.ORG_ADMIN, Role.OWNER, Role.WORKSPACE_OWNER, Role.DATA_STEWARD, Role.DATA_ENGINEER, Role.VIEWER)
-  @ApiOperation({ summary: 'Get data asset summary' })
-  getAssetSummary(@Req() req: any) {
-    return this.dl.getAssetSummary(req.user.organization_id);
   }
 
   @Get('assets/:id/lineage-graph')

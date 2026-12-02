@@ -695,5 +695,3 @@ export class IDPAnalytics {
   @CreateDateColumn()
   created_at: Date;
 }
-
-export * from './idp.entity';

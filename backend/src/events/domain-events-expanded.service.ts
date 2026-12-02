@@ -29,7 +29,7 @@ export interface EventHandler<T = any> {
 @Injectable()
 export class DomainEventsExpandedService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(DomainEventsExpandedService.name);
-  private readonly eventHandlers: EventHandler[] = [];
+  private eventHandlers: EventHandler[] = [];
   private readonly eventBuffer: DomainEvent[] = [];
   private readonly eventStore: Map<string, DomainEvent[]> = new Map();
   private readonly subscribedClients: Map<string, Set<Function>> = new Map();
@@ -459,7 +459,7 @@ export class DomainEventsExpandedService implements OnModuleInit, OnModuleDestro
     return { deleted };
   }
 
-  async exportEvents(options?: {
+  async exportEvents(options: {
     eventType?: string;
     since?: Date;
     until?: Date;

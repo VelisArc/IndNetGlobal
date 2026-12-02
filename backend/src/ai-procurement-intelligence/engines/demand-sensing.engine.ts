@@ -36,7 +36,7 @@ export class DemandSensingEngine {
   ) {}
 
   async detect(organizationId: string): Promise<DemandSignal[]> {
-    const signals: DemandSignal[] = [];
+    const signals: Partial<DemandSignal>[] = [];
 
     // 1. Historical demand analysis
     const historicalSignals = await this.analyzeHistoricalDemand(organizationId);
@@ -59,34 +59,38 @@ export class DemandSensingEngine {
     signals.push(...seasonalSignals);
 
     // Save signals
+    const savedSignals: DemandSignal[] = [];
     for (const signal of signals) {
-      await this.signalRepo.save(
+      const saved = await this.signalRepo.save(
         this.signalRepo.create({
           ...signal,
           organization_id: organizationId,
         }),
       );
+      savedSignals.push(saved);
     }
 
-    return signals;
+    return savedSignals;
   }
 
   private async analyzeHistoricalDemand(organizationId: string): Promise<Partial<DemandSignal>[]> {
     const signals: Partial<DemandSignal>[] = [];
 
     // Get products with order history
-    const products = await this.productRepo
-      .createQueryBuilder('p')
-      .leftJoin('p.orderItems', 'oi')
-      .leftJoin('oi.order', 'po')
+    const productRows = await this.orderItemRepo
+      .createQueryBuilder('oi')
+      .innerJoin('oi.purchase_order', 'po')
+      .innerJoin('oi.product', 'p')
       .where('po.organization_id = :orgId', { orgId: organizationId })
-      .andWhere('po.order_date >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) })
+      .andWhere('po.created_at >= :date', { date: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) })
       .groupBy('p.id')
+      .addGroupBy('p.name')
+      .addGroupBy('p.category_id')
       .having('COUNT(oi.id) > 5')
-      .select(['p.id', 'p.name', 'p.category_id'])
-      .getMany();
+      .select(['p.id as id', 'p.name as name', 'p.category_id as category_id'])
+      .getRawMany();
 
-    for (const product of products) {
+    for (const product of productRows) {
       // Get monthly demand for last 12 months
       const monthlyDemand = await this.getMonthlyDemand(organizationId, product.id);
       
@@ -184,10 +188,10 @@ export class DemandSensingEngine {
 
       const demand = await this.orderItemRepo
         .createQueryBuilder('oi')
-        .leftJoin('oi.order', 'po')
+        .leftJoin('oi.purchase_order', 'po')
         .where('po.organization_id = :orgId', { orgId: organizationId })
         .andWhere('oi.product_id = :productId', { productId })
-        .andWhere('po.order_date BETWEEN :start AND :end', { start: monthStart, end: monthEnd })
+        .andWhere('po.created_at BETWEEN :start AND :end', { start: monthStart, end: monthEnd })
         .select('SUM(oi.quantity)', 'total')
         .getRawOne();
 
@@ -209,17 +213,17 @@ export class DemandSensingEngine {
     const signals: Partial<DemandSignal>[] = [];
 
     // Low stock signals
-    const lowStockItems = await this.inventoryRepo.find({
-      where: {
-        organization_id: organizationId,
-        is_active: true,
-      },
-    });
+    const lowStockItems = await this.inventoryRepo
+      .createQueryBuilder('i')
+      .innerJoin('i.warehouse', 'w')
+      .where('w.organization_id = :organizationId', { organizationId })
+      .andWhere('i.is_active = :active', { active: true })
+      .getMany();
 
     for (const item of lowStockItems) {
-      const availableQty = Number(item.available_quantity || item.quantity_on_hand || 0);
+      const availableQty = Number(item.quantity_available ?? item.quantity_on_hand ?? 0);
       const reorderPoint = Number(item.reorder_point || 0);
-      const maxStock = Number(item.max_stock || 0);
+      const maxStock = Number((item as any).max_stock ?? item.reorder_quantity ?? 0);
 
       if (reorderPoint > 0 && availableQty <= reorderPoint) {
         const severity = availableQty <= reorderPoint * 0.5 ? 'critical' : 'high';
@@ -284,23 +288,27 @@ export class DemandSensingEngine {
     // Get open POs grouped by product
     const openPOs = await this.orderItemRepo
       .createQueryBuilder('oi')
-      .leftJoin('oi.order', 'po')
+      .leftJoin('oi.purchase_order', 'po')
       .where('po.organization_id = :orgId', { orgId: organizationId })
       .andWhere('po.status IN (:...statuses)', { statuses: ['approved', 'sent', 'acknowledged', 'partial'] })
-      .select(['oi.product_id', 'SUM(oi.quantity - oi.received_quantity) as open_qty', 'COUNT(DISTINCT po.id) as po_count'])
+      .select([
+        'oi.product_id as product_id',
+        'SUM(oi.quantity - COALESCE(oi.received_quantity, 0)) as open_qty',
+        'COUNT(DISTINCT po.id) as po_count',
+      ])
       .groupBy('oi.product_id')
       .getRawMany();
 
     for (const po of openPOs) {
       const openQty = Number(po.open_qty);
-      if (openQty <= 0) continue;
+      if (openQty <= 0 || !po.product_id) continue;
 
       // Check if delivery is delayed
       const delayedPOs = await this.orderItemRepo
         .createQueryBuilder('oi')
-        .leftJoin('oi.order', 'po')
+        .leftJoin('oi.purchase_order', 'po')
         .where('po.organization_id = :orgId', { orgId: organizationId })
-        .andWhere('oi.product_id = :productId', { product_id: po.product_id })
+        .andWhere('oi.product_id = :productId', { productId: po.product_id })
         .andWhere('po.status IN (:...statuses)', { statuses: ['approved', 'sent', 'acknowledged'] })
         .andWhere('po.expected_delivery_date < :now', { now: new Date() })
         .getCount();
@@ -341,15 +349,26 @@ export class DemandSensingEngine {
     const recentShipments = await this.shipmentRepo.find({
       where: {
         organization_id: organizationId,
-        shipped_date: Between(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), new Date()),
+        shipped_at: Between(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), new Date()),
       },
-      relations: ['items'],
     });
+    if (recentShipments.length === 0) return signals;
+
+    const poIds = [...new Set(recentShipments.map(s => s.po_id).filter(Boolean))];
+    const orderItems = poIds.length > 0
+      ? await this.orderItemRepo.createQueryBuilder('oi').where('oi.purchase_order_id IN (:...poIds)', { poIds }).getMany()
+      : [];
+    const itemsByPo = new Map<string, OrderItem[]>();
+    for (const oi of orderItems) {
+      if (!itemsByPo.has(oi.purchase_order_id)) itemsByPo.set(oi.purchase_order_id, []);
+      itemsByPo.get(oi.purchase_order_id)!.push(oi);
+    }
 
     // Group by product and check for patterns
     const productShipments = new Map<string, any[]>();
     for (const shipment of recentShipments) {
-      for (const item of shipment.items) {
+      for (const item of itemsByPo.get(shipment.po_id) || []) {
+        if (!item.product_id) continue;
         if (!productShipments.has(item.product_id)) {
           productShipments.set(item.product_id, []);
         }
@@ -357,8 +376,8 @@ export class DemandSensingEngine {
           product_id: item.product_id,
           quantity: item.quantity,
           status: shipment.status,
-          shipped_date: shipment.shipped_date,
-          delivered_date: shipment.delivered_date,
+          shipped_date: shipment.shipped_at,
+          delivered_date: shipment.actual_delivery,
         });
       }
     }
@@ -366,7 +385,7 @@ export class DemandSensingEngine {
     for (const [productId, shipments] of productShipments) {
       const delayed = shipments.filter(s => 
         s.delivered_date && s.shipped_date && 
-        new Date(s.delivered_date) > new Date(s.shipped_date.getTime() + 7 * 24 * 60 * 60 * 1000)
+        new Date(s.delivered_date) > new Date(new Date(s.shipped_date).getTime() + 7 * 24 * 60 * 60 * 1000)
       ).length;
 
       if (delayed / shipments.length > 0.3) {
@@ -400,17 +419,18 @@ export class DemandSensingEngine {
   private async detectSeasonalPatterns(organizationId: string): Promise<Partial<DemandSignal>[]> {
     const signals: Partial<DemandSignal>[] = [];
 
-    // Get products with at least 2 years of data
-    const products = await this.productRepo
-      .createQueryBuilder('p')
-      .leftJoin('p.orderItems', 'oi')
-      .leftJoin('oi.order', 'po')
+    // Get products with at least 6 months of order data
+    const products = await this.orderItemRepo
+      .createQueryBuilder('oi')
+      .innerJoin('oi.purchase_order', 'po')
+      .innerJoin('oi.product', 'p')
       .where('po.organization_id = :orgId', { orgId: organizationId })
-      .andWhere('po.order_date >= :date', { date: new Date(Date.now() - 730 * 24 * 60 * 60 * 1000) })
+      .andWhere('po.created_at >= :date', { date: new Date(Date.now() - 730 * 24 * 60 * 60 * 1000) })
       .groupBy('p.id')
-      .having('COUNT(DISTINCT EXTRACT(MONTH FROM po.order_date)) >= 6')
-      .select(['p.id', 'p.name', 'p.category_id'])
-      .getMany();
+      .addGroupBy('p.name')
+      .addGroupBy('p.category_id')
+      .select(['p.id as id', 'p.name as name', 'p.category_id as category_id'])
+      .getRawMany();
 
     const currentMonth = new Date().getMonth();
 
@@ -435,7 +455,7 @@ export class DemandSensingEngine {
         signals.push({
           product_id: product.id,
           category_id: product.category_id,
-          signal_type: DemandSignalType.SEASONAL,
+          signal_type: DemandSignalType.DEMAND_INCREASE,
           source: DemandSignalSource.SEASONAL,
           signal_date: new Date(),
           period_start: new Date(new Date().getFullYear(), currentMonth, 1),
@@ -459,7 +479,7 @@ export class DemandSensingEngine {
         signals.push({
           product_id: product.id,
           category_id: product.category_id,
-          signal_type: DemandSignalType.SEASONAL,
+          signal_type: DemandSignalType.DEMAND_DECREASE,
           source: DemandSignalSource.SEASONAL,
           signal_date: new Date(),
           period_start: new Date(new Date().getFullYear(), currentMonth, 1),
@@ -495,10 +515,10 @@ export class DemandSensingEngine {
 
       const demand = await this.orderItemRepo
         .createQueryBuilder('oi')
-        .leftJoin('oi.order', 'po')
+        .leftJoin('oi.purchase_order', 'po')
         .where('po.organization_id = :orgId', { orgId: organizationId })
         .andWhere('oi.product_id = :productId', { productId })
-        .andWhere('po.order_date BETWEEN :start AND :end', { start: monthStart, end: monthEnd })
+        .andWhere('po.created_at BETWEEN :start AND :end', { start: monthStart, end: monthEnd })
         .select('SUM(oi.quantity)', 'total')
         .getRawOne();
 

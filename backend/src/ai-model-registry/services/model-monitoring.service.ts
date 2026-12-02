@@ -213,17 +213,19 @@ export class ModelMonitoringService {
     if (!metricConfig) return;
 
     // Store metric
-    await this.metricsRepo.save({
-      model_id: modelId,
-      deployment_id: deploymentId,
-      metric_type: metricConfig.type,
-      metric_name: metricName,
-      value,
-      aggregation: metricConfig.aggregation,
-      dimensions,
-      timestamp,
-      metadata: { source: 'monitoring' },
-    });
+    await this.metricsRepo.save(
+      this.metricsRepo.create({
+        model_id: modelId,
+        deployment_id: deploymentId,
+        metric_type: metricConfig.type,
+        metric_name: metricName,
+        value,
+        aggregation: metricConfig.aggregation,
+        dimensions,
+        timestamp,
+        metadata: { source: 'monitoring' },
+      }),
+    );
 
     // Check alerts
     await this.evaluateAlerts(modelId, deploymentId, metricName, value, timestamp, dimensions);
@@ -550,8 +552,10 @@ export class ModelMonitoringService {
       take: 1,
     });
 
-    const baselineDist = baselineMetrics[0]?.metadata?.distribution || this.generateMockDistribution();
-    const currentDist = currentMetrics[0]?.metadata?.distribution || this.generateMockDistribution();
+    const rawBaseline = baselineMetrics[0]?.metadata?.distribution;
+    const rawCurrent = currentMetrics[0]?.metadata?.distribution;
+    const baselineDist: number[] = Array.isArray(rawBaseline) ? rawBaseline : this.generateMockDistribution();
+    const currentDist: number[] = Array.isArray(rawCurrent) ? rawCurrent : this.generateMockDistribution();
 
     const psi = this.calculatePSI(baselineDist, currentDist);
     const ks = this.calculateKS(baselineDist, currentDist);

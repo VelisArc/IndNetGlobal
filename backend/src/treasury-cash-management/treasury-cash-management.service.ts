@@ -709,9 +709,8 @@ export class TreasuryCashManagementService {
       name: data.name,
       description: data.description,
       investment_policy: data.investmentPolicy,
-      manager_id: data.managerId,
+      manager_id: data.managerId || userId,
       status: 'active',
-      created_by_id: userId,
     });
 
     return this.portfolioRepo.save(portfolio);

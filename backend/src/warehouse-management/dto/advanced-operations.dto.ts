@@ -81,13 +81,13 @@ export class OptimizePickingDto {
   @ApiPropertyOptional({ description: 'Preferred zones for picking' })
   @IsOptional()
   @IsArray()
-  @IsUUID({ each: true })
+  @IsUUID(undefined, { each: true })
   preferredZones?: string[];
 
   @ApiPropertyOptional({ description: 'Zones to avoid' })
   @IsOptional()
   @IsArray()
-  @IsUUID({ each: true })
+  @IsUUID(undefined, { each: true })
   avoidZones?: string[];
 
   @ApiPropertyOptional({ description: 'Optimize for multiple items' })
@@ -215,7 +215,7 @@ export class ExportDigitalTwinDto {
   @ApiPropertyOptional({ description: 'Specific zone IDs to include' })
   @IsOptional()
   @IsArray()
-  @IsUUID({ each: true })
+  @IsUUID(undefined, { each: true })
   zoneIds?: string[];
 
   @ApiPropertyOptional({ description: 'Include equipment data' })

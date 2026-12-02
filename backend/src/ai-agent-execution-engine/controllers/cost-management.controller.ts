@@ -7,7 +7,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
   DefaultValuePipe,
-  ParseIntPipe,
+  ParseIntPipe, Post,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { Roles } from '../../auth/decorators/roles.decorator';
@@ -51,10 +51,21 @@ export class CostManagementController {
   @ApiQuery({ name: 'category', required: false, enum: ['compute', 'storage', 'network', 'api', 'all'] })
   async getCostBreakdown(
     @Query('period', new DefaultValuePipe('7d')) period: '24h' | '7d' | '30d' | '90d' | 'all',
-    @Query('category') category?: 'compute' | 'storage' | 'network' | 'api' | 'all',
     @OrganizationContext() organizationId: string,
+    @Query('category') category?: 'compute' | 'storage' | 'network' | 'api' | 'all',
   ) {
-    return this.costManagementService.getCostBreakdown(organizationId, period, category || 'all');
+    const metricMap: Record<string, 'per-execution' | 'per-user' | 'per-template'> = {
+      all: 'per-execution',
+      compute: 'per-execution',
+      storage: 'per-template',
+      network: 'per-user',
+      api: 'per-execution',
+    };
+    return this.costManagementService.getCostBreakdown(
+      organizationId,
+      period,
+      metricMap[category || 'all'] || 'per-execution',
+    );
   }
 
   // ============================================================================
@@ -163,9 +174,9 @@ export class CostManagementController {
   @ApiQuery({ name: 'endDate', required: false })
   async generateInvoice(
     @Query('period', new DefaultValuePipe('30d')) period: '24h' | '7d' | '30d' | 'custom',
+    @OrganizationContext() organizationId: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-    @OrganizationContext() organizationId: string,
   ) {
     const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const end = endDate ? new Date(endDate) : new Date();

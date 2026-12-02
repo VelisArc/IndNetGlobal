@@ -322,8 +322,9 @@ export class AiAgentFinetuningController {
   async useTemplate(
     @Req() req: any,
     @Param('id') templateId: string,
+    @Body() body?: { variables?: Record<string, any> },
   ): Promise<any> {
-    return this.finetuningService.useTemplate(templateId, req.orgId, req.user?.id);
+    return this.finetuningService.usePromptTemplate(templateId, req.orgId, req.user?.id, body?.variables || {});
   }
 
   // ==================== COST ESTIMATION ====================
@@ -331,9 +332,8 @@ export class AiAgentFinetuningController {
   @Post('cost-estimation')
   @Roles('owner', 'admin')
   @ApiOperation({ summary: 'Estimate finetuning cost' })
-  async estimateCost(@Body() body: any): Promise<{ estimatedCostUsd: number }> {
-    // Implementation would calculate cost based on dataset size, compute requirements, etc.
-    return { estimatedCostUsd: 0 };
+  async estimateCost(@Req() req: any, @Body() body: any): Promise<{ estimatedCostUsd: number; estimatedGpuHours: number; assumptions: Record<string, number> }> {
+    return this.finetuningService.estimateCost(body || {}, req.orgId);
   }
 
   // ==================== BATCH OPERATIONS ====================

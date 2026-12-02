@@ -34,10 +34,10 @@ export enum SensitivityLevel {
 }
 
 @Entity({ name: 'dl_data_asset' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'asset_type'])
-@Index(['organization_id', 'sensitivity_level'])
-@Index(['organization_id', 'name'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'assetType'])
+@Index(['organizationId', 'sensitivityLevel'])
+@Index(['organizationId', 'name'])
 export class DataAsset {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -54,7 +54,7 @@ export class DataAsset {
   @Column({ type: 'varchar', length: 100, name: 'asset_type' })
   assetType: AssetType;
 
-  @Column({ type: 'varchar', length=500, name='qualified_name', unique: true })
+  @Column({ type: 'varchar', length: 500, name: 'qualified_name', unique: true })
   qualifiedName: string;
 
   @Column({
@@ -73,43 +73,43 @@ export class DataAsset {
   })
   sensitivityLevel: SensitivityLevel;
 
-  @Column({ type: 'varchar', length=500, name='location', nullable: true })
+  @Column({ type: 'varchar', length: 500, name: 'location', nullable: true })
   location: string | null;
 
-  @Column({ type: 'jsonb', name='schema', default: '{}' })
+  @Column({ type: 'jsonb', name: 'schema', default: '{}' })
   schema: Record<string, unknown>;
 
-  @Column({ type: 'jsonb', name='properties', default: '{}' })
+  @Column({ type: 'jsonb', name: 'properties', default: '{}' })
   properties: Record<string, unknown>;
 
-  @Column({ type: 'jsonb', name='tags', default: '[]' })
+  @Column({ type: 'jsonb', name: 'tags', default: '[]' })
   tags: string[];
 
-  @Column({ type: 'jsonb', name='owners', default: '[]' })
+  @Column({ type: 'jsonb', name: 'owners', default: '[]' })
   owners: Array<{ user_id: string; user_name: string; role: string }>;
 
-  @Column({ type: 'jsonb', name='stewards', default: '[]' })
+  @Column({ type: 'jsonb', name: 'stewards', default: '[]' })
   stewards: Array<{ user_id: string; user_name: string; role: string }>;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'int', name='lineage_depth', default: 0 })
+  @Column({ type: 'int', name: 'lineage_depth', default: 0 })
   lineageDepth: number;
 
-  @Column({ type: 'int', name='downstream_count', default: 0 })
+  @Column({ type: 'int', name: 'downstream_count', default: 0 })
   downstreamCount: number;
 
-  @Column({ type: 'int', name='upstream_count', default: 0 })
+  @Column({ type: 'int', name: 'upstream_count', default: 0 })
   upstreamCount: number;
 
-  @Column({ type: 'timestamp with time zone', name='last_profiled_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'last_profiled_at', nullable: true })
   lastProfiledAt: Date | null;
 
-  @Column({ type: 'timestamp with time zone', name='last_verified_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'last_verified_at', nullable: true })
   lastVerifiedAt: Date | null;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

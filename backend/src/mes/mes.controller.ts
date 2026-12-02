@@ -2,6 +2,7 @@
   Controller,
   Get,
   Post,
+  Patch,
   Put,
   Delete,
   Body,
@@ -16,7 +17,7 @@ import { CurrentUser, CurrentOrg } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { MesService } from './mes.service';
+import { CreateWorkOrderDto, MesService } from './mes.service';
 import {
   WorkOrder,
   WorkOrderStatus,
@@ -100,6 +101,19 @@ export class MesController {
   @ApiResponse({ status: 200, type: WorkOrder })
   async getWorkOrder(@CurrentOrg() org: Organization, @Param('id') id: string): Promise<WorkOrder> {
     return this.mesService.getWorkOrder(org.id, id);
+  }
+
+  @Patch('work-orders/:id')
+  @Roles('admin', 'production_manager', 'planner')
+  @ApiOperation({ summary: 'Update a draft or planned work order' })
+  @ApiResponse({ status: 200, type: WorkOrder })
+  async updateWorkOrder(
+    @CurrentOrg() org: Organization,
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body() updates: Partial<CreateWorkOrderDto>,
+  ): Promise<WorkOrder> {
+    return this.mesService.updateWorkOrder(org.id, user.id, id, updates);
   }
 
   @Post('work-orders/:id/release')

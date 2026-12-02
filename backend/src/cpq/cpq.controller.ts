@@ -83,7 +83,7 @@ export class CpqController {
   @Post('products')
   @Roles(...WRITE_ROLES)
   createProduct(@Req() req: any, @Body() dto: CreateProductConfigurationDto) {
-    return this.cpq.createProduct(dto, this.actor(req));
+    return this.cpq.createProduct(this.org(req), dto, this.actor(req));
   }
 
   @Patch('products/:id')
@@ -126,7 +126,7 @@ export class CpqController {
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body() dto: CreateConfigurationOptionDto,
   ) {
-    return this.cpq.createOption({ ...dto, product_id: productId }, this.actor(req));
+    return this.cpq.createOption(this.org(req), { ...dto, product_id: productId }, this.actor(req));
   }
 
   @Patch('options/:id')
@@ -163,7 +163,7 @@ export class CpqController {
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body() dto: CreateConfigurationRuleDto,
   ) {
-    return this.cpq.createRule({ ...dto, product_id: productId }, this.actor(req));
+    return this.cpq.createRule(this.org(req), { ...dto, product_id: productId }, this.actor(req));
   }
 
   @Patch('rules/:id')
@@ -196,7 +196,7 @@ export class CpqController {
   @Post('pricing-rules')
   @Roles(...WRITE_ROLES)
   createPricingRule(@Req() req: any, @Body() dto: CreatePricingRuleDto) {
-    return this.cpq.createPricingRule(dto, this.actor(req));
+    return this.cpq.createPricingRule(this.org(req), dto, this.actor(req));
   }
 
   @Patch('pricing-rules/:id')

@@ -338,11 +338,13 @@ export class CostManagementService {
         organization_id: organizationId,
         status: ExecutionStatus.COMPLETED,
       },
-      order: { createdAt: 'DESC' },
+      order: { created_at: 'DESC' },
       take: 100,
     });
 
-    const avgDuration = executions.reduce((sum, e) => sum + (e.metrics?.duration_ms || 0), 0) / executions.length;
+    const avgDuration = executions.length > 0
+      ? executions.reduce((sum, e) => sum + (e.metrics?.duration || 0), 0) / executions.length
+      : 0;
 
     if (avgDuration > 300000) { // 5 minutes
       suggestions.push('Average execution duration is high. Consider implementing caching or streaming');
@@ -562,5 +564,92 @@ export class CostManagementService {
     if (cost > 10) return 'api';
     if (cost > 1) return 'storage';
     return 'other';
+  }
+
+  async compareCostWithBenchmark(
+    organizationId: string,
+    executionIds: string[],
+    benchmarkType: 'industry' | 'peer' | 'historical' = 'historical',
+  ): Promise<{
+    benchmarkType: string;
+    benchmarkAvgCostUsd: number;
+    executions: Array<{ executionId: string; name: string; costUsd: number; deltaUsd: number; variancePct: number }>;
+  }> {
+    const executions = executionIds.length
+      ? await this.executionRepository.find({
+          where: { id: In(executionIds), organization_id: organizationId },
+        })
+      : [];
+    const orgExecutions = await this.executionRepository.find({
+      where: { organization_id: organizationId },
+      take: 100,
+      order: { created_at: 'DESC' },
+    });
+    const historicalAvg = orgExecutions.length
+      ? orgExecutions.reduce((sum, e) => sum + (e.metrics?.cost_usd || 0), 0) / orgExecutions.length
+      : 0.05;
+    const benchmarkAvgCostUsd =
+      benchmarkType === 'industry' ? 0.08 : benchmarkType === 'peer' ? 0.06 : historicalAvg || 0.05;
+
+    return {
+      benchmarkType,
+      benchmarkAvgCostUsd: Number(benchmarkAvgCostUsd.toFixed(6)),
+      executions: executions.map((e) => {
+        const cost = Number(e.metrics?.cost_usd || 0);
+        const delta = cost - benchmarkAvgCostUsd;
+        const variancePct = benchmarkAvgCostUsd > 0 ? (delta / benchmarkAvgCostUsd) * 100 : 0;
+        return {
+          executionId: e.id,
+          name: e.name,
+          costUsd: cost,
+          deltaUsd: Number(delta.toFixed(6)),
+          variancePct: Number(variancePct.toFixed(2)),
+        };
+      }),
+    };
+  }
+
+  async exportCostData(
+    organizationId: string,
+    period: '24h' | '7d' | '30d' | '90d' | 'all' = '30d',
+    format: 'csv' | 'json' = 'json',
+  ): Promise<{ format: string; contentType: string; data: any; count: number }> {
+    const startDate = this.getDateOffset(period);
+    const qb = this.executionRepository
+      .createQueryBuilder('execution')
+      .where('execution.organization_id = :organizationId', { organizationId });
+    if (period !== 'all') {
+      qb.andWhere('execution.created_at >= :startDate', { startDate });
+    }
+    const executions = await qb.orderBy('execution.created_at', 'DESC').getMany();
+    const rows = executions.map((e) => ({
+      id: e.id,
+      name: e.name,
+      status: e.status,
+      trigger: e.trigger,
+      cost_usd: Number(e.metrics?.cost_usd || 0),
+      duration_ms: Number(e.metrics?.duration || 0),
+      created_at: e.created_at,
+    }));
+
+    if (format === 'csv') {
+      const header = 'id,name,status,trigger,cost_usd,duration_ms,created_at';
+      const body = rows.map((r) =>
+        [r.id, `"${String(r.name).replace(/"/g, '""')}"`, r.status, r.trigger, r.cost_usd, r.duration_ms, r.created_at?.toISOString?.() || ''].join(','),
+      );
+      return {
+        format: 'csv',
+        contentType: 'text/csv',
+        data: [header, ...body].join('\n'),
+        count: rows.length,
+      };
+    }
+
+    return {
+      format: 'json',
+      contentType: 'application/json',
+      data: rows,
+      count: rows.length,
+    };
   }
 }

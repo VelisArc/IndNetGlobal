@@ -142,6 +142,12 @@ export class IntegrationEndpoint {
   @Column({ default: 'draft' })
   status: 'draft' | 'testing' | 'active' | 'suspended' | 'error' | 'deprecated';
 
+  @Column({ default: false })
+  supports_encryption: boolean;
+
+  @Column({ default: false })
+  requires_acknowledgment: boolean;
+
   @Column({ type: 'uuid', nullable: true })
   @Index()
   connection_id?: string;
@@ -160,9 +166,9 @@ export class IntegrationEndpoint {
   updated_at: Date;
 
   // Relations
-  @OneToMany(() => IntegrationConnection, (conn) => conn.endpoint_id)
+  @OneToMany(() => IntegrationConnection, (conn) => conn.endpoint)
   connections: IntegrationConnection[];
 
-  @OneToMany(() => IntegrationEvent, (event) => event.endpoint_id)
+  @OneToMany(() => IntegrationEvent, (event) => event.endpoint)
   events_history: IntegrationEvent[];
 }

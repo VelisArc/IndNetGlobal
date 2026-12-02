@@ -374,7 +374,7 @@ export class SupplyChainMappingService {
       action: 'supply_chain.risk_assessed',
       resource_type: 'supply_chain_node',
       resource_id: nodeId,
-      metadata: { risk_level, risk_score, assessment_date: assessment.assessment_date },
+      metadata: { risk_level: riskLevel, risk_score: riskScore, assessment_date: assessment.assessment_date },
     });
 
     return {
@@ -447,7 +447,7 @@ export class SupplyChainMappingService {
         organization_id: orgId,
         parent_node_id: body.parent_node_id,
         child_node_id: body.child_node_id,
-        relationship_type,
+        relationship_type: relationshipType,
       },
     });
     if (existing) {
@@ -458,7 +458,7 @@ export class SupplyChainMappingService {
       organization_id: orgId,
       parent_node_id: body.parent_node_id,
       child_node_id: body.child_node_id,
-      relationship_type,
+      relationship_type: relationshipType,
       contract_id: requireString(body.contract_id, 'contract_id') || null,
       contract_start_date: body.contract_start_date
         ? new Date(body.contract_start_date)
@@ -583,7 +583,7 @@ export class SupplyChainMappingService {
 
     // Determine root nodes
     const childIds = new Set(relList.map((r) => r.child_node_id));
-    let rootNodes = nodes.filter((n) => !childIds.has(n.id));
+    let rootNodes: NodeRow[] = Array.from(nodeMap.values()).filter((n) => !childIds.has(n.id));
     if (options.root_node_id) {
       const root = nodeMap.get(options.root_node_id);
       if (!root) throw new NotFoundException('Root node not found');
@@ -831,7 +831,7 @@ export class SupplyChainMappingService {
       created_by: n.created_by,
       updated_by: n.updated_by,
       created_at: n.created_at,
-      updated_at: n.updatedAt,
+      updated_at: n.updated_at,
     };
   }
 
@@ -851,7 +851,7 @@ export class SupplyChainMappingService {
       status: r.status,
       created_by: r.created_by,
       created_at: r.created_at,
-      updated_at: r.updatedAt,
+      updated_at: r.updated_at,
     };
   }
 }

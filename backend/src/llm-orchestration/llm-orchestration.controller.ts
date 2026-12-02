@@ -13,7 +13,8 @@
   Req,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 
 import { LLMOrchestrationService } from './llm-orchestration.service';
 import {
@@ -42,7 +43,7 @@ interface AuthenticatedRequest extends Request {
 @ApiTags('LLM Orchestration')
 @ApiBearerAuth()
 @Controller('api/v1/private/llm-orchestration')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class LLMOrchestrationController {
   constructor(private readonly service: LLMOrchestrationService) {}
 

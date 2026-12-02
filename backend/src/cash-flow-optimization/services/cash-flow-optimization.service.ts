@@ -148,7 +148,7 @@ export class CashFlowOptimizationService implements OnModuleInit {
           i,
           currentPosition.available_balance,
         );
-        
+
         forecasts.push(this.forecastRepo.create({
           organization_id: organizationId,
           forecast_date: forecastDate,
@@ -255,7 +255,7 @@ export class CashFlowOptimizationService implements OnModuleInit {
 
     for (const invoice of invoices) {
       const schedule = this.calculateOptimalPaymentDate(invoice, request.optimizationGoal);
-      
+
       const paymentSchedule = this.paymentScheduleRepo.create({
         organization_id: organizationId,
         supplier_id: invoice.supplier_id,
@@ -503,7 +503,7 @@ export class CashFlowOptimizationService implements OnModuleInit {
 
     // Aggregate by month
     const monthlyData = new Map<string, { inflows: number; outflows: number }>();
-    
+
     for (const inv of invoices) {
       const month = inv.paid_at ? new Date(inv.paid_at).toISOString().slice(0, 7) : new Date().toISOString().slice(0, 7);
       const existing = monthlyData.get(month) || { inflows: 0, outflows: 0 };
@@ -600,7 +600,7 @@ export class CashFlowOptimizationService implements OnModuleInit {
     const avgNetFlow = historical.slice(-3).reduce((s, m) => s + m.inflows - m.outflows, 0) / 3;
     const pendingPayables = payables.reduce((s, p) => s + Number(p.amount_remaining || p.total_amount || 0), 0);
     const pendingReceivables = receivables.reduce((s, r) => s + Number(r.amount_remaining || r.total_amount || 0), 0);
-    
+
     const predictedInflow = pendingReceivables * (horizonDays / 30) + avgNetFlow * (horizonDays / 30);
     const predictedOutflow = pendingPayables * (horizonDays / 30) + Math.abs(Math.min(0, avgNetFlow)) * (horizonDays / 30);
 
@@ -962,7 +962,7 @@ export class CashFlowOptimizationService implements OnModuleInit {
         if (invoice.early_payment_discount && invoice.early_payment_discount > 0) {
           const discountDate = new Date(invoice.invoice_date);
           discountDate.setDate(discountDate.getDate() + (invoice.early_payment_discount_days || 10));
-          
+
           if (discountDate >= today) {
             scheduledDate = discountDate;
             daysShifted = -(daysUntilDue - (invoice.early_payment_discount_days || 10));
@@ -1215,5 +1215,3 @@ export class CashFlowOptimizationService implements OnModuleInit {
     this.logger.log('Reviewing payment schedules...');
   }
 }
-
-export * from './cash-flow-optimization.service';

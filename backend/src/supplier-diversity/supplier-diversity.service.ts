@@ -1266,7 +1266,7 @@ export class SupplierDiversityService {
   async bulkExport(orgId: string, body: { categories?: string[]; status?: string; verification_status?: string }): Promise<string> {
     const profiles = await this.listProfiles(orgId, {
       status,
-      verification: verification_status,
+      verification: VerificationStatus,
       category: body.categories?.[0],
     });
     return this.exportProfilesCsv(orgId);

@@ -118,7 +118,7 @@ export class CollaborationSession {
   createdBy: User;
 
   @Column({ length: 100 })
-  type: string;
+  type: CollaborationSessionType;
 
   @Column({ length: 100, name: 'resource_type' })
   resourceType: string;
@@ -137,7 +137,7 @@ export class CollaborationSession {
     enum: SessionStatus,
     default: SessionStatus.ACTIVE,
   })
-  status: string;
+  status: SessionStatus;
 
   @Column({ type: 'simple-json', default: '{}' })
   document: {
@@ -364,14 +364,14 @@ export class CollaborationParticipant {
     enum: ParticipantRole,
     default: ParticipantRole.VIEWER,
   })
-  role: string;
+  role: ParticipantRole;
 
   @Column({
     type: 'simple-enum',
     enum: ParticipantStatus,
     default: ParticipantStatus.ONLINE,
   })
-  status: string;
+  status: ParticipantStatus;
 
   @Column({ type: 'simple-json', default: '{}' })
   permissions: {
@@ -612,14 +612,14 @@ export class CollaborationComment {
     enum: CommentType,
     default: CommentType.GENERAL,
   })
-  type: string;
+  type: CommentType;
 
   @Column({
     type: 'simple-enum',
     enum: CommentStatus,
     default: CommentStatus.OPEN,
   })
-  status: string;
+  status: CommentStatus;
 
   @Column({ type: 'simple-json', default: '{}' })
   anchor: {
@@ -910,7 +910,7 @@ export class CollaborationWhiteboard {
     objects: Array<any>;
     variables: Array<{
       name: string;
-      type: string;
+      type: 'string' | 'number' | 'boolean' | 'array' | 'object';
       defaultValue: any;
       description: string;
     }>;
@@ -1002,7 +1002,7 @@ export class CollaborationChatMessage {
 
   @Column({ type: 'simple-json', default: '{}' })
   contentRich: {
-    format: string;
+    format: 'markdown' | 'html' | 'plain' | 'slate' | 'prosemirror' | 'quill';
     nodes: any[];
   };
 
@@ -1021,6 +1021,8 @@ export class CollaborationChatMessage {
     size: number;
     url: string;
     thumbnailUrl: string | null;
+    uploadedBy: string;
+    uploadedAt: string;
   }>;
 
   @Column({ type: 'simple-json', default: '{}' })

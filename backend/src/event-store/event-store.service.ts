@@ -144,6 +144,23 @@ export class EventStoreService {
 
   // ==================== SNAPSHOTS ====================
 
+  async listSnapshots(
+    orgId: string,
+    filters: { aggregate_type?: string; aggregate_id?: string; limit?: number } = {},
+  ) {
+    const limit = Math.min(100, Math.max(1, Number(filters.limit) || 20));
+    return this.snapshotRepo.find({
+      where: {
+        organization_id: orgId,
+        is_active: true,
+        ...(filters.aggregate_type ? { aggregate_type: filters.aggregate_type } : {}),
+        ...(filters.aggregate_id ? { aggregate_id: filters.aggregate_id } : {}),
+      },
+      order: { created_at: 'DESC' },
+      take: limit,
+    });
+  }
+
   async createSnapshot(orgId: string, actorId: string, dto: any) {
     // Only allow a snapshot at or above the latest known version.
     const latest = await this.eventRepo.findOne({

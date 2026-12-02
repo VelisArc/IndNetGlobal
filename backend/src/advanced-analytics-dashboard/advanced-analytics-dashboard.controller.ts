@@ -87,6 +87,12 @@ export class AdvancedAnalyticsDashboardController {
     return { deleted: true };
   }
 
+  @Post('templates/:id/duplicate')
+  @Roles(...WRITE_ROLES)
+  duplicateTemplate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.dashboardService.duplicateTemplate(req.user, id);
+  }
+
   // ============================================================
   // Custom Dashboards
   // ============================================================

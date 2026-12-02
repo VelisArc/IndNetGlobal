@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
 import { AiProcessMiningEvent } from '../entities/ai-process-mining-event.entity';
 import { AiProcessMiningPattern } from '../entities/ai-process-mining-pattern.entity';
 import { AiProcessMiningInsight } from '../entities/ai-process-mining-insight.entity';
@@ -20,7 +20,7 @@ export interface ProcessMiningAnalysisRequest {
 export interface ProcessMiningEvent {
   id?: string;
   organization_id: string;
-  process_type: string;
+  process_type?: string;
   event_type: string;
   event_name?: string;
   case_id: string;
@@ -94,7 +94,7 @@ export class AiProcessMiningService {
       duration_ms: event.end_time
         ? new Date(event.end_time).getTime() - new Date(event.start_time).getTime()
         : event.duration_ms,
-      organization_id: event.organizationId || event.organization_id,
+      organization_id: event.organization_id || event.organization_id,
     });
     return this.eventRepo.save(eventEntity);
   }
@@ -106,7 +106,7 @@ export class AiProcessMiningService {
       duration_ms: e.end_time
         ? new Date(e.end_time).getTime() - new Date(e.start_time).getTime()
         : e.duration_ms,
-      organization_id: e.organizationId || e.organization_id,
+      organization_id: e.organization_id || e.organization_id,
     }));
     return this.eventRepo.save(entities);
   }
@@ -124,10 +124,12 @@ export class AiProcessMiningService {
     } = options;
 
     const where: any = { organization_id: orgId, status: 'completed' };
-    if (startDate || endDate) {
-      where.completed_at = {};
-      if (startDate) where.completed_at.$gte = new Date(startDate);
-      if (endDate) where.completed_at.$lte = new Date(endDate);
+    if (startDate && endDate) {
+      where.completed_at = Between(new Date(startDate), new Date(endDate));
+    } else if (startDate) {
+      where.completed_at = MoreThanOrEqual(new Date(startDate));
+    } else if (endDate) {
+      where.completed_at = LessThanOrEqual(new Date(endDate));
     }
     if (processTypes && processTypes.length > 0) {
       where.process_type = In(processTypes);
@@ -143,7 +145,7 @@ export class AiProcessMiningService {
     }
 
     // Discover frequent patterns using AI analysis
-    const patterns = await this.analyzeExecutionPatterns(executions, minSupport, minConfidence);
+    const patterns = await this.analyzeExecutionPatterns(executions, minSupport, minConfidence, orgId);
 
     // Save discovered patterns
     const savedPatterns = await Promise.all(
@@ -163,24 +165,25 @@ export class AiProcessMiningService {
       }),
     );
 
-    return savedPatterns;
+    return savedPatterns as ProcessPattern[];
   }
 
   private async analyzeExecutionPatterns(
     executions: WorkflowExecution[],
     minSupport: number,
     minConfidence: number,
+    orgId: string,
   ): Promise<ProcessPattern[]> {
     const patterns: ProcessPattern[] = [];
 
     // Build case-activity sequences
     const sequences = executions.map(e => ({
       caseId: e.id,
-      activities: e.nodeResults
-        ? Object.entries(e.nodeResults)
-            .map(([nodeId, result]) => ({ nodeId, status: (result as any)?.status }))
-            .filter((a: any) => a.status === 'completed')
-            .map((a: any) => a.nodeId)
+      organizationId: e.organization_id || orgId,
+      activities: e.step_results && e.step_results.length > 0
+        ? e.step_results
+            .filter((a) => a.status === 'completed')
+            .map((a) => a.step_id || a.step_name)
             .join(' -> ')
         : '',
       duration: e.completed_at
@@ -196,7 +199,8 @@ export class AiProcessMiningService {
 
     const bottlenecks = sequences
       .filter((s: any) => s.duration > medianDuration * 2)
-      .map((s: any) => ({
+      .map((s) => ({
+        organization_id: s.organizationId,
         pattern_name: `Bottleneck Pattern (duration > ${Math.round(medianDuration * 2 / 1000)}s)`,
         pattern_type: 'bottleneck' as const,
         frequency: 1,
@@ -209,17 +213,20 @@ export class AiProcessMiningService {
     patterns.push(...bottlenecks);
 
     // Detect loops (repeated activities)
-    const loopPattern = await this.detectLoopPatterns(sequences);
+    const loopPattern = await this.detectLoopPatterns(sequences, orgId);
     if (loopPattern) patterns.push(loopPattern);
 
     // Detect parallel flows
-    const parallelPattern = await this.detectParallelPatterns(executions);
+    const parallelPattern = await this.detectParallelPatterns(executions, orgId);
     if (parallelPattern) patterns.push(parallelPattern);
 
     return patterns.filter((p: any) => (p.support || 1) >= minSupport && (p.confidence || 0.8) >= minConfidence);
   }
 
-  private async detectLoopPatterns(sequences: { caseId: string; activities: string; duration: number }[]): Promise<ProcessPattern | null> {
+  private async detectLoopPatterns(
+    sequences: { caseId: string; activities: string; duration: number }[],
+    orgId: string,
+  ): Promise<ProcessPattern | null> {
     const loops: { pattern: string; count: number }[] = [];
 
     for (const seq of sequences) {
@@ -246,6 +253,7 @@ export class AiProcessMiningService {
 
     const topLoop = significantLoops.sort((a, b) => b.count - a.count)[0];
     return {
+      organization_id: orgId,
       pattern_name: `Loop Pattern: ${topLoop.pattern}`,
       pattern_type: 'loop',
       frequency: topLoop.count,
@@ -256,20 +264,21 @@ export class AiProcessMiningService {
     };
   }
 
-  private async detectParallelPatterns(executions: WorkflowExecution[]): Promise<ProcessPattern | null> {
+  private async detectParallelPatterns(executions: WorkflowExecution[], orgId: string): Promise<ProcessPattern | null> {
     // Look for parallel execution indicators
     const parallelCases = executions.filter((e) => {
-      const nodeResults = e.nodeResults as Record<string, any>;
-      if (!nodeResults) return false;
-      const statuses = Object.values(nodeResults).map((r: any) => r?.status);
-      const completed = statuses.filter((s: any) => s === 'completed');
-      const pending = statuses.filter((s: any) => s === 'pending');
+      const stepResults = e.step_results || [];
+      if (stepResults.length === 0) return false;
+      const statuses = stepResults.map((r) => r?.status);
+      const completed = statuses.filter((s) => s === 'completed');
+      const pending = statuses.filter((s) => s === 'pending');
       return completed.length > 1 && pending.length > 0;
     });
 
     if (parallelCases.length === 0) return null;
 
     return {
+      organization_id: orgId,
       pattern_name: 'Parallel Execution Pattern',
       pattern_type: 'parallel',
       frequency: parallelCases.length,
@@ -297,7 +306,7 @@ export class AiProcessMiningService {
     });
 
     // Generate insights using AI
-    const insights = await this.analyzeForInsights(orgId, recentEvents, patterns, analysisType);
+    const insights = await this.analyzeForInsights(orgId, recentEvents, patterns as ProcessPattern[], analysisType);
 
     // Save and return insights
     const savedInsights = await Promise.all(
@@ -311,7 +320,7 @@ export class AiProcessMiningService {
       }),
     );
 
-    return savedInsights;
+    return savedInsights as ProcessInsight[];
   }
 
   private async analyzeForInsights(
@@ -358,6 +367,7 @@ For each insight, provide:
       const content = response.content;
       // Extract insights from AI response (simplified parsing)
       insights.push({
+        organization_id: orgId,
         insight_type: analysisType as any,
         severity: 'high',
         title: 'Process Optimization Opportunity',
@@ -371,13 +381,14 @@ For each insight, provide:
     } catch (error) {
       this.logger.warn(`AI insight generation failed: ${(error as Error).message}`);
       // Fallback to rule-based insights
-      insights.push(...this.generateRuleBasedInsights(events, patterns, analysisType));
+      insights.push(...this.generateRuleBasedInsights(orgId, events, patterns, analysisType));
     }
 
     return insights;
   }
 
   private generateRuleBasedInsights(
+    orgId: string,
     events: AiProcessMiningEvent[],
     patterns: ProcessPattern[],
     analysisType: string,
@@ -388,12 +399,12 @@ For each insight, provide:
     const bottleneckPatterns = patterns.filter((p) => p.pattern_type === 'bottleneck');
     for (const pattern of bottleneckPatterns) {
       insights.push({
+        organization_id: orgId,
         insight_type: 'bottleneck',
         severity: 'high',
         title: `Bottleneck Detected: ${pattern.pattern_name}`,
         description: pattern.description || `Process bottleneck affecting ${pattern.affected_case_count} cases`,
         affected_activities: [],
-        severity_score: 90,
         impact_score: Math.min(100, pattern.affected_case_count * 10),
         recommendation: 'Review and optimize the slow process step',
         confidence_score: 85,
@@ -405,6 +416,7 @@ For each insight, provide:
     const loopPatterns = patterns.filter((p) => p.pattern_type === 'loop');
     for (const pattern of loopPatterns) {
       insights.push({
+        organization_id: orgId,
         insight_type: 'inefficiency',
         severity: 'medium',
         title: `Potential Loop Detected: ${pattern.pattern_name}`,

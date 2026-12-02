@@ -17,6 +17,7 @@ import {
 import {
   apiGet,
   apiPost,
+  apiPut,
   apiPatch,
   apiDelete,
   apiErrorMessage,
@@ -245,7 +246,7 @@ export default function ChannelPartnerPage() {
   ) => {
     setBusy(true);
     try {
-      await apiPatch<ChannelPartner>(`/private/channel-partner/partners/${id}`, {
+      await apiPut<ChannelPartner>(`/private/channel-partner/partners/${id}`, {
         status,
       });
       toast.success(`Partner status updated to ${STATUS_LABELS[status]}`);

@@ -32,10 +32,10 @@ export enum ImpactStatus {
 }
 
 @Entity({ name: 'dl_data_impact' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'severity'])
-@Index(['organization_id', 'source_asset_id'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'severity'])
+@Index(['organizationId', 'sourceAssetId'])
+@Index(['organizationId', 'createdAt'])
 export class DataImpact {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -43,7 +43,7 @@ export class DataImpact {
   @Column({ type: 'uuid', name: 'organization_id' })
   organizationId: string;
 
-  @Column({ type: 'varchar', length=200, name: 'title' })
+  @Column({ type: 'varchar', length: 200, name: 'title' })
   title: string;
 
   @Column({ type: 'text', name: 'description', nullable: true })
@@ -74,47 +74,47 @@ export class DataImpact {
   @Column({ type: 'uuid', name: 'source_asset_id' })
   sourceAssetId: string;
 
-  @Column({ type: 'varchar', length=200, name='source_asset_name', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'source_asset_name', nullable: true })
   sourceAssetName: string | null;
 
-  @Column({ type: 'jsonb', name='downstream_assets', default: '[]' })
+  @Column({ type: 'jsonb', name: 'downstream_assets', default: '[]' })
   downstreamAssets: Array<{
     asset_id: string;
     asset_name: string;
     impact_level: 'direct' | 'indirect';
   }>;
 
-  @Column({ type: 'int', name='affected_assets_count', default: 0 })
+  @Column({ type: 'int', name: 'affected_assets_count', default: 0 })
   affectedAssetsCount: number;
 
-  @Column({ type: 'jsonb', name='affected_pipelines', default: '[]' })
+  @Column({ type: 'jsonb', name: 'affected_pipelines', default: '[]' })
   affectedPipelines: string[];
 
-  @Column({ type: 'jsonb', name='affected_reports', default: '[]' })
+  @Column({ type: 'jsonb', name: 'affected_reports', default: '[]' })
   affectedReports: string[];
 
-  @Column({ type: 'text', name='mitigation_plan', nullable: true })
+  @Column({ type: 'text', name: 'mitigation_plan', nullable: true })
   mitigationPlan: string | null;
 
-  @Column({ type: 'text', name='resolution_notes', nullable: true })
+  @Column({ type: 'text', name: 'resolution_notes', nullable: true })
   resolutionNotes: string | null;
 
-  @Column({ type: 'uuid', name='assigned_to', nullable: true })
+  @Column({ type: 'uuid', name: 'assigned_to', nullable: true })
   assignedTo: string | null;
 
-  @Column({ type: 'varchar', length=200, name='assigned_to_name', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'assigned_to_name', nullable: true })
   assignedToName: string | null;
 
-  @Column({ type: 'timestamp with time zone', name='detected_at' })
+  @Column({ type: 'timestamp with time zone', name: 'detected_at' })
   detectedAt: Date;
 
-  @Column({ type: 'timestamp with time zone', name='resolved_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'resolved_at', nullable: true })
   resolvedAt: Date | null;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

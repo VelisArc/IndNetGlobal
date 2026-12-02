@@ -320,29 +320,29 @@ const unwrap = <T,>(request: Promise<{ data: T }>): Promise<T> =>
 
 const api = {
   getDashboardStats: () =>
-    unwrap(apiClient.get<DashboardStats>('/cross-module-intelligence/dashboard/stats')),
+    unwrap(apiClient.get<DashboardStats>('/private/cross-module-intelligence/dashboard/stats')),
   getSignalTrends: (days: number) =>
-    unwrap(apiClient.get<SignalTrend[]>(`/cross-module-intelligence/dashboard/signal-trends?days=${days}`)),
+    unwrap(apiClient.get<SignalTrend[]>(`/private/cross-module-intelligence/dashboard/signal-trends?days=${days}`)),
   getCorrelationNetwork: (minConfidence: number) =>
-    unwrap(apiClient.get<CorrelationNetwork>(`/cross-module-intelligence/dashboard/correlation-network?minConfidence=${minConfidence}`)),
+    unwrap(apiClient.get<CorrelationNetwork>(`/private/cross-module-intelligence/dashboard/correlation-network?minConfidence=${minConfidence}`)),
   getSignals: (params: URLSearchParams) =>
-    unwrap(apiClient.get<PaginatedResponse<Signal>>(`/cross-module-intelligence/signals?${params}`)),
+    unwrap(apiClient.get<PaginatedResponse<Signal>>(`/private/cross-module-intelligence/signals?${params}`)),
   getCorrelations: (params: URLSearchParams) =>
-    unwrap(apiClient.get<PaginatedResponse<Correlation>>(`/cross-module-intelligence/correlations?${params}`)),
+    unwrap(apiClient.get<PaginatedResponse<Correlation>>(`/private/cross-module-intelligence/correlations?${params}`)),
   getInsights: (params: URLSearchParams) =>
-    unwrap(apiClient.get<PaginatedResponse<Insight>>(`/cross-module-intelligence/insights?${params}`)),
-  acknowledgeSignal: (id: string) => apiClient.patch(`/cross-module-intelligence/signals/${id}/acknowledge`, {}),
-  resolveSignal: (id: string, notes?: string) => apiClient.patch(`/cross-module-intelligence/signals/${id}/resolve`, { notes }),
-  validateCorrelation: (id: string, status: string) => apiClient.patch(`/cross-module-intelligence/correlations/${id}/validate`, { status }),
-  updateInsightStatus: (id: string, status: string, notes?: string) => apiClient.patch(`/cross-module-intelligence/insights/${id}/status`, { status, notes }),
+    unwrap(apiClient.get<PaginatedResponse<Insight>>(`/private/cross-module-intelligence/insights?${params}`)),
+  acknowledgeSignal: (id: string) => apiClient.patch(`/private/cross-module-intelligence/signals/${id}/acknowledge`, {}),
+  resolveSignal: (id: string, notes?: string) => apiClient.patch(`/private/cross-module-intelligence/signals/${id}/resolve`, { notes }),
+  validateCorrelation: (id: string, status: string) => apiClient.patch(`/private/cross-module-intelligence/correlations/${id}/validate`, { status }),
+  updateInsightStatus: (id: string, status: string, notes?: string) => apiClient.patch(`/private/cross-module-intelligence/insights/${id}/status`, { status, notes }),
   generateInsights: (correlationIds: string[] = []) =>
-    unwrap(apiClient.post<Insight[]>('/cross-module-intelligence/insights/generate', { correlationIds })),
+    unwrap(apiClient.post<Insight[]>('/private/cross-module-intelligence/insights/generate', { correlationIds })),
   runBatchCorrelation: (timeWindowHours: number) =>
-    unwrap(apiClient.post<Correlation[]>(`/cross-module-intelligence/signals/batch-correlation?timeWindowHours=${timeWindowHours}`, {})),
-  rebuildKnowledgeGraph: () => apiClient.post('/cross-module-intelligence/knowledge-graph/rebuild', {}),
-  getKnowledgeGraph: (params: URLSearchParams) => apiClient.get(`/cross-module-intelligence/knowledge-graph?${params}`),
-  findPath: (sourceId: string, targetId: string) => apiClient.post('/cross-module-intelligence/knowledge-graph/path', { sourceNodeId: sourceId, targetNodeId: targetId }),
-  computeCentrality: () => apiClient.get('/cross-module-intelligence/knowledge-graph/centrality'),
+    unwrap(apiClient.post<Correlation[]>(`/private/cross-module-intelligence/signals/batch-correlation?timeWindowHours=${timeWindowHours}`, {})),
+  rebuildKnowledgeGraph: () => apiClient.post('/private/cross-module-intelligence/knowledge-graph/rebuild', {}),
+  getKnowledgeGraph: (params: URLSearchParams) => apiClient.get(`/private/cross-module-intelligence/knowledge-graph?${params}`),
+  findPath: (sourceId: string, targetId: string) => apiClient.post('/private/cross-module-intelligence/knowledge-graph/path', { sourceNodeId: sourceId, targetNodeId: targetId }),
+  computeCentrality: () => apiClient.get('/private/cross-module-intelligence/knowledge-graph/centrality'),
 };
 
 // ============================================================

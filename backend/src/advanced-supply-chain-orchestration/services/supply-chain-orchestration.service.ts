@@ -89,12 +89,12 @@ export class SupplyChainOrchestrationService {
       description: dto.description,
       job_type: dto.jobType,
       configuration: dto.configuration ? {
-        timeHorizonDays: dto.configuration.timeHorizonDays,
-        decisionFrequency: dto.configuration.decisionFrequency,
-        optimizationGoal: dto.configuration.optimizationGoal,
-        constraints: dto.configuration.constraints,
-        simulationRuns: dto.configuration.simulationRuns,
-        confidenceLevel: dto.configuration.confidenceLevel,
+        time_horizon_days: dto.configuration.timeHorizonDays,
+        decision_frequency: dto.configuration.decisionFrequency as 'daily' | 'weekly' | 'biweekly' | 'monthly',
+        optimization_goal: dto.configuration.optimizationGoal,
+        constraints: dto.configuration.constraints || {},
+        simulation_runs: dto.configuration.simulationRuns,
+        confidence_level: dto.configuration.confidenceLevel,
       } : undefined,
       triggers: dto.triggers || [{ type: 'manual' }],
       created_by_id: userId,
@@ -176,7 +176,12 @@ export class SupplyChainOrchestrationService {
     if (updates.configuration) {
       job.configuration = {
         ...job.configuration,
-        ...updates.configuration,
+        time_horizon_days: updates.configuration.timeHorizonDays ?? job.configuration?.time_horizon_days,
+        decision_frequency: (updates.configuration.decisionFrequency as any) ?? job.configuration?.decision_frequency,
+        optimization_goal: updates.configuration.optimizationGoal ?? job.configuration?.optimization_goal,
+        constraints: updates.configuration.constraints ?? job.configuration?.constraints,
+        simulation_runs: updates.configuration.simulationRuns ?? job.configuration?.simulation_runs,
+        confidence_level: updates.configuration.confidenceLevel ?? job.configuration?.confidence_level,
       };
     }
 
@@ -228,7 +233,17 @@ export class SupplyChainOrchestrationService {
       node_type: dto.nodeType,
       external_id: dto.externalId,
       location: dto.location,
-      capabilities: dto.capabilities || [],
+      capabilities: (dto.capabilities || []).map((c) => ({
+        production_capacity: c.capacity,
+        production_uom: c.uom,
+        min_order_qty: 0,
+        lead_time_days_min: c.leadTimeDays,
+        lead_time_days_max: c.leadTimeDays,
+        quality_rating: c.qualityRating,
+        sustainability_score: c.sustainabilityScore,
+        financial_health: 100,
+        risk_score: 0,
+      })),
       attributes: dto.attributes,
       supplier_profile_id: dto.supplierProfileId,
       created_by_id: userId,
@@ -293,7 +308,19 @@ export class SupplyChainOrchestrationService {
     if (updates.nodeType) node.node_type = updates.nodeType;
     if (updates.externalId) node.external_id = updates.externalId;
     if (updates.location) node.location = updates.location;
-    if (updates.capabilities) node.capabilities = updates.capabilities;
+    if (updates.capabilities) {
+      node.capabilities = updates.capabilities.map((c) => ({
+        production_capacity: c.capacity,
+        production_uom: c.uom,
+        min_order_qty: 0,
+        lead_time_days_min: c.leadTimeDays,
+        lead_time_days_max: c.leadTimeDays,
+        quality_rating: c.qualityRating,
+        sustainability_score: c.sustainabilityScore,
+        financial_health: 100,
+        risk_score: 0,
+      }));
+    }
     if (updates.attributes) node.attributes = updates.attributes;
 
     const saved = await this.nodeRepo.save(node);
@@ -430,7 +457,7 @@ export class SupplyChainOrchestrationService {
 
     try {
       // Step 1: Gather current state
-      const step1 = this.executionRepo.create({
+      const step1 = this.stepRepo.create({
         execution_id: executionId,
         step_number: 1,
         step_type: 'gather_state',
@@ -447,7 +474,7 @@ export class SupplyChainOrchestrationService {
       const job = jobs.find((j) => j.id === jobId);
 
       // Step 2: Generate forecasts
-      const step2 = this.executionRepo.create({
+      const step2 = this.stepRepo.create({
         execution_id: executionId,
         step_number: 2,
         step_type: 'generate_forecasts',
@@ -457,7 +484,7 @@ export class SupplyChainOrchestrationService {
       await this.stepRepo.save(step2);
 
       // Step 3: Optimize
-      const step3 = this.executionRepo.create({
+      const step3 = this.stepRepo.create({
         execution_id: executionId,
         step_number: 3,
         step_type: 'optimize',
@@ -470,7 +497,7 @@ export class SupplyChainOrchestrationService {
         organizationId,
         nodes,
         connections,
-        job.configuration?.optimizationGoal || 'cost',
+        job.configuration?.optimization_goal || 'cost',
       );
 
       // Step 4: Complete
@@ -506,12 +533,12 @@ export class SupplyChainOrchestrationService {
 
       // Notify
       await this.notificationsService.createNotification({
-        organizationId,
+        userId,
         type: 'orchestration_completed',
         title: 'Supply Chain Orchestration Completed',
-        message: `Job "${(await this.jobRepo.findOne({ where: { id: jobId } }))?.name}" completed with ${recommendations.length} recommendations`,
-        severity: 'info',
-        metadata: { jobId, executionId, recommendations_count: recommendations.length },
+        body: `Job "${(await this.jobRepo.findOne({ where: { id: jobId } }))?.name}" completed with ${recommendations.length} recommendations`,
+        priority: 'normal',
+        action_data: { organizationId, jobId, executionId, recommendations_count: recommendations.length },
       });
 
       // Emit event
@@ -607,8 +634,8 @@ export class SupplyChainOrchestrationService {
 
     // Risk mitigation
     const riskNodes = nodes.filter(n => {
-      const caps = n.capabilities?.[0] || {};
-      return (caps.risk_score || 50) > 70;
+      const caps = n.capabilities?.[0];
+      return (caps?.risk_score ?? 50) > 70;
     });
 
     riskNodes.forEach(node => {
@@ -731,8 +758,16 @@ export class SupplyChainOrchestrationService {
       },
     ];
 
-    const impact = disruptions.map(d => 
-      SupplyChainOrchestrationUtils.generateDisruptionScenario(nodes, d)
+    const networkNodes = nodes.map(n => ({
+      id: n.id,
+      name: n.name,
+      type: n.node_type,
+      processingTime: n.capabilities?.[0]?.lead_time_days_max ?? 1,
+      capacity: n.capabilities?.[0]?.production_capacity ?? 0,
+    }));
+
+    const impact = disruptions.map(d =>
+      SupplyChainOrchestrationUtils.generateDisruptionScenario(networkNodes, d)
     );
 
     const recommendedActions = impact.flatMap(i =>
@@ -777,7 +812,7 @@ export class SupplyChainOrchestrationService {
           id: n.id,
           name: n.name,
           type: n.node_type,
-          capacity: n.capabilities?.[0]?.capacity || 0,
+          capacity: n.capabilities?.[0]?.production_capacity || 0,
         })),
         connections: connections.map(c => ({
           id: c.id,
@@ -788,7 +823,7 @@ export class SupplyChainOrchestrationService {
       },
       metadata: {
         version: '1.0',
-        modelType: snapshotType,
+        model_type: snapshotType,
         created_by: userId,
       },
     });
@@ -861,6 +896,7 @@ export class SupplyChainOrchestrationService {
 
 interface DisruptionScenario {
   affectedNodes: string[];
+  maxHops?: number;
   propagation?: {
     maxHops: number;
     probability: number;

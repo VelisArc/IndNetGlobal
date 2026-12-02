@@ -240,5 +240,3 @@ export class PredictiveMaintenanceController {
     return this.pmService.runReliabilityAnalysis(user.organization_id, user.id, data.assetId, data.period);
   }
 }
-
-export * from './predictive-maintenance.controller';

@@ -111,13 +111,13 @@ export default function ClmPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(filters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/clm/contracts?${params}`);
+      const res = await apiClient.get(`/private/clm/agreements?${params}`);
       return res.data as ContractResponse;
     },
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: Partial<Contract>) => apiClient.post('/private/clm/contracts', data),
+    mutationFn: (data: Partial<Contract>) => apiClient.post('/private/clm/agreements', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['contracts'] });
       setModalVisible(false);
@@ -126,7 +126,7 @@ export default function ClmPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<Contract> }) => apiClient.put(`/private/clm/contracts/${id}`, data),
+    mutationFn: ({ id, data }: { id: string; data: Partial<Contract> }) => apiClient.patch(`/private/clm/agreements/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['contracts'] });
       setModalVisible(false);

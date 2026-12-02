@@ -16,6 +16,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 
 import { WarehouseManagementService } from './warehouse-management.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -37,7 +38,7 @@ import {
 @ApiTags('Warehouse Management')
 @ApiBearerAuth()
 @Controller('api/v1/private/warehouse-management')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class WarehouseManagementController {
   constructor(private readonly service: WarehouseManagementService) {}
 
@@ -97,6 +98,13 @@ export class WarehouseManagementController {
     return this.service.updateWarehouse(user.organization_id, user.id, id, data);
   }
 
+  @Delete('warehouses/:id')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Decommission a warehouse while retaining its history' })
+  async deleteWarehouse(@CurrentUser() user: User, @Param('id') id: string) {
+    return this.service.decommissionWarehouse(user.organization_id, user.id, id);
+  }
+
   // ==================== ZONE MANAGEMENT ====================
 
   @Post('warehouses/:warehouseId/zones')
@@ -135,6 +143,17 @@ export class WarehouseManagementController {
       type,
       isActive: isActive !== undefined ? isActive === 'true' : undefined,
     });
+  }
+
+  @Put('zones/:id')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Update zone' })
+  async updateZone(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body() data: any,
+  ) {
+    return this.service.updateZone(user.organization_id, id, data);
   }
 
   // ==================== LOCATION MANAGEMENT ====================
@@ -752,8 +771,17 @@ export class WarehouseManagementController {
     @CurrentUser() user: User,
     @Param('warehouseId') warehouseId: string,
     @Query('method') method?: 'FIFO' | 'LIFO' | 'WAC' | 'standard',
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('includeAdjustments') includeAdjustments?: string,
+    @Query('topN') topN?: string,
   ) {
-    return this.service.getInventoryValuation(user.organization_id, warehouseId, method || 'FIFO');
+    return this.service.getInventoryValuation(user.organization_id, warehouseId, method, {
+      fromDate: fromDate ? new Date(fromDate) : undefined,
+      toDate: toDate ? new Date(toDate) : undefined,
+      includeAdjustments: includeAdjustments === 'true',
+      topN: topN ? Number(topN) : undefined,
+    });
   }
 
   // ==================== WAVE MANAGEMENT ENHANCEMENTS ====================
@@ -776,6 +804,20 @@ export class WarehouseManagementController {
     @Param('id') waveId: string,
   ) {
     return this.service.completeWave(user.organization_id, waveId, user.id);
+  }
+
+  @Post('waves/cancel')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Cancel a wave by body payload' })
+  async cancelWaveByBody(
+    @CurrentUser() user: User,
+    @Body() body: { id?: string; waveId?: string; reason?: string },
+  ) {
+    const waveId = body.id || body.waveId;
+    if (!waveId) {
+      throw new BadRequestException('Wave id is required');
+    }
+    return this.service.cancelWave(user.organization_id, waveId, user.id, body.reason);
   }
 
   @Post('waves/:id/cancel')
@@ -846,5 +888,237 @@ export class WarehouseManagementController {
     },
   ) {
     return this.service.simulateWarehouseChanges(user.organization_id, warehouseId, data.changes);
+  }
+
+  // ==================== TRANSFER ORDERS ====================
+
+  @Get('warehouses/:warehouseId/transfers')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'logistics_viewer')
+  @ApiOperation({ summary: 'List transfer orders for warehouse' })
+  async listTransferOrders(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Query('status') status?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+  ) {
+    return this.service.listTransferOrders(user.organization_id, warehouseId, {
+      status,
+      fromDate: fromDate ? new Date(fromDate) : undefined,
+      toDate: toDate ? new Date(toDate) : undefined,
+    });
+  }
+
+  @Post('inventory/transfer-orders')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Create a transfer order' })
+  async createTransferOrder(
+    @CurrentUser() user: User,
+    @Body() data: {
+      fromWarehouseId: string;
+      toWarehouseId: string;
+      items: Array<{ productId: string; quantity: number; uom?: string; reason?: string }>;
+      notes?: string;
+    },
+  ) {
+    return this.service.createTransferOrder(user.organization_id, user.id, data);
+  }
+
+  @Post('inventory/transfer-orders/:transferId/receive')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'receiving_clerk')
+  @ApiOperation({ summary: 'Receive a transfer order' })
+  async receiveTransferOrder(
+    @CurrentUser() user: User,
+    @Param('transferId') transferId: string,
+    @Body() data?: any,
+  ) {
+    return this.service.receiveTransferOrder(user.organization_id, user.id, transferId, data);
+  }
+
+  @Post('inventory/transfer-orders/:transferId/cancel')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Cancel a transfer order' })
+  async cancelTransferOrder(
+    @CurrentUser() user: User,
+    @Param('transferId') transferId: string,
+    @Body('reason') reason?: string,
+  ) {
+    return this.service.cancelTransferOrder(user.organization_id, user.id, transferId, reason);
+  }
+
+  // ==================== LOTS & EXPIRY TRACKING ====================
+
+  @Get('warehouses/:warehouseId/lots/expiring')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'logistics_viewer')
+  @ApiOperation({ summary: 'List expiring lots' })
+  async getExpiringLots(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Query('daysThreshold') daysThreshold?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.service.getExpiringLots(
+      user.organization_id,
+      warehouseId,
+      daysThreshold ? Number(daysThreshold) : 30,
+      limit ? Number(limit) : 50,
+    );
+  }
+
+  @Get('warehouses/:warehouseId/lots')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'logistics_viewer')
+  @ApiOperation({ summary: 'List lots in warehouse' })
+  async listLots(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Query('productId') productId?: string,
+    @Query('lotNumber') lotNumber?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+  ) {
+    return this.service.listLots(user.organization_id, warehouseId, {
+      productId,
+      lotNumber,
+      fromDate: fromDate ? new Date(fromDate) : undefined,
+      toDate: toDate ? new Date(toDate) : undefined,
+    });
+  }
+
+  // ==================== STOCK ALERTS ====================
+
+  @Get('warehouses/:warehouseId/alerts')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'logistics_viewer')
+  @ApiOperation({ summary: 'Get stock alerts for warehouse' })
+  async getStockAlerts(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Query('alertType') alertType?: string,
+    @Query('priority') priority?: string,
+    @Query('productId') productId?: string,
+    @Query('unresolvedOnly') unresolvedOnly?: string,
+  ) {
+    return this.service.getStockAlerts(user.organization_id, warehouseId, {
+      alertType,
+      priority,
+      productId,
+      unresolvedOnly: unresolvedOnly === 'true',
+    });
+  }
+
+  @Post('alerts/:alertId/resolve')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Resolve a stock alert' })
+  async resolveStockAlert(
+    @CurrentUser() user: User,
+    @Param('alertId') alertId: string,
+    @Body('resolutionNotes') resolutionNotes?: string,
+  ) {
+    return this.service.resolveStockAlert(user.organization_id, user.id, alertId, resolutionNotes || 'Resolved');
+  }
+
+  @Post('alerts/:alertId/dismiss')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Dismiss a stock alert' })
+  async dismissStockAlert(
+    @CurrentUser() user: User,
+    @Param('alertId') alertId: string,
+    @Body('reason') reason?: string,
+  ) {
+    return this.service.dismissStockAlert(user.organization_id, user.id, alertId, reason);
+  }
+
+  // ==================== BULK INVENTORY OPERATIONS ====================
+
+  @Post('inventory/bulk-update')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Bulk update inventory on-hand quantities' })
+  async bulkUpdateOnHand(
+    @CurrentUser() user: User,
+    @Body() data: {
+      updates: Array<{ inventoryId: string; quantity: number; reason: string; referenceId?: string }>;
+    },
+  ) {
+    return this.service.bulkUpdateOnHand(user.organization_id, user.id, data.updates || []);
+  }
+
+  @Post('inventory/bulk-adjust')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Bulk inventory adjustments' })
+  async bulkInventoryAdjustment(
+    @CurrentUser() user: User,
+    @Body() data: {
+      warehouseId: string;
+      adjustments: Array<{
+        productId: string;
+        adjustmentType: 'increase' | 'decrease';
+        quantity: number;
+        reason: string;
+        locationId?: string;
+      }>;
+    },
+  ) {
+    return this.service.bulkInventoryAdjustment(user.organization_id, user.id, data);
+  }
+
+  // ==================== ABC, AGING & TURNOVER ANALYTICS ====================
+
+  @Get('warehouses/:warehouseId/analytics/abc-analysis')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'logistics_viewer')
+  @ApiOperation({ summary: 'Get ABC analysis report' })
+  async getABCAnalysis(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Query('period') period?: string,
+    @Query('methodology') methodology?: string,
+  ) {
+    return this.service.getABCAnalysis(user.organization_id, warehouseId, { period, methodology });
+  }
+
+  @Post('warehouses/:warehouseId/abc-analysis')
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager')
+  @ApiOperation({ summary: 'Run ABC analysis report' })
+  async performABCAnalysis(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Body() body?: { fromDate?: string; toDate?: string },
+  ) {
+    return this.service.getABCAnalysis(user.organization_id, warehouseId, {
+      fromDate: body?.fromDate ? new Date(body.fromDate) : undefined,
+      toDate: body?.toDate ? new Date(body.toDate) : undefined,
+    });
+  }
+
+  @Get(['warehouses/:warehouseId/analytics/stock-aging', 'warehouses/:warehouseId/stock-aging'])
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'logistics_viewer')
+  @ApiOperation({ summary: 'Get stock aging report' })
+  async getStockAgingReport(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Query('daysThreshold') daysThreshold?: string,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.service.getStockAgingReport(user.organization_id, warehouseId, {
+      daysThreshold: daysThreshold ? Number(daysThreshold) : undefined,
+      status,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Get(['warehouses/:warehouseId/analytics/turnover', 'warehouses/:warehouseId/inventory-turnover'])
+  @Roles('owner', 'admin', 'operations_manager', 'warehouse_manager', 'logistics_viewer')
+  @ApiOperation({ summary: 'Get inventory turnover report' })
+  async getInventoryTurnover(
+    @CurrentUser() user: User,
+    @Param('warehouseId') warehouseId: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('category') category?: string,
+  ) {
+    return this.service.getInventoryTurnover(user.organization_id, warehouseId, {
+      fromDate: fromDate ? new Date(fromDate) : undefined,
+      toDate: toDate ? new Date(toDate) : undefined,
+      category,
+    });
   }
 }

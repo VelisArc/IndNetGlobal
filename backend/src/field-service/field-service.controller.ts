@@ -3,6 +3,7 @@
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -108,6 +109,19 @@ export class FieldServiceController {
   @ApiResponse({ status: 200, type: ServiceRequest })
   async getServiceRequest(@CurrentOrg() org: Organization, @Param('id') id: string): Promise<ServiceRequest> {
     return this.fsmService.getServiceRequest(org.id, id);
+  }
+
+  @Patch('service-requests/:id')
+  @Roles('admin', 'service_manager', 'dispatcher')
+  @ApiOperation({ summary: 'Update a service request' })
+  @ApiResponse({ status: 200, type: ServiceRequest })
+  async updateServiceRequest(
+    @CurrentOrg() org: Organization,
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body() updates: any,
+  ): Promise<ServiceRequest> {
+    return this.fsmService.updateServiceRequest(org.id, user.id, id, updates);
   }
 
   @Post('service-requests/:id/triage')

@@ -35,8 +35,8 @@ export enum TriggerType {
 }
 
 @Entity({ name: 'chs_success_playbook' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'playbook_type'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'playbookType'])
 export class SuccessPlaybook {
   @PrimaryGeneratedColumn('uuid')
   id: string;

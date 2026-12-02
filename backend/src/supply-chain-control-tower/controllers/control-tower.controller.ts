@@ -18,6 +18,7 @@ import { ControlTowerDashboard, ControlTowerScope } from '../entities/control-to
 import { ControlTowerAlert, AlertSeverity, AlertStatus } from '../entities/control-tower-dashboard.entity';
 import { ControlTowerScenario } from '../entities/control-tower-dashboard.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -25,8 +26,8 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Supply Chain Control Tower')
 @ApiBearerAuth()
-@Controller('control-tower')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller(['api/v1/private/control-tower', 'control-tower'])
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class ControlTowerController {
   constructor(private readonly service: ControlTowerService) {}
 
@@ -164,10 +165,7 @@ export class ControlTowerController {
   @ApiOperation({ summary: 'Get alert by ID' })
   @ApiResponse({ status: 200, type: ControlTowerAlert })
   async getAlert(@Param('id') id: string): Promise<ControlTowerAlert> {
-    return this.service.alertRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'dashboard', 'assignedTo', 'acknowledgedBy', 'resolvedBy'],
-    });
+    return this.service.getAlert(id);
   }
 
   @Post('alerts/:id/acknowledge')
@@ -245,10 +243,7 @@ export class ControlTowerController {
   @ApiOperation({ summary: 'Get scenario by ID' })
   @ApiResponse({ status: 200, type: ControlTowerScenario })
   async getScenario(@Param('id') id: string): Promise<ControlTowerScenario> {
-    return this.service.scenarioRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'createdBy'],
-    });
+    return this.service.getScenario(id);
   }
 
   @Post('scenarios/:id/run')
@@ -265,13 +260,11 @@ export class ControlTowerController {
   @ApiOperation({ summary: 'Force refresh dashboard data' })
   @ApiResponse({ status: 200 })
   async refreshDashboard(@Param('dashboardId') dashboardId: string): Promise<any> {
-    const dashboard = await this.service.getDashboard(dashboardId);
-    dashboard.lastRefreshedAt = new Date();
-    await this.service.dashboardRepository.save(dashboard);
+    await this.service.updateDashboard(dashboardId, { lastRefreshedAt: new Date() });
     return this.service.getDashboardData(dashboardId);
   }
 
-  @Get('summary/:organizationId?')
+  @Get(['summary', 'summary/:organizationId'])
   @Roles('admin', 'supply_chain_director', 'control_tower_admin')
   @ApiOperation({ summary: 'Get executive summary for organization' })
   @ApiResponse({ status: 200 })
@@ -279,7 +272,8 @@ export class ControlTowerController {
     @CurrentUser() user: User,
     @Param('organizationId') organizationId?: string,
   ): Promise<any> {
-    const orgId = organizationId || user.organizationId;
+    const canImpersonate = user.role === 'owner' || user.role === 'super_admin';
+    const orgId = (canImpersonate && organizationId) || user.organizationId;
     const dashboard = await this.service.getDefaultDashboard(orgId);
     
     if (!dashboard) {

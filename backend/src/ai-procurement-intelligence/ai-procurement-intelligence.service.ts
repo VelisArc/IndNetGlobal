@@ -822,10 +822,10 @@ export class AiProcurementIntelligenceService {
   ): Promise<MarketIntelligence[]> {
     const qb = this.marketIntelligenceRepo
       .createQueryBuilder('mi')
-      .where('mi.organization_id = :orgId', { org_id: organizationId });
+      .where('mi.organization_id = :orgId', { orgId: organizationId });
 
     if (filters.type) qb.andWhere('mi.type = :type', { type: filters.type });
-    if (filters.categoryId) qb.andWhere('mi.category_id = :categoryId', { category_id: filters.categoryId });
+    if (filters.categoryId) qb.andWhere('mi.category_id = :categoryId', { categoryId: filters.categoryId });
 
     return qb.orderBy('mi.published_date', 'DESC').getMany();
   }
@@ -866,7 +866,7 @@ export class AiProcurementIntelligenceService {
   ): Promise<CategoryTaxonomy[]> {
     const qb = this.taxonomyRepo
       .createQueryBuilder('t')
-      .where('t.organization_id = :orgId', { org_id: organizationId });
+      .where('t.organization_id = :orgId', { orgId: organizationId });
 
     if (standard) qb.andWhere('t.standard = :standard', { standard });
 
@@ -874,7 +874,8 @@ export class AiProcurementIntelligenceService {
   }
 
   async getTaxonomyTree(organizationId: string): Promise<CategoryTaxonomy[]> {
-    return this.taxonomyRepo.findTrees({ where: { organization_id: organizationId } });
+    const trees = await this.taxonomyRepo.findTrees();
+    return trees.filter((node) => node.organization_id === organizationId);
   }
 
   // ==================== DASHBOARD ====================

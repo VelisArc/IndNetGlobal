@@ -1,9 +1,9 @@
-export { CreateDataAssetDto } from './create-data-asset.dto';
-export { UpdateDataAssetDto } from './update-data-asset.dto';
-export { CreateDataLineageDto } from './create-data-lineage.dto';
-export { CreateDataImpactDto } from './create-data-impact.dto';
-export { CreateDataCatalogEntryDto } from './create-data-catalog-entry.dto';
-export { DataAssetQueryDto } from './data-asset-query.dto';
-export { DataLineageQueryDto } from './data-lineage-query.dto';
-export { DataImpactQueryDto } from './data-impact-query.dto';
-export { DataCatalogQueryDto } from './data-catalog-query.dto';
+export type { CreateDataAssetDto } from './create-data-asset.dto';
+export type { UpdateDataAssetDto } from './update-data-asset.dto';
+export type { CreateDataLineageDto } from './create-data-lineage.dto';
+export type { CreateDataImpactDto } from './create-data-impact.dto';
+export type { CreateDataCatalogEntryDto } from './create-data-catalog-entry.dto';
+export type { DataAssetQueryDto } from './data-asset-query.dto';
+export type { DataLineageQueryDto } from './data-lineage-query.dto';
+export type { DataImpactQueryDto } from './data-impact-query.dto';
+export type { DataCatalogQueryDto } from './data-catalog-query.dto';

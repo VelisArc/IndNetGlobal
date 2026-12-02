@@ -123,7 +123,7 @@ export class ScenarioPlannerService implements OnModuleInit {
       action: 'create',
       resourceType: 'supply_chain_scenario',
       resourceId: saved.id,
-      details: { name: saved.name, type: saved.scenarioType },
+      metadata: { name: saved.name, type: saved.scenarioType },
     });
 
     this.eventEmitter.emit('scenario.created', { scenario: saved, organizationId });
@@ -185,7 +185,7 @@ export class ScenarioPlannerService implements OnModuleInit {
       action: 'update',
       resourceType: 'supply_chain_scenario',
       resourceId: scenarioId,
-      details: dto,
+      metadata: dto as unknown as Record<string, unknown>,
     });
 
     return saved;
@@ -317,13 +317,12 @@ export class ScenarioPlannerService implements OnModuleInit {
 
       // Emit events
       this.eventEmitter.emit('scenario.completed', { scenario, run, organizationId: scenario.organizationId });
-      await this.notificationsService.create({
-        organizationId: scenario.organizationId,
+      await this.notificationsService.createNotification({
         userId,
         type: 'scenario_completed',
         title: `Scenario "${scenario.name}" completed`,
-        message: `Scenario run ${run.runId} completed with ${Object.keys(results).length} result sets`,
-        metadata: { scenarioId: scenario.id, runId: run.id },
+        body: `Scenario run ${run.runId} completed with ${Object.keys(results).length} result sets`,
+        action_data: { organizationId: scenario.organizationId, scenarioId: scenario.id, runId: run.id },
       });
 
     } catch (error) {
@@ -364,11 +363,11 @@ export class ScenarioPlannerService implements OnModuleInit {
       risks,
       forecasts,
     ] = await Promise.all([
-      this.inventoryService.getInventorySummary(scenario.organizationId),
-      this.procurementService.getProcurementSummary(scenario.organizationId),
-      this.supplierIntelService.getSupplierSummary(scenario.organizationId),
-      this.riskService.getRiskSummary(scenario.organizationId),
-      this.forecastingService.getForecastSummary(scenario.organizationId),
+      this.inventoryService.getValuationReport(scenario.organizationId),
+      this.procurementService.listPos(scenario.organizationId),
+      this.supplierIntelService.listProfiles(scenario.organizationId),
+      this.riskService.getSummary(scenario.organizationId),
+      this.forecastingService.getSummary(scenario.organizationId),
     ]);
 
     return {

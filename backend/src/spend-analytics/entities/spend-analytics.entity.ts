@@ -739,5 +739,3 @@ export class CategoryTaxonomy {
   @UpdateDateColumn()
   updated_at: Date;
 }
-
-export * from './spend-analytics.entity';

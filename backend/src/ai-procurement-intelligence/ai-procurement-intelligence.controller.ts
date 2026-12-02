@@ -41,7 +41,7 @@ import {
 
 @ApiTags('AI Procurement Intelligence')
 @ApiBearerAuth()
-@Controller('private/ai-procurement-intelligence')
+@Controller(['api/v1/private/ai-procurement-intelligence', 'private/ai-procurement-intelligence'])
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AiProcurementIntelligenceController {
   constructor(private readonly service: AiProcurementIntelligenceService) {}

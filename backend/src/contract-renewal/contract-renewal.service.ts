@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, Not, Between } from 'typeorm';
+import { Repository, DataSource, In, Not, Between } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import {
@@ -20,16 +20,17 @@ import {
 } from '../utils/validation.util';
 import {
   ContractRenewal,
-  ContractRenewalStatus,
+  type ContractRenewalStatus,
   CONTRACT_RENEWAL_STATUS,
   RENEWAL_TYPE,
-} from '../contract-management/entities/contract-renewal.entity';
+} from './entities/contract-renewal.entity';
 import {
   ExpiryAlert,
   ExpiryAlertStatus,
   ExpiryAlertType,
   EXPIRY_ALERT_SEVERITY,
   EXPIRY_ALERT_STATUS,
+  EXPIRY_ALERT_TYPE,
 } from './entities/expiry-alert.entity';
 import {
   RenewalQuote,
@@ -80,14 +81,16 @@ export class ContractRenewalService {
     resourceId: string,
     metadata: Record<string, unknown> = {},
   ): Promise<void> {
-    await this.audit.writeLog(
-      actor.organization_id,
-      actor.id || actor.user_id,
-      action,
-      resourceType,
-      resourceId,
-      metadata,
-    ).catch((err) => this.logger.warn(`Audit write failed: ${err.message}`));
+    await this.audit
+      .log({
+        organization_id: actor.organization_id,
+        actor_user_id: actor.id || actor.user_id,
+        action,
+        resource_type: resourceType,
+        resource_id: resourceId,
+        metadata,
+      })
+      .catch((err) => this.logger.warn(`Audit write failed: ${err.message}`));
   }
 
   // ============================================================
@@ -597,7 +600,7 @@ export class ContractRenewalService {
     const expiringSoon = await this.renewals.count({
       where: {
         organization_id: orgId,
-        renewal_status: Not(['expired', 'cancelled', 'renewed', 'auto_renewed']),
+        renewal_status: Not(In(['expired', 'cancelled', 'renewed', 'auto_renewed'])),
         current_expiry_date: Between(now, horizon),
       },
     });

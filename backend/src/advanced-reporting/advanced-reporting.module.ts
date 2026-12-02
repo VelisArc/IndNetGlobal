@@ -41,5 +41,3 @@ import { AuthModule } from '../auth/auth.module';
   exports: [AdvancedReportingService, TypeOrmModule],
 })
 export class AdvancedReportingModule {}
-
-export * from './advanced-reporting.module';

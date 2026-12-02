@@ -104,9 +104,9 @@ export class P2PMatchService {
 
     const existing = await this.invoiceRepo.findOne({
       where: {
-        organization_id: input.organizationId,
-        invoice_number: input.invoiceNumber,
-        supplier_id: input.supplierId,
+        organizationId: input.organizationId,
+        invoiceNumber: input.invoiceNumber,
+        supplierId: input.supplierId,
       },
     });
     if (existing) {
@@ -124,24 +124,24 @@ export class P2PMatchService {
     }
 
     const invoice = this.invoiceRepo.create({
-      organization_id: input.organizationId,
+      organizationId: input.organizationId,
       poId: input.poId || null,
-      purchase_order: po || undefined,
-      invoice_number: input.invoiceNumber,
-      supplier_id: input.supplierId,
-      supplier_name: input.supplierName,
-      total_amount: input.totalAmount,
+      purchaseOrder: po || undefined,
+      invoiceNumber: input.invoiceNumber,
+      supplierId: input.supplierId,
+      supplierName: input.supplierName,
+      totalAmount: input.totalAmount,
       currency: input.currency || 'INR',
       invoiceDate: input.invoiceDate || null,
       dueDate: input.dueDate || null,
       referenceDocument: input.referenceDocument || null,
       lineItems: input.lineItems.map((li) => ({
         ...li,
-        received_quantity: li.receivedQuantity || 0,
+        receivedQuantity: li.receivedQuantity || 0,
       })),
       status: InvoiceStatus.DRAFT,
-      matched_amount: 0,
-      exception_amount: 0,
+      matchedAmount: 0,
+      exceptionAmount: 0,
       notes: input.notes || null,
     });
 
@@ -154,10 +154,10 @@ export class P2PMatchService {
       resource_type: 'supplier_invoice',
       resource_id: saved.id,
       metadata: {
-        invoice_number: saved.invoice_number,
-        supplier: saved.supplier_name,
-        total_amount: saved.total_amount,
-        poId: saved.po_id,
+        invoice_number: saved.invoiceNumber,
+        supplier: saved.supplierName,
+        total_amount: saved.totalAmount,
+        poId: saved.poId,
       },
     });
 
@@ -212,7 +212,7 @@ export class P2PMatchService {
     invoiceId: string,
   ): Promise<SupplierInvoice> {
     const invoice = await this.invoiceRepo.findOne({
-      where: { id: invoiceId, organization_id: organizationId },
+      where: { id: invoiceId, organizationId },
     });
     if (!invoice) {
       throw new NotFoundException('Invoice not found');
@@ -239,7 +239,7 @@ export class P2PMatchService {
       action: 'p2p.invoice.submitted',
       resource_type: 'supplier_invoice',
       resource_id: saved.id,
-      metadata: { invoice_number: saved.invoice_number },
+      metadata: { invoice_number: saved.invoiceNumber },
     });
 
     return saved;
@@ -257,8 +257,8 @@ export class P2PMatchService {
 
     invoice.status = InvoiceStatus.MATCHING;
 
-    const po = invoice.po_id
-      ? await this.poRepo.findOneBy({ id: invoice.po_id })
+    const po = invoice.poId
+      ? await this.poRepo.findOneBy({ id: invoice.poId })
       : null;
 
     const tolerance = await this.getToleranceRules(
@@ -285,43 +285,34 @@ export class P2PMatchService {
       amount_variance: number;
     }> = [];
 
-    const lineItems = (invoice.line_items || []) as Array<{
-      id: string;
-      po_line_id?: string | null;
-      component_name: string;
-      quantity: number;
-      unit_price: number;
-      total_price: number;
-      received_quantity?: number | null;
-      invoiced_quantity: number;
-    }>;
+    const lineItems = invoice.lineItems || [];
 
     for (const line of lineItems) {
       let poLine: OrderItem | null = null;
-      if (line.po_line_id) {
+      if (line.poLineId) {
         poLine = await this.orderItemRepo.findOneBy({
-          id: line.po_line_id,
-          purchase_order_id: invoice.po_id || '',
+          id: line.poLineId,
+          purchase_order_id: invoice.poId || '',
         });
-      } else if (invoice.po_id) {
+      } else if (invoice.poId) {
         poLine = await this.orderItemRepo.findOne({
           where: {
-            purchase_order_id: invoice.po_id,
-            component_name: line.component_name,
+            purchase_order_id: invoice.poId,
+            component_name: line.componentName,
           },
         });
       }
 
       const poQuantity = poLine?.quantity ?? line.quantity;
-      const poUnitPrice = poLine?.unit_price ?? line.unit_price;
+      const poUnitPrice = poLine?.unit_price ?? line.unitPrice;
       const poAmount = poQuantity * poUnitPrice;
 
-      let receivedQuantity = line.received_quantity ?? 0;
-      if (poLine?.id && invoice.po_id) {
+      let receivedQuantity = line.receivedQuantity ?? 0;
+      if (poLine?.id && invoice.poId) {
         const receipt = await this.inboundRepo.findOne({
           where: {
             organization_id: organizationId,
-            purchase_order_id: invoice.po_id,
+            purchase_order_id: invoice.poId,
             order_line_id: poLine.id,
           },
           order: { created_at: 'DESC' },
@@ -331,8 +322,8 @@ export class P2PMatchService {
         }
       }
 
-      const invoicedQuantity = line.invoiced_quantity;
-      const invoicedUnitPrice = line.unit_price;
+      const invoicedQuantity = line.invoicedQuantity;
+      const invoicedUnitPrice = line.unitPrice;
       const invoicedAmount = invoicedQuantity * invoicedUnitPrice;
 
       const quantityVariance = Math.abs(invoicedQuantity - receivedQuantity);
@@ -363,29 +354,30 @@ export class P2PMatchService {
         exceptionReasons.push('no_po');
       }
 
-      const matchStatus = exceptionReasons.length > 0 ? 'exception' : 'matched';
+      const matchStatus: MatchStatus =
+        exceptionReasons.length > 0 ? MatchStatus.EXCEPTION : MatchStatus.MATCHED;
 
       const match = this.matchRepo.create({
-        organization_id: organizationId,
-        invoice_id: invoice.id,
-        poId: invoice.po_id || null,
-        po_quantity: poQuantity,
-        received_quantity: receivedQuantity,
-        invoiced_quantity: invoicedQuantity,
-        po_unit_price: poUnitPrice,
-        invoiced_unit_price: invoicedUnitPrice,
-        po_amount: poAmount,
-        invoiced_amount: invoicedAmount,
-        quantity_variance: quantityVariance,
-        price_variance: priceVariance,
-        amount_variance: amountVariance,
-        match_status: matchStatus,
+        organizationId,
+        invoiceId: invoice.id,
+        poId: invoice.poId || null,
+        poQuantity,
+        receivedQuantity,
+        invoicedQuantity,
+        poUnitPrice,
+        invoicedUnitPrice,
+        poAmount,
+        invoicedAmount,
+        quantityVariance,
+        priceVariance,
+        amountVariance,
+        matchStatus,
         exceptionReasons:
           exceptionReasons.length > 0 ? exceptionReasons : null,
         toleranceUsed: {
-          quantity_tolerance_pct: tolerance.quantity_tolerance_pct,
-          price_tolerance_pct: tolerance.price_tolerance_pct,
-          amount_tolerance: tolerance.amount_tolerance,
+          quantityTolerancePct: tolerance.quantity_tolerance_pct,
+          priceTolerancePct: tolerance.price_tolerance_pct,
+          amountTolerance: tolerance.amount_tolerance,
         },
       });
 
@@ -397,8 +389,8 @@ export class P2PMatchService {
       } else {
         exceptionAmount += invoicedAmount;
         exceptions.push({
-          po_line_id: line.po_line_id || line.id,
-          component_name: line.component_name,
+          po_line_id: line.poLineId || line.id,
+          component_name: line.componentName,
           reason: exceptionReasons[0],
           po_quantity: poQuantity,
           received_quantity: receivedQuantity,
@@ -418,14 +410,14 @@ export class P2PMatchService {
     invoice.status = overallMatchStatus === 'matched'
       ? InvoiceStatus.MATCHED
       : InvoiceStatus.EXCEPTION;
-    invoice.match_result = {
-      match_status: overallMatchStatus,
-      matched_at: new Date(),
+    invoice.matchResult = {
+      matchStatus: overallMatchStatus,
+      matchedAt: new Date(),
       exceptions,
       tolerance,
-    } as any;
-    invoice.matched_amount = matchedAmount;
-    invoice.exception_amount = exceptionAmount;
+    };
+    invoice.matchedAmount = matchedAmount;
+    invoice.exceptionAmount = exceptionAmount;
 
     const savedInvoice = await this.invoiceRepo.save(invoice);
 
@@ -458,10 +450,13 @@ export class P2PMatchService {
       await this.notificationService.sendNotification({
         organization_id: organizationId,
         type: 'p2p.match.exception',
-        channel: 'in_app',
-        metadata: {
+        title: `P2P Match Exception: ${invoice.invoiceNumber}`,
+        message: `${exceptions.length} line exception(s) found during 3-way match for invoice ${invoice.invoiceNumber}.`,
+        resource_type: 'supplier_invoice',
+        resource_id: invoice.id,
+        action_data: {
           invoice_id: invoice.id,
-          invoice_number: invoice.invoice_number,
+          invoice_number: invoice.invoiceNumber,
           exception_count: exceptions.length,
         },
       });
@@ -476,34 +471,34 @@ export class P2PMatchService {
     input: ResolveExceptionInput,
   ): Promise<P2PMatch> {
     const match = await this.matchRepo.findOne({
-      where: { id: input.matchId, organization_id: organizationId },
+      where: { id: input.matchId, organizationId },
     });
     if (!match) {
       throw new NotFoundException('Match record not found');
     }
 
-    match.match_status = input.matchStatus;
-    match.resolved_by = userId;
-    match.resolved_at = new Date();
-    match.resolution_notes = input.resolutionNotes || null;
+    match.matchStatus = input.matchStatus;
+    match.resolvedBy = userId;
+    match.resolvedAt = new Date();
+    match.resolutionNotes = input.resolutionNotes || null;
 
     const saved = await this.matchRepo.save(match);
 
-    const invoice = await this.invoiceRepo.findOneByOrFail({ id: match.invoice_id });
+    const invoice = await this.invoiceRepo.findOneByOrFail({ id: match.invoiceId });
     const allMatches = await this.matchRepo.find({
-      where: { invoice_id: invoice.id },
+      where: { invoiceId: invoice.id },
     });
-    const hasException = allMatches.some((m) => m.match_status === 'exception');
+    const hasException = allMatches.some((m) => m.matchStatus === 'exception');
 
     if (hasException) {
       invoice.status = InvoiceStatus.EXCEPTION;
     } else {
       invoice.status = InvoiceStatus.MATCHED;
-      invoice.matched_amount = allMatches.reduce(
-        (sum, m) => sum + m.invoiced_amount,
+      invoice.matchedAmount = allMatches.reduce(
+        (sum, m) => sum + Number(m.invoicedAmount || 0),
         0,
       );
-      invoice.exception_amount = 0;
+      invoice.exceptionAmount = 0;
     }
     await this.invoiceRepo.save(invoice);
 
@@ -533,16 +528,16 @@ export class P2PMatchService {
       throw new ConflictException('Only matched invoices can be approved for payment');
     }
 
-    const amount = input.amount > 0 ? input.amount : invoice.matched_amount;
+    const amount = input.amount > 0 ? input.amount : invoice.matchedAmount;
 
     invoice.status = InvoiceStatus.APPROVED_FOR_PAYMENT;
-    invoice.approved_by = userId;
-    invoice.approved_at = new Date();
+    invoice.approvedBy = userId;
+    invoice.approvedAt = new Date();
     const savedInvoice = await this.invoiceRepo.save(invoice);
 
     const payment = this.paymentRepo.create({
-      organization_id: organizationId,
-      invoice_id: invoice.id,
+      organizationId,
+      invoiceId: invoice.id,
       amount,
       currency: input.currency || invoice.currency,
       status: 'pending',
@@ -560,7 +555,7 @@ export class P2PMatchService {
       resource_type: 'supplier_invoice',
       resource_id: savedInvoice.id,
       metadata: {
-        invoice_number: savedInvoice.invoice_number,
+        invoice_number: savedInvoice.invoiceNumber,
         amount,
         payment_id: savedPayment.id,
       },
@@ -595,16 +590,16 @@ export class P2PMatchService {
       limit = 20,
     } = options;
     const qb = this.matchRepo.createQueryBuilder('m')
-      .where('m.organization_id = :organizationId', { organizationId });
+      .where('m.organizationId = :organizationId', { organizationId });
 
     if (invoiceId) {
-      qb.andWhere('m.invoice_id = :invoiceId', { invoiceId });
+      qb.andWhere('m.invoiceId = :invoiceId', { invoiceId });
     }
     if (matchStatus !== 'all') {
-      qb.andWhere('m.match_status = :matchStatus', { matchStatus });
+      qb.andWhere('m.matchStatus = :matchStatus', { matchStatus });
     }
 
-    qb.orderBy('m.created_at', 'DESC')
+    qb.orderBy('m.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
@@ -618,8 +613,8 @@ export class P2PMatchService {
     limit = 20,
   ): Promise<{ data: P2PPayment[]; total: number }> {
     const qb = this.paymentRepo.createQueryBuilder('p')
-      .where('p.organization_id = :organizationId', { organizationId })
-      .orderBy('p.created_at', 'DESC')
+      .where('p.organizationId = :organizationId', { organizationId })
+      .orderBy('p.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
@@ -634,11 +629,11 @@ export class P2PMatchService {
     amountOverride?: number,
   ) {
     let rule = await this.toleranceRepo.findOne({
-      where: { organization_id: organizationId, enabled: true },
+      where: { organizationId, enabled: true },
     });
     if (!rule) {
       rule = await this.toleranceRepo.findOne({
-        where: { is_default: true, enabled: true },
+        where: { isDefault: true, enabled: true },
       });
     }
     if (!rule) {
@@ -650,9 +645,9 @@ export class P2PMatchService {
     }
 
     return {
-      quantity_tolerance_pct: qtyOverride ?? rule.quantity_tolerance_pct,
-      price_tolerance_pct: priceOverride ?? rule.price_tolerance_pct,
-      amount_tolerance: amountOverride ?? rule.amount_tolerance,
+      quantity_tolerance_pct: qtyOverride ?? rule.quantityTolerancePct,
+      price_tolerance_pct: priceOverride ?? rule.priceTolerancePct,
+      amount_tolerance: amountOverride ?? rule.amountTolerance,
     };
   }
 
@@ -672,17 +667,17 @@ export class P2PMatchService {
 
     if (data.isDefault) {
       await this.toleranceRepo.update(
-        { is_default: true },
-        { is_default: false },
+        { isDefault: true },
+        { isDefault: false },
       );
     }
 
     const rule = this.toleranceRepo.create({
-      organization_id: targetOrg,
-      is_default: data.isDefault ?? false,
-      quantity_tolerance_pct: data.quantityTolerancePct ?? 2,
-      price_tolerance_pct: data.priceTolerancePct ?? 2,
-      amount_tolerance: data.amountTolerance ?? 0,
+      organizationId: targetOrg,
+      isDefault: data.isDefault ?? false,
+      quantityTolerancePct: data.quantityTolerancePct ?? 2,
+      priceTolerancePct: data.priceTolerancePct ?? 2,
+      amountTolerance: data.amountTolerance ?? 0,
       enabled: data.enabled ?? true,
     });
     const saved = await this.toleranceRepo.save(rule);
@@ -695,10 +690,10 @@ export class P2PMatchService {
       resource_id: saved.id,
       metadata: {
         organization_id: targetOrg,
-        is_default: saved.is_default,
-        quantity_tolerance_pct: saved.quantity_tolerance_pct,
-        price_tolerance_pct: saved.price_tolerance_pct,
-        amount_tolerance: saved.amount_tolerance,
+        is_default: saved.isDefault,
+        quantity_tolerance_pct: saved.quantityTolerancePct,
+        price_tolerance_pct: saved.priceTolerancePct,
+        amount_tolerance: saved.amountTolerance,
       },
     });
 
@@ -707,7 +702,7 @@ export class P2PMatchService {
 
   async getDashboardStats(organizationId: string) {
     const [invoices, invTotal] = await this.invoiceRepo.findAndCount({
-      where: { organization_id: organizationId },
+      where: { organizationId },
     });
     const byStatus = invoices.reduce(
       (acc, inv) => {
@@ -718,24 +713,24 @@ export class P2PMatchService {
     );
     const matchedTotal = invoices
       .filter((i) => i.status === InvoiceStatus.MATCHED)
-      .reduce((sum, i) => sum + Number(i.matched_amount || 0), 0);
+      .reduce((sum, i) => sum + Number(i.matchedAmount || 0), 0);
     const exceptionTotal = invoices
       .filter((i) => i.status === InvoiceStatus.EXCEPTION)
-      .reduce((sum, i) => sum + Number(i.exception_amount || 0), 0);
+      .reduce((sum, i) => sum + Number(i.exceptionAmount || 0), 0);
 
     const [matches] = await this.matchRepo.findAndCount({
-      where: { organization_id: organizationId },
+      where: { organizationId },
     });
     const matchExceptions = matches.filter(
-      (m) => m.match_status === 'exception',
+      (m) => m.matchStatus === 'exception',
     ).length;
 
     const [payments] = await this.paymentRepo.findAndCount({
-      where: { organization_id: organizationId },
+      where: { organizationId },
     });
     const paidTotal = payments
       .filter((p) => p.status === 'completed')
-      .reduce((sum, p) => sum + p.amount, 0);
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
     return {
       total_invoices: invTotal,

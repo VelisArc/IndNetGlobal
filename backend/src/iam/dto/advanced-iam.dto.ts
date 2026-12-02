@@ -160,7 +160,8 @@ export class RejectAccessRequestDto {
 
 export class GenerateJitTokenDto {
   @IsString()
-  userId: string;
+  @IsOptional()
+  userId?: string;
 
   @IsString()
   role: string;

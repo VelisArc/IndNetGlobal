@@ -299,7 +299,7 @@ export default function ProcurementIntelligencePage() {
   const handleEdit = async () => {
     if (!currentItem) return;
     try {
-      await api.put(`/private/procurement-intelligence/insights/${currentItem.id}`, formValues);
+      await api.patch(`/private/procurement-intelligence/insights/${currentItem.id}`, formValues);
       setEditModalOpen(false);
       setCurrentItem(null);
       setFormValues({});

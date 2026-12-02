@@ -2,6 +2,7 @@
   Injectable,
   Logger,
   BadRequestException,
+  ConflictException,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -251,6 +252,26 @@ export class CircularEconomyService {
     });
 
     return saved;
+  }
+
+  async deleteDPP(organizationId: string, userId: string, dpp_id: string): Promise<void> {
+    const dpp = await this.getDPPById(organizationId, dpp_id);
+    if (dpp.status !== DPPStatus.DRAFT) {
+      throw new BadRequestException('Only draft product passports can be deleted');
+    }
+    const linkedInstances = await this.instanceRepo.count({ where: { dpp_id, organization_id: organizationId } });
+    if (linkedInstances > 0) {
+      throw new ConflictException('A product passport with registered instances cannot be deleted');
+    }
+    await this.dppRepo.delete({ id: dpp_id, organization_id: organizationId });
+    await this.auditService.log({
+      organization_id: organizationId,
+      actor_user_id: userId,
+      action: 'dpp_deleted',
+      resource_type: 'digital_product_passport',
+      resource_id: dpp_id,
+      metadata: { dpp_id: dpp.dpp_id },
+    });
   }
 
   // ==================== PRODUCT INSTANCES ====================

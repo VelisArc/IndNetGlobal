@@ -40,6 +40,7 @@ export interface CreateModelDto {
 export interface UpdateModelDto {
   name?: string;
   description?: string;
+  status?: ModelStatus;
   visibility?: ModelVisibility;
   tags?: string[];
   metadata?: ModelEntity['metadata'];
@@ -98,12 +99,16 @@ export interface ModelListFilters {
   type?: ModelType;
   framework?: ModelFramework;
   visibility?: ModelVisibility;
+  use_case?: string;
+  business_impact?: 'low' | 'medium' | 'high' | 'critical';
+  has_drift_issues?: boolean;
+  needs_attention?: boolean;
   created_by?: string;
   tags?: string[];
   search?: string;
   page?: number;
   limit?: number;
-  sortBy?: 'created_at' | 'updated_at' | 'name' | 'version_count' | 'deployment_count';
+  sortBy?: 'created_at' | 'updated_at' | 'name' | 'version_count' | 'deployment_count' | 'last_monitored_at';
   sortOrder?: 'ASC' | 'DESC';
 }
 
@@ -227,18 +232,17 @@ export class AiModelRegistryService {
   ): Promise<ModelEntity> {
     const model = await this.getModel(organizationId, modelId);
 
-    const { name, description, visibility, tags, metadata, documentation, governance, is_favorite, ...rest } = dto;
-    Object.assign(model, {
-      name,
-      description,
-      visibility,
-      tags,
-      metadata,
-      documentation,
-      governance,
-      is_favorite,
-      updated_by: userId,
-    });
+    const { name, description, status, visibility, tags, metadata, documentation, governance, is_favorite } = dto;
+    if (name !== undefined) model.name = name;
+    if (description !== undefined) model.description = description;
+    if (status !== undefined) model.status = status;
+    if (visibility !== undefined) model.visibility = visibility;
+    if (tags !== undefined) model.tags = tags;
+    if (metadata !== undefined) model.metadata = metadata;
+    if (documentation !== undefined) model.documentation = documentation;
+    if (governance !== undefined) model.governance = governance;
+    if (is_favorite !== undefined) model.is_favorite = is_favorite;
+    model.updated_by = userId;
 
     const saved = await this.modelRepo.save(model);
 
@@ -560,7 +564,8 @@ export class AiModelRegistryService {
     query.skip((page - 1) * limit);
     query.take(limit);
 
-    return query.getManyAndCount();
+    const [versions, total] = await query.getManyAndCount();
+    return { versions, total };
   }
 
   async updateVersionStatus(
@@ -754,7 +759,8 @@ export class AiModelRegistryService {
     query.skip((page - 1) * limit);
     query.take(limit);
 
-    return query.getManyAndCount();
+    const [deployments, total] = await query.getManyAndCount();
+    return { deployments, total };
   }
 
   async updateDeploymentStatus(
@@ -986,13 +992,16 @@ export class AiModelRegistryService {
     for (const metric of metrics) {
       // Check drift alerts
       if (metric.metric_type === MetricType.DRIFT && metric.metadata?.threshold_breached) {
+        const rawSev = metric.metadata.alert_severity;
+        const driftSeverity: 'low' | 'medium' | 'high' | 'critical' =
+          rawSev === 'critical' ? 'critical' : rawSev === 'info' ? 'low' : 'medium';
         this.registryEvents.emitModelDriftDetected({
           modelId,
           versionId: metric.version_id || '',
           deploymentId: metric.deployment_id || '',
           organizationId,
           driftType: metric.metric_name,
-          severity: metric.metadata.alert_severity || 'medium',
+          severity: driftSeverity,
           metrics: { [metric.metric_name]: Number(metric.value) },
         });
       }

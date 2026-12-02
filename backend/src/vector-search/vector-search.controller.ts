@@ -46,7 +46,7 @@ export class VectorSearchController {
     const organization_id = req.user.organization_id;
     return this.vectorSearchService.search({
       query: body.query,
-      organizationId,
+      organization_id,
       userId: req.user.id,
       sessionId: body.sessionId,
       contentTypes: body.contentTypes,
@@ -85,14 +85,14 @@ export class VectorSearchController {
   async indexDocument(@Request() req: any, @Body() body: any) {
     const organizationId = req.user.organization_id;
     return this.vectorSearchService.indexDocument({
-      organizationId,
-      contentType: body.content_type,
-      entityId: body.entity_id,
-      entityType: body.entity_type,
+      organization_id: organizationId,
+      content_type: body.content_type,
+      entity_id: body.entity_id,
+      entity_type: body.entity_type,
       content: body.content,
       metadata: body.metadata,
       filters: body.filters,
-      customFields: body.custom_fields,
+      custom_fields: body.custom_fields,
     });
   }
 

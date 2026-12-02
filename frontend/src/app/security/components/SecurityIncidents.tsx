@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { apiGet, apiPost } from '@/lib/api';
 
 interface SecurityIncident {
   id: string;
@@ -24,10 +25,9 @@ export function SecurityIncidents() {
   });
 
   useEffect(() => {
-    fetch('/api/v1/private/security/incidents?limit=50')
-      .then((res) => res.json())
-      .then((data: any) => {
-        setIncidents(data.incidents || []);
+    apiGet<{ incidents?: SecurityIncident[] }>('/private/security/incidents?limit=50')
+      .then((data) => {
+        setIncidents(data?.incidents || []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -51,13 +51,8 @@ export function SecurityIncidents() {
   const createIncident = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/v1/private/security/incidents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newIncident),
-      });
-      if (res.ok) {
-        const added = await res.json();
+      const added = await apiPost<SecurityIncident>('/private/security/incidents', newIncident);
+      if (added) {
         setIncidents([added, ...incidents]);
         setNewIncident({ title: '', description: '', priority: 'medium' });
       }

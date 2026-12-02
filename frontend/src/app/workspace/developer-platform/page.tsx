@@ -145,6 +145,32 @@ const pricingColors: Record<string, string> = {
   tiered: 'gold',
 };
 
+const parseJsonField = <T,>(value: unknown, fallback: T): T => {
+  if (typeof value !== 'string') return (value ?? fallback) as T;
+  try { return JSON.parse(value) as T; } catch { return fallback; }
+};
+
+const normalizeProduct = (product: any): ApiProduct => ({
+  ...product,
+  tags: parseJsonField(product.tags, []),
+  pricing_tiers: parseJsonField(product.pricing_tiers, []),
+  rate_limits: parseJsonField(product.rate_limits, { requests_per_minute: 60, requests_per_day: 10000, requests_per_month: 100000 }),
+  auth_methods: parseJsonField(product.auth_methods, ['api_key']),
+  scopes: parseJsonField(product.scopes, []),
+  endpoints: parseJsonField(product.endpoints, []),
+  webhook_events: parseJsonField(product.webhook_events, []),
+  stats: { total_subscriptions: 0, total_requests: 0, avg_latency_ms: 0, error_rate: 0, ...(parseJsonField(product.stats, {}) as any) },
+});
+
+const normalizeSubscription = (subscription: any): Subscription => ({
+  ...subscription,
+  status: subscription.status || 'pending',
+  current_period_start: subscription.current_period_start || subscription.created_at || new Date().toISOString(),
+  current_period_end: subscription.current_period_end || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+  api_keys: parseJsonField(subscription.api_keys, []),
+  usage: { requests_this_month: 0, requests_limit: 1000, bandwidth_mb: 0, ...(parseJsonField(subscription.usage, {}) as any) },
+});
+
 export default function DeveloperPlatformPage() {
   const [activeTab, setActiveTab] = useState<'products' | 'subscriptions' | 'developers' | 'analytics' | 'settings'>('products');
   const [productFilters, setProductFilters] = useState<DeveloperPlatformFilters>({ page: 1, limit: 20 });
@@ -154,10 +180,14 @@ export default function DeveloperPlatformPage() {
   const [selectedSubscription, setSelectedSubscription] = useState<Subscription | null>(null);
   const [selectedDeveloper, setSelectedDeveloper] = useState<Developer | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+  const [inviteModalVisible, setInviteModalVisible] = useState(false);
+  const [subscriptionModalVisible, setSubscriptionModalVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ApiProduct | null>(null);
   const [activeProductTab, setActiveProductTab] = useState('overview');
   const queryClient = useQueryClient();
   const [form] = Form.useForm();
+  const [inviteForm] = Form.useForm();
+  const [subscriptionForm] = Form.useForm();
 
   // API Products
   const { data: productsData, isLoading: productsLoading } = useQuery({
@@ -165,8 +195,8 @@ export default function DeveloperPlatformPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(productFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/developer-platform/products?${params}`);
-      return res.data as ApiProductResponse;
+      const res = await apiClient.get(`/private/developer-experience/marketplace?${params}`);
+      return { ...res.data, data: (res.data?.data || []).map(normalizeProduct) } as ApiProductResponse;
     },
   });
 
@@ -176,8 +206,8 @@ export default function DeveloperPlatformPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(subscriptionFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/developer-platform/subscriptions?${params}`);
-      return res.data as SubscriptionResponse;
+      const res = await apiClient.get(`/private/developer-experience/subscriptions?${params}`);
+      return { ...res.data, data: (res.data?.data || []).map(normalizeSubscription) } as SubscriptionResponse;
     },
   });
 
@@ -187,13 +217,13 @@ export default function DeveloperPlatformPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(developerFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/developer-platform/developers?${params}`);
+      const res = await apiClient.get(`/private/developer-experience/profiles?${params}`);
       return res.data as DeveloperResponse;
     },
   });
 
   const createProductMutation = useMutation({
-    mutationFn: (data: Partial<ApiProduct>) => apiClient.post('/private/developer-platform/products', data),
+    mutationFn: (data: Partial<ApiProduct>) => apiClient.post('/private/developer-experience/marketplace', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-products'] });
       setModalVisible(false);
@@ -202,7 +232,7 @@ export default function DeveloperPlatformPage() {
   });
 
   const updateProductMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<ApiProduct> }) => apiClient.put(`/private/developer-platform/products/${id}`, data),
+    mutationFn: ({ id, data }: { id: string; data: Partial<ApiProduct> }) => apiClient.patch(`/private/developer-experience/marketplace/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-products'] });
       setModalVisible(false);
@@ -210,13 +240,39 @@ export default function DeveloperPlatformPage() {
     },
   });
 
+  const inviteDeveloperMutation = useMutation({
+    mutationFn: (data: { name: string; email: string; company?: string; website?: string }) =>
+      apiClient.post('/private/developer-experience/profiles', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['api-developers'] });
+      setInviteModalVisible(false);
+      inviteForm.resetFields();
+    },
+  });
+
+  const createSubscriptionMutation = useMutation({
+    mutationFn: (data: Partial<Subscription>) => apiClient.post('/private/developer-experience/subscriptions', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['api-subscriptions'] });
+      setSubscriptionModalVisible(false);
+      subscriptionForm.resetFields();
+    },
+  });
+
   const handleNewProduct = () => {
     setEditingProduct(null);
+    form.resetFields();
     setModalVisible(true);
+  };
+
+  const handleNewSubscription = () => {
+    subscriptionForm.resetFields();
+    setSubscriptionModalVisible(true);
   };
 
   const handleEditProduct = (product: ApiProduct) => {
     setEditingProduct(product);
+    form.setFieldsValue({ ...product, pricing_tiers: JSON.stringify(product.pricing_tiers || []), rate_limits: JSON.stringify(product.rate_limits || {}), scopes: JSON.stringify(product.scopes || []), endpoints: JSON.stringify(product.endpoints || []), webhook_events: JSON.stringify(product.webhook_events || []) });
     setModalVisible(true);
   };
 
@@ -234,10 +290,18 @@ export default function DeveloperPlatformPage() {
   };
 
   const handleSubmit = (values: any) => {
+    const productValues = {
+      ...values,
+      pricing_tiers: parseJsonField(values.pricing_tiers, []),
+      rate_limits: parseJsonField(values.rate_limits, {}),
+      scopes: parseJsonField(values.scopes, []),
+      endpoints: parseJsonField(values.endpoints, []),
+      webhook_events: parseJsonField(values.webhook_events, []),
+    };
     if (editingProduct) {
-      updateProductMutation.mutate({ id: editingProduct.id, data: values });
+      updateProductMutation.mutate({ id: editingProduct.id, data: productValues });
     } else {
-      createProductMutation.mutate(values);
+      createProductMutation.mutate(productValues);
     }
   };
 
@@ -247,7 +311,7 @@ export default function DeveloperPlatformPage() {
       acc.total++;
       if (p.status === 'published') acc.published++;
       if (p.status === 'draft') acc.draft++;
-      acc.totalSubs += p.stats.total_subscriptions;
+      acc.totalSubs += p.stats?.total_subscriptions || 0;
       return acc;
     }, { total: 0, published: 0, draft: 0, totalSubs: 0 });
   };
@@ -282,9 +346,9 @@ export default function DeveloperPlatformPage() {
     { title: 'Pricing', dataIndex: 'pricing_model', key: 'pricing_model', width: 110, render: (m: string) => <Tag color={pricingColors[m] || 'default'}>{m}</Tag> },
     { title: 'Version', dataIndex: 'version', key: 'version', width: 80 },
     { title: 'Auth', dataIndex: 'auth_methods', key: 'auth_methods', width: 150, render: (a: string[]) => <Space direction="vertical" size="small">{a.map(m => <Tag key={m} color="blue">{m.toUpperCase()}</Tag>)}</Space> },
-    { title: 'Subscriptions', dataIndex: 'stats', key: 'stats', width: 120, render: (s: any) => s.total_subscriptions, align: 'center' },
-    { title: 'Requests', dataIndex: 'stats', key: 'requests', width: 120, render: (s: any) => s.total_requests.toLocaleString(), align: 'center' },
-    { title: 'Error Rate', dataIndex: 'stats', key: 'error_rate', width: 100, render: (s: any) => `${(s.error_rate * 100).toFixed(2)}%`, align: 'center' },
+    { title: 'Subscriptions', dataIndex: 'stats', key: 'stats', width: 120, render: (s: any) => s?.total_subscriptions || 0, align: 'center' },
+    { title: 'Requests', dataIndex: 'stats', key: 'requests', width: 120, render: (s: any) => Number(s?.total_requests || 0).toLocaleString(), align: 'center' },
+    { title: 'Error Rate', dataIndex: 'stats', key: 'error_rate', width: 100, render: (s: any) => `${(Number(s?.error_rate || 0) * 100).toFixed(2)}%`, align: 'center' },
     { title: 'Actions', key: 'actions', width: 160, fixed: 'right', render: (_: any, record: ApiProduct) => (
       <Space>
         <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewProduct(record)}>View</Button>
@@ -305,14 +369,14 @@ export default function DeveloperPlatformPage() {
     { title: 'Plan', dataIndex: 'plan_name', key: 'plan_name', width: 130 },
     { title: 'Status', dataIndex: 'status', key: 'status', width: 110, render: (s: string) => <Tag color={subscriptionStatusColors[s] || 'default'}>{s}</Tag> },
     { title: 'Period', dataIndex: 'period', key: 'period', width: 180, render: (_: any, r: Subscription) => `${format(new Date(r.current_period_start), 'MMM d')} - ${format(new Date(r.current_period_end), 'MMM d, yyyy')}` },
-    { title: 'Usage', dataIndex: 'usage', key: 'usage', width: 150, render: (u: any) => `${u.requests_this_month.toLocaleString()} / ${u.requests_limit.toLocaleString()}`, align: 'right' },
-    { title: 'API Keys', dataIndex: 'api_keys', key: 'api_keys', width: 100, render: (k: any[]) => k.length, align: 'center' },
+    { title: 'Usage', dataIndex: 'usage', key: 'usage', width: 150, render: (u: any) => `${Number(u?.requests_this_month || 0).toLocaleString()} / ${Number(u?.requests_limit || 0).toLocaleString()}`, align: 'right' },
+    { title: 'API Keys', dataIndex: 'api_keys', key: 'api_keys', width: 100, render: (k: any[]) => k?.length || 0, align: 'center' },
     { title: 'Trial', dataIndex: 'trial_end', key: 'trial_end', width: 130, render: (d: string) => d ? format(new Date(d), 'MMM d, yyyy') : '-', align: 'center' },
     { title: 'Actions', key: 'actions', width: 160, fixed: 'right', render: (_: any, record: Subscription) => (
       <Space>
         <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewSubscription(record)}>View</Button>
         <Button type="link" icon={<KeyOutlined />} onClick={() => handleViewSubscription(record)}>Keys</Button>
-        {record.status === 'active' && <Button type="link" danger onClick={() => apiClient.put(`/private/developer-platform/subscriptions/${record.id}`, { status: 'suspended' }).then(() => queryClient.invalidateQueries({ queryKey: ['api-subscriptions'] }))}>Suspend</Button>}
+        {record.status === 'active' && <Button type="link" danger onClick={() => apiClient.patch(`/private/developer-experience/subscriptions/${record.id}`, { status: 'suspended' }).then(() => queryClient.invalidateQueries({ queryKey: ['api-subscriptions'] }))}>Suspend</Button>}
       </Space>
     )},
   ];
@@ -325,12 +389,12 @@ export default function DeveloperPlatformPage() {
     { title: 'Verified', dataIndex: 'verified', key: 'verified', width: 80, render: (v: boolean) => v ? <CheckCircleOutlined style={{ color: '#52c41a' }} /> : <CloseCircleOutlined style={{ color: '#ff4d4f' }} />, align: 'center' },
     { title: 'Subscriptions', dataIndex: 'subscriptions_count', key: 'subscriptions_count', width: 110, align: 'center' },
     { title: 'API Keys', dataIndex: 'api_keys_count', key: 'api_keys_count', width: 100, align: 'center' },
-    { title: 'Total Requests', dataIndex: 'total_requests', key: 'total_requests', width: 130, render: (v: number) => v.toLocaleString(), align: 'right' },
+    { title: 'Total Requests', dataIndex: 'total_requests', key: 'total_requests', width: 130, render: (v: number) => Number(v || 0).toLocaleString(), align: 'right' },
     { title: 'Joined', dataIndex: 'created_at', key: 'created_at', width: 130, render: (d: string) => format(new Date(d), 'MMM d, yyyy') },
     { title: 'Actions', key: 'actions', width: 140, fixed: 'right', render: (_: any, record: Developer) => (
       <Space>
         <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewDeveloper(record)}>View</Button>
-        {record.status === 'active' && <Button type="link" danger onClick={() => apiClient.put(`/private/developer-platform/developers/${record.id}`, { status: 'suspended' }).then(() => queryClient.invalidateQueries({ queryKey: ['developers'] }))}>Suspend</Button>}
+        {record.status === 'active' && <Button type="link" danger onClick={() => apiClient.patch(`/private/developer-experience/profiles/${record.id}`, { status: 'suspended' }).then(() => queryClient.invalidateQueries({ queryKey: ['api-developers'] }))}>Suspend</Button>}
       </Space>
     )},
   ];
@@ -348,8 +412,8 @@ export default function DeveloperPlatformPage() {
         </div>
         <Space>
           {activeTab === 'products' && <Button type="primary" icon={<PlusOutlined />} onClick={handleNewProduct} size="large">Create Product</Button>}
-          {activeTab === 'subscriptions' && <Button type="primary" icon={<PlusOutlined />} onClick={handleNewProduct} size="large">Create Subscription</Button>}
-          {activeTab === 'developers' && <Button type="primary" icon={<UserAddOutlined />} onClick={handleNewProduct} size="large">Invite Developer</Button>}
+          {activeTab === 'subscriptions' && <Button type="primary" icon={<PlusOutlined />} onClick={handleNewSubscription} size="large">Create Subscription</Button>}
+          {activeTab === 'developers' && <Button type="primary" icon={<UserAddOutlined />} onClick={() => setInviteModalVisible(true)} size="large">Invite Developer</Button>}
         </Space>
       </div>
 
@@ -526,7 +590,7 @@ export default function DeveloperPlatformPage() {
             </Row>
             <Divider style={{ margin: '24 0' }} />
             <Row gutter={16}>
-              <Col span={12}><Card title="Top Products by Usage"><Table dataSource={productsData?.data?.slice(0, 10) || []} columns={[{ title: 'Product', dataIndex: 'name', key: 'name' }, { title: 'Requests', dataIndex: 'stats', key: 'requests', render: (s: any) => s.total_requests.toLocaleString() }, { title: 'Subscriptions', dataIndex: 'stats', key: 'subs', render: (s: any) => s.total_subscriptions }]} size="small" pagination={false} /></Card></Col>
+              <Col span={12}><Card title="Top Products by Usage"><Table dataSource={productsData?.data?.slice(0, 10) || []} columns={[{ title: 'Product', dataIndex: 'name', key: 'name' }, { title: 'Requests', dataIndex: 'stats', key: 'requests', render: (s: any) => Number(s?.total_requests || 0).toLocaleString() }, { title: 'Subscriptions', dataIndex: 'stats', key: 'subs', render: (s: any) => s?.total_subscriptions || 0 }]} size="small" pagination={false} /></Card></Col>
               <Col span={12}><Card title="Revenue by Plan"><Table dataSource={subscriptionsData?.data?.slice(0, 10) || []} columns={[{ title: 'Plan', dataIndex: 'plan_name', key: 'plan_name' }, { title: 'Subscriptions', dataIndex: 'id', key: 'count', render: () => '1' }, { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={subscriptionStatusColors[s] || 'default'}>{s}</Tag> }]} size="small" pagination={false} /></Card></Col>
             </Row>
           </div>
@@ -674,7 +738,7 @@ export default function DeveloperPlatformPage() {
                   <Col span={12}><Form.Item label="Plan"><Text>{selectedSubscription.plan_name}</Text></Form.Item></Col>
                   <Col span={12}><Form.Item label="Period"><Text>{format(new Date(selectedSubscription.current_period_start), 'MMM d')} - {format(new Date(selectedSubscription.current_period_end), 'MMM d, yyyy')}</Text></Form.Item></Col>
                   <Col span={12}><Form.Item label="Developer"><Text>{selectedSubscription.developer_name} ({selectedSubscription.developer_email})</Text></Form.Item></Col>
-                  <Col span={12}><Form.Item label="Usage"><Text>{selectedSubscription.usage.requests_this_month.toLocaleString()} / {selectedSubscription.usage.requests_limit.toLocaleString()}</Text></Form.Item></Col>
+                  <Col span={12}><Form.Item label="Usage"><Text>{Number(selectedSubscription.usage?.requests_this_month || 0).toLocaleString()} / {Number(selectedSubscription.usage?.requests_limit || 0).toLocaleString()}</Text></Form.Item></Col>
                   <Col span={12}><Form.Item label="Trial Ends"><Text>{selectedSubscription.trial_end ? format(new Date(selectedSubscription.trial_end), 'MMM d, yyyy') : 'No trial'}</Text></Form.Item></Col>
                 </Row>
               </Form>
@@ -737,7 +801,7 @@ export default function DeveloperPlatformPage() {
                     { title: 'Plan', dataIndex: 'plan_name', key: 'plan_name', width: 150 },
                     { title: 'Status', dataIndex: 'status', key: 'status', width: 110, render: (s: string) => <Tag color={subscriptionStatusColors[s] || 'default'}>{s}</Tag> },
                     { title: 'Period', dataIndex: 'period', key: 'period', width: 200, render: (_, r: Subscription) => `${format(new Date(r.current_period_start), 'MMM d')} - ${format(new Date(r.current_period_end), 'MMM d, yyyy')}` },
-                    { title: 'Usage', dataIndex: 'usage', key: 'usage', width: 150, render: (u: any) => `${u.requests_this_month.toLocaleString()} / ${u.requests_limit.toLocaleString()}`, align: 'right' },
+                    { title: 'Usage', dataIndex: 'usage', key: 'usage', width: 150, render: (u: any) => `${Number(u?.requests_this_month || 0).toLocaleString()} / ${Number(u?.requests_limit || 0).toLocaleString()}`, align: 'right' },
                   ]}
                   size="small"
                   pagination={false}
@@ -747,6 +811,52 @@ export default function DeveloperPlatformPage() {
           </Tabs>
         </Modal>
       )}
+
+      {/* Create/Edit Product Modal */}
+      <Modal
+        title="Create Subscription"
+        open={subscriptionModalVisible}
+        onCancel={() => { setSubscriptionModalVisible(false); subscriptionForm.resetFields(); }}
+        onOk={() => subscriptionForm.validateFields().then((values) => createSubscriptionMutation.mutate({
+          ...values,
+          current_period_start: new Date().toISOString(),
+          current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          cancel_at_period_end: false,
+          api_keys: [],
+          usage: { requests_this_month: 0, requests_limit: 1000, bandwidth_mb: 0 },
+          metadata: {},
+        })).catch(() => {})}
+        confirmLoading={createSubscriptionMutation.isPending}
+      >
+        <Form form={subscriptionForm} layout="vertical">
+          <Form.Item name="product_name" label="Product" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="developer_name" label="Developer name" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="developer_email" label="Developer email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item>
+          <Form.Item name="plan_name" label="Plan" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="status" label="Status" initialValue="pending"><Select><Option value="pending">Pending</Option><Option value="active">Active</Option></Select></Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="Invite Developer"
+        open={inviteModalVisible}
+        onCancel={() => { setInviteModalVisible(false); inviteForm.resetFields(); }}
+        onOk={() => inviteForm.validateFields().then((values) => inviteDeveloperMutation.mutate({
+          name: values.name,
+          email: values.email,
+          company: values.company,
+          website: values.website,
+        })).catch(() => {})}
+        confirmLoading={inviteDeveloperMutation.isPending}
+        okText="Send invite"
+      >
+        <Form form={inviteForm} layout="vertical">
+          <Form.Item name="name" label="Name" rules={[{ required: true, message: 'Enter the developer name' }]}><Input /></Form.Item>
+          <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: 'Enter a valid email address' }]}><Input /></Form.Item>
+          <Form.Item name="company" label="Company"><Input /></Form.Item>
+          <Form.Item name="website" label="Website"><Input /></Form.Item>
+        </Form>
+      </Modal>
 
       {/* Create/Edit Product Modal */}
       <Modal

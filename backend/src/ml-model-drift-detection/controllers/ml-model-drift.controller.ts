@@ -244,8 +244,8 @@ export class MlModelDriftController {
     @Param('modelId', ParseUUIDPipe) modelId: string,
     @Query('status') status?: AlertStatus,
     @Query('severity') severity?: DriftSeverity,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ): Promise<{ data: DriftAlert[]; total: number }> {
     return this.driftService.findDriftAlerts(user.organization_id, modelId, {
       status,

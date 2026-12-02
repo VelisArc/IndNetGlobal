@@ -19,6 +19,7 @@ import { PredictiveRiskAlert } from '../entities/predictive-risk.entity';
 import { PredictiveRiskModel } from '../entities/predictive-risk.entity';
 import { PredictiveRiskScenario } from '../entities/predictive-risk.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -26,8 +27,8 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Predictive Risk Intelligence')
 @ApiBearerAuth()
-@Controller('predictive-risk')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller(['api/v1/private/predictive-risk/intelligence', 'api/v1/private/predictive-risk', 'predictive-risk'])
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class PredictiveRiskIntelligenceController {
   constructor(private readonly service: PredictiveRiskIntelligenceService) {}
 
@@ -79,6 +80,21 @@ export class PredictiveRiskIntelligenceController {
       offset,
       limit,
     });
+  }
+
+  @Post('assessments')
+  @Roles('admin', 'risk_manager', 'procurement_director', 'supplier_manager', 'category_manager')
+  @ApiOperation({ summary: 'Create/trigger a predictive risk assessment' })
+  @ApiResponse({ status: 201 })
+  async createAssessment(
+    @Body() body: { supplierId?: string; entity_id?: string; entityId?: string },
+    @CurrentUser() user: User,
+  ): Promise<PredictiveRiskAssessment | PredictiveRiskAssessment[]> {
+    const targetId = body?.supplierId || body?.entity_id || body?.entityId;
+    if (targetId) {
+      return this.service.assessSupplierRisk(targetId, user.organizationId, user.id);
+    }
+    return this.service.assessPortfolioRisk(user.organizationId, user.id);
   }
 
   @Get('assessments/:id')
@@ -207,6 +223,29 @@ export class PredictiveRiskIntelligenceController {
     return this.service.getScenarios(user.organizationId);
   }
 
+  @Get('simulations')
+  @Roles('admin', 'risk_manager', 'procurement_director', 'strategy_lead')
+  @ApiOperation({ summary: 'List risk simulations' })
+  @ApiResponse({ status: 200, type: [PredictiveRiskScenario] })
+  async listSimulations(@CurrentUser() user: User): Promise<PredictiveRiskScenario[]> {
+    return this.service.getScenarios(user.organizationId);
+  }
+
+  @Post('simulations')
+  @Roles('admin', 'risk_manager', 'procurement_director', 'strategy_lead')
+  @ApiOperation({ summary: 'Run risk simulation' })
+  @ApiResponse({ status: 201, type: PredictiveRiskScenario })
+  async runSimulation(
+    @Body() body: { name?: string; description?: string; simulation_type?: string; parameters?: any },
+    @CurrentUser() user: User,
+  ): Promise<PredictiveRiskScenario> {
+    return this.service.runStressTest(
+      user.organizationId,
+      { ...(body?.parameters || {}), name: body?.name, simulation_type: body?.simulation_type },
+      user.id,
+    );
+  }
+
   @Get('scenarios/:id')
   @Roles('admin', 'risk_manager', 'procurement_director', 'strategy_lead')
   @ApiOperation({ summary: 'Get scenario by ID' })
@@ -243,7 +282,7 @@ export class PredictiveRiskIntelligenceController {
     return this.service.getRiskHeatmap(user.organizationId);
   }
 
-  @Get('analytics/dashboard')
+  @Get(['analytics/dashboard', 'dashboard'])
   @Roles('admin', 'risk_manager', 'procurement_director', 'cfo', 'ceo')
   @ApiOperation({ summary: 'Get risk intelligence dashboard' })
   @ApiResponse({ status: 200 })

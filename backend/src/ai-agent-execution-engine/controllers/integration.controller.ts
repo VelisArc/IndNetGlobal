@@ -94,11 +94,11 @@ export class ExecutionIntegrationController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async listIntegrations(
+    @OrganizationContext() organizationId: string,
     @Query('type') type?: string,
     @Query('status') status?: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
-    @OrganizationContext() organizationId: string,
   ) {
     return this.integrationManager.listIntegrations(
       organizationId,
@@ -138,7 +138,7 @@ export class ExecutionIntegrationController {
     return this.integrationManager.updateIntegration(
       integrationId,
       organizationId,
-      body,
+      body as any,
     );
   }
 
@@ -244,8 +244,8 @@ export class ExecutionIntegrationController {
   @ApiQuery({ name: 'integrationType', required: false })
   async getMetrics(
     @Query('period', new DefaultValuePipe('7d')) period: '24h' | '7d' | '30d' | 'all',
-    @Query('integrationType') integrationType?: string,
     @OrganizationContext() organizationId: string,
+    @Query('integrationType') integrationType?: string,
   ) {
     return this.integrationManager.getMetrics(organizationId, period, integrationType);
   }
@@ -255,8 +255,8 @@ export class ExecutionIntegrationController {
   @ApiOperation({ summary: 'Get integration alerts' })
   @ApiQuery({ name: 'severity', required: false, enum: ['low', 'medium', 'high', 'critical'] })
   async getAlerts(
-    @Query('severity') severity?: 'low' | 'medium' | 'high' | 'critical',
     @OrganizationContext() organizationId: string,
+    @Query('severity') severity?: 'low' | 'medium' | 'high' | 'critical',
   ) {
     return this.integrationManager.getAlerts(organizationId, severity);
   }
@@ -270,8 +270,8 @@ export class ExecutionIntegrationController {
   @ApiOperation({ summary: 'Get active connections' })
   @ApiQuery({ name: 'integrationType', required: false })
   async getActiveConnections(
-    @Query('integrationType') integrationType?: string,
     @OrganizationContext() organizationId: string,
+    @Query('integrationType') integrationType?: string,
   ) {
     return this.integrationManager.getActiveConnections(organizationId, integrationType);
   }

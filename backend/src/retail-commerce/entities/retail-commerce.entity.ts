@@ -52,6 +52,7 @@ export enum FulfillmentStatus {
   PICKING = 'picking',
   PACKED = 'packed',
   SHIPPED = 'shipped',
+  PARTIALLY_SHIPPED = 'partially_shipped',
   DELIVERED = 'delivered',
   CANCELLED = 'cancelled',
   EXCEPTION = 'exception',
@@ -442,7 +443,7 @@ export class RetailOrderItem {
   @Column({ type: 'jsonb', nullable: true })
   appliedPromotions: Record<string, any>[];
 
-  @Column({ type: 'int', default: 0 })
+  @Column({ type: 'decimal', precision: 10, scale: 3, default: 0 })
   quantityFulfilled: number;
 
   @Column({ type: 'int', default: 0 })

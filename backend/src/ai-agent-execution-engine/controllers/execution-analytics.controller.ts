@@ -7,7 +7,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
   DefaultValuePipe,
-  ParseIntPipe,
+  ParseIntPipe, Post,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { Roles } from '../../auth/decorators/roles.decorator';
@@ -20,12 +20,129 @@ import { ExecutionAnalyticsService } from '../services/execution-analytics.servi
 
 @ApiTags('AI Execution Analytics')
 @ApiBearerAuth()
-@Controller('api/v1/execution-analytics')
+@Controller(['api/v1/execution-analytics', 'api/v1/ai-execution-engine/analytics'])
 @UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class ExecutionAnalyticsController {
   constructor(
     private readonly analyticsService: ExecutionAnalyticsService,
   ) {}
+
+  @Get('summary')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get an organization execution summary' })
+  @ApiQuery({ name: 'periodDays', required: false, type: Number })
+  async getExecutionSummary(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays: number,
+  ) {
+    return this.analyticsService.getExecutionSummary(organizationId, this.clampPeriod(periodDays));
+  }
+
+  @Get('costs')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get execution cost analysis' })
+  @ApiQuery({ name: 'periodDays', required: false, type: Number })
+  async getCostAnalysis(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays: number,
+  ) {
+    return this.analyticsService.getCostAnalysis(organizationId, this.clampPeriod(periodDays));
+  }
+
+  @Get('performance/insights')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get execution performance insights' })
+  @ApiQuery({ name: 'periodDays', required: false, type: Number })
+  async getPerformanceInsights(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays: number,
+  ) {
+    return this.analyticsService.getPerformanceInsights(organizationId, this.clampPeriod(periodDays));
+  }
+
+  @Get('insights')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Generate execution recommendations' })
+  @ApiQuery({ name: 'periodDays', required: false, type: Number })
+  async getInsights(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays: number,
+  ) {
+    return this.analyticsService.generateInsights(organizationId, this.clampPeriod(periodDays));
+  }
+
+  private clampPeriod(periodDays: number): number {
+    return Math.min(Math.max(periodDays, 1), 365);
+  }
+
+  @Get('summary')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get execution summary' })
+  async getSummary(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
+  ) {
+    return this.analyticsService.getExecutionSummary(organizationId, periodDays);
+  }
+
+  @Get('costs')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get execution cost analysis' })
+  async getCosts(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
+  ) {
+    return this.analyticsService.getCostAnalysis(organizationId, periodDays);
+  }
+
+  @Get('performance')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get execution performance insights' })
+  async getPerformance(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
+  ) {
+    return this.analyticsService.getPerformanceInsights(organizationId, periodDays);
+  }
+
+  @Get('trend')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get execution volume trend' })
+  async getExecutionTrend(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
+  ) {
+    return this.analyticsService.getExecutionTrend(organizationId, periodDays);
+  }
+
+  @Get('top-executions')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get top executions by metric' })
+  async getTopExecutionsAlias(
+    @OrganizationContext() organizationId: string,
+    @Query('metric', new DefaultValuePipe('duration')) metric: 'duration' | 'cost' | 'error_count' = 'duration',
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit = 10,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
+  ) {
+    return this.analyticsService.getTopExecutions(organizationId, metric, limit, periodDays);
+  }
+
+  @Get('insights')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Generate execution insights' })
+  async getInsights(
+    @OrganizationContext() organizationId: string,
+    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
+  ) {
+    return this.analyticsService.generateInsights(organizationId, periodDays);
+  }
+
+  @Get('resources')
+  @Roles('admin', 'owner', 'developer', 'viewer')
+  @ApiOperation({ summary: 'Get worker resource utilization' })
+  async getResources(@OrganizationContext() organizationId: string) {
+    return this.analyticsService.getResourceUtilization(organizationId);
+  }
 
   // ============================================================================
   // METRICS ENDPOINTS
@@ -38,8 +155,8 @@ export class ExecutionAnalyticsController {
   @ApiResponse({ status: 200, description: 'Metrics retrieved' })
   async getExecutionMetrics(
     @Param('id', ParseUUIDPipe) executionId: string,
-    @Query('metricTypes') metricTypes?: string[],
     @OrganizationContext() organizationId: string,
+    @Query('metricTypes') metricTypes?: string[],
   ) {
     return this.analyticsService.getExecutionMetrics(
       executionId,
@@ -68,16 +185,17 @@ export class ExecutionAnalyticsController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'period', required: false, enum: ['24h', '7d', '30d', 'all'] })
   async getTopExecutions(
-    @Query('metric') metric: string,
+    @Query('metric') metric: 'cost' | 'duration' | 'error_count' = 'duration',
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('period', new DefaultValuePipe('7d')) period: '24h' | '7d' | '30d' | 'all',
     @OrganizationContext() organizationId: string,
   ) {
+    const periodDays = period === '24h' ? 1 : period === '7d' ? 7 : period === '30d' ? 30 : 365;
     return this.analyticsService.getTopExecutions(
       organizationId,
       metric,
       limit,
-      period,
+      periodDays,
     );
   }
 
@@ -91,9 +209,9 @@ export class ExecutionAnalyticsController {
   @ApiQuery({ name: 'executionId', required: false })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getExecutionProfiles(
-    @Query('executionId') executionId?: string,
-    @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit: number,
     @OrganizationContext() organizationId: string,
+    @Query('executionId') executionId?: string,
+    @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit: number = 100,
   ) {
     return this.analyticsService.getExecutionProfiles(
       organizationId,
@@ -114,7 +232,7 @@ export class ExecutionAnalyticsController {
     @Query('period', new DefaultValuePipe('7d')) period: '24h' | '7d' | '30d',
     @OrganizationContext() organizationId: string,
   ) {
-    return this.analyticsService.getResourceUtilization(organizationId, period);
+    return this.analyticsService.getResourceUtilization(organizationId);
   }
 
   @Get('resources/cost-breakdown')
@@ -149,9 +267,9 @@ export class ExecutionAnalyticsController {
   @ApiQuery({ name: 'metrics', required: false, isArray: true })
   @ApiQuery({ name: 'period', required: false, enum: ['24h', '7d', '30d'] })
   async getPerformanceTrends(
-    @Query('metrics') metrics?: string[],
-    @Query('period', new DefaultValuePipe('7d')) period: '24h' | '7d' | '30d',
     @OrganizationContext() organizationId: string,
+    @Query('metrics') metrics?: string[],
+    @Query('period', new DefaultValuePipe('7d')) period: '24h' | '7d' | '30d' = '7d',
   ) {
     return this.analyticsService.getPerformanceTrends(
       organizationId,

@@ -1360,6 +1360,14 @@ export class SecuritySiemService {
 
   // ==================== COMPLIANCE ====================
 
+  async listComplianceFrameworks(organizationId: string): Promise<ComplianceFrameworkEntity[]> {
+    return this.frameworkRepository.find({
+      where: { organizationId, isActive: true },
+      relations: ['controls'],
+      order: { createdAt: 'DESC' },
+    });
+  }
+
   async createComplianceFramework(
     organizationId: string,
     data: {

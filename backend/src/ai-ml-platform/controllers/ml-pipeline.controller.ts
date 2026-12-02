@@ -23,7 +23,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('AI/ML Platform - Pipelines')
 @ApiBearerAuth()
-@Controller('ai-ml-platform/pipelines')
+@Controller(['api/v1/ai-ml-platform/pipelines', 'api/v1/private/ai-ml-platform/pipelines', 'ai-ml-platform/pipelines'])
 @UseGuards(JwtAuthGuard)
 export class MLPipelineController {
   constructor(private readonly pipelineService: MLPipelineService) {}

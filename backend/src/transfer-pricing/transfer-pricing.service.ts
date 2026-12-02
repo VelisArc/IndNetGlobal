@@ -12,6 +12,7 @@ import { DataSource, Repository } from 'typeorm';
 import {
   TaxProvision,
   TaxReconciliationItem,
+  TpMethod,
   TransferPricingPolicy,
   TransferPricingStudy,
 } from './entities';
@@ -120,7 +121,7 @@ export class TransferPricingService {
       organizationId,
       code,
       name,
-      method: String(input.method || 'tnmm'),
+      method: (String(input.method || 'tnmm') as TpMethod),
       entityFrom: String(input.entity_from).trim(),
       entityTo: String(input.entity_to).trim(),
       product: String(input.product || '').trim(),

@@ -232,6 +232,52 @@ export class MesService {
     return qb.orderBy('wo.created_at', 'DESC').getMany();
   }
 
+  async updateWorkOrder(
+    organizationId: string,
+    userId: string,
+    workOrderId: string,
+    updates: Partial<CreateWorkOrderDto>,
+  ): Promise<WorkOrder> {
+    const workOrder = await this.getWorkOrder(organizationId, workOrderId);
+    if (![WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNED].includes(workOrder.status)) {
+      throw new BadRequestException('Only draft or planned work orders can be edited');
+    }
+    if (updates.plannedQuantity !== undefined && (!Number.isFinite(updates.plannedQuantity) || updates.plannedQuantity <= 0)) {
+      throw new BadRequestException('plannedQuantity must be a positive number');
+    }
+
+    const fields: Partial<Record<keyof CreateWorkOrderDto, keyof WorkOrder>> = {
+      name: 'name',
+      description: 'description',
+      type: 'type',
+      productVariantId: 'product_variant_id',
+      plannedQuantity: 'planned_quantity',
+      plannedStartDate: 'planned_start_date',
+      plannedEndDate: 'planned_end_date',
+      warehouseId: 'warehouse_id',
+      priority: 'priority',
+      metadata: 'metadata',
+      customFields: 'custom_fields',
+    };
+    for (const [dtoField, entityField] of Object.entries(fields)) {
+      if (updates[dtoField as keyof CreateWorkOrderDto] !== undefined) {
+        (workOrder as any)[entityField] = updates[dtoField as keyof CreateWorkOrderDto];
+      }
+    }
+
+    const saved = await this.workOrderRepo.save(workOrder);
+    await this.auditService.log({
+      organizationId,
+      userId,
+      action: 'work_order.update',
+      entityType: 'work_order',
+      entityId: saved.id,
+      metadata: { changedFields: Object.keys(updates) },
+    });
+    this.eventEmitter.emit('mes.work_order.updated', { workOrder: saved });
+    return saved;
+  }
+
   async releaseWorkOrder(
     organizationId: string,
     userId: string,

@@ -16,8 +16,3 @@ export * from './negotiation-strategy.entity';
 export * from './procurement-insight.entity';
 export * from './market-intelligence.entity';
 export * from './category-taxonomy.entity';
-export * from './ai-procurement-insight.entity';
-export * from './ai-supplier-scorecard.entity';
-export * from './ai-supplier-scorecard-metric.entity';
-export * from './ai-spend-analysis.entity';
-export * from './ai-demand-forecast.entity';

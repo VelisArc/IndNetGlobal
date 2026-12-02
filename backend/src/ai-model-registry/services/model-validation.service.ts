@@ -323,6 +323,7 @@ export class ModelValidationService {
           message: `Validation rule execution failed: ${error.message}`,
           details: { error: error.message },
           recommendations: ['Check validation rule configuration', 'Review system logs'],
+          severity: 'error' as const,
           metadata: { executionTimeMs: 0, checkedAt: new Date() },
         });
       }
@@ -455,6 +456,7 @@ export class ModelValidationService {
         message: 'No deployment to check for drift',
         details: { skipped: true, reason: 'No active deployment' },
         recommendations: [],
+        severity: 'info' as const,
         metadata: { executionTimeMs: 0, checkedAt: new Date() },
       };
     }
@@ -565,7 +567,10 @@ export class ModelValidationService {
     const config = this.rules.get('model_explainability')?.config || {};
     const requiredMethods = config.required_methods || ['shap'];
 
-    const explainability = model.metadata?.explainability || {};
+    const explainability = (model.metadata?.explainability || {}) as {
+      supported?: boolean;
+      methods?: string[];
+    };
     const supported = explainability.supported || false;
     const methods = explainability.methods || [];
 
@@ -710,6 +715,7 @@ export class ModelValidationService {
         message: 'No deployment to validate',
         details: { skipped: false, reason: 'Deployment required for this check' },
         recommendations: ['Create a deployment first'],
+        severity: 'error' as const,
         metadata: { executionTimeMs: 0, checkedAt: new Date() },
       };
     }
@@ -756,6 +762,7 @@ export class ModelValidationService {
         message: 'No deployment to check resources',
         details: { skipped: true },
         recommendations: [],
+        severity: 'info' as const,
         metadata: { executionTimeMs: 0, checkedAt: new Date() },
       };
     }
@@ -830,6 +837,7 @@ export class ModelValidationService {
         message: 'No deployment to check monitoring',
         details: { skipped: false, reason: 'Deployment required' },
         recommendations: ['Create a deployment first'],
+        severity: 'warning' as const,
         metadata: { executionTimeMs: 0, checkedAt: new Date() },
       };
     }
@@ -865,7 +873,7 @@ export class ModelValidationService {
     const config = this.rules.get('regulatory_compliance')?.config || {};
     const regulations = config.regulations || ['gdpr'];
 
-    const governance = model.governance || {};
+    const governance = (model.governance || {}) as { compliance_checks?: Record<string, any> };
     const complianceChecks = governance.compliance_checks || {};
 
     const results = regulations.map(reg => ({

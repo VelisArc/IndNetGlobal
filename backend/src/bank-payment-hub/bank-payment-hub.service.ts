@@ -531,8 +531,9 @@ export class BankPaymentHubService {
     lines.push(`Count: ${instructions.length}`);
     lines.push('');
     for (const i of instructions) {
+      const valueDateStr = i.valueDate ? new Date(i.valueDate).toISOString().slice(0, 10) : '';
       lines.push(
-        `${i.paymentReference}|${i.beneficiaryName}|${i.beneficiaryAccount}|${i.amount}|${i.currency}|${i.valueDate.toISOString().slice(0, 10)}|${i.remittanceInfo || ''}`,
+        `${i.paymentReference}|${i.beneficiaryName}|${i.beneficiaryAccount}|${i.amount}|${i.currency}|${valueDateStr}|${i.remittanceInfo || ''}`,
       );
     }
     return lines.join('\n');

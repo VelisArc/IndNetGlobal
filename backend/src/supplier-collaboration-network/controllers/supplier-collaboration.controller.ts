@@ -19,6 +19,7 @@ import { SupplierCollaborationActivity } from '../entities/supplier-collaboratio
 import { SupplierCollaborationIdea } from '../entities/supplier-collaboration.entity';
 import { SupplierCollaborationPortalAccess } from '../entities/supplier-collaboration.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -26,8 +27,8 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Supplier Collaboration Network')
 @ApiBearerAuth()
-@Controller('supplier-collaboration')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller(['api/v1/private/supplier-collaboration-network', 'supplier-collaboration'])
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class SupplierCollaborationController {
   constructor(private readonly service: SupplierCollaborationService) {}
 
@@ -249,12 +250,26 @@ export class SupplierCollaborationController {
     return this.service.getCollaborationRecommendations(user.organizationId);
   }
 
-  @Get('portfolio-summary')
+  @Get(['portfolio-summary', 'dashboard'])
   @Roles('admin', 'procurement_director', 'supplier_manager', 'cfo', 'ceo')
   @ApiOperation({ summary: 'Get collaboration portfolio summary' })
   @ApiResponse({ status: 200 })
   async getPortfolioSummary(@CurrentUser() user: User): Promise<any> {
     return this.service.getCollaborationPortfolioSummary(user.organizationId);
+  }
+
+  @Get('suppliers')
+  @Roles('admin', 'procurement_director', 'supplier_manager', 'category_manager', 'procurement_analyst')
+  @ApiOperation({ summary: 'List suppliers in collaboration network' })
+  async listNetworkSuppliers(@CurrentUser() user: User): Promise<any[]> {
+    return this.service.listNetworkSuppliers(user.organizationId);
+  }
+
+  @Post('suppliers')
+  @Roles('admin', 'procurement_director', 'supplier_manager')
+  @ApiOperation({ summary: 'Register a supplier in collaboration network' })
+  async createNetworkSupplier(@Body() body: any, @CurrentUser() user: User): Promise<any> {
+    return this.service.createNetworkSupplier(user.organizationId, body);
   }
 
   // Quick Actions

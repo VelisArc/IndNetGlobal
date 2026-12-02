@@ -251,7 +251,7 @@ export class ForecastingAdvancedService {
   /**
    * Batch forecast multiple items
    */
-  async batchForecast(orgId: string, itemIds: string[], horizon?: number, opts: any) {
+  async batchForecast(orgId: string, itemIds: string[], horizon?: number, opts?: any) {
     const results = [];
     const errors = [];
 

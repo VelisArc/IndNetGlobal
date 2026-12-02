@@ -554,3 +554,38 @@ export class EventStreamProcessingJob {
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
 }
+
+@Entity('event_stream_messages')
+@Index(['topicId', 'partition', 'offset'], { unique: true })
+@Index(['organizationId', 'publishedAt'])
+export class EventStreamMessage {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'uuid' })
+  organizationId: string;
+
+  @Column({ type: 'uuid' })
+  streamId: string;
+
+  @Column({ type: 'uuid' })
+  topicId: string;
+
+  @Column({ type: 'int' })
+  partition: number;
+
+  @Column({ type: 'bigint' })
+  offset: number;
+
+  @Column({ type: 'text', nullable: true })
+  key: string;
+
+  @Column({ type: 'jsonb' })
+  value: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  headers: Record<string, string>;
+
+  @Column({ type: 'timestamp with time zone' })
+  publishedAt: Date;
+}

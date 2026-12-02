@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { apiGet } from '@/lib/api';
 
 interface SecurityMetrics {
   total_events: number;
@@ -18,8 +19,7 @@ export function SecurityDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/v1/private/security/dashboard/metrics')
-      .then((res) => res.json())
+    apiGet<SecurityMetrics>('/private/security/dashboard/metrics')
       .then((data) => {
         setMetrics(data);
         setLoading(false);

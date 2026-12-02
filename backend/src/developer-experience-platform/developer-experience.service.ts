@@ -1,4 +1,4 @@
-﻿import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 @Injectable()
 export class DeveloperExperienceService {
@@ -7,11 +7,28 @@ export class DeveloperExperienceService {
   // ============================================
 
   async getProfiles(orgId: string, filters: any) {
-    return {
-      organization_id: orgId,
-      profiles: [],
-      count: 0,
-    };
+    const result = await this.listCollection(orgId, 'developers', filters);
+    return { ...result, organization_id: orgId, profiles: result.data, count: result.total };
+  }
+
+  async createDeveloper(orgId: string, userId: string, dto: any) {
+    const email = String(dto?.email || '').trim().toLowerCase();
+    const name = String(dto?.name || '').trim();
+    if (!email || !name) throw new BadRequestException('Developer name and email are required');
+    const developers = this.getOrgCollection(orgId, 'developers');
+    if (developers.some((developer) => String(developer.email || '').toLowerCase() === email)) {
+      throw new ConflictException('A developer with this email already exists in the organization');
+    }
+    return this.createCollectionItem(orgId, 'developers', userId, {
+      ...dto,
+      name,
+      email,
+      status: 'pending_verification',
+      verified: false,
+      subscriptions_count: 0,
+      api_keys_count: 0,
+      total_requests: 0,
+    });
   }
 
   async getProfile(orgId: string, userId: string) {
@@ -27,6 +44,10 @@ export class DeveloperExperienceService {
         linkedin_url: '',
       },
     };
+  }
+
+  async updateDeveloper(orgId: string, developerId: string, dto: any) {
+    return this.updateCollectionItem(orgId, 'developers', developerId, dto);
   }
 
   async updateProfile(orgId: string, userId: string, dto: any) {
@@ -294,5 +315,93 @@ export class DeveloperExperienceService {
       url: 'https://api.indnet.in',
       active: true,
     };
+  }
+
+  // ============================================
+  // Workspace Portal Collections (APIs, Subscriptions, Docs, Marketplace, Tiers)
+  // ============================================
+
+  private readonly workspaceCollections = new Map<string, Map<string, any[]>>();
+
+  private getOrgCollection(orgId: string, kind: string): any[] {
+    if (!this.workspaceCollections.has(orgId)) {
+      this.workspaceCollections.set(orgId, new Map([
+        ['apis', []],
+        ['subscriptions', []],
+        ['documentation', []],
+        ['marketplace', []],
+        ['tiers', [
+          { id: 'tier-free', name: 'Free', tier: 'free', monthly_price_usd: 0, rate_limit_per_min: 60, is_active: true },
+          { id: 'tier-pro', name: 'Professional', tier: 'professional', monthly_price_usd: 99, rate_limit_per_min: 600, is_active: true },
+          { id: 'tier-ent', name: 'Enterprise', tier: 'enterprise', monthly_price_usd: 499, rate_limit_per_min: 5000, is_active: true },
+        ]],
+      ]));
+    }
+    const orgMap = this.workspaceCollections.get(orgId)!;
+    if (!orgMap.has(kind)) orgMap.set(kind, []);
+    return orgMap.get(kind)!;
+  }
+
+  async listCollection(orgId: string, kind: string, query: any = {}) {
+    let items = [...this.getOrgCollection(orgId, kind)];
+    const search = String(query?.search || '').trim().toLowerCase();
+    if (search) {
+      items = items.filter((item) => JSON.stringify(item).toLowerCase().includes(search));
+    }
+    for (const [field, value] of Object.entries(query || {})) {
+      if (['search', 'page', 'limit'].includes(field) || value === undefined || value === null || value === '') continue;
+      items = items.filter((item) => String(item[field] ?? '').toLowerCase() === String(value).toLowerCase());
+    }
+    const total = items.length;
+    const page = Math.max(1, Number.parseInt(query?.page, 10) || 1);
+    const limit = Math.min(200, Math.max(1, Number.parseInt(query?.limit, 10) || 20));
+    return { data: items.slice((page - 1) * limit, page * limit), total, page, limit };
+  }
+
+  async createCollectionItem(orgId: string, kind: string, userId: string, dto: any) {
+    const list = this.getOrgCollection(orgId, kind);
+    const now = new Date();
+    const defaultsByKind: Record<string, Record<string, any>> = {
+      marketplace: {
+        status: 'draft', visibility: 'private', pricing_model: 'free', tags: [], pricing_tiers: [],
+        auth_methods: ['api_key'], scopes: [], endpoints: [], webhook_events: [], sandbox_enabled: true,
+        stats: { total_subscriptions: 0, total_requests: 0, avg_latency_ms: 0, error_rate: 0 },
+      },
+      subscriptions: {
+        status: 'pending', current_period_start: now.toISOString(),
+        current_period_end: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        cancel_at_period_end: false, trial_end: null, api_keys: [],
+        usage: { requests_this_month: 0, requests_limit: 1000, bandwidth_mb: 0 }, metadata: {},
+      },
+    };
+    const item = {
+      ...(defaultsByKind[kind] || {}),
+      ...dto,
+      id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      organization_id: orgId,
+      created_by: userId,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    if (defaultsByKind[kind]?.stats) item.stats = { ...defaultsByKind[kind].stats, ...(dto?.stats || {}) };
+    if (defaultsByKind[kind]?.usage) item.usage = { ...defaultsByKind[kind].usage, ...(dto?.usage || {}) };
+    list.unshift(item);
+    return item;
+  }
+
+  async updateCollectionItem(orgId: string, kind: string, id: string, dto: any) {
+    const list = this.getOrgCollection(orgId, kind);
+    const idx = list.findIndex((i) => i.id === id);
+    if (idx === -1) throw new NotFoundException(`${kind} item ${id} not found`);
+    list[idx] = { ...list[idx], ...dto, updated_at: new Date().toISOString() };
+    return list[idx];
+  }
+
+  async deleteCollectionItem(orgId: string, kind: string, id: string) {
+    const list = this.getOrgCollection(orgId, kind);
+    const idx = list.findIndex((i) => i.id === id);
+    if (idx === -1) return { deleted: false };
+    list.splice(idx, 1);
+    return { deleted: true };
   }
 }

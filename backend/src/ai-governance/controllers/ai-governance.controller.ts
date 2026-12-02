@@ -9,6 +9,7 @@ import {
   Query,
   Req,
   ParseUUIDPipe,
+  ParseBoolPipe,
   DefaultValuePipe,
   ParseIntPipe,
   HttpCode,
@@ -65,8 +66,8 @@ export class AiGovernanceController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getModels(
     @Req() req: any,
-    @Query('status') status?: string,
-    @Query('riskLevel') riskLevel?: string,
+    @Query('status') status?: ModelStatus,
+    @Query('riskLevel') riskLevel?: RiskLevel,
     @Query('modelType') modelType?: string,
     @Query('deploymentStatus') deploymentStatus?: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
@@ -104,7 +105,7 @@ export class AiGovernanceController {
   @ApiParam({ name: 'id', type: String })
   @ApiOperation({ summary: 'Delete AI model' })
   async deleteModel(@Param('id', ParseUUIDPipe) id: string, @Req() req: any): Promise<void> {
-    // Soft delete implementation would go here
+    return this.governanceService.deleteModel(id, req.orgId, req.user?.id);
   }
 
   // ==================== MODEL APPROVAL WORKFLOW ====================
@@ -167,7 +168,7 @@ export class AiGovernanceController {
   async getAudits(
     @Req() req: any,
     @Query('modelId') modelId?: string,
-    @Query('type') type?: string,
+    @Query('type') type?: AuditType,
     @Query('status') status?: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit = 20,
@@ -192,7 +193,7 @@ export class AiGovernanceController {
   @ApiOperation({ summary: 'Get audit findings' })
   async getAuditFindings(@Param('id') id: string, @Req() req: any): Promise<any> {
     const audit = await this.governanceService.getAudit(id, req.orgId);
-    return audit.results?.findings || [];
+    return audit.findings || [];
   }
 
   // ==================== POLICY MANAGEMENT ====================
@@ -217,9 +218,9 @@ export class AiGovernanceController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getPolicies(
     @Req() req: any,
-    @Query('type') type?: string,
+    @Query('type') type?: PolicyType,
     @Query('modelId') modelId?: string,
-    @Query('enabled', new DefaultValuePipe(true)) enabled?: boolean,
+    @Query('enabled', new DefaultValuePipe(true), ParseBoolPipe) enabled = true,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit = 20,
   ) {
@@ -234,10 +235,7 @@ export class AiGovernanceController {
   @ApiParam({ name: 'id', type: String })
   @ApiOperation({ summary: 'Get policy by ID' })
   async getPolicy(@Req() req: any, @Param('id') id: string): Promise<any> {
-    return this.governanceService.evaluatePolicy(id, {
-      organizationId: req.orgId,
-      userId: req.user?.id,
-    });
+    return this.governanceService.getPolicy(id, req.orgId);
   }
 
   @Put('policies/:id')
@@ -249,8 +247,7 @@ export class AiGovernanceController {
     @Param('id') id: string,
     @Body() body: any,
   ): Promise<any> {
-    // Implementation would go here
-    return { success: true };
+    return this.governanceService.updatePolicy(id, body, req.orgId, req.user?.id);
   }
 
   @Delete('policies/:id')
@@ -259,7 +256,7 @@ export class AiGovernanceController {
   @ApiParam({ name: 'id', type: String })
   @ApiOperation({ summary: 'Delete policy' })
   async deletePolicy(@Param('id') id: string, @Req() req: any): Promise<void> {
-    // Implementation would go here
+    return this.governanceService.deletePolicy(id, req.orgId, req.user?.id);
   }
 
   @Post('policies/evaluate')
@@ -313,8 +310,8 @@ export class AiGovernanceController {
   async getIncidents(
     @Req() req: any,
     @Query('modelId') modelId?: string,
-    @Query('severity') severity?: string,
-    @Query('status') status?: string,
+    @Query('severity') severity?: IncidentSeverity,
+    @Query('status') status?: IncidentStatus,
     @Query('category') category?: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit = 20,
@@ -498,16 +495,7 @@ export class AiGovernanceController {
   @Roles('owner', 'admin', 'member', 'viewer')
   @ApiOperation({ summary: 'Get organization compliance status' })
   async getComplianceStatus(@Req() req: any): Promise<any> {
-    return {
-      organizationId: req.orgId,
-      frameworks: [
-        { name: 'GDPR', status: 'compliant', lastAssessed: new Date() },
-        { name: 'EU AI Act', status: 'partial', lastAssessed: new Date() },
-        { name: 'ISO 42001', status: 'compliant', lastAssessed: new Date() },
-      ],
-      pendingAssessments: 2,
-      certifications: ['ISO 27001'],
-    };
+    return this.governanceService.getComplianceStatus(req.orgId);
   }
 
   @Post('compliance-assessments')
@@ -515,9 +503,8 @@ export class AiGovernanceController {
   @ApiOperation({ summary: 'Create compliance assessment' })
   async createComplianceAssessment(
     @Req() req: any,
-    @Body() body: any,
+    @Body() body: { modelId?: string; frameworks?: string[]; dueDate?: string },
   ): Promise<any> {
-    // Implementation would go here
-    return { success: true };
+    return this.governanceService.createComplianceAssessment(body as any, req.orgId, req.user?.id);
   }
 }

@@ -22,6 +22,7 @@ import {
   UpdateAgentDto,
   ExecuteAgentDto,
   CreateWorkflowDto,
+  UpdateWorkflowDto,
   ExecuteWorkflowDto,
   CreateConversationDto,
   SendMessageDto,
@@ -223,10 +224,9 @@ export class AiAgentOrchestrationController {
   async updateWorkflow(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: UpdateAgentDto,
+    @Body() body: UpdateWorkflowDto,
   ): Promise<WorkflowResponseDto> {
-    // Implementation would go here
-    return {} as WorkflowResponseDto;
+    return this.orchestrationService.updateWorkflow(id, body, req.orgId, req.user?.id);
   }
 
   @Delete('workflows/:id')
@@ -237,7 +237,7 @@ export class AiAgentOrchestrationController {
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
-    // Implementation would go here
+    return this.orchestrationService.deleteWorkflow(id, req.orgId, req.user?.id);
   }
 
   @Post('workflows/:id/execute')

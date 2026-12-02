@@ -9,6 +9,7 @@ import { RiskRadarMathUtil } from './risk-radar-math.util';
 import { RiskRadarRisk } from './entities/risk.entity';
 import { RiskRadarIndicator } from './entities/risk-indicator.entity';
 import { RiskRadarAssessment } from './entities/risk-assessment.entity';
+import { RiskMitigationAction, RiskWatchlist, RiskWatchlistItem } from './entities/risk-management.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { AuditModule } from '../audit/audit.module';
@@ -20,7 +21,7 @@ import { AiDecisionIntelligenceModule } from '../ai-decision-intelligence/ai-dec
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([RiskRadarRisk, RiskRadarIndicator, RiskRadarAssessment, Organization, User]),
+    TypeOrmModule.forFeature([RiskRadarRisk, RiskRadarIndicator, RiskRadarAssessment, RiskWatchlist, RiskWatchlistItem, RiskMitigationAction, Organization, User]),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuditModule,

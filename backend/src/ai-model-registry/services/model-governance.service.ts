@@ -33,7 +33,7 @@ export interface GovernanceRule {
   id: string;
   name: string;
   description: string;
-  category: 'data' | 'model' | 'deployment' | 'monitoring' | 'security' | 'privacy' | 'compliance' | 'ethics';
+  category: 'data' | 'model' | 'deployment' | 'monitoring' | 'security' | 'privacy' | 'compliance' | 'ethics' | 'operational';
   severity: 'info' | 'warning' | 'error' | 'critical';
   condition: GovernanceCondition;
   action: GovernanceAction;
@@ -110,7 +110,7 @@ export interface ComplianceRequirement {
 export interface EvidenceRequirement {
   type: string;
   description: string;
-  frequency: 'once' | 'per_version' | 'per_deployment' | 'monthly' | 'quarterly' | 'annually';
+  frequency: 'once' | 'per_model' | 'per_version' | 'per_deployment' | 'continuous' | 'monthly' | 'quarterly' | 'annually';
   retention_period_days: number;
 }
 
@@ -911,9 +911,18 @@ export class ModelGovernanceService {
       }
       case 'notify': {
         await this.notificationsService.sendNotification({
-          channels: action.notification_channels || ['email'],
-          template: action.parameters.template || 'governance_alert',
-          data: { model_id: model.id, model_name: model.name, check: check.message },
+          organization_id: model.organization_id,
+          type: action.parameters.template || 'governance_alert',
+          title: `Governance Alert: ${model.name}`,
+          message: check.message,
+          resource_type: 'ai_model',
+          resource_id: model.id,
+          action_data: {
+            channels: action.notification_channels || ['email'],
+            model_id: model.id,
+            model_name: model.name,
+            check: check.message,
+          },
         });
         break;
       }
@@ -1384,9 +1393,13 @@ export class ModelGovernanceService {
 
     for (const model of staleModels) {
       await this.notificationsService.sendNotification({
-        channels: ['email'],
-        template: 'stale_model_warning',
-        data: { model_id: model.id, model_name: model.name },
+        organization_id: model.organization_id,
+        type: 'stale_model_warning',
+        title: `Stale Model Warning: ${model.name}`,
+        message: `Model ${model.name} has not been retrained within the policy period.`,
+        resource_type: 'ai_model',
+        resource_id: model.id,
+        action_data: { channels: ['email'], model_id: model.id, model_name: model.name },
       });
     }
   }

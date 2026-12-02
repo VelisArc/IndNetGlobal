@@ -30,6 +30,9 @@ export class JustInTimeAccessRequest {
   @Column({ length: 255 })
   resource_type: string;
 
+  @Column({ length: 100, nullable: true })
+  role_assigned: string | null;
+
   @Column({ nullable: true })
   resource_id: string;
 

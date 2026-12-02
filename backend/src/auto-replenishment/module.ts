@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
-import { AutoReplenishmentController } from './controller';
+import { AutoReplenishmentController, PrivateSuppliersController } from './controller';
 import { AutoReplenishmentService } from './service';
 import { AutoPurchaseOrder, ReorderPoint, SupplierRanking } from './entities';
 
@@ -10,7 +10,7 @@ import { AutoPurchaseOrder, ReorderPoint, SupplierRanking } from './entities';
     AuditModule,
     TypeOrmModule.forFeature([ReorderPoint, AutoPurchaseOrder, SupplierRanking]),
   ],
-  controllers: [AutoReplenishmentController],
+  controllers: [AutoReplenishmentController, PrivateSuppliersController],
   providers: [AutoReplenishmentService],
   exports: [AutoReplenishmentService],
 })

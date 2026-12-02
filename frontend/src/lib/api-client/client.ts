@@ -65,14 +65,27 @@ export class APIClient {
     // Request interceptor
     this.client.interceptors.request.use(
       (config) => {
-        const token = this.config.credentials?.accessToken || localStorage.getItem('accessToken');
-        const apiKey = this.config.credentials?.apiKey || localStorage.getItem('apiKey');
+        if (typeof config.url === 'string' && /^\/api\/v1(?=\/|$)/i.test(config.url)) {
+          config.url = config.url.replace(/^\/api\/v1/i, '') || '/';
+        }
+        const storage = typeof window !== 'undefined' ? window.localStorage : null;
+        const token =
+          this.config.credentials?.accessToken ||
+          storage?.getItem('access_token') ||
+          storage?.getItem('accessToken');
+        const apiKey =
+          this.config.credentials?.apiKey ||
+          storage?.getItem('apiKey');
+        const orgId = storage?.getItem('organization_id');
 
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
         }
         if (apiKey && !token) {
           config.headers['x-api-key'] = apiKey;
+        }
+        if (orgId && !config.headers['x-org-id']) {
+          config.headers['x-org-id'] = orgId;
         }
 
         config.headers['X-Request-Id'] = this.requestId;
@@ -109,12 +122,24 @@ export class APIClient {
   }
 
   private async refreshToken(): Promise<string> {
-    const refreshToken = localStorage.getItem('refreshToken');
-    const response = await axios.post(`${this.config.baseURL}/auth/refresh`, {
-      refresh_token: refreshToken,
-    });
-    const newToken = response.data.access_token;
-    localStorage.setItem('accessToken', newToken);
+    const storage = typeof window !== 'undefined' ? window.localStorage : null;
+    const refreshToken = storage?.getItem('refresh_token') || storage?.getItem('refreshToken');
+    if (!refreshToken) {
+      throw new Error('No refresh token available');
+    }
+    const response = await axios.post(
+      `${this.config.baseURL}/auth/refresh-token`,
+      { refresh_token: refreshToken },
+      { withCredentials: true },
+    );
+    const newToken = response.data?.access_token;
+    if (!newToken) {
+      throw new Error('Refresh response missing access_token');
+    }
+    storage?.setItem('access_token', newToken);
+    if (response.data?.refresh_token) {
+      storage?.setItem('refresh_token', response.data.refresh_token);
+    }
     return newToken;
   }
 
@@ -131,6 +156,9 @@ export class APIClient {
   }
 
   private clearCredentials(): void {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     localStorage.removeItem('apiKey');

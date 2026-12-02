@@ -83,7 +83,7 @@ export class CPMAdvancedPlanningController {
       horizon_months?: number;
       constraints?: Record<string, any>;
     },
-  ): Promise<CPMMMRPlan> {
+  ): Promise<CPMMRPlan> {
     return this.cpmPlanningService.generateMRPPlan(
       req.user.organization_id,
       body.plan_type,
@@ -118,7 +118,7 @@ export class CPMAdvancedPlanningController {
     @Req() req: any,
     @Query('status') status?: string,
     @Query('limit') limit?: string,
-  ): Promise<CPMMMRPlan[]> {
+  ): Promise<CPMMRPlan[]> {
     const repo = (this.cpmPlanningService as any).mrpPlanRepo;
     const query = repo
       .createQueryBuilder('plan')
@@ -143,7 +143,7 @@ export class CPMAdvancedPlanningController {
   async getMRPPlan(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<CPMMMRPlan> {
+  ): Promise<CPMMRPlan> {
     const plan = await (this.cpmPlanningService as any).mrpPlanRepo.findOne({
       where: { id, organization_id: req.user.organization_id },
     });

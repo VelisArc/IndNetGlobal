@@ -229,8 +229,8 @@ export class SmartContractAuditController {
     @CurrentUser() user: User,
     @Param('auditId', ParseUUIDPipe) auditId: string,
     @Query('severity') severity?: Severity,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ): Promise<{ data: ContractVulnerability[]; total: number }> {
     return this.auditService.findVulnerabilities(user.organization_id, auditId, {
       severity,
@@ -283,8 +283,8 @@ export class SmartContractAuditController {
     @CurrentUser() user: User,
     @Param('auditId', ParseUUIDPipe) auditId: string,
     @Query('severity') severity?: Severity,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ): Promise<{ data: AuditFinding[]; total: number }> {
     return this.auditService.findFindings(user.organization_id, auditId, {
       severity,
@@ -324,8 +324,8 @@ export class SmartContractAuditController {
     @CurrentUser() user: User,
     @Param('auditId', ParseUUIDPipe) auditId: string,
     @Query('status') status?: RemediationStatus,
-    @Query('page', ParseIntPipe, new DefaultValuePipe(1)) page = 1,
-    @Query('limit', ParseIntPipe, new DefaultValuePipe(50)) limit = 50,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit = 50,
   ): Promise<{ data: ContractRemediation[]; total: number }> {
     return this.auditService.findRemediations(user.organization_id, auditId, {
       status,

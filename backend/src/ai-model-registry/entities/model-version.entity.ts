@@ -100,6 +100,7 @@ export class ModelVersionEntity {
     fairness_metrics?: Record<string, number>;
     bias_metrics?: Record<string, number>;
     robustness_metrics?: Record<string, number>;
+    privacy_metrics?: Record<string, number>;
   };
 
   @Column({ type: 'jsonb', nullable: true })
@@ -198,4 +199,6 @@ export class ModelVersionEntity {
 
   @Column({ type: 'jsonb', nullable: true })
   custom_metadata: Record<string, any>;
+
+  metadata?: Record<string, any>;
 }

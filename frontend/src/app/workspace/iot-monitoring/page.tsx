@@ -212,7 +212,7 @@ export default function IotMonitoringPage() {
   const updateDeviceStatus = async (device: IotDevice, status: DeviceStatus) => {
     setSaving(true);
     try {
-      await apiPatch(`/private/iot-monitoring/devices/${device.id}/status`, { status });
+      await apiPost(`/private/iot-monitoring/devices/${device.id}/status`, { status });
       toast.success(`Device status updated to ${status}`);
       await loadAll();
     } catch (err) {

@@ -23,9 +23,9 @@ export enum PredictionModel {
 }
 
 @Entity({ name: 'chs_churn_prediction' })
-@Index(['organization_id', 'customer_id'], { unique: true, where: '"is_active" = true' })
-@Index(['organization_id', 'risk_level'])
-@Index(['organization_id', 'model_version'])
+@Index(['organizationId', 'customerId'], { unique: true, where: '"is_active" = true' })
+@Index(['organizationId', 'riskLevel'])
+@Index(['organizationId', 'modelVersion'])
 export class ChurnPrediction {
   @PrimaryGeneratedColumn('uuid')
   id: string;

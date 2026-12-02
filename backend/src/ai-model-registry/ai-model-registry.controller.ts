@@ -56,7 +56,7 @@ import { ModelLineageEntity, LineageType, LineageRelation } from './entities/mod
 @ApiTags('AI Model Registry')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('ai-model-registry')
+@Controller(['api/v1/ai-model-registry', 'api/v1/private/ai-model-registry', 'ai-model-registry'])
 export class AiModelRegistryController {
   constructor(private readonly service: AiModelRegistryService) {}
 

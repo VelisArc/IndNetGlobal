@@ -488,6 +488,62 @@ export class FacilityService {
     return saved;
   }
 
+  async updateAsset(actor: FacilityActor, id: string, body: LooseBody): Promise<FacilityAsset> {
+    const asset = await this.assets.findOne({
+      where: { id, organizationId: actor.organization_id },
+    });
+    if (!asset) throw new NotFoundException('Facility asset not found');
+
+    if (body.facility_id !== undefined && body.facility_id !== asset.facilityId) {
+      requireUuid(body.facility_id, 'facility_id');
+      await this.getFacility(actor.organization_id, body.facility_id);
+      asset.facilityId = body.facility_id;
+    }
+    if (body.asset_tag !== undefined && body.asset_tag !== asset.assetTag) {
+      const assetTag = requireString(body.asset_tag, 'asset_tag', { required: true, min: 2, max: 60 }) as string;
+      const duplicate = await this.assets.findOne({
+        where: { organizationId: actor.organization_id, facilityId: asset.facilityId, assetTag },
+      });
+      if (duplicate && duplicate.id !== asset.id) {
+        throw new ConflictException('A facility asset with this tag already exists in this facility');
+      }
+      asset.assetTag = assetTag;
+    }
+
+    if (body.name !== undefined) asset.name = requireString(body.name, 'name', { required: true, min: 2, max: 160 }) as string;
+    if (body.description !== undefined) asset.description = requireString(body.description, 'description', { max: 2000 }) ?? null;
+    if (body.category !== undefined) asset.category = requireString(body.category, 'category', { max: 100 }) ?? null;
+    if (body.condition !== undefined) asset.condition = requireEnum(body.condition, 'condition', ['new', 'good', 'fair', 'poor', 'retired']);
+    if (body.status !== undefined) asset.status = requireEnum(body.status, 'status', FACILITY_ASSET_STATUS);
+    if (body.serialNumber !== undefined) asset.serialNumber = requireString(body.serialNumber, 'serialNumber', { max: 160 }) ?? null;
+    if (body.purchaseDate !== undefined) asset.purchaseDate = optionalDate(body.purchaseDate, 'purchaseDate') ? new Date(body.purchaseDate).toISOString().slice(0, 10) : null;
+    if (body.purchaseCost !== undefined) asset.purchaseCost = requireString(body.purchaseCost, 'purchaseCost', { max: 40 }) ?? null;
+    if (body.warrantyExpiry !== undefined) asset.warrantyExpiry = optionalDate(body.warrantyExpiry, 'warrantyExpiry') ? new Date(body.warrantyExpiry).toISOString().slice(0, 10) : null;
+    if (body.assignedTo !== undefined) asset.assignedTo = requireString(body.assignedTo, 'assignedTo', { max: 160 }) ?? null;
+    if (body.assignedToEmail !== undefined) asset.assignedToEmail = requireString(body.assignedToEmail, 'assignedToEmail', { max: 160 }) ?? null;
+    if (body.locationNotes !== undefined) asset.locationNotes = requireString(body.locationNotes, 'locationNotes', { max: 2000 }) ?? null;
+
+    const saved = await this.assets.save(asset);
+    await this.log(actor, 'facility.asset.updated', 'facility_assets', saved.id, { changed_fields: Object.keys(body) });
+    await this.emit(actor.organization_id, 'facility.asset.updated', { asset_id: saved.id });
+    return saved;
+  }
+
+  async retireAsset(actor: FacilityActor, id: string): Promise<FacilityAsset> {
+    const asset = await this.assets.findOne({
+      where: { id, organizationId: actor.organization_id },
+    });
+    if (!asset) throw new NotFoundException('Facility asset not found');
+    if (asset.status === 'retired') return asset;
+
+    asset.status = 'retired';
+    asset.condition = 'retired';
+    const saved = await this.assets.save(asset);
+    await this.log(actor, 'facility.asset.retired', 'facility_assets', saved.id, { asset_tag: saved.assetTag });
+    await this.emit(actor.organization_id, 'facility.asset.retired', { asset_id: saved.id });
+    return saved;
+  }
+
   /* ===================== Preventive Maintenance ===================== */
 
   async listPmPlans(org: string, status?: FacilityPmStatus): Promise<FacilityPreventiveMaintenance[]> {

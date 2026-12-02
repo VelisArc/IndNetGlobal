@@ -57,5 +57,3 @@ import { AuthModule } from '../auth/auth.module';
   exports: [SupplierIntelligenceService, TypeOrmModule],
 })
 export class SupplierIntelligenceModule {}
-
-export * from './supplier-intelligence.module';

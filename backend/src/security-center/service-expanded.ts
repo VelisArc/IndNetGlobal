@@ -672,7 +672,7 @@ export class SecurityCenterExpandedService {
       user_agent?: string;
     }>,
   ): Promise<{ created: number; errors: string[] }> {
-    const created: number[] = [];
+    const created: string[] = [];
     const errors: string[] = [];
 
     await this.enhancedEventRepo.manager.transaction(async (manager) => {

@@ -113,13 +113,13 @@ export class ExecutionOrchestratorService {
     await this.executionRepository.save(execution);
 
     // Log execution start
-    await this.logRepository.save(this.executionRepository.create({
+    await this.logRepository.save(this.logRepository.create({
       execution_id: execution.id,
       level: 'info',
       message: `Execution started on worker ${worker.name}`,
       timestamp: new Date(),
       worker_id: worker.id,
-    }));
+    } as any));
 
     try {
       // Get installation details
@@ -153,22 +153,22 @@ export class ExecutionOrchestratorService {
         value: duration,
         unit: 'milliseconds',
         tags: { status: 'success' },
-      } as ExecutionMetric);
+      } as unknown as ExecutionMetric);
 
       // Log completion
-      await this.logRepository.save(this.executionRepository.create({
+      await this.logRepository.save(this.logRepository.create({
         execution_id: execution.id,
         level: 'info',
         message: `Execution completed successfully in ${duration}ms`,
         timestamp: new Date(),
         worker_id: worker.id,
-      }));
+      } as any));
 
     } catch (error) {
       throw error;
     } finally {
       // Release worker
-      await this.workerPool.releaseWorker(worker.id);
+      await this.workerPool.releaseWorker(worker.id, execution.organization_id);
     }
   }
 
@@ -176,7 +176,7 @@ export class ExecutionOrchestratorService {
     execution: AiAgentExecution,
     installation: any,
     worker: WorkerNode,
-  ): Promise<Record<string, any>> {
+  ): Promise<NonNullable<AiAgentExecution['result']>> {
     // Simulate agent execution - in real implementation, this would call the actual agent
     // based on the agent's runtime (Node.js, Python, WASM, etc.)
 
@@ -184,7 +184,7 @@ export class ExecutionOrchestratorService {
     const timeout = execution.timeout?.max_duration_ms || this.executionTimeout;
 
     // Execute with timeout
-    const executePromise = new Promise<Record<string, any>>(async (resolve, reject) => {
+    const executePromise = new Promise<NonNullable<AiAgentExecution['result']>>(async (resolve, reject) => {
       try {
         // Simulate execution
         await new Promise(resolve => setTimeout(resolve, 100)); // Simulate work
@@ -202,11 +202,11 @@ export class ExecutionOrchestratorService {
       }
     });
 
-    const timeoutPromise = new Promise((_, reject) => {
+    const timeoutPromise = new Promise<never>((_, reject) => {
       setTimeout(() => reject(new Error('Execution timeout')), timeout);
     });
 
-    return Promise.race([executePromise, timeoutPromise]) as Promise<Record<string, any>>;
+    return Promise.race([executePromise, timeoutPromise]);
   }
 
   private async handleExecutionFailure(
@@ -251,15 +251,15 @@ export class ExecutionOrchestratorService {
         value: Date.now() - execution.created_at.getTime(),
         unit: 'milliseconds',
         tags: { status: 'failed', error: error.name },
-      } as ExecutionMetric);
+      } as unknown as ExecutionMetric);
 
       // Log failure
-      await this.logRepository.save(this.executionRepository.create({
+      await this.logRepository.save(this.logRepository.create({
         execution_id: execution.id,
         level: 'error',
         message: `Execution failed: ${error.message}`,
         timestamp: new Date(),
-      }));
+      } as any));
 
       // Update task as failed
       task.status = 'failed';

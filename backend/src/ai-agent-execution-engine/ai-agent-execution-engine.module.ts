@@ -34,6 +34,7 @@ import { CostManagementController } from './controllers/cost-management.controll
 import { CheckpointController } from './controllers/checkpoint.controller';
 import { ExecutionIntegrationController } from './controllers/integration.controller';
 import { TemplatesController } from './controllers/templates.controller';
+import { WorkerPoolController } from './controllers/worker-pool.controller';
 
 // Export DTOs
 export * from './dto';
@@ -78,6 +79,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     CheckpointController,
     ExecutionIntegrationController,
     TemplatesController,
+    WorkerPoolController,
   ],
   providers: [
     AiAgentExecutionEngineService,

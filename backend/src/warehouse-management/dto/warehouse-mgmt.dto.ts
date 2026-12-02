@@ -425,7 +425,7 @@ export class AdjustInventoryDto {
   @IsString()
   serialNumber?: string;
 
-  @IsEnum('increase', 'decrease')
+  @IsEnum(['increase', 'decrease'])
   adjustmentType: 'increase' | 'decrease';
 
   @IsNumber()

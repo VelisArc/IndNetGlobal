@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
-import { ApiKey } from './api-keys.module';
+import { ApiKey } from './entities/api-key.entity';
 import { randomBytes, createHash } from 'crypto';
 
 export type ApiKeyStatus = 'active' | 'revoked' | 'expired' | 'suspended';

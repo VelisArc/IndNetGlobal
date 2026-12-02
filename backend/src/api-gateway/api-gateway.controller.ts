@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
+import { Public } from '../auth/decorators/public.decorator';
 import { ApiGatewayService } from './api-gateway.service';
 import {
   CreateApiRouteDto,
@@ -267,9 +268,22 @@ export class ApiGatewayController {
     return this.service.validateRouteAccess(req.user.organization_id, method, `/routes/${id}`, req.apiKeyContext?.key_hash);
   }
 
-  @Get('health', { includePublic: true })
+  @Public()
+  @Get('health')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'API Gateway health check' })
+  async healthCheck() {
+    return { status: 'healthy', timestamp: new Date().toISOString() };
+  }
+}
+
+@ApiTags('API Gateway')
+@Controller('api/v1/public/api-gateway')
+export class ApiGatewayPublicController {
+  @Public()
+  @Get('health')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Public API Gateway health check' })
   async healthCheck() {
     return { status: 'healthy', timestamp: new Date().toISOString() };
   }

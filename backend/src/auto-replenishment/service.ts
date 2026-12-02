@@ -767,6 +767,88 @@ export class AutoReplenishmentService {
       seasonality_adjusted: true,
     };
   }
+
+  // ==================== SUPPLIER PERFORMANCE ====================
+
+  async listSupplierPerformance(): Promise<Array<{
+    supplier_id: string;
+    on_time_delivery_rate: number;
+    quality_rate: number;
+    price_competitiveness: number;
+    responsiveness: number;
+    total_shipments: number;
+    total_value: number;
+    issues_count: number;
+  }>> {
+    const [rankings, pos] = await Promise.all([
+      this.srRepo.find(),
+      this.poRepo.find(),
+    ]);
+
+    const rankingMap = new Map(rankings.map(r => [r.supplier_id, r]));
+    const posBySupplier = new Map<string, AutoPurchaseOrder[]>();
+    for (const po of pos) {
+      if (!po.supplier_id) continue;
+      const list = posBySupplier.get(po.supplier_id) || [];
+      list.push(po);
+      posBySupplier.set(po.supplier_id, list);
+    }
+
+    const supplierIds = new Set<string>([
+      ...rankings.map(r => r.supplier_id),
+      ...Array.from(posBySupplier.keys()),
+    ]);
+
+    return Array.from(supplierIds).map(supplierId =>
+      this.buildSupplierPerformanceMetric(
+        supplierId,
+        rankingMap.get(supplierId),
+        posBySupplier.get(supplierId) || [],
+      ),
+    );
+  }
+
+  async getSupplierPerformance(supplierId: string): Promise<{
+    supplier_id: string;
+    on_time_delivery_rate: number;
+    quality_rate: number;
+    price_competitiveness: number;
+    responsiveness: number;
+    total_shipments: number;
+    total_value: number;
+    issues_count: number;
+  }> {
+    const [ranking, pos] = await Promise.all([
+      this.srRepo.findOne({ where: { supplier_id: supplierId } }),
+      this.poRepo.find({ where: { supplier_id: supplierId } }),
+    ]);
+
+    return this.buildSupplierPerformanceMetric(supplierId, ranking ?? undefined, pos);
+  }
+
+  private buildSupplierPerformanceMetric(
+    supplierId: string,
+    ranking: SupplierRanking | undefined,
+    pos: AutoPurchaseOrder[],
+  ) {
+    const totalValue = round2(
+      pos.reduce((sum, po) => sum + (Number(po.total_amount) || 0), 0),
+    );
+    const issuesCount = pos.filter(
+      po => po.status === 'rejected' || po.status === 'cancelled',
+    ).length;
+
+    return {
+      supplier_id: supplierId,
+      on_time_delivery_rate: Number(ranking?.delivery_score ?? 0),
+      quality_rate: Number(ranking?.quality_score ?? 0),
+      price_competitiveness: Number(ranking?.price_score ?? 0),
+      responsiveness: Number(ranking?.composite_score ?? 0),
+      total_shipments: pos.length,
+      total_value: totalValue,
+      issues_count: issuesCount,
+    };
+  }
 }
 
 // Utility function for rounding

@@ -49,8 +49,8 @@ export interface TimeToProductivityResult {
 /** Days from onboarding start to marked-productive (or as-of if not yet). */
 export function timeToProductivity(input: TimeToProductivityInput): TimeToProductivityResult {
   const start = new Date(input.startDate).getTime();
-  const asOf = input.as_of ? new Date(input.as_of).getTime() : Date.now();
-  const productive = input.productive_date ? new Date(input.productive_date).getTime() : null;
+  const asOf = input.asOf ? new Date(input.asOf).getTime() : Date.now();
+  const productive = input.productiveDate ? new Date(input.productiveDate).getTime() : null;
   if (!Number.isFinite(start)) return { started: false, productive: false, daysSinceStart: 0, daysToProductivity: null };
   const daysSinceStart = Math.max(0, Math.floor((asOf - start) / 86400000));
   const prod = productive != null ? Math.max(0, Math.floor((productive - start) / 86400000)) : null;
@@ -124,7 +124,7 @@ export interface MilestoneResult {
 
 /** Days until a milestone, flagging overdue milestones. */
 export function milestoneCheck(input: MilestoneInput): MilestoneResult {
-  const milestone = new Date(input.milestone_date ?? input.milestoneDate).getTime();
+  const milestone = new Date(input.milestoneDate ?? input.milestoneDate).getTime();
   const asOf = new Date(input.asOf).getTime();
   if (!Number.isFinite(milestone) || !Number.isFinite(asOf)) {
     return { daysUntil: null, overdue: false, achieved: false };

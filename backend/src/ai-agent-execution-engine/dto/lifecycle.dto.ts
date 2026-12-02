@@ -8,6 +8,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ExecutionStatus } from '../entities/ai-agent-execution.entity';
 
 export enum LifecycleActionType {
   PAUSE = 'pause',

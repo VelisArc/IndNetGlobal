@@ -375,6 +375,20 @@ export class RealtimeCollaborationService {
 
   // ==================== PARTICIPANT MANAGEMENT ====================
 
+  async addParticipant(
+    sessionId: string,
+    participantDto: { userId: string; role?: ParticipantRole },
+    organizationId: string,
+    _addedByUserId: string,
+  ): Promise<ParticipantResponseDto> {
+    return this.joinSession(
+      sessionId,
+      { role: participantDto.role || ParticipantRole.VIEWER },
+      organizationId,
+      participantDto.userId,
+    );
+  }
+
   async joinSession(
     sessionId: string,
     joinDto: JoinSessionDto,
@@ -720,7 +734,7 @@ export class RealtimeCollaborationService {
       applied: true,
       context: {
         documentVersion: newRevision - 1,
-        documentSize: session.document.size,
+        documentLength: session.document.size,
         concurrentOps: Math.max(0, ot.serverRevision - clientRevision),
         transformTimeMs: 0,
         applyTimeMs: 0,
@@ -849,7 +863,7 @@ export class RealtimeCollaborationService {
         title: 'You were mentioned in a comment',
         body: `${participant.user?.first_name || 'Someone'} mentioned you in a comment`,
         priority: 'normal',
-        actionData: { sessionId, commentId: saved.id },
+        action_data: { sessionId, commentId: saved.id },
       });
     }
 
@@ -903,7 +917,15 @@ export class RealtimeCollaborationService {
     comment.content = updateDto.content || comment.content;
     comment.contentRich = updateDto.contentRich || comment.contentRich;
     comment.editedAt = new Date();
-    comment.formatting = updateDto.formatting || comment.formatting;
+    if (updateDto.formatting) {
+      comment.formatting = {
+        bold: updateDto.formatting.bold ?? comment.formatting?.bold ?? false,
+        italic: updateDto.formatting.italic ?? comment.formatting?.italic ?? false,
+        strikethrough: updateDto.formatting.strikethrough ?? comment.formatting?.strikethrough ?? false,
+        code: updateDto.formatting.code ?? comment.formatting?.code ?? false,
+        link: updateDto.formatting.link !== undefined ? updateDto.formatting.link : (comment.formatting?.link ?? null),
+      };
+    }
 
     const saved = await this.commentRepository.save(comment);
     return this.mapCommentToResponse(saved);
@@ -987,7 +1009,8 @@ export class RealtimeCollaborationService {
       });
     }
 
-    return this.commentRepository.save(comment);
+    const saved = await this.commentRepository.save(comment);
+    return this.mapCommentToResponse(saved);
   }
 
   // ==================== WHITEBOARD ====================
@@ -1145,7 +1168,7 @@ export class RealtimeCollaborationService {
         title: 'You were mentioned in chat',
         body: `${participant.user?.first_name || 'Someone'} mentioned you`,
         priority: 'normal',
-        actionData: { sessionId, messageId: saved.id },
+        action_data: { sessionId, messageId: saved.id },
       });
     }
 
@@ -1220,10 +1243,10 @@ export class RealtimeCollaborationService {
     await this.participantRepository.save(participant);
 
     // Broadcast cursor/selection changes
-    if (presence.cursor || presence.selection) {
+    if (presence.cursor || presence.cursor?.selection) {
       await this.broadcastPresenceEvent(sessionId, participantId, PresenceEventType.CURSOR_MOVE, {
         cursor: participant.presence.cursor,
-        selection: participant.presence.selection,
+        selection: participant.presence.cursor?.selection ?? null,
       });
     }
   }

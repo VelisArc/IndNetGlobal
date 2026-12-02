@@ -552,7 +552,7 @@ export class SoxService {
       sod: {
         open_conflicts: conflicts.filter((item) => item.status === 'open').length,
         high_risk: conflicts.filter(
-          (item) => item.status === 'open' && item.riskLevel === 'high',
+          (item) => item.status === 'open' && item.risk_level === 'high',
         ).length,
       },
       remediation_queue: ranked,

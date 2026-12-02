@@ -23,7 +23,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('AI/ML Platform - Experiments')
 @ApiBearerAuth()
-@Controller('ai-ml-platform/experiments')
+@Controller(['api/v1/ai-ml-platform/experiments', 'api/v1/private/ai-ml-platform/experiments', 'ai-ml-platform/experiments'])
 @UseGuards(JwtAuthGuard)
 export class MLExperimentController {
   constructor(private readonly experimentService: MLExperimentService) {}

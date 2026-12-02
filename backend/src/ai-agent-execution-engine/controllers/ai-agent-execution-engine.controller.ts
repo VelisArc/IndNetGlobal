@@ -28,8 +28,8 @@ import {
   BatchExecuteDto,
   CancelExecutionDto,
   RescheduleExecutionDto,
-  ExecutionStatus,
-  ExecutionTrigger,
+  ExecutionStatusType as ExecutionStatus,
+  ExecutionTriggerType as ExecutionTrigger,
 } from '../dto/execute-execution.dto';
 
 @ApiTags('AI Agent Execution Engine')
@@ -120,9 +120,9 @@ export class AiAgentExecutionEngineController {
     @Query('search') search?: string,
     @OrganizationContext() organizationId?: string,
   ) {
-    return this.executionEngineService.listExecutions(organizationId, {
-      status,
-      trigger,
+    return this.executionEngineService.listExecutions(organizationId || '', {
+      status: status as any,
+      trigger: trigger as any,
       page,
       limit,
       search,
@@ -135,8 +135,8 @@ export class AiAgentExecutionEngineController {
   @ApiQuery({ name: 'level', required: false })
   async getExecutionLogs(
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('level') level?: 'debug' | 'info' | 'warn' | 'error',
     @OrganizationContext() organizationId: string,
+    @Query('level') level?: 'debug' | 'info' | 'warn' | 'error',
   ) {
     return this.executionEngineService.getExecutionLogs(id, organizationId, level);
   }
@@ -146,8 +146,8 @@ export class AiAgentExecutionEngineController {
   @ApiOperation({ summary: 'Get execution metrics' })
   async getExecutionMetrics(
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('metricTypes') metricTypes?: string[],
     @OrganizationContext() organizationId: string,
+    @Query('metricTypes') metricTypes?: string[],
   ) {
     return this.executionEngineService.getExecutionMetrics(
       id,
@@ -291,7 +291,7 @@ export class AiAgentExecutionEngineController {
   ) {
     return this.executionEngineService.executeWorkflow(
       organizationId,
-      dto,
+      dto as any,
       req.user.id,
     );
   }
@@ -328,7 +328,7 @@ export class AiAgentExecutionEngineController {
   ) {
     return this.executionEngineService.bulkUpdateStatus(
       organizationId,
-      dto.updates,
+      dto.updates as any,
       req.user.id,
     );
   }
@@ -349,4 +349,5 @@ export class AiAgentExecutionEngineController {
       metricType ? [metricType] : undefined,
     );
   }
+
 }

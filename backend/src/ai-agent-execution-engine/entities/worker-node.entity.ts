@@ -10,6 +10,7 @@ import {
 
 export enum WorkerStatus {
   ONLINE = 'online',
+  IDLE = 'idle',
   OFFLINE = 'offline',
   BUSY = 'busy',
   MAINTENANCE = 'maintenance',
@@ -79,6 +80,9 @@ export class WorkerNode {
 
   @Column({ nullable: true })
   last_error: string;
+
+  @Column({ nullable: true })
+  current_task?: string;
 
   @Column({ type: 'simple-json', default: '{}' })
   labels: Record<string, string>;

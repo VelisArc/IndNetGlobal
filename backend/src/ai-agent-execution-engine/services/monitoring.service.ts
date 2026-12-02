@@ -12,6 +12,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   AiAgentExecution,
   ExecutionStatus,
+  ExecutionTrigger,
 } from '../entities/ai-agent-execution.entity';
 import { ExecutionMetric } from '../entities/execution-metric.entity';
 import { WorkerNode, WorkerStatus } from '../entities/worker-node.entity';
@@ -262,7 +263,7 @@ export class MonitoringService {
           avg_utilization: avgUtilization,
         },
         pools: {
-          total: pools.length,
+          total: poolsWithRegion.length,
           active: activePools,
           regions,
         },
@@ -351,8 +352,8 @@ export class MonitoringService {
     }>;
   }> {
     const anomalies: Array<{
-      type: string;
-      severity: string;
+      type: 'high_error_rate' | 'slow_executions' | 'resource_starvation' | 'worker_degradation';
+      severity: 'low' | 'medium' | 'high' | 'critical';
       description: string;
       affected_executions: string[];
       recommendation: string;
@@ -429,20 +430,23 @@ export class MonitoringService {
     // Determine overall health
     let overallHealth: 'healthy' | 'degraded' | 'critical' = 'healthy';
 
-    const execHealth = metrics.executions.success_rate > 0.95 ? 'healthy' : 
-                      metrics.executions.success_rate > 0.8 ? 'degraded' : 'critical';
+    const execHealth: 'healthy' | 'degraded' | 'critical' =
+      metrics.executions.success_rate > 0.95 ? 'healthy' :
+      metrics.executions.success_rate > 0.8 ? 'degraded' : 'critical';
     if (execHealth === 'critical') overallHealth = 'critical';
-    else if (execHealth === 'degraded' && overallHealth !== 'critical') overallHealth = 'degraded';
+    else if (execHealth === 'degraded' && (overallHealth as string) !== 'critical') overallHealth = 'degraded';
 
-    const workerHealth = metrics.resources.workers.avg_utilization < 0.8 ? 'healthy' :
-                        metrics.resources.workers.avg_utilization < 0.95 ? 'degraded' : 'critical';
+    const workerHealth: 'healthy' | 'degraded' | 'critical' =
+      metrics.resources.workers.avg_utilization < 0.8 ? 'healthy' :
+      metrics.resources.workers.avg_utilization < 0.95 ? 'degraded' : 'critical';
     if (workerHealth === 'critical') overallHealth = 'critical';
-    else if (workerHealth === 'degraded' && overallHealth !== 'critical') overallHealth = 'degraded';
+    else if (workerHealth === 'degraded' && (overallHealth as string) !== 'critical') overallHealth = 'degraded';
 
-    const queueHealth = metrics.infrastructure.queues.pending < 1000 ? 'healthy' :
-                       metrics.infrastructure.queues.pending < 5000 ? 'degraded' : 'critical';
+    const queueHealth: 'healthy' | 'degraded' | 'critical' =
+      metrics.infrastructure.queues.pending < 1000 ? 'healthy' :
+      metrics.infrastructure.queues.pending < 5000 ? 'degraded' : 'critical';
     if (queueHealth === 'critical') overallHealth = 'critical';
-    else if (queueHealth === 'degraded' && overallHealth !== 'critical') overallHealth = 'degraded';
+    else if (queueHealth === 'degraded' && (overallHealth as string) !== 'critical') overallHealth = 'degraded';
 
     // Collect issues from anomalies
     if (metrics.executions.success_rate < 0.9) {

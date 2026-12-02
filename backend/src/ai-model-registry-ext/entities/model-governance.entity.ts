@@ -220,7 +220,7 @@ export class ModelAccessLog {
   @Column({ type: 'jsonb', nullable: true })
   response_metadata: Record<string, any>;
 
-  @Column({ type: 'ip-address', nullable: true })
+  @Column({ type: 'text', nullable: true })
   ip_address: string;
 
   @Column({ type: 'text', nullable: true })

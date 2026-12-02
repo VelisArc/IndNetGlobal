@@ -151,6 +151,13 @@ export class RecruitmentController {
 
   /* ---------- Offers ---------- */
 
+  @Get('offers')
+  @Roles('admin', 'owner', 'member', 'viewer')
+  @ApiOperation({ summary: 'List offers' })
+  listOffers(@CurrentUser() user: any, @Query() query: any) {
+    return this.recruitment.listOffers(user.organization_id, query);
+  }
+
   @Post('offers')
   @Roles('admin', 'owner')
   @ApiOperation({ summary: 'Create a job offer' })

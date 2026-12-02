@@ -292,7 +292,8 @@ export class SecurityAuditService {
   ): Promise<void> {
     const result = await this.auditLogRepository
       .createQueryBuilder()
-      .delete(SecurityAuditLog)
+      .delete()
+      .from(SecurityAuditLog)
       .where('id = :eventId', { eventId })
       .andWhere('organization_id = :orgId', { orgId: organizationId })
       .execute();

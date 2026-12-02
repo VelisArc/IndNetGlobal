@@ -51,7 +51,7 @@ export class ContractExecution {
   })
   status: ExecutionStatus;
 
-  @Column({ type: 'varchar', length=200, name: 'executed_by', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'executed_by', nullable: true })
   executedBy: string | null;
 
   @Column({ type: 'text', name: 'execution_hash', nullable: true })

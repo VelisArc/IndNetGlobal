@@ -3,7 +3,8 @@ import {
   UseGuards, Request,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 
 import { MLFeatureStoreService } from '../services/ml-feature-store.service';
 import {
@@ -13,7 +14,7 @@ import {
 
 @ApiTags('ML Feature Store')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard, OrgScopeGuard)
 @Controller('api/v1/private/ml-feature-store')
 export class MLFeatureStoreController {
   constructor(private readonly service: MLFeatureStoreService) {}

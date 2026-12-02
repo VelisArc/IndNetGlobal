@@ -117,6 +117,15 @@ export class ForecastingController {
     });
   }
 
+  @Get('forecasts/:forecastId')
+  @Roles(...READ_ROLES)
+  getForecast(
+    @Req() req: any,
+    @Param('forecastId', ParseUUIDPipe) forecastId: string,
+  ) {
+    return this.forecastingService.getForecast(req.user.organization_id, forecastId);
+  }
+
   @Get('recommendations')
   @Roles(...READ_ROLES)
   listRecommendations(
@@ -410,9 +419,9 @@ export class ForecastingController {
       organization_id: req.user.organization_id,
       optimized_recommendations: recommendations.gaps.map(gap => ({
         item_id: gap.item_id,
-        reorder_point: gap.projected_demand || gap.gap,
-        safety_stock: gap.projected_demand * 0.25,
-        recommended_action: gap.recommended_action,
+        reorder_point: gap.demand || gap.gap,
+        safety_stock: gap.demand * 0.25,
+        recommended_action: gap.status,
       })),
       analysis_timestamp: new Date().toISOString(),
     };

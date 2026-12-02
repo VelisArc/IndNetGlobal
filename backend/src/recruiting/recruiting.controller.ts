@@ -96,6 +96,25 @@ export class RecruitingController {
     return this.recruiting.createCandidate(user.sub, user.organization_id, dto);
   }
 
+  @Get('applications')
+  @Roles('admin', 'owner', 'member', 'viewer')
+  @ApiOperation({ summary: 'List applications' })
+  listApplications(
+    @CurrentUser() user: any,
+    @Query('stage') stage?: string,
+    @Query('status') status?: string,
+    @Query('requisitionId') requisitionId?: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    return this.recruiting.listApplications(user.organization_id, {
+      stage: stage || status,
+      requisitionId,
+      page: Number(page),
+      limit: Number(limit),
+    });
+  }
+
   @Post('applications')
   @Roles('admin', 'owner', 'member')
   @ApiOperation({ summary: 'Create an application' })
@@ -119,6 +138,24 @@ export class RecruitingController {
     });
   }
 
+  @Get('interviews')
+  @Roles('admin', 'owner', 'member', 'viewer')
+  @ApiOperation({ summary: 'List interviews' })
+  listInterviews(
+    @CurrentUser() user: any,
+    @Query('status') status?: string,
+    @Query('applicationId') applicationId?: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    return this.recruiting.listInterviews(user.organization_id, {
+      status,
+      applicationId,
+      page: Number(page),
+      limit: Number(limit),
+    });
+  }
+
   @Post('interviews')
   @Roles('admin', 'owner', 'member')
   @ApiOperation({ summary: 'Schedule an interview' })
@@ -139,6 +176,24 @@ export class RecruitingController {
       recommendation: dto.recommendation,
       notes: dto.notes,
       actor_id: user.sub,
+    });
+  }
+
+  @Get('offers')
+  @Roles('admin', 'owner', 'member', 'viewer')
+  @ApiOperation({ summary: 'List offers' })
+  listOffers(
+    @CurrentUser() user: any,
+    @Query('status') status?: string,
+    @Query('applicationId') applicationId?: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    return this.recruiting.listOffers(user.organization_id, {
+      status,
+      applicationId,
+      page: Number(page),
+      limit: Number(limit),
     });
   }
 

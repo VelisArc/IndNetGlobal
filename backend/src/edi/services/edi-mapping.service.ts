@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { EdiMapping } from '../entities/edi-mapping.entity';
+import { EdiMapping, EdiMappingStatus } from '../entities/edi-mapping.entity';
 
 export type ApplyMappingInput = {
   ediData: Record<string, any>;
@@ -31,22 +31,23 @@ export class EdiMappingService {
   ): Promise<EdiMapping | null> {
     return this.mappingRepo.findOne({
       where: {
-        organization_id: orgId,
-        transaction_type: transactionType,
-        direction,
-        status: 'ACTIVE',
+        organizationId: orgId,
+        transactionType,
+        direction: direction.toLowerCase() as 'inbound' | 'outbound',
+        status: EdiMappingStatus.ACTIVE,
       },
-      order: { updated_at: 'DESC' },
+      order: { updatedAt: 'DESC' },
     });
   }
 
   async applyMapping(input: ApplyMappingInput): Promise<ApplyMappingResult> {
-    const { ediData, mapping, direction } = input;
+    const { ediData, mapping } = input;
     const mapped: Record<string, any> = {};
     const unmapped: Array<{ edi_segment: string; entity_field: string }> = [];
     const errors: Array<{ field: string; message: string }> = [];
 
-    const segmentMappings = mapping.segment_mappings || [];
+    const segmentMappings = (mapping as any).segment_mappings || [];
+    const lookupTables = (mapping as any).lookup_tables || {};
 
     for (const sm of segmentMappings) {
       const { edi_segment, entity_field, transform, default_value, required } = sm;
@@ -66,7 +67,7 @@ export class EdiMappingService {
       let mappedValue = sourceValue;
       if (transform) {
         try {
-          mappedValue = this.applyTransform(transform, sourceValue, mapping.lookup_tables);
+          mappedValue = this.applyTransform(transform, sourceValue, lookupTables);
         } catch (error) {
           errors.push({ field: entity_field, message: `Transform failed: ${(error as Error).message}` });
           continue;
@@ -77,14 +78,13 @@ export class EdiMappingService {
     }
 
     // Apply flat field mappings
-    const fieldMappings = mapping.field_mappings || {};
-    for (const [ediKey, entityField] of Object.entries(fieldMappings)) {
-      if (ediData[ediKey] !== undefined) {
-        mapped[entityField] = ediData[ediKey];
-      } else if (default_value_present(fieldMappings, ediKey)) {
-        // handled above
+    for (const fm of mapping.fieldMappings || []) {
+      if (ediData[fm.sourceField] !== undefined) {
+        mapped[fm.targetField] = ediData[fm.sourceField];
+      } else if (fm.defaultValue !== undefined) {
+        mapped[fm.targetField] = fm.defaultValue;
       } else {
-        unmapped.push({ edi_segment: ediKey, entity_field: entityField });
+        unmapped.push({ edi_segment: fm.sourceField, entity_field: fm.targetField });
       }
     }
 
@@ -100,16 +100,21 @@ export class EdiMappingService {
   ): Promise<EdiMapping> {
     const segmentMappings = this.defaultSegmentMappings(transactionType, direction, standard);
     const mapping = this.mappingRepo.create({
-      organization_id: orgId,
-      mapping_name: `Auto ${transactionType} ${direction}`,
-      transaction_type: transactionType,
-      direction,
-      status: 'DRAFT',
+      organizationId: orgId,
+      mappingName: `Auto ${transactionType} ${direction}`,
+      transactionType,
+      direction: direction.toLowerCase() as 'inbound' | 'outbound',
+      sourceProtocol: standard,
+      status: EdiMappingStatus.DRAFT,
       description: `Auto-generated skeleton mapping for ${standard} ${transactionType} (${direction})`,
-      segment_mappings: segmentMappings,
-      field_mappings: {},
-      lookup_tables: {},
-      usage_count: 0,
+      fieldMappings: segmentMappings.map((sm: any) => ({
+        sourceField: sm.edi_segment,
+        targetField: sm.entity_field,
+        transform: sm.transform,
+        defaultValue: sm.default_value,
+        required: Boolean(sm.required),
+      })),
+      createdBy: actorId,
     });
     const saved = await this.mappingRepo.save(mapping);
 
@@ -118,7 +123,7 @@ export class EdiMappingService {
   }
 
   async incrementUsage(orgId: string, mappingId: string) {
-    await this.mappingRepo.increment({ id: mappingId, organization_id: orgId }, 'usage_count', 1);
+    await this.mappingRepo.increment({ id: mappingId, organizationId: orgId }, 'usage_count', 1);
   }
 
   // ------------------------------------------------------------------

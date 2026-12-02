@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 
-import { ModelEntity } from '../entities/model.entity';
+import { ModelEntity, ModelStatus } from '../entities/model.entity';
 import { ModelVersionEntity, ModelVersionStatus } from '../entities/model-version.entity';
 import { ModelDeploymentEntity, DeploymentStatus } from '../entities/model-deployment.entity';
 import { ModelMetricsEntity, MetricType, MetricAggregation } from '../entities/model-metrics.entity';

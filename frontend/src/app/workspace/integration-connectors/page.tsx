@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Layout, Card, Table, Button, Tag, Input, Select, Tabs, Modal, Form, Space, Typography, Row, Col, Statistic, Badge, Alert, Divider, List, Avatar, Popover, Tooltip, Switch, TextArea, Spin, Empty, Dropdown } from 'antd';
+import { Layout, Card, Table, Button, Tag, Input, Select, Tabs, Modal, Form, Space, Typography, Row, Col, Statistic, Badge, Alert, Divider, List, Avatar, Popover, Tooltip, Switch, TextArea, Spin, Empty, Dropdown, message } from 'antd';
 import { PlusOutlined, EditOutlined, EyeOutlined, SearchOutlined, DownloadOutlined, ExclamationCircleOutlined, CheckCircleOutlined, ClockCircleOutlined, AlertOutlined, LinkOutlined, UnlinkOutlined, SyncOutlined, DatabaseOutlined, ApiOutlined, CloudOutlined, CodeOutlined, ReloadOutlined, DeleteOutlined, CopyOutlined, SettingOutlined, KeyOutlined, LockOutlined, UnlockOutlined, WifiOutlined, ServerOutlined, FileTextOutlined, LogOutOutlined, MailOutlined, PhoneOutlined, ContainerOutlined, BarcodeOutlined, QrcodeOutlined, SafetyCertificateOutlined, BankOutlined, ShoppingCartOutlined, UserOutlined, TeamOutlined, TruckOutlined, CreditCardOutlined, GlobalOutlined, MoreOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
@@ -151,13 +151,27 @@ export default function IntegrationConnectorsPage() {
   const queryClient = useQueryClient();
   const [form] = Form.useForm();
 
+  const parseJsonFields = (values: Record<string, any>) => {
+    const normalized = { ...values };
+    try {
+      for (const field of ['config', 'credentials', 'field_mappings', 'sync_config', 'webhook_config']) {
+        const value = normalized[field];
+        if (typeof value === 'string' && value.trim()) normalized[field] = JSON.parse(value);
+      }
+    } catch {
+      message.error('Configuration fields must contain valid JSON.');
+      throw new Error('Invalid JSON configuration');
+    }
+    return normalized;
+  };
+
   // Marketplace Connectors
   const { data: connectorsData, isLoading: connectorsLoading } = useQuery({
     queryKey: ['connectors', connectorFilters],
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(connectorFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/integration-connectors/connectors?${params}`);
+      const res = await apiClient.get(`/smart-integration-hub/connectors?${params}`);
       return res.data as ConnectorResponse;
     },
   });
@@ -168,14 +182,14 @@ export default function IntegrationConnectorsPage() {
     queryFn: async () => {
       const params = new URLSearchParams();
       Object.entries(instanceFilters).forEach(([k, v]) => v && params.append(k, String(v)));
-      const res = await apiClient.get(`/private/integration-connectors/instances?${params}`);
+      const res = await apiClient.get(`/smart-integration-hub/instances?${params}`);
       return res.data as InstanceResponse;
     },
   });
 
   const installMutation = useMutation({
     mutationFn: ({ connectorId, data }: { connectorId: string; data: Partial<ConnectorInstance> }) => 
-      apiClient.post(`/private/integration-connectors/connectors/${connectorId}/install`, data),
+      apiClient.post(`/smart-integration-hub/connectors/${connectorId}/install`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['connector-instances'] });
       setModalVisible(false);
@@ -184,7 +198,7 @@ export default function IntegrationConnectorsPage() {
 
   const updateInstanceMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<ConnectorInstance> }) => 
-      apiClient.put(`/private/integration-connectors/instances/${id}`, data),
+      apiClient.put(`/smart-integration-hub/instances/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['connector-instances'] });
       setModalVisible(false);
@@ -193,14 +207,14 @@ export default function IntegrationConnectorsPage() {
   });
 
   const testConnectionMutation = useMutation({
-    mutationFn: (instanceId: string) => apiClient.post(`/private/integration-connectors/instances/${instanceId}/test`),
+    mutationFn: (instanceId: string) => apiClient.post(`/smart-integration-hub/instances/${instanceId}/test`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['connector-instances'] });
     },
   });
 
   const syncMutation = useMutation({
-    mutationFn: (instanceId: string) => apiClient.post(`/private/integration-connectors/instances/${instanceId}/sync`),
+    mutationFn: (instanceId: string) => apiClient.post(`/smart-integration-hub/instances/${instanceId}/sync`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['connector-instances'] });
     },
@@ -222,9 +236,9 @@ export default function IntegrationConnectorsPage() {
 
   const handleSubmit = (values: any) => {
     if (editingInstance) {
-      updateInstanceMutation.mutate({ id: editingInstance.id, data: values });
+      updateInstanceMutation.mutate({ id: editingInstance.id, data: parseJsonFields(values) });
     } else if (selectedConnector) {
-      installMutation.mutate({ connectorId: selectedConnector.id, data: values });
+      installMutation.mutate({ connectorId: selectedConnector.id, data: parseJsonFields(values) });
     }
   };
 
@@ -501,7 +515,7 @@ export default function IntegrationConnectorsPage() {
         width={700}
         footer={[
           <Button key="back" onClick={() => { setModalVisible(false); setSelectedConnector(null); }}>Cancel</Button>,
-          <Button key="submit" type="primary" loading={installMutation.isPending} onClick={() => form.validateFields().then(values => { installMutation.mutate({ connectorId: selectedConnector!.id, data: values }); }).catch(() => {})}>
+          <Button key="submit" type="primary" loading={installMutation.isPending} onClick={() => form.validateFields().then(values => { installMutation.mutate({ connectorId: selectedConnector!.id, data: parseJsonFields(values) }); }).catch(() => {})}>
             Install
           </Button>,
         ]}
@@ -523,7 +537,7 @@ export default function IntegrationConnectorsPage() {
         width={900}
         footer={[
           <Button key="back" onClick={() => { setModalVisible(false); setEditingInstance(null); }}>Cancel</Button>,
-          <Button key="submit" type="primary" loading={updateInstanceMutation.isPending} onClick={() => form.validateFields().then(values => { updateInstanceMutation.mutate({ id: editingInstance!.id, data: values }); }).catch(() => {})}>
+          <Button key="submit" type="primary" loading={updateInstanceMutation.isPending} onClick={() => form.validateFields().then(values => { updateInstanceMutation.mutate({ id: editingInstance!.id, data: parseJsonFields(values) }); }).catch(() => {})}>
             Save
           </Button>,
         ]}

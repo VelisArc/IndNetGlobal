@@ -39,7 +39,7 @@ import { ModelEntity } from '../ai-model-registry/entities/model.entity';
       CostOptimizationRecommendation,
       ModelPricingTier,
     ]),
-    ScheduleModule.forFeature(),
+    ScheduleModule.forRoot(),
   ],
   controllers: [AiModelRegistryExtendedController],
   providers: [AiModelRegistryExtendedService],

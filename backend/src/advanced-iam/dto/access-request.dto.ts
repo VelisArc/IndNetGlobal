@@ -5,6 +5,9 @@ import {
   IsOptional,
   IsDateString,
   IsEnum,
+  IsObject,
+  IsBoolean,
+  IsNumber,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';

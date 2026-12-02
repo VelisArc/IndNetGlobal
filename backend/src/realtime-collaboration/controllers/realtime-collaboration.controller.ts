@@ -7,19 +7,32 @@ export class RealtimeCollaborationController {
 
   @Get('sessions')
   async listSessions(@Query('orgId') orgId: string) {
-    return this.service.listSessions(orgId);
+    return this.service.getSessions({}, orgId);
   }
 
   @Post('sessions')
   async createSession(@Query('orgId') orgId: string, @Body() body: any) {
-    return this.service.createSession(orgId, body);
+    return this.service.createSession(body, orgId, body?.userId ?? 'system');
   }
 
   @Post('presence')
-  async updatePresence(@Body() body: { userId: string; sessionId?: string; status?: string }) {
-    return this.service.updatePresence(body.userId, {
-      sessionId: body.sessionId ?? '',
-      status: (body.status as any) ?? 'online',
-    });
+  async updatePresence(
+    @Body()
+    body: {
+      userId: string;
+      sessionId?: string;
+      participantId?: string;
+      organizationId?: string;
+      status?: string;
+      presence?: any;
+    },
+  ) {
+    return this.service.updatePresence(
+      body.sessionId ?? '',
+      body.participantId ?? body.userId,
+      body.presence ?? {},
+      body.organizationId ?? '',
+      body.userId,
+    );
   }
 }

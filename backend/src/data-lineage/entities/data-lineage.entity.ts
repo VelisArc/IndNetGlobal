@@ -33,10 +33,10 @@ export enum TransformationType {
 }
 
 @Entity({ name: 'dl_data_lineage' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'source_asset_id'])
-@Index(['organization_id', 'target_asset_id'])
-@Index(['organization_id', 'lineage_type'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'sourceAssetId'])
+@Index(['organizationId', 'targetAssetId'])
+@Index(['organizationId', 'lineageType'])
 export class DataLineage {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -47,13 +47,13 @@ export class DataLineage {
   @Column({ type: 'uuid', name: 'source_asset_id' })
   sourceAssetId: string;
 
-  @Column({ type: 'varchar', length=200, name='source_asset_name', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'source_asset_name', nullable: true })
   sourceAssetName: string | null;
 
   @Column({ type: 'uuid', name: 'target_asset_id' })
   targetAssetId: string;
 
-  @Column({ type: 'varchar', length=200, name='target_asset_name', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'target_asset_name', nullable: true })
   targetAssetName: string | null;
 
   @Column({
@@ -71,10 +71,10 @@ export class DataLineage {
   })
   status: LineageStatus;
 
-  @Column({ type: 'varchar', length=200, name='source_column', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'source_column', nullable: true })
   sourceColumn: string | null;
 
-  @Column({ type: 'varchar', length=200, name='target_column', nullable: true })
+  @Column({ type: 'varchar', length: 200, name: 'target_column', nullable: true })
   targetColumn: string | null;
 
   @Column({
@@ -85,28 +85,28 @@ export class DataLineage {
   })
   transformationType: TransformationType;
 
-  @Column({ type: 'text', name='transformation_logic', nullable: true })
+  @Column({ type: 'text', name: 'transformation_logic', nullable: true })
   transformationLogic: string | null;
 
-  @Column({ type: 'jsonb', name='transformation_config', default: '{}' })
+  @Column({ type: 'jsonb', name: 'transformation_config', default: '{}' })
   transformationConfig: Record<string, unknown>;
 
-  @Column({ type: 'varchar', length=500, name='job_id', nullable: true })
+  @Column({ type: 'varchar', length: 500, name: 'job_id', nullable: true })
   jobId: string | null;
 
-  @Column({ type: 'varchar', length=500, name='job_name', nullable: true })
+  @Column({ type: 'varchar', length: 500, name: 'job_name', nullable: true })
   jobName: string | null;
 
-  @Column({ type: 'jsonb', name='metadata', default: '{}' })
+  @Column({ type: 'jsonb', name: 'metadata', default: '{}' })
   metadata: Record<string, unknown>;
 
-  @Column({ type: 'boolean', name='is_automated', default: false })
+  @Column({ type: 'boolean', name: 'is_automated', default: false })
   isAutomated: boolean;
 
-  @Column({ type: 'timestamp with time zone', name='last_validated_at', nullable: true })
+  @Column({ type: 'timestamp with time zone', name: 'last_validated_at', nullable: true })
   lastValidatedAt: Date | null;
 
-  @Column({ type: 'uuid', name='created_by' })
+  @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 
   @CreateDateColumn({ name: 'created_at' })

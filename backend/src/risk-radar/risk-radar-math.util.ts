@@ -109,7 +109,7 @@ export class RiskRadarMathUtil {
     };
   }
 
-  bandFor(composite: number, tolerance?: Record<string, number>): RiskSeverityBand {
+  bandFor(composite: number, tolerance?: { acceptable?: number; escalation?: number; critical?: number }): RiskSeverityBand {
     const evalTolerance = {
       acceptable: tolerance?.acceptable ?? 25,
       escalation: tolerance?.escalation ?? 50,

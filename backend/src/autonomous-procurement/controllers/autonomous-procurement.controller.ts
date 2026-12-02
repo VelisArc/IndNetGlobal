@@ -17,6 +17,7 @@ import { AutonomousProcurementService } from '../services/autonomous-procurement
 import { AutonomousProcurementPolicy, ProcurementPolicyStatus, ProcurementAutomationLevel } from '../entities/autonomous-procurement-policy.entity';
 import { AutonomousProcurementExecution, AutonomousExecutionStatus, ExecutionTriggerType } from '../entities/autonomous-procurement-execution.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -24,8 +25,8 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('Autonomous Procurement')
 @ApiBearerAuth()
-@Controller('autonomous-procurement')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller(['api/v1/private/autonomous-procurement', 'autonomous-procurement'])
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
 export class AutonomousProcurementController {
   constructor(private readonly service: AutonomousProcurementService) {}
 

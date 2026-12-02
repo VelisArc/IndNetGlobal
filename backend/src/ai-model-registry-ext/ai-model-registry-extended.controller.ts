@@ -248,9 +248,20 @@ export class AiModelRegistryExtendedController {
     return this.service.getGovernanceRequirements(organizationId, modelId);
   }
 
+  @Get('models/:modelId/compliance-audits')
+  @Roles('owner', 'admin', 'ml_engineer', 'viewer', 'compliance')
+  @ApiOperation({ summary: 'List compliance audits for a model' })
+  @ApiResponse({ status: 200 })
+  async listComplianceAudits(
+    @CurrentOrg() organizationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+  ) {
+    return this.service.listComplianceAudits(organizationId, modelId);
+  }
+
   @ApiOperation({ summary: 'Create compliance audit' })
   @ApiResponse({ status: 201 })
-  @Post('models/:modelId/compliance-audit')
+  @Post(['models/:modelId/compliance-audit', 'models/:modelId/compliance-audits'])
   async createComplianceAudit(
     @CurrentOrg() organizationId: string,
     @Param('modelId', ParseUUIDPipe) modelId: string,

@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Inject,
+  Optional,
   Logger,
   NotFoundException,
   BadRequestException,
@@ -59,7 +61,7 @@ export class DataLineageService {
     @InjectRepository(DataCatalog)
     private readonly catalogRepo: Repository<DataCatalog>,
     private readonly audit: AuditService,
-    @Inject(WebhooksService) private readonly webhooks?: WebhooksService,
+    @Inject(WebhooksService) @Optional() private readonly webhooks?: WebhooksService,
   ) {}
 
   private async log(
@@ -106,20 +108,20 @@ export class DataLineageService {
     actorId?: string,
   ): Promise<DataAsset> {
     const existing = await this.assetRepo.findOne({
-      where: { qualified_name: dto.qualified_name, organization_id: orgId },
+      where: { qualifiedName: dto.qualified_name, organizationId: orgId },
     });
     if (existing) {
       throw new ConflictException(`Asset ${dto.qualified_name} already exists`);
     }
 
     const asset = this.assetRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       name: dto.name,
       description: dto.description || null,
-      asset_type: dto.asset_type,
-      qualified_name: dto.qualified_name,
+      assetType: dto.asset_type,
+      qualifiedName: dto.qualified_name,
       status: AssetStatus.ACTIVE,
-      sensitivity_level: dto.sensitivity_level || SensitivityLevel.INTERNAL,
+      sensitivityLevel: dto.sensitivity_level || SensitivityLevel.INTERNAL,
       location: dto.location || null,
       schema: dto.schema || {},
       properties: dto.properties || {},
@@ -127,18 +129,18 @@ export class DataLineageService {
       owners: dto.owners || [],
       stewards: dto.stewards || [],
       metadata: dto.metadata || {},
-      created_by: actorId || '',
-    } as any);
+      createdBy: actorId || '',
+    });
 
-    const saved: DataAsset = await this.assetRepo.save(asset);
+    const saved = await this.assetRepo.save(asset);
     await this.log(orgId, actorId, 'dl.asset.created', 'dl_data_asset', saved.id, {
-      qualified_name: saved.qualified_name,
-      type: saved.asset_type,
+      qualified_name: saved.qualifiedName,
+      type: saved.assetType,
     });
     await this.emit(orgId, 'dl.asset.created', {
       asset_id: saved.id,
-      qualified_name: saved.qualified_name,
-      type: saved.asset_type,
+      qualified_name: saved.qualifiedName,
+      type: saved.assetType,
     });
     return saved;
   }
@@ -189,7 +191,7 @@ export class DataLineageService {
 
   async getAsset(orgId: string, id: string): Promise<DataAsset> {
     const asset = await this.assetRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!asset) throw new NotFoundException('Data asset not found');
     return asset;
@@ -224,14 +226,14 @@ export class DataLineageService {
     const asset = await this.getAsset(orgId, id);
     await this.assetRepo.remove(asset);
     await this.log(orgId, actorId, 'dl.asset.deleted', 'dl_data_asset', id, {
-      qualified_name: asset.qualified_name,
+      qualified_name: asset.qualifiedName,
     });
     return { deleted: true };
   }
 
   async getAssetSummary(orgId: string): Promise<AssetSummary> {
     const assets = await this.assetRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<AssetStatus, number> = {
@@ -286,36 +288,36 @@ export class DataLineageService {
     actorId?: string,
   ): Promise<DataLineage> {
     const sourceAsset = await this.assetRepo.findOne({
-      where: { id: dto.source_asset_id, organization_id: orgId },
+      where: { id: dto.source_asset_id, organizationId: orgId },
     });
     if (!sourceAsset) throw new NotFoundException('Source data asset not found');
 
     const targetAsset = await this.assetRepo.findOne({
-      where: { id: dto.target_asset_id, organization_id: orgId },
+      where: { id: dto.target_asset_id, organizationId: orgId },
     });
     if (!targetAsset) throw new NotFoundException('Target data asset not found');
 
     const lineage = this.lineageRepo.create({
-      organization_id: orgId,
-      source_asset_id: dto.source_asset_id,
-      source_asset_name: dto.source_asset_name || sourceAsset.name,
-      target_asset_id: dto.target_asset_id,
-      target_asset_name: dto.target_asset_name || targetAsset.name,
-      lineage_type: dto.lineage_type,
+      organizationId: orgId,
+      sourceAssetId: dto.source_asset_id,
+      sourceAssetName: dto.source_asset_name || sourceAsset.name,
+      targetAssetId: dto.target_asset_id,
+      targetAssetName: dto.target_asset_name || targetAsset.name,
+      lineageType: dto.lineage_type,
       status: LineageStatus.ACTIVE,
-      source_column: dto.source_column || null,
-      target_column: dto.target_column || null,
-      transformation_type: dto.transformation_type || TransformationType.COPY,
-      transformation_logic: dto.transformation_logic || null,
-      transformation_config: dto.transformation_config || {},
-      job_id: dto.job_id || null,
-      job_name: dto.job_name || null,
+      sourceColumn: dto.source_column || null,
+      targetColumn: dto.target_column || null,
+      transformationType: dto.transformation_type || TransformationType.COPY,
+      transformationLogic: dto.transformation_logic || null,
+      transformationConfig: dto.transformation_config || {},
+      jobId: dto.job_id || null,
+      jobName: dto.job_name || null,
       metadata: dto.metadata || {},
-      is_automated: dto.is_automated || false,
-      created_by: actorId || '',
-    } as any);
+      isAutomated: dto.is_automated || false,
+      createdBy: actorId || '',
+    });
 
-    const saved: DataLineage = await this.lineageRepo.save(lineage);
+    const saved = await this.lineageRepo.save(lineage);
 
     await this.log(orgId, actorId, 'dl.lineage.created', 'dl_data_lineage', saved.id, {
       source_asset_id: dto.source_asset_id,
@@ -373,7 +375,7 @@ export class DataLineageService {
 
   async getLineageSummary(orgId: string): Promise<LineageSummary> {
     const lineage = await this.lineageRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<LineageStatus, number> = {
@@ -412,11 +414,11 @@ export class DataLineageService {
     const asset = await this.getAsset(orgId, assetId);
 
     const upstream = await this.lineageRepo.find({
-      where: { organization_id: orgId, target_asset_id: assetId, status: LineageStatus.ACTIVE },
+      where: { organizationId: orgId, targetAssetId: assetId, status: LineageStatus.ACTIVE },
     });
 
     const downstream = await this.lineageRepo.find({
-      where: { organization_id: orgId, source_asset_id: assetId, status: LineageStatus.ACTIVE },
+      where: { organizationId: orgId, sourceAssetId: assetId, status: LineageStatus.ACTIVE },
     });
 
     const nodes = new Map<string, { id: string; name: string; type: string }>();
@@ -430,16 +432,16 @@ export class DataLineageService {
 
     for (const u of upstream) {
       const sourceAsset = await this.assetRepo.findOne({
-        where: { id: u.source_asset_id, organization_id: orgId },
+        where: { id: u.sourceAssetId, organizationId: orgId },
       });
       if (sourceAsset) {
-        nodes.set(u.source_asset_id, {
-          id: u.source_asset_id,
-          name: u.source_asset_name || sourceAsset.name,
+        nodes.set(u.sourceAssetId, {
+          id: u.sourceAssetId,
+          name: u.sourceAssetName || sourceAsset.name,
           type: sourceAsset.assetType,
         });
         edges.push({
-          source: u.source_asset_id,
+          source: u.sourceAssetId,
           target: assetId,
           type: u.lineageType,
         });
@@ -448,17 +450,17 @@ export class DataLineageService {
 
     for (const d of downstream) {
       const targetAsset = await this.assetRepo.findOne({
-        where: { id: d.target_asset_id, organization_id: orgId },
+        where: { id: d.targetAssetId, organizationId: orgId },
       });
       if (targetAsset) {
-        nodes.set(d.target_asset_id, {
-          id: d.target_asset_id,
-          name: d.target_asset_name || targetAsset.name,
+        nodes.set(d.targetAssetId, {
+          id: d.targetAssetId,
+          name: d.targetAssetName || targetAsset.name,
           type: targetAsset.assetType,
         });
         edges.push({
           source: assetId,
-          target: d.target_asset_id,
+          target: d.targetAssetId,
           type: d.lineageType,
         });
       }
@@ -480,33 +482,33 @@ export class DataLineageService {
     actorId?: string,
   ): Promise<DataImpact> {
     const sourceAsset = await this.assetRepo.findOne({
-      where: { id: dto.source_asset_id, organization_id: orgId },
+      where: { id: dto.source_asset_id, organizationId: orgId },
     });
     if (!sourceAsset) throw new NotFoundException('Source data asset not found');
 
     const impact = this.impactRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       title: dto.title,
       description: dto.description || null,
-      impact_type: dto.impact_type,
+      impactType: dto.impact_type,
       severity: dto.severity,
       status: ImpactStatus.OPEN,
-      source_asset_id: dto.source_asset_id,
-      source_asset_name: dto.source_asset_name || sourceAsset.name,
-      downstream_assets: dto.downstream_assets || [],
-      affected_pipelines: dto.affected_pipelines || [],
-      affected_reports: dto.affected_reports || [],
-      mitigation_plan: dto.mitigation_plan || null,
-      assigned_to: dto.assigned_to || null,
-      assigned_to_name: dto.assigned_to_name || null,
-      detected_at: new Date(),
+      sourceAssetId: dto.source_asset_id,
+      sourceAssetName: dto.source_asset_name || sourceAsset.name,
+      downstreamAssets: dto.downstream_assets || [],
+      affectedPipelines: dto.affected_pipelines || [],
+      affectedReports: dto.affected_reports || [],
+      mitigationPlan: dto.mitigation_plan || null,
+      assignedTo: dto.assigned_to || null,
+      assignedToName: dto.assigned_to_name || null,
+      detectedAt: new Date(),
       metadata: dto.metadata || {},
-      created_by: actorId || '',
-    } as any);
+      createdBy: actorId || '',
+    });
 
-    impact.affected_assets_count = impact.downstream_assets.length;
+    impact.affectedAssetsCount = impact.downstreamAssets.length;
 
-    const saved: DataImpact = await this.impactRepo.save(impact);
+    const saved = await this.impactRepo.save(impact);
     await this.log(orgId, actorId, 'dl.impact.created', 'dl_data_impact', saved.id, {
       source_asset_id: dto.source_asset_id,
       severity: dto.severity,
@@ -565,7 +567,7 @@ export class DataLineageService {
 
   async getImpactSummary(orgId: string): Promise<ImpactSummary> {
     const impacts = await this.impactRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<ImpactStatus, number> = {
@@ -608,13 +610,13 @@ export class DataLineageService {
     actorId?: string,
   ): Promise<DataImpact> {
     const impact = await this.impactRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!impact) throw new NotFoundException('Data impact not found');
 
     impact.status = ImpactStatus.RESOLVED;
-    impact.resolution_notes = resolutionNotes;
-    impact.resolved_at = new Date();
+    impact.resolutionNotes = resolutionNotes;
+    impact.resolvedAt = new Date();
 
     const saved = await this.impactRepo.save(impact);
     await this.log(orgId, actorId, 'dl.impact.resolved', 'dl_data_impact', id, {
@@ -633,22 +635,22 @@ export class DataLineageService {
     actorId?: string,
   ): Promise<DataCatalog> {
     const entry = this.catalogRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       name: dto.name,
       description: dto.description || null,
-      entry_type: dto.entry_type,
-      asset_url: dto.asset_url || null,
+      entryType: dto.entry_type,
+      assetUrl: dto.asset_url || null,
       schema: dto.schema || {},
-      sample_data: dto.sample_data || [],
+      sampleData: dto.sample_data || [],
       tags: dto.tags || [],
-      business_terms: dto.business_terms || [],
+      businessTerms: dto.business_terms || [],
       owners: dto.owners || [],
       metadata: dto.metadata || {},
-      is_featured: dto.is_featured || false,
-      created_by: actorId || '',
-    } as any);
+      isFeatured: dto.is_featured || false,
+      createdBy: actorId || '',
+    });
 
-    const saved: DataCatalog = await this.catalogRepo.save(entry);
+    const saved = await this.catalogRepo.save(entry);
     await this.log(orgId, actorId, 'dl.catalog.created', 'dl_data_catalog', saved.id, {
       name: dto.name,
       type: dto.entry_type,
@@ -656,7 +658,7 @@ export class DataLineageService {
     await this.emit(orgId, 'dl.catalog.created', {
       catalog_id: saved.id,
       name: saved.name,
-      type: saved.entry_type,
+      type: saved.entryType,
     });
     return saved;
   }
@@ -705,7 +707,7 @@ export class DataLineageService {
 
   async getCatalogSummary(orgId: string): Promise<CatalogSummary> {
     const entries = await this.catalogRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byType: Record<CatalogEntryType, number> = {

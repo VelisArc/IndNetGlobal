@@ -13,7 +13,8 @@ import {
   Request,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgScopeGuard } from '../../guards/org-scope.guard';
 
 import { AISupplierRiskIntelligenceService } from '../services/ai-supplier-risk-intelligence.service';
 import {
@@ -42,7 +43,7 @@ import {
 
 @ApiTags('AI Supplier Risk Intelligence')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard, OrgScopeGuard)
 @Controller('api/v1/private/ai-supplier-risk')
 export class AISupplierRiskIntelligenceController {
   constructor(private readonly riskService: AISupplierRiskIntelligenceService) {}

@@ -26,7 +26,7 @@ import { User } from '../../iam/entities/user.entity';
 
 @ApiTags('AI/ML Platform - Feature Store')
 @ApiBearerAuth()
-@Controller('ai-ml-platform/feature-store')
+@Controller(['api/v1/ai-ml-platform/feature-store', 'api/v1/private/ai-ml-platform/feature-store', 'ai-ml-platform/feature-store'])
 @UseGuards(JwtAuthGuard)
 export class MLFeatureController {
   constructor(private readonly featureService: MLFeatureStoreService) {}

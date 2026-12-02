@@ -5,9 +5,12 @@ import {
   IsIn,
   IsInt,
   IsNumber,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
+  MinLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -30,7 +33,8 @@ const APPROVAL_STATUS = ['pending', 'approved', 'rejected'];
 
 export class CreateProductConfigurationDto {
   @IsString()
-  @IsUUID('4', { message: 'code is required' })
+  @MinLength(1)
+  @MaxLength(40)
   code!: string;
 
   @IsString()
@@ -180,8 +184,7 @@ export class CreateConfigurationRuleDto {
   product_id!: string;
 
   @IsIn(RULE_TYPES)
-  @IsOptional()
-  rule_type?: string;
+  rule_type!: string;
 
   @IsString()
   name!: string;
@@ -190,11 +193,11 @@ export class CreateConfigurationRuleDto {
   @IsOptional()
   description?: string;
 
-  @IsOptional()
-  condition?: Record<string, unknown>;
+  @IsNotEmpty()
+  condition!: Record<string, unknown>;
 
-  @IsOptional()
-  action?: Record<string, unknown>;
+  @IsNotEmpty()
+  action!: Record<string, unknown>;
 
   @IsInt()
   @IsOptional()
@@ -259,14 +262,13 @@ export class CreatePricingRuleDto {
   description?: string;
 
   @IsIn(PRICING_RULE_TYPES)
-  @IsOptional()
-  rule_type?: string;
+  rule_type!: string;
 
-  @IsOptional()
-  condition?: Record<string, unknown>;
+  @IsNotEmpty()
+  condition!: Record<string, unknown>;
 
-  @IsOptional()
-  adjustment?: Record<string, unknown>;
+  @IsNotEmpty()
+  adjustment!: Record<string, unknown>;
 
   @IsInt()
   @IsOptional()
@@ -351,8 +353,8 @@ export class ConfigureRequestDto {
   @IsUUID()
   product_id!: string;
 
-  @IsOptional()
-  selections?: Record<string, unknown>;
+  @IsNotEmpty()
+  selections!: Record<string, string>;
 }
 
 /* ------------------------------------------------------------- quotes */

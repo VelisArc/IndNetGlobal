@@ -62,6 +62,18 @@ export class TaskQueue {
   };
 
   @Column({ type: 'simple-json', default: '{}' })
+  retry_policy: {
+    attempt: number;
+    max_attempts: number;
+    backoff_multiplier: number;
+    initial_delay_ms: number;
+    max_delay_ms: number;
+    retryable_errors: string[];
+    non_retryable_errors: string[];
+    next_retry_at: Date | null;
+  };
+
+  @Column({ type: 'simple-json', default: '{}' })
   dead_letter_info: {
     reason: string;
     final_error: string;

@@ -57,7 +57,7 @@ export class SupplyChainOrchestrationService {
         ...createNodeDto,
         organizationId,
         createdById: userId,
-        nodeId: this.generateNodeId(organizationId, createNodeDto.nodeType),
+        nodeId: await this.generateNodeId(organizationId, createNodeDto.nodeType),
         createdAt: new Date(),
         updatedAt: new Date(),
       });

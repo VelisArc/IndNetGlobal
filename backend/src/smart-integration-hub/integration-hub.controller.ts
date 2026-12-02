@@ -27,8 +27,8 @@ export class IntegrationHubController {
   // Connectors (templates)
   // --------------------------------------------------------------
   @Get('connectors')
-  listConnectors() {
-    return this.hub.listConnectors();
+  listConnectors(@Query() query: { search?: string; type?: string; category?: string; status?: string; page?: string; limit?: string }) {
+    return this.hub.listConnectors({ ...query, page: Number(query.page) || 1, limit: Number(query.limit) || 20 });
   }
 
   @Get('connectors/:id')
@@ -46,8 +46,15 @@ export class IntegrationHubController {
   // Instances
   // --------------------------------------------------------------
   @Get('instances')
-  listInstances(@Req() req: any) {
-    return this.hub.listInstances(req.user.organization_id);
+  listInstances(
+    @Req() req: any,
+    @Query() query: { search?: string; status?: string; connector_id?: string; page?: string; limit?: string },
+  ) {
+    return this.hub.listInstances(req.user.organization_id, {
+      ...query,
+      page: Number(query.page) || 1,
+      limit: Number(query.limit) || 20,
+    });
   }
 
   @Post('connectors/:connectorId/install')

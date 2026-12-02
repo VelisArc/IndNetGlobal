@@ -1,9 +1,9 @@
-export { UpdateCustomerHealthScoreDto } from './update-customer-health-score.dto';
-export { CreateChurnPredictionDto } from './create-churn-prediction.dto';
-export { CreateSuccessPlaybookDto } from './create-success-playbook.dto';
-export { CreateHealthInterventionDto } from './create-health-intervention.dto';
-export { CreateCustomerSegmentationDto } from './create-customer-segmentation.dto';
-export { RecordHealthMetricDto } from './record-health-metric.dto';
-export { HealthScoreQueryDto } from './health-score-query.dto';
-export { ChurnPredictionQueryDto } from './churn-prediction-query.dto';
-export { InterventionQueryDto } from './intervention-query.dto';
+export type { UpdateCustomerHealthScoreDto } from './update-customer-health-score.dto';
+export type { CreateChurnPredictionDto } from './create-churn-prediction.dto';
+export type { CreateSuccessPlaybookDto } from './create-success-playbook.dto';
+export type { CreateHealthInterventionDto } from './create-health-intervention.dto';
+export type { CreateCustomerSegmentationDto } from './create-customer-segmentation.dto';
+export type { RecordHealthMetricDto } from './record-health-metric.dto';
+export type { HealthScoreQueryDto } from './health-score-query.dto';
+export type { ChurnPredictionQueryDto } from './churn-prediction-query.dto';
+export type { InterventionQueryDto } from './intervention-query.dto';

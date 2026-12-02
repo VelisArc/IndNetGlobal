@@ -472,6 +472,10 @@ export class AiAgentMarketplaceService {
     return version;
   }
 
+  async findInstallationById(installationId: string): Promise<AiAgentInstallation | null> {
+    return this.installationRepository.findOne({ where: { id: installationId } });
+  }
+
   async createInstallation(
     organizationId: string,
     createInstallationDto: CreateInstallationDto,
@@ -896,6 +900,30 @@ export class AiAgentMarketplaceService {
           : 0,
       },
     };
+  }
+
+  async listExecutions(
+    organizationId: string,
+    filters: { page?: number; limit?: number; status?: ExecutionStatus } = {},
+  ): Promise<{ data: AiAgentExecution[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, Math.trunc(filters.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Math.trunc(filters.limit ?? 20)));
+    const query = this.executionRepository
+      .createQueryBuilder('execution')
+      .leftJoinAndSelect('execution.installation', 'installation')
+      .where('execution.organizationId = :organizationId', { organizationId });
+
+    if (filters.status) {
+      query.andWhere('execution.status = :status', { status: filters.status });
+    }
+
+    const [data, total] = await query
+      .orderBy('execution.createdAt', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return { data, total, page, limit };
   }
 
   @Cron(CronExpression.EVERY_HOUR)

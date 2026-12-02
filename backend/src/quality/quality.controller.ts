@@ -27,7 +27,7 @@ import {
   InspectionDisposition,
 } from './entities/quality-inspection.entity';
 import { QualityNcr, NcrStatus, NcrSeverity } from './entities/quality-ncr.entity';
-import { QualityAuditTrail, AUDIT_ACTIONS } from './entities/quality-audit.entity';
+import { QualityAuditTrail, type AuditAction } from './entities/quality-audit.entity';
 import { QualityAlert, type AlertSeverity, type AlertStatus, type AlertType } from './entities/quality-alert.entity';
 import { QualityMetric, type MetricType } from './entities/quality-metrics.entity';
 
@@ -129,7 +129,7 @@ export class QualityController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   getAuditTrail(
     @Req() req: any,
-    @Query('action') action?: AUDIT_ACTIONS,
+    @Query('action') action?: AuditAction,
     @Query('resource_type') resource_type?: string,
     @Query('user_id') user_id?: string,
     @Query('from') from?: Date,

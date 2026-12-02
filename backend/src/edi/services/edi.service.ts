@@ -624,11 +624,7 @@ export class EdiService {
     failedInterchanges: number;
     totalTransactions: number;
   }> {
-    const [totalPartners] = await this.partnerRepository
-      .createQueryBuilder('p')
-      .where('p.organization_id = :orgId', { orgId: organizationId })
-      .getCountAndEntities ? undefined : undefined as any;
-    // Fallback simple counts
+    // Partner/interchange counts
     const totalPartnersCount = await this.partnerRepository.count({
       where: { organizationId },
     });

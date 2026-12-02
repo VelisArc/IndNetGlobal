@@ -21,8 +21,8 @@ import {
 } from '../entities/ai-agent-execution.entity';
 import { ExecutionLog } from '../entities/execution-log.entity';
 import { ExecutionMetric } from '../entities/execution-metric.entity';
-import { TaskQueue, WorkerStatus } from '../entities/task-queue.entity';
-import { WorkerNode } from '../entities/worker-node.entity';
+import { TaskQueue } from '../entities/task-queue.entity';
+import { WorkerNode, WorkerStatus } from '../entities/worker-node.entity';
 import { ResourcePool } from '../entities/resource-pool.entity';
 
 import { ExecutionOrchestratorService } from './execution-orchestrator.service';
@@ -125,7 +125,12 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
       priority: input.priority || 0,
       scheduled_at: input.scheduled_at,
       timeout: input.timeout_ms ? { enabled: true, max_duration_ms: input.timeout_ms, warning_at_ms: input.timeout_ms * 0.8 } : { enabled: false },
-      notifications: input.notifications || { on_success: false, on_failure: false, on_completion: false },
+      notifications: (input.notifications || {
+        on_success: false,
+        on_failure: false,
+        on_completion: false,
+        channels: {},
+      }) as AiAgentExecution['notifications'],
       correlation_id: input.correlation_id,
       parent_execution_id: input.parent_execution_id,
       tags: input.tags || {},
@@ -252,13 +257,11 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
       context: options?.fromCheckpoint && execution.checkpoint?.state 
         ? { ...execution.context, variables: execution.checkpoint.state }
         : execution.context,
-      retry_policy: execution.retry_policy,
       checkpoint: execution.checkpoint,
       streaming: execution.streaming,
       notifications: execution.notifications,
       tags: execution.tags,
       correlation_id: execution.correlation_id,
-      parent_execution_id: executionId,
       triggered_by: execution.created_by,
       created_by: execution.created_by,
       scheduled_at: options?.delayMs ? new Date(Date.now() + options.delayMs) : new Date(),
@@ -313,6 +316,7 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
     filters: {
       status?: ExecutionStatus[];
       trigger?: ExecutionTrigger[];
+      page?: number;
       limit?: number;
       offset?: number;
       createdAfter?: Date;
@@ -344,9 +348,12 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
       query.andWhere('execution.name ILIKE :search', { search: `%${filters.search}%` });
     }
 
+    const limit = filters.limit || 50;
+    const offset = filters.offset ?? ((filters.page ? Math.max(1, filters.page) - 1 : 0) * limit);
+
     query.orderBy('execution.created_at', 'DESC');
-    query.skip(filters.offset || 0);
-    query.take(filters.limit || 50);
+    query.skip(offset);
+    query.take(limit);
 
     const [data, total] = await query.getManyAndCount();
 
@@ -632,7 +639,6 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
       input: checkpointData.state,
       configuration: execution.configuration,
       context: { ...execution.context, resumed_from_checkpoint: checkpointId },
-      retry_policy: execution.retry_policy,
       checkpoint: execution.checkpoint,
       streaming: execution.streaming,
       notifications: execution.notifications,
@@ -1088,5 +1094,37 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
       avg_duration_ms: parseFloat(r.avg_duration_ms) || 0,
       count: parseInt(r.count) || 0,
     }));
+  }
+
+  async rescheduleExecution(
+    executionId: string,
+    dto: { scheduled_at?: Date | string; reason?: string },
+    organizationId?: string,
+  ): Promise<AiAgentExecution> {
+    const execution = await this.executionRepository.findOne({
+      where: organizationId ? { id: executionId, organization_id: organizationId } : { id: executionId },
+    });
+    if (!execution) {
+      throw new NotFoundException(`Execution ${executionId} not found`);
+    }
+    const newSchedule = dto.scheduled_at ? new Date(dto.scheduled_at) : new Date();
+    await this.scheduler.rescheduleExecution(executionId, { scheduled_at: newSchedule });
+    return this.executionRepository.findOneOrFail({ where: { id: executionId } });
+  }
+
+  async generateHealthReport(organizationId: string) {
+    return this.monitoring.generateHealthReport(organizationId);
+  }
+
+  async getSystemMetrics(organizationId: string) {
+    return this.monitoring.getSystemMetrics(organizationId);
+  }
+
+  async detectAnomalies(organizationId: string) {
+    return this.monitoring.detectAnomalies(organizationId);
+  }
+
+  async getQueueStats(organizationId: string) {
+    return this.scheduler.getQueueStats(organizationId);
   }
 }

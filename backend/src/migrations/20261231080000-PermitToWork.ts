@@ -180,6 +180,7 @@ export class PermitToWork20261231080000 implements MigrationInterface {
         fire_watch_minutes INTEGER NOT NULL DEFAULT 0 CHECK (fire_watch_minutes >= 0),
         closed_by VARCHAR(100),
         closed_by_name VARCHAR(200) NOT NULL DEFAULT '',
+        closed_at TIMESTAMPTZ,
         time_on_permit_minutes INTEGER NOT NULL DEFAULT 0 CHECK (time_on_permit_minutes >= 0),
         notes TEXT NOT NULL DEFAULT '',
         created_by VARCHAR(100),
@@ -187,6 +188,7 @@ export class PermitToWork20261231080000 implements MigrationInterface {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
+    await runner.query(`ALTER TABLE pw_closeouts ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ`);
     await runner.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_pw_closeout_permit ON pw_closeouts(organization_id, permit_id)`);
     await runner.query(`CREATE INDEX IF NOT EXISTS idx_pw_closeout_org_closed ON pw_closeouts(organization_id, closed_at)`);
   }

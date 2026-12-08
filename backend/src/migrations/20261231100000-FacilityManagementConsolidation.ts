@@ -300,10 +300,12 @@ export class FacilityManagementConsolidation20261231100000
         recurrence_cron VARCHAR(80),
         created_by UUID,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        CONSTRAINT uq_facility_work_order_number UNIQUE (organization_id, work_order_number)
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
+    await runner.query(
+      `CREATE UNIQUE INDEX IF NOT EXISTS uq_facility_work_order_number ON facility_work_orders(organization_id, work_order_number)`,
+    );
     await runner.query(
       `CREATE INDEX IF NOT EXISTS idx_facility_work_orders_org_facility ON facility_work_orders(organization_id, facility_id)`,
     );

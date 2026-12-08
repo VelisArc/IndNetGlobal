@@ -115,7 +115,7 @@ export class ConsignmentInventory20270102020000 implements MigrationInterface {
         "paid_at" timestamptz,
         "created_at" timestamptz NOT NULL DEFAULT now(),
         "updated_at" timestamptz NOT NULL DEFAULT now(),
-        CONSTRAINT "chk_settlement_status" CHECK ("status" IN ('draft','submitted','approved','paid','voided"))
+        CONSTRAINT "chk_settlement_status" CHECK ("status" IN ('draft','submitted','approved','paid','voided'))
       )
     `);
     await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_consignment_settlement_org_status" ON "consignment_settlement" ("organization_id", "status")`);

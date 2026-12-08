@@ -101,7 +101,7 @@ export class HazmatManagement20270102000000 implements MigrationInterface {
         "active" boolean NOT NULL DEFAULT true,
         "created_at" timestamptz NOT NULL DEFAULT now(),
         "updated_at" timestamptz NOT NULL DEFAULT now(),
-        CONSTRAINT "chk_incompatibility_mode" CHECK ("transport_mode" IN ('road','rail','sea','air"))
+        CONSTRAINT "chk_incompatibility_mode" CHECK ("transport_mode" IN ('road','rail','sea','air'))
       )
     `);
     await queryRunner.query(`CREATE UNIQUE INDEX IF NOT EXISTS "UQ_hazmat_incompatibility_pair" ON "hazmat_incompatibility" ("class_a", "class_b", "transport_mode")`);
@@ -120,7 +120,7 @@ export class HazmatManagement20270102000000 implements MigrationInterface {
         "active" boolean NOT NULL DEFAULT true,
         "created_at" timestamptz NOT NULL DEFAULT now(),
         "updated_at" timestamptz NOT NULL DEFAULT now(),
-        CONSTRAINT "chk_storage_zone_type" CHECK ("zone_type" IN ('general','flammable','corrosive','toxic','oxidizer','restricted"))
+        CONSTRAINT "chk_storage_zone_type" CHECK ("zone_type" IN ('general','flammable','corrosive','toxic','oxidizer','restricted'))
       )
     `);
     await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_hazmat_storage_zone_org" ON "hazmat_storage_zone" ("organization_id", "zone_code")`);

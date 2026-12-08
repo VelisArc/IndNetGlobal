@@ -7,8 +7,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * delivery photos, exceptions and proof-of-delivery documents. Safe to
  * re-run; never drops or renames existing objects.
  */
-export class ElectronicProofOfDelivery1702010000 implements MigrationInterface {
-  name = 'ElectronicProofOfDelivery1702010000';
+export class ElectronicProofOfDelivery20270102010000 implements MigrationInterface {
+  name = 'ElectronicProofOfDelivery20270102010000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     const isPostgres = queryRunner.connection.options.type === 'postgres';

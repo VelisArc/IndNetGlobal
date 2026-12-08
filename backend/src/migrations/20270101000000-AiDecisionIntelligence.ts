@@ -8,8 +8,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * insights, scenario simulations, optimization jobs, cross-module signals and
  * the decision audit trail.
  */
-export class AiDecisionIntelligence1701000000 implements MigrationInterface {
-  name = 'AiDecisionIntelligence1701000000';
+export class AiDecisionIntelligence20270101000000 implements MigrationInterface {
+  name = 'AiDecisionIntelligence20270101000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     const isPostgres = queryRunner.connection.options.type === 'postgres';

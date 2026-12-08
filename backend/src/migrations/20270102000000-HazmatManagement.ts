@@ -8,8 +8,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * and warehouse storage zones. Safe to re-run; never drops or renames
  * existing objects.
  */
-export class HazmatManagement1702000000 implements MigrationInterface {
-  name = 'HazmatManagement1702000000';
+export class HazmatManagement20270102000000 implements MigrationInterface {
+  name = 'HazmatManagement20270102000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     const isPostgres = queryRunner.connection.options.type === 'postgres';

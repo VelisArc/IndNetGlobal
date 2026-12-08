@@ -6,8 +6,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Creates the indicator-driven risk model, the immutable assessment history
  * and the early-warning audit trail with all tenant-scoped indexes.
  */
-export class RiskRadar1701010000 implements MigrationInterface {
-  name = 'RiskRadar1701010000';
+export class RiskRadar20270101010000 implements MigrationInterface {
+  name = 'RiskRadar20270101010000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     // ==================== risk_radar_risks ====================

@@ -8,8 +8,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * retain title to stock until it is consumed by the consignee. Safe to
  * re-run; never drops or renames existing objects.
  */
-export class ConsignmentInventory1702020000 implements MigrationInterface {
-  name = 'ConsignmentInventory1702020000';
+export class ConsignmentInventory20270102020000 implements MigrationInterface {
+  name = 'ConsignmentInventory20270102020000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     const isPostgres = queryRunner.connection.options.type === 'postgres';

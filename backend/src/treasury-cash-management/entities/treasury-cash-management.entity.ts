@@ -163,7 +163,7 @@ export enum BankRelationshipType {
 @Entity('tcm_bank_accounts')
 @Index(['organization_id', 'account_number'], { unique: true })
 @Index(['organization_id', 'status'])
-@Index(['organization_id', 'bank_id'])
+@Index(['organization_id'])
 @Index(['organization_id', 'currency'])
 export class TCMBankAccount {
   @PrimaryGeneratedColumn('uuid')
@@ -903,7 +903,7 @@ export class TCMPortfolio {
 @Entity('tcm_hedges')
 @Index(['organization_id', 'hedge_number'], { unique: true })
 @Index(['organization_id', 'type', 'status'])
-@Index(['organization_id', 'maturity_date'])
+@Index(['organization_id'])
 @Index(['organization_id', 'underlying_exposure_id'])
 export class TCMHedge {
   @PrimaryGeneratedColumn('uuid')

@@ -46,12 +46,12 @@ export enum CommunicationPattern {
 @Index(['swarmId', 'createdAt'])
 @Index(['fromAgentId', 'createdAt'])
 @Index(['toAgentId', 'createdAt'])
-@Index(['type', 'status'])
+@Index(['type'])
 export class SwarmCommunicationEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   swarmId: string;
 
@@ -59,21 +59,21 @@ export class SwarmCommunicationEntity {
   @JoinColumn({ name: 'swarmId' })
   swarm: SwarmEntity;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   fromAgentId: string;
 
   @ManyToOne(() => SwarmAgentEntity, agent => agent.sentMessages, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'fromAgentId' })
   fromAgent: SwarmAgentEntity;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   toAgentId: string;
 
   @ManyToOne(() => SwarmAgentEntity, agent => agent.receivedMessages, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'toAgentId' })
   toAgent: SwarmAgentEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 

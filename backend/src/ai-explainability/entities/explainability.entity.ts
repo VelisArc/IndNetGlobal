@@ -201,7 +201,7 @@ export class ModelExplanationEntity {
   @Column({ name: 'is_scheduled', type: 'boolean', default: false })
   isScheduled: boolean;
 
-  @Column({ name: 'schedule_cron', type: 'string', nullable: true })
+  @Column({ name: 'schedule_cron', type: 'varchar', nullable: true })
   scheduleCron: string;
 
   @Column({ name: 'last_run_at', type: 'timestamp', nullable: true })
@@ -213,7 +213,7 @@ export class ModelExplanationEntity {
 
 @Entity('bias_assessments')
 @Index(['organizationId', 'modelId', 'status'])
-@Index(['organizationId', 'protectedAttribute'])
+@Index(['organizationId'])
 export class BiasAssessmentEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -328,7 +328,7 @@ export class BiasAssessmentEntity {
   @Column({ name: 'is_scheduled', type: 'boolean', default: false })
   isScheduled: boolean;
 
-  @Column({ name: 'schedule_cron', type: 'string', nullable: true })
+  @Column({ name: 'schedule_cron', type: 'varchar', nullable: true })
   scheduleCron: string;
 }
 

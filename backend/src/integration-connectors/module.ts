@@ -9,7 +9,7 @@ import { Category } from '../catalog/entities/category.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { OrderItem } from '../procurement/entities/order-item.entity';
 import { TaxInvoice } from '../compliance/entities/tax-invoice.entity';
-import { InventoryItem } from '../inventory/entities';
+import { InventoryItem, Warehouse } from '../inventory/entities';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { CrmContact as Contact } from '../crm/entities/crm-contact.entity';
@@ -59,6 +59,7 @@ import { CustomAdapter } from './providers/custom.adapter';
       OrderItem,
       TaxInvoice,
       InventoryItem,
+      Warehouse,
       Shipment,
       SupplierProfile,
       Contact,

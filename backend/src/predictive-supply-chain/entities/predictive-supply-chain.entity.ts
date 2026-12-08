@@ -121,104 +121,6 @@ export enum RiskLevel {
   CRITICAL = 'critical',
 }
 
-@Entity('demand_forecasts')
-@Index(['organization_id', 'product_id'])
-@Index(['organization_id', 'model_id'])
-@Index(['organization_id', 'status'])
-@Index(['forecast_date'])
-export class DemandForecast {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ type: 'uuid' })
-  organization_id: string;
-
-  @ManyToOne(() => Organization)
-  @JoinColumn({ name: 'organization_id' })
-  organization: Organization;
-
-  @Column({ type: 'uuid', nullable: true })
-  product_id: string;
-
-  @ManyToOne(() => Product)
-  @JoinColumn({ name: 'product_id' })
-  product: Product;
-
-  @Column({ type: 'uuid', nullable: true })
-  category_id: string;
-
-  @Column({ type: 'uuid', nullable: true })
-  location_id: string;
-
-  @Column({ type: 'uuid', nullable: true })
-  customer_id: string;
-
-  @Column({ type: 'uuid', nullable: true })
-  model_id: string;
-
-  @ManyToOne(() => ForecastModel)
-  @JoinColumn({ name: 'model_id' })
-  model: ForecastModel;
-
-  @Column()
-  forecast_date: Date;
-
-  @Column({ type: 'decimal', precision: 15, scale: 3 })
-  predicted_quantity: number;
-
-  @Column({ type: 'decimal', precision: 15, scale: 3, nullable: true })
-  lower_bound: number;
-
-  @Column({ type: 'decimal', precision: 15, scale: 3, nullable: true })
-  upper_bound: number;
-
-  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
-  confidence_level: number;
-
-  @Column({ type: 'simple-json', nullable: true })
-  prediction_intervals: Array<{
-    level: number;
-    lower: number;
-    upper: number;
-  }>;
-
-  @Column({ type: 'simple-json', nullable: true })
-  components: {
-    trend?: number;
-    seasonal?: number;
-    cyclical?: number;
-    irregular?: number;
-    holiday_effect?: number;
-    promotion_effect?: number;
-    external_factors?: Record<string, number>;
-  };
-
-  @Column({ type: 'simple-json', nullable: true })
-  actuals: {
-    actual_quantity?: number;
-    variance?: number;
-    variance_percentage?: number;
-    absolute_error?: number;
-    squared_error?: number;
-  };
-
-  @Column({ type: 'simple-json', nullable: true })
-  features: Record<string, any>;
-
-  @Column({ type: 'uuid', nullable: true })
-  created_by_id: string;
-
-  @ManyToOne(() => User)
-  @JoinColumn({ name: 'created_by_id' })
-  created_by: User;
-
-  @CreateDateColumn()
-  created_at: Date;
-
-  @UpdateDateColumn()
-  updated_at: Date;
-}
-
 @Entity('forecast_models')
 @Index(['organization_id', 'name', 'version'], { unique: true })
 @Index(['organization_id', 'model_type'])
@@ -345,6 +247,104 @@ export class ForecastModel {
   @ManyToOne(() => User)
   @JoinColumn({ name: 'trained_by_id' })
   trained_by: User;
+
+  @Column({ type: 'uuid', nullable: true })
+  created_by_id: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'created_by_id' })
+  created_by: User;
+
+  @CreateDateColumn()
+  created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
+}
+
+@Entity('demand_forecasts')
+@Index(['organization_id', 'product_id'])
+@Index(['organization_id', 'model_id'])
+@Index(['organization_id'])
+@Index(['forecast_date'])
+export class DemandForecast {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'uuid' })
+  organization_id: string;
+
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @Column({ type: 'uuid', nullable: true })
+  product_id: string;
+
+  @ManyToOne(() => Product)
+  @JoinColumn({ name: 'product_id' })
+  product: Product;
+
+  @Column({ type: 'uuid', nullable: true })
+  category_id: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  location_id: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  customer_id: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  model_id: string;
+
+  @ManyToOne(() => ForecastModel)
+  @JoinColumn({ name: 'model_id' })
+  model: ForecastModel;
+
+  @Column()
+  forecast_date: Date;
+
+  @Column({ type: 'decimal', precision: 15, scale: 3 })
+  predicted_quantity: number;
+
+  @Column({ type: 'decimal', precision: 15, scale: 3, nullable: true })
+  lower_bound: number;
+
+  @Column({ type: 'decimal', precision: 15, scale: 3, nullable: true })
+  upper_bound: number;
+
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  confidence_level: number;
+
+  @Column({ type: 'simple-json', nullable: true })
+  prediction_intervals: Array<{
+    level: number;
+    lower: number;
+    upper: number;
+  }>;
+
+  @Column({ type: 'simple-json', nullable: true })
+  components: {
+    trend?: number;
+    seasonal?: number;
+    cyclical?: number;
+    irregular?: number;
+    holiday_effect?: number;
+    promotion_effect?: number;
+    external_factors?: Record<string, number>;
+  };
+
+  @Column({ type: 'simple-json', nullable: true })
+  actuals: {
+    actual_quantity?: number;
+    variance?: number;
+    variance_percentage?: number;
+    absolute_error?: number;
+    squared_error?: number;
+  };
+
+  @Column({ type: 'simple-json', nullable: true })
+  features: Record<string, any>;
 
   @Column({ type: 'uuid', nullable: true })
   created_by_id: string;

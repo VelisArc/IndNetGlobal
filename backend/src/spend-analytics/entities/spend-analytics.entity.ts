@@ -25,7 +25,7 @@ export class SpendCube {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -112,7 +112,7 @@ export class CategoryStrategy {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -290,7 +290,7 @@ export class SavingsTracking {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -423,7 +423,7 @@ export class MaverickSpendDetection {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -527,7 +527,7 @@ export class SpendForecast {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -605,7 +605,7 @@ export class SupplierConcentrationAnalysis {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -676,7 +676,7 @@ export class CategoryTaxonomy {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -692,7 +692,7 @@ export class CategoryTaxonomy {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   parent_id: string;
 
   @ManyToOne(() => CategoryTaxonomy)

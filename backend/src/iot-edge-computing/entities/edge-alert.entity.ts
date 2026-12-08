@@ -35,10 +35,10 @@ export enum AlertType {
 }
 
 @Entity({ name: 'iot_edge_alert' })
-@Index(['organization_id', 'device_id', 'status'])
-@Index(['organization_id', 'severity'])
-@Index(['organization_id', 'alert_type'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'deviceId', 'status'])
+@Index(['organizationId', 'severity'])
+@Index(['organizationId', 'alertType'])
+@Index(['organizationId', 'createdAt'])
 export class EdgeAlert {
   @PrimaryGeneratedColumn('uuid')
   id: string;

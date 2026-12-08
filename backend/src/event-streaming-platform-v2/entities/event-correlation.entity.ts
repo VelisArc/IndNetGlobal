@@ -31,7 +31,6 @@ export enum CorrelationStatus {
 @Index(['correlationId'], { unique: true })
 @Index(['type', 'status'])
 @Index(['rootEventId'])
-@Index(['entityType', 'entityId'])
 @Index(['startedAt', 'status'])
 export class EventCorrelation {
   @PrimaryGeneratedColumn('uuid')
@@ -163,7 +162,7 @@ export class EventCorrelation {
 
 @Entity('correlation_rules')
 @Index(['streamId', 'isActive'])
-@Index(['entityType', 'isActive'])
+@Index(['isActive'])
 export class CorrelationRule {
   @PrimaryGeneratedColumn('uuid')
   id: string;

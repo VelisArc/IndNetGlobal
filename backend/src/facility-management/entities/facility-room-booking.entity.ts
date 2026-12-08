@@ -29,9 +29,9 @@ export type RoomBookingStatus = (typeof ROOM_BOOKING_STATUSES)[number];
   "status IN ('confirmed','cancelled','completed','no_show')",
 )
 @Check('CHK_room_booking_window', 'end_at > start_at')
-@Index('IDX_room_bookings_org_room', ['organization_id', 'room_id'])
-@Index('IDX_room_bookings_org_window', ['organization_id', 'start_at', 'end_at'])
-@Index('IDX_room_bookings_org_status', ['organization_id', 'status'])
+@Index('IDX_room_bookings_org_room', ['organizationId', 'roomId'])
+@Index('IDX_room_bookings_org_window', ['organizationId', 'startAt', 'endAt'])
+@Index('IDX_room_bookings_org_status', ['organizationId', 'status'])
 export class FacilityRoomBooking {
   @PrimaryGeneratedColumn('uuid')
   id: string;

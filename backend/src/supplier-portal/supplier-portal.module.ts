@@ -28,6 +28,9 @@ import { ProcurementModule } from '../procurement/procurement.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { ShipmentModule } from '../shipment/shipment.module';
 import { ComplianceModule } from '../compliance/compliance.module';
+import { Product } from '../catalog/entities/product.entity';
+import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
+import { TaxInvoice } from '../compliance/entities/tax-invoice.entity';
 
 @Module({
   imports: [
@@ -44,6 +47,9 @@ import { ComplianceModule } from '../compliance/compliance.module';
       SupplierPortalNotification,
       SupplierPortalAnalytics,
       SupplierPortalSettings,
+      Product,
+      PurchaseOrder,
+      TaxInvoice,
     ]),
     HttpModule,
     ScheduleModule.forRoot(),

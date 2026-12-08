@@ -23,7 +23,7 @@ interface SyncConfig {
   priority?: number;
 }
 
-interface SyncResult {
+export interface SyncResult {
   jobId: string;
   status: 'completed' | 'failed' | 'partial' | 'cancelled';
   recordsProcessed: number;

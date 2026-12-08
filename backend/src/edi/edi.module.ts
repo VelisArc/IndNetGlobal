@@ -11,6 +11,8 @@ import { EdiAcknowledgment } from './entities/edi-acknowledgment.entity';
 import { EdiMapping } from './entities/edi-mapping.entity';
 import { EdiTranslationJob } from './entities/edi-translation-job.entity';
 import { EdiMailbox } from './entities/edi-mailbox.entity';
+import { EdiPartner } from './entities/edi-partner.entity';
+import { EdiTransaction } from './entities/edi-transaction.entity';
 import { EdiX12ParserService } from './services/edi-x12-parser.service';
 import { EdiEdifactParserService } from './services/edi-edifact-parser.service';
 import { EdiTranslatorService } from './services/edi-translator.service';
@@ -33,6 +35,8 @@ import { AuditModule } from '../audit/audit.module';
       EdiMapping,
       EdiTranslationJob,
       EdiMailbox,
+      EdiPartner,
+      EdiTransaction,
     ]),
     AuditModule,
   ],

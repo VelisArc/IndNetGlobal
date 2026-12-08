@@ -35,9 +35,9 @@ export enum CommandPriority {
 }
 
 @Entity({ name: 'iot_edge_command' })
-@Index(['organization_id', 'device_id', 'status'])
-@Index(['organization_id', 'command_type'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'deviceId', 'status'])
+@Index(['organizationId', 'commandType'])
+@Index(['organizationId', 'createdAt'])
 export class EdgeCommand {
   @PrimaryGeneratedColumn('uuid')
   id: string;

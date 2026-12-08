@@ -52,7 +52,7 @@ export class StreamAggregationEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   streamId: string;
 
@@ -60,14 +60,14 @@ export class StreamAggregationEntity {
   @JoinColumn({ name: 'streamId' })
   stream: StreamEntity;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   windowId: string;
 
   @ManyToOne(() => StreamWindowEntity, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'windowId' })
   window: StreamWindowEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 

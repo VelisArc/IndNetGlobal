@@ -7,6 +7,8 @@ import {
   IsObject,
   ValidateNested,
   IsDate,
+  IsArray,
+  IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -136,8 +138,6 @@ export class CreateCostOptimizationRecommendationDto {
   affected_cost_types?: CostType[];
 }
 
-import { IsArray } from 'class-validator';
-
 export class CostOptimizationFilterDto {
   @IsOptional()
   @IsArray()
@@ -223,5 +223,3 @@ export class ModelPricingTierDto {
   @IsBoolean()
   is_default?: boolean;
 }
-
-import { IsBoolean } from 'class-validator';

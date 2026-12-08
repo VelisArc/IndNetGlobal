@@ -150,8 +150,7 @@ export class AnalyticsDataset {
 
 @Entity('analytics_queries')
 @Index(['organization_id', 'dataset_id'])
-@Index(['status'])
-@Index(['created_at'])
+@Index(['executed_at'])
 export class AnalyticsQuery {
   @PrimaryGeneratedColumn('uuid')
   id: string;

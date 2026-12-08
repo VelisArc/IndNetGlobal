@@ -39,7 +39,7 @@ export class StreamWindowEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   streamId: string;
 
@@ -47,7 +47,7 @@ export class StreamWindowEntity {
   @JoinColumn({ name: 'streamId' })
   stream: StreamEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 

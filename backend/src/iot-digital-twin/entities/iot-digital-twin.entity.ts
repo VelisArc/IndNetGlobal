@@ -143,8 +143,7 @@ export enum CommandStatus {
 @Entity('iot_devices')
 @Index(['organization_id', 'device_id'], { unique: true })
 @Index(['organization_id', 'type', 'status'])
-@Index(['organization_id', 'gateway_id'])
-@Index(['organization_id', 'location_id'])
+@Index(['organization_id'])
 export class IoTDevice {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -859,7 +858,7 @@ export class IoTEdgeModule {
 
 @Entity('iot_analytics_jobs')
 @Index(['organization_id', 'status'])
-@Index(['organization_id', 'scheduled_at'])
+@Index(['organization_id', 'next_run_at'])
 export class IoTAnalyticsJob {
   @PrimaryGeneratedColumn('uuid')
   id: string;

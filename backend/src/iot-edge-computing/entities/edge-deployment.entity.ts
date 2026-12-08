@@ -26,9 +26,9 @@ export enum DeploymentType {
 }
 
 @Entity({ name: 'iot_edge_deployment' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'device_id'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'deviceId'])
+@Index(['organizationId', 'createdAt'])
 export class EdgeDeployment {
   @PrimaryGeneratedColumn('uuid')
   id: string;

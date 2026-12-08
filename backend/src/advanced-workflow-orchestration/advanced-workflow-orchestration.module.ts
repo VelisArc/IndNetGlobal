@@ -7,6 +7,8 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { WorkflowEngineModule } from '../workflow-engine/workflow-engine.module';
+import { WorkflowDefinition } from '../workflow-engine/entities/workflow-definition.entity';
+import { WorkflowExecution } from '../workflow-engine/entities/workflow-execution.entity';
 
 import {
   WorkflowTemplate,
@@ -56,6 +58,8 @@ import { AdvancedWorkflowOrchestrationController } from './controllers/advanced-
       MarketplaceInstallation,
       MarketplaceReview,
       MarketplaceCollection,
+      WorkflowDefinition,
+      WorkflowExecution,
     ]),
     AuditModule,
     NotificationsModule,

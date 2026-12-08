@@ -190,7 +190,6 @@ export class TenantEntity {
 @Entity('mtbp_plans')
 @Index(['slug'], { unique: true })
 @Index(['status'])
-@Index(['interval'])
 export class PlanEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

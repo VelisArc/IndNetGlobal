@@ -28,84 +28,6 @@ export {
   DatasetType,
 };
 
-// ==================== CREATE DTOS ====================
-
-export class CreateFinetuningJobDto {
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiProperty()
-  @IsEnum(BaseModelProvider)
-  provider: BaseModelProvider;
-
-  @ApiProperty()
-  @IsString()
-  baseModel: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  baseModelVersion?: string;
-
-  @ApiProperty({ enum: FinetuningMethod })
-  @IsEnum(FinetuningMethod)
-  method: FinetuningMethod;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FinetuningHyperparametersDto)
-  hyperparameters?: FinetuningHyperparametersDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  datasetId?: string;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => FinetuningDatasetDto)
-  dataset: FinetuningDatasetDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FinetuningComputeDto)
-  compute?: FinetuningComputeDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FinetuningEvaluationDto)
-  evaluation?: FinetuningEvaluationDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FinetuningMonitoringDto)
-  monitoring?: FinetuningMonitoringDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FinetuningDeploymentDto)
-  deployment?: FinetuningDeploymentDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  metadata?: Record<string, any>;
-}
-
-
-export class UpdateFinetuningJobDto extends PartialType(CreateFinetuningJobDto) {}
-
 export class FinetuningHyperparametersDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -293,6 +215,34 @@ export class FinetuningDatasetDto {
   format?: string;
 }
 
+export class DistributedConfigDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  strategy?: 'ddp' | 'fsdp' | 'deepspeed' | 'colossalai';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  nodeCount?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  masterAddr?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  masterPort?: number;
+}
+
 export class FinetuningComputeDto {
   @ApiProperty({ enum: ['local', 'aws', 'gcp', 'azure', 'kubernetes', 'lambda', 'runpod', 'vast', 'custom'] })
   @IsEnum(['local', 'aws', 'gcp', 'azure', 'kubernetes', 'lambda', 'runpod', 'vast', 'custom'])
@@ -355,7 +305,7 @@ export class FinetuningComputeDto {
   distributedConfig?: DistributedConfigDto;
 }
 
-export class DistributedConfigDto {
+export class HumanEvaluationDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
@@ -363,24 +313,20 @@ export class DistributedConfigDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
-  strategy?: 'ddp' | 'fsdp' | 'deepspeed' | 'colossalai';
-
-  @ApiPropertyOptional()
-  @IsOptional()
   @IsNumber()
   @Min(1)
-  nodeCount?: number;
+  evaluators?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  criteria?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  masterAddr?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  masterPort?: number;
+  instructions?: string;
 }
 
 export class FinetuningEvaluationDto {
@@ -414,28 +360,23 @@ export class FinetuningEvaluationDto {
   humanEvaluationDto?: HumanEvaluationDto;
 }
 
-export class HumanEvaluationDto {
+export class AlertingDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
-  enabled?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  @Min(1)
-  evaluators?: number;
+  onFailure?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  criteria?: string[];
+  onMetricThreshold?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
-  instructions?: string;
+  @IsArray()
+  @IsUrl({}, { each: true })
+  webhookUrls?: string[];
 }
 
 export class FinetuningMonitoringDto {
@@ -478,25 +419,6 @@ export class FinetuningMonitoringDto {
   alertingDto?: AlertingDto;
 }
 
-export class AlertingDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  onFailure?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  onMetricThreshold?: string[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @IsUrl({}, { each: true })
-  webhookUrls?: string[];
-}
-
 export class FinetuningDeploymentDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -535,6 +457,83 @@ export class FinetuningDeploymentDto {
   @Min(1)
   monitoringPeriodMinutes?: number;
 }
+
+// ==================== CREATE DTOS ====================
+
+export class CreateFinetuningJobDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiProperty()
+  @IsEnum(BaseModelProvider)
+  provider: BaseModelProvider;
+
+  @ApiProperty()
+  @IsString()
+  baseModel: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  baseModelVersion?: string;
+
+  @ApiProperty({ enum: FinetuningMethod })
+  @IsEnum(FinetuningMethod)
+  method: FinetuningMethod;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FinetuningHyperparametersDto)
+  hyperparameters?: FinetuningHyperparametersDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  datasetId?: string;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => FinetuningDatasetDto)
+  dataset: FinetuningDatasetDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FinetuningComputeDto)
+  compute?: FinetuningComputeDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FinetuningEvaluationDto)
+  evaluation?: FinetuningEvaluationDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FinetuningMonitoringDto)
+  monitoring?: FinetuningMonitoringDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FinetuningDeploymentDto)
+  deployment?: FinetuningDeploymentDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
+}
+
+export class UpdateFinetuningJobDto extends PartialType(CreateFinetuningJobDto) {}
 
 // ==================== DATASET DTOS ====================
 
@@ -581,7 +580,6 @@ export class CreateDatasetDto {
   @IsObject()
   metadata?: Record<string, any>;
 }
-
 
 // ==================== EVALUATION DTOS ====================
 
@@ -672,7 +670,6 @@ export class CreateModelRegistryDto {
   metadata?: Record<string, any>;
 }
 
-
 // ==================== PROMPT TEMPLATE DTOS ====================
 
 export class CreatePromptTemplateDto {
@@ -726,7 +723,6 @@ export class CreatePromptTemplateDto {
   @IsObject()
   metadata?: Record<string, any>;
 }
-
 
 // ==================== QUERY DTOS ====================
 

@@ -42,9 +42,9 @@ export type FacilityStatus = (typeof FACILITY_STATUSES)[number];
   'CHK_facility_status',
   "status IN ('active','inactive','maintenance','closed')",
 )
-@Index('UQ_facility_code', ['organization_id', 'code'], { unique: true })
-@Index('IDX_facility_org_type', ['organization_id', 'facility_type'])
-@Index('IDX_facility_org_status', ['organization_id', 'status'])
+@Index('UQ_facility_code', ['organizationId', 'code'], { unique: true })
+@Index('IDX_facility_org_type', ['organizationId', 'type'])
+@Index('IDX_facility_org_status', ['organizationId', 'status'])
 export class Facility {
   @PrimaryGeneratedColumn('uuid')
   id: string;

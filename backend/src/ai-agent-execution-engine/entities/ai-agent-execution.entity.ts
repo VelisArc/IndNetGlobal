@@ -9,7 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 
-import { AiAgentInstallation } from '../../ai-agent-marketplace/entities/ai-agent-installation.entity';
+// Core execution entity for the execution engine.
 
 export enum ExecutionStatus {
   PENDING = 'pending',
@@ -255,8 +255,7 @@ export class AiAgentExecution {
   @UpdateDateColumn()
   updated_at: Date;
 
-  // Relations
-  @ManyToOne(() => AiAgentInstallation, { nullable: true })
-  @JoinColumn({ name: 'installation_id' })
-  installation: AiAgentInstallation;
+  // Optional hydrated installation metadata (kept non-relational to avoid pulling
+  // legacy marketplace template entities into the execution engine schema).
+  installation?: { template?: { name?: string }; [key: string]: any };
 }

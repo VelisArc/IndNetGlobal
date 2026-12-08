@@ -12,8 +12,8 @@ export type GoalType = 'individual' | 'team' | 'department' | 'company';
 
 @Entity('pm_goals')
 @Index(['organizationId'])
-@Index(['organizationId', 'employee_id'])
-@Index(['organizationId', 'cycle_id'])
+@Index(['organizationId', 'employeeId'])
+@Index(['organizationId', 'cycleId'])
 @Index(['organizationId', 'status'])
 export class Goal {
   @PrimaryGeneratedColumn('uuid')

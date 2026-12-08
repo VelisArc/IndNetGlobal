@@ -37,10 +37,10 @@ export enum ConnectionType {
 }
 
 @Entity({ name: 'iot_edge_device' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'device_type'])
-@Index(['organization_id', 'location'])
-@Index(['device_id'], { unique: true, where: '"is_active" = true' })
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'deviceType'])
+@Index(['organizationId', 'location'])
+@Index(['deviceId'], { unique: true, where: '"is_active" = true' })
 export class EdgeDevice {
   @PrimaryGeneratedColumn('uuid')
   id: string;

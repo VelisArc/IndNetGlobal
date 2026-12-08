@@ -11,8 +11,8 @@ export type InstanceStatus = 'started' | 'in_progress' | 'completed' | 'paused' 
 
 @Entity('onb_instances')
 @Index(['organizationId'])
-@Index(['organizationId', 'employee_id'])
-@Index(['organizationId', 'plan_id'])
+@Index(['organizationId', 'employeeId'])
+@Index(['organizationId', 'planId'])
 @Index(['organizationId', 'status'])
 export class OnboardingInstance {
   @PrimaryGeneratedColumn('uuid')

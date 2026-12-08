@@ -12,8 +12,8 @@ import {
   JoinTable,
 } from 'typeorm';
 import { FeatureStoreEntity } from './feature-store.entity';
-import { FeatureEntity } from './feature.entity';
-import { FeatureViewEntity } from './feature-view.entity';
+import type { FeatureEntity } from './feature.entity';
+import type { FeatureViewEntity } from './feature-view.entity';
 
 export enum FeatureSetStatus {
   DRAFT = 'draft',
@@ -34,7 +34,6 @@ export enum FeatureSetType {
 @Index(['featureStoreId', 'name'], { unique: true })
 @Index(['entityType', 'status'])
 @Index(['type', 'status'])
-@Index(['tags'])
 export class FeatureSetEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -204,7 +203,7 @@ export class FeatureSetEntity {
   @Column({ name: 'featureStoreId' })
   featureStoreId: string;
 
-  @ManyToMany(() => FeatureEntity, (feature) => feature.featureSet)
+  @ManyToMany(() => (require('./feature.entity') as typeof import('./feature.entity')).FeatureEntity, (feature) => feature.featureSet)
   @JoinTable({
     name: 'ml_feature_set_features',
     joinColumn: { name: 'featureSetId', referencedColumnName: 'id' },
@@ -212,6 +211,6 @@ export class FeatureSetEntity {
   })
   features: FeatureEntity[];
 
-  @OneToMany(() => FeatureViewEntity, (view) => view.featureSet)
+  @OneToMany(() => (require('./feature-view.entity') as typeof import('./feature-view.entity')).FeatureViewEntity, (view) => view.featureSet)
   featureViews: FeatureViewEntity[];
 }

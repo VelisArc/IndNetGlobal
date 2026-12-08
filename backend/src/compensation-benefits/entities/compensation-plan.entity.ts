@@ -12,7 +12,7 @@ export type PlanType = 'performance_bonus' | 'signing_bonus' | 'retention_bonus'
 
 @Entity('cb_compensation_plans')
 @Index(['organizationId'])
-@Index(['organizationId', 'plan_code'], { unique: true })
+@Index(['organizationId', 'planCode'], { unique: true })
 @Index(['organizationId', 'status'])
 export class CompensationPlan {
   @PrimaryGeneratedColumn('uuid')

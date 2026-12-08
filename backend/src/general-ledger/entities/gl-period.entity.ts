@@ -12,7 +12,7 @@ export type GlPeriodStatus = 'open' | 'closing' | 'closed' | 'locked';
 /** An accounting period - controls which dates journal entries may post to. */
 @Entity('gl_periods')
 @Index(['organizationId'])
-@Index(['organizationId', 'start_date', 'end_date'], { unique: true })
+@Index(['organizationId', 'startDate', 'endDate'], { unique: true })
 @Index(['organizationId', 'status'])
 export class GlPeriod {
   @PrimaryGeneratedColumn('uuid')

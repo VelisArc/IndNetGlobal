@@ -38,10 +38,10 @@ export enum ContractType {
 }
 
 @Entity({ name: 'scm_smart_contract' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'contract_type'])
-@Index(['contract_address'], { unique: true, where: '"is_active" = true' })
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'contractType'])
+@Index(['contractAddress'], { unique: true, where: '"is_active" = true' })
+@Index(['organizationId', 'createdAt'])
 export class SmartContract {
   @PrimaryGeneratedColumn('uuid')
   id: string;

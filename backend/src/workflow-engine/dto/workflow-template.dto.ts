@@ -20,6 +20,16 @@ import {
   TemplateVisibility,
 } from '../entities/workflow-template.entity';
 
+export class PositionDto {
+  @ApiProperty()
+  @IsNumber()
+  x: number;
+
+  @ApiProperty()
+  @IsNumber()
+  y: number;
+}
+
 export class NodeDefinitionDto {
   @ApiProperty()
   @IsUUID()
@@ -75,16 +85,6 @@ export class NodeDefinitionDto {
   @IsNumber()
   @Min(1000)
   timeoutMs?: number;
-}
-
-export class PositionDto {
-  @ApiProperty()
-  @IsNumber()
-  x: number;
-
-  @ApiProperty()
-  @IsNumber()
-  y: number;
 }
 
 export class EdgeDefinitionDto {
@@ -183,43 +183,32 @@ export class WorkflowDefinitionDto {
   triggers?: TriggerDefinitionDto[];
 }
 
-export class CanvasConfigDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ViewportDto)
-  viewport?: ViewportDto;
+export class ViewportDto {
+  @ApiProperty()
+  @IsNumber()
+  x: number;
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => GridConfigDto)
-  grid?: GridConfigDto;
+  @ApiProperty()
+  @IsNumber()
+  y: number;
 
-  @ApiPropertyOptional({ enum: ['light', 'dark', 'auto'] })
-  @IsOptional()
-  @IsString()
-  theme?: 'light' | 'dark' | 'auto';
+  @ApiProperty()
+  @IsNumber()
+  @Min(0.1)
+  @Max(5)
+  zoom: number;
+}
 
-  @ApiPropertyOptional({ description: 'Canvas settings persisted on the template entity' })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CanvasSettingsDto)
-  canvas?: CanvasSettingsDto;
+export class GridConfigDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
 
-  @ApiPropertyOptional({ type: () => [CanvasGroupDto] })
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CanvasGroupDto)
-  groups?: CanvasGroupDto[];
-
-  @ApiPropertyOptional({ type: () => [CanvasAnnotationDto] })
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CanvasAnnotationDto)
-  annotations?: CanvasAnnotationDto[];
+  @ApiProperty()
+  @IsNumber()
+  @Min(5)
+  @Max(100)
+  size: number;
 }
 
 export class CanvasSettingsDto {
@@ -281,32 +270,43 @@ export class CanvasAnnotationDto {
   color?: string;
 }
 
-export class ViewportDto {
-  @ApiProperty()
-  @IsNumber()
-  x: number;
+export class CanvasConfigDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ViewportDto)
+  viewport?: ViewportDto;
 
-  @ApiProperty()
-  @IsNumber()
-  y: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => GridConfigDto)
+  grid?: GridConfigDto;
 
-  @ApiProperty()
-  @IsNumber()
-  @Min(0.1)
-  @Max(5)
-  zoom: number;
-}
+  @ApiPropertyOptional({ enum: ['light', 'dark', 'auto'] })
+  @IsOptional()
+  @IsString()
+  theme?: 'light' | 'dark' | 'auto';
 
-export class GridConfigDto {
-  @ApiProperty()
-  @IsBoolean()
-  enabled: boolean;
+  @ApiPropertyOptional({ description: 'Canvas settings persisted on the template entity' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CanvasSettingsDto)
+  canvas?: CanvasSettingsDto;
 
-  @ApiProperty()
-  @IsNumber()
-  @Min(5)
-  @Max(100)
-  size: number;
+  @ApiPropertyOptional({ type: () => [CanvasGroupDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CanvasGroupDto)
+  groups?: CanvasGroupDto[];
+
+  @ApiPropertyOptional({ type: () => [CanvasAnnotationDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CanvasAnnotationDto)
+  annotations?: CanvasAnnotationDto[];
 }
 
 export class GroupConfigDto {
@@ -350,6 +350,47 @@ export class AnnotationConfigDto {
   @ApiProperty()
   @IsString()
   color: string;
+}
+
+export class OptionDto {
+  @ApiProperty()
+  value: any;
+
+  @ApiProperty()
+  @IsString()
+  label: string;
+}
+
+export class ValidationDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pattern?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  min?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  max?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  minLength?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  maxLength?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  customValidator?: string | null;
 }
 
 export class ParameterDto {
@@ -404,47 +445,6 @@ export class ParameterDto {
   @IsOptional()
   @IsString()
   group?: string | null;
-}
-
-export class OptionDto {
-  @ApiProperty()
-  value: any;
-
-  @ApiProperty()
-  @IsString()
-  label: string;
-}
-
-export class ValidationDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  pattern?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  min?: number | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  max?: number | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  minLength?: number | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  maxLength?: number | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  customValidator?: string | null;
 }
 
 export class DocumentationSectionDto {
@@ -608,6 +608,24 @@ export class RequirementsDto {
   dependencies: string[];
 }
 
+export class AssertionDto {
+  @ApiProperty()
+  @IsString()
+  path: string;
+
+  @ApiProperty({ enum: ['equals', 'contains', 'exists', 'gt', 'lt', 'regex', 'custom'] })
+  @IsString()
+  operator: string;
+
+  @ApiProperty()
+  expected: any;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  customFn?: string | null;
+}
+
 export class TestCaseDto {
   @ApiPropertyOptional({ description: 'Identifier for persisted test cases; template definitions omit it' })
   @IsOptional()
@@ -646,24 +664,6 @@ export class TestCaseDto {
   @IsOptional()
   @IsObject()
   teardown?: Record<string, any>;
-}
-
-export class AssertionDto {
-  @ApiProperty()
-  @IsString()
-  path: string;
-
-  @ApiProperty({ enum: ['equals', 'contains', 'exists', 'gt', 'lt', 'regex', 'custom'] })
-  @IsString()
-  operator: string;
-
-  @ApiProperty()
-  expected: any;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  customFn?: string | null;
 }
 
 export class TestingConfigDto {
@@ -745,6 +745,43 @@ export class VersioningConfigDto {
   updateChannel?: 'stable' | 'beta' | 'alpha';
 }
 
+export class SlaConfigDto {
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  @Max(168)
+  responseTimeHours: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(90)
+  @Max(100)
+  uptimePercent: number;
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  supportChannels: string[];
+}
+
+export class PublisherDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  email: string;
+
+  @ApiProperty()
+  @IsString()
+  website: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  verified: boolean;
+}
+
 export class MarketplaceConfigDto {
   @ApiProperty()
   @IsNumber()
@@ -798,43 +835,6 @@ export class MarketplaceConfigDto {
   @ValidateNested()
   @Type(() => PublisherDto)
   publisher: PublisherDto;
-}
-
-export class SlaConfigDto {
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  @Max(168)
-  responseTimeHours: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(90)
-  @Max(100)
-  uptimePercent: number;
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  supportChannels: string[];
-}
-
-export class PublisherDto {
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsString()
-  email: string;
-
-  @ApiProperty()
-  @IsString()
-  website: string;
-
-  @ApiProperty()
-  @IsBoolean()
-  verified: boolean;
 }
 
 export class CreateTemplateDto {
@@ -1080,31 +1080,6 @@ export class CreateCategoryDto {
   metadata?: Record<string, any>;
 }
 
-export class CreateDebugSessionDto {
-  @ApiProperty()
-  @IsUUID()
-  workflowId: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  executionId?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => BreakpointDto)
-  breakpoints?: BreakpointDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => WatchExpressionDto)
-  watchExpressions?: WatchExpressionDto[];
-}
-
 export class BreakpointDto {
   @ApiProperty()
   @IsUUID()
@@ -1146,6 +1121,31 @@ export class WatchExpressionDto {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+}
+
+export class CreateDebugSessionDto {
+  @ApiProperty()
+  @IsUUID()
+  workflowId: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  executionId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BreakpointDto)
+  breakpoints?: BreakpointDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WatchExpressionDto)
+  watchExpressions?: WatchExpressionDto[];
 }
 
 export class CreateTestRunDto {

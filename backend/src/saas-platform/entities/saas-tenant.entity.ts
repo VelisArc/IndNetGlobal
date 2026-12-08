@@ -160,6 +160,68 @@ export enum SaaSBillingInterval {
   USAGE_BASED = 'usage_based',
 }
 
+@Entity('saas_plans')
+@Index(['tier'], { unique: true })
+@Index(['isActive'])
+export class SaaSPlan {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 100 })
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ type: 'enum', enum: SaaSTenantTier })
+  tier: SaaSTenantTier;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2 })
+  monthlyPrice: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2 })
+  annualPrice: number;
+
+  @Column({ length: 3, default: 'USD' })
+  currency: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  features: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  limits: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  usagePricing: Record<string, any>;
+
+  @Column({ type: 'boolean', default: true })
+  isActive: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  isPopular: boolean;
+
+  @Column({ type: 'int', default: 0 })
+  sortOrder: number;
+
+  @Column({ type: 'text', nullable: true })
+  stripePriceIdMonthly: string;
+
+  @Column({ type: 'text', nullable: true })
+  stripePriceIdAnnual: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  metadata: Record<string, any>;
+
+  @OneToMany(() => SaaSSubscription, (sub) => sub.plan)
+  subscriptions: SaaSSubscription[];
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
+}
+
 @Entity('saas_subscriptions')
 @Index(['tenantId', 'status'])
 @Index(['planId', 'status'])
@@ -232,68 +294,6 @@ export class SaaSSubscription {
 
   @OneToMany(() => SaaSInvoice, (invoice) => invoice.subscription)
   invoices: SaaSInvoice[];
-
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
-
-  @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt: Date;
-}
-
-@Entity('saas_plans')
-@Index(['tier'], { unique: true })
-@Index(['isActive'])
-export class SaaSPlan {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ length: 100 })
-  name: string;
-
-  @Column({ type: 'text', nullable: true })
-  description: string;
-
-  @Column({ type: 'enum', enum: SaaSTenantTier })
-  tier: SaaSTenantTier;
-
-  @Column({ type: 'decimal', precision: 10, scale: 2 })
-  monthlyPrice: number;
-
-  @Column({ type: 'decimal', precision: 10, scale: 2 })
-  annualPrice: number;
-
-  @Column({ length: 3, default: 'USD' })
-  currency: string;
-
-  @Column({ type: 'jsonb', nullable: true })
-  features: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  limits: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  usagePricing: Record<string, any>;
-
-  @Column({ type: 'boolean', default: true })
-  isActive: boolean;
-
-  @Column({ type: 'boolean', default: false })
-  isPopular: boolean;
-
-  @Column({ type: 'int', default: 0 })
-  sortOrder: number;
-
-  @Column({ type: 'text', nullable: true })
-  stripePriceIdMonthly: string;
-
-  @Column({ type: 'text', nullable: true })
-  stripePriceIdAnnual: string;
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata: Record<string, any>;
-
-  @OneToMany(() => SaaSSubscription, (sub) => sub.plan)
-  subscriptions: SaaSSubscription[];
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

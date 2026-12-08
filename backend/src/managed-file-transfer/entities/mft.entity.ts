@@ -138,7 +138,6 @@ export class MftConnection {
 @Index(['organization_id', 'direction'])
 @Index(['organization_id', 'connection_id'])
 @Index(['organization_id', 'created_at'])
-@Index(['correlation_id'])
 export class MftTransfer {
   @PrimaryGeneratedColumn('uuid')
   id: string;

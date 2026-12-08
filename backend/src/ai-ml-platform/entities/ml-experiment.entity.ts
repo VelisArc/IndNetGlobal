@@ -81,7 +81,7 @@ export class MLExperiment {
   @Column({ nullable: true })
   codeCommitHash: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   tags: string[];
 
   @Column({ type: 'jsonb', nullable: true })
@@ -111,7 +111,7 @@ export class MLExperiment {
   @Column({ type: 'jsonb', nullable: true })
   bestHyperparameters: Record<string, any>;
 
-  @Column({ nullable: true })
+  @Column({ type: 'jsonb', nullable: true })
   bestTrial: Record<string, any>;
 
   @Column({ type: 'int', nullable: true })
@@ -123,7 +123,7 @@ export class MLExperiment {
   @Column({ type: 'text', nullable: true })
   error: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'jsonb', nullable: true })
   errorDetails: Record<string, any>;
 
   @CreateDateColumn({ name: 'created_at' })

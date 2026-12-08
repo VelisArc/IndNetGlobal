@@ -14,7 +14,7 @@ import {
 @Entity('carbon_emissions')
 @Index(['organization_id', 'period_start'])
 @Index(['organization_id', 'scope'])
-@Index(['organization_id', 'calculated_at'])
+@Index(['organization_id'])
 export class CarbonEmission {
   @PrimaryGeneratedColumn('uuid')
   id: string;

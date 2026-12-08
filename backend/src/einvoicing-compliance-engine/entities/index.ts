@@ -140,7 +140,7 @@ export class EinvoiceValidationResult {
 }
 
 @Entity('einvoice_transmissions')
-@Index(['organizationId', 'transmissionStatus'])
+@Index(['organizationId', 'channel'])
 @Index(['documentId'])
 @Index(['transmissionId'])
 @Index(['createdAt'])

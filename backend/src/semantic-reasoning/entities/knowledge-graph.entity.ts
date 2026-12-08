@@ -16,7 +16,7 @@ export enum KnowledgeGraphStatus {
 
 @Entity('knowledge_graphs')
 @Index(['organization_id'])
-@Index(['status', 'type'])
+@Index(['status', 'graph_type'])
 export class KnowledgeGraph {
   @PrimaryGeneratedColumn('uuid')
   id: string;

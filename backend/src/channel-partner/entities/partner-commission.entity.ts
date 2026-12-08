@@ -38,7 +38,7 @@ export class PartnerCommission {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ name: 'organization_id', length: 100 })
+  @Column({ name: 'organization_id' })
   organizationId!: string;
 
   @Column({ name: 'commission_number', length: 32 })
@@ -83,7 +83,7 @@ export class PartnerCommission {
   @Column({ name: 'notes', type: 'text', nullable: true })
   notes?: string;
 
-  @Column({ name: 'created_by', length: 100, nullable: true })
+  @Column({ name: 'created_by', nullable: true })
   createdById?: string;
 
   @ManyToOne(() => Organization)

@@ -34,9 +34,9 @@ export enum PrivacyLevel {
 }
 
 @Entity({ name: 'fl_federated_model' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'model_type'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'modelType'])
+@Index(['organizationId', 'createdAt'])
 export class FederatedModel {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -9,9 +9,9 @@ import {
   JoinColumn,
   OneToMany,
 } from 'typeorm';
-import { FeatureEntity } from './feature.entity';
-import { FeatureSetEntity } from './feature-set.entity';
-import { FeatureViewEntity } from './feature-view.entity';
+import type { FeatureEntity } from './feature.entity';
+import type { FeatureSetEntity } from './feature-set.entity';
+import type { FeatureViewEntity } from './feature-view.entity';
 
 export enum FeatureStoreType {
   ONLINE = 'online',
@@ -149,12 +149,12 @@ export class FeatureStoreEntity {
   deletedAt: Date;
 
   // Relations
-  @OneToMany(() => FeatureEntity, (feature) => feature.featureStore)
+  @OneToMany(() => (require('./feature.entity') as typeof import('./feature.entity')).FeatureEntity, (feature) => feature.featureStore)
   features: FeatureEntity[];
 
-  @OneToMany(() => FeatureSetEntity, (featureSet) => featureSet.featureStore)
+  @OneToMany(() => (require('./feature-set.entity') as typeof import('./feature-set.entity')).FeatureSetEntity, (featureSet) => featureSet.featureStore)
   featureSets: FeatureSetEntity[];
 
-  @OneToMany(() => FeatureViewEntity, (featureView) => featureView.featureStore)
+  @OneToMany(() => (require('./feature-view.entity') as typeof import('./feature-view.entity')).FeatureViewEntity, (featureView) => featureView.featureStore)
   featureViews: FeatureViewEntity[];
 }

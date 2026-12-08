@@ -51,7 +51,6 @@ export enum ProvenanceEventStatus {
 @Index(['organization_id', 'event_type'])
 @Index(['record_id', 'created_at'])
 @Index(['actor_organization_id', 'created_at'])
-@Index(['blockchain_tx_hash'])
 @Index(['created_at'])
 export class ProvenanceEvent {
   @PrimaryGeneratedColumn('uuid')

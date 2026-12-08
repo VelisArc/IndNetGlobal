@@ -49,7 +49,7 @@ export class ConnectorInstanceEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   connectorId: string;
 
@@ -57,7 +57,7 @@ export class ConnectorInstanceEntity {
   @JoinColumn({ name: 'connectorId' })
   connector: ConnectorEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -65,7 +65,7 @@ export class ConnectorInstanceEntity {
   @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   createdById: string;
 
   @ManyToOne(() => User)

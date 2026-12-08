@@ -127,7 +127,7 @@ export class SwarmTask {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   swarmId: string;
 
@@ -135,7 +135,7 @@ export class SwarmTask {
   @JoinColumn({ name: 'swarmId' })
   swarm: AgentSwarm;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   assignedAgentId: string;
 
   @ManyToOne(() => SwarmAgentEntity, agent => agent.assignedTasks, {
@@ -145,7 +145,7 @@ export class SwarmTask {
   @JoinColumn({ name: 'assignedAgentId' })
   assignedAgent: SwarmAgentEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -153,7 +153,7 @@ export class SwarmTask {
   @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   createdById: string;
 
   @ManyToOne(() => User)

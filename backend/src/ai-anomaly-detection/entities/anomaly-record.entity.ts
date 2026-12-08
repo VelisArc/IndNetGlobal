@@ -31,7 +31,7 @@ export enum AnomalySeverity {
 @Index(['organization_id', 'entity_type', 'status'])
 @Index(['organization_id', 'severity'])
 @Index(['organization_id', 'detected_at'])
-@Index(['organization_id', 'rule_id'])
+@Index(['organization_id', 'detection_rule_id'])
 export class AnomalyRecord {
   @PrimaryGeneratedColumn('uuid')
   id: string;

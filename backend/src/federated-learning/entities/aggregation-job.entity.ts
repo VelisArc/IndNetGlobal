@@ -26,9 +26,9 @@ export enum AggregationStatus {
 }
 
 @Entity({ name: 'fl_aggregation_job' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'round_id'])
-@Index(['organization_id', 'algorithm'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'roundId'])
+@Index(['organizationId', 'algorithm'])
 export class AggregationJob {
   @PrimaryGeneratedColumn('uuid')
   id: string;

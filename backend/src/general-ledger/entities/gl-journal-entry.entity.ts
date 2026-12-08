@@ -21,9 +21,9 @@ export type JournalEntrySource =
 /** A journal entry header - one balanced debit/credit transaction. */
 @Entity('gl_journal_entries')
 @Index(['organizationId'])
-@Index(['organizationId', 'entry_number'], { unique: true })
+@Index(['organizationId', 'entryNumber'], { unique: true })
 @Index(['organizationId', 'status'])
-@Index(['organizationId', 'entry_date'])
+@Index(['organizationId', 'entryDate'])
 @Index(['organizationId', 'source'])
 export class GlJournalEntry {
   @PrimaryGeneratedColumn('uuid')

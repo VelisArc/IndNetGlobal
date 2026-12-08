@@ -71,7 +71,7 @@ export class CPMBoMLine {
   @Column({ type: 'varchar', length: 50, nullable: true })
   substitution_priority: SubstitutionPriority | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   alternative_items: string[] | null;
 
   @Column({ type: 'decimal', precision: 10, scale: 4, default: 0 })

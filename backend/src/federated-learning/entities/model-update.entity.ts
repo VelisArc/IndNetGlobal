@@ -16,10 +16,10 @@ export enum UpdateStatus {
 }
 
 @Entity({ name: 'fl_model_update' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'round_id'])
-@Index(['organization_id', 'participant_id'])
-@Index(['round_id', 'participant_id'], { unique: true })
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'roundId'])
+@Index(['organizationId', 'participantId'])
+@Index(['roundId', 'participantId'], { unique: true })
 export class ModelUpdate {
   @PrimaryGeneratedColumn('uuid')
   id: string;

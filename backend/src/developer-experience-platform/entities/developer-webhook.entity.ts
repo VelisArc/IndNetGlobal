@@ -13,7 +13,7 @@ import {
 @Index(['organization_id'])
 @Index(['event'])
 @Index(['url'])
-@Index(['status'])
+@Index(['active'])
 export class DeveloperWebhook {
   @PrimaryGeneratedColumn('uuid')
   id: string;

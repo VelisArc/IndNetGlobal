@@ -41,7 +41,7 @@ export enum FieldType {
 
 @Entity('integration_data_mappings')
 @Index(['organizationId', 'connectorId'])
-@Index(['flowId', 'status'])
+@Index(['flowId'])
 @Index(['sourceEntity', 'targetEntity'])
 export class DataMappingEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -53,7 +53,7 @@ export class DataMappingEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -61,21 +61,21 @@ export class DataMappingEntity {
   @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   createdById: string;
 
   @ManyToOne(() => User)
   @JoinColumn({ name: 'createdById' })
   createdBy: User;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   connectorId: string;
 
   @ManyToOne(() => ConnectorEntity, connector => connector.mappings, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'connectorId' })
   connector: ConnectorEntity;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   flowId: string;
 
   @ManyToOne(() => IntegrationFlowEntity, flow => flow.mappings, { onDelete: 'CASCADE' })

@@ -11,7 +11,7 @@ export type OffTaskStatus = 'pending' | 'completed' | 'waived';
 
 @Entity('offb_tasks')
 @Index(['organizationId'])
-@Index(['organizationId', 'process_id'])
+@Index(['organizationId', 'processId'])
 @Index(['organizationId', 'status'])
 export class OffboardingTask {
   @PrimaryGeneratedColumn('uuid')

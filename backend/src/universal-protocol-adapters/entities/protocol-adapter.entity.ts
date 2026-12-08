@@ -163,7 +163,7 @@ export class ProtocolAdapter {
 
 @Entity('adapter_invocations')
 @Index(['organization_id', 'adapter_id'])
-@Index(['status'])
+@Index(['success'])
 @Index(['created_at'])
 export class AdapterInvocation {
   @PrimaryGeneratedColumn('uuid')

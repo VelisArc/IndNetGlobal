@@ -101,7 +101,7 @@ export class SafetyPolicy {
 
 @Entity('ai_safety_violations')
 @Index(['organization_id', 'policy_id'])
-@Index(['action'])
+@Index(['action_taken'])
 @Index(['created_at'])
 export class SafetyViolation {
   @PrimaryGeneratedColumn('uuid')

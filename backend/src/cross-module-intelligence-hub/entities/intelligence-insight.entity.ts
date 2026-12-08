@@ -50,8 +50,7 @@ export enum InsightSource {
 @Entity('intelligence_insights')
 @Index(['organizationId', 'status'])
 @Index(['type', 'severity'])
-@Index(['sourceModule', 'status'])
-@Index(['entityType', 'entityId'])
+@Index(['status'])
 @Index(['createdAt', 'status'])
 @Index(['tags'])
 export class IntelligenceInsight {

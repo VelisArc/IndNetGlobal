@@ -11,7 +11,7 @@ import { Connection } from '../entities/connection.entity';
 import { Connector } from '../entities/connector.entity';
 import { ConnectorRegistryService } from './connector-registry.service';
 
-interface TestResult {
+export interface TestResult {
   success: boolean;
   latencyMs: number;
   message?: string;

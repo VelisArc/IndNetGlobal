@@ -55,21 +55,6 @@ export class AgentConfigurationDto {
   structuredOutputSchema?: Record<string, unknown>;
 }
 
-export class AgentToolsDto {
-  @IsArray()
-  @IsString({ each: true })
-  builtin: string[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CustomToolDto)
-  custom: CustomToolDto[];
-
-  @IsArray()
-  @IsString({ each: true })
-  mcpServers: string[];
-}
-
 export class CustomToolDto {
   @IsString()
   name: string;
@@ -87,6 +72,21 @@ export class CustomToolDto {
   @IsOptional()
   @IsObject()
   auth?: Record<string, unknown>;
+}
+
+export class AgentToolsDto {
+  @IsArray()
+  @IsString({ each: true })
+  builtin: string[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomToolDto)
+  custom: CustomToolDto[];
+
+  @IsArray()
+  @IsString({ each: true })
+  mcpServers: string[];
 }
 
 export class AgentMemoryDto {
@@ -110,6 +110,29 @@ export class AgentMemoryDto {
   @IsOptional()
   @IsString()
   summaryPrompt?: string;
+}
+
+export class RateLimitDto {
+  @IsNumber()
+  @Min(1)
+  requests: number;
+
+  @IsNumber()
+  @Min(1000)
+  windowMs: number;
+}
+
+export class CostLimitDto {
+  @IsNumber()
+  @Min(0)
+  daily: number;
+
+  @IsNumber()
+  @Min(0)
+  monthly: number;
+
+  @IsString()
+  currency: string;
 }
 
 export class AgentGuardrailsDto {
@@ -143,46 +166,6 @@ export class AgentGuardrailsDto {
   costLimit: CostLimitDto;
 }
 
-export class RateLimitDto {
-  @IsNumber()
-  @Min(1)
-  requests: number;
-
-  @IsNumber()
-  @Min(1000)
-  windowMs: number;
-}
-
-export class CostLimitDto {
-  @IsNumber()
-  @Min(0)
-  daily: number;
-
-  @IsNumber()
-  @Min(0)
-  monthly: number;
-
-  @IsString()
-  currency: string;
-}
-
-export class AgentIntegrationsDto {
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => DataSourceDto)
-  dataSources: DataSourceDto[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => WebhookDto)
-  webhooks: WebhookDto[];
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ScheduledTriggerDto)
-  scheduledTriggers: ScheduledTriggerDto[];
-}
-
 export class DataSourceDto {
   @IsString()
   type: string;
@@ -214,6 +197,39 @@ export class ScheduledTriggerDto {
   payload: Record<string, unknown>;
 }
 
+export class AgentIntegrationsDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DataSourceDto)
+  dataSources: DataSourceDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WebhookDto)
+  webhooks: WebhookDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ScheduledTriggerDto)
+  scheduledTriggers: ScheduledTriggerDto[];
+}
+
+export class SharePermissionDto {
+  @IsUUID()
+  userId: string;
+
+  @IsEnum(['view', 'edit', 'admin'])
+  permission: 'view' | 'edit' | 'admin';
+}
+
+export class TeamSharePermissionDto {
+  @IsUUID()
+  teamId: string;
+
+  @IsEnum(['view', 'edit', 'admin'])
+  permission: 'view' | 'edit' | 'admin';
+}
+
 export class AgentCollaborationDto {
   @IsBoolean()
   isPublic: boolean;
@@ -235,22 +251,6 @@ export class AgentCollaborationDto {
   @IsOptional()
   @IsUUID()
   forkedFrom?: string;
-}
-
-export class SharePermissionDto {
-  @IsUUID()
-  userId: string;
-
-  @IsEnum(['view', 'edit', 'admin'])
-  permission: 'view' | 'edit' | 'admin';
-}
-
-export class TeamSharePermissionDto {
-  @IsUUID()
-  teamId: string;
-
-  @IsEnum(['view', 'edit', 'admin'])
-  permission: 'view' | 'edit' | 'admin';
 }
 
 export class CreateAgentDto {

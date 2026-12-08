@@ -9,7 +9,7 @@ import {
 
 @Entity('cb_pay_grades')
 @Index(['organizationId'])
-@Index(['organizationId', 'grade_code'], { unique: true })
+@Index(['organizationId', 'gradeCode'], { unique: true })
 export class PayGrade {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

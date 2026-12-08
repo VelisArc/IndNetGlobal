@@ -110,7 +110,7 @@ export class WithholdingDeductee {
 @Index(['organizationId'])
 @Index(['organizationId', 'deducteeId'])
 @Index(['organizationId', 'status'])
-@Index(['organizationId', 'deductOnDate'])
+@Index(['organizationId', 'deductOn'])
 export class WithholdingTransaction {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

@@ -205,7 +205,7 @@ export class GrantAward {
 @Index(['organizationId'])
 @Index(['organizationId', 'awardId'])
 @Index(['organizationId', 'status'])
-@Index(['organizationId', 'due_date'])
+@Index(['organizationId', 'dueDate'])
 export class GrantMilestone {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -254,7 +254,7 @@ export class GrantMilestone {
 @Index(['organizationId'])
 @Index(['organizationId', 'awardId'])
 @Index(['organizationId', 'status'])
-@Index(['organizationId', 'due_date'])
+@Index(['organizationId', 'dueDate'])
 export class GrantCompliance {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

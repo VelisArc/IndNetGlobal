@@ -67,7 +67,6 @@ export enum ContractRiskLevel {
 @Index(['organizationId', 'status'])
 @Index(['organizationId', 'type'])
 @Index(['contractNumber'], { unique: true })
-@Index(['effectiveDate', 'expirationDate'])
 export class ClmContract {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -31,7 +31,7 @@ export class DealRegistration {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ name: 'organization_id', length: 100 })
+  @Column({ name: 'organization_id' })
   organizationId!: string;
 
   @Column({ name: 'deal_number', length: 32 })
@@ -88,7 +88,7 @@ export class DealRegistration {
   @Column({ name: 'closed_at', type: 'timestamptz', nullable: true })
   closedAt?: Date;
 
-  @Column({ name: 'created_by', length: 100, nullable: true })
+  @Column({ name: 'created_by', nullable: true })
   createdById?: string;
 
   @ManyToOne(() => Organization)

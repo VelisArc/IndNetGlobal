@@ -51,7 +51,7 @@ export enum ProcessingMode {
 
 @Entity('realtime_streams')
 @Index(['organizationId', 'status'])
-@Index(['organizationId', 'type'])
+@Index(['organizationId', 'streamType'])
 @Index(['organizationId', 'createdAt'])
 export class StreamEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -63,7 +63,7 @@ export class StreamEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -71,7 +71,7 @@ export class StreamEntity {
   @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   createdById: string;
 
   @ManyToOne(() => User)

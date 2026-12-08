@@ -33,7 +33,7 @@ export class PermissionTemplate {
   @Column({ type: 'enum', enum: PermissionTemplateType })
   template_type: PermissionTemplateType;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   organization_id: string;
 

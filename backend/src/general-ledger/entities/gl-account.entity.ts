@@ -21,7 +21,7 @@ export type GlAccountStatus = 'active' | 'inactive' | 'deprecated';
 @Entity('gl_accounts')
 @Index(['organizationId'])
 @Index(['organizationId', 'code'], { unique: true })
-@Index(['organizationId', 'type'])
+@Index(['organizationId', 'accountType'])
 @Index(['organizationId', 'status'])
 export class GlAccount {
   @PrimaryGeneratedColumn('uuid')

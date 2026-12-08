@@ -1115,7 +1115,6 @@ export class IntegrationFlowExecution {
 @Entity('integration_marketplace_templates')
 @Index('IDX_integration_marketplace_templates_category', ['category'])
 @Index('IDX_integration_marketplace_templates_status', ['status'])
-@Index('IDX_integration_marketplace_templates_featured', ['featured'])
 export class IntegrationMarketplaceTemplate {
   @PrimaryGeneratedColumn('uuid')
   id: string;

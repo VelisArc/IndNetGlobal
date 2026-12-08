@@ -47,7 +47,7 @@ export class ChannelPartner {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ name: 'organization_id', length: 100 })
+  @Column({ name: 'organization_id' })
   organizationId!: string;
 
   @Column({ name: 'partner_code', length: 32 })
@@ -119,7 +119,7 @@ export class ChannelPartner {
   @Column({ name: 'metadata', type: 'jsonb', default: '{}' })
   metadata?: Record<string, any>;
 
-  @Column({ name: 'created_by', length: 100, nullable: true })
+  @Column({ name: 'created_by', nullable: true })
   createdById?: string;
 
   @ManyToOne(() => Organization)

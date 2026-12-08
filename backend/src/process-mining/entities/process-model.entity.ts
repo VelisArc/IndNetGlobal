@@ -14,7 +14,7 @@ export type ModelStatus = 'draft' | 'active' | 'archived';
  * from event logs for a given process scope (e.g. "procure-to-pay").
  */
 @Entity('pm_process_models')
-@Index(['organization_id', 'process_scope', 'is_active'])
+@Index(['organization_id', 'process_scope'])
 @Index(['organization_id', 'status'])
 @Index(['created_at'])
 export class ProcessModel {

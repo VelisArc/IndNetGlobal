@@ -242,7 +242,6 @@ export class RetailCustomer {
 
 @Entity('retail_customer_segments')
 @Index(['organizationId', 'name'], { unique: true })
-@Index(['customerId', 'segmentId'], { unique: true })
 export class RetailCustomerSegment {
   @PrimaryGeneratedColumn('uuid')
   id: string;

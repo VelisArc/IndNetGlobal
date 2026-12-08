@@ -26,8 +26,11 @@ export interface DeliveryAttempt {
 @Injectable()
 export class WebhookReliabilityService {
   constructor(
+    @InjectRepository(WebhookRetry)
     private readonly retryRepository: Repository<WebhookRetry>,
+    @InjectRepository(WebhookDeadLetter)
     private readonly deadLetterRepository: Repository<WebhookDeadLetter>,
+    @InjectRepository(WebhookCircuit)
     private readonly circuitRepository: Repository<WebhookCircuit>,
     @Inject(forwardRef(() => AuditService))
     private readonly auditService: AuditService,

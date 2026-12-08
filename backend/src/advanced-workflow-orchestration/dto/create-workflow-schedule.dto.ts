@@ -99,6 +99,14 @@ export class ScheduleConcurrencyControlDto {
   skipIfRunning?: boolean = false;
 }
 
+export class NotificationConfigDto {
+  @IsString()
+  type: string;
+
+  @IsObject()
+  config: Record<string, any>;
+}
+
 export class ScheduleNotificationsDto {
   @IsOptional()
   @IsArray()
@@ -125,20 +133,52 @@ export class ScheduleNotificationsDto {
   onSkipped?: NotificationConfigDto[];
 }
 
-export class NotificationConfigDto {
-  @IsString()
-  type: string;
-
-  @IsObject()
-  config: Record<string, any>;
-}
-
 export class ScheduleInputTemplateDto {
   @IsString()
   template: string;
 
   @IsObject()
   variables: Record<string, { type: string; default?: any; required?: boolean }>;
+}
+
+export class ScheduleTriggerEventDto {
+  @IsString()
+  eventType: string;
+
+  @IsString()
+  source: string;
+
+  @IsOptional()
+  @IsObject()
+  filter?: Record<string, any>;
+
+  @IsOptional()
+  @IsString()
+  correlationId?: string;
+}
+
+export class ScheduleWebhookConfigDto {
+  @IsString()
+  path: string;
+
+  @IsString()
+  method: 'POST' | 'PUT' | 'PATCH';
+
+  @IsOptional()
+  @IsString()
+  secret?: string;
+
+  @IsOptional()
+  @IsObject()
+  headers?: Record<string, string>;
+
+  @IsOptional()
+  @IsObject()
+  payloadMapping?: Record<string, string>;
+
+  @IsOptional()
+  @IsObject()
+  responseMapping?: Record<string, string>;
 }
 
 export class CreateWorkflowScheduleDto {
@@ -232,46 +272,6 @@ export class CreateWorkflowScheduleDto {
   @Min(1)
   @Type(() => Number)
   maxRuns?: number;
-}
-
-export class ScheduleTriggerEventDto {
-  @IsString()
-  eventType: string;
-
-  @IsString()
-  source: string;
-
-  @IsOptional()
-  @IsObject()
-  filter?: Record<string, any>;
-
-  @IsOptional()
-  @IsString()
-  correlationId?: string;
-}
-
-export class ScheduleWebhookConfigDto {
-  @IsString()
-  path: string;
-
-  @IsString()
-  method: 'POST' | 'PUT' | 'PATCH';
-
-  @IsOptional()
-  @IsString()
-  secret?: string;
-
-  @IsOptional()
-  @IsObject()
-  headers?: Record<string, string>;
-
-  @IsOptional()
-  @IsObject()
-  payloadMapping?: Record<string, string>;
-
-  @IsOptional()
-  @IsObject()
-  responseMapping?: Record<string, string>;
 }
 
 export class UpdateWorkflowScheduleDto {

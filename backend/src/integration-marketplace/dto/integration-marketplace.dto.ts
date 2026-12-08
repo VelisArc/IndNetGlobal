@@ -61,6 +61,15 @@ export class BrandingDto {
   videoUrl?: string | null;
 }
 
+export class OptionDto {
+  @ApiProperty()
+  value: any;
+
+  @ApiProperty()
+  @IsString()
+  label: string;
+}
+
 export class AuthFieldDto {
   @ApiProperty()
   @IsString()
@@ -106,15 +115,6 @@ export class AuthFieldDto {
   @IsOptional()
   @IsString()
   placeholder?: string | null;
-}
-
-export class OptionDto {
-  @ApiProperty()
-  value: any;
-
-  @ApiProperty()
-  @IsString()
-  label: string;
 }
 
 export class OAuth2ConfigDto {
@@ -199,6 +199,117 @@ export class AuthenticationConfigDto {
   testConnection?: TestConnectionConfigDto | null;
 }
 
+export class RetryPolicyDto {
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  @Max(10)
+  maxRetries: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(100)
+  backoffMs: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  @Max(10)
+  backoffMultiplier: number;
+
+  @ApiProperty()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  retryableStatusCodes: number[];
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  retryableErrors: string[];
+}
+
+export class RateLimitHeadersDto {
+  @ApiProperty()
+  @IsString()
+  limitHeader: string;
+
+  @ApiProperty()
+  @IsString()
+  remainingHeader: string;
+
+  @ApiProperty()
+  @IsString()
+  resetHeader: string;
+}
+
+export class RateLimitConfigDto {
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  requestsPerSecond: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  requestsPerMinute: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  requestsPerHour: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  requestsPerDay: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  burstAllowance: number;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => RateLimitHeadersDto)
+  headers: RateLimitHeadersDto;
+}
+
+export class PaginationConfigDto {
+  @ApiProperty({ enum: ['offset', 'cursor', 'page', 'link_header', 'none'] })
+  @IsString()
+  type: 'offset' | 'cursor' | 'page' | 'link_header' | 'none';
+
+  @ApiProperty()
+  @IsString()
+  limitParam: string;
+
+  @ApiProperty()
+  @IsString()
+  offsetParam: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cursorParam?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pageParam?: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  @Max(1000)
+  maxLimit: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  @Max(1000)
+  defaultLimit: number;
+}
+
 export class BaseConfigDto {
   @ApiProperty()
   @IsString()
@@ -248,194 +359,6 @@ export class BaseConfigDto {
   @Min(0)
   @Max(20)
   maxRedirects?: number;
-}
-
-export class RetryPolicyDto {
-  @ApiProperty()
-  @IsNumber()
-  @Min(0)
-  @Max(10)
-  maxRetries: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(100)
-  backoffMs: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  @Max(10)
-  backoffMultiplier: number;
-
-  @ApiProperty()
-  @IsArray()
-  @IsNumber({}, { each: true })
-  retryableStatusCodes: number[];
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  retryableErrors: string[];
-}
-
-export class RateLimitConfigDto {
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  requestsPerSecond: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  requestsPerMinute: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  requestsPerHour: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  requestsPerDay: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  burstAllowance: number;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => RateLimitHeadersDto)
-  headers: RateLimitHeadersDto;
-}
-
-export class RateLimitHeadersDto {
-  @ApiProperty()
-  @IsString()
-  limitHeader: string;
-
-  @ApiProperty()
-  @IsString()
-  remainingHeader: string;
-
-  @ApiProperty()
-  @IsString()
-  resetHeader: string;
-}
-
-export class PaginationConfigDto {
-  @ApiProperty({ enum: ['offset', 'cursor', 'page', 'link_header', 'none'] })
-  @IsString()
-  type: 'offset' | 'cursor' | 'page' | 'link_header' | 'none';
-
-  @ApiProperty()
-  @IsString()
-  limitParam: string;
-
-  @ApiProperty()
-  @IsString()
-  offsetParam: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  cursorParam?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  pageParam?: string;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  @Max(1000)
-  maxLimit: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  @Max(1000)
-  defaultLimit: number;
-}
-
-export class TriggerConfigDto {
-  @ApiProperty()
-  @IsUUID()
-  id: string;
-
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsString()
-  description: string;
-
-  @ApiProperty({ enum: TriggerType })
-  @IsEnum(TriggerType)
-  type: TriggerType;
-
-  @ApiProperty()
-  @IsString()
-  category: string;
-
-  @ApiProperty()
-  @IsObject()
-  config: Record<string, any>;
-
-  @ApiProperty()
-  @IsObject()
-  inputSchema: Record<string, any>;
-
-  @ApiProperty()
-  @IsObject()
-  outputSchema: Record<string, any>;
-
-  @ApiProperty()
-  @IsObject()
-  sampleOutput: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => WebhookConfigDto)
-  webhookConfig?: WebhookConfigDto | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => PollingConfigDto)
-  pollingConfig?: PollingConfigDto | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => StreamingConfigDto)
-  streamingConfig?: StreamingConfigDto | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CdcConfigDto)
-  cdcConfig?: CdcConfigDto | null;
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  requiredPermissions: string[];
-
-  @ApiProperty()
-  @IsString()
-  documentation: string;
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ExampleDto)
-  examples: ExampleDto[];
 }
 
 export class WebhookConfigDto {
@@ -567,6 +490,184 @@ export class ExampleDto {
   output: Record<string, any>;
 }
 
+export class TriggerConfigDto {
+  @ApiProperty()
+  @IsUUID()
+  id: string;
+
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  description: string;
+
+  @ApiProperty({ enum: TriggerType })
+  @IsEnum(TriggerType)
+  type: TriggerType;
+
+  @ApiProperty()
+  @IsString()
+  category: string;
+
+  @ApiProperty()
+  @IsObject()
+  config: Record<string, any>;
+
+  @ApiProperty()
+  @IsObject()
+  inputSchema: Record<string, any>;
+
+  @ApiProperty()
+  @IsObject()
+  outputSchema: Record<string, any>;
+
+  @ApiProperty()
+  @IsObject()
+  sampleOutput: Record<string, any>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => WebhookConfigDto)
+  webhookConfig?: WebhookConfigDto | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PollingConfigDto)
+  pollingConfig?: PollingConfigDto | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StreamingConfigDto)
+  streamingConfig?: StreamingConfigDto | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CdcConfigDto)
+  cdcConfig?: CdcConfigDto | null;
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  requiredPermissions: string[];
+
+  @ApiProperty()
+  @IsString()
+  documentation: string;
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ExampleDto)
+  examples: ExampleDto[];
+}
+
+export class PathParameterDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  required: boolean;
+
+  @ApiProperty()
+  @IsObject()
+  schema: Record<string, any>;
+}
+
+export class QueryParameterDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  required: boolean;
+
+  @ApiProperty()
+  @IsObject()
+  schema: Record<string, any>;
+}
+
+export class EndpointConfigDto {
+  @ApiProperty()
+  @IsString()
+  path: string;
+
+  @ApiProperty()
+  @IsString()
+  method: string;
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PathParameterDto)
+  pathParameters: PathParameterDto[];
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => QueryParameterDto)
+  queryParameters: QueryParameterDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  requestBody?: Record<string, any> | null;
+
+  @ApiProperty()
+  @IsObject()
+  responseMapping: Record<string, any>;
+
+  @ApiProperty()
+  @IsObject()
+  errorMapping: Record<string, any>;
+}
+
+export class BatchConfigDto {
+  @ApiProperty()
+  @IsBoolean()
+  supported: boolean;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  @Max(1000)
+  maxBatchSize: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  batchEndpoint?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  batchMethod?: string | null;
+}
+
+export class IdempotencyConfigDto {
+  @ApiProperty()
+  @IsBoolean()
+  supported: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  keyField?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  headerName?: string | null;
+}
+
 export class ActionConfigDto {
   @ApiProperty()
   @IsUUID()
@@ -641,150 +742,14 @@ export class ActionConfigDto {
   examples: ExampleDto[];
 }
 
-export class EndpointConfigDto {
+export class PicklistValueDto {
   @ApiProperty()
   @IsString()
-  path: string;
-
-  @ApiProperty()
-  @IsString()
-  method: string;
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => PathParameterDto)
-  pathParameters: PathParameterDto[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => QueryParameterDto)
-  queryParameters: QueryParameterDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  requestBody?: Record<string, any> | null;
-
-  @ApiProperty()
-  @IsObject()
-  responseMapping: Record<string, any>;
-
-  @ApiProperty()
-  @IsObject()
-  errorMapping: Record<string, any>;
-}
-
-export class PathParameterDto {
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsBoolean()
-  required: boolean;
-
-  @ApiProperty()
-  @IsObject()
-  schema: Record<string, any>;
-}
-
-export class QueryParameterDto {
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsBoolean()
-  required: boolean;
-
-  @ApiProperty()
-  @IsObject()
-  schema: Record<string, any>;
-}
-
-export class BatchConfigDto {
-  @ApiProperty()
-  @IsBoolean()
-  supported: boolean;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  @Max(1000)
-  maxBatchSize: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  batchEndpoint?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  batchMethod?: string | null;
-}
-
-export class IdempotencyConfigDto {
-  @ApiProperty()
-  @IsBoolean()
-  supported: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  keyField?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  headerName?: string | null;
-}
-
-export class ObjectDefinitionDto {
-  @ApiProperty()
-  @IsUUID()
-  id: string;
-
-  @ApiProperty()
-  @IsString()
-  name: string;
+  value: string;
 
   @ApiProperty()
   @IsString()
   label: string;
-
-  @ApiProperty()
-  @IsString()
-  description: string;
-
-  @ApiProperty()
-  @IsString()
-  icon: string;
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ObjectFieldDto)
-  fields: ObjectFieldDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ObjectRelationshipDto)
-  relationships?: ObjectRelationshipDto[];
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  supportedOperations: string[];
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => ListViewConfigDto)
-  listView: ListViewConfigDto;
 }
 
 export class ObjectFieldDto {
@@ -850,16 +815,6 @@ export class ObjectFieldDto {
   description: string;
 }
 
-export class PicklistValueDto {
-  @ApiProperty()
-  @IsString()
-  value: string;
-
-  @ApiProperty()
-  @IsString()
-  label: string;
-}
-
 export class ObjectRelationshipDto {
   @ApiProperty()
   @IsString()
@@ -883,6 +838,16 @@ export class ObjectRelationshipDto {
   cascadeDelete?: boolean;
 }
 
+export class DefaultSortDto {
+  @ApiProperty()
+  @IsString()
+  field: string;
+
+  @ApiProperty({ enum: ['asc', 'desc'] })
+  @IsString()
+  direction: 'asc' | 'desc';
+}
+
 export class ListViewConfigDto {
   @ApiProperty()
   @IsArray()
@@ -901,30 +866,49 @@ export class ListViewConfigDto {
   defaultSort: DefaultSortDto;
 }
 
-export class DefaultSortDto {
+export class ObjectDefinitionDto {
+  @ApiProperty()
+  @IsUUID()
+  id: string;
+
   @ApiProperty()
   @IsString()
-  field: string;
+  name: string;
 
-  @ApiProperty({ enum: ['asc', 'desc'] })
+  @ApiProperty()
   @IsString()
-  direction: 'asc' | 'desc';
-}
+  label: string;
 
-export class DataMappingConfigDto {
+  @ApiProperty()
+  @IsString()
+  description: string;
+
+  @ApiProperty()
+  @IsString()
+  icon: string;
+
   @ApiProperty()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => TransformationDto)
-  transformations: TransformationDto[];
+  @Type(() => ObjectFieldDto)
+  fields: ObjectFieldDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ObjectRelationshipDto)
+  relationships?: ObjectRelationshipDto[];
 
   @ApiProperty()
-  @IsObject()
-  defaultMappings: Record<string, Record<string, string>>;
+  @IsArray()
+  @IsString({ each: true })
+  supportedOperations: string[];
 
   @ApiProperty()
-  @IsObject()
-  customFields: Record<string, any>;
+  @ValidateNested()
+  @Type(() => ListViewConfigDto)
+  listView: ListViewConfigDto;
 }
 
 export class TransformationDto {
@@ -953,28 +937,20 @@ export class TransformationDto {
   outputSchema: Record<string, any>;
 }
 
-export class ErrorHandlingConfigDto {
+export class DataMappingConfigDto {
   @ApiProperty()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => ErrorCodeDto)
-  errorCodes: ErrorCodeDto[];
+  @Type(() => TransformationDto)
+  transformations: TransformationDto[];
 
   @ApiProperty()
-  @ValidateNested()
-  @Type(() => DeadLetterQueueConfigDto)
-  deadLetterQueue: DeadLetterQueueConfigDto;
+  @IsObject()
+  defaultMappings: Record<string, Record<string, string>>;
 
   @ApiProperty()
-  @ValidateNested()
-  @Type(() => CircuitBreakerConfigDto)
-  circuitBreaker: CircuitBreakerConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FallbackConfigDto)
-  fallback?: FallbackConfigDto;
+  @IsObject()
+  customFields: Record<string, any>;
 }
 
 export class ErrorCodeDto {
@@ -1061,29 +1037,28 @@ export class FallbackConfigDto {
   alternativeAction?: string | null;
 }
 
-export class MonitoringConfigDto {
+export class ErrorHandlingConfigDto {
   @ApiProperty()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => MetricDto)
-  metrics: MetricDto[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HealthCheckDto)
-  healthChecks: HealthCheckDto[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => AlertDto)
-  alerts: AlertDto[];
+  @Type(() => ErrorCodeDto)
+  errorCodes: ErrorCodeDto[];
 
   @ApiProperty()
   @ValidateNested()
-  @Type(() => LoggingConfigDto)
-  logging: LoggingConfigDto;
+  @Type(() => DeadLetterQueueConfigDto)
+  deadLetterQueue: DeadLetterQueueConfigDto;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => CircuitBreakerConfigDto)
+  circuitBreaker: CircuitBreakerConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FallbackConfigDto)
+  fallback?: FallbackConfigDto;
 }
 
 export class MetricDto {
@@ -1171,31 +1146,29 @@ export class LoggingConfigDto {
   maskSensitiveFields: string[];
 }
 
-export class VersionConfigDto {
+export class MonitoringConfigDto {
   @ApiProperty()
-  @IsString()
-  currentVersion: string;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MetricDto)
+  metrics: MetricDto[];
 
   @ApiProperty()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => VersionDto)
-  versions: VersionDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  autoUpdate?: boolean;
-
-  @ApiPropertyOptional({ enum: ['stable', 'beta', 'alpha'] })
-  @IsOptional()
-  @IsString()
-  updateChannel?: 'stable' | 'beta' | 'alpha';
+  @Type(() => HealthCheckDto)
+  healthChecks: HealthCheckDto[];
 
   @ApiProperty()
   @IsArray()
-  @IsString({ each: true })
-  ltsVersions: string[];
+  @ValidateNested({ each: true })
+  @Type(() => AlertDto)
+  alerts: AlertDto[];
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => LoggingConfigDto)
+  logging: LoggingConfigDto;
 }
 
 export class VersionDto {
@@ -1232,6 +1205,33 @@ export class VersionDto {
   @IsOptional()
   @IsString()
   sunsetDate?: string | null;
+}
+
+export class VersionConfigDto {
+  @ApiProperty()
+  @IsString()
+  currentVersion: string;
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VersionDto)
+  versions: VersionDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  autoUpdate?: boolean;
+
+  @ApiPropertyOptional({ enum: ['stable', 'beta', 'alpha'] })
+  @IsOptional()
+  @IsString()
+  updateChannel?: 'stable' | 'beta' | 'alpha';
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  ltsVersions: string[];
 }
 
 export class DependencyDto {
@@ -1273,6 +1273,105 @@ export class SlaConfigDto {
   @IsArray()
   @IsString({ each: true })
   escalationPath: string[];
+}
+
+export class PricingTierDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  price: number;
+
+  @ApiProperty({ enum: ['month', 'year', 'one_time'] })
+  @IsString()
+  period: 'month' | 'year' | 'one_time';
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  features: string[];
+
+  @ApiProperty()
+  @IsObject()
+  limits: Record<string, number>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  popular?: boolean;
+}
+
+export class PublisherDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  email: string;
+
+  @ApiProperty()
+  @IsString()
+  website: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  verified: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  certified: boolean;
+
+  @ApiProperty()
+  @IsString()
+  supportEmail: string;
+
+  @ApiProperty()
+  @IsString()
+  supportPhone: string;
+
+  @ApiProperty()
+  @IsString()
+  supportUrl: string;
+}
+
+export class ExternalServiceRequirementDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  url: string;
+
+  @ApiProperty()
+  @IsString()
+  description: string;
+}
+
+export class RequirementsConfigDto {
+  @ApiProperty()
+  @IsString()
+  minPlatformVersion: string;
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  requiredModules: string[];
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  requiredPermissions: string[];
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ExternalServiceRequirementDto)
+  externalServices: ExternalServiceRequirementDto[];
 }
 
 export class MarketplaceConfigDto {
@@ -1345,95 +1444,20 @@ export class MarketplaceConfigDto {
   requirements: RequirementsConfigDto;
 }
 
-export class PricingTierDto {
+export class FaqDto {
   @ApiProperty()
   @IsString()
-  name: string;
+  question: string;
 
   @ApiProperty()
-  @IsNumber()
-  @Min(0)
-  price: number;
-
-  @ApiProperty({ enum: ['month', 'year', 'one_time'] })
   @IsString()
-  period: 'month' | 'year' | 'one_time';
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  features: string[];
-
-  @ApiProperty()
-  @IsObject()
-  limits: Record<string, number>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  popular?: boolean;
+  answer: string;
 }
 
-export class PublisherDto {
+export class VideoTutorialDto {
   @ApiProperty()
   @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsString()
-  email: string;
-
-  @ApiProperty()
-  @IsString()
-  website: string;
-
-  @ApiProperty()
-  @IsBoolean()
-  verified: boolean;
-
-  @ApiProperty()
-  @IsBoolean()
-  certified: boolean;
-
-  @ApiProperty()
-  @IsString()
-  supportEmail: string;
-
-  @ApiProperty()
-  @IsString()
-  supportPhone: string;
-
-  @ApiProperty()
-  @IsString()
-  supportUrl: string;
-}
-
-export class RequirementsConfigDto {
-  @ApiProperty()
-  @IsString()
-  minPlatformVersion: string;
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  requiredModules: string[];
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  requiredPermissions: string[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ExternalServiceRequirementDto)
-  externalServices: ExternalServiceRequirementDto[];
-}
-
-export class ExternalServiceRequirementDto {
-  @ApiProperty()
-  @IsString()
-  name: string;
+  title: string;
 
   @ApiProperty()
   @IsString()
@@ -1441,7 +1465,7 @@ export class ExternalServiceRequirementDto {
 
   @ApiProperty()
   @IsString()
-  description: string;
+  duration: string;
 }
 
 export class DocumentationConfigDto {
@@ -1500,30 +1524,6 @@ export class DocumentationConfigDto {
   @ValidateNested({ each: true })
   @Type(() => VideoTutorialDto)
   videoTutorials: VideoTutorialDto[];
-}
-
-export class FaqDto {
-  @ApiProperty()
-  @IsString()
-  question: string;
-
-  @ApiProperty()
-  @IsString()
-  answer: string;
-}
-
-export class VideoTutorialDto {
-  @ApiProperty()
-  @IsString()
-  title: string;
-
-  @ApiProperty()
-  @IsString()
-  url: string;
-
-  @ApiProperty()
-  @IsString()
-  duration: string;
 }
 
 export class CreateConnectorDto {
@@ -1756,6 +1756,26 @@ export class UpdateConnectorDto {
   metadata?: Record<string, any>;
 }
 
+export class ArtifactDto {
+  @ApiProperty()
+  @IsString()
+  packageUrl: string;
+
+  @ApiProperty()
+  @IsString()
+  checksum: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  sizeBytes: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  signature?: string | null;
+}
+
 export class CreateConnectorVersionDto {
   @ApiProperty()
   @IsString()
@@ -1787,24 +1807,374 @@ export class CreateConnectorVersionDto {
   artifacts: ArtifactDto;
 }
 
-export class ArtifactDto {
+export class PositionDto {
   @ApiProperty()
-  @IsString()
-  packageUrl: string;
-
-  @ApiProperty()
-  @IsString()
-  checksum: string;
+  @IsNumber()
+  x: number;
 
   @ApiProperty()
   @IsNumber()
-  @Min(0)
-  sizeBytes: number;
+  y: number;
+}
+
+export class NodeErrorHandlingDto {
+  @ApiProperty()
+  @IsBoolean()
+  continueOnError: boolean;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => RetryPolicyDto)
+  retryPolicy: RetryPolicyDto;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  signature?: string | null;
+  fallbackAction?: string | null;
+
+  @ApiProperty()
+  @IsBoolean()
+  deadLetterQueue: boolean;
+}
+
+export class FlowNodeDto {
+  @ApiProperty()
+  @IsUUID()
+  id: string;
+
+  @ApiProperty({ enum: ['trigger', 'action', 'transform', 'filter', 'router', 'aggregator', 'custom'] })
+  @IsString()
+  type: 'trigger' | 'action' | 'transform' | 'filter' | 'router' | 'aggregator' | 'custom';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  connectorId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  triggerId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  actionId?: string | null;
+
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsObject()
+  config: Record<string, any>;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => PositionDto)
+  position: PositionDto;
+
+  @ApiProperty()
+  @IsObject()
+  inputMapping: Record<string, any>;
+
+  @ApiProperty()
+  @IsObject()
+  outputMapping: Record<string, any>;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => NodeErrorHandlingDto)
+  errorHandling: NodeErrorHandlingDto;
+}
+
+export class FlowEdgeDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @ApiProperty()
+  @IsUUID()
+  source: string;
+
+  @ApiProperty()
+  @IsUUID()
+  target: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  sourcePort?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  targetPort?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  condition?: Record<string, any> | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  label?: string;
+}
+
+export class VariableConfigDto {
+  @ApiProperty()
+  @IsString()
+  type: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  defaultValue?: any;
+
+  @ApiProperty()
+  @IsString()
+  description: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  encrypted?: boolean;
+}
+
+export class ErrorNotificationConfigDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiProperty()
+  @IsArray()
+  @IsString({ each: true })
+  channels: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  template?: string | null;
+}
+
+export class FlowSettingsDto {
+  @ApiProperty()
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  concurrency: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(1000)
+  timeoutMs: number;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => RetryPolicyDto)
+  retryPolicy: RetryPolicyDto;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => ErrorNotificationConfigDto)
+  errorNotification: ErrorNotificationConfigDto;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => LoggingConfigDto)
+  logging: LoggingConfigDto;
+}
+
+export class FlowDefinitionDto {
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FlowNodeDto)
+  nodes: FlowNodeDto[];
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FlowEdgeDto)
+  edges: FlowEdgeDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  variables?: Record<string, VariableConfigDto>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FlowSettingsDto)
+  settings?: FlowSettingsDto;
+}
+
+export class ViewportDto {
+  @ApiProperty()
+  @IsNumber()
+  x: number;
+
+  @ApiProperty()
+  @IsNumber()
+  y: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0.1)
+  @Max(5)
+  zoom: number;
+}
+
+export class GridConfigDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(5)
+  @Max(100)
+  size: number;
+}
+
+export class CanvasConfigDto {
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => ViewportDto)
+  viewport: ViewportDto;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => GridConfigDto)
+  grid: GridConfigDto;
+
+  @ApiProperty()
+  @IsString()
+  theme: string;
+}
+
+export class GroupConfigDto {
+  @ApiProperty()
+  @IsUUID()
+  id: string;
+
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  color: string;
+
+  @ApiProperty()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  nodes: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  collapsed?: boolean;
+}
+
+export class AnnotationConfigDto {
+  @ApiProperty()
+  @IsUUID()
+  id: string;
+
+  @ApiProperty()
+  @IsString()
+  text: string;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => PositionDto)
+  position: PositionDto;
+
+  @ApiProperty()
+  @IsString()
+  color: string;
+}
+
+export class FlowUiDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CanvasConfigDto)
+  canvas?: CanvasConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GroupConfigDto)
+  groups?: GroupConfigDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AnnotationConfigDto)
+  annotations?: AnnotationConfigDto[];
+}
+
+export class VersioningConfigDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  currentVersion?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  versions?: any[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  autoDeploy?: boolean;
+
+  @ApiPropertyOptional({ enum: ['blue_green', 'rolling', 'canary', 'recreate'] })
+  @IsOptional()
+  @IsEnum(['blue_green', 'rolling', 'canary', 'recreate'])
+  deploymentStrategy?: 'blue_green' | 'rolling' | 'canary' | 'recreate';
+}
+
+export class SchedulingConfigDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cron?: string | null;
+
+  @ApiProperty()
+  @IsString()
+  timezone: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  startDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  endDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  maxRuns?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  catchUp?: boolean;
 }
 
 export class CreateFlowDto {
@@ -1863,376 +2233,6 @@ export class CreateFlowDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
-}
-
-export class FlowDefinitionDto {
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => FlowNodeDto)
-  nodes: FlowNodeDto[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => FlowEdgeDto)
-  edges: FlowEdgeDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  variables?: Record<string, VariableConfigDto>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FlowSettingsDto)
-  settings?: FlowSettingsDto;
-}
-
-export class FlowNodeDto {
-  @ApiProperty()
-  @IsUUID()
-  id: string;
-
-  @ApiProperty({ enum: ['trigger', 'action', 'transform', 'filter', 'router', 'aggregator', 'custom'] })
-  @IsString()
-  type: 'trigger' | 'action' | 'transform' | 'filter' | 'router' | 'aggregator' | 'custom';
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  connectorId?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  triggerId?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  actionId?: string | null;
-
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsObject()
-  config: Record<string, any>;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => PositionDto)
-  position: PositionDto;
-
-  @ApiProperty()
-  @IsObject()
-  inputMapping: Record<string, any>;
-
-  @ApiProperty()
-  @IsObject()
-  outputMapping: Record<string, any>;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => NodeErrorHandlingDto)
-  errorHandling: NodeErrorHandlingDto;
-}
-
-export class PositionDto {
-  @ApiProperty()
-  @IsNumber()
-  x: number;
-
-  @ApiProperty()
-  @IsNumber()
-  y: number;
-}
-
-export class FlowEdgeDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  id?: string;
-
-  @ApiProperty()
-  @IsUUID()
-  source: string;
-
-  @ApiProperty()
-  @IsUUID()
-  target: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  sourcePort?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  targetPort?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  condition?: Record<string, any> | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  label?: string;
-}
-
-export class VariableConfigDto {
-  @ApiProperty()
-  @IsString()
-  type: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  defaultValue?: any;
-
-  @ApiProperty()
-  @IsString()
-  description: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  encrypted?: boolean;
-}
-
-export class FlowSettingsDto {
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  @Max(100)
-  concurrency: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1000)
-  timeoutMs: number;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => RetryPolicyDto)
-  retryPolicy: RetryPolicyDto;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => ErrorNotificationConfigDto)
-  errorNotification: ErrorNotificationConfigDto;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => LoggingConfigDto)
-  logging: LoggingConfigDto;
-}
-
-export class ErrorNotificationConfigDto {
-  @ApiProperty()
-  @IsBoolean()
-  enabled: boolean;
-
-  @ApiProperty()
-  @IsArray()
-  @IsString({ each: true })
-  channels: string[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  template?: string | null;
-}
-
-export class NodeErrorHandlingDto {
-  @ApiProperty()
-  @IsBoolean()
-  continueOnError: boolean;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => RetryPolicyDto)
-  retryPolicy: RetryPolicyDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  fallbackAction?: string | null;
-
-  @ApiProperty()
-  @IsBoolean()
-  deadLetterQueue: boolean;
-}
-
-export class FlowUiDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CanvasConfigDto)
-  canvas?: CanvasConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => GroupConfigDto)
-  groups?: GroupConfigDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => AnnotationConfigDto)
-  annotations?: AnnotationConfigDto[];
-}
-
-export class CanvasConfigDto {
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => ViewportDto)
-  viewport: ViewportDto;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => GridConfigDto)
-  grid: GridConfigDto;
-
-  @ApiProperty()
-  @IsString()
-  theme: string;
-}
-
-export class ViewportDto {
-  @ApiProperty()
-  @IsNumber()
-  x: number;
-
-  @ApiProperty()
-  @IsNumber()
-  y: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(0.1)
-  @Max(5)
-  zoom: number;
-}
-
-export class GridConfigDto {
-  @ApiProperty()
-  @IsBoolean()
-  enabled: boolean;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(5)
-  @Max(100)
-  size: number;
-}
-
-export class GroupConfigDto {
-  @ApiProperty()
-  @IsUUID()
-  id: string;
-
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsString()
-  color: string;
-
-  @ApiProperty()
-  @IsArray()
-  @IsUUID('4', { each: true })
-  nodes: string[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  collapsed?: boolean;
-}
-
-export class AnnotationConfigDto {
-  @ApiProperty()
-  @IsUUID()
-  id: string;
-
-  @ApiProperty()
-  @IsString()
-  text: string;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => PositionDto)
-  position: PositionDto;
-
-  @ApiProperty()
-  @IsString()
-  color: string;
-}
-
-export class VersioningConfigDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  currentVersion?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  versions?: any[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  autoDeploy?: boolean;
-
-  @ApiPropertyOptional({ enum: ['blue_green', 'rolling', 'canary', 'recreate'] })
-  @IsOptional()
-  @IsEnum(['blue_green', 'rolling', 'canary', 'recreate'])
-  deploymentStrategy?: 'blue_green' | 'rolling' | 'canary' | 'recreate';
-}
-
-export class SchedulingConfigDto {
-  @ApiProperty()
-  @IsBoolean()
-  enabled: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  cron?: string | null;
-
-  @ApiProperty()
-  @IsString()
-  timezone: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  startDate?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  endDate?: string | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  maxRuns?: number | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  catchUp?: boolean;
 }
 
 export class UpdateFlowDto {
@@ -2309,70 +2309,6 @@ export class ExecuteFlowDto {
   @IsOptional()
   @IsString()
   triggerType?: 'manual' | 'scheduled' | 'event' | 'webhook' | 'api';
-}
-
-export class CreateMarketplaceTemplateDto {
-  @ApiProperty()
-  @IsString()
-  @Min(1)
-  @Max(255)
-  name: string;
-
-  @ApiProperty()
-  @IsString()
-  @Min(1)
-  @Max(100)
-  slug: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiProperty()
-  @IsString()
-  @Min(1)
-  @Max(100)
-  category: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  tags?: string[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => TemplateConnectorDto)
-  connectors: TemplateConnectorDto[];
-
-  @ApiProperty()
-  @IsObject()
-  flowTemplate: Record<string, any>;
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ParameterDto)
-  parameters: ParameterDto[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => UseCaseDto)
-  useCases: UseCaseDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => MarketplaceConfigDto)
-  marketplace?: MarketplaceConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  metadata?: Record<string, any>;
 }
 
 export class TemplateConnectorDto {
@@ -2457,6 +2393,70 @@ export class ParameterDto {
   @IsOptional()
   @IsObject()
   validation?: Record<string, any>;
+}
+
+export class CreateMarketplaceTemplateDto {
+  @ApiProperty()
+  @IsString()
+  @Min(1)
+  @Max(255)
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  @Min(1)
+  @Max(100)
+  slug: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiProperty()
+  @IsString()
+  @Min(1)
+  @Max(100)
+  category: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TemplateConnectorDto)
+  connectors: TemplateConnectorDto[];
+
+  @ApiProperty()
+  @IsObject()
+  flowTemplate: Record<string, any>;
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ParameterDto)
+  parameters: ParameterDto[];
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UseCaseDto)
+  useCases: UseCaseDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MarketplaceConfigDto)
+  marketplace?: MarketplaceConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
 }
 
 export class ConnectorQueryDto {

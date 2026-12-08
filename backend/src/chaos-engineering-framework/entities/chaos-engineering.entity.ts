@@ -72,7 +72,6 @@ export enum SteadyStateStatus {
 @Index(['name'], { unique: true })
 @Index(['status'])
 @Index(['type'])
-@Index(['owner'])
 export class ChaosExperimentEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -388,7 +387,6 @@ export class ExperimentActionEntity {
 @Entity('cef_game_days')
 @Index(['name'], { unique: true })
 @Index(['status'])
-@Index(['scheduledAt'])
 export class GameDayEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

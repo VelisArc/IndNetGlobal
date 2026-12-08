@@ -114,33 +114,6 @@ export class ShippingDto {
   hazmat?: boolean;
 }
 
-export class InventoryDto {
-  @IsOptional()
-  @IsBoolean()
-  track_inventory?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  allow_backorders?: boolean;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  low_stock_threshold?: number;
-
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => WarehouseLocationDto)
-  warehouse_locations?: WarehouseLocationDto[];
-
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => SkuVariantDto)
-  sku_variants?: SkuVariantDto[];
-}
-
 export class WarehouseLocationDto {
   @IsString()
   location_id: string;
@@ -169,6 +142,33 @@ export class SkuVariantDto {
   @IsArray()
   @IsUrl({}, { each: true })
   images?: string[];
+}
+
+export class InventoryDto {
+  @IsOptional()
+  @IsBoolean()
+  track_inventory?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  allow_backorders?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  low_stock_threshold?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WarehouseLocationDto)
+  warehouse_locations?: WarehouseLocationDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SkuVariantDto)
+  sku_variants?: SkuVariantDto[];
 }
 
 export class SeoDto {
@@ -289,6 +289,33 @@ export class ReturnsDto {
   @Min(0)
   @Max(100)
   restocking_fee_percent?: number;
+}
+
+export class AttributeDto {
+  @IsString()
+  name: string;
+
+  @IsString()
+  value: string;
+
+  @IsOptional()
+  @IsString()
+  unit?: string;
+
+  @IsOptional()
+  @IsString()
+  group?: string;
+}
+
+export class SaleBadgeDto {
+  @IsString()
+  text: string;
+
+  @IsString()
+  color: string;
+
+  @IsEnum(['percentage', 'fixed', 'badge_only'])
+  type: 'percentage' | 'fixed' | 'badge_only';
 }
 
 export class CreatePublicProductDto {
@@ -473,31 +500,4 @@ export class CreatePublicProductDto {
   @ValidateNested()
   @Type(() => SaleBadgeDto)
   sale_badge?: SaleBadgeDto;
-}
-
-export class AttributeDto {
-  @IsString()
-  name: string;
-
-  @IsString()
-  value: string;
-
-  @IsOptional()
-  @IsString()
-  unit?: string;
-
-  @IsOptional()
-  @IsString()
-  group?: string;
-}
-
-export class SaleBadgeDto {
-  @IsString()
-  text: string;
-
-  @IsString()
-  color: string;
-
-  @IsEnum(['percentage', 'fixed', 'badge_only'])
-  type: 'percentage' | 'fixed' | 'badge_only';
 }

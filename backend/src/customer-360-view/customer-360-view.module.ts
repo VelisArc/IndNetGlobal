@@ -1,10 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { Customer360Profile } from './entities/customer-360-profile.entity';
-import { CustomerInteraction } from '../customer-success/entities/customer-interaction.entity';
-import { CustomerHealthScore } from '../customer-health-scoring/entities/customer-health-score.entity';
-import { CustomerSegmentEntity as CustomerSegment } from '../customer-data-platform/entities/customer-segment.entity';
+import { Customer360Profile, CustomerInteraction, CustomerHealthScore, CustomerSegment } from './entities';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 

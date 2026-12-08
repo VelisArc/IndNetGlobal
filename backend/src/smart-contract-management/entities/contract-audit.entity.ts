@@ -32,10 +32,10 @@ export enum AuditType {
 }
 
 @Entity({ name: 'scm_contract_audit' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'contract_id'])
-@Index(['organization_id', 'audit_type'])
-@Index(['organization_id', 'created_at'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'contractId'])
+@Index(['organizationId', 'auditType'])
+@Index(['organizationId', 'createdAt'])
 export class ContractAudit {
   @PrimaryGeneratedColumn('uuid')
   id: string;

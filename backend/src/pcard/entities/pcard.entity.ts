@@ -41,7 +41,7 @@ export class PcardProgram {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -88,21 +88,21 @@ export class PcardCard {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   program_id: string;
 
   @ManyToOne(() => PcardProgram)
   @JoinColumn({ name: 'program_id' })
   program: PcardProgram;
 
-  @Column({ type: 'varchar', length: 36, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   holder_user_id: string | null;
 
   @ManyToOne(() => User, { nullable: true })
@@ -169,7 +169,7 @@ export class PcardPolicyRule {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -217,14 +217,14 @@ export class PcardTransaction {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   card_id: string;
 
   @ManyToOne(() => PcardCard)
@@ -300,7 +300,7 @@ export class PcardViolation {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -349,14 +349,14 @@ export class PcardStatement {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   card_id: string;
 
   @ManyToOne(() => PcardCard)
@@ -416,14 +416,14 @@ export class PcardReconciliation {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   statement_id: string;
 
   @ManyToOne(() => PcardStatement)

@@ -177,7 +177,7 @@ export class Instrument {
 @Entity('lims_certificates')
 @Index(['organizationId'])
 @Index(['organizationId', 'sampleId'])
-@Index(['organizationId', 'certificate_number'], { unique: true })
+@Index(['organizationId', 'certificateNumber'], { unique: true })
 export class Certificate {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

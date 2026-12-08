@@ -9,7 +9,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 
 import { AiAgentMarketplaceService } from '../../ai-agent-marketplace/services/ai-agent-marketplace.service';
-import { AiAgentSwarmService } from '../../ai-agent-swarm/services/ai-agent-swarm.service';
+import { AiAgentSwarmService } from '../../ai-agent-swarm/ai-agent-swarm.service';
 import { AdvancedAnalyticsDashboardService } from '../../advanced-analytics-dashboard/services/advanced-analytics-dashboard.service';
 import { QuantumOptimizationService } from '../../quantum-optimization/services/quantum-optimization.service';
 import { AiAgentOrchestrationService } from '../../ai-agent-orchestration/services/ai-agent-orchestration.service';
@@ -73,22 +73,10 @@ export class CrossModuleIntelligenceService {
     const swarm = await this.swarmService.createSwarm(organizationId, userId, {
       name: `${item.name} - ${new Date().toISOString()}`,
       description: item.description,
-      swarmType: SwarmType.MESH,
-      objectives: {
-        primary: `Operate ${item.name} marketplace template`,
-        successCriteria: {},
-      },
-      topology: item.configuration?.topology || undefined,
-      configuration: {
-        ...item.configuration,
-      },
-      agents: item.configuration?.agents,
-      tasks: item.configuration?.tasks,
-      globalContext: {
-        ...(item.metadata as Record<string, any>),
-        marketplaceItemId: item.id,
-        ...customizations,
-      },
+      topology: (item.configuration?.topology as any) || 'mesh',
+      maxAgents: item.configuration?.maxAgents,
+      capabilities: item.configuration?.capabilities,
+      resourceBudget: item.configuration?.resourceLimits,
     });
 
     // Install agents from marketplace
@@ -106,7 +94,12 @@ export class CrossModuleIntelligenceService {
     }
 
     // Execute the swarm so the created template becomes operational
-    await this.swarmService.executeSwarm(organizationId, swarm.id, userId, {});
+    await this.swarmService.createExecution(organizationId, userId, {
+      swarmId: swarm.id,
+      name: `${item.name} execution`,
+      description: item.description,
+      triggerData: customizations,
+    });
 
     this.eventEmitter.emit('cross_module.swarm_created_from_marketplace', {
       swarmId: swarm.id,
@@ -134,7 +127,7 @@ export class CrossModuleIntelligenceService {
   ) {
     const swarm = await this.swarmService.getSwarm(organizationId, swarmId);
 
-    if (swarm.organizationId !== organizationId) {
+    if (swarm.organization_id !== organizationId) {
       throw new Error('Not authorized');
     }
 
@@ -147,24 +140,24 @@ export class CrossModuleIntelligenceService {
       configuration: {
         topology: swarm.topology,
         topologyConfig: swarm.topology,
-        coordinationConfig: swarm.configuration,
-        consensusConfig: swarm.configuration?.consensusThreshold,
-        resourceLimits: swarm.configuration?.resourceLimits,
-        maxAgents: swarm.configuration?.maxAgents,
+        coordinationConfig: swarm.resource_budget ?? {},
+        consensusConfig: swarm.health_thresholds ?? {},
+        resourceLimits: swarm.resource_budget ?? {},
+        maxAgents: swarm.max_agents,
         agents: swarm.agents.map(a => ({
           agentId: a.id,
           name: a.name,
           role: a.role,
           capabilities: a.capabilities,
-          configuration: a.reasoningConfiguration || a.llmConfiguration,
-          resources: a.llmConfiguration,
+          configuration: a.resource_profile ?? {},
+          resources: a.resource_profile ?? {},
         })),
       },
       price: listing.price || 0,
       licenseType: (listing.licenseType as LicenseType) || LicenseType.FREE,
       metadata: {
         swarmId: swarm.id,
-        metrics: await this.swarmService.getSwarmAnalytics(organizationId, swarmId),
+        metrics: await this.swarmService.getSwarmHealth(organizationId, swarmId),
       },
     }, organizationId, userId);
 
@@ -584,8 +577,9 @@ export class CrossModuleIntelligenceService {
 
   private async getSwarmsHealth(organizationId: string): Promise<any> {
     const swarms = await this.swarmService.listSwarms(organizationId, { limit: 100 });
-    const healthy = swarms.data.filter(s => s.status === SwarmStatus.COMPLETED || s.status === SwarmStatus.ACTIVE).length;
-    return { total: swarms.total, healthy, active: swarms.data.filter(s => s.status === SwarmStatus.ACTIVE).length };
+    const list = swarms.swarms;
+    const healthy = list.filter(s => (s.status as string) === 'completed' || s.status === 'active').length;
+    return { total: swarms.total, healthy, active: list.filter(s => s.status === 'active').length };
   }
 
   private async getAnalyticsHealth(organizationId: string): Promise<any> {
@@ -628,7 +622,7 @@ export class CrossModuleIntelligenceService {
 
     // Swarm recommendations
     const swarms = await this.swarmService.listSwarms(organizationId);
-    if (swarms.data.length === 0) {
+    if (swarms.swarms.length === 0) {
       recommendations.push({
         type: 'swarm',
         title: 'Create Agent Swarms',

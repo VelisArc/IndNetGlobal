@@ -41,7 +41,7 @@ export enum MilestoneStatus {
 
 @Entity('clm_contract_milestones')
 @Index(['contractId', 'status'])
-@Index(['contractId', 'dueDate'])
+@Index(['contractId', 'plannedDate'])
 @Index(['assigneeId', 'status'])
 export class ClmContractMilestone {
   @PrimaryGeneratedColumn('uuid')

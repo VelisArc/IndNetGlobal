@@ -36,7 +36,7 @@ export enum PriceChangeType {
 
 @Entity('pricing_rules')
 @Index(['organization_id', 'status', 'strategy'])
-@Index(['organization_id', 'product_category'])
+@Index(['organization_id'])
 @Index(['organization_id', 'effective_from'])
 export class PricingRule {
   @PrimaryGeneratedColumn('uuid')

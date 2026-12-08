@@ -15,22 +15,12 @@ import {
 import { Type } from 'class-transformer';
 import { WorkflowTemplateCategory, WorkflowTemplateStatus, WorkflowTemplateVisibility } from '../entities/workflow-template.entity';
 
-export class WorkflowTemplateDefinitionDto {
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => WorkflowNodeDto)
-  nodes: WorkflowNodeDto[];
+export class PositionDto {
+  @IsNumber()
+  x: number;
 
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => WorkflowEdgeDto)
-  edges: WorkflowEdgeDto[];
-
-  @IsOptional()
-  @IsObject()
-  @ValidateNested()
-  @Type(() => ViewportDto)
-  viewport?: ViewportDto;
+  @IsNumber()
+  y: number;
 }
 
 export class WorkflowNodeDto {
@@ -50,14 +40,6 @@ export class WorkflowNodeDto {
 
   @IsObject()
   config: Record<string, any>;
-}
-
-export class PositionDto {
-  @IsNumber()
-  x: number;
-
-  @IsNumber()
-  y: number;
 }
 
 export class WorkflowEdgeDto {
@@ -94,20 +76,22 @@ export class ViewportDto {
   zoom: number;
 }
 
-export class WorkflowTemplateUiSchemaDto {
+export class WorkflowTemplateDefinitionDto {
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => FormFieldDto)
-  formFields: FormFieldDto[];
+  @Type(() => WorkflowNodeDto)
+  nodes: WorkflowNodeDto[];
 
-  @IsString()
-  layout: 'vertical' | 'horizontal' | 'grid';
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WorkflowEdgeDto)
+  edges: WorkflowEdgeDto[];
 
   @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => FormSectionDto)
-  sections?: FormSectionDto[];
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ViewportDto)
+  viewport?: ViewportDto;
 }
 
 export class FormFieldDto {
@@ -150,6 +134,22 @@ export class FormSectionDto {
   @IsArray()
   @IsString({ each: true })
   fields: string[];
+}
+
+export class WorkflowTemplateUiSchemaDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FormFieldDto)
+  formFields: FormFieldDto[];
+
+  @IsString()
+  layout: 'vertical' | 'horizontal' | 'grid';
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FormSectionDto)
+  sections?: FormSectionDto[];
 }
 
 export class WorkflowTemplateParameterSchemaDto {

@@ -23,9 +23,9 @@ export enum NodeType {
 }
 
 @Entity({ name: 'fl_participant_node' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'node_type'])
-@Index(['node_id'], { unique: true, where: '"is_active" = true' })
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'nodeType'])
+@Index(['nodeId'], { unique: true, where: '"is_active" = true' })
 export class ParticipantNode {
   @PrimaryGeneratedColumn('uuid')
   id: string;

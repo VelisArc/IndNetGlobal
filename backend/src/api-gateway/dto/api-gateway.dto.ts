@@ -30,6 +30,58 @@ export enum RouteStatus {
   DEPRECATED = 'deprecated',
 }
 
+export class RateLimitConfigDto {
+  @IsNumber()
+  @Min(1)
+  requests_per_minute: number;
+
+  @IsNumber()
+  @Min(1)
+  burst: number;
+
+  @IsOptional()
+  @IsNumber()
+  requests_per_hour?: number;
+
+  @IsOptional()
+  @IsNumber()
+  requests_per_day?: number;
+}
+
+export class AuthConfigDto {
+  @IsOptional()
+  @IsBoolean()
+  api_key_required?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  jwt_required?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  required_scopes?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  allowed_roles?: string[];
+}
+
+export class CircuitBreakerDto {
+  @IsNumber()
+  @Min(1)
+  threshold: number;
+
+  @IsNumber()
+  @Min(1000)
+  timeout: number;
+
+  @IsNumber()
+  @Min(10)
+  reset_time: number;
+}
+
 export class CreateApiRouteDto {
   @IsString()
   route_path: string;
@@ -142,58 +194,6 @@ export class UpdateApiRouteDto {
   @IsOptional()
   @IsBoolean()
   is_active?: boolean;
-}
-
-export class RateLimitConfigDto {
-  @IsNumber()
-  @Min(1)
-  requests_per_minute: number;
-
-  @IsNumber()
-  @Min(1)
-  burst: number;
-
-  @IsOptional()
-  @IsNumber()
-  requests_per_hour?: number;
-
-  @IsOptional()
-  @IsNumber()
-  requests_per_day?: number;
-}
-
-export class AuthConfigDto {
-  @IsOptional()
-  @IsBoolean()
-  api_key_required?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  jwt_required?: boolean;
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  required_scopes?: string[];
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  allowed_roles?: string[];
-}
-
-export class CircuitBreakerDto {
-  @IsNumber()
-  @Min(1)
-  threshold: number;
-
-  @IsNumber()
-  @Min(1000)
-  timeout: number;
-
-  @IsNumber()
-  @Min(10)
-  reset_time: number;
 }
 
 export class CreateApiKeyDto {

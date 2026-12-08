@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
@@ -9,6 +9,12 @@ import { SupplyChainControlTowerModule } from '../supply-chain-control-tower/sup
 import { RiskRadarModule } from '../risk-radar/risk-radar.module';
 import { AdvancedAnalyticsModule } from '../advanced-analytics/advanced-analytics.module';
 import { PredictiveAnalyticsPlatformModule } from '../predictive-analytics-platform/predictive-analytics-platform.module';
+import { BiModule } from '../business-intelligence/bi.module';
+import { FinancialAnalyticsModule } from '../financial-analytics/financial-analytics.module';
+import { SpendAnalyticsModule } from '../spend-analytics/spend-analytics.module';
+import { SupplierIntelligenceModule } from '../supplier-intelligence/supplier-intelligence.module';
+import { CustomerHealthScoringModule } from '../customer-health-scoring/customer-health-scoring.module';
+import { OperationalCockpitModule } from '../operational-cockpit/operational-cockpit.module';
 import { IntelligenceHubService } from './services/intelligence-hub.service';
 import { IntelligenceHubController } from './controllers/intelligence-hub.controller';
 import { CrossModuleCorrelationService } from './services/cross-module-correlation.service';
@@ -37,6 +43,12 @@ import { AnomalyAlertEntity } from './entities/anomaly-alert.entity';
     RiskRadarModule,
     AdvancedAnalyticsModule,
     PredictiveAnalyticsPlatformModule,
+    forwardRef(() => BiModule),
+    forwardRef(() => FinancialAnalyticsModule),
+    forwardRef(() => SpendAnalyticsModule),
+    forwardRef(() => SupplierIntelligenceModule),
+    forwardRef(() => CustomerHealthScoringModule),
+    forwardRef(() => OperationalCockpitModule),
     TypeOrmModule.forFeature([
       IntelligenceHubEntity,
       InsightEntity,

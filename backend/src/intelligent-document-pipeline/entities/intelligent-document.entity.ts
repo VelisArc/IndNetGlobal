@@ -409,7 +409,7 @@ export class DocumentProcessingJobEntity {
 }
 
 @Entity('idp_document_annotations')
-@Index(['documentId', 'page'])
+@Index(['documentId'])
 @Index(['documentId', 'annotatorId'])
 export class DocumentAnnotationEntity {
   @PrimaryGeneratedColumn('uuid')

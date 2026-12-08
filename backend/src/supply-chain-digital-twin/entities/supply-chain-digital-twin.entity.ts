@@ -23,7 +23,7 @@ export class SCDTNetworkNode {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -132,7 +132,7 @@ export class SCDTNetworkEdge {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -241,7 +241,7 @@ export class SCDTProductFlow {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -352,7 +352,7 @@ export class SCDTSimulationScenario {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -439,7 +439,7 @@ export class SCDTRealTimeState {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -492,7 +492,7 @@ export class SCDTOptimizationRun {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -577,7 +577,7 @@ export class SCDTAlert {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -680,7 +680,7 @@ export class SCDTDashboard {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)

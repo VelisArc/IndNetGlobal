@@ -52,7 +52,7 @@ export class Supplier {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'organization_id', length: 100 })
+  @Column({ name: 'organization_id' })
   organizationId: string;
 
   @ManyToOne(() => Organization, { nullable: true, onDelete: 'CASCADE' })

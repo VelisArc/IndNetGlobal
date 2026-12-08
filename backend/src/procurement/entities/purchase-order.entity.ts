@@ -81,7 +81,7 @@ export class PurchaseOrder {
   @Column({ length: 300, nullable: true })
   supplier_name: string;
 
-  @Column({ length: 100, nullable: true })
+  @Column({ nullable: true })
   supplier_id: string;
 
   @ManyToOne(() => Supplier, { nullable: true, onDelete: 'SET NULL' })

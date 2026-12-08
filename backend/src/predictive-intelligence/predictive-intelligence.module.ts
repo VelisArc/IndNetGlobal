@@ -1,5 +1,19 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AiMlPlatformModule } from '../ai-ml-platform/ai-ml-platform.module';
+import { PredictiveAnalyticsPlatformModule } from '../predictive-analytics-platform/predictive-analytics-platform.module';
+import { AdvancedAnalyticsModule } from '../advanced-analytics/advanced-analytics.module';
+import { SpendAnalyticsModule } from '../spend-analytics/spend-analytics.module';
+import { SupplierIntelligenceModule } from '../supplier-intelligence/supplier-intelligence.module';
+import { CustomerHealthScoringModule } from '../customer-health-scoring/customer-health-scoring.module';
+import { InventoryOptimizationModule } from '../inventory-optimization/inventory-optimization.module';
+import { SupplyChainControlTowerModule } from '../supply-chain-control-tower/supply-chain-control-tower.module';
+import { RiskRadarModule } from '../risk-radar/risk-radar.module';
+import { AiProcurementIntelligenceModule } from '../ai-procurement-intelligence/ai-procurement-intelligence.module';
+import { ComplianceManagementModule } from '../compliance-management/compliance-management.module';
+import { SecuritySiemModule } from '../security-siem/security-siem.module';
+import { FinancialAnalyticsModule } from '../financial-analytics/financial-analytics.module';
+import { IntelligenceHubModule } from '../intelligence-hub/intelligence-hub.module';
 
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
@@ -37,6 +51,20 @@ import { PredictiveIntelligenceController } from './controllers/predictive-intel
       ModelPerformanceEntity,
       ScenarioEntity,
     ]),
+    forwardRef(() => AiMlPlatformModule),
+    forwardRef(() => PredictiveAnalyticsPlatformModule),
+    forwardRef(() => AdvancedAnalyticsModule),
+    forwardRef(() => SpendAnalyticsModule),
+    forwardRef(() => SupplierIntelligenceModule),
+    forwardRef(() => CustomerHealthScoringModule),
+    forwardRef(() => InventoryOptimizationModule),
+    forwardRef(() => SupplyChainControlTowerModule),
+    forwardRef(() => RiskRadarModule),
+    forwardRef(() => AiProcurementIntelligenceModule),
+    forwardRef(() => ComplianceManagementModule),
+    forwardRef(() => SecuritySiemModule),
+    forwardRef(() => FinancialAnalyticsModule),
+    forwardRef(() => IntelligenceHubModule),
   ],
   controllers: [PredictiveIntelligenceController],
   providers: [

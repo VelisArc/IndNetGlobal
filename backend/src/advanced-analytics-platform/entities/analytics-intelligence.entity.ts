@@ -185,7 +185,7 @@ export interface ModelExplanation {
 @Index(['organizationId'])
 @Index(['organizationId', 'status'])
 @Index(['organizationId', 'type'])
-@Index(['organizationId', 'createdById'])
+@Index(['organizationId', 'createdBy'])
 export class PredictiveModel {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

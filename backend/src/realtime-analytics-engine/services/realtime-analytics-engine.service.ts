@@ -64,7 +64,7 @@ import { ActivityService } from '../../activity/activity.service';
 import { ConfigService } from '@nestjs/config';
 import { SupplyChainDigitalTwinService } from '../../supply-chain-digital-twin/supply-chain-digital-twin.service';
 import { AdvancedOptimizationService } from '../../supply-chain-digital-twin/services/advanced-optimization.service';
-import { AiAgentSwarmService } from '../../ai-agent-swarm/services/ai-agent-swarm.service';
+import { AiAgentSwarmService } from '../../ai-agent-swarm/ai-agent-swarm.service';
 
 interface StreamProcessingContext {
   streamId: string;
@@ -2102,11 +2102,15 @@ export class RealtimeAnalyticsEngineService {
     // Delegate complex processing to AI agent swarm
     if (event.value.swarm_task) {
       const task = event.value.swarm_task;
-      return this.swarmService.executeSwarm(
+      return this.swarmService.createExecution(
         event.organizationId,
-        task.swarm_id,
         task.user_id || 'system',
-        task.input,
+        {
+          swarmId: task.swarm_id,
+          name: task.name || 'stream-triggered-execution',
+          description: task.description,
+          triggerData: task.input,
+        },
       );
     }
     return null;

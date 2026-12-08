@@ -11,8 +11,8 @@ export type AwardStatus = 'proposed' | 'approved' | 'paid' | 'rejected';
 
 @Entity('cb_bonus_awards')
 @Index(['organizationId'])
-@Index(['organizationId', 'employee_id'])
-@Index(['organizationId', 'plan_id'])
+@Index(['organizationId', 'employeeId'])
+@Index(['organizationId', 'planId'])
 @Index(['organizationId', 'status'])
 export class BonusAward {
   @PrimaryGeneratedColumn('uuid')

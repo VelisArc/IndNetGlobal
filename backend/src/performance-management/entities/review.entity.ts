@@ -12,9 +12,9 @@ export type ReviewStatus = 'draft' | 'submitted' | 'finalized';
 
 @Entity('pm_reviews')
 @Index(['organizationId'])
-@Index(['organizationId', 'employee_id'])
-@Index(['organizationId', 'cycle_id'])
-@Index(['organizationId', 'review_type'])
+@Index(['organizationId', 'employeeId'])
+@Index(['organizationId', 'cycleId'])
+@Index(['organizationId', 'reviewType'])
 @Index(['organizationId', 'status'])
 export class Review {
   @PrimaryGeneratedColumn('uuid')

@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
+import { AiAgentOrchestrationModule } from '../ai-agent-orchestration/ai-agent-orchestration.module';
 
 import { AiGovernanceService } from './services/ai-governance.service';
 import { AiGovernanceController } from './controllers/ai-governance.controller';
@@ -27,6 +28,7 @@ import {
       AiRegistry,
     ]),
     ScheduleModule.forRoot(),
+    forwardRef(() => AiAgentOrchestrationModule),
   ],
   controllers: [AiGovernanceController],
   providers: [AiGovernanceService],

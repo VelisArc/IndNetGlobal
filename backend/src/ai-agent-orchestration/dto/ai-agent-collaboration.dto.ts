@@ -55,6 +55,25 @@ export class ParticipantDto {
   dependencies?: string[];
 }
 
+export class HandoffRuleDto {
+  @ApiProperty()
+  @IsUUID()
+  fromAgent: string;
+
+  @ApiProperty()
+  @IsUUID()
+  toAgent: string;
+
+  @ApiProperty()
+  @IsString()
+  condition: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  payloadTransform?: Record<string, any>;
+}
+
 export class OrchestrationConfigDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -104,23 +123,23 @@ export class OrchestrationConfigDto {
   customAggregationFn?: string;
 }
 
-export class HandoffRuleDto {
+export class RetryPolicyDto {
   @ApiProperty()
-  @IsUUID()
-  fromAgent: string;
+  @IsNumber()
+  @Min(0)
+  @Max(10)
+  maxRetries: number;
 
   @ApiProperty()
-  @IsUUID()
-  toAgent: string;
+  @IsNumber()
+  @Min(100)
+  backoffMs: number;
 
   @ApiProperty()
-  @IsString()
-  condition: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  payloadTransform?: Record<string, any>;
+  @IsNumber()
+  @Min(1)
+  @Max(10)
+  backoffMultiplier: number;
 }
 
 export class CommunicationConfigDto {
@@ -154,49 +173,6 @@ export class CommunicationConfigDto {
   @IsOptional()
   @IsBoolean()
   deadLetterQueue?: boolean;
-}
-
-export class RetryPolicyDto {
-  @ApiProperty()
-  @IsNumber()
-  @Min(0)
-  @Max(10)
-  maxRetries: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(100)
-  backoffMs: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(1)
-  @Max(10)
-  backoffMultiplier: number;
-}
-
-export class MonitoringConfigDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  traceEnabled?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  metricsCollection?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => AlertingConfigDto)
-  alerting?: AlertingConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => LoggingConfigDto)
-  logging?: LoggingConfigDto;
 }
 
 export class AlertingConfigDto {
@@ -236,22 +212,42 @@ export class LoggingConfigDto {
   retentionDays?: number;
 }
 
-export class VersioningConfigDto {
+export class MonitoringConfigDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  traceEnabled?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  metricsCollection?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AlertingConfigDto)
+  alerting?: AlertingConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LoggingConfigDto)
+  logging?: LoggingConfigDto;
+}
+
+export class ParticipantSnapshotDto {
   @ApiProperty()
-  @IsString()
-  currentVersion: string;
+  @IsUUID()
+  agentId: string;
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => VersionDto)
-  versions?: VersionDto[];
+  @ApiProperty({ enum: AgentRole })
+  @IsEnum(AgentRole)
+  role: AgentRole;
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  rollbackVersion?: string;
+  @ApiProperty()
+  @IsObject()
+  config: Record<string, any>;
 }
 
 export class VersionDto {
@@ -283,18 +279,22 @@ export class VersionDto {
   participantsSnapshot?: ParticipantSnapshotDto[];
 }
 
-export class ParticipantSnapshotDto {
+export class VersioningConfigDto {
   @ApiProperty()
-  @IsUUID()
-  agentId: string;
+  @IsString()
+  currentVersion: string;
 
-  @ApiProperty({ enum: AgentRole })
-  @IsEnum(AgentRole)
-  role: AgentRole;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VersionDto)
+  versions?: VersionDto[];
 
-  @ApiProperty()
-  @IsObject()
-  config: Record<string, any>;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  rollbackVersion?: string;
 }
 
 export class CreateCollaborationDto {
@@ -408,61 +408,6 @@ export class ExecuteCollaborationDto {
   workflowId?: string;
 }
 
-export class CreateCollaborationTemplateDto {
-  @ApiProperty()
-  @IsString()
-  @Min(1)
-  @Max(255)
-  name: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiProperty({ enum: CollaborationType })
-  @IsEnum(CollaborationType)
-  type: CollaborationType;
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ParticipantTemplateDto)
-  participantTemplate: ParticipantTemplateDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  orchestrationTemplate?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  communicationTemplate?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  monitoringTemplate?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => UseCaseDto)
-  useCases?: UseCaseDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  isPublic?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  metadata?: Record<string, any>;
-}
-
 export class ParticipantTemplateDto {
   @ApiProperty({ enum: AgentRole })
   @IsEnum(AgentRole)
@@ -535,6 +480,61 @@ export class UseCaseDto {
   @ApiProperty()
   @IsObject()
   expectedOutput: Record<string, any>;
+}
+
+export class CreateCollaborationTemplateDto {
+  @ApiProperty()
+  @IsString()
+  @Min(1)
+  @Max(255)
+  name: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiProperty({ enum: CollaborationType })
+  @IsEnum(CollaborationType)
+  type: CollaborationType;
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ParticipantTemplateDto)
+  participantTemplate: ParticipantTemplateDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  orchestrationTemplate?: Record<string, any>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  communicationTemplate?: Record<string, any>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  monitoringTemplate?: Record<string, any>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UseCaseDto)
+  useCases?: UseCaseDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
 }
 
 export class CollaborationQueryDto {

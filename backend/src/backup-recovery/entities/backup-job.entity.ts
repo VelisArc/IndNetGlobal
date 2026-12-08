@@ -12,7 +12,7 @@ import {
  * Jobs are executed on a schedule (or on demand) by the backup engine.
  */
 @Entity('backup_jobs')
-@Index(['organization_id', 'status'])
+@Index(['organization_id', 'last_status'])
 @Index(['organization_id', 'target_type'])
 @Index(['organization_id', 'next_run_at'])
 export class BackupJob {

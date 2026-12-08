@@ -39,7 +39,7 @@ export class ReturnReason {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -80,7 +80,7 @@ export class ReturnAuthorization {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -108,7 +108,7 @@ export class ReturnAuthorization {
   @Column({ type: 'varchar', length: 200, nullable: true })
   customer_email: string | null;
 
-  @Column({ type: 'varchar', length: 36, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   reason_id: string | null;
 
   @Column({ type: 'varchar', length: 100, nullable: true })
@@ -178,14 +178,14 @@ export class ReturnItem {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   rma_id: string;
 
   @ManyToOne(() => ReturnAuthorization)
@@ -239,14 +239,14 @@ export class ReturnInspection {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   rma_id: string;
 
   @ManyToOne(() => ReturnAuthorization)
@@ -282,14 +282,14 @@ export class ReturnShipment {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   rma_id: string;
 
   @ManyToOne(() => ReturnAuthorization)
@@ -329,7 +329,7 @@ export class ReturnsAnalytics {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)

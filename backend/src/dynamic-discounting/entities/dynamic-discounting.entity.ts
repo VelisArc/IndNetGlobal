@@ -31,7 +31,7 @@ export class DiscountProgram {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
@@ -103,14 +103,14 @@ export class DiscountOffer {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   program_id: string;
 
   @ManyToOne(() => DiscountProgram)
@@ -197,14 +197,14 @@ export class DiscountPayment {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   offer_id: string;
 
   @ManyToOne(() => DiscountOffer)
@@ -241,7 +241,7 @@ export class SupplierDiscountProfile {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 36 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)

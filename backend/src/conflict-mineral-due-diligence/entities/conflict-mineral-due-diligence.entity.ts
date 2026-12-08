@@ -55,7 +55,7 @@ export interface RiskAssessmentDetail {
 }
 
 @Entity('conflict_mineral_due_diligence')
-@Index('IDX_cmd_org_status', ['organization_id', 'status'])
+@Index('IDX_cmd_org_status', ['organization_id', 'due_diligence_status'])
 @Index('IDX_cmd_org_mineral', ['organization_id', 'mineral_type'])
 export class ConflictMineralDueDiligence {
   @PrimaryGeneratedColumn('uuid')

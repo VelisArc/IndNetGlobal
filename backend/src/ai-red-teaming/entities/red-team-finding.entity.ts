@@ -4,7 +4,7 @@ import {
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 import { RedTeamCampaign } from './red-team-campaign.entity';
-import { AttackSeverity } from './red-team-attack.entity';
+import { AttackSeverity } from './red-team.enums';
 
 export enum FindingStatus {
   OPEN = 'open',

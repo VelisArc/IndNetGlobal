@@ -13,7 +13,7 @@ import { SyncJob } from '../entities/sync-job.entity';
 import { WebhookEndpoint } from '../entities/webhook-endpoint.entity';
 import { ConnectionManagerService } from './connection-manager.service';
 
-interface HealthCheckResult {
+export interface HealthCheckResult {
   connectorId: string;
   status: 'healthy' | 'degraded' | 'unhealthy' | 'unknown';
   checks: HealthCheck[];
@@ -21,7 +21,7 @@ interface HealthCheckResult {
   timestamp: Date;
 }
 
-interface HealthCheck {
+export interface HealthCheck {
   name: string;
   status: 'pass' | 'warn' | 'fail';
   message: string;

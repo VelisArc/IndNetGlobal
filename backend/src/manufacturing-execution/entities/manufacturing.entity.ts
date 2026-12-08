@@ -183,6 +183,76 @@ export class MESWorkOrder {
   updatedAt: Date;
 }
 
+@Entity('mes_resources')
+@Index(['organizationId', 'resourceCode'], { unique: true })
+@Index(['organizationId', 'resourceType'])
+@Index(['organizationId', 'status'])
+export class MESResource {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'uuid' })
+  organizationId: string;
+
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @Column({ length: 100 })
+  resourceCode: string;
+
+  @Column({ length: 255 })
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ type: 'enum', enum: ResourceType })
+  resourceType: ResourceType;
+
+  @Column({ type: 'enum', enum: ['active', 'inactive', 'maintenance', 'retired'], default: 'active' })
+  status: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  capabilities: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  specifications: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  location: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  maintenanceSchedule: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  calibrationSchedule: Record<string, any>;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  lastMaintenanceAt: Date;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  nextMaintenanceAt: Date;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  lastCalibrationAt: Date;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  nextCalibrationAt: Date;
+
+  @Column({ type: 'jsonb', nullable: true })
+  tags: string[];
+
+  @Column({ type: 'jsonb', nullable: true })
+  metadata: Record<string, any>;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
+}
+
 @Entity('mes_work_order_operations')
 @Index(['workOrderId', 'sequence'], { unique: true })
 @Index(['workOrderId', 'status'])
@@ -274,76 +344,6 @@ export class MESWorkOrderOperation {
 
   @OneToMany(() => MESQualityCheck, (qc) => qc.operation)
   qualityChecks: MESQualityCheck[];
-
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
-
-  @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt: Date;
-}
-
-@Entity('mes_resources')
-@Index(['organizationId', 'resourceCode'], { unique: true })
-@Index(['organizationId', 'resourceType'])
-@Index(['organizationId', 'status'])
-export class MESResource {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ type: 'uuid' })
-  organizationId: string;
-
-  @ManyToOne(() => Organization)
-  @JoinColumn({ name: 'organization_id' })
-  organization: Organization;
-
-  @Column({ length: 100 })
-  resourceCode: string;
-
-  @Column({ length: 255 })
-  name: string;
-
-  @Column({ type: 'text', nullable: true })
-  description: string;
-
-  @Column({ type: 'enum', enum: ResourceType })
-  resourceType: ResourceType;
-
-  @Column({ type: 'enum', enum: ['active', 'inactive', 'maintenance', 'retired'], default: 'active' })
-  status: string;
-
-  @Column({ type: 'jsonb', nullable: true })
-  capabilities: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  specifications: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  location: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  maintenanceSchedule: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  calibrationSchedule: Record<string, any>;
-
-  @Column({ type: 'timestamp with time zone', nullable: true })
-  lastMaintenanceAt: Date;
-
-  @Column({ type: 'timestamp with time zone', nullable: true })
-  nextMaintenanceAt: Date;
-
-  @Column({ type: 'timestamp with time zone', nullable: true })
-  lastCalibrationAt: Date;
-
-  @Column({ type: 'timestamp with time zone', nullable: true })
-  nextCalibrationAt: Date;
-
-  @Column({ type: 'jsonb', nullable: true })
-  tags: string[];
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata: Record<string, any>;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

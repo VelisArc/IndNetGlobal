@@ -96,6 +96,99 @@ export class LocaleEntity {
   fallbackLocales: LocaleEntity[];
 }
 
+@Entity('i18n_translation_projects')
+@Index(['organizationId', 'name'], { unique: true })
+export class TranslationProjectEntity {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'uuid' })
+  organizationId: string;
+
+  @Column({ length: 255 })
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ type: 'simple-json', default: '[]' })
+  sourceLocales: string[];
+
+  @Column({ type: 'simple-json', default: '[]' })
+  targetLocales: string[];
+
+  @Column({ type: 'simple-json', default: '{}' })
+  settings: Record<string, any>;
+
+  @Column({ type: 'simple-json', default: '{}' })
+  metadata: Record<string, any>;
+
+  @Column({ default: 0 })
+  namespaceCount: number;
+
+  @Column({ default: 0 })
+  keyCount: number;
+
+  @Column({ default: 0 })
+  translationCount: number;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+
+  @Column({ type: Date, nullable: true })
+  deletedAt: Date;
+
+  @OneToMany(() => TranslationNamespaceEntity, (ns) => ns.project)
+  namespaces: TranslationNamespaceEntity[];
+}
+
+@Entity('i18n_translation_namespaces')
+@Index(['organizationId', 'projectId', 'name'], { unique: true })
+export class TranslationNamespaceEntity {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'uuid' })
+  organizationId: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  projectId: string;
+
+  @Column({ length: 100 })
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ type: 'simple-json', default: '{}' })
+  metadata: Record<string, any>;
+
+  @Column({ default: 0 })
+  keyCount: number;
+
+  @Column({ default: 0 })
+  translationCount: number;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+
+  @Column({ type: Date, nullable: true })
+  deletedAt: Date;
+
+  @ManyToOne(() => TranslationProjectEntity, (p) => p.namespaces)
+  @JoinColumn({ name: 'projectId' })
+  project: TranslationProjectEntity;
+
+  @OneToMany(() => TranslationKeyEntity, (k) => k.namespace)
+  keys: TranslationKeyEntity[];
+}
+
 @Entity('i18n_translation_keys')
 @Index(['organizationId', 'namespaceId', 'key'], { unique: true })
 export class TranslationKeyEntity {
@@ -150,99 +243,6 @@ export class TranslationKeyEntity {
 
   @OneToMany(() => TranslationEntity, (t) => t.key)
   translations: TranslationEntity[];
-}
-
-@Entity('i18n_translation_namespaces')
-@Index(['organizationId', 'projectId', 'name'], { unique: true })
-export class TranslationNamespaceEntity {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ type: 'uuid' })
-  organizationId: string;
-
-  @Column({ type: 'uuid', nullable: true })
-  projectId: string;
-
-  @Column({ length: 100 })
-  name: string;
-
-  @Column({ type: 'text', nullable: true })
-  description: string;
-
-  @Column({ type: 'simple-json', default: '{}' })
-  metadata: Record<string, any>;
-
-  @Column({ default: 0 })
-  keyCount: number;
-
-  @Column({ default: 0 })
-  translationCount: number;
-
-  @CreateDateColumn()
-  createdAt: Date;
-
-  @UpdateDateColumn()
-  updatedAt: Date;
-
-  @Column({ type: Date, nullable: true })
-  deletedAt: Date;
-
-  @ManyToOne(() => TranslationProjectEntity, (p) => p.namespaces)
-  @JoinColumn({ name: 'projectId' })
-  project: TranslationProjectEntity;
-
-  @OneToMany(() => TranslationKeyEntity, (k) => k.namespace)
-  keys: TranslationKeyEntity[];
-}
-
-@Entity('i18n_translation_projects')
-@Index(['organizationId', 'name'], { unique: true })
-export class TranslationProjectEntity {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ type: 'uuid' })
-  organizationId: string;
-
-  @Column({ length: 255 })
-  name: string;
-
-  @Column({ type: 'text', nullable: true })
-  description: string;
-
-  @Column({ type: 'simple-json', default: '[]' })
-  sourceLocales: string[];
-
-  @Column({ type: 'simple-json', default: '[]' })
-  targetLocales: string[];
-
-  @Column({ type: 'simple-json', default: '{}' })
-  settings: Record<string, any>;
-
-  @Column({ type: 'simple-json', default: '{}' })
-  metadata: Record<string, any>;
-
-  @Column({ default: 0 })
-  namespaceCount: number;
-
-  @Column({ default: 0 })
-  keyCount: number;
-
-  @Column({ default: 0 })
-  translationCount: number;
-
-  @CreateDateColumn()
-  createdAt: Date;
-
-  @UpdateDateColumn()
-  updatedAt: Date;
-
-  @Column({ type: Date, nullable: true })
-  deletedAt: Date;
-
-  @OneToMany(() => TranslationNamespaceEntity, (ns) => ns.project)
-  namespaces: TranslationNamespaceEntity[];
 }
 
 @Entity('i18n_translations')

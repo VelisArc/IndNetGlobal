@@ -59,7 +59,6 @@ export enum SignalSource {
 @Index(['organizationId', 'status'])
 @Index(['type', 'severity'])
 @Index(['source', 'sourceId'])
-@Index(['entityType', 'entityId'])
 @Index(['createdAt', 'status'])
 @Index(['tags'])
 @Index(['correlationId'])

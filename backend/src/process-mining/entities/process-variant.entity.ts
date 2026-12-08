@@ -14,7 +14,7 @@ import {
  */
 @Entity('pm_process_variants')
 @Index(['organization_id', 'model_id'])
-@Index(['organization_id', 'frequency', 'DESC'])
+@Index(['organization_id', 'frequency'])
 @Index(['created_at'])
 export class ProcessVariant {
   @PrimaryGeneratedColumn('uuid')

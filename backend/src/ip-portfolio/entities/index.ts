@@ -16,7 +16,7 @@ export type DocumentType = 'specification' | 'claims' | 'drawings' | 'office_act
 /** A governed IP asset (patent, trademark, copyright, etc.). */
 @Entity('ip_assets')
 @Index(['organizationId'])
-@Index(['organizationId', 'docket_number'], { unique: true })
+@Index(['organizationId', 'docketNumber'], { unique: true })
 @Index(['organizationId', 'type'])
 @Index(['organizationId', 'status'])
 export class IPAsset {
@@ -100,7 +100,7 @@ export class IPAsset {
 @Entity('ip_maintenance_fees')
 @Index(['organizationId'])
 @Index(['organizationId', 'assetId'])
-@Index(['organizationId', 'due_date'])
+@Index(['organizationId', 'dueDate'])
 export class MaintenanceFee {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

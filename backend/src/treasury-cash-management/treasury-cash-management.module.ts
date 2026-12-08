@@ -24,6 +24,9 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthModule } from '../auth/auth.module';
 import { ProcurementModule } from '../procurement/procurement.module';
 import { ComplianceModule } from '../compliance/compliance.module';
+import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
+import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
+import { TaxInvoice } from '../compliance/entities/tax-invoice.entity';
 
 @Module({
   imports: [
@@ -39,6 +42,9 @@ import { ComplianceModule } from '../compliance/compliance.module';
       TCMRiskLimit,
       TCMLiquidityManagement,
       TCMRegulatoryReporting,
+      SupplierProfile,
+      PurchaseOrder,
+      TaxInvoice,
     ]),
     HttpModule,
     ScheduleModule.forRoot(),

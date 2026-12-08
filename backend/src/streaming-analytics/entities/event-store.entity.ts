@@ -16,7 +16,7 @@ export enum EventStoreStatus {
 
 @Entity('event_stores')
 @Index(['organization_id'])
-@Index(['stream_name', 'partition'])
+@Index(['stream_name'])
 export class EventStore {
   @PrimaryGeneratedColumn('uuid')
   id: string;

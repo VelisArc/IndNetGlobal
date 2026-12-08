@@ -1252,7 +1252,6 @@ export class AnalyticsNLQuery {
 @Entity('analytics_ml_models')
 @Index('IDX_analytics_ml_models_org', ['organizationId'])
 @Index('IDX_analytics_ml_models_type', ['modelType'])
-@Index('IDX_analytics_ml_models_status', ['status'])
 export class AnalyticsMLModel {
   @PrimaryGeneratedColumn('uuid')
   id: string;

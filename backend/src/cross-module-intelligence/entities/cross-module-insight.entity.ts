@@ -85,7 +85,6 @@ export enum InsightImpactDimension {
 @Index(['organizationId', 'category', 'status', 'createdAt'])
 @Index(['organizationId', 'priority', 'createdAt'])
 @Index(['organizationId', 'correlationId'])
-@Index(['entityType', 'entityId'])
 @Index(['createdAt'])
 export class CrossModuleInsight {
   @PrimaryGeneratedColumn('uuid')

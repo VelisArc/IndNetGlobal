@@ -16,36 +16,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OrchestrationJobType, OrchestrationStatus, NodeType, ConnectionType } from '../entities';
 import type { OptimizationGoal } from '../entities';
 
-export class CreateOrchestrationJobDto {
-  @ApiProperty({ description: 'Job type', enum: OrchestrationJobType })
-  @IsEnum(OrchestrationJobType)
-  jobType: OrchestrationJobType;
-
-  @ApiProperty({ description: 'Job name' })
-  @IsString()
-  name: string;
-
-  @ApiPropertyOptional({ description: 'Job description' })
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiPropertyOptional({ description: 'Job configuration' })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => OrchestrationJobConfigurationDto)
-  configuration?: OrchestrationJobConfigurationDto;
-
-  @ApiPropertyOptional({ description: 'Job triggers', type: [Object] })
-  @IsOptional()
-  @IsArray()
-  triggers?: Array<{
-    type: 'manual' | 'scheduled' | 'event' | 'threshold';
-    cronExpression?: string;
-    eventType?: string;
-  }>;
-}
-
 export class OrchestrationJobConfigurationDto {
   @ApiProperty()
   @IsNumber()
@@ -74,6 +44,36 @@ export class OrchestrationJobConfigurationDto {
   @Min(0)
   @Max(1)
   confidenceLevel: number;
+}
+
+export class CreateOrchestrationJobDto {
+  @ApiProperty({ description: 'Job type', enum: OrchestrationJobType })
+  @IsEnum(OrchestrationJobType)
+  jobType: OrchestrationJobType;
+
+  @ApiProperty({ description: 'Job name' })
+  @IsString()
+  name: string;
+
+  @ApiPropertyOptional({ description: 'Job description' })
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiPropertyOptional({ description: 'Job configuration' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrchestrationJobConfigurationDto)
+  configuration?: OrchestrationJobConfigurationDto;
+
+  @ApiPropertyOptional({ description: 'Job triggers', type: [Object] })
+  @IsOptional()
+  @IsArray()
+  triggers?: Array<{
+    type: 'manual' | 'scheduled' | 'event' | 'threshold';
+    cronExpression?: string;
+    eventType?: string;
+  }>;
 }
 
 export class CreateSupplyChainNodeDto {

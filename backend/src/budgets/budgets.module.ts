@@ -6,7 +6,7 @@ import { Invoice } from '../payment/entities';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { BudgetSnapshot, SpendBudget } from './entities/spend-budget.entity';
 import { BudgetsController } from './budgets.controller';
-import { BudgetsService, BudgetValidationService } from './budgets.service';
+import { BudgetsService } from './budgets.service';
 
 @Module({
   imports: [
@@ -15,10 +15,7 @@ import { BudgetsService, BudgetValidationService } from './budgets.service';
     TypeOrmModule.forFeature([SpendBudget, BudgetSnapshot, PurchaseOrder, Invoice]),
   ],
   controllers: [BudgetsController],
-  providers: [
-    BudgetsService,
-    { provide: BudgetValidationService, useExisting: BudgetsService },
-  ],
-  exports: [BudgetsService, BudgetValidationService],
+  providers: [BudgetsService],
+  exports: [BudgetsService],
 })
 export class BudgetsModule {}

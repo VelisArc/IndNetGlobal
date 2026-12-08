@@ -47,7 +47,7 @@ export class SwarmTopologyEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   swarmId: string;
 
@@ -55,7 +55,7 @@ export class SwarmTopologyEntity {
   @JoinColumn({ name: 'swarmId' })
   swarm: SwarmEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   organizationId: string;
 
   @ManyToOne(() => Organization)

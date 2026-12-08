@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
+import { HttpModule } from '@nestjs/axios';
 
 import { AiAgentOrchestrationService } from './services/ai-agent-orchestration.service';
 import { AiAgentCollaborationService } from './services/ai-agent-collaboration.service';
@@ -11,6 +12,8 @@ import { AiAgentFinetuningController } from './controllers/ai-agent-finetuning.c
 import {
   AiAgent,
   AiAgentExecution,
+  AiAgentExecutionStep,
+  AiAgentExecutionArtifact,
   AiAgentWorkflow,
   AiAgentWorkflowExecution,
   AiAgentMemory,
@@ -35,6 +38,8 @@ import {
     TypeOrmModule.forFeature([
       AiAgent,
       AiAgentExecution,
+      AiAgentExecutionStep,
+      AiAgentExecutionArtifact,
       AiAgentWorkflow,
       AiAgentWorkflowExecution,
       AiAgentMemory,
@@ -54,6 +59,7 @@ import {
       AiAgentPromptTemplate,
     ]),
     ScheduleModule.forRoot(),
+    HttpModule,
   ],
   controllers: [AiAgentOrchestrationController, AiAgentFinetuningController],
   providers: [

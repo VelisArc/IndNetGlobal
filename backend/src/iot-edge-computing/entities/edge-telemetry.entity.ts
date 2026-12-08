@@ -7,9 +7,9 @@ import {
 } from 'typeorm';
 
 @Entity({ name: 'iot_edge_telemetry' })
-@Index(['organization_id', 'device_id', 'timestamp'])
-@Index(['organization_id', 'metric_name'])
-@Index(['organization_id', 'timestamp'])
+@Index(['organizationId', 'deviceId', 'timestamp'])
+@Index(['organizationId', 'metricName'])
+@Index(['organizationId', 'timestamp'])
 export class EdgeTelemetry {
   @PrimaryGeneratedColumn('uuid')
   id: string;

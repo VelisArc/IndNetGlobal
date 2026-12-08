@@ -16,15 +16,15 @@ export class JustInTimeAccessRequest {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   organization_id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   requester_id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   target_user_id: string;
 
   @Column({ length: 255 })
@@ -118,7 +118,7 @@ export class RoleHierarchy {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   organization_id: string;
 

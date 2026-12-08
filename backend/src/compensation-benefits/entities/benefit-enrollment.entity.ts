@@ -11,8 +11,8 @@ export type EnrollmentStatus = 'active' | 'opted_out' | 'suspended' | 'terminate
 
 @Entity('cb_benefit_enrollments')
 @Index(['organizationId'])
-@Index(['organizationId', 'employee_id'])
-@Index(['organizationId', 'benefit_id'])
+@Index(['organizationId', 'employeeId'])
+@Index(['organizationId', 'benefitId'])
 @Index(['organizationId', 'status'])
 export class BenefitEnrollment {
   @PrimaryGeneratedColumn('uuid')

@@ -25,73 +25,6 @@ import {
   PresenceEventType,
 } from '../entities/realtime-collaboration.entity';
 
-export class SessionSettingsDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  @Min(1)
-  @Max(100)
-  maxParticipants?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  allowAnonymous?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  requireAuthentication?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  readOnly?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  allowComments?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  allowSuggestions?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  trackChanges?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  autoSave?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  @Min(1000)
-  autoSaveIntervalMs?: number;
-
-  @ApiPropertyOptional({ enum: ['last_write_wins', 'operational_transform', 'crdt', 'manual', 'custom'] })
-  @IsOptional()
-  @IsString()
-  conflictResolution?: 'last_write_wins' | 'operational_transform' | 'crdt' | 'manual' | 'custom';
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => PermissionsDto)
-  permissions?: PermissionsDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FeaturesDto)
-  features?: FeaturesDto;
-}
-
 export class PermissionsDto {
   @ApiProperty()
   @IsArray()
@@ -202,6 +135,73 @@ export class FeaturesDto {
   templates: boolean;
 }
 
+export class SessionSettingsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  maxParticipants?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  allowAnonymous?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  requireAuthentication?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  readOnly?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  allowComments?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  allowSuggestions?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  trackChanges?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  autoSave?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(1000)
+  autoSaveIntervalMs?: number;
+
+  @ApiPropertyOptional({ enum: ['last_write_wins', 'operational_transform', 'crdt', 'manual', 'custom'] })
+  @IsOptional()
+  @IsString()
+  conflictResolution?: 'last_write_wins' | 'operational_transform' | 'crdt' | 'manual' | 'custom';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PermissionsDto)
+  permissions?: PermissionsDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FeaturesDto)
+  features?: FeaturesDto;
+}
+
 export class UISettingsDto {
   @ApiPropertyOptional({ enum: ['light', 'dark', 'auto', 'custom'] })
   @IsOptional()
@@ -275,32 +275,6 @@ export class UISettingsDto {
   @IsOptional()
   @IsString()
   customCSS?: string | null;
-}
-
-export class IntegrationsConfigDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => AIAssistantConfigDto)
-  aiAssistant?: AIAssistantConfigDto | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => VersionControlConfigDto)
-  versionControl?: VersionControlConfigDto | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ProjectManagementConfigDto)
-  projectManagement?: ProjectManagementConfigDto | null;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CommunicationConfigDto)
-  communication?: CommunicationConfigDto | null;
 }
 
 export class AIAssistantConfigDto {
@@ -384,18 +358,6 @@ export class ProjectManagementConfigDto {
   syncStatus?: boolean;
 }
 
-export class CommunicationConfigDto {
-  @ApiProperty()
-  @IsBoolean()
-  enabled: boolean;
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ChannelConfigDto)
-  channels: ChannelConfigDto[];
-}
-
 export class ChannelConfigDto {
   @ApiProperty({ enum: ['slack', 'teams', 'discord', 'email', 'webhook'] })
   @IsString()
@@ -409,6 +371,44 @@ export class ChannelConfigDto {
   @IsArray()
   @IsString({ each: true })
   events: string[];
+}
+
+export class CommunicationConfigDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChannelConfigDto)
+  channels: ChannelConfigDto[];
+}
+
+export class IntegrationsConfigDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AIAssistantConfigDto)
+  aiAssistant?: AIAssistantConfigDto | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => VersionControlConfigDto)
+  versionControl?: VersionControlConfigDto | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProjectManagementConfigDto)
+  projectManagement?: ProjectManagementConfigDto | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CommunicationConfigDto)
+  communication?: CommunicationConfigDto | null;
 }
 
 export class CreateSessionDto {
@@ -521,19 +521,6 @@ export class UpdateSessionDto {
   metadata?: Record<string, any>;
 }
 
-export class JoinSessionDto {
-  @ApiPropertyOptional({ enum: ParticipantRole })
-  @IsOptional()
-  @IsEnum(ParticipantRole)
-  role?: ParticipantRole;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => DeviceInfoDto)
-  device?: DeviceInfoDto;
-}
-
 export class DeviceInfoDto {
   @ApiProperty({ enum: ['desktop', 'tablet', 'mobile'] })
   @IsString()
@@ -560,62 +547,17 @@ export class DeviceInfoDto {
   locale: string;
 }
 
-export class CreateCommentDto {
-  @ApiProperty()
-  @IsString()
-  content: string;
+export class JoinSessionDto {
+  @ApiPropertyOptional({ enum: ParticipantRole })
+  @IsOptional()
+  @IsEnum(ParticipantRole)
+  role?: ParticipantRole;
 
   @ApiPropertyOptional()
   @IsOptional()
   @ValidateNested()
-  @Type(() => RichContentDto)
-  contentRich?: RichContentDto;
-
-  @ApiPropertyOptional({ enum: CommentType })
-  @IsOptional()
-  @IsEnum(CommentType)
-  type?: CommentType;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  threadId?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  parentId?: string;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => AnchorDto)
-  anchor: AnchorDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => MentionDto)
-  mentions?: MentionDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => AttachmentDto)
-  attachments?: AttachmentDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => AssignmentDto)
-  assignment?: AssignmentDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => FormattingDto)
-  formatting?: FormattingDto;
+  @Type(() => DeviceInfoDto)
+  device?: DeviceInfoDto;
 }
 
 export class RichContentDto {
@@ -626,6 +568,43 @@ export class RichContentDto {
   @ApiProperty()
   @IsArray()
   nodes: any[];
+}
+
+export class PositionDto {
+  @ApiProperty()
+  @IsNumber()
+  line: number;
+
+  @ApiProperty()
+  @IsNumber()
+  column: number;
+}
+
+export class RangeDto {
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => PositionDto)
+  start: PositionDto;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => PositionDto)
+  end: PositionDto;
+}
+
+export class ContextDto {
+  @ApiProperty()
+  @IsString()
+  before: string;
+
+  @ApiProperty()
+  @IsString()
+  after: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  length: number;
 }
 
 export class AnchorDto {
@@ -666,43 +645,6 @@ export class AnchorDto {
   @ValidateNested()
   @Type(() => ContextDto)
   context?: ContextDto | null;
-}
-
-export class PositionDto {
-  @ApiProperty()
-  @IsNumber()
-  line: number;
-
-  @ApiProperty()
-  @IsNumber()
-  column: number;
-}
-
-export class RangeDto {
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => PositionDto)
-  start: PositionDto;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => PositionDto)
-  end: PositionDto;
-}
-
-export class ContextDto {
-  @ApiProperty()
-  @IsString()
-  before: string;
-
-  @ApiProperty()
-  @IsString()
-  after: string;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(0)
-  length: number;
 }
 
 export class MentionDto {
@@ -805,6 +747,64 @@ export class FormattingDto {
   link?: string | null;
 }
 
+export class CreateCommentDto {
+  @ApiProperty()
+  @IsString()
+  content: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RichContentDto)
+  contentRich?: RichContentDto;
+
+  @ApiPropertyOptional({ enum: CommentType })
+  @IsOptional()
+  @IsEnum(CommentType)
+  type?: CommentType;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  threadId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  parentId?: string;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => AnchorDto)
+  anchor: AnchorDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MentionDto)
+  mentions?: MentionDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AttachmentDto)
+  attachments?: AttachmentDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AssignmentDto)
+  assignment?: AssignmentDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FormattingDto)
+  formatting?: FormattingDto;
+}
+
 export class UpdateCommentDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -822,75 +822,6 @@ export class UpdateCommentDto {
   @ValidateNested()
   @Type(() => FormattingDto)
   formatting?: FormattingDto;
-}
-
-export class CreateWhiteboardDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => CanvasConfigDto)
-  canvas?: CanvasConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => WhiteboardObjectDto)
-  objects?: WhiteboardObjectDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => TemplateDto)
-  templates?: TemplateDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => StencilDto)
-  stencils?: StencilDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => LayerDto)
-  layers?: LayerDto[];
-}
-
-export class CanvasConfigDto {
-  @ApiProperty()
-  @IsNumber()
-  @Min(100)
-  @Max(10000)
-  width: number;
-
-  @ApiProperty()
-  @IsNumber()
-  @Min(100)
-  @Max(10000)
-  height: number;
-
-  @ApiProperty()
-  @IsString()
-  backgroundColor: string;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => GridConfigDto)
-  grid: GridConfigDto;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => ZoomConfigDto)
-  zoom: ZoomConfigDto;
-
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => ViewportDto)
-  viewport: ViewportDto;
 }
 
 export class GridConfigDto {
@@ -949,6 +880,39 @@ export class ViewportDto {
   @Min(0.01)
   @Max(100)
   zoom: number;
+}
+
+export class CanvasConfigDto {
+  @ApiProperty()
+  @IsNumber()
+  @Min(100)
+  @Max(10000)
+  width: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(100)
+  @Max(10000)
+  height: number;
+
+  @ApiProperty()
+  @IsString()
+  backgroundColor: string;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => GridConfigDto)
+  grid: GridConfigDto;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => ZoomConfigDto)
+  zoom: ZoomConfigDto;
+
+  @ApiProperty()
+  @ValidateNested()
+  @Type(() => ViewportDto)
+  viewport: ViewportDto;
 }
 
 export class WhiteboardObjectDto {
@@ -1050,6 +1014,24 @@ export class WhiteboardObjectDto {
   metadata?: Record<string, any>;
 }
 
+export class TemplateVariableDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty({ enum: ['string', 'number', 'boolean', 'array', 'object'] })
+  @IsString()
+  type: 'string' | 'number' | 'boolean' | 'array' | 'object';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  defaultValue?: any;
+
+  @ApiProperty()
+  @IsString()
+  description: string;
+}
+
 export class TemplateDto {
   @ApiProperty()
   @IsUUID()
@@ -1078,24 +1060,6 @@ export class TemplateDto {
   @ValidateNested({ each: true })
   @Type(() => TemplateVariableDto)
   variables: TemplateVariableDto[];
-}
-
-export class TemplateVariableDto {
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty({ enum: ['string', 'number', 'boolean', 'array', 'object'] })
-  @IsString()
-  type: 'string' | 'number' | 'boolean' | 'array' | 'object';
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  defaultValue?: any;
-
-  @ApiProperty()
-  @IsString()
-  description: string;
 }
 
 export class StencilDto {
@@ -1152,6 +1116,56 @@ export class LayerDto {
   objects: string[];
 }
 
+export class CreateWhiteboardDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CanvasConfigDto)
+  canvas?: CanvasConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WhiteboardObjectDto)
+  objects?: WhiteboardObjectDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TemplateDto)
+  templates?: TemplateDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => StencilDto)
+  stencils?: StencilDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LayerDto)
+  layers?: LayerDto[];
+}
+
+export class ReplyToDto {
+  @ApiProperty()
+  @IsUUID()
+  messageId: string;
+
+  @ApiProperty()
+  @IsUUID()
+  authorId: string;
+
+  @ApiProperty()
+  @IsString()
+  content: string;
+}
+
 export class SendChatMessageDto {
   @ApiProperty()
   @IsString()
@@ -1192,20 +1206,6 @@ export class SendChatMessageDto {
   @IsOptional()
   @IsBoolean()
   isAnnouncement?: boolean;
-}
-
-export class ReplyToDto {
-  @ApiProperty()
-  @IsUUID()
-  messageId: string;
-
-  @ApiProperty()
-  @IsUUID()
-  authorId: string;
-
-  @ApiProperty()
-  @IsString()
-  content: string;
 }
 
 export class SessionQueryDto {

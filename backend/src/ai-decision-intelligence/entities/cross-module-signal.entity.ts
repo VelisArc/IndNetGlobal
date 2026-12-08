@@ -163,7 +163,7 @@ export interface SignalRouting {
 @Index(['organization_id', 'source_module'])
 @Index(['organization_id', 'signal_type'])
 @Index(['organization_id', 'priority'])
-@Index(['organization_id', 'entity_type', 'entity_id'])
+@Index(['organization_id', 'source_entity_type', 'source_entity_id'])
 @Index(['organization_id', 'created_at'])
 @Index(['correlation_id'])
 @Index(['status', 'priority', 'created_at'])

@@ -16,7 +16,7 @@ import { EnergyMeter } from './energy-meter.entity';
  */
 @Entity('energy_consumption')
 @Index(['organization_id', 'meter_id', 'period_start'])
-@Index(['organization_id', 'recorded_at'])
+@Index(['organization_id'])
 @Index(['meter_id', 'period_start'], { unique: true })
 export class EnergyConsumption {
   @PrimaryGeneratedColumn('uuid')

@@ -51,7 +51,6 @@ export interface OffsetListingLocation {
 )
 @Index('IDX_offset_listings_org_status', ['organization_id', 'status', 'created_at'])
 @Index('IDX_offset_listings_org_type', ['organization_id', 'type', 'status'])
-@Index('IDX_offset_listings_status_price', ['status', 'price_per_unit'])
 export class OffsetListing {
   @PrimaryGeneratedColumn('uuid')
   id: string;

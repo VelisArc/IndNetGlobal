@@ -9,7 +9,7 @@ import {
   JoinColumn,
   OneToMany,
 } from 'typeorm';
-import { FeatureStoreEntity } from './feature-store.entity';
+import { FeatureStoreEntity, FeatureDataType } from './feature-store.entity';
 import { FeatureSetEntity } from './feature-set.entity';
 import { FeatureValueEntity } from './feature-value.entity';
 import { FeatureTransformationEntity } from './feature-transformation.entity';
@@ -34,7 +34,6 @@ export enum FeatureSourceType {
 @Index(['featureStoreId', 'name'], { unique: true })
 @Index(['entityType', 'status'])
 @Index(['sourceType', 'status'])
-@Index(['tags'])
 export class FeatureEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -189,6 +188,3 @@ export class FeatureEntity {
   @OneToMany(() => FeatureTransformationEntity, (transform) => transform.outputFeature)
   transformations: FeatureTransformationEntity[];
 }
-
-// Import at the bottom to avoid circular dependency
-import { FeatureDataType } from './feature-store.entity';

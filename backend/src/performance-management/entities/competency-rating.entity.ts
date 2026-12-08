@@ -9,9 +9,9 @@ import {
 
 @Entity('pm_competency_ratings')
 @Index(['organizationId'])
-@Index(['organizationId', 'employee_id'])
-@Index(['organizationId', 'cycle_id'])
-@Index(['organizationId', 'competency_id'])
+@Index(['organizationId', 'employeeId'])
+@Index(['organizationId', 'cycleId'])
+@Index(['organizationId', 'competencyId'])
 export class CompetencyRating {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

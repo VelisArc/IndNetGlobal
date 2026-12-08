@@ -87,7 +87,7 @@ export enum AlertStatus {
 
 @Entity('analytics_dashboards')
 @Index(['organizationId', 'type'])
-@Index(['organizationId', 'status'])
+@Index(['organizationId'])
 @Index(['createdById'])
 @Index(['isPublic'])
 export class AnalyticsDashboard {
@@ -161,6 +161,85 @@ export class AnalyticsDashboard {
 
   @OneToMany(() => DashboardSnapshot, (snapshot) => snapshot.dashboard)
   snapshots: DashboardSnapshot[];
+}
+
+@Entity('data_sources')
+@Index(['organizationId', 'type'])
+@Index(['organizationId', 'status'])
+export class DataSource {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'varchar', length: 255 })
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({
+    type: 'enum',
+    enum: DataSourceType,
+  })
+  type: DataSourceType;
+
+  @Column({ type: 'jsonb', nullable: true })
+  connectionConfig: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  credentials: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  sslConfig: Record<string, any>;
+
+  @Column({
+    type: 'enum',
+    enum: ['active', 'inactive', 'error', 'testing'],
+    default: 'inactive',
+  })
+  status: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  schema: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  metadata: Record<string, any>;
+
+  @Column({ type: 'int', default: 30000 })
+  queryTimeoutMs: number;
+
+  @Column({ type: 'int', default: 100 })
+  maxConnections: number;
+
+  @Column({ type: 'boolean', default: false })
+  readOnly: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  lastTestedAt: Date;
+
+  @Column({ type: 'jsonb', nullable: true })
+  lastTestResult: Record<string, any>;
+
+  @Column({ type: 'uuid' })
+  organizationId: string;
+
+  @ManyToOne(() => Organization, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @Column({ type: 'uuid' })
+  createdById: string;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
+
+  @OneToMany(() => DashboardWidget, (widget) => widget.dataSource)
+  widgets: DashboardWidget[];
+
+  @OneToMany(() => DataSourceQuery, (query) => query.dataSource)
+  queries: DataSourceQuery[];
 }
 
 @Entity('dashboard_widgets')
@@ -252,85 +331,6 @@ export class DashboardWidget {
 
   @OneToMany(() => WidgetDataSnapshot, (snapshot) => snapshot.widget)
   dataSnapshots: WidgetDataSnapshot[];
-}
-
-@Entity('data_sources')
-@Index(['organizationId', 'type'])
-@Index(['organizationId', 'status'])
-export class DataSource {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ type: 'varchar', length: 255 })
-  name: string;
-
-  @Column({ type: 'text', nullable: true })
-  description: string;
-
-  @Column({
-    type: 'enum',
-    enum: DataSourceType,
-  })
-  type: DataSourceType;
-
-  @Column({ type: 'jsonb', nullable: true })
-  connectionConfig: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  credentials: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  sslConfig: Record<string, any>;
-
-  @Column({
-    type: 'enum',
-    enum: ['active', 'inactive', 'error', 'testing'],
-    default: 'inactive',
-  })
-  status: string;
-
-  @Column({ type: 'jsonb', nullable: true })
-  schema: Record<string, any>;
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata: Record<string, any>;
-
-  @Column({ type: 'int', default: 30000 })
-  queryTimeoutMs: number;
-
-  @Column({ type: 'int', default: 100 })
-  maxConnections: number;
-
-  @Column({ type: 'boolean', default: false })
-  readOnly: boolean;
-
-  @Column({ type: 'timestamp', nullable: true })
-  lastTestedAt: Date;
-
-  @Column({ type: 'jsonb', nullable: true })
-  lastTestResult: Record<string, any>;
-
-  @Column({ type: 'uuid' })
-  organizationId: string;
-
-  @ManyToOne(() => Organization, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'organization_id' })
-  organization: Organization;
-
-  @Column({ type: 'uuid' })
-  createdById: string;
-
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
-
-  @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt: Date;
-
-  @OneToMany(() => DashboardWidget, (widget) => widget.dataSource)
-  widgets: DashboardWidget[];
-
-  @OneToMany(() => DataSourceQuery, (query) => query.dataSource)
-  queries: DataSourceQuery[];
 }
 
 @Entity('data_source_queries')

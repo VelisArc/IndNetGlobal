@@ -48,7 +48,7 @@ export enum ReviewStatus {
 @Entity('marketplace_listings')
 @Index(['status', 'listingType'])
 @Index(['authorId', 'status'])
-@Index(['category', 'status'])
+@Index(['status'])
 @Index(['tags'])
 @Index(['isFeatured', 'status'])
 @Index(['averageRating', 'reviewCount'])

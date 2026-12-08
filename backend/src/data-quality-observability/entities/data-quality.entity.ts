@@ -64,7 +64,7 @@ export enum LineageDirection {
 
 @Entity('dqo_data_assets')
 @Index(['name'], { unique: true })
-@Index(['type', 'status'])
+@Index(['type'])
 @Index(['connectionId'])
 export class DataAssetEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -396,7 +396,7 @@ export class DataLineageEntity {
 
 @Entity('dqo_data_quality_incidents')
 @Index(['dataAssetId', 'status'])
-@Index(['dataAssetId', 'detectedAt'])
+@Index(['dataAssetId'])
 @Index(['severity', 'status'])
 export class DataQualityIncidentEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -645,7 +645,6 @@ export class DataContractEntity {
 
 @Entity('dqo_quality_dashboards')
 @Index(['name'])
-@Index(['owner'])
 export class QualityDashboardEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

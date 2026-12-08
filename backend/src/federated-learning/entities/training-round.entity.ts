@@ -16,10 +16,10 @@ export enum RoundStatus {
 }
 
 @Entity({ name: 'fl_training_round' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'model_id'])
-@Index(['organization_id', 'round_number'])
-@Index(['model_id', 'round_number'], { unique: true })
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'modelId'])
+@Index(['organizationId', 'roundNumber'])
+@Index(['modelId', 'roundNumber'], { unique: true })
 export class TrainingRound {
   @PrimaryGeneratedColumn('uuid')
   id: string;

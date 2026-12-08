@@ -30,7 +30,7 @@ export class SagaInstance {
   @Column({ length: 100 })
   definition_key: string;
 
-  @Column({ length: 100 })
+  @Column({ type: 'int' })
   definition_version: number;
 
   @Column({ length: 200 })

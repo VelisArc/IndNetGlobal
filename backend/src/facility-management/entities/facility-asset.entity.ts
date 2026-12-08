@@ -34,12 +34,12 @@ export type AssetStatus = (typeof ASSET_STATUSES)[number];
   'CHK_facility_asset_status',
   "status IN ('in_use','available','maintenance','retired','lost')",
 )
-@Index('UQ_facility_asset_tag', ['organization_id', 'facility_id', 'asset_tag'], {
+@Index('UQ_facility_asset_tag', ['organizationId', 'facilityId', 'assetTag'], {
   unique: true,
 })
-@Index('IDX_facility_assets_org_facility', ['organization_id', 'facility_id'])
-@Index('IDX_facility_assets_org_status', ['organization_id', 'status'])
-@Index('IDX_facility_assets_org_condition', ['organization_id', 'condition'])
+@Index('IDX_facility_assets_org_facility', ['organizationId', 'facilityId'])
+@Index('IDX_facility_assets_org_status', ['organizationId', 'status'])
+@Index('IDX_facility_assets_org_condition', ['organizationId', 'condition'])
 export class FacilityAsset {
   @PrimaryGeneratedColumn('uuid')
   id: string;

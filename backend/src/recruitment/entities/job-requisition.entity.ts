@@ -13,7 +13,7 @@ export type ExperienceLevel = 'intern' | 'associate' | 'mid' | 'senior' | 'lead'
 
 @Entity('rec_job_requisitions')
 @Index(['organizationId'])
-@Index(['organizationId', 'requisition_code'], { unique: true })
+@Index(['organizationId', 'requisitionCode'], { unique: true })
 @Index(['organizationId', 'status'])
 export class JobRequisition {
   @PrimaryGeneratedColumn('uuid')

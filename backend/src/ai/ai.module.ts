@@ -35,6 +35,16 @@ import { AiOpportunity } from './entities/ai-opportunity.entity';
 import { AiProcessMiningEvent } from './entities/ai-process-mining-event.entity';
 import { AiProcessMiningPattern } from './entities/ai-process-mining-pattern.entity';
 import { AiProcessMiningInsight } from './entities/ai-process-mining-insight.entity';
+import { AiProcurementInsight } from './entities/ai-procurement-insight.entity';
+import { AiCategoryTaxonomy } from './entities/ai-category-taxonomy.entity';
+import { AiPerformanceMetric } from './entities/ai-performance-metric.entity';
+import { AiPerformanceAnomaly } from './entities/ai-performance-anomaly.entity';
+import { AiPerformanceForecast } from './entities/ai-performance-forecast.entity';
+import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
+import { Product } from '../catalog/entities/product.entity';
+import { SupplierRiskConfig } from '../risk/entities/supplier-risk-config.entity';
+import { WorkflowExecution } from '../workflow-engine/entities/workflow-execution.entity';
+import { OperationTask } from '../operations/entities/operation-task.entity';
 import { AuditModule } from '../audit/audit.module';
 import { DocumentModule } from '../document/document.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -60,6 +70,16 @@ import { OperationsModule } from '../operations/operations.module';
       AiProcessMiningEvent,
       AiProcessMiningPattern,
       AiProcessMiningInsight,
+      AiProcurementInsight,
+      AiCategoryTaxonomy,
+      AiPerformanceMetric,
+      AiPerformanceAnomaly,
+      AiPerformanceForecast,
+      SupplierProfile,
+      Product,
+      SupplierRiskConfig,
+      WorkflowExecution,
+      OperationTask,
     ]),
     AuditModule,
     DocumentModule,

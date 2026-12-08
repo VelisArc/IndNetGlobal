@@ -12,7 +12,7 @@ export type OffboardingReason = 'resignation' | 'termination' | 'retirement' | '
 
 @Entity('offb_processes')
 @Index(['organizationId'])
-@Index(['organizationId', 'employee_id'])
+@Index(['organizationId', 'employeeId'])
 @Index(['organizationId', 'status'])
 export class OffboardingProcess {
   @PrimaryGeneratedColumn('uuid')

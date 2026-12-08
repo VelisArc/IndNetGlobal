@@ -12,8 +12,8 @@ export type BenefitContribution = 'employer_paid' | 'employee_paid' | 'shared';
 
 @Entity('cb_benefits')
 @Index(['organizationId'])
-@Index(['organizationId', 'benefit_code'], { unique: true })
-@Index(['organizationId', 'type'])
+@Index(['organizationId', 'benefitCode'], { unique: true })
+@Index(['organizationId', 'benefitType'])
 export class Benefit {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

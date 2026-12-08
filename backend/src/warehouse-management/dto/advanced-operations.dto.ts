@@ -167,6 +167,16 @@ export class ProcessBarcodeScanDto {
   reason?: string;
 }
 
+export class TimeWindowDto {
+  @ApiProperty({ description: 'Start time (HH:mm)' })
+  @IsString()
+  start: string;
+
+  @ApiProperty({ description: 'End time (HH:mm)' })
+  @IsString()
+  end: string;
+}
+
 // ==================== AUTO SCHEDULE WAVE DTO ====================
 
 export class AutoScheduleWaveDto {
@@ -185,16 +195,6 @@ export class AutoScheduleWaveDto {
   @ValidateNested()
   @Type(() => TimeWindowDto)
   timeWindow?: TimeWindowDto;
-}
-
-export class TimeWindowDto {
-  @ApiProperty({ description: 'Start time (HH:mm)' })
-  @IsString()
-  start: string;
-
-  @ApiProperty({ description: 'End time (HH:mm)' })
-  @IsString()
-  end: string;
 }
 
 // ==================== DIGITAL TWIN EXPORT DTO ====================

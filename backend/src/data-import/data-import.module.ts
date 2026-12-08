@@ -11,6 +11,8 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { PublicProfileModule } from '../public-profile/public-profile.module';
 import { ProcurementModule } from '../procurement/procurement.module';
 import { IamModule } from '../iam/iam.module';
+import { CostCenter } from '../procurement/entities/cost-center.entity';
+import { Budget } from '../procurement/entities/budget.entity';
 
 @Module({
   imports: [
@@ -19,6 +21,8 @@ import { IamModule } from '../iam/iam.module';
       DataImportRow,
       DataImportTemplate,
       DataImportFieldMapping,
+      CostCenter,
+      Budget,
     ]),
     AuditModule,
     CatalogModule,

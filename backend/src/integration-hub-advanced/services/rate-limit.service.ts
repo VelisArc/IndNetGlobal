@@ -11,7 +11,7 @@ interface RateLimitRule {
   keyPrefix: string;
 }
 
-interface RateLimitStatus {
+export interface RateLimitStatus {
   allowed: boolean;
   remaining: number;
   resetAt: Date;

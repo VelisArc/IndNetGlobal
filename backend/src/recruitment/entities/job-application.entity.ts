@@ -11,8 +11,8 @@ export type ApplicationStatus = 'applied' | 'screened' | 'shortlisted' | 'interv
 
 @Entity('rec_job_applications')
 @Index(['organizationId'])
-@Index(['organizationId', 'requisition_id'])
-@Index(['organizationId', 'candidate_id'])
+@Index(['organizationId', 'requisitionId'])
+@Index(['organizationId', 'candidateId'])
 @Index(['organizationId', 'status'])
 export class JobApplication {
   @PrimaryGeneratedColumn('uuid')

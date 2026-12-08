@@ -102,8 +102,6 @@ export class ContractIntelligenceService implements OnModuleInit {
     private readonly auditService: AuditService,
     @Inject(forwardRef(() => ComplianceAdvancedService))
     private readonly complianceAdvanced: ComplianceAdvancedService,
-    @Inject(forwardRef(() => UtilsModule))
-    private readonly utilsModule: UtilsModule,
   ) {}
 
   async onModuleInit() {

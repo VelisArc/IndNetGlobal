@@ -904,7 +904,7 @@ interface DisruptionScenario {
   recoveryTimeHours?: number;
 }
 
-interface KPICollection {
+export interface KPICollection {
   organizationId: string;
   period: string;
   kpis: SupplyChainKPIs[];
@@ -912,7 +912,7 @@ interface KPICollection {
   recommendations: KPIRecommendations[];
 }
 
-interface SupplyChainKPIs {
+export interface SupplyChainKPIs {
   name: string;
   value: number;
   unit: string;
@@ -923,7 +923,7 @@ interface SupplyChainKPIs {
   yearOverYearChange?: number;
 }
 
-interface BenchmarkData {
+export interface BenchmarkData {
   category: string;
   metric: string;
   industryAverage: number;
@@ -936,7 +936,7 @@ interface BenchmarkData {
   improvementOpportunity?: number;
 }
 
-interface KPIRecommendations {
+export interface KPIRecommendations {
   kpiName: string;
   recommendation: string;
   priority: 'high' | 'medium' | 'low';

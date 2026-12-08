@@ -51,13 +51,13 @@ export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
   'CHK_facility_wo_status',
   "status IN ('open','assigned','in_progress','pending_parts','resolved','closed','cancelled')",
 )
-@Index('UQ_facility_work_order_number', ['organization_id', 'work_order_number'], {
+@Index('UQ_facility_work_order_number', ['organizationId', 'workOrderNumber'], {
   unique: true,
 })
-@Index('IDX_facility_work_orders_org_facility', ['organization_id', 'facility_id'])
-@Index('IDX_facility_work_orders_org_status', ['organization_id', 'status'])
-@Index('IDX_facility_work_orders_org_priority', ['organization_id', 'priority'])
-@Index('IDX_facility_work_orders_assignee', ['organization_id', 'assigned_to'])
+@Index('IDX_facility_work_orders_org_facility', ['organizationId', 'facilityId'])
+@Index('IDX_facility_work_orders_org_status', ['organizationId', 'status'])
+@Index('IDX_facility_work_orders_org_priority', ['organizationId', 'priority'])
+@Index('IDX_facility_work_orders_assignee', ['organizationId', 'assignedTo'])
 export class FacilityWorkOrder {
   @PrimaryGeneratedColumn('uuid')
   id: string;

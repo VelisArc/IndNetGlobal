@@ -161,7 +161,7 @@ export class MLPipelineRun {
   @Column({ nullable: true })
   error: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   errorDetails: Record<string, any>;
 
   @Column({ nullable: true })

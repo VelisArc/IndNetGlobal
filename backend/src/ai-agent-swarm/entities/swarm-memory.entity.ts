@@ -40,7 +40,7 @@ export class SwarmMemoryEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   swarmId: string;
 
@@ -48,14 +48,14 @@ export class SwarmMemoryEntity {
   @JoinColumn({ name: 'swarmId' })
   swarm: SwarmEntity;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   agentId: string;
 
   @ManyToOne(() => SwarmAgentEntity, agent => agent.memories, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'agentId' })
   agent: SwarmAgentEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 

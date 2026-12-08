@@ -27,7 +27,7 @@ export class ConnectorHealthEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   instanceId: string;
 
@@ -35,7 +35,7 @@ export class ConnectorHealthEntity {
   @JoinColumn({ name: 'instanceId' })
   instance: ConnectorInstanceEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 

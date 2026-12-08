@@ -1138,7 +1138,7 @@ export class WebhookEndpoint {
 @Index(['organization_id', 'webhook_endpoint_id'])
 @Index(['organization_id', 'event_type'])
 @Index(['organization_id', 'status'])
-@Index(['timestamp'])
+@Index(['created_at'])
 export class WebhookDelivery {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -1278,7 +1278,6 @@ export class DeveloperTierConfig {
 
 @Entity('api_marketplace_listings')
 @Index(['organization_id', 'status'])
-@Index(['category'])
 @Index(['publisher_organization_id'])
 export class APIMarketplaceListing {
   @PrimaryGeneratedColumn('uuid')

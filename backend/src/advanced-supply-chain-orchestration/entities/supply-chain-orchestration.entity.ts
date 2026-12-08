@@ -417,7 +417,7 @@ export class ExecutionStep {
 }
 
 @Entity('sc_resource_allocations')
-@Index(['organization_id', 'resource_id', 'allocated_period'])
+@Index(['organization_id', 'resource_id'])
 export class ResourceAllocation {
   @PrimaryGeneratedColumn('uuid')
   id: string;

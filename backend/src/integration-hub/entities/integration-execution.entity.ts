@@ -46,7 +46,7 @@ export class IntegrationExecutionEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   flowId: string;
 
@@ -54,7 +54,7 @@ export class IntegrationExecutionEntity {
   @JoinColumn({ name: 'flowId' })
   flow: IntegrationFlowEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -62,7 +62,7 @@ export class IntegrationExecutionEntity {
   @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   triggeredById: string;
 
   @ManyToOne(() => User)

@@ -39,7 +39,7 @@ export class StreamAlertEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   streamId: string;
 
@@ -47,7 +47,7 @@ export class StreamAlertEntity {
   @JoinColumn({ name: 'streamId' })
   stream: StreamEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -151,7 +151,7 @@ export class StreamAlertEntity {
   @Column({ type: 'timestamp', nullable: true })
   acknowledgedAt: Date;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   acknowledgedById: string;
 
   @ManyToOne(() => User)
@@ -161,7 +161,7 @@ export class StreamAlertEntity {
   @Column({ type: 'timestamp', nullable: true })
   resolvedAt: Date;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   resolvedById: string;
 
   @ManyToOne(() => User)

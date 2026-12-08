@@ -24,133 +24,6 @@ import {
   IncidentStatus,
 } from '../entities/ai-governance.entity';
 
-// ==================== CREATE DTOS ====================
-
-export class CreateModelDto {
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsString()
-  version: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiProperty()
-  @IsString()
-  modelType: string;
-
-  @ApiProperty()
-  @IsString()
-  architecture: string;
-
-  @ApiProperty()
-  @IsString()
-  framework: string;
-
-  @ApiProperty()
-  @IsString()
-  frameworkVersion: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ModelSpecificationsDto)
-  specifications?: ModelSpecificationsDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TrainingConfigDto)
-  training?: TrainingConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => EvaluationConfigDto)
-  evaluation?: EvaluationConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => GovernanceConfigDto)
-  governance?: GovernanceConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => DeploymentConfigDto)
-  deployment?: DeploymentConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => MonitoringConfigDto)
-  monitoring?: MonitoringConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => SecurityConfigDto)
-  security?: SecurityConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  metadata?: Record<string, any>;
-}
-
-export class UpdateModelDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  name?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ModelSpecificationsDto)
-  specifications?: ModelSpecificationsDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => GovernanceConfigDto)
-  governance?: GovernanceConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => DeploymentConfigDto)
-  deployment?: DeploymentConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => MonitoringConfigDto)
-  monitoring?: MonitoringConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => SecurityConfigDto)
-  security?: SecurityConfigDto;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  metadata?: Record<string, any>;
-}
-
 export class ModelSpecificationsDto {
   @ApiProperty()
   @IsNumber()
@@ -235,42 +108,6 @@ export class TrainingConfigDto {
   metadata?: Record<string, any>;
 }
 
-export class EvaluationConfigDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  biasAssessment?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => EvaluationBenchmarkDto)
-  benchmarks?: EvaluationBenchmarkDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  explainability?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  robustness?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  privacy?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CustomTestDto)
-  customTests?: CustomTestDto[];
-}
-
 export class EvaluationBenchmarkDto {
   @ApiProperty()
   @IsString()
@@ -305,30 +142,40 @@ export class CustomTestDto {
   config?: Record<string, any>;
 }
 
-export class GovernanceConfigDto {
+export class EvaluationConfigDto {
   @ApiPropertyOptional()
   @IsOptional()
-  @ValidateNested()
-  @Type(() => ModelCardDto)
-  modelCard?: ModelCardDto;
+  @IsObject()
+  biasAssessment?: Record<string, any>;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @ValidateNested()
-  @Type(() => DataLineageDto)
-  dataLineage?: DataLineageDto;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => EvaluationBenchmarkDto)
+  benchmarks?: EvaluationBenchmarkDto[];
 
   @ApiPropertyOptional()
   @IsOptional()
-  @ValidateNested()
-  @Type(() => ComplianceDto)
-  compliance?: ComplianceDto;
+  @IsObject()
+  explainability?: Record<string, any>;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @ValidateNested()
-  @Type(() => RiskAssessmentDto)
-  riskAssessment?: RiskAssessmentDto;
+  @IsObject()
+  robustness?: Record<string, any>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  privacy?: Record<string, any>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomTestDto)
+  customTests?: CustomTestDto[];
 }
 
 export class ModelCardDto {
@@ -405,30 +252,6 @@ export class DataLineageDto {
   }>;
 }
 
-export class ComplianceDto {
-  @ApiProperty()
-  @IsArray()
-  @IsEnum(ComplianceFramework, { each: true })
-  frameworks: ComplianceFramework[];
-
-  @ApiProperty()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ComplianceAssessmentDto)
-  assessments?: ComplianceAssessmentDto[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  certifications?: Array<{
-    name: string;
-    issuer: string;
-    issuedAt: string;
-    expiresAt?: string;
-    certificateUrl?: string;
-  }>;
-}
-
 export class ComplianceAssessmentDto {
   @ApiProperty()
   @IsEnum(ComplianceFramework)
@@ -462,6 +285,30 @@ export class ComplianceAssessmentDto {
   nextAssessmentDue?: string;
 }
 
+export class ComplianceDto {
+  @ApiProperty()
+  @IsArray()
+  @IsEnum(ComplianceFramework, { each: true })
+  frameworks: ComplianceFramework[];
+
+  @ApiProperty()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ComplianceAssessmentDto)
+  assessments?: ComplianceAssessmentDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  certifications?: Array<{
+    name: string;
+    issuer: string;
+    issuedAt: string;
+    expiresAt?: string;
+    certificateUrl?: string;
+  }>;
+}
+
 export class RiskAssessmentDto {
   @ApiProperty()
   @IsEnum(RiskLevel)
@@ -491,6 +338,32 @@ export class RiskAssessmentDto {
   @IsOptional()
   @IsString()
   nextAssessmentDue?: string;
+}
+
+export class GovernanceConfigDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ModelCardDto)
+  modelCard?: ModelCardDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DataLineageDto)
+  dataLineage?: DataLineageDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ComplianceDto)
+  compliance?: ComplianceDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RiskAssessmentDto)
+  riskAssessment?: RiskAssessmentDto;
 }
 
 export class DeploymentConfigDto {
@@ -641,6 +514,133 @@ export class SecurityConfigDto {
   metadata?: Record<string, any>;
 }
 
+// ==================== CREATE DTOS ====================
+
+export class CreateModelDto {
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  version: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiProperty()
+  @IsString()
+  modelType: string;
+
+  @ApiProperty()
+  @IsString()
+  architecture: string;
+
+  @ApiProperty()
+  @IsString()
+  framework: string;
+
+  @ApiProperty()
+  @IsString()
+  frameworkVersion: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ModelSpecificationsDto)
+  specifications?: ModelSpecificationsDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TrainingConfigDto)
+  training?: TrainingConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => EvaluationConfigDto)
+  evaluation?: EvaluationConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => GovernanceConfigDto)
+  governance?: GovernanceConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeploymentConfigDto)
+  deployment?: DeploymentConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MonitoringConfigDto)
+  monitoring?: MonitoringConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SecurityConfigDto)
+  security?: SecurityConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
+}
+
+export class UpdateModelDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ModelSpecificationsDto)
+  specifications?: ModelSpecificationsDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => GovernanceConfigDto)
+  governance?: GovernanceConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeploymentConfigDto)
+  deployment?: DeploymentConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MonitoringConfigDto)
+  monitoring?: MonitoringConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SecurityConfigDto)
+  security?: SecurityConfigDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
+}
+
 // ==================== AUDIT DTOS ====================
 
 export class CreateAuditDto {
@@ -681,6 +681,36 @@ export class CreateAuditDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
+}
+
+export class PolicyRuleDto {
+  @ApiProperty()
+  @IsString()
+  id: string;
+
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  condition: string;
+
+  @ApiProperty()
+  @IsEnum(['allow', 'deny', 'log', 'alert', 'transform', 'redirect'])
+  action: 'allow' | 'deny' | 'log' | 'alert' | 'transform' | 'redirect';
+
+  @ApiProperty()
+  @IsObject()
+  parameters: Record<string, any>;
+
+  @ApiProperty()
+  @IsNumber()
+  priority: number;
+
+  @ApiProperty()
+  @IsBoolean()
+  enabled: boolean;
 }
 
 // ==================== POLICY DTOS ====================
@@ -745,36 +775,6 @@ export class CreatePolicyDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
-}
-
-export class PolicyRuleDto {
-  @ApiProperty()
-  @IsString()
-  id: string;
-
-  @ApiProperty()
-  @IsString()
-  name: string;
-
-  @ApiProperty()
-  @IsString()
-  condition: string;
-
-  @ApiProperty()
-  @IsEnum(['allow', 'deny', 'log', 'alert', 'transform', 'redirect'])
-  action: 'allow' | 'deny' | 'log' | 'alert' | 'transform' | 'redirect';
-
-  @ApiProperty()
-  @IsObject()
-  parameters: Record<string, any>;
-
-  @ApiProperty()
-  @IsNumber()
-  priority: number;
-
-  @ApiProperty()
-  @IsBoolean()
-  enabled: boolean;
 }
 
 // ==================== INCIDENT DTOS ====================

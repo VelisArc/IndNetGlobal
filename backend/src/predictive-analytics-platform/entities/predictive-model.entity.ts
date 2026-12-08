@@ -421,7 +421,7 @@ export class SupplierRiskPrediction {
 }
 
 @Entity('anomaly_detections')
-@Index(['organization_id', 'entity_type', 'entity_id', 'detected_at'])
+@Index(['organization_id', 'entity_type', 'entity_id', 'detectedAt'])
 @Index(['organization_id', 'anomaly_type', 'severity'])
 @Index(['organization_id', 'status'])
 export class AnomalyDetection {

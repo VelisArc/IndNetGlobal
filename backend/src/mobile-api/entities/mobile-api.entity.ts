@@ -121,6 +121,80 @@ export class MobileDevice {
   notifications: PushNotification[];
 }
 
+@Entity('push_campaigns')
+@Index(['organization_id', 'status'])
+@Index(['organization_id', 'type'])
+@Index(['status', 'scheduled_at'])
+export class PushCampaign {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ type: 'uuid' })
+  organization_id: string;
+
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @Column({
+    type: 'simple-enum',
+    enum: ['broadcast', 'segmented', 'triggered', 'transactional', 'ab_test'],
+  })
+  type: string;
+
+  @Column({ length: 200 })
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ type: 'simple-enum', enum: ['draft', 'scheduled', 'running', 'paused', 'completed', 'cancelled'], default: 'draft' })
+  status: string;
+
+  @Column({ length: 200 })
+  title: string;
+
+  @Column({ type: 'text' })
+  body: string;
+
+  @Column({ type: 'simple-json', nullable: true })
+  data: Record<string, any>;
+
+  @Column({ type: 'simple-json', nullable: true })
+  targeting: Record<string, any>;
+
+  @Column({ type: 'simple-json', nullable: true })
+  ab_test_config: Record<string, any>;
+
+  @Column({ type: Date, nullable: true })
+  scheduled_at: Date;
+
+  @Column({ type: Date, nullable: true })
+  started_at: Date;
+
+  @Column({ type: Date, nullable: true })
+  completed_at: Date;
+
+  @Column({ type: 'simple-json', nullable: true })
+  metadata: Record<string, any>;
+
+  @Column({ type: 'uuid', nullable: true })
+  created_by: string;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({ name: 'created_by' })
+  creator: User;
+
+  @CreateDateColumn({ type: Date })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: Date })
+  updated_at: Date;
+
+  @OneToMany(() => PushNotification, (n) => n.campaign)
+  notifications: PushNotification[];
+}
+
 @Entity('push_notifications')
 @Index(['organization_id', 'status'])
 @Index(['device_id', 'status'])
@@ -195,80 +269,6 @@ export class PushNotification {
 
   @CreateDateColumn({ type: Date })
   created_at: Date;
-}
-
-@Entity('push_campaigns')
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'type'])
-@Index(['status', 'scheduled_at'])
-export class PushCampaign {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ type: 'uuid' })
-  organization_id: string;
-
-  @ManyToOne(() => Organization)
-  @JoinColumn({ name: 'organization_id' })
-  organization: Organization;
-
-  @Column({
-    type: 'simple-enum',
-    enum: ['broadcast', 'segmented', 'triggered', 'transactional', 'ab_test'],
-  })
-  type: string;
-
-  @Column({ length: 200 })
-  name: string;
-
-  @Column({ type: 'text', nullable: true })
-  description: string;
-
-  @Column({ type: 'simple-enum', enum: ['draft', 'scheduled', 'running', 'paused', 'completed', 'cancelled'], default: 'draft' })
-  status: string;
-
-  @Column({ length: 200 })
-  title: string;
-
-  @Column({ type: 'text' })
-  body: string;
-
-  @Column({ type: 'simple-json', nullable: true })
-  data: Record<string, any>;
-
-  @Column({ type: 'simple-json', nullable: true })
-  targeting: Record<string, any>;
-
-  @Column({ type: 'simple-json', nullable: true })
-  ab_test_config: Record<string, any>;
-
-  @Column({ type: Date, nullable: true })
-  scheduled_at: Date;
-
-  @Column({ type: Date, nullable: true })
-  started_at: Date;
-
-  @Column({ type: Date, nullable: true })
-  completed_at: Date;
-
-  @Column({ type: 'simple-json', nullable: true })
-  metadata: Record<string, any>;
-
-  @Column({ type: 'uuid', nullable: true })
-  created_by: string;
-
-  @ManyToOne(() => User, { nullable: true })
-  @JoinColumn({ name: 'created_by' })
-  creator: User;
-
-  @CreateDateColumn({ type: Date })
-  created_at: Date;
-
-  @UpdateDateColumn({ type: Date })
-  updated_at: Date;
-
-  @OneToMany(() => PushNotification, (n) => n.campaign)
-  notifications: PushNotification[];
 }
 
 @Entity('app_versions')

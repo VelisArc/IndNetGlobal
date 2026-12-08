@@ -37,7 +37,7 @@ export enum DataSourceType {
 @Entity('correlation_rules')
 @Index(['name', 'organizationId'], { unique: true })
 @Index(['type', 'status'])
-@Index(['status', 'nextRunAt'])
+@Index(['status'])
 export class CorrelationRule {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -278,7 +278,7 @@ export class CorrelationRule {
 
 @Entity('correlation_results')
 @Index(['ruleId', 'createdAt'])
-@Index(['entityType', 'entityId', 'createdAt'])
+@Index(['createdAt'])
 @Index(['correlationType', 'strength'])
 export class CorrelationResult {
   @PrimaryGeneratedColumn('uuid')

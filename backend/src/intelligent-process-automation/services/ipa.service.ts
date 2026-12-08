@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Logger,
+  OnModuleInit,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -94,7 +96,8 @@ export interface PaginatedResult<T> {
 }
 
 @Injectable()
-export class IpaService {
+export class IpaService implements OnModuleInit {
+  private readonly logger = new Logger(IpaService.name);
   private readonly executionEngineUrl: string;
   private readonly maxConcurrentExecutions: number;
   private activeExecutions: Map<string, NodeJS.Timeout> = new Map();
@@ -126,7 +129,16 @@ export class IpaService {
   ) {
     this.executionEngineUrl = this.configService.get('IPA_EXECUTION_ENGINE_URL') || 'http://localhost:8004';
     this.maxConcurrentExecutions = this.configService.get('IPA_MAX_CONCURRENT_EXECUTIONS') || 10;
-    this.initializeSchedulers();
+  }
+
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.initializeSchedulers();
+    } catch (error) {
+      this.logger.warn(
+        `Skipping initial IPA scheduler load: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async initializeSchedulers(): Promise<void> {

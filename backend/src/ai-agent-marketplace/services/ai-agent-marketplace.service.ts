@@ -727,6 +727,13 @@ export class AiAgentMarketplaceService {
     return installation;
   }
 
+  async findInstallationById(id: string): Promise<AiAgentMarketplaceInstallation | null> {
+    return this.installationRepository.findOne({
+      where: { id },
+      relations: ['item'],
+    });
+  }
+
   async updateInstallationUsage(itemId: string, organizationId: string): Promise<void> {
     await this.installationRepository
       .createQueryBuilder()

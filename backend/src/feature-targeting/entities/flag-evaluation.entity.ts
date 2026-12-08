@@ -14,7 +14,7 @@ export type EvaluationReason = 'targeting' | 'rollout' | 'default';
 @Index(['organizationId'])
 @Index(['organizationId', 'flagId'])
 @Index(['organizationId', 'userId'])
-@Index(['organizationId', 'createdAt'])
+@Index(['organizationId', 'evaluatedAt'])
 export class FlagEvaluation {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

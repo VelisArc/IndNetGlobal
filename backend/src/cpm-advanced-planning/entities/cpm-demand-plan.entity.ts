@@ -15,7 +15,7 @@ export type DemandSource = (typeof DEMAND_SOURCE)[number];
 
 @Entity('cpm_demand_plans')
 @Index('IDX_cpm_demand_org_sku', ['organization_id', 'sku'])
-@Index('IDX_cpm_demand_date_range', ['organization_id', 'promise_date'])
+@Index('IDX_cpm_demand_date_range', ['organization_id', 'promised_date'])
 export class CPMDemandPlan {
   @PrimaryGeneratedColumn('uuid')
   id: string;

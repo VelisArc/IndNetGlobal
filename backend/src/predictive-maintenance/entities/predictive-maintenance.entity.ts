@@ -24,14 +24,14 @@ export class AssetHealthMonitoring {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   asset_id: string;
 
   @ManyToOne(() => Asset)
@@ -89,14 +89,14 @@ export class FailurePrediction {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   asset_id: string;
 
   @ManyToOne(() => Asset)
@@ -202,14 +202,14 @@ export class MaintenanceOptimization {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   asset_id: string;
 
   @ManyToOne(() => Asset)
@@ -317,14 +317,14 @@ export class SparePartsOptimization {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   asset_id: string;
 
   @ManyToOne(() => Asset)
@@ -421,14 +421,14 @@ export class PredictiveWorkOrder {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   asset_id: string;
 
   @ManyToOne(() => Asset)
@@ -453,7 +453,7 @@ export class PredictiveWorkOrder {
   @Column({ type: 'varchar', length: 20, default: 'open' })
   status: 'open' | 'planned' | 'scheduled' | 'in_progress' | 'on_hold' | 'completed' | 'cancelled' | 'closed';
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   predicted_failure_id: string;
 
   @ManyToOne(() => FailurePrediction)
@@ -548,14 +548,14 @@ export class AssetReliabilityAnalysis {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   organization_id: string;
 
   @ManyToOne(() => Organization)
   @JoinColumn({ name: 'organization_id' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   asset_id: string;
 
   @ManyToOne(() => Asset)

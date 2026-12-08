@@ -319,7 +319,7 @@ export class GRCRegulation {
 @Index(['organization_id', 'risk_number'], { unique: true })
 @Index(['organization_id', 'category', 'status'])
 @Index(['organization_id', 'owner_id'])
-@Index(['organization_id', 'rating'])
+@Index(['organization_id', 'inherent_rating'])
 export class GRCRisk {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -1325,7 +1325,7 @@ export class GRCTraining {
 
 @Entity('grc_third_party_risk')
 @Index(['organization_id', 'supplier_id'])
-@Index(['organization_id', 'risk_rating'])
+@Index(['organization_id', 'inherent_risk_rating'])
 @Index(['organization_id', 'assessment_status'])
 export class GRCThirdPartyRisk {
   @PrimaryGeneratedColumn('uuid')

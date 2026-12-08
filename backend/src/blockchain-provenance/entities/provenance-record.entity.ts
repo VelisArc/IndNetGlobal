@@ -56,8 +56,6 @@ export enum BlockchainNetwork {
 @Index(['product_id', 'status'])
 @Index(['batch_number', 'status'])
 @Index(['serial_number', 'status'])
-@Index(['blockchain_tx_hash'])
-@Index(['blockchain_network', 'blockchain_address'])
 export class ProvenanceRecord {
   @PrimaryGeneratedColumn('uuid')
   id: string;

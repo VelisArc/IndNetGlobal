@@ -13,9 +13,9 @@ export type InterviewVerdict = 'strong_hire' | 'hire' | 'no_hire' | 'strong_no_h
 
 @Entity('rec_interviews')
 @Index(['organizationId'])
-@Index(['organizationId', 'application_id'])
+@Index(['organizationId', 'applicationId'])
 @Index(['organizationId', 'status'])
-@Index(['organizationId', 'scheduled_at'])
+@Index(['organizationId', 'scheduledAt'])
 export class Interview {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

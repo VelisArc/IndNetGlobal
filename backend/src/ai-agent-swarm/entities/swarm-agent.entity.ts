@@ -103,7 +103,7 @@ export class SwarmAgentEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   swarmId: string;
 
@@ -111,7 +111,7 @@ export class SwarmAgentEntity {
   @JoinColumn({ name: 'swarmId' })
   swarm: SwarmEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -315,7 +315,7 @@ export class SwarmAgent {
   @Column({ type: 'varchar', length: 50 })
   organization_id: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   swarm_id: string;
 
   @ManyToOne(() => AgentSwarm, swarm => swarm.agents, { onDelete: 'CASCADE' })

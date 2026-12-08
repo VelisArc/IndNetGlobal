@@ -80,8 +80,6 @@ export class SupplierCollaborationService implements OnModuleInit {
     private readonly notifications: NotificationsService,
     @Inject(forwardRef(() => AuditService))
     private readonly auditService: AuditService,
-    @Inject(forwardRef(() => UtilsModule))
-    private readonly utilsModule: UtilsModule,
   ) {}
 
   async onModuleInit() {

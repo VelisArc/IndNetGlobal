@@ -43,7 +43,7 @@ export class SyncScheduleEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   instanceId: string;
 
@@ -51,7 +51,7 @@ export class SyncScheduleEntity {
   @JoinColumn({ name: 'instanceId' })
   instance: ConnectorInstanceEntity;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -59,7 +59,7 @@ export class SyncScheduleEntity {
   @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   createdById: string;
 
   @ManyToOne(() => User)

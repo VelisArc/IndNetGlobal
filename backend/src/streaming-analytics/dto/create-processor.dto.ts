@@ -85,6 +85,40 @@ class AlertRuleDto {
   enabled?: boolean;
 }
 
+class EventTimeConfigDto {
+  @IsString()
+  source_field: string;
+
+  @IsString()
+  timestamp_format: 'epoch' | 'iso8601' | 'regex';
+
+  @IsNumber()
+  out_of_orderness_tolerance_ms: number;
+
+  @IsNumber()
+  allowed_lateness_ms: number;
+}
+
+class WindowingConfigDto {
+  @IsString()
+  window_type: 'tumbling' | 'sliding' | 'session' | 'skip';
+
+  @IsNumber()
+  window_size_ms: number;
+
+  @IsOptional()
+  @IsNumber()
+  slide_interval_ms?: number;
+
+  @IsOptional()
+  @IsString()
+  key_field?: string;
+
+  @IsOptional()
+  @IsNumber()
+  allowed_lateness_ms?: number;
+}
+
 export class CreateStreamProcessorDto {
   @IsString()
   name: string;
@@ -143,38 +177,4 @@ export class CreateStreamProcessorDto {
     max_retries: number;
     retry_backoff_ms: number;
   };
-}
-
-class EventTimeConfigDto {
-  @IsString()
-  source_field: string;
-
-  @IsString()
-  timestamp_format: 'epoch' | 'iso8601' | 'regex';
-
-  @IsNumber()
-  out_of_orderness_tolerance_ms: number;
-
-  @IsNumber()
-  allowed_lateness_ms: number;
-}
-
-class WindowingConfigDto {
-  @IsString()
-  window_type: 'tumbling' | 'sliding' | 'session' | 'skip';
-
-  @IsNumber()
-  window_size_ms: number;
-
-  @IsOptional()
-  @IsNumber()
-  slide_interval_ms?: number;
-
-  @IsOptional()
-  @IsString()
-  key_field?: string;
-
-  @IsOptional()
-  @IsNumber()
-  allowed_lateness_ms?: number;
 }

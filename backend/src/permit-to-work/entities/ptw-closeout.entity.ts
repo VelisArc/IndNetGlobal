@@ -17,7 +17,7 @@ import {
 @Index('UQ_pw_closeout_permit', ['organization_id', 'permit_id'], {
   unique: true,
 })
-@Index('IDX_pw_closeout_org_closed', ['organization_id', 'closed_at'])
+@Index('IDX_pw_closeout_org_closed', ['organization_id', 'work_completed_at'])
 export class PtwCloseout {
   @PrimaryGeneratedColumn('uuid')
   id: string;

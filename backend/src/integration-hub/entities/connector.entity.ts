@@ -63,7 +63,7 @@ export enum AuthType {
 
 @Entity('integration_connectors')
 @Index(['organizationId', 'category'])
-@Index(['organizationId', 'type'])
+@Index(['organizationId', 'connectorType'])
 @Index(['organizationId', 'isSystem'])
 export class ConnectorEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -78,7 +78,7 @@ export class ConnectorEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'varchar' })
   @Index()
   organizationId: string;
 
@@ -86,7 +86,7 @@ export class ConnectorEntity {
   @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   createdById: string;
 
   @ManyToOne(() => User)

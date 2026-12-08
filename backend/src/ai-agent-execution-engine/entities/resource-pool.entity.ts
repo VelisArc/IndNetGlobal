@@ -76,10 +76,10 @@ export class ResourcePool {
   @Column({ nullable: true })
   vpc_id: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   subnet_ids: string[];
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   security_group_ids: string[];
 
   @Column({ default: true })

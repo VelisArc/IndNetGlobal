@@ -19,7 +19,7 @@ export type FeedbackVisibility = 'anonymous' | 'attributed';
 @Entity('performance_objectives')
 @Index(['organizationId'])
 @Index(['organizationId', 'status'])
-@Index(['organizationId', 'type'])
+@Index(['organizationId', 'objectiveType'])
 @Index(['organizationId', 'ownerId'])
 export class PerformanceObjective {
   @PrimaryGeneratedColumn('uuid')
@@ -246,7 +246,7 @@ export class PerformanceReview {
 @Entity('performance_feedback')
 @Index(['organizationId'])
 @Index(['organizationId', 'reviewId'])
-@Index(['organizationId', 'type'])
+@Index(['organizationId', 'feedbackType'])
 @Index(['organizationId', 'visibility'])
 export class PerformanceFeedback {
   @PrimaryGeneratedColumn('uuid')

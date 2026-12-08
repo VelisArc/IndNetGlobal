@@ -78,10 +78,10 @@ export class MLModelVersion {
   @Column({ nullable: true })
   deployedAt: Date;
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   deploymentConfig: Record<string, any>;
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   errorDetails: Record<string, any>;
 
   @Column({ nullable: true })

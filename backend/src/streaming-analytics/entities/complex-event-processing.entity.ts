@@ -47,8 +47,8 @@ export enum CepStatus {
 }
 
 @Entity('cep_patterns')
-@Index(['organization_id', 'status'])
-@Index(['processor_id'])
+@Index(['organization', 'status'])
+@Index(['processor'])
 export class CepPattern {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -152,8 +152,8 @@ export class CepPattern {
 }
 
 @Entity('cep_matches')
-@Index(['pattern_id', 'matched_at'])
-@Index(['pattern_id', 'event_id'])
+@Index(['patternId', 'matchedAt'])
+@Index(['patternId', 'eventId'])
 export class CepMatch {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -184,9 +184,9 @@ export class CepMatch {
 }
 
 @Entity('cep_alerts')
-@Index(['pattern_id', 'status'])
-@Index(['organization_id', 'severity'])
-@Index(['created_at'])
+@Index(['patternId', 'status'])
+@Index(['organization', 'severity'])
+@Index(['createdAt'])
 export class CepAlert {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -22,7 +22,7 @@ export type TravelClaimStatus =
 @Entity('travel_expense_claims')
 @Index(['organizationId'])
 @Index(['organizationId', 'claimNumber'], { unique: true })
-@Index(['organizationId', 'status'])
+@Index(['organizationId', 'claimStatus'])
 @Index(['organizationId', 'travelRequestId'])
 export class TravelExpenseClaim {
   @PrimaryGeneratedColumn('uuid')

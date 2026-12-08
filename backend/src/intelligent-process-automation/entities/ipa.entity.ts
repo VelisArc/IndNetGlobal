@@ -365,9 +365,101 @@ export class IpaProcessExecutionEntity {
   updatedAt: Date;
 }
 
+@Entity('ipa_bots')
+@Index(['organizationId', 'type', 'status'])
+@Index(['organizationId', 'name'])
+export class IpaBotEntity {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'organization_id', type: 'uuid' })
+  organizationId: string;
+
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization;
+
+  @Column({ name: 'name', length: 255 })
+  name: string;
+
+  @Column({ name: 'display_name', length: 255, nullable: true })
+  displayName: string;
+
+  @Column({ name: 'description', type: 'text', nullable: true })
+  description: string;
+
+  @Column({ name: 'type', type: 'simple-enum', enum: BotType })
+  type: BotType;
+
+  @Column({ name: 'status', type: 'simple-enum', enum: BotStatus, default: BotStatus.IDLE })
+  status: BotStatus;
+
+  @Column({ name: 'runtime_config', type: 'simple-json' })
+  runtimeConfig: {
+    platform: 'uipath' | 'automation_anywhere' | 'blue_prism' | 'power_automate' | 'custom' | 'playwright' | 'selenium' | 'puppeteer';
+    version: string;
+    executablePath?: string;
+    workingDirectory?: string;
+    environmentVariables?: Record<string, string>;
+    capabilities: string[];
+    maxConcurrentTasks: number;
+    idleTimeoutMinutes: number;
+  };
+
+  @Column({ name: 'credential_config', type: 'simple-json', nullable: true })
+  credentialConfig: {
+    type: 'vault' | 'env' | 'config' | 'key_vault' | 'secrets_manager';
+    reference: string;
+  };
+
+  @Column({ name: 'current_execution_id', type: 'uuid', nullable: true })
+  currentExecutionId: string;
+
+  @Column({ name: 'current_task_id', type: 'uuid', nullable: true })
+  currentTaskId: string;
+
+  @Column({ name: 'last_heartbeat_at', type: 'timestamp', nullable: true })
+  lastHeartbeatAt: Date;
+
+  @Column({ name: 'total_executions', type: 'int', default: 0 })
+  totalExecutions: number;
+
+  @Column({ name: 'successful_executions', type: 'int', default: 0 })
+  successfulExecutions: number;
+
+  @Column({ name: 'failed_executions', type: 'int', default: 0 })
+  failedExecutions: number;
+
+  @Column({ name: 'avg_execution_time_seconds', type: 'int', default: 0 })
+  avgExecutionTimeSeconds: number;
+
+  @Column({ name: 'tags', type: 'simple-json', default: '[]' })
+  tags: string[];
+
+  @Column({ name: 'owner_id', type: 'uuid', nullable: true })
+  ownerId: string;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({ name: 'owner_id' })
+  owner: User;
+
+  @Column({ name: 'created_by', type: 'uuid' })
+  createdBy: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'created_by' })
+  creator: User;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
+}
+
 @Entity('ipa_tasks')
 @Index(['organizationId', 'executionId', 'status'])
-@Index(['organizationId', 'assigneeId', 'status'])
+@Index(['organizationId', 'assignedTo', 'status'])
 @Index(['executionId', 'nodeId'])
 export class IpaTaskEntity {
   @PrimaryGeneratedColumn('uuid')
@@ -474,101 +566,9 @@ export class IpaTaskEntity {
   updatedAt: Date;
 }
 
-@Entity('ipa_bots')
-@Index(['organizationId', 'type', 'status'])
-@Index(['organizationId', 'name'])
-export class IpaBotEntity {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ name: 'organization_id', type: 'uuid' })
-  organizationId: string;
-
-  @ManyToOne(() => Organization)
-  @JoinColumn({ name: 'organization_id' })
-  organization: Organization;
-
-  @Column({ name: 'name', length: 255 })
-  name: string;
-
-  @Column({ name: 'display_name', length: 255, nullable: true })
-  displayName: string;
-
-  @Column({ name: 'description', type: 'text', nullable: true })
-  description: string;
-
-  @Column({ name: 'type', type: 'simple-enum', enum: BotType })
-  type: BotType;
-
-  @Column({ name: 'status', type: 'simple-enum', enum: BotStatus, default: BotStatus.IDLE })
-  status: BotStatus;
-
-  @Column({ name: 'runtime_config', type: 'simple-json' })
-  runtimeConfig: {
-    platform: 'uipath' | 'automation_anywhere' | 'blue_prism' | 'power_automate' | 'custom' | 'playwright' | 'selenium' | 'puppeteer';
-    version: string;
-    executablePath?: string;
-    workingDirectory?: string;
-    environmentVariables?: Record<string, string>;
-    capabilities: string[];
-    maxConcurrentTasks: number;
-    idleTimeoutMinutes: number;
-  };
-
-  @Column({ name: 'credential_config', type: 'simple-json', nullable: true })
-  credentialConfig: {
-    type: 'vault' | 'env' | 'config' | 'key_vault' | 'secrets_manager';
-    reference: string;
-  };
-
-  @Column({ name: 'current_execution_id', type: 'uuid', nullable: true })
-  currentExecutionId: string;
-
-  @Column({ name: 'current_task_id', type: 'uuid', nullable: true })
-  currentTaskId: string;
-
-  @Column({ name: 'last_heartbeat_at', type: 'timestamp', nullable: true })
-  lastHeartbeatAt: Date;
-
-  @Column({ name: 'total_executions', type: 'int', default: 0 })
-  totalExecutions: number;
-
-  @Column({ name: 'successful_executions', type: 'int', default: 0 })
-  successfulExecutions: number;
-
-  @Column({ name: 'failed_executions', type: 'int', default: 0 })
-  failedExecutions: number;
-
-  @Column({ name: 'avg_execution_time_seconds', type: 'int', default: 0 })
-  avgExecutionTimeSeconds: number;
-
-  @Column({ name: 'tags', type: 'simple-json', default: '[]' })
-  tags: string[];
-
-  @Column({ name: 'owner_id', type: 'uuid', nullable: true })
-  ownerId: string;
-
-  @ManyToOne(() => User, { nullable: true })
-  @JoinColumn({ name: 'owner_id' })
-  owner: User;
-
-  @Column({ name: 'created_by', type: 'uuid' })
-  createdBy: string;
-
-  @ManyToOne(() => User)
-  @JoinColumn({ name: 'created_by' })
-  creator: User;
-
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
-
-  @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt: Date;
-}
-
 @Entity('ipa_process_templates')
 @Index(['organizationId', 'category'])
-@Index(['is_system', 'is_public'])
+@Index(['isSystem', 'isPublic'])
 export class IpaProcessTemplateEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

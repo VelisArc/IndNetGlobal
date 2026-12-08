@@ -107,8 +107,6 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     private readonly notifications: NotificationsService,
     @Inject(forwardRef(() => AuditService))
     private readonly auditService: AuditService,
-    @Inject(forwardRef(() => UtilsModule))
-    private readonly utilsModule: UtilsModule,
     @Inject(forwardRef(() => InventoryOptimizationService))
     private readonly inventoryOptimization: InventoryOptimizationService,
     @Inject(forwardRef(() => ForecastingService))

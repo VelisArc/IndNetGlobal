@@ -15,7 +15,6 @@ import { firstValueFrom } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 
 import { AiAgentExecution, ExecutionStatus } from '../entities/ai-agent-execution.entity';
-import { AiAgentInstallation } from '../../ai-agent-marketplace/entities/ai-agent-installation.entity';
 
 export interface Integration {
   id: string;
@@ -67,8 +66,6 @@ export class IntegrationManager {
   constructor(
     @InjectRepository(AiAgentExecution)
     private readonly executionRepository: Repository<AiAgentExecution>,
-    @InjectRepository(AiAgentInstallation)
-    private readonly installationRepository: Repository<AiAgentInstallation>,
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
     private readonly httpService: HttpService,

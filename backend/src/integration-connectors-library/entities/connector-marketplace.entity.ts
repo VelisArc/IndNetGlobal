@@ -32,7 +32,6 @@ export enum PricingModel {
 @Entity('connector_marketplace_listings')
 @Index(['templateId'], { unique: true })
 @Index(['status'])
-@Index(['category'])
 @Index(['tags'])
 @Index(['authorId', 'status'])
 @Index(['isFeatured', 'status'])

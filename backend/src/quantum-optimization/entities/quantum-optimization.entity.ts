@@ -380,7 +380,7 @@ export class QuantumBackend {
 }
 
 @Entity('quantum_circuits')
-@Index(['organizationId', 'algorithm'])
+@Index(['organizationId'])
 @Index(['jobId'])
 export class QuantumCircuit {
   @PrimaryGeneratedColumn('uuid')

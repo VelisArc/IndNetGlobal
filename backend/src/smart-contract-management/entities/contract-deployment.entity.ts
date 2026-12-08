@@ -30,10 +30,10 @@ export enum Network {
 }
 
 @Entity({ name: 'scm_contract_deployment' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'contract_id'])
-@Index(['organization_id', 'network'])
-@Index(['transaction_hash'], { unique: true, where: '"transaction_hash" IS NOT NULL' })
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'contractId'])
+@Index(['organizationId', 'network'])
+@Index(['transactionHash'], { unique: true, where: '"transaction_hash" IS NOT NULL' })
 export class ContractDeployment {
   @PrimaryGeneratedColumn('uuid')
   id: string;

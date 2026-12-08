@@ -17,11 +17,11 @@ export class AccessRequest {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   organization_id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   requester_id: string;
 
@@ -97,11 +97,11 @@ export class SessionAnalytics {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   organization_id: string;
 
-  @Column({ length: 100 })
+  @Column({})
   @Index()
   user_id: string;
 

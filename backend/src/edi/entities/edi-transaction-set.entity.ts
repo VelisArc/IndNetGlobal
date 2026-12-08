@@ -47,7 +47,7 @@ export class EdiTransactionSet {
   @Index()
   organization_id!: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar' })
   interchange_id!: string;
 
   @ManyToOne(() => EdiInterchange)

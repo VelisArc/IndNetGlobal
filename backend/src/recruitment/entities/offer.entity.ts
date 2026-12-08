@@ -12,7 +12,7 @@ export type OfferType = 'regular' | 'contract' | 'internship';
 
 @Entity('rec_offers')
 @Index(['organizationId'])
-@Index(['organizationId', 'application_id'])
+@Index(['organizationId', 'applicationId'])
 @Index(['organizationId', 'status'])
 export class Offer {
   @PrimaryGeneratedColumn('uuid')

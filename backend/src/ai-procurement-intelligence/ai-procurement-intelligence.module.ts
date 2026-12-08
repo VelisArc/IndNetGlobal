@@ -48,6 +48,11 @@ import { AnalyticsModule } from '../analytics/analytics.module';
 import { AiIntelligenceModule } from '../ai-intelligence/ai-intelligence.module';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { OrderItem } from '../procurement/entities/order-item.entity';
+import { TaxInvoice } from '../compliance/entities/tax-invoice.entity';
+import { Shipment } from '../shipment/entities/shipment.entity';
+import { QualityInspection } from '../quality/entities/quality-inspection.entity';
+import { Dispute } from '../dispute/entities/dispute.entity';
 
 @Module({
   imports: [
@@ -70,6 +75,11 @@ import { NotificationsModule } from '../notifications/notifications.module';
       ProcurementInsight,
       MarketIntelligence,
       CategoryTaxonomy,
+      OrderItem,
+      TaxInvoice,
+      Shipment,
+      QualityInspection,
+      Dispute,
     ]),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),

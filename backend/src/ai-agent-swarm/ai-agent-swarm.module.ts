@@ -22,10 +22,14 @@ import { AgentMessage } from './entities/agent-message.entity';
 import { AgentMemory } from './entities/agent-memory.entity';
 import { AgentSkill } from './entities/agent-skill.entity';
 import { AgentSwarm } from './entities/agent-swarm.entity';
-import { SwarmAgent } from './entities/swarm-agent.entity';
+import { SwarmAgent, SwarmAgentEntity } from './entities/swarm-agent.entity';
 import { SwarmTask } from './entities/swarm-task.entity';
 import { SwarmConsensus } from './entities/swarm-consensus.entity';
 import { SwarmMessage } from './entities/swarm-message.entity';
+import { SwarmEntity } from './entities/swarm.entity';
+import { SwarmCommunicationEntity } from './entities/swarm-communication.entity';
+import { SwarmMemoryEntity } from './entities/swarm-memory.entity';
+import { SwarmTopologyEntity } from './entities/swarm-topology.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 
@@ -44,9 +48,14 @@ import { User } from '../iam/entities/user.entity';
       AgentSkill,
       AgentSwarm,
       SwarmAgent,
+      SwarmAgentEntity,
       SwarmTask,
       SwarmConsensus,
       SwarmMessage,
+      SwarmEntity,
+      SwarmCommunicationEntity,
+      SwarmMemoryEntity,
+      SwarmTopologyEntity,
       Organization,
       User,
     ]),

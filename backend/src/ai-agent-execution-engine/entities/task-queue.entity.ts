@@ -88,7 +88,7 @@ export class TaskQueue {
   @Column({ nullable: true })
   branch_task_id: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'simple-json', nullable: true })
   output: Record<string, any>;
 
   @Column({ default: 60000 })

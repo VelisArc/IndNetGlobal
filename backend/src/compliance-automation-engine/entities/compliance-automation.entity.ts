@@ -252,7 +252,7 @@ export class ComplianceControlEntity {
 
 @Entity('cae_compliance_assessments')
 @Index(['programId', 'status'])
-@Index(['programId', 'type', 'startedAt'])
+@Index(['programId', 'type'])
 export class ComplianceAssessmentEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -349,7 +349,6 @@ export class ComplianceAssessmentEntity {
 @Entity('cae_compliance_evidence')
 @Index(['programId', 'controlId'])
 @Index(['programId', 'type'])
-@Index(['collectedAt'])
 export class ComplianceEvidenceEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

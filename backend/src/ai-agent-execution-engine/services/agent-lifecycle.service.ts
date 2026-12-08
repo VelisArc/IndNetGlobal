@@ -18,7 +18,7 @@ import { TaskQueue } from '../entities/task-queue.entity';
 import { WorkerNode, WorkerStatus } from '../entities/worker-node.entity';
 import { ResourcePool } from '../entities/resource-pool.entity';
 
-import { AiAgentMarketplaceService } from '../../ai-agent-marketplace/ai-agent-marketplace.service';
+import { AiAgentMarketplaceService } from '../../ai-agent-marketplace/services/ai-agent-marketplace.service';
 
 @Injectable()
 export class AgentLifecycleService {

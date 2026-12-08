@@ -17,10 +17,10 @@ export enum ExecutionStatus {
 }
 
 @Entity({ name: 'scm_contract_execution' })
-@Index(['organization_id', 'status'])
-@Index(['organization_id', 'contract_id'])
-@Index(['organization_id', 'execution_hash'], { unique: true, where: '"execution_hash" IS NOT NULL' })
-@Index(['organization_id', 'executed_at'])
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'contractId'])
+@Index(['organizationId', 'executionHash'], { unique: true, where: '"execution_hash" IS NOT NULL' })
+@Index(['organizationId', 'executedAt'])
 export class ContractExecution {
   @PrimaryGeneratedColumn('uuid')
   id: string;

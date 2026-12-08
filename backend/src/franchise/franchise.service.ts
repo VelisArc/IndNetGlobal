@@ -241,7 +241,7 @@ export class FranchiseService {
     if (input.territory !== undefined) franchisee.territory = input.territory || null;
     if (input.status !== undefined) franchisee.status = input.status;
     if (input.notes !== undefined) franchisee.notes = input.notes || null;
-    const saved = await this.franchisees.save(franchinee);
+    const saved = await this.franchisees.save(franchisee);
     await this.event(organizationId, actor.id, 'franchisee_updated', id);
     await this.log(actor, 'franchise.franchisee.updated', 'franchisee', id);
     return saved;

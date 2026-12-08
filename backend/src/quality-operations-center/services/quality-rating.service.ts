@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -14,7 +15,7 @@ import { requireString } from '../../utils/validation.util';
 
 @Injectable()
 export class QualityRatingService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(QualityRatingService.name);
 
   constructor(
     @InjectRepository(QualityRating)
@@ -105,11 +106,11 @@ export class QualityRatingService {
     }
 
     if (dto.name) category.name = dto.name;
-    if (dto.categoryType) category.category_type = dto.category_type;
+    if (dto.category_type) category.category_type = dto.category_type;
     if (dto.weight !== undefined) category.weight = dto.weight;
-    if (dto.scoringRules) category.scoring_rules = dto.scoring_rules;
-    if (dto.sortOrder !== undefined) category.sort_order = dto.sort_order;
-    if (dto.isActive !== undefined) category.is_active = dto.is_active;
+    if (dto.scoring_rules) category.scoring_rules = dto.scoring_rules;
+    if (dto.sort_order !== undefined) category.sort_order = dto.sort_order;
+    if (dto.is_active !== undefined) category.is_active = dto.is_active;
 
     const saved = await this.categoryRepo.save(category);
 

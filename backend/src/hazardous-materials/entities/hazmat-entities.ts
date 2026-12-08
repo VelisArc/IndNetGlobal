@@ -65,6 +65,9 @@ export class HazMatRegister {
   @Column({ type: 'text', default: '' })
   notes: string;
 
+  @Column({ type: 'int', default: 1 })
+  version: number;
+
   @Column('uuid', { nullable: true })
   created_by: string | null;
 
@@ -171,6 +174,9 @@ export class HazMatDeclaration {
 
   @Column({ type: 'text', default: '' })
   notes: string;
+
+  @Column({ type: 'int', default: 1 })
+  version: number;
 
   @Column('uuid', { nullable: true })
   created_by: string | null;

@@ -23,7 +23,7 @@ import {
 } from './entities/ai-content-generation.entity';
 import { ContentTemplate, TemplateCategory } from './entities/content-template.entity';
 import { ContentAsset } from './entities/content-asset.entity';
-import { ContentGenerationJob } from './entities/content-generation-job.entity';
+import { ContentGenerationJob, JobStatus, JobPriority } from './entities/content-generation-job.entity';
 import { ContentReview } from './entities/content-review.entity';
 
 import { CreateContentGenerationDto, CreateGuardrailsDto, CreateSeoDto } from './dto/create-content-generation.dto';
@@ -264,26 +264,28 @@ export class AiContentGenerationService {
       organizationId,
       triggeredById: userId,
       prompt: executeDto.prompt,
-      status: 'pending' as any,
-      configuration: {
-        model: executeDto.modelOverride || generator.configuration.model,
-        temperature: executeDto.temperatureOverride || generator.configuration.temperature,
-        maxTokens: executeDto.maxTokensOverride || generator.configuration.maxTokens,
-        topP: generator.configuration.topP,
-        frequencyPenalty: generator.configuration.frequencyPenalty,
-        presencePenalty: generator.configuration.presencePenalty,
+      status: JobStatus.PENDING,
+      context: {
+        ...(executeDto.context || {}),
+        execution: {
+          model: executeDto.modelOverride || generator.configuration.model,
+          temperature: executeDto.temperatureOverride ?? generator.configuration.temperature,
+          maxTokens: executeDto.maxTokensOverride ?? generator.configuration.maxTokens,
+          topP: generator.configuration.topP,
+          frequencyPenalty: generator.configuration.frequencyPenalty,
+          presencePenalty: generator.configuration.presencePenalty,
+        },
       },
-      context: executeDto.context,
-      priority: executeDto.priority || GenerationPriority.NORMAL,
+      priority: (executeDto.priority as unknown as JobPriority) || JobPriority.NORMAL,
       tags: executeDto.tags || [],
       referenceId: executeDto.referenceId,
       startTime: new Date(),
-      endTime: null as any,
-      duration: null as any,
-      tokenUsage: null as any,
-      cost: null as any,
-      output: null as any,
-      error: null as any,
+      endTime: null,
+      duration: null,
+      tokenUsage: null,
+      cost: null,
+      output: null,
+      error: null,
     });
 
     const savedJob = await this.jobRepository.save(job);
@@ -318,7 +320,7 @@ export class AiContentGenerationService {
     }
 
     try {
-      job.status = 'processing' as any;
+      job.status = JobStatus.PROCESSING;
       job.startTime = new Date();
       await this.jobRepository.save(job);
 
@@ -327,10 +329,11 @@ export class AiContentGenerationService {
       });
 
       // Call AI service (simplified - in production would use actual AI SDK)
-      const output = await this.callAIService(job);
+      const content = await this.callAIService(job);
+      const output = this.buildGenerationOutput(content);
 
       job.output = output;
-      job.status = 'completed' as any;
+      job.status = JobStatus.COMPLETED;
       job.endTime = new Date();
       job.duration = job.endTime.getTime() - job.startTime.getTime();
       job.tokenUsage = { promptTokens: 100, completionTokens: 200, totalTokens: 300 };
@@ -359,10 +362,17 @@ export class AiContentGenerationService {
     } catch (error) {
       this.logger.error(`Job processing failed: ${error.message}`, error.stack);
 
-      job.status = 'failed' as any;
+      job.status = JobStatus.FAILED;
       job.endTime = new Date();
       job.duration = job.endTime.getTime() - job.startTime.getTime();
-      job.error = { message: error.message, code: 'GENERATION_FAILED' };
+      job.error = error?.message || String(error);
+      job.errorDetails = {
+        code: 'GENERATION_FAILED',
+        message: error?.message || String(error),
+        stage: 'generation',
+        recoverable: true,
+        retryCount: job.retryCount ?? 0,
+      };
 
       await this.jobRepository.save(job);
 
@@ -373,6 +383,29 @@ export class AiContentGenerationService {
         userId,
       });
     }
+  }
+
+  /**
+   * Builds the structured `output` payload stored on a generation job from the
+   * raw content string returned by the AI provider call.
+   */
+  private buildGenerationOutput(content: string): ContentGenerationJob['output'] {
+    const words = content.trim().split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+
+    return {
+      content,
+      format: 'text',
+      wordCount,
+      characterCount: content.length,
+      readingTimeMinutes: Math.max(1, Math.ceil(wordCount / 200)),
+      qualityScore: 0,
+      seoScore: null,
+      readabilityScore: null,
+      metadata: {
+        generatedAt: new Date(),
+      },
+    };
   }
 
   private async callAIService(job: ContentGenerationJob): Promise<string> {
@@ -441,7 +474,7 @@ export class AiContentGenerationService {
     }
 
     queryBuilder.orderBy('job.createdAt', 'DESC');
-    queryBuilder.skip((filters.page || 1) - 1) * (filters.limit || 20);
+    queryBuilder.skip(((filters.page || 1) - 1) * (filters.limit || 20));
     queryBuilder.take(filters.limit || 20);
 
     const [data, total] = await queryBuilder.getManyAndCount();

@@ -475,7 +475,7 @@ export class WorkflowTemplateInstallation {
 
   @Column({ type: 'simple-json', default: '{}' })
   status: {
-    state: 'pending' | 'installing' | 'installed' | 'failed' | 'uninstalled';
+    state: 'pending' | 'installing' | 'installed' | 'failed' | 'uninstalled' | 'error';
     progress: number;
     error: string | null;
     logs: Array<{
@@ -626,7 +626,7 @@ export class WorkflowDebugSession {
 
   @Column({
     type: 'simple-enum',
-    enum: ['active' | 'paused' | 'completed' | 'terminated' | 'error'],
+    enum: ['active', 'paused', 'completed', 'terminated', 'error'],
     default: 'active',
   })
   status: string;
@@ -744,7 +744,7 @@ export class WorkflowTestRun {
 
   @Column({
     type: 'simple-enum',
-    enum: ['pending' | 'running' | 'completed' | 'failed' | 'cancelled'],
+    enum: ['pending', 'running', 'completed', 'failed', 'cancelled'],
     default: 'pending',
   })
   status: string;

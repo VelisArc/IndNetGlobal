@@ -3,6 +3,7 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -94,6 +95,12 @@ export class BIWidget {
 
   @Column({ length: 36 })
   dashboard_id: string;
+
+  @ManyToOne(() => BIDashboard, (dashboard) => dashboard.id, {
+    nullable: true,
+    onDelete: 'CASCADE',
+  })
+  dashboard: BIDashboard;
 
   @Column({ length: 200 })
   name: string;

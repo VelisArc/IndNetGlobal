@@ -16,6 +16,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { ConsignmentService } from './consignment.service';
+import {
+  ConsignmentAgreementStatus,
+  ConsignmentSettlementStatus,
+} from './entities/consignment-entities';
 
 const READ_ROLES = [
   Role.OWNER,
@@ -71,7 +75,7 @@ export class ConsignmentController {
   updateAgreementStatus(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { status: string; notes?: string; version?: number },
+    @Body() body: { status: ConsignmentAgreementStatus; notes?: string; version?: number },
   ) {
     return this.consignmentService.updateAgreementStatus(req.user, id, body);
   }
@@ -155,7 +159,7 @@ export class ConsignmentController {
   updateSettlementStatus(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { status: string; notes?: string; version?: number },
+    @Body() body: { status: ConsignmentSettlementStatus; notes?: string; version?: number },
   ) {
     return this.consignmentService.updateSettlementStatus(req.user, id, body);
   }

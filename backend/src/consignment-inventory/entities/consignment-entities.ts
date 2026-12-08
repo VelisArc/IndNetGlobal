@@ -255,6 +255,9 @@ export class ConsignmentSettlement {
   @Column('uuid', { nullable: true })
   created_by: string | null;
 
+  @Column({ default: 1 })
+  version: number;
+
   @Column({ type: Date, nullable: true })
   approved_at: Date | null;
 

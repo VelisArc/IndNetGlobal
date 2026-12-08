@@ -125,7 +125,7 @@ export class QuantumOptimizerEngine {
     for (const [varName, penaltyValue] of Object.entries(penalties)) {
       const idx = variables.indexOf(varName);
       if (idx >= 0) {
-        Q[idx][idx] -= penaltyValue;
+        Q[idx][idx] -= Number(penaltyValue);
       }
     }
 
@@ -192,7 +192,7 @@ export class QuantumOptimizerEngine {
 
     for (let layer = 0; layer < 10; layer++) {
       for (let i = 0; i < n; i++) {
-        const h_i = -quboMatrix[i][i];
+        let h_i = -quboMatrix[i][i];
         for (let j = 0; j < n; j++) {
           if (i !== j && state[j] !== 0) {
             h_i += quboMatrix[i][j] * state[j];
@@ -205,7 +205,7 @@ export class QuantumOptimizerEngine {
       }
 
       for (let i = 0; i < n; i++) {
-        const h_i = -quboMatrix[i][i];
+        let h_i = -quboMatrix[i][i];
         for (let j = 0; j < n; j++) {
           if (i !== j) {
             h_i += 2 * quboMatrix[i][j] * state[j];

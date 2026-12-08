@@ -396,7 +396,7 @@ export class ContractClauseLibrary {
   @Column({ type: 'jsonb', default: {} })
   variables: Array<{
     name: string;
-    type: 'string' | 'number' | 'date' | 'boolean' | 'list';
+    type: 'string' | 'number' | 'date' | 'boolean' | 'list' | 'jsonb';
     description: string;
     required: boolean;
     defaultValue?: any;

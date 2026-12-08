@@ -340,7 +340,7 @@ export class B2bCommerceCheckoutService {
       action: 'checkout.payment_method.select',
       resource_type: 'checkout',
       resource_id: checkoutId,
-      metadata: { payment_method },
+      metadata: { payment_method: paymentMethod },
     });
 
     return saved;
@@ -366,7 +366,7 @@ export class B2bCommerceCheckoutService {
 
     if (this.webhooks) {
       try {
-        await this.webhooks.emit('checkout.paid', {
+        await this.webhooks.dispatchEvent(orgId, 'checkout.paid', {
           organization_id: orgId,
           checkout_id: checkout.id,
           cart_id: checkout.cart_id,

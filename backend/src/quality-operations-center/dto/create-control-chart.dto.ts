@@ -26,4 +26,8 @@ export class CreateControlChartDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsEnum(['active', 'archived', 'inactive'])
+  status?: 'active' | 'archived' | 'inactive';
 }

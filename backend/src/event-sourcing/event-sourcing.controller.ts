@@ -17,8 +17,8 @@ import type {
   SnapshotDto,
   RebuildProjectionDto,
   ReplayEventsDto,
-  TemporalQuery,
-} from './event-sourcing-enums';
+} from './event-sourcing.service';
+import type { TemporalQuery } from './event-sourcing-enums';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';

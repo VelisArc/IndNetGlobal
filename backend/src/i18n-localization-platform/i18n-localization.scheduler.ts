@@ -12,6 +12,7 @@ import {
   TranslationMemoryEntity,
   TranslationStatus,
   LocaleEntity,
+  LocaleStatus,
 } from './entities/i18n.entity';
 
 @Injectable()
@@ -144,7 +145,7 @@ export class I18nLocalizationScheduler {
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async checkLocaleHealth(): Promise<void> {
     const locales = await this.localeRepo.find({
-      where: { status: 'active' },
+      where: { status: LocaleStatus.ACTIVE },
     });
 
     for (const locale of locales) {
@@ -161,7 +162,7 @@ export class I18nLocalizationScheduler {
       // Check if default locale is set
       if (locale.isDefault) {
         const activeLocales = await this.localeRepo.count({
-          where: { organizationId: locale.organizationId, status: 'active' },
+          where: { organizationId: locale.organizationId, status: LocaleStatus.ACTIVE },
         });
 
         if (activeLocales === 1) {

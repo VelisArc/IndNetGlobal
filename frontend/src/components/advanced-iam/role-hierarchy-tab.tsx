@@ -257,6 +257,13 @@ function CreateHierarchyForm({ onSuccess }: { onSuccess: () => void }) {
     'finance_viewer',
     'viewer',
     'product_designer',
+    'third_party_risk_manager',
+    'business_continuity_manager',
+    'payroll_manager',
+    'fpna_analyst',
+    'data_product_owner',
+    'ai_security_analyst',
+    'cloud_finops_manager',
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {

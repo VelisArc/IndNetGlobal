@@ -63,14 +63,14 @@ export class AdvancedDocumentIntelligenceController {
   @ApiResponse({ status: 200, description: 'List of documents' })
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'type', required: false })
-  @ApiQuery({ name: 'page', required: false, type: () => Number, defaultValue: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: () => Number, defaultValue: 20 })
+  @ApiQuery({ name: 'page', required: false, type: () => Number })
+  @ApiQuery({ name: 'limit', required: false, type: () => Number })
   async findAll(
     @Request() req,
     @Query('status') status?: string,
     @Query('type') type?: string,
-    @Query('page', { defaultValue: 1 }) page: number = 1,
-    @Query('limit', { defaultValue: 20 }) limit: number = 20,
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 20,
   ) {
     return this.documentService.findAllDocuments(req.user.organizationId, {
       status,
@@ -134,7 +134,7 @@ export class AdvancedDocumentIntelligenceController {
   @Get('analytics')
   @ApiOperation({ summary: 'Get document processing analytics' })
   @ApiResponse({ status: 200, description: 'Analytics data retrieved' })
-  async getAnalytics(@Request() req, @Query('page', { defaultValue: 1 }) page: number = 1) {
+  async getAnalytics(@Request() req, @Query('page') page: number = 1) {
     return this.documentService.getAnalytics(req.user.organizationId, page);
   }
 }

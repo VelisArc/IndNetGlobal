@@ -10,11 +10,15 @@ import { DataSource, In, Repository } from 'typeorm';
 
 import {
   Application,
+  ApplicationStage,
   Candidate,
   Interview,
   Offer,
+  OfferStatus,
+  Recommendation,
   RecruitingEvent,
   Requisition,
+  RequisitionStatus,
 } from './entities';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -179,11 +183,12 @@ export class RecruitingService {
 
   async updateRequisitionStatus(organizationId: string, id: string, dto: { status: string; actor_id?: string }) {
     const req = await this.reqOrThrow(organizationId, id);
-    const next = dto.status;
-    const from = req.status;
-    if (!['draft', 'open', 'on_hold', 'closed', 'cancelled'].includes(next)) {
+    const validStatuses: ReadonlyArray<RequisitionStatus> = ['draft', 'open', 'on_hold', 'closed', 'cancelled'];
+    if (!(validStatuses as readonly string[]).includes(dto.status)) {
       throw new BadRequestException('Invalid status');
     }
+    const next = dto.status as RequisitionStatus;
+    const from = req.status;
     if (['closed', 'cancelled'].includes(from) && next !== from) {
       throw new BadRequestException('Terminal requisition cannot be reopened');
     }
@@ -317,10 +322,26 @@ export class RecruitingService {
     return saved;
   }
 
-  async updateApplicationStage(organizationId: string, id: string, dto: { stage: string; rating?: number; notes?: string }) {
+  async updateApplicationStage(
+    organizationId: string,
+    id: string,
+    dto: { stage: string; rating?: number; notes?: string; actor_id?: string },
+  ) {
     const app = await this.appOrThrow(organizationId, id);
-    const nextStage = dto.stage;
-    if (!stageRank(nextStage)) throw new BadRequestException('Invalid stage');
+    const validStages: ReadonlyArray<ApplicationStage> = [
+      'applied',
+      'screen',
+      'assess',
+      'interview',
+      'offer',
+      'hired',
+      'rejected',
+      'withdrawn',
+    ];
+    if (!(validStages as readonly string[]).includes(dto.stage) || !stageRank(dto.stage)) {
+      throw new BadRequestException('Invalid stage');
+    }
+    const nextStage = dto.stage as ApplicationStage;
     if (isTerminalStage(app.stage) && nextStage !== app.stage) {
       throw new BadRequestException('Terminal application stage cannot be changed');
     }
@@ -330,7 +351,7 @@ export class RecruitingService {
     app.rejectionReason = nextStage === 'rejected' ? (dto.notes || app.rejectionReason || null) : app.rejectionReason;
     app.notes = dto.notes ?? app.notes;
     const saved = await this.applications.save(app);
-    await this.event(organizationId, (dto as any).actor_id || '', 'application', id, 'stage_changed', `to ${nextStage}`);
+    await this.event(organizationId, dto.actor_id || '', 'application', id, 'stage_changed', `to ${nextStage}`);
     return saved;
   }
 
@@ -355,16 +376,24 @@ export class RecruitingService {
     return saved;
   }
 
-  async scoreInterview(organizationId: string, id: string, dto: { score: number; recommendation?: string; notes?: string }) {
+  async scoreInterview(
+    organizationId: string,
+    id: string,
+    dto: { score: number; recommendation?: string; notes?: string; actor_id?: string },
+  ) {
     const interview = await this.interviews.findOne({ where: { id, organizationId } });
     if (!interview) throw new NotFoundException('Interview not found');
     if (interview.status === 'completed') throw new BadRequestException('Completed interview cannot be rescored');
+    const validRecommendations: ReadonlyArray<Recommendation> = ['strong_hire', 'hire', 'no_hire', 'strong_no_hire'];
+    if (dto.recommendation && !(validRecommendations as readonly string[]).includes(dto.recommendation)) {
+      throw new BadRequestException('Invalid recommendation');
+    }
     interview.score = String(Number(dto.score).toFixed(2));
-    interview.recommendation = dto.recommendation || null;
+    interview.recommendation = (dto.recommendation as Recommendation | undefined) || null;
     interview.notes = dto.notes ?? interview.notes;
     interview.status = 'completed';
     const saved = await this.interviews.save(interview);
-    await this.event(organizationId, (dto as any).actor_id || '', 'interview', id, 'scored', `score ${saved.score}`);
+    await this.event(organizationId, dto.actor_id || '', 'interview', id, 'scored', `score ${saved.score}`);
     return saved;
   }
 
@@ -400,13 +429,18 @@ export class RecruitingService {
     return { offer: saved, salaryBandCheck: bandCheck };
   }
 
-  async updateOfferStatus(organizationId: string, id: string, dto: { status: string; notes?: string }) {
+  async updateOfferStatus(
+    organizationId: string,
+    id: string,
+    dto: { status: string; notes?: string; actor_id?: string },
+  ) {
     const offer = await this.offers.findOne({ where: { id, organizationId } });
     if (!offer) throw new NotFoundException('Offer not found');
-    const next = dto.status;
-    if (!['draft', 'approved', 'sent', 'accepted', 'declined', 'withdrawn'].includes(next)) {
+    const validOfferStatuses: ReadonlyArray<OfferStatus> = ['draft', 'approved', 'sent', 'accepted', 'declined', 'withdrawn'];
+    if (!(validOfferStatuses as readonly string[]).includes(dto.status)) {
       throw new BadRequestException('Invalid offer status');
     }
+    const next = dto.status as OfferStatus;
     const validFrom: Record<string, string[]> = {
       draft: ['approved', 'withdrawn'],
       approved: ['sent', 'withdrawn'],

@@ -120,6 +120,13 @@ export class IoTDevice {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'alerts', type: 'jsonb', nullable: true })
+  alerts: any;
+  @Column({ name: 'commands', type: 'jsonb', nullable: true })
+  commands: any;
+  @Column({ name: 'gateway', type: 'jsonb', nullable: true })
+  gateway: any;
 }
 
 export { IoTDevice as IotDevice };

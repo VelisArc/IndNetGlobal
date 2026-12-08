@@ -114,4 +114,43 @@ export function formatDistance(date: DateLike, base: DateLike, options?: { addSu
   return formatDistanceToNow(date, options);
 }
 
-export default { format, formatDistanceToNow, formatDistance, addDays, subDays, addMonths, subMonths, differenceInDays, startOfDay, endOfDay };
+/** Parses an ISO-8601 date string into a Date. */
+export function parseISO(value: string): Date {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? new Date(NaN) : d;
+}
+
+/** Parses a date string using the same rules as the native Date constructor. */
+export function parse(value: string, referenceDate?: DateLike): Date {
+  const base = referenceDate ? toDate(referenceDate) : new Date();
+  const parsed = new Date(value);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+
+  // Fall back to the common `yyyy-MM-dd` shape interpreted in local time.
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (iso) {
+    return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), base.getHours(), base.getMinutes(), base.getSeconds(), base.getMilliseconds());
+  }
+  return new Date(NaN);
+}
+
+/** Returns true when the value represents a valid date. */
+export function isValid(date: DateLike): boolean {
+  return !Number.isNaN(toDate(date).getTime());
+}
+
+export default {
+  format,
+  formatDistanceToNow,
+  formatDistance,
+  parseISO,
+  parse,
+  isValid,
+  addDays,
+  subDays,
+  addMonths,
+  subMonths,
+  differenceInDays,
+  startOfDay,
+  endOfDay,
+};

@@ -18,6 +18,23 @@ import {
   AnomalyStatus,
   AnomalySeverity,
 } from './entities/anomaly-record.entity';
+
+/**
+ * Detection rules grade severity with the rule-specific `RuleSeverity` scale
+ * while anomaly records grade with `AnomalySeverity`. The two scales share the
+ * same four bands (low/medium/high/critical), so a rule severity is carried
+ * onto the resulting anomaly record by matching the band label.
+ */
+const RULE_TO_ANOMALY_SEVERITY: Record<RuleSeverity, AnomalySeverity> = {
+  [RuleSeverity.LOW]: AnomalySeverity.LOW,
+  [RuleSeverity.MEDIUM]: AnomalySeverity.MEDIUM,
+  [RuleSeverity.HIGH]: AnomalySeverity.HIGH,
+  [RuleSeverity.CRITICAL]: AnomalySeverity.CRITICAL,
+};
+
+function toAnomalySeverity(severity: RuleSeverity): AnomalySeverity {
+  return RULE_TO_ANOMALY_SEVERITY[severity] ?? AnomalySeverity.MEDIUM;
+}
 import {
   AnomalyFeedback,
   FeedbackType,
@@ -369,7 +386,7 @@ export class AnomalyDetectionService {
           entity_id: hit.entity_id,
           entity_reference: hit.entity_reference,
           anomaly_type: hit.anomaly_type,
-          severity: hit.severity || rule.severity,
+          severity: hit.severity || toAnomalySeverity(rule.severity),
           anomaly_score: hit.anomaly_score,
           status: AnomalyStatus.OPEN,
           detected_values: hit.detected_values || null,
@@ -442,7 +459,7 @@ export class AnomalyDetectionService {
       entity_id: string;
       entity_reference: string;
       anomaly_type: string;
-      severity: RuleSeverity;
+      severity: AnomalySeverity;
       anomaly_score: number;
       detected_values: Record<string, any>;
       expected_values: Record<string, any>;
@@ -459,7 +476,7 @@ export class AnomalyDetectionService {
             anomalies.push(this.buildAnomaly(
               rec,
               'threshold_breach',
-              score >= threshold * 1.5 ? RuleSeverity.HIGH : RuleSeverity.MEDIUM,
+              score >= threshold * 1.5 ? AnomalySeverity.HIGH : AnomalySeverity.MEDIUM,
               score,
               { threshold, actual: score },
               { expected_max: threshold },
@@ -485,7 +502,7 @@ export class AnomalyDetectionService {
             anomalies.push(this.buildAnomaly(
               rec,
               'statistical_outlier',
-              zScore >= threshold * 1.5 ? RuleSeverity.HIGH : RuleSeverity.MEDIUM,
+              zScore >= threshold * 1.5 ? AnomalySeverity.HIGH : AnomalySeverity.MEDIUM,
               Math.min(100, zScore * 20),
               { actual: score, mean, std_dev: std, z_score: zScore },
               { expected_mean: mean, expected_std: std },
@@ -510,8 +527,8 @@ export class AnomalyDetectionService {
               rec,
               'iqr_outlier',
               score > upper * 1.5 || score < lower * 0.5
-                ? RuleSeverity.HIGH
-                : RuleSeverity.MEDIUM,
+                ? AnomalySeverity.HIGH
+                : AnomalySeverity.MEDIUM,
               Math.min(100, Math.abs(score - (upper > q3 ? upper : lower)) / (iqr || 1) * 20),
               { actual: score, q1, q3, iqr, upper_bound: upper, lower_bound: lower },
               { expected_range: [lower, upper] },
@@ -533,7 +550,7 @@ export class AnomalyDetectionService {
             anomalies.push(this.buildAnomaly(
               rec,
               'percentile_breach',
-              score > threshold * 1.3 ? RuleSeverity.HIGH : RuleSeverity.MEDIUM,
+              score > threshold * 1.3 ? AnomalySeverity.HIGH : AnomalySeverity.MEDIUM,
               Math.min(100, ((score - threshold) / threshold) * 100 + 50),
               { actual: score, percentile_threshold: threshold },
               { expected_percentile: percentile },
@@ -578,7 +595,7 @@ export class AnomalyDetectionService {
               anomalies.push(this.buildAnomaly(
                 rec,
                 'benford_law_deviation',
-                deviation > 0.25 ? RuleSeverity.HIGH : RuleSeverity.MEDIUM,
+                deviation > 0.25 ? AnomalySeverity.HIGH : AnomalySeverity.MEDIUM,
                 Math.min(100, deviation * 200),
                 { actual_digit: lead, observed_frequency: observed, expected_frequency: expected, deviation },
                 { expected_distribution: benfordExpected },
@@ -606,7 +623,7 @@ export class AnomalyDetectionService {
             anomalies.push(this.buildAnomaly(
               rec,
               'forecast_deviation',
-              score > mean + 3 * std ? RuleSeverity.HIGH : RuleSeverity.MEDIUM,
+              score > mean + 3 * std ? AnomalySeverity.HIGH : AnomalySeverity.MEDIUM,
               Math.min(100, ((score - upper) / (std || 1)) * 25 + 50),
               { actual: score, forecast_mean: mean, forecast_std: std, upper_bound: upper },
               { expected_value: mean },
@@ -631,7 +648,7 @@ export class AnomalyDetectionService {
             anomalies.push(this.buildAnomaly(
               rec,
               'isolation_anomaly',
-              isolation > 5 ? RuleSeverity.HIGH : RuleSeverity.MEDIUM,
+              isolation > 5 ? AnomalySeverity.HIGH : AnomalySeverity.MEDIUM,
               Math.min(100, isolation * 12),
               { actual: score, median, median_abs_deviation: mad, isolation_score: isolation },
               { expected_median: median },
@@ -649,7 +666,7 @@ export class AnomalyDetectionService {
   private buildAnomaly(
     rec: AnomalyRecord,
     anomalyType: string,
-    severity: RuleSeverity,
+    severity: AnomalySeverity,
     score: number,
     detectedValues: Record<string, any>,
     expectedValues: Record<string, any>,

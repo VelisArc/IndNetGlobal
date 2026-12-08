@@ -48,8 +48,8 @@ export class ComplianceAssessmentService {
       title: requirement.title,
       status: dto.status || 'not_started',
       risk_level: dto.risk_level || 'low',
-      assessment_date: dto.assessment_date,
-      due_date: dto.due_date,
+      assessment_date: dto.assessment_date ? new Date(dto.assessment_date) : null,
+      due_date: dto.due_date ? new Date(dto.due_date) : null,
       assessed_by_name: dto.assessed_by_name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email,
       findings: dto.findings || {},
       evidence_documents: dto.evidence_documents || [],
@@ -117,8 +117,8 @@ export class ComplianceAssessmentService {
 
     if (dto.status) entity.status = dto.status;
     if (dto.risk_level) entity.risk_level = dto.risk_level;
-    if (dto.assessment_date) entity.assessment_date = dto.assessment_date;
-    if (dto.due_date) entity.due_date = dto.due_date;
+    if (dto.assessment_date) entity.assessment_date = new Date(dto.assessment_date);
+    if (dto.due_date) entity.due_date = new Date(dto.due_date);
     if (dto.assessed_by_name) entity.assessed_by_name = dto.assessed_by_name;
     if (dto.findings) entity.findings = dto.findings;
     if (dto.evidence_documents) entity.evidence_documents = dto.evidence_documents;

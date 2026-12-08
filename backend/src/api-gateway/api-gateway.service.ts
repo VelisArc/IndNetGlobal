@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Between } from 'typeorm';
 import {
   ApiRoute,
   ApiGatewayKey,
@@ -15,7 +15,7 @@ import {
   ApiVersion,
 } from './entities';
 import { AuditService } from '../audit/audit.service';
-import { HttpMethod, RouteStatus } from './dto/api-gateway.dto';
+import { HttpMethod, RouteStatus, ApiVersionDto } from './dto/api-gateway.dto';
 
 @Injectable()
 export class ApiGatewayService {
@@ -491,7 +491,7 @@ export class ApiGatewayService {
 
     const requestsByMethod: Record<string, number> = {};
     const requestsByStatus: Record<string, number> = {};
-    const topRoutes: Record<string, { count: number; avg_response_time: number }> = {};
+    const topRoutes: Record<string, { count: number; avg_response_time: number; total_time?: number }> = {};
 
     for (const log of logs) {
       const method = log.method || 'UNKNOWN';
@@ -544,14 +544,7 @@ export class ApiGatewayService {
   async createApiVersion(
     orgId: string,
     userId: string,
-    dto: {
-      version: string;
-      path_prefix: string;
-      deprecated: boolean;
-      deprecated_message?: string;
-      sunset_date?: Date;
-      migration_guide?: string;
-    },
+    dto: ApiVersionDto,
   ) {
     const existing = await this.versionRepo.findOne({
       where: { organization_id: orgId, version: dto.version },
@@ -565,7 +558,7 @@ export class ApiGatewayService {
       is_active: true,
       deprecated: dto.deprecated || false,
       deprecated_message: dto.deprecated_message,
-      sunset_date: dto.sunset_date,
+      sunset_date: dto.sunset_date ? new Date(dto.sunset_date) : undefined,
       migration_guide: dto.migration_guide,
       deployed_at: new Date(),
       created_by: userId,
@@ -691,9 +684,4 @@ export class ApiGatewayService {
 
     return { allowed: true, route, key: apiKeyHash ? true : false };
   }
-}
-
-// Helper for TypeORM Between function
-function Between(from: Date, to: Date) {
-  return { from, to };
 }

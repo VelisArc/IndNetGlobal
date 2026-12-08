@@ -38,11 +38,13 @@ export interface SupplierRiskFactor {
 }
 
 export interface SupplierRiskMitigation {
+  id?: string;
   action: string;
   owner: string;
   due_date: string;
   status: 'open' | 'in_progress' | 'completed' | 'overdue';
   effectiveness: number;
+  created_at?: string;
 }
 
 @Entity('supplier_risk_assessments')

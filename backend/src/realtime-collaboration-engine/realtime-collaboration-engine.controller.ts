@@ -335,7 +335,7 @@ export class RealtimeCollaborationEngineController {
     @Param('commentId') commentId: string,
     @Param('reaction') reaction: string,
   ): Promise<void> {
-    return this.service.removeReaction(sessionId, commentId, user.id, reaction);
+    await this.service.removeReaction(sessionId, commentId, user.id, reaction);
   }
 
   // ==================== PRESENCE ENDPOINTS ====================

@@ -9,6 +9,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In, Not, Between } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { DecisionRegisterService } from '../decision-register/decision-register.service';
+import { NotificationService } from '../notifications/services/notification.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import {
   requireFields,
@@ -72,6 +74,8 @@ export class ContractRenewalService {
     private readonly dataSource: DataSource,
     private readonly audit: AuditService,
     @Optional() private readonly webhooks?: WebhooksService,
+    @Optional() private readonly notifications?: NotificationService,
+    @Optional() private readonly decisions?: DecisionRegisterService,
   ) {}
 
   private async writeAudit(
@@ -253,6 +257,7 @@ export class ContractRenewalService {
         `Cannot transition renewal from '${renewal.renewal_status}' to '${toStatus}'`,
       );
     }
+    const previousStatus = renewal.renewal_status;
     renewal.renewal_status = toStatus;
     renewal.updated_by = actorId || null;
     if (toStatus === 'approved') {
@@ -267,7 +272,7 @@ export class ContractRenewalService {
       `contract_renewal.${toStatus}`,
       'contract_renewal',
       id,
-      { from: renewal.renewal_status, to: toStatus },
+      { from: previousStatus, to: toStatus },
     );
     return saved;
   }
@@ -497,23 +502,55 @@ export class ContractRenewalService {
     orgId: string,
     lookaheadDays: number = 90,
     actorId?: string,
-  ): Promise<{ scanned: number; alertsCreated: number }> {
+  ): Promise<{ scanned: number; alertsCreated: number; autoRenewed: number }> {
     const now = new Date();
+    const horizonDays = Math.max(1, Math.min(365, Number(lookaheadDays) || 90));
 
     const renewals = await this.renewals.find({
-      where: { organization_id: orgId },
+      where: {
+        organization_id: orgId,
+        renewal_status: Not(In(['renewed', 'auto_renewed', 'cancelled', 'expired'])),
+      },
     });
 
     let scanned = 0;
     let alertsCreated = 0;
+    let autoRenewed = 0;
 
     for (const renewal of renewals) {
       if (!renewal.current_expiry_date) continue;
       scanned++;
-      const expiry = renewal.current_expiry_date.getTime();
+      const expiryDate = new Date(renewal.current_expiry_date);
+      const expiry = expiryDate.getTime();
       const daysRemaining = Math.ceil(
         (expiry - now.getTime()) / (1000 * 60 * 60 * 24),
       );
+
+      // Process approved auto-renewals whose expiry window has arrived
+      if (
+        daysRemaining <= 0 &&
+        renewal.renewal_type === 'auto' &&
+        renewal.renewal_status === 'approved'
+      ) {
+        renewal.renewal_status = 'auto_renewed';
+        renewal.updated_by = actorId || null;
+        await this.renewals.save(renewal);
+        autoRenewed++;
+        await this.writeAudit(
+          { id: actorId, organization_id: orgId },
+          'contract_renewal.auto_renewed',
+          'contract_renewal',
+          renewal.id,
+          { contract_name: renewal.contract_name },
+        );
+        await this.webhooks
+          ?.dispatchEvent(orgId, 'contract_renewal.auto_renewed', {
+            renewal_id: renewal.id,
+            contract_name: renewal.contract_name,
+          })
+          .catch(() => undefined);
+        continue;
+      }
 
       const alreadyOpen = await this.alerts.findOne({
         where: {
@@ -530,26 +567,32 @@ export class ContractRenewalService {
       if (daysRemaining < 0) {
         alertType = 'expired';
         severity = 'critical';
-      } else if (daysRemaining <= 7) {
+      } else if (daysRemaining <= Math.min(7, horizonDays)) {
         alertType = 'expiry_7d';
         severity = 'critical';
-      } else if (daysRemaining <= 30) {
+      } else if (daysRemaining <= Math.min(30, horizonDays)) {
         alertType = 'expiry_30d';
         severity = 'high';
-      } else if (daysRemaining <= 60) {
+      } else if (daysRemaining <= Math.min(60, horizonDays)) {
         alertType = 'expiry_60d';
         severity = 'medium';
-      } else if (daysRemaining <= 90) {
+      } else if (daysRemaining <= horizonDays) {
         alertType = 'expiry_90d';
         severity = 'low';
-      } else if (renewal.renewal_date && renewal.renewal_date <= now) {
+      } else if (renewal.renewal_date && new Date(renewal.renewal_date) <= now) {
         alertType = 'renewal_due';
         severity = 'medium';
       }
 
       if (!alertType) continue;
 
-      await this.recordExpiryAlert(
+      const alertMessage = `Contract "${renewal.contract_name}" ${
+        daysRemaining < 0
+          ? 'has expired'
+          : `expires in ${daysRemaining} day(s)`
+      } (${expiryDate.toISOString().slice(0, 10)}).`;
+
+      const alert = await this.recordExpiryAlert(
         orgId,
         {
           contract_renewal_id: renewal.id,
@@ -558,21 +601,73 @@ export class ContractRenewalService {
           alert_type: alertType,
           severity,
           status: 'open',
-          message: `Contract "${renewal.contract_name}" ${
-            daysRemaining < 0
-              ? 'has expired'
-              : `expires in ${daysRemaining} day(s)`
-          } (${renewal.current_expiry_date.toISOString().slice(0, 10)}).`,
-          expiry_date: renewal.current_expiry_date,
+          message: alertMessage,
+          expiry_date: expiryDate,
           notified_to: renewal.notified_user_ids || [],
           sent_at: new Date(),
         },
         actorId,
       );
       alertsCreated++;
+
+      await this.webhooks
+        ?.dispatchEvent(orgId, 'contract_renewal.expiry_alert', {
+          alert_id: alert.id,
+          renewal_id: renewal.id,
+          contract_name: renewal.contract_name,
+          alert_type: alertType,
+          severity,
+          days_remaining: daysRemaining,
+        })
+        .catch(() => undefined);
+
+      if (severity === 'critical' || severity === 'high') {
+        await this.notifications
+          ?.broadcast(orgId, {
+            type: 'contract_renewal.expiry_alert',
+            title: `Contract Expiry (${severity.toUpperCase()}): ${renewal.contract_name}`,
+            body: alertMessage,
+            priority: severity === 'critical' ? 'urgent' : 'high',
+            metadata: {
+              renewal_id: renewal.id,
+              alert_id: alert.id,
+              days_remaining: daysRemaining,
+            },
+          })
+          .catch(() => undefined);
+      }
+
+      if (severity === 'critical' && this.decisions) {
+        try {
+          await this.decisions.createDecision(
+            { id: actorId || null, organization_id: orgId },
+            {
+              reference: `CR-${renewal.id.slice(0, 36)}`,
+              title: `Renewal decision required: ${renewal.contract_name}`,
+              question: `Should "${renewal.contract_name}" (${renewal.counter_party || 'counterparty'}) be renewed, renegotiated, or terminated?`,
+              context: alertMessage,
+              category: 'compliance',
+              impact: 'high',
+              linked_records: [
+                {
+                  type: 'contract_renewal',
+                  id: renewal.id,
+                  label: renewal.contract_name,
+                },
+              ],
+            },
+          );
+        } catch (err) {
+          this.logger.debug(
+            `Decision bridge skipped for renewal ${renewal.id}: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+      }
     }
 
-    return { scanned, alertsCreated };
+    return { scanned, alertsCreated, autoRenewed };
   }
 
   async getDashboardSummary(orgId: string): Promise<any> {

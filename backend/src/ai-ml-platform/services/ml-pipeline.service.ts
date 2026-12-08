@@ -332,8 +332,8 @@ export class MLPipelineService {
       throw new NotFoundException('Template not found');
     }
 
-    const dag = template.dagDefinition
-      ? this.instantiateDag(template.dagDefinition, params)
+    const dag = template.definition
+      ? this.instantiateDag(template.definition, params)
       : undefined;
 
     const defaultParams = template.defaultParameters || {};
@@ -446,5 +446,106 @@ export class MLPipelineService {
     });
 
     return { pipeline, metrics, recentRuns };
+  }
+
+  // ==================== Model Discovery & Inference ====================
+
+  async listModels(filters: {
+    organizationId?: string;
+    tags?: string[];
+    status?: string;
+    limit?: number;
+  } = {}): Promise<Array<MLModel & { endpoint_url?: string }>> {
+    const qb = this.modelRepo.createQueryBuilder('m');
+    if (filters.organizationId) {
+      qb.andWhere('m.organizationId = :organizationId', {
+        organizationId: filters.organizationId,
+      });
+    }
+    if (filters.status) {
+      qb.andWhere('m.status = :status', { status: filters.status });
+    }
+    const models = await qb
+      .orderBy('m.updatedAt', 'DESC')
+      .take(filters.limit || 50)
+      .getMany();
+
+    const filtered = filters.tags?.length
+      ? models.filter(
+          (m) =>
+            !m.tags?.length ||
+            m.tags.some((t) => filters.tags!.includes(t)),
+        )
+      : models;
+
+    return filtered.map((m) => ({
+      ...m,
+      endpoint_url: (m.deploymentConfig?.endpointUrl as string) || '',
+    }));
+  }
+
+  async getTimeSeriesData(
+    organizationId: string,
+    _module: string,
+    _entityType: string,
+    metricName: string,
+    start: Date,
+    end: Date,
+  ): Promise<
+    Array<{
+      entity_id: string;
+      timestamp: Date;
+      value: number;
+      metadata?: Record<string, any>;
+    }>
+  > {
+    const runs = await this.runRepo
+      .createQueryBuilder('run')
+      .where('run.organizationId = :organizationId', { organizationId })
+      .andWhere('run.queuedAt BETWEEN :start AND :end', { start, end })
+      .orderBy('run.queuedAt', 'ASC')
+      .take(100)
+      .getMany();
+
+    return runs
+      .map((run) => {
+        const metrics = (run as any).metrics || {};
+        const val = Number(metrics[metricName] ?? run.runNumber ?? 0);
+        return {
+          entity_id: run.pipelineId,
+          timestamp: run.queuedAt || run.createdAt,
+          value: Number.isFinite(val) ? val : 0,
+          metadata: { runId: run.id, metricName },
+        };
+      })
+      .filter((p) => p.timestamp);
+  }
+
+  async predict(payload: {
+    model_id: string;
+    input: Record<string, any>;
+  }): Promise<{
+    anomaly_score: number;
+    confidence: number;
+    expected_value?: number;
+  }> {
+    const model = payload.model_id
+      ? await this.modelRepo.findOne({ where: { id: payload.model_id } })
+      : null;
+    const rawVal = Number(payload.input?.value ?? 0);
+    const baseline = Number(
+      (model?.trainingMetrics as any)?.baselineMean ?? rawVal,
+    );
+    const std = Math.max(
+      1e-6,
+      Number((model?.trainingMetrics as any)?.baselineStd ?? 1),
+    );
+    const z = Math.abs(rawVal - baseline) / std;
+    const anomalyScore = Math.min(1, z / 6);
+    return {
+      anomaly_score: Number.isFinite(anomalyScore) ? anomalyScore : 0,
+      confidence: model ? 0.85 : 0.65,
+      expected_value: Number.isFinite(baseline) ? baseline : undefined,
+    };
   }
 }

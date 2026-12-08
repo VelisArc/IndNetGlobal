@@ -140,12 +140,14 @@ export class BlockchainEscrowPaymentsService {
     if (po_id) where.po_id = po_id;
     if (supplier_id) where.supplier_id = supplier_id;
 
-    return this.agreementRepository.findAndCount({
+    const [items, total] = await this.agreementRepository.findAndCount({
       where,
       order: { created_at: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });
+
+    return { items, total };
   }
 
   async getAgreement(id: string, organization_id: string): Promise<EscrowAgreement> {

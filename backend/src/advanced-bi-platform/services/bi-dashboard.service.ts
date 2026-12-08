@@ -72,7 +72,7 @@ export class BIDashboardService {
   async listDashboards(
     organizationId: string,
     options: {
-      status?: BIDashboardStatus;
+      status?: BIDashboardStatus | string;
       ownerId?: string;
       tags?: string[];
       search?: string;
@@ -307,8 +307,9 @@ export class BIDashboardService {
     });
     if (!widget) throw new NotFoundException('Widget not found');
 
-    // Verify organization
-    if (widget.dashboard?.organization_id !== organizationId) {
+    // Verify organization (use snake_case matching entity column names)
+    const dashboard = widget.dashboard as BIDashboard;
+    if (dashboard.organization_id !== organizationId) {
       throw new BadRequestException('Unauthorized access to widget');
     }
 

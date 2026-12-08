@@ -38,8 +38,8 @@ export class ComplianceRequirementService {
       compliance_criteria: dto.compliance_criteria || {},
       affected_processes: dto.affected_processes || [],
       evidence_requirements: dto.evidence_requirements || {},
-      effective_date: dto.effective_date,
-      review_due_date: dto.review_due_date,
+      effective_date: dto.effective_date ? new Date(dto.effective_date) : null,
+      review_due_date: dto.review_due_date ? new Date(dto.review_due_date) : null,
       owner_name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email,
     });
 
@@ -109,8 +109,8 @@ export class ComplianceRequirementService {
     if (dto.compliance_criteria) entity.compliance_criteria = dto.compliance_criteria;
     if (dto.affected_processes) entity.affected_processes = dto.affected_processes;
     if (dto.evidence_requirements) entity.evidence_requirements = dto.evidence_requirements;
-    if (dto.effective_date) entity.effective_date = dto.effective_date;
-    if (dto.review_due_date) entity.review_due_date = dto.review_due_date;
+    if (dto.effective_date) entity.effective_date = new Date(dto.effective_date);
+    if (dto.review_due_date) entity.review_due_date = new Date(dto.review_due_date);
 
     const saved = await this.repo.save(entity);
 

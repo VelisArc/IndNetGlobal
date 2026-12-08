@@ -491,6 +491,68 @@ function createFormInstance() {
   };
 }
 
+/** Field descriptor and operations supplied to a `Form.List` render function. */
+export interface FormListField {
+  key: number;
+  name: number;
+}
+
+export interface FormListOperations {
+  add: (defaultValue?: any) => void;
+  remove: (index: number | number[]) => void;
+  move: (from: number, to: number) => void;
+}
+
+type FormListRender = (fields: FormListField[], operations: FormListOperations) => React.ReactNode;
+
+/**
+ * Stateful list field. Keeps its own rows and mirrors them into the owning form
+ * instance so `onFinish` receives the array instead of an empty placeholder.
+ *
+ * The overloads matter: a union of `ReactNode | FormListRender` prevents
+ * TypeScript from contextually typing the render callback, which leaves the
+ * `fields` / `add` / `remove` parameters implicitly `any`.
+ */
+function FormList(props: AnyProps & {
+  name?: string | number;
+  children?: FormListRender;
+}): React.ReactElement;
+function FormList(props: AnyProps & {
+  name?: string | number;
+  children?: React.ReactNode;
+}): React.ReactElement;
+function FormList({ name, children, form, initialValue }: AnyProps & {
+  name?: string | number;
+  children?: React.ReactNode | FormListRender;
+}) {
+  const initial = initialValue ?? (typeof name === 'string' ? form?.getFieldsValue?.()?.[name] : undefined);
+  const [items, setItems] = useState<any[]>(() =>
+    Array.isArray(initial) && initial.length > 0 ? initial.map((item) => ({ ...item })) : [{}],
+  );
+
+  useEffect(() => {
+    if (form && typeof name === 'string') form.setFieldsValue({ [name]: items });
+  }, [form, name, items]);
+
+  const operations: FormListOperations = {
+    add: (defaultValue) => setItems((previous) => [...previous, defaultValue ?? {}]),
+    remove: (index) => setItems((previous) => {
+      const removed = Array.isArray(index) ? index : [index];
+      return previous.filter((_, position) => !removed.includes(position));
+    }),
+    move: (from, to) => setItems((previous) => {
+      if (from < 0 || to < 0 || from >= previous.length || to >= previous.length) return previous;
+      const next = [...previous];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    }),
+  };
+
+  if (typeof children !== 'function') return <>{children}</>;
+  return <>{children(items.map((_, index) => ({ key: index, name: index })), operations)}</>;
+}
+
 export const Form = Object.assign(
   ({ form, onFinish, onValuesChange, layout, children, initialValues, className = '' }: {
     form?: any;
@@ -539,7 +601,7 @@ export const Form = Object.assign(
         </div>
       );
     },
-    List: ({ children }: AnyProps) => <>{typeof children === 'function' ? children([], { add: () => {}, remove: () => {} }) : children}</>,
+    List: FormList,
   },
 );
 

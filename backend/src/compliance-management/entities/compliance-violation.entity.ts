@@ -33,10 +33,10 @@ export class ComplianceViolation {
   @Column({ length: 50, default: 'open' })
   status: 'open' | 'investigating' | 'mitigation' | 'resolved' | 'closed' | 'dismissed';
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   detected_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   report_date: Date | null;
 
   @Column({ length: 200, nullable: true })
@@ -63,7 +63,7 @@ export class ComplianceViolation {
   @Column({ type: 'text', default: '' })
   corrective_action: string;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   resolution_date: Date | null;
 
   @Column({ type: 'simple-json', default: '[]' })

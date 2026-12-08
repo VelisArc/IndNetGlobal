@@ -1,16 +1,8 @@
-// Core Integration aggregate + its internal sync/mapping entities
-export {
-  Integration,
-  IntegrationHub,
-  IntegrationType,
-  IntegrationProvider,
-  IntegrationSync,
-  IntegrationMapping,
-} from './integration.entity';
-// Hub child entities (dedicated, rich implementations)
-export * from './integration-connection.entity';
-export * from './integration-flow.entity';
-export * from './integration-execution.entity';
-export * from './integration-template.entity';
-export * from './integration-log.entity';
-export * from './integration-webhook.entity';
+export { ConnectorEntity, ConnectorCategory, ConnectorType, AuthType } from './connector.entity';
+export { ConnectorInstanceEntity, InstanceStatus, InstanceEnvironment } from './connector-instance.entity';
+export { IntegrationFlowEntity, FlowStatus, FlowTriggerType } from './integration-flow.entity';
+export { IntegrationExecutionEntity, ExecutionStatus, ExecutionPhase } from './integration-execution.entity';
+export { DataMappingEntity, MappingType, FieldType } from './data-mapping.entity';
+export { TransformationEntity, TransformationType } from './transformation.entity';
+export { ConnectorHealthEntity, HealthStatus } from './connector-health.entity';
+export { SyncScheduleEntity, ScheduleStatus, SyncMode } from './sync-schedule.entity';

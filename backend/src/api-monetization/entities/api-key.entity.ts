@@ -15,7 +15,7 @@ import { ApiKeyStatus } from '../api-monetization-enums';
 @Entity('api_keys')
 @Index(['subscription_id'])
 @Index(['organization_id', 'status'])
-@Index({ name: 'idx_api_keys_key_prefix', columns: ['key_prefix'], unique: true })
+@Index('idx_api_keys_key_prefix', ['key_prefix'], { unique: true })
 export class ApiKey {
   @PrimaryGeneratedColumn('uuid')
   id: string;

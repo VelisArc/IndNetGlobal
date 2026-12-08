@@ -110,4 +110,10 @@ export class SlaController {
   summary(@Req() req: any) {
     return this.service.summarize(req.user.organization_id);
   }
+
+  @Post('scan-breaches')
+  @Roles(...WRITE_ROLES)
+  scanBreaches(@Req() req: any) {
+    return this.service.scanBreachesForOrg(req.user.organization_id);
+  }
 }

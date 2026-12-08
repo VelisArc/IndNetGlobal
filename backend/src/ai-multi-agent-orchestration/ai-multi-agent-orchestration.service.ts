@@ -210,7 +210,7 @@ export class AIAgentOrchestrationService {
     // Prevent modification of system agents by non-admin users
     if (agent.isSystem) {
       const user = await this.userRepo.findOneByOrFail({ id: userId });
-      if (!user.roles?.includes('admin')) {
+      if (!user.role?.includes('admin')) {
         throw new ForbiddenException('Cannot modify system agents');
       }
     }
@@ -736,26 +736,30 @@ export class AIAgentOrchestrationService {
       await this.agentRepo.update(agent.id, { status: AgentStatus.RUNNING, lastActiveAt: new Date() });
 
       // Execute via LLM orchestration
-      const chainResult = await this.llmOrchestrationService.executeChain(agent.llmModelId || '', {
-        organizationId: context.organizationId,
-        userId: task.createdBy || '', // Would need proper user tracking
-        input: taskInput,
-        steps: [{
-          id: step.id,
-          name: step.name,
-          type: 'llm_call' as any,
-          config: {
-            modelId: agent.llmModelId,
-            promptTemplateId: step.taskTemplate,
-            promptVariables: taskInput,
-            temperature: agent.reasoningConfig?.temperature || 0.7,
-            maxTokens: agent.reasoningConfig?.maxSteps ? 4096 : 2048,
-          },
-          dependsOn: [],
-        }],
-      }, {
-        overrideModel: agent.llmModelId,
-      });
+      const chainResult = await this.llmOrchestrationService.executeChain(
+        context.organizationId,
+        task.createdBy || '', // Would need proper user tracking
+        agent.llmModelId || '',
+        {
+          input: taskInput,
+          steps: [{
+            id: step.id,
+            name: step.name,
+            type: 'llm_call' as any,
+            config: {
+              modelId: agent.llmModelId,
+              promptTemplateId: step.taskTemplate,
+              promptVariables: taskInput,
+              temperature: agent.reasoningConfig?.temperature || 0.7,
+              maxTokens: agent.reasoningConfig?.maxSteps ? 4096 : 2048,
+            },
+            dependsOn: [],
+          }],
+        },
+        {
+          overrideModel: agent.llmModelId,
+        },
+      );
 
       // Restore agent status
       await this.agentRepo.update(agent.id, { status: AgentStatus.IDLE });
@@ -1279,22 +1283,28 @@ export class AIAgentOrchestrationService {
     const agent = await this.agentRepo.findOneByOrFail({ id: agentId });
     
     // Execute via LLM orchestration
-    const chainResult = await this.llmOrchestrationService.executeChain(agent.llmModelId || '', {
-      organizationId: agent.organizationId,
-      userId: agent.createdBy,
-      input,
-      steps: [{
-        id: 'test_step',
-        name: 'Test Step',
-        type: 'llm_call' as any,
-        config: {
-          modelId: agent.llmModelId,
-          promptVariables: input,
-          temperature: agent.reasoningConfig?.temperature || 0.7,
-        },
-        dependsOn: [],
-      }],
-    });
+    const chainResult = await this.llmOrchestrationService.executeChain(
+      agent.organizationId,
+      agent.createdBy,
+      agent.llmModelId || '',
+      {
+        input,
+        steps: [{
+          id: 'test_step',
+          name: 'Test Step',
+          type: 'llm_call' as any,
+          config: {
+            modelId: agent.llmModelId,
+            promptVariables: input,
+            temperature: agent.reasoningConfig?.temperature || 0.7,
+          },
+          dependsOn: [],
+        }],
+      },
+      {
+        overrideModel: agent.llmModelId,
+      },
+    );
 
     return chainResult.output || {};
   }

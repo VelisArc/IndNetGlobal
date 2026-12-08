@@ -144,10 +144,7 @@ export class ContractIntelligenceController {
   @ApiOperation({ summary: 'Get insight by ID' })
   @ApiResponse({ status: 200, type: ContractIntelligenceInsight })
   async getInsight(@Param('id') id: string): Promise<ContractIntelligenceInsight> {
-    return this.service.insightRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'contract', 'supplier', 'actionOwner'],
-    });
+    return this.service.getInsight(id);
   }
 
   @Put('insights/:id/status')
@@ -214,10 +211,7 @@ export class ContractIntelligenceController {
   @ApiOperation({ summary: 'Get clause by ID' })
   @ApiResponse({ status: 200, type: ContractClauseLibrary })
   async getClause(@Param('id') id: string): Promise<ContractClauseLibrary> {
-    return this.service.clauseLibraryRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'createdBy', 'approvedBy'],
-    });
+    return this.service.getClause(id);
   }
 
   @Post('clauses/:id/approve')

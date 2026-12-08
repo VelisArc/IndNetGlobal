@@ -77,17 +77,17 @@ export class ApiGateway {
       host: string;
       port: number;
       weight: number;
-      healthy: boolean;
-      last_check: Date;
+      healthy?: boolean;
+      last_check?: Date;
     }>;
-    load_balancing: 'round_robin' | 'least_conn' | 'ip_hash';
+    load_balancing?: 'round_robin' | 'least_conn' | 'ip_hash';
     health_check?: {
       enabled: boolean;
-      interval_seconds: number;
-      timeout_seconds: number;
-      healthy_threshold: number;
-      unhealthy_threshold: number;
-      path: string;
+      interval_seconds?: number;
+      timeout_seconds?: number;
+      healthy_threshold?: number;
+      unhealthy_threshold?: number;
+      path?: string;
     };
   }>;
 
@@ -96,7 +96,7 @@ export class ApiGateway {
     enabled: boolean;
     default_ttl_seconds: number;
     max_ttl_seconds: number;
-    backends: Array<{
+    backends?: Array<{
       type: 'memory' | 'redis' | 'memcached';
       connection_string?: string;
       namespace: string;
@@ -108,7 +108,7 @@ export class ApiGateway {
     tls: {
       enabled: boolean;
       min_version: 'TLSv1.2' | 'TLSv1.3';
-      certificates: Array<{
+      certificates?: Array<{
         domain: string;
         certificate_path: string;
         key_path: string;
@@ -116,7 +116,7 @@ export class ApiGateway {
     };
     waf: {
       enabled: boolean;
-      rules: Array<{
+      rules?: Array<{
         id: string;
         action: 'allow' | 'block' | 'challenge';
         conditions: any[];
@@ -133,21 +133,10 @@ export class ApiGateway {
 
   @Column({ type: 'jsonb' })
   monitoring: {
-    metrics: {
-      enabled: boolean;
-      endpoints: string[];
-      granularity: string;
-    };
-    logging: {
-      level: 'debug' | 'info' | 'warn' | 'error';
-      format: 'json' | 'text';
-      retention_days: number;
-    };
-    tracing: {
-      enabled: boolean;
-      sampling_rate: number;
-      exporters: string[];
-    };
+    metrics_enabled: boolean;
+    logging_level: 'debug' | 'info' | 'warn' | 'error';
+    tracing_enabled: boolean;
+    tracing_sampling_rate: number;
   };
 
   @Column({ type: 'jsonb' })
@@ -181,4 +170,7 @@ export class ApiGateway {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'error_message', type: 'jsonb', nullable: true })
+  error_message: any;
 }

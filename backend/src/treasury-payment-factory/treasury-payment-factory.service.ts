@@ -25,6 +25,7 @@ import {
   generateEndToEndId,
   generatePaymentNumber,
   generateRunNumber,
+  padSeq,
   round2,
   sumAmounts,
   validateBic,
@@ -60,6 +61,7 @@ const RUN_STATUSES = [
   'executing',
   'executed',
   'completed',
+  'rejected',
   'failed',
   'cancelled',
 ] as const;
@@ -162,8 +164,19 @@ export class TreasuryPaymentFactoryService {
     );
   }
 
-  private nextSequenceNumber(entities: Array<{ sequence?: number }>): number {
-    return Math.max(0, ...entities.map((e) => e.sequence || 0)) + 1;
+  private nextSequenceNumber(
+    entities: Array<{ sequence?: number; runNumber?: string; paymentNumber?: string }>,
+  ): number {
+    const maxSeq = entities.reduce((max, e) => {
+      if (typeof e.sequence === 'number' && Number.isFinite(e.sequence)) {
+        return Math.max(max, e.sequence);
+      }
+      const ref = e.runNumber || e.paymentNumber || '';
+      const match = ref.match(/(\d+)$/);
+      const parsed = match ? parseInt(match[1], 10) : 0;
+      return Math.max(max, parsed);
+    }, entities.length);
+    return maxSeq + 1;
   }
 
   /* ========================= Mandates ========================= */

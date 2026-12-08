@@ -38,8 +38,8 @@ export class ComplianceViolationService {
       description: dto.description,
       severity: dto.severity || 'major',
       status: dto.status || 'open',
-      detected_date: dto.detected_date,
-      report_date: dto.report_date || new Date(),
+      detected_date: dto.detected_date ? new Date(dto.detected_date) : null,
+      report_date: dto.report_date ? new Date(dto.report_date) : new Date(),
       reported_by_name: dto.reported_by_name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email,
       affected_areas: dto.affected_areas || {},
       owner_name: dto.owner_name || '',
@@ -114,15 +114,15 @@ export class ComplianceViolationService {
     if (dto.description) entity.description = dto.description;
     if (dto.severity) entity.severity = dto.severity;
     if (dto.status) entity.status = dto.status;
-    if (dto.detected_date) entity.detected_date = dto.detected_date;
-    if (dto.report_date) entity.report_date = dto.report_date;
+    if (dto.detected_date) entity.detected_date = new Date(dto.detected_date);
+    if (dto.report_date) entity.report_date = new Date(dto.report_date);
     if (dto.reported_by_name) entity.reported_by_name = dto.reported_by_name;
     if (dto.affected_areas) entity.affected_areas = dto.affected_areas;
     if (dto.owner_name) entity.owner_name = dto.owner_name;
     if (dto.investigation_report !== undefined) entity.investigation_report = dto.investigation_report;
     if (dto.root_cause !== undefined) entity.root_cause = dto.root_cause;
     if (dto.corrective_action !== undefined) entity.corrective_action = dto.corrective_action;
-    if (dto.resolution_date) entity.resolution_date = dto.resolution_date;
+    if (dto.resolution_date) entity.resolution_date = new Date(dto.resolution_date);
 
     const saved = await this.repo.save(entity);
 

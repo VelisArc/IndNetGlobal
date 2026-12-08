@@ -199,10 +199,10 @@ export class RiskManagementService {
       }),
     );
 
-    const incidentEntities = (dto.incidents ?? []).map((i) =>
+    const incidentEntities = (dto.incidents ?? []).map((i, idx) =>
       this.incidents.create({
         risk_id: saved.id,
-        incident_number: `INC-${riskNumber}-${String(i.incidents?.length ?? 1).padStart(3, '0')}`,
+        incident_number: `INC-${riskNumber}-${String(idx + 1).padStart(3, '0')}`,
         title: i.title,
         description: i.description ?? '',
         severity: i.severity ?? 'medium',
@@ -218,15 +218,14 @@ export class RiskManagementService {
 
     await this.audit.log({
       organization_id: organizationId,
-      actor_id: actor.id,
-      actor_name: actor.user_id,
-      entity_type: 'risk',
-      entity_id: saved.id,
+      actor_user_id: actor.id ?? actor.user_id,
+      resource_type: 'risk',
+      resource_id: saved.id,
       action: 'create',
-      metadata: { risk_number: riskNumber, title: dto.title, severity },
+      metadata: { risk_number: riskNumber, title: dto.title, severity, actor_name: actor.user_id },
     });
 
-    await this.webhooks?.dispatchEvent?.('risk.created', {
+    await this.webhooks?.dispatchEvent?.(organizationId, 'risk.created', {
       organization_id: organizationId,
       risk_id: saved.id,
       risk_number: riskNumber,
@@ -289,12 +288,11 @@ export class RiskManagementService {
 
     await this.audit.log({
       organization_id: organizationId,
-      actor_id: actor.id,
-      actor_name: actor.user_id,
-      entity_type: 'risk',
-      entity_id: id,
+      actor_user_id: actor.id ?? actor.user_id,
+      resource_type: 'risk',
+      resource_id: id,
       action: 'update',
-      metadata: { changed_fields: Object.keys(dto) },
+      metadata: { changed_fields: Object.keys(dto), actor_name: actor.user_id },
     });
 
     return this.getById(organizationId, id);
@@ -310,15 +308,14 @@ export class RiskManagementService {
 
     await this.audit.log({
       organization_id: organizationId,
-      actor_id: actor.id,
-      actor_name: actor.user_id,
-      entity_type: 'risk',
-      entity_id: id,
+      actor_user_id: actor.id ?? actor.user_id,
+      resource_type: 'risk',
+      resource_id: id,
       action: 'delete',
-      metadata: { risk_number: risk.risk_number, title: risk.title },
+      metadata: { risk_number: risk.risk_number, title: risk.title, actor_name: actor.user_id },
     });
 
-    await this.webhooks?.dispatchEvent?.('risk.deleted', {
+    await this.webhooks?.dispatchEvent?.(organizationId, 'risk.deleted', {
       organization_id: organizationId,
       risk_id: id,
       actor_id: actor.id,

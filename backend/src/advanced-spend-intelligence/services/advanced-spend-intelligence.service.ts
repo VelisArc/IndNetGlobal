@@ -1,10 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleInit,
-  Inject,
-  forwardRef,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Inject, forwardRef, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { Cron, CronExpression, SchedulerRegistry } from '@nestjs/schedule';
@@ -158,7 +152,7 @@ export class AdvancedSpendIntelligenceService implements OnModuleInit {
     const transactions = await this.fetchSpendTransactions(organizationId, periodStart, periodEnd, filters);
     
     // Perform analysis based on type
-    const results = await this.performAnalysis(analysisType, transactions, filters);
+    const results = await this.performAnalysis(organizationId, analysisType, transactions, filters);
     
     // Generate insights using AI
     const insights = await this.generateInsights(analysisType, transactions, results, filters);
@@ -167,7 +161,7 @@ export class AdvancedSpendIntelligenceService implements OnModuleInit {
     const benchmarks = await this.getBenchmarks(organizationId, analysisType, results);
     
     // Generate AI analysis
-    const aiAnalysis = await this.generateAIAnalysis(analysisType, transactions, results, insights);
+    const aiAnalysis = await this.generateAIAnalysis(organizationId, userId, analysisType, transactions, results, insights);
 
     // Create analysis record
     const analysis = this.analysisRepository.create({
@@ -342,6 +336,7 @@ export class AdvancedSpendIntelligenceService implements OnModuleInit {
   }
 
   private async performAnalysis(
+    organizationId: string,
     analysisType: SpendAnalysisType,
     transactions: SpendTransaction[],
     filters: Record<string, any>,
@@ -452,7 +447,7 @@ export class AdvancedSpendIntelligenceService implements OnModuleInit {
         typeSpecificResults = await this.analyzeByCategory(transactions);
         break;
       case SpendAnalysisType.SUPPLIER:
-        typeSpecificResults = await this.analyzeBySupplier(transactions);
+        typeSpecificResults = await this.analyzeBySupplier(organizationId, transactions);
         break;
       case SpendAnalysisType.CONSOLIDATION_OPPORTUNITY:
         typeSpecificResults = await this.identifyConsolidationOpportunities(transactions);
@@ -618,7 +613,7 @@ export class AdvancedSpendIntelligenceService implements OnModuleInit {
     return { categoryDetails: categoryDetails.sort((a, b) => b.spend - a.spend) };
   }
 
-  private async analyzeBySupplier(transactions: SpendTransaction[]): Promise<any> {
+  private async analyzeBySupplier(organizationId: string, transactions: SpendTransaction[]): Promise<any> {
     const supplierDetails: SupplierSpendSummary[] = [];
     const supplierMap = new Map<string, SpendTransaction[]>();
     
@@ -637,9 +632,12 @@ export class AdvancedSpendIntelligenceService implements OnModuleInit {
       const maverickSpend = supTransactions.filter(t => t.isMaverick).reduce((sum, t) => sum + t.amount, 0);
 
       // Get supplier intelligence
-      const intelligence = await this.supplierIntelligence.getSupplierProfile(supplierId);
-      const riskScore = intelligence?.riskScore || 50;
-      const performanceScore = intelligence?.performanceScore || 50;
+      const intelligence = await this.supplierIntelligence
+        .getSupplierIntelligenceSummary(organizationId, supplierId)
+        .catch(() => null);
+      const overallScore = intelligence?.overall_score ?? 50;
+      const riskScore = Number(overallScore) || 50;
+      const performanceScore = Number(overallScore) || 50;
 
       supplierDetails.push({
         supplierId,
@@ -872,6 +870,8 @@ export class AdvancedSpendIntelligenceService implements OnModuleInit {
   }
 
   private async generateAIAnalysis(
+    organizationId: string,
+    userId: string,
     analysisType: SpendAnalysisType,
     transactions: SpendTransaction[],
     results: any,
@@ -906,16 +906,18 @@ Provide:
 `;
 
     try {
-      const aiResponse = await this.aiService.generateCompletion({
-        prompt,
-        systemPrompt: 'You are a senior spend analytics expert. Provide concise, actionable insights for procurement leadership.',
-        temperature: 0.3,
-        maxTokens: 1500,
-      });
+      const aiResponse = await this.aiService.chat(
+        { id: userId, organization_id: organizationId },
+        {
+          message: prompt,
+          useRag: false,
+          temperature: 0.3,
+        },
+      );
 
       // Parse AI response (simplified)
       return {
-        summary: aiResponse.substring(0, 500),
+        summary: aiResponse.content.substring(0, 500),
         keyFindings: ['Finding 1', 'Finding 2', 'Finding 3'],
         anomalies: [{ type: 'price_outlier', description: 'Unusual pricing detected', severity: 'medium', impact: 50000 }],
         predictions: [
@@ -1014,13 +1016,15 @@ Provide:
     const recipients = ['procurement_director', 'category_managers']; // Would fetch from user roles
     
     for (const recipient of recipients) {
-      await this.notifications.send({
-        userId: recipient,
+      await this.notifications.sendInApp(recipient, {
         type: 'spend_insight_alert',
         title: 'High-Priority Spend Insights Identified',
-        message: `${highPriority.length} high-priority insights found in ${analysis.name}`,
-        data: { analysisId: analysis.id, insights: highPriority.map(i => ({ id: i.id, title: i.title, savings: i.estimatedSavings })) },
+        body: `${highPriority.length} high-priority insights found in ${analysis.name}`,
         priority: 'high',
+        metadata: {
+          analysisId: analysis.id,
+          insights: highPriority.map(i => ({ id: i.id, title: i.title, savings: i.estimatedSavings })),
+        },
       });
     }
   }
@@ -1078,6 +1082,15 @@ Provide:
       status: 'training',
     });
     return this.modelRepository.save(model);
+  }
+
+  async getModel(modelId: string): Promise<SpendIntelligenceModel> {
+    const model = await this.modelRepository.findOne({
+      where: { id: modelId },
+      relations: ['organization', 'createdBy'],
+    });
+    if (!model) throw new NotFoundException('Model not found');
+    return model;
   }
 
   async trainModel(modelId: string): Promise<SpendIntelligenceModel> {
@@ -1179,7 +1192,7 @@ Provide:
   async runDailySpendAnalyses(): Promise<void> {
     this.logger.log('Running daily spend analyses');
     
-    const organizations = await this.orgRepository.find({ where: { isActive: true } });
+    const organizations = await this.orgRepository.find({ where: { is_active: true } });
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const periodStart = new Date(yesterday.getFullYear(), yesterday.getMonth(), 1);
     const periodEnd = new Date(yesterday.getFullYear(), yesterday.getMonth() + 1, 0);
@@ -1199,11 +1212,11 @@ Provide:
     }
   }
 
-  @Cron(CronExpression.EVERY_MONDAY_AT_3AM)
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async runWeeklyConsolidationAnalysis(): Promise<void> {
     this.logger.log('Running weekly consolidation opportunity analysis');
     
-    const organizations = await this.orgRepository.find({ where: { isActive: true } });
+    const organizations = await this.orgRepository.find({ where: { is_active: true } });
     const periodEnd = new Date();
     const periodStart = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000); // 90 days
 

@@ -128,12 +128,12 @@ export class MftService {
   ): Promise<MftConnection> {
     const connection = await this.getConnection(organizationId, connectionId);
 
-    if (data.password) {
-      data.encrypted_password = this.encrypt(data.password);
-      delete data.password;
-    }
+    const { password, ...rest } = data;
+    Object.assign(connection, rest);
 
-    Object.assign(connection, data);
+    if (password) {
+      connection.encrypted_password = this.encrypt(password);
+    }
     const saved = await this.connectionRepo.save(connection);
 
     await this.auditService.log({
@@ -433,10 +433,15 @@ export class MftService {
   }
 
   private encrypt(value: string): string {
-    const cipher = crypto.createCipher('aes-256-cbc', process.env.MFT_ENCRYPTION_KEY || 'default-key-change-me');
+    const key = crypto
+      .createHash('sha256')
+      .update(process.env.MFT_ENCRYPTION_KEY || 'default-key-change-me')
+      .digest();
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
     let encrypted = cipher.update(value, 'utf8', 'hex');
     encrypted += cipher.final('hex');
-    return encrypted;
+    return `${iv.toString('hex')}:${encrypted}`;
   }
 
   private async simulateConnectionTest(connection: MftConnection): Promise<void> {

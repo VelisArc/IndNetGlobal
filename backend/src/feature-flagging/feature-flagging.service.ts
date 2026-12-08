@@ -829,14 +829,7 @@ export class FeatureFlaggingService {
   async createEnvironment(
     organizationId: string,
     userId: string,
-    data: {
-      key: string;
-      name: string;
-      description?: string;
-      type?: EnvironmentType;
-      configuration?: Record<string, any>;
-      metadata?: Record<string, any>;
-    },
+    data: Partial<FeatureFlagEnvironmentEntity>,
   ): Promise<FeatureFlagEnvironmentEntity> {
     const existing = await this.environmentRepo.findOne({
       where: { organizationId, key: data.key },
@@ -920,14 +913,14 @@ export class FeatureFlaggingService {
     const uniqueUsers = new Set(evaluations.map(e => e.userId)).size;
 
     const variantCounts: Record<string, number> = {};
-    for (const eval of evaluations) {
-      const variantKey = eval.variantId ? eval.variantId : 'default';
+    for (const evaluation of evaluations) {
+      const variantKey = evaluation.variantId ? evaluation.variantId : 'default';
       variantCounts[variantKey] = (variantCounts[variantKey] || 0) + 1;
     }
 
     const dailyStats: Record<string, { evaluations: number; users: number }> = {};
-    for (const eval of evaluations) {
-      const date = eval.timestamp.toISOString().split('T')[0];
+    for (const evaluation of evaluations) {
+      const date = evaluation.timestamp.toISOString().split('T')[0];
       if (!dailyStats[date]) {
         dailyStats[date] = { evaluations: 0, users: 0 };
       }

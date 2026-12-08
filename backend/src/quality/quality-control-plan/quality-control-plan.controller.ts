@@ -20,7 +20,8 @@ import { User } from '../../iam/entities/user.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { QualityControlPlanService } from './quality-control-plan.service';
-import { QualityControlPlan, InspectionFrequency } from './quality-control-plan.entity';
+import { QualityControlPlan } from './quality-control-plan.entity';
+import type { InspectionFrequency } from './quality-control-plan.entity';
 
 const QC_READ_ROLES = [
   'owner', 'org_admin', 'admin', 'quality_manager', 'procurement_manager', 'viewer', 'analyst'

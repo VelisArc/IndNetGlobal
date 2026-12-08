@@ -45,6 +45,8 @@ const USER_ROLES = [
   'owner', 'super_admin', 'platform_admin', 'platform_operations', 'platform_support',
   'platform_finance', 'platform_auditor', 'platform_viewer', 'org_admin',
   'procurement_manager', 'approver', 'finance_viewer', 'product_designer', 'viewer',
+  'third_party_risk_manager', 'business_continuity_manager', 'payroll_manager',
+  'fpna_analyst', 'data_product_owner', 'ai_security_analyst', 'cloud_finops_manager',
 ];
 
 const fieldClass =

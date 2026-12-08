@@ -9,12 +9,15 @@
 
 export type PoolAccountView = {
   id: string;
-  poolId: string | null;
+  poolId?: string | null;
+  accountNumber?: string;
+  bankName?: string;
   accountRole: 'header' | 'participant';
   currency: string;
   currentBalance: number;
   targetBalance: number;
   availableBalance: number;
+  minimumBalance?: number;
 };
 
 export type CashPoolView = {
@@ -123,7 +126,7 @@ export function buildSweepCandidates(
       });
     } else if (sweepAmount < 0 && header) {
       const needed = round2(-sweepAmount);
-      const room = round2(header.currentBalance - header.minimumBalance);
+      const room = round2(header.currentBalance - (header.minimumBalance ?? pool.minimumBalance));
       if (room >= needed && shouldSweepHeader(pool, header.currentBalance)) {
         candidates.push({
           accountId: header.id,

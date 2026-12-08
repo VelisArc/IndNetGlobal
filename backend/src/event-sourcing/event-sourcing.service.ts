@@ -144,11 +144,22 @@ export class EventSourcingService {
 
     // Auto-snapshot every N events
     if (nextVersion % SNAPSHOT_INTERVAL === 0) {
+      const rawSnapshotState = dto.metadata?.snapshot_state;
+      const snapshotState: Record<string, unknown> =
+        rawSnapshotState && typeof rawSnapshotState === 'object' && !Array.isArray(rawSnapshotState)
+          ? (rawSnapshotState as Record<string, unknown>)
+          : {};
       await this.createSnapshot(organizationId, {
         stream_id: dto.stream_id,
-        aggregate_type: dto.metadata?.aggregate_type ?? 'unknown',
-        aggregate_id: dto.metadata?.aggregate_id ?? dto.stream_id,
-        state: dto.metadata?.snapshot_state ?? {},
+        aggregate_type:
+          typeof dto.metadata?.aggregate_type === 'string'
+            ? dto.metadata.aggregate_type
+            : 'unknown',
+        aggregate_id:
+          typeof dto.metadata?.aggregate_id === 'string'
+            ? dto.metadata.aggregate_id
+            : dto.stream_id,
+        state: snapshotState,
       });
     }
 

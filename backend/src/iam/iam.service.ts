@@ -89,6 +89,13 @@ export class IamService {
     'procurement_policy_admin',
     'contract_manager',
     'esg_manager',
+    'third_party_risk_manager',
+    'business_continuity_manager',
+    'payroll_manager',
+    'fpna_analyst',
+    'data_product_owner',
+    'ai_security_analyst',
+    'cloud_finops_manager',
   ];
 
   private static readonly ALLOWED_USER_STATUSES = [

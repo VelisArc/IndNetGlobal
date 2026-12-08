@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { Cron, CronExpression, SchedulerRegistry } from '@nestjs/schedule';
+import { CronJob } from 'cron';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
@@ -21,10 +22,11 @@ import { PurchaseOrder } from '../../procurement/entities/purchase-order.entity'
 import { PurchaseOrderItem } from '../../procurement/entities/purchase-order-item.entity';
 
 import { AiProcurementNegotiationService } from '../../ai-procurement-negotiation/ai-procurement-negotiation.service';
+import { NegotiationType } from '../../ai-procurement-negotiation/entities/negotiation-session.entity';
 import { SupplierIntelligenceService } from '../../supplier-intelligence/services/supplier-intelligence.service';
 import { SpendAnalyticsService } from '../../spend-analytics/services/spend-analytics.service';
 import { InventoryOptimizationService } from '../../inventory-optimization/inventory-optimization.service';
-import { DemandForecastingService } from '../../forecasting/forecasting.service';
+import { ForecastingService } from '../../forecasting/forecasting.service';
 import { ContractManagementService } from '../../contract-management/contract-management.service';
 import { BudgetValidationService } from '../../budgets/budgets.service';
 import { ComplianceScreeningService } from '../../compliance-advanced/compliance-advanced.service';
@@ -83,8 +85,8 @@ export class AutonomousProcurementService implements OnModuleInit {
     private readonly spendAnalytics: SpendAnalyticsService,
     @Inject(forwardRef(() => InventoryOptimizationService))
     private readonly inventoryOptimization: InventoryOptimizationService,
-    @Inject(forwardRef(() => DemandForecastingService))
-    private readonly demandForecasting: DemandForecastingService,
+    @Inject(forwardRef(() => ForecastingService))
+    private readonly demandForecasting: ForecastingService,
     @Inject(forwardRef(() => ContractManagementService))
     private readonly contractManagement: ContractManagementService,
     @Inject(forwardRef(() => BudgetValidationService))
@@ -120,9 +122,12 @@ export class AutonomousProcurementService implements OnModuleInit {
     try {
       const cronExpression = this.convertScheduleToCron(policy.scheduleConfig);
       const jobName = `autonomous-procurement-${policy.id}`;
-      
-      this.schedulerRegistry.addCronJob(jobName, new Cron(cronExpression));
-      this.schedulerRegistry.getCronJob(jobName).callback = () => this.executePolicy(policy.id);
+
+      const job = new CronJob(cronExpression, () => {
+        void this.executePolicy(policy.id);
+      });
+      this.schedulerRegistry.addCronJob(jobName, job);
+      job.start();
       
       this.logger.debug(`Scheduled policy ${policy.id} with cron: ${cronExpression}`);
     } catch (error) {
@@ -144,7 +149,7 @@ export class AutonomousProcurementService implements OnModuleInit {
     }
   }
 
-  @Cron(CronExpression.EVERY_15_MINUTES)
+  @Cron(CronExpression.EVERY_5_MINUTES)
   async checkReorderPoints() {
     this.logger.debug('Checking reorder points for autonomous procurement');
     const policies = Array.from(this.activePolicies.values()).filter(
@@ -239,7 +244,7 @@ export class AutonomousProcurementService implements OnModuleInit {
 
       // Step 5: Auto-approve if within thresholds
       execution.status = AutonomousExecutionStatus.APPROVED;
-      execution.approvalDetails = { required: false, approvers: [], autoApproved: true };
+      execution.approvalDetails = { required: false, approvers: [], escalated: false, autoApproved: true };
       await this.executionRepository.save(execution);
 
       // Step 6: Create purchase order
@@ -301,9 +306,12 @@ export class AutonomousProcurementService implements OnModuleInit {
 
   private async analyzeRequirements(policy: AutonomousProcurementPolicy, execution: AutonomousProcurementExecution): Promise<any> {
     // AI-powered requirement analysis
-    const demandForecast = await this.demandForecasting.getForecast(policy.categoryId);
-    const inventoryLevels = await this.inventoryOptimization.getCurrentLevels(policy.categoryId);
-    const spendAnalysis = await this.spendAnalytics.getCategorySpend(policy.categoryId);
+    const demandForecast = await this.demandForecasting.listForecasts(policy.organizationId);
+    const inventoryLevels = await this.inventoryOptimization.getSummary(policy.organizationId);
+    const spendAnalysis = await this.spendAnalytics.getCategorySpend(
+      policy.organizationId,
+      policy.categoryId,
+    );
 
     const aiInsights = {
       confidenceScore: 0.85,
@@ -386,10 +394,14 @@ export class AutonomousProcurementService implements OnModuleInit {
     const results: SourcingResult[] = [];
 
     for (const quote of quotes) {
-      const intelligence = await this.supplierIntelligence.getSupplierProfile(quote.supplierId);
-      const riskScore = intelligence?.riskScore || 0.5;
-      const performanceScore = intelligence?.performanceScore || 0.7;
-      const financialHealth = intelligence?.financialHealth || 0.8;
+      const performance = await this.supplierIntelligence
+        .getSupplierPerformanceMetrics(policy.organizationId, quote.supplierId)
+        .catch(() => null);
+      const deliveryScore = Number(performance?.metrics?.on_time_delivery_rate ?? 70);
+      const qualityScore = Number(performance?.metrics?.quality_rate ?? 80);
+      const riskScore = Math.max(0, Math.min(1, 1 - deliveryScore / 100));
+      const performanceScore = deliveryScore / 100;
+      const financialHealth = qualityScore / 100;
 
       // Multi-criteria scoring
       const priceScore = this.calculatePriceScore(quote.unitPrice, quotes);
@@ -451,18 +463,21 @@ export class AutonomousProcurementService implements OnModuleInit {
     }
 
     // Use AI negotiation service
-    const negotiationResult = await this.negotiationService.negotiate({
-      supplierId: sourcing.bestQuote.supplierId,
-      targetPrice: sourcing.bestQuote.unitPrice * 0.95, // Target 5% discount
-      maxRounds: 3,
-      context: {
-        categoryId: policy.categoryId,
-        volume: execution.requestDetails.quantity,
-        currentTerms: sourcing.bestQuote.terms,
-        marketPrice: sourcing.marketAnalysis.avgMarketPrice,
-        competitorQuotes: sourcing.alternatives.map(a => a.unitPrice),
+    const negotiationSession = await this.negotiationService.createAutonomousNegotiation(
+      policy.organizationId,
+      execution.initiatedById,
+      {
+        supplier_id: sourcing.bestQuote.supplierId,
+        type: NegotiationType.PRICE,
+        max_rounds: 3,
       },
-    });
+    );
+
+    const negotiationResult = {
+      rounds: negotiationSession.total_rounds || 0,
+      finalPrice: Number(negotiationSession.final_value) || sourcing.bestQuote.unitPrice,
+      agreedTerms: sourcing.bestQuote.terms,
+    };
 
     return {
       rounds: negotiationResult.rounds,
@@ -504,7 +519,7 @@ export class AutonomousProcurementService implements OnModuleInit {
         type: 'approval_required',
         title: 'Autonomous Procurement Approval Required',
         message: `Execution ${execution.id} requires your approval`,
-        data: { executionId: execution.id, policyId: policy.id },
+        action_data: { executionId: execution.id, policyId: policy.id },
         priority: 'high',
       });
     }
@@ -594,11 +609,12 @@ Compliance Verified: ${policy.riskControls.requireComplianceChecks}
     await this.executionRepository.save(execution);
 
     await this.auditService.log({
+      organization_id: execution.organizationId,
       entityType: 'autonomous_procurement_execution',
       entityId: execution.id,
       action,
-      actorType,
-      details,
+      actor_user_id: actorType === 'user' ? execution.initiatedById : null,
+      metadata: { actorType, details },
     });
   }
 
@@ -772,13 +788,16 @@ Compliance Verified: ${policy.riskControls.requireComplianceChecks}
 
   private async processReorderPointTrigger(policy: AutonomousProcurementPolicy) {
     // Check inventory levels against reorder points
-    const lowStockItems = await this.inventoryOptimization.getItemsBelowReorderPoint(policy.categoryId);
-    
-    for (const item of lowStockItems) {
+    const { recommendations } = await this.inventoryOptimization.generateReorderRecommendations(policy.organizationId);
+
+    for (const item of recommendations) {
+      const product = await this.productRepository.findOne({ where: { sku: item.sku } });
+      if (!product) continue;
+
       const existingExecution = await this.executionRepository.findOne({
         where: {
           policyId: policy.id,
-          productId: item.productId,
+          productId: product.id,
           status: In([
             AutonomousExecutionStatus.PENDING,
             AutonomousExecutionStatus.ANALYZING,
@@ -796,8 +815,10 @@ Compliance Verified: ${policy.riskControls.requireComplianceChecks}
   }
 
   private async processDemandForecastTrigger(policy: AutonomousProcurementPolicy) {
-    const forecast = await this.demandForecasting.getForecast(policy.categoryId);
-    const predictedShortfall = forecast.find(f => f.predictedDemand > f.currentStock + f.pipelineStock);
+    const forecast = await this.demandForecasting.listForecasts(policy.organizationId);
+    const predictedShortfall = forecast.find(
+      (f) => Number(f.forecast_quantity || 0) > Number(f.on_hand_quantity || 0),
+    );
     
     if (predictedShortfall) {
       await this.executePolicy(policy.id, ExecutionTriggerType.DEMAND_FORECAST);

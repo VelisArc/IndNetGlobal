@@ -167,4 +167,9 @@ export class StreamProcessor {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'consumers', type: 'jsonb', nullable: true })
+  consumers: any;
+  @Column({ name: 'producers', type: 'jsonb', nullable: true })
+  producers: any;
 }

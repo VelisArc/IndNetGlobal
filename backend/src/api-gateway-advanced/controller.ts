@@ -70,7 +70,7 @@ export class ApiGatewayAdvancedController {
 
   @Post('rate-limits/check')
   async checkRateLimit(@Body() body: CreateRateLimitSnapshotDto) {
-    return this.rateLimitService.checkRateLimit(body.policy_name, {
+    return this.rateLimitService.checkPolicyLimit(body.policy_name, {
       client_ip: body.client_ip,
       user_id: body.user_id,
       organization_id: body.organization_id,
@@ -79,9 +79,9 @@ export class ApiGatewayAdvancedController {
 
   @Get('rate-limits/metrics')
   async getRateLimitMetrics(@Query('days') days?: string) {
-    return this.rateLimitService.getRateLimitMetrics(
+    return this.rateLimitService.getRateLimits(
       'organization-placeholder',
-      days ? parseInt(days, 10) : 7,
+      days ? String(parseInt(days, 10)) : '7',
     );
   }
 
@@ -155,9 +155,10 @@ export class ApiGatewayAdvancedController {
 
   @Get('circuit-breakers/metrics')
   async getCircuitBreakerMetrics(@Query('days') days?: string) {
+    const daysBack = days ? parseInt(days, 10) : 7;
     return this.circuitBreakerService.getMetrics(
       'organization-placeholder',
-      days ? parseInt(days, 10) : 7,
+      Number.isNaN(daysBack) ? 7 : daysBack,
     );
   }
 
@@ -193,14 +194,15 @@ export class ApiGatewayAdvancedController {
 
   @Get('gateway/metrics')
   async getGatewayMetrics(@Query('days') days?: string) {
-    const rateLimitMetrics = await this.rateLimitService.getRateLimitMetrics(
+    const rateLimitMetrics = await this.rateLimitService.getRateLimits(
       'organization-placeholder',
-      days ? parseInt(days, 10) : 7,
+      days ? String(parseInt(days, 10)) : '7',
     );
 
+    const daysBack = days ? parseInt(days, 10) : 7;
     const cbMetrics = await this.circuitBreakerService.getMetrics(
       'organization-placeholder',
-      days ? parseInt(days, 10) : 7,
+      Number.isNaN(daysBack) ? 7 : daysBack,
     );
 
     return {

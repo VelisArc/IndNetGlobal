@@ -56,10 +56,10 @@ export class CPMMRPlan {
   completed_at: Date | null;
 
   @Column({ type: 'json', nullable: true })
-  results: Record<string, any> | null;
+  results: { schedules_count: number; capacities_count: number } | null;
 
   @Column({ type: 'json', nullable: true })
-  error_details: Record<string, any> | null;
+  error_details: { message: string; stack?: string } | null;
 
   @CreateDateColumn()
   created_at: Date;

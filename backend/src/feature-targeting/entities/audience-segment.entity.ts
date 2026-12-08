@@ -30,6 +30,9 @@ export class AudienceSegment {
   @Column({ name: 'member_count', type: 'int', default: 0 })
   memberCount!: number;
 
+  @Column({ name: 'enabled', default: true })
+  enabled!: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

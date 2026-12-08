@@ -1,0 +1,365 @@
+import { APIClient } from './client';
+
+export interface Program {
+  id: string;
+  programCode: string;
+  name: string;
+  description: string | null;
+  status: string;
+  criticalityLevel: string;
+  scope: Record<string, any>;
+  governance: Record<string, any>;
+  metadata: Record<string, any>;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BIA {
+  id: string;
+  programId: string;
+  biaCode: string;
+  name: string;
+  description: string | null;
+  status: string;
+  mtd: number;
+  rto: number;
+  rpo: number;
+  financialImpactPerHour: number;
+  assessor: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  reviewDate: string | null;
+  createdAt: string;
+  program?: { programCode: string; name: string };
+}
+
+export interface RecoveryPlan {
+  id: string;
+  programId: string;
+  planCode: string;
+  name: string;
+  description: string | null;
+  planType: string;
+  status: string;
+  targetRTO: number;
+  targetRPO: number;
+  owner: string | null;
+  lastTestedAt: string | null;
+  nextTestDue: string | null;
+  createdAt: string;
+  program?: { programCode: string; name: string };
+}
+
+export interface Exercise {
+  id: string;
+  programId: string;
+  planId: string | null;
+  exerciseCode: string;
+  name: string;
+  description: string | null;
+  exerciseType: string;
+  status: string;
+  scheduledDate: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  outcome: string | null;
+  facilitator: string | null;
+  createdAt: string;
+  program?: { programCode: string; name: string };
+  plan?: { planCode: string; name: string };
+}
+
+export interface Incident {
+  id: string;
+  programId: string;
+  planId: string | null;
+  incidentCode: string;
+  title: string;
+  description: string | null;
+  incidentType: string;
+  severity: string;
+  status: string;
+  detectedAt: string;
+  escalatedAt: string | null;
+  respondedAt: string | null;
+  recoveredAt: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  program?: { programCode: string; name: string };
+  plan?: { planCode: string; name: string };
+}
+
+export interface BCMDashboard {
+  overview: {
+    totalPrograms: number;
+    activePrograms: number;
+    totalBIAs: number;
+    completedBIAs: number;
+    totalRecoveryPlans: number;
+    activeRecoveryPlans: number;
+    upcomingExercises: number;
+    overdueExercises: number;
+    openIncidents: number;
+    criticalIncidents: number;
+  };
+  programsByStatus: Record<string, number>;
+  programsByCriticality: Record<string, number>;
+  biaCompletionRate: number;
+  planTestCoverage: number;
+  recentIncidents: Array<{
+    id: string;
+    incidentCode: string;
+    title: string;
+    severity: string;
+    status: string;
+    detectedAt: string;
+  }>;
+  upcomingTests: Array<{
+    id: string;
+    planCode: string;
+    name: string;
+    planType: string;
+    nextTestDue: string;
+  }>;
+  upcomingExercises: Array<{
+    id: string;
+    exerciseCode: string;
+    name: string;
+    exerciseType: string;
+    scheduledDate: string;
+  }>;
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface CreateProgramDto {
+  programCode: string;
+  name: string;
+  description?: string;
+  criticalityLevel: string;
+  scope?: Record<string, any>;
+  governance?: Record<string, any>;
+  metadata?: Record<string, any>;
+}
+
+export interface UpdateProgramDto {
+  name?: string;
+  description?: string;
+  status?: string;
+  criticalityLevel?: string;
+  scope?: Record<string, any>;
+  governance?: Record<string, any>;
+  metadata?: Record<string, any>;
+  archived?: boolean;
+}
+
+export interface CreateBIADto {
+  programId: string;
+  biaCode: string;
+  name: string;
+  description?: string;
+  mtd: number;
+  rto: number;
+  rpo: number;
+  financialImpactPerHour: number;
+  assessor?: string;
+  reviewDate?: string;
+}
+
+export interface CreateRecoveryPlanDto {
+  programId: string;
+  planCode: string;
+  name: string;
+  description?: string;
+  planType: string;
+  targetRTO: number;
+  targetRPO: number;
+  owner?: string;
+  nextTestDue?: string;
+}
+
+export interface CreateExerciseDto {
+  programId: string;
+  planId?: string;
+  exerciseCode: string;
+  name: string;
+  description?: string;
+  exerciseType: string;
+  scheduledDate?: string;
+  facilitator?: string;
+  observer?: string;
+}
+
+export interface CreateIncidentDto {
+  programId: string;
+  planId?: string;
+  incidentCode: string;
+  title: string;
+  description?: string;
+  incidentType: string;
+  severity: string;
+  detectedAt: string;
+  incidentCommander?: string;
+}
+
+export class BusinessContinuityAPI {
+  constructor(private client: APIClient) {}
+
+  async getPrograms(params?: Record<string, any>): Promise<PaginatedResponse<Program>> {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      });
+    }
+    return this.client.get(`/business-continuity/programs?${searchParams.toString()}`);
+  }
+
+  async getProgram(id: string): Promise<Program> {
+    return this.client.get(`/business-continuity/programs/${id}`);
+  }
+
+  async createProgram(data: CreateProgramDto): Promise<Program> {
+    return this.client.post('/business-continuity/programs', data);
+  }
+
+  async updateProgram(id: string, data: UpdateProgramDto): Promise<Program> {
+    return this.client.put(`/business-continuity/programs/${id}`, data);
+  }
+
+  async deleteProgram(id: string): Promise<{ deleted: boolean }> {
+    return this.client.delete(`/business-continuity/programs/${id}`);
+  }
+
+  async getBIAs(params?: Record<string, any>): Promise<PaginatedResponse<BIA>> {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      });
+    }
+    return this.client.get(`/business-continuity/bias?${searchParams.toString()}`);
+  }
+
+  async getBIA(id: string): Promise<BIA> {
+    return this.client.get(`/business-continuity/bias/${id}`);
+  }
+
+  async createBIA(data: CreateBIADto): Promise<BIA> {
+    return this.client.post('/business-continuity/bias', data);
+  }
+
+  async updateBIA(id: string, data: Partial<CreateBIADto>): Promise<BIA> {
+    return this.client.put(`/business-continuity/bias/${id}`, data);
+  }
+
+  async getRecoveryPlans(params?: Record<string, any>): Promise<PaginatedResponse<RecoveryPlan>> {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      });
+    }
+    return this.client.get(`/business-continuity/recovery-plans?${searchParams.toString()}`);
+  }
+
+  async getRecoveryPlan(id: string): Promise<RecoveryPlan> {
+    return this.client.get(`/business-continuity/recovery-plans/${id}`);
+  }
+
+  async createRecoveryPlan(data: CreateRecoveryPlanDto): Promise<RecoveryPlan> {
+    return this.client.post('/business-continuity/recovery-plans', data);
+  }
+
+  async updateRecoveryPlan(id: string, data: Partial<CreateRecoveryPlanDto>): Promise<RecoveryPlan> {
+    return this.client.put(`/business-continuity/recovery-plans/${id}`, data);
+  }
+
+  async getExercises(params?: Record<string, any>): Promise<PaginatedResponse<Exercise>> {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      });
+    }
+    return this.client.get(`/business-continuity/exercises?${searchParams.toString()}`);
+  }
+
+  async getExercise(id: string): Promise<Exercise> {
+    return this.client.get(`/business-continuity/exercises/${id}`);
+  }
+
+  async createExercise(data: CreateExerciseDto): Promise<Exercise> {
+    return this.client.post('/business-continuity/exercises', data);
+  }
+
+  async updateExercise(id: string, data: Partial<CreateExerciseDto>): Promise<Exercise> {
+    return this.client.put(`/business-continuity/exercises/${id}`, data);
+  }
+
+  async getIncidents(params?: Record<string, any>): Promise<PaginatedResponse<Incident>> {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      });
+    }
+    return this.client.get(`/business-continuity/incidents?${searchParams.toString()}`);
+  }
+
+  async getIncident(id: string): Promise<Incident> {
+    return this.client.get(`/business-continuity/incidents/${id}`);
+  }
+
+  async createIncident(data: CreateIncidentDto): Promise<Incident> {
+    return this.client.post('/business-continuity/incidents', data);
+  }
+
+  async updateIncident(id: string, data: Partial<CreateIncidentDto>): Promise<Incident> {
+    return this.client.put(`/business-continuity/incidents/${id}`, data);
+  }
+
+  async getDashboard(): Promise<BCMDashboard> {
+    return this.client.get('/business-continuity/dashboard');
+  }
+
+  async getProgramMetrics(id: string): Promise<{
+    program: Program;
+    bia: { total: number; completed: number; completionRate: number };
+    plans: { total: number; active: number; tested: number; testCoverage: number };
+    exercises: { total: number };
+    incidents: { total: number; open: number };
+  }> {
+    return this.client.get(`/business-continuity/programs/${id}/metrics`);
+  }
+}
+
+let businessContinuityAPIInstance: BusinessContinuityAPI | null = null;
+
+export function getBusinessContinuityAPI(baseURL: string): BusinessContinuityAPI {
+  if (!businessContinuityAPIInstance) {
+    const client = new APIClient({ baseURL });
+    businessContinuityAPIInstance = new BusinessContinuityAPI(client);
+  }
+  return businessContinuityAPIInstance;
+}
+
+export const businessContinuityAPI = getBusinessContinuityAPI(
+  typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'
+);

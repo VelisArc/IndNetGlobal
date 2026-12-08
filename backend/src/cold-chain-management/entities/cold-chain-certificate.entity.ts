@@ -87,4 +87,7 @@ export class ColdChainCertificate {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'save', type: 'jsonb', nullable: true })
+  save: any;
 }

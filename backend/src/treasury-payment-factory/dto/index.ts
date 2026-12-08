@@ -360,4 +360,7 @@ export class ListQueryDto {
 
   @IsOptional()
   to_date?: string;
+
+  @IsOptional()
+  isActive?: string;
 }

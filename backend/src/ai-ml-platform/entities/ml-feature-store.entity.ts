@@ -120,6 +120,12 @@ export class MLFeature {
 
   @Column({ nullable: true })
   createdById: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  approvedById?: string;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  approvedAt?: Date;
 }
 
 @Entity('ml_feature_values')
@@ -181,6 +187,9 @@ export class MLFeatureServingEndpoint {
 
   @Column({ nullable: true })
   errorCount: number;
+
+  @Column({ type: 'text', nullable: true })
+  errorMessage?: string | null;
 
   @Column({ nullable: true })
   createdAt: Date;

@@ -284,13 +284,21 @@ export class KeyVaultService {
     return result;
   }
 
-  async getSecret(organizationId: string, id: string): Promise<SecretResponse> {
+  private async getSecretEntity(
+    organizationId: string,
+    id: string,
+  ): Promise<Secret> {
     const secret = await this.secretRepository.findOne({
       where: { id, organizationId },
     });
     if (!secret) {
       throw new NotFoundException(`Secret ${id} not found`);
     }
+    return secret;
+  }
+
+  async getSecret(organizationId: string, id: string): Promise<SecretResponse> {
+    const secret = await this.getSecretEntity(organizationId, id);
     const versions = await this.versionRepository.find({
       where: { organizationId, secretId: secret.id },
       order: { versionNumber: 'DESC' },
@@ -351,7 +359,7 @@ export class KeyVaultService {
     ipAddress?: string,
     userAgent?: string,
   ): Promise<SecretResponse> {
-    const secret = await this.getSecret(organizationId, secretId);
+    const secret = await this.getSecretEntity(organizationId, secretId);
     if (secret.status !== SecretStatus.ACTIVE) {
       throw new BadRequestException(`Secret ${secretId} is not active`);
     }
@@ -413,14 +421,14 @@ export class KeyVaultService {
     organizationId: string,
     secretId: string,
   ): Promise<SecretResponse> {
-    const secret = await this.getSecret(organizationId, secretId);
+    const secret = await this.getSecretEntity(organizationId, secretId);
     secret.status = SecretStatus.DISABLED;
     await this.secretRepository.save(secret);
     return this.getSecret(organizationId, secretId);
   }
 
   async deleteSecret(organizationId: string, secretId: string): Promise<void> {
-    const secret = await this.getSecret(organizationId, secretId);
+    const secret = await this.getSecretEntity(organizationId, secretId);
     await this.secretRepository.remove(secret);
   }
 

@@ -15,7 +15,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MultiCloudOrchestrationService } from './services/multi-cloud.service';
-import { CreateCloudProviderDto } from './dto/create-cloud-provider.dto';
+import { CreateCloudProviderDto, UpdateCloudProviderDto } from './dto/create-cloud-provider.dto';
 import { CreateDeploymentStrategyDto } from './dto/create-deployment-strategy.dto';
 import { DeploymentStatus, CloudProviderType } from './entities';
 
@@ -43,14 +43,14 @@ export class MultiCloudOrchestrationController {
     @Request() req,
     @Query('status') status?: string,
     @Query('type') type?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getCloudProviders(req.user.organizationId, {
       status,
       type: type as CloudProviderType,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: parseInt(page, 10) || 1,
+      limit: parseInt(limit, 10) || 20,
     });
   }
 
@@ -65,7 +65,7 @@ export class MultiCloudOrchestrationController {
   async updateProvider(
     @Request() req,
     @Param('id') id: string,
-    @Body() data: Partial<CreateCloudProviderDto>,
+    @Body() data: UpdateCloudProviderDto,
   ) {
     return this.service.updateCloudProvider(req.user.organizationId, id, data);
   }
@@ -118,14 +118,14 @@ export class MultiCloudOrchestrationController {
     @Request() req,
     @Query('status') status?: string,
     @Query('type') type?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getDeploymentStrategies(req.user.organizationId, {
       status: status as any,
       type,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: parseInt(page, 10) || 1,
+      limit: parseInt(limit, 10) || 20,
     });
   }
 

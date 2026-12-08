@@ -369,6 +369,9 @@ export class AIAgentTaskEntity {
   @JoinColumn({ name: 'agent_id' })
   agent: AIAgentEntity;
 
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy: string;
+
   @Column({ name: 'agent_type', type: 'simple-enum', enum: AgentType })
   agentType: AgentType;
 

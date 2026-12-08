@@ -54,6 +54,25 @@ export class CreateVentureDto {
   notes?: string;
 }
 
+export class PartnerEntryDto {
+  @IsString()
+  partner_name!: string;
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  ownership_pct!: number;
+
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  contribution_amount?: number;
+
+  @IsString()
+  @IsOptional()
+  partner_type?: string;
+}
+
 export class AddPartnerDto {
   @IsString()
   partner_name!: string;
@@ -71,6 +90,13 @@ export class AddPartnerDto {
   @IsBoolean()
   @IsOptional()
   is_operating_partner?: boolean;
+
+  /** Bulk assignment of the full partner roster of a venture. */
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PartnerEntryDto)
+  @IsOptional()
+  partners?: PartnerEntryDto[];
 }
 
 export class ContributeDto {

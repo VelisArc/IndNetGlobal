@@ -52,7 +52,7 @@ export class ReconciliationEngineService {
   async listJobs(
     organizationId: string,
     options: {
-      status?: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+      status?: string;
       limit?: number;
     } = {},
   ): Promise<ReconciliationJob[]> {
@@ -187,7 +187,10 @@ export class ReconciliationEngineService {
 
       return {
         job,
-        summary,
+        summary: {
+          ...summary,
+          duration_seconds: Math.round((Date.now() - startTime) / 1000),
+        },
         results: results.slice(0, 100), // Return first 100 results
       };
     } catch (error) {
@@ -238,7 +241,7 @@ export class ReconciliationEngineService {
   async listResults(
     jobId: string,
     options: {
-      status?: 'match' | 'create' | 'update' | 'skip' | 'error';
+      status?: string;
       limit?: number;
     } = {},
   ): Promise<ReconciliationResult[]> {

@@ -43,4 +43,20 @@ export class CreateComplianceViolationDto {
   @IsOptional()
   @IsString()
   owner_name?: string;
+
+  @IsOptional()
+  @IsString()
+  investigation_report?: string;
+
+  @IsOptional()
+  @IsString()
+  root_cause?: string;
+
+  @IsOptional()
+  @IsString()
+  corrective_action?: string;
+
+  @IsOptional()
+  @IsDateString()
+  resolution_date?: string;
 }

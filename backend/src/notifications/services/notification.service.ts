@@ -548,6 +548,48 @@ export class NotificationService {
     return saved;
   }
 
+  /**
+   * Backwards-compatible alias for `createNotification`.
+   *
+   * Domain services written against an earlier generation call
+   * `notificationService.create({ ... message })`; the canonical shape uses
+   * `body`. Both spellings are accepted so the payload contract stays single
+   * source of truth here.
+   */
+  async create(data: {
+    userId: string;
+    type: string;
+    title: string;
+    body?: string;
+    message?: string;
+    priority?: string;
+    action_data?: Record<string, any>;
+  }): Promise<Notification> {
+    return this.createNotification({
+      userId: data.userId,
+      type: data.type,
+      title: data.title,
+      body: data.body ?? data.message ?? '',
+      priority: data.priority,
+      action_data: data.action_data,
+    });
+  }
+
+  /**
+   * Alias used by services that call `notificationService.send({ ... })`.
+   */
+  async send(data: {
+    userId: string;
+    type: string;
+    title: string;
+    body?: string;
+    message?: string;
+    priority?: string;
+    action_data?: Record<string, any>;
+  }): Promise<Notification> {
+    return this.create(data);
+  }
+
   async markAsRead(
     notificationId: string,
     userId: string,

@@ -543,7 +543,7 @@ export class TimeTrackingService {
       byType[e.type] = (byType[e.type] ?? 0) + 1;
       if (e.type === 'overtime') overtimeHours += Number(e.hours);
       else regularHours += Number(e.hours);
-      if (e.status === 'submitted' || e.status === 'draft') pending++;
+      if (e.status === 'submitted' || e.status === 'open') pending++;
       else if (e.status === 'approved') approved++;
       else if (e.status === 'rejected') rejected++;
     }

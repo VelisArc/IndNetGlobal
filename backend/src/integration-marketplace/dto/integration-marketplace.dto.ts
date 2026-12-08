@@ -1571,10 +1571,10 @@ export class CreateConnectorDto {
   @Type(() => AuthenticationConfigDto)
   authentication: AuthenticationConfigDto;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'API connection settings mapped to baseConfig' })
   @ValidateNested()
   @Type(() => BaseConfigDto)
-  config: BaseConfigDto;
+  baseConfig: BaseConfigDto;
 
   @ApiProperty()
   @IsArray()
@@ -1684,7 +1684,7 @@ export class UpdateConnectorDto {
   @IsOptional()
   @ValidateNested()
   @Type(() => BaseConfigDto)
-  config?: BaseConfigDto;
+  baseConfig?: BaseConfigDto;
 
   @ApiPropertyOptional()
   @IsOptional()

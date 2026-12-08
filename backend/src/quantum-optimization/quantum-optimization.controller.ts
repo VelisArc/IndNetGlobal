@@ -43,14 +43,14 @@ export class QuantumOptimizationController {
     @Request() req,
     @Query('status') status?: string,
     @Query('type') type?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page: string | number = 1,
+    @Query('limit') limit: string | number = 20,
   ) {
     return this.service.getJobs(req.user.organizationId, {
       status: status as any,
       type: type as any,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
     });
   }
 

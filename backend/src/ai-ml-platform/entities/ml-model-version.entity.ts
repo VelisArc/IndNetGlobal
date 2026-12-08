@@ -28,7 +28,7 @@ export class MLModelVersion {
   @Index()
   modelId: string;
 
-  @ManyToOne(() => MLModel, (model) => model.versions)
+  @ManyToOne(() => MLModel, (model) => model.version)
   @JoinColumn({ name: 'modelId' })
   model: MLModel;
 

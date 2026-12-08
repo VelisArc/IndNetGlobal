@@ -6,7 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { RevenueForecast } from './entities/revenue-forecast.entity';
@@ -412,7 +412,7 @@ export class RevenueForecastService {
       where: {
         organization_id: orgId,
         revenue_forecast_id: forecastId,
-        id: scenarioIds,
+        id: In(scenarioIds),
       },
     });
 

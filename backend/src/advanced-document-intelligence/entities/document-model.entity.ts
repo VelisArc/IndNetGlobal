@@ -193,6 +193,18 @@ export class DocumentModel {
   @Column({ type: 'simple-json', default: '{}' })
   metadata: Record<string, unknown>;
 
+  @Column({ type: 'boolean', default: true })
+  isActive: boolean;
+
+  @Column({ type: 'simple-json', default: '{}' })
+  performanceMetrics: {
+    totalProcessed: number;
+    averageAccuracy: number;
+    averageProcessingTime: number;
+    errorCount: number;
+    lastUsedAt: string | null;
+  };
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

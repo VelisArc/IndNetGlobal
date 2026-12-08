@@ -15,6 +15,8 @@ export enum MLPipelineStatus {
   FAILED = 'failed',
   PAUSED = 'paused',
   CANCELLED = 'cancelled',
+  QUEUED = 'queued',
+  VALIDATED = 'validated',
 }
 
 export enum MLPipelineType {
@@ -56,6 +58,42 @@ export class MLPipeline {
 
   @Column({ type: 'jsonb' })
   definition: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  dagDefinition?: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  defaultParameters?: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  parameterSchema?: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  resources?: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  schedulingConfig?: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  notificationConfig?: Record<string, any>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  retryConfig?: Record<string, any>;
+
+  @Column({ type: 'uuid', nullable: true })
+  modelId?: string;
+
+  @Column({ type: 'boolean', default: false })
+  isTemplate: boolean;
+
+  @Column({ type: 'uuid', nullable: true })
+  templateId?: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  tags?: string[];
+
+  @Column({ type: 'jsonb', nullable: true })
+  metadata?: Record<string, any>;
 
   @Column({ type: 'jsonb', nullable: true })
   triggers: Record<string, any>;

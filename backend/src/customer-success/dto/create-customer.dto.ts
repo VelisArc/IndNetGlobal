@@ -2,7 +2,7 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
-  IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -12,7 +12,16 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CustomerSegment, CustomerStatus, CustomerHealth } from '../entities/customer.entity';
+import {
+  CUSTOMER_SEGMENTS,
+  CUSTOMER_STATUSES,
+  CUSTOMER_HEALTH,
+} from '../entities/customer.entity';
+import type {
+  CustomerSegment,
+  CustomerStatus,
+  CustomerHealth,
+} from '../entities/customer.entity';
 
 export class CreateCustomerInteractionDto {
   @IsString()
@@ -404,17 +413,17 @@ export class CustomerQueryDto {
   @IsOptional()
   q?: string;
 
-  @IsEnum(CustomerStatus, { each: true })
+  @IsIn(CUSTOMER_STATUSES, { each: true })
   @IsArray()
   @IsOptional()
   status?: CustomerStatus[];
 
-  @IsEnum(CustomerSegment, { each: true })
+  @IsIn(CUSTOMER_SEGMENTS, { each: true })
   @IsArray()
   @IsOptional()
   segment?: CustomerSegment[];
 
-  @IsEnum(CustomerHealth, { each: true })
+  @IsIn(CUSTOMER_HEALTH, { each: true })
   @IsArray()
   @IsOptional()
   health_score?: CustomerHealth[];

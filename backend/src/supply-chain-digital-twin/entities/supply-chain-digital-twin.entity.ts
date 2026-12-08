@@ -31,7 +31,7 @@ export class SCDTNetworkNode {
   organization: Organization;
 
   @Column({ type: 'varchar', length: 50 })
-  node_type: 'supplier' | 'manufacturing' | 'warehouse' | 'distribution_center' | 'cross_dock' | 'retail' | 'customer' | 'port' | 'transport_hub' | 'virtual';
+  node_type: 'supplier' | 'manufacturing' | 'warehouse' | 'distribution_center' | 'cross_dock' | 'retail' | 'customer' | 'port' | 'transport_hub' | 'virtual' | 'factory' | 'store';
 
   @Column({ type: 'varchar', length: 200 })
   external_id: string; // Reference to supplier_id, warehouse_id, etc;
@@ -154,7 +154,7 @@ export class SCDTNetworkEdge {
   target: SCDTNetworkNode;
 
   @Column({ type: 'varchar', length: 50 })
-  edge_type: 'road' | 'rail' | 'sea' | 'air' | 'pipeline' | 'conveyor' | 'virtual' | 'multi_modal';
+  edge_type: 'road' | 'rail' | 'sea' | 'air' | 'pipeline' | 'conveyor' | 'virtual' | 'multi_modal' | 'warehouse_customer';
 
   @Column({ type: 'simple-json', default: '{}' })
   transport_mode: {
@@ -503,7 +503,7 @@ export class SCDTOptimizationRun {
   name: string;
 
   @Column({ type: 'varchar', length: 50 })
-  optimization_type: 'network_design' | 'inventory_optimization' | 'transport_optimization' | 'production_scheduling' | 'supplier_selection' | 'risk_mitigation' | 'multi_objective';
+  optimization_type: 'network_design' | 'inventory_optimization' | 'transport_optimization' | 'production_scheduling' | 'supplier_selection' | 'risk_mitigation' | 'multi_objective' | 'multi_echelon' | 'supplier_allocation' | 'carbon_optimization';
 
   @Column({ type: 'simple-json', default: '{}' })
   problem_definition: {
@@ -515,7 +515,7 @@ export class SCDTOptimizationRun {
 
   @Column({ type: 'simple-json', default: '{}' })
   solver_config: {
-    solver: 'cbc' | 'gurobi' | 'cplex' | 'ortools' | 'custom';
+    solver: 'cbc' | 'gurobi' | 'cplex' | 'ortools' | 'custom' | 'glpk' | 'highs' | 'genetic' | 'simulated_annealing';
     time_limit_seconds: number;
     gap_tolerance: number;
     threads: number;
@@ -602,10 +602,10 @@ export class SCDTAlert {
   product_id: string;
 
   @Column({ type: 'varchar', length: 50 })
-  alert_type: 'inventory_stockout' | 'inventory_excess' | 'capacity_exceeded' | 'lead_time_violation' | 'cost_overrun' | 'service_level_breach' | 'quality_issue' | 'disruption' | 'demand_anomaly' | 'supplier_risk' | 'transport_delay' | 'carbon_threshold';
+  alert_type: 'inventory_stockout' | 'inventory_excess' | 'capacity_exceeded' | 'lead_time_violation' | 'cost_overrun' | 'service_level_breach' | 'quality_issue' | 'disruption' | 'demand_anomaly' | 'supplier_risk' | 'transport_delay' | 'carbon_threshold' | 'optimization_trigger_demand_spike' | 'optimization_trigger_inventory_stockout' | 'optimization_trigger_capacity_constraint' | 'optimization_trigger_transport_delay' | 'optimization_trigger_supply_disruption';
 
   @Column({ type: 'varchar', length: 20 })
-  severity: 'info' | 'warning' | 'critical' | 'emergency';
+  severity: 'info' | 'warning' | 'critical' | 'emergency' | 'low' | 'medium' | 'high';
 
   @Column({ type: 'varchar', length: 300 })
   title: string;
@@ -690,7 +690,10 @@ export class SCDTDashboard {
   @Column({ type: 'varchar', length: 300 })
   name: string;
 
-  @Column({ type: 'varchar', length: 50 })
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ type: 'varchar', length: 50, default: 'operations' })
   dashboard_type: 'executive' | 'operations' | 'planning' | 'risk' | 'sustainability' | 'financial' | 'custom';
 
   @Column({ type: 'simple-json', default: '{}' })
@@ -722,4 +725,7 @@ export class SCDTDashboard {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'configuration', type: 'jsonb', nullable: true })
+  configuration: any;
 }

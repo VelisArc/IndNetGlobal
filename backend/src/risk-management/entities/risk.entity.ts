@@ -124,4 +124,9 @@ export class Risk {
 
   @UpdateDateColumn({ type: Date })
   updated_at: Date;
+
+  @Column({ name: 'incidents', type: 'jsonb', nullable: true })
+  incidents: any;
+  @Column({ name: 'mitigations', type: 'jsonb', nullable: true })
+  mitigations: any;
 }

@@ -17,6 +17,8 @@ import {
   ComplianceStatus,
   TransmissionStatus,
   ValidationLevel,
+  RuleStatus,
+  RuleType,
 } from '../entities';
 import {
   CreateEinvoiceDocumentDto,
@@ -153,7 +155,7 @@ export class EinvoicingComplianceService {
     const doc = await this.findDocumentById(organizationId, documentId);
 
     const rules = await this.ruleRepository.find({
-      where: { organizationId, status: 'active' },
+      where: { organizationId, status: RuleStatus.ACTIVE },
       order: { priority: 'ASC' },
     });
 
@@ -232,7 +234,7 @@ export class EinvoicingComplianceService {
   private validateGST(doc: EinvoiceDocument, level: ValidationLevel): boolean {
     if (doc.invoiceFormat === 'gst_inv_01' || doc.invoiceFormat === 'gst_inv_02') {
       if (!doc.gstin) return false;
-      if (level === ValidationLevel.STRICT || level === ValidationLevel.COMPLIANCE) {
+      if (level === ValidationLevel.STRICT || level === ValidationLevel.FULL) {
         if (!doc.pan) return false;
         if (!doc.hsnCode && !doc.sacCode) return false;
       }
@@ -340,9 +342,10 @@ export class EinvoicingComplianceService {
     try {
       const rule = this.ruleRepository.create({
         ...createDto,
+        ruleType: createDto.ruleType as RuleType,
         organizationId,
         ruleId,
-        status: 'active',
+        status: RuleStatus.ACTIVE,
         updatedById: userId,
       });
       return await this.ruleRepository.save(rule);

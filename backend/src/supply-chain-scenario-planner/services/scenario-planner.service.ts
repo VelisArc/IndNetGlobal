@@ -396,7 +396,7 @@ export class ScenarioPlannerService implements OnModuleInit {
 
   private async runQuickSimulation(model: ScenarioModel, scenario: SupplyChainScenario): Promise<Record<string, any>> {
     return model.simulate({
-      timeHorizon: 'immediate',
+      timeHorizon: TimeHorizon.IMMEDIATE,
       shockDefinition: scenario.shockDefinition,
       severity: scenario.severity,
       simplified: true,
@@ -1208,10 +1208,18 @@ class ScenarioModel {
     return {
       totalCostChange: ((last.costs?.inventory + last.costs?.transportation + last.costs?.production) -
         (first.costs?.inventory + first.costs?.transportation + first.costs?.production)) || 0,
-      avgServiceLevel: timeSeries.reduce((sum, t) => sum + Object.values(t.serviceLevels || {}).reduce((a, b) => a + b, 0) /
-        Math.max(1, Object.keys(t.serviceLevels || {}).length), 0) / timeSeries.length,
-      maxInventoryLevel: Math.max(...timeSeries.map(t => Object.values(t.inventoryLevels || {}).reduce((a, b) => a + b, 0))),
-      maxRisk: Math.max(...timeSeries.map(t => Math.max(...Object.values(t.risks || {})))),
+      avgServiceLevel: timeSeries.reduce((sum, t) => {
+        const vals = Object.values((t.serviceLevels || {}) as Record<string, number>);
+        return sum + vals.reduce((a, b) => a + Number(b || 0), 0) / Math.max(1, vals.length);
+      }, 0) / timeSeries.length,
+      maxInventoryLevel: Math.max(...timeSeries.map(t => {
+        const vals = Object.values((t.inventoryLevels || {}) as Record<string, number>);
+        return vals.reduce((a, b) => a + Number(b || 0), 0);
+      })),
+      maxRisk: Math.max(...timeSeries.map(t => {
+        const vals = Object.values((t.risks || {}) as Record<string, number>).map(Number);
+        return vals.length ? Math.max(...vals) : 0;
+      })),
     };
   }
 

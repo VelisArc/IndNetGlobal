@@ -227,7 +227,7 @@ export class FederationService {
         tracing_sampling_rate: 0.1,
       },
       analytics: { enabled: true, dashboards: [], alerts: [] },
-    });
+    } as Record<string, any>);
 
     return this.gatewayRepo.save(gateway);
   }

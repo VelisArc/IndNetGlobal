@@ -145,7 +145,7 @@ describe('calibration-math.util', () => {
         { result: 'pass', oot: false },
       ], null);
       expect(r.interval_days).toBe(110);
-      const r2 = adjustInterval(100, 'C', Array.from({ length: 6 }, () => ({ result: 'pass' as const, oot: false })), null);
+      const r2 = adjustInterval(100, 'C', Array.from({ length: 6 }, () => ({ result: 'pass' as const, oot: false })), null, 100);
       expect(r2.interval_days).toBe(100); // cap at configured
     });
     it('shortens on adverse drift even without OOT', () => {

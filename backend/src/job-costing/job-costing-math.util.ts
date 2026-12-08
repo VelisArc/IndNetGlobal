@@ -38,8 +38,14 @@ export function summarizeCosts(entries: CostEntry[]): CostSummary {
   };
   for (const entry of entries || []) {
     const amount = Math.max(0, Number(entry.amount) || 0);
-    if (entry.type in summary && entry.type !== 'total') {
-      summary[entry.type as keyof Omit<CostSummary, 'total'>] += amount;
+    if (
+      entry.type === 'material' ||
+      entry.type === 'labour' ||
+      entry.type === 'overhead' ||
+      entry.type === 'subcontract' ||
+      entry.type === 'expense'
+    ) {
+      summary[entry.type] += amount;
     }
     summary.total += amount;
   }

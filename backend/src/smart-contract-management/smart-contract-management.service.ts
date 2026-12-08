@@ -107,30 +107,30 @@ export class SmartContractManagementService {
     actorId?: string,
   ): Promise<SmartContract> {
     const existing = await this.contractRepo.findOne({
-      where: { contract_code: dto.contract_code, organization_id: orgId, is_active: true },
+      where: { contractCode: dto.contract_code, organizationId: orgId, isActive: true },
     });
     if (existing) {
       throw new ConflictException(`Contract code ${dto.contract_code} already exists`);
     }
 
     const contract = this.contractRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       name: dto.name,
       description: dto.description || null,
-      contract_code: dto.contract_code,
-      contract_type: dto.contract_type,
+      contractCode: dto.contract_code,
+      contractType: dto.contract_type,
       language: dto.language,
-      source_code: dto.source_code,
-      compiler_version: dto.compiler_version || null,
-      constructor_args: dto.constructor_args || {},
+      sourceCode: dto.source_code,
+      compilerVersion: dto.compiler_version || null,
+      constructorArgs: dto.constructor_args || {},
       network: dto.network || null,
       parties: dto.parties || [],
       metadata: dto.metadata || {},
       tags: dto.tags || [],
       status: ContractStatus.DRAFT,
-      created_by: actorId || '',
-      created_by_name: '',
-    } as any);
+      createdBy: actorId || '',
+      createdByName: '',
+    });
 
     const saved: SmartContract = await this.contractRepo.save(contract);
     await this.log(orgId, actorId, 'scm.contract.created', 'scm_smart_contract', saved.id, {
@@ -193,7 +193,7 @@ export class SmartContractManagementService {
 
   async getContract(orgId: string, id: string): Promise<SmartContract> {
     const contract = await this.contractRepo.findOne({
-      where: { id, organization_id: orgId, is_active: true },
+      where: { id, organizationId: orgId, isActive: true },
     });
     if (!contract) throw new NotFoundException('Smart contract not found');
     return contract;
@@ -236,7 +236,7 @@ export class SmartContractManagementService {
 
   async getContractSummary(orgId: string): Promise<ContractSummary> {
     const contracts = await this.contractRepo.find({
-      where: { organization_id: orgId, is_active: true },
+      where: { organizationId: orgId, isActive: true },
     });
 
     const byStatus: Record<ContractStatus, number> = {
@@ -306,14 +306,14 @@ export class SmartContractManagementService {
     const contract = await this.getContract(orgId, dto.contract_id);
 
     const deployment = this.deploymentRepo.create({
-      organization_id: orgId,
-      contract_id: dto.contract_id,
-      contract_name: contract.name,
+      organizationId: orgId,
+      contractId: dto.contract_id,
+      contractName: contract.name,
       status: DeploymentStatus.PENDING,
       network: dto.network,
-      deployer_address: dto.deployer_address || null,
-      constructor_args: dto.constructor_args || {},
-    } as any);
+      deployerAddress: dto.deployer_address || null,
+      constructorArgs: dto.constructor_args || {},
+    });
 
     const saved: ContractDeployment = await this.deploymentRepo.save(deployment);
     await this.log(orgId, actorId, 'scm.deployment.created', 'scm_contract_deployment', saved.id, {
@@ -364,7 +364,7 @@ export class SmartContractManagementService {
 
   async getDeploymentSummary(orgId: string): Promise<DeploymentSummary> {
     const deployments = await this.deploymentRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<DeploymentStatus, number> = {
@@ -419,16 +419,16 @@ export class SmartContractManagementService {
     const contract = await this.getContract(orgId, dto.contract_id);
 
     const execution = this.executionRepo.create({
-      organization_id: orgId,
-      contract_id: dto.contract_id,
-      contract_name: contract.name,
-      contract_address: contract.contractAddress,
-      function_name: dto.function_name,
-      function_args: dto.function_args || [],
+      organizationId: orgId,
+      contractId: dto.contract_id,
+      contractName: contract.name,
+      contractAddress: contract.contractAddress,
+      functionName: dto.function_name,
+      functionArgs: dto.function_args || [],
       status: ExecutionStatus.PENDING,
-      executed_by: actorId || null,
+      executedBy: actorId || null,
       events: [],
-    } as any);
+    });
 
     const saved: ContractExecution = await this.executionRepo.save(execution);
     await this.log(orgId, actorId, 'scm.execution.created', 'scm_contract_execution', saved.id, {
@@ -484,7 +484,7 @@ export class SmartContractManagementService {
 
   async getExecutionSummary(orgId: string): Promise<ExecutionSummary> {
     const executions = await this.executionRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<ExecutionStatus, number> = {
@@ -523,7 +523,7 @@ export class SmartContractManagementService {
     actorId?: string,
   ): Promise<ContractAudit> {
     const contract = await this.contractRepo.findOne({
-      where: { id: dto.contract_id, organization_id: orgId, is_active: true },
+      where: { id: dto.contract_id, organizationId: orgId, isActive: true },
     });
     if (!contract) throw new NotFoundException('Smart contract not found');
 
@@ -535,24 +535,24 @@ export class SmartContractManagementService {
     const infoCount = findings.filter((f: any) => f.severity === 'info').length;
 
     const audit = this.auditRepo.create({
-      organization_id: orgId,
-      contract_id: dto.contract_id,
-      contract_name: contract.name,
-      contract_address: contract.contractAddress,
-      audit_type: dto.audit_type,
+      organizationId: orgId,
+      contractId: dto.contract_id,
+      contractName: contract.name,
+      contractAddress: contract.contractAddress,
+      auditType: dto.audit_type,
       status: AuditStatus.IN_PROGRESS,
       auditor: dto.auditor || null,
       summary: dto.summary || null,
       findings,
-      critical_count: criticalCount,
-      high_count: highCount,
-      medium_count: mediumCount,
-      low_count: lowCount,
-      info_count: infoCount,
-      report_url: dto.report_url || null,
+      criticalCount,
+      highCount,
+      mediumCount,
+      lowCount,
+      infoCount,
+      reportUrl: dto.report_url || null,
       metadata: dto.metadata || {},
-      started_at: new Date(),
-    } as any);
+      startedAt: new Date(),
+    });
 
     const saved: ContractAudit = await this.auditRepo.save(audit);
     await this.log(orgId, actorId, 'scm.audit.created', 'scm_contract_audit', saved.id, {
@@ -608,7 +608,7 @@ export class SmartContractManagementService {
 
   async getAuditSummary(orgId: string): Promise<AuditSummary> {
     const audits = await this.auditRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<AuditStatus, number> = {
@@ -642,7 +642,7 @@ export class SmartContractManagementService {
     actorId?: string,
   ): Promise<ContractAudit> {
     const audit = await this.auditRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!audit) throw new NotFoundException('Contract audit not found');
 

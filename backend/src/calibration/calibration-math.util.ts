@@ -164,7 +164,18 @@ export function evaluateAsFound(
   let worst: (typeof point_results)[number] | null = null;
   for (const r of point_results) {
     if (r.deviation == null) continue;
-    if (!worst || Math.abs(r.deviation) > Math.abs(worst.deviation ?? 0)) worst = r;
+    if (!worst) {
+      worst = r;
+      continue;
+    }
+    // An out-of-tolerance point always outranks a conforming point.
+    if (r.oot !== worst.oot) {
+      if (r.oot) worst = r;
+      continue;
+    }
+    if (Math.abs(r.deviation) > Math.abs(worst.deviation ?? 0)) {
+      worst = r;
+    }
   }
   const maxDev = worst?.deviation ?? null;
   const maxPct =
@@ -248,8 +259,13 @@ export function adjustInterval(
   riskClass: CalRiskClass,
   recentEvents: Array<{ result: CalEventResult; oot: boolean }>,
   driftSlope: number | null,
+  maxIntervalDays?: number,
 ): { interval_days: number; reason: string } {
   const base = Math.max(30, Math.round(configuredDays));
+  const ceiling =
+    maxIntervalDays != null && Number.isFinite(maxIntervalDays)
+      ? Math.max(30, Math.round(maxIntervalDays))
+      : Math.max(base, Math.round(base * 1.5));
   const recent = recentEvents.slice(-5);
   if (recent.some((e) => e.oot || e.result === 'fail')) {
     const shortened = Math.max(30, Math.round(base * 0.75));
@@ -261,7 +277,7 @@ export function adjustInterval(
   }
   const cleanPasses = recent.filter((e) => !e.oot && e.result === 'pass').length;
   if (riskClass !== 'A' && recent.length >= 3 && cleanPasses === recent.length) {
-    const lengthened = Math.min(base, Math.round(base * 1.1));
+    const lengthened = Math.min(ceiling, Math.round(base * 1.1));
     if (lengthened > base) {
       return { interval_days: lengthened, reason: 'lengthened: stable clean history' };
     }
@@ -308,7 +324,11 @@ export function summarizeInstruments(
 
 /** Validate a calibration point list coming from the API. */
 export function parseCalPoints(raw: unknown): CalPoint[] {
-  if (!Array.isArray(raw) || !raw.length) return [];
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    throw new Error('points must be an array');
+  }
+  if (!raw.length) return [];
   if (raw.length > 50) {
     throw new Error('a calibration event supports at most 50 points');
   }

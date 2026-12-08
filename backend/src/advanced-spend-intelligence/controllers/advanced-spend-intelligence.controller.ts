@@ -183,10 +183,7 @@ export class AdvancedSpendIntelligenceController {
   @ApiOperation({ summary: 'Get ML model by ID' })
   @ApiResponse({ status: 200, type: SpendIntelligenceModel })
   async getModel(@Param('id') id: string): Promise<SpendIntelligenceModel> {
-    return this.service.modelRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'createdBy'],
-    });
+    return this.service.getModel(id);
   }
 
   @Post('models/:id/train')

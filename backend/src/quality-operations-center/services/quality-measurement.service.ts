@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -13,7 +14,7 @@ import { requireString } from '../../utils/validation.util';
 
 @Injectable()
 export class QualityMeasurementService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(QualityMeasurementService.name);
 
   constructor(
     @InjectRepository(QualityMeasurement)
@@ -31,10 +32,10 @@ export class QualityMeasurementService {
     const featureName = requireString(dto.feature_name, 'feature_name', { min: 1, max: 100 });
 
     // Determine disposition based on specifications
-    let disposition = 'pass';
-    if (dto.specification_min !== undefined && dto.measurement_value < dto.specification_min) {
+    let disposition: 'pass' | 'fail' | 'conditional' | 'requires_review' = 'pass';
+    if (dto.specification_min !== undefined && dto.measured_value < dto.specification_min) {
       disposition = 'fail';
-    } else if (dto.specification_max !== undefined && dto.measurement_value > dto.specification_max) {
+    } else if (dto.specification_max !== undefined && dto.measured_value > dto.specification_max) {
       disposition = 'fail';
     }
 
@@ -46,25 +47,25 @@ export class QualityMeasurementService {
       inspection_id: dto.inspection_id || null,
       ncr_id: dto.ncr_id || null,
       feature_name: featureName,
-      measured_value: dto.measurement_value,
-      specification_min: dto.specification_min,
-      specification_max: dto.specification_max,
-      tolerance: dto.tolerance,
+      measured_value: dto.measured_value,
+      specification_min: dto.specification_min ?? null,
+      specification_max: dto.specification_max ?? null,
+      tolerance: dto.tolerance ?? null,
       result_status: 'within', // Will be updated based on spec checks
       disposition,
       measurement_date: dto.measurement_date || new Date(),
       measurement_method: dto.measurement_method || 'manual',
-      instrument_id: dto.instrument_id,
-      operator_name: dto.operator_name,
-      operator_id: dto.operator_id,
+      instrument_id: dto.instrument_id ?? null,
+      operator_name: dto.operator_name || '',
+      operator_id: dto.operator_id ?? null,
       measurement_conditions: dto.measurement_conditions || {},
     });
 
     // Update result status
     if (dto.specification_min !== undefined || dto.specification_max !== undefined) {
-      const isWithin = (dto.specification_min === undefined || dto.measurement_value >= dto.specification_min) &&
-                       (dto.specification_max === undefined || dto.measurement_value <= dto.specification_max);
-      measurement.result_status = isWithin ? 'within' : 'outside';
+      const isWithin = (dto.specification_min === undefined || dto.measured_value >= dto.specification_min) &&
+                       (dto.specification_max === undefined || dto.measured_value <= dto.specification_max);
+      measurement.result_status = isWithin ? 'within' : 'out_of_spec';
     }
 
     const saved = await this.measurementRepo.save(measurement);
@@ -149,17 +150,17 @@ export class QualityMeasurementService {
     }
 
     if (dto.sku) measurement.sku = dto.sku;
-    if (dto.itemName) measurement.item_name = dto.item_name;
+    if (dto.item_name) measurement.item_name = dto.item_name;
     if (dto.lot_number !== undefined) measurement.lot_number = dto.lot_number;
     if (dto.inspection_id !== undefined) measurement.inspection_id = dto.inspection_id;
     if (dto.ncr_id !== undefined) measurement.ncr_id = dto.ncr_id;
     if (dto.feature_name) measurement.feature_name = dto.feature_name;
-    if (dto.measurement_value !== undefined) {
-      measurement.measured_value = dto.measurement_value;
+    if (dto.measured_value !== undefined) {
+      measurement.measured_value = dto.measured_value;
       // Recalculate disposition
-      if (dto.specification_min !== undefined && dto.measurement_value < dto.specification_min) {
+      if (dto.specification_min !== undefined && dto.measured_value < dto.specification_min) {
         measurement.disposition = 'fail';
-      } else if (dto.specification_max !== undefined && dto.measurement_value > dto.specification_max) {
+      } else if (dto.specification_max !== undefined && dto.measured_value > dto.specification_max) {
         measurement.disposition = 'fail';
       }
     }

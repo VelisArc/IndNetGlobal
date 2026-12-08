@@ -317,7 +317,7 @@ export class GeneratePaymentFileDto {
   fileName!: string;
 
   @IsArray()
-  @IsUUID({ each: true })
+  @IsUUID('4', { each: true })
   paymentInstructionIds!: string[];
 
   @IsString()

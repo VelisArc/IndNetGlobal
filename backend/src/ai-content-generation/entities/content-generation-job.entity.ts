@@ -15,9 +15,11 @@ import { User } from '../../iam/entities/user.entity';
 export enum JobStatus {
   PENDING = 'pending',
   QUEUED = 'queued',
+  PROCESSING = 'processing',
   GENERATING = 'generating',
   REVIEWING = 'reviewing',
   REVISING = 'revising',
+  COMPLETED = 'completed',
   APPROVED = 'approved',
   PUBLISHED = 'published',
   FAILED = 'failed',
@@ -87,6 +89,40 @@ export class ContentGenerationJob {
     constraints: Record<string, unknown>;
     examples: Array<{ input: string; output: string }>;
   };
+
+  @Column({ type: 'text' })
+  prompt: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  triggeredById: string;
+
+  @Column({ type: 'simple-json', default: '{}' })
+  context: Record<string, unknown>;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  referenceId: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  startTime: Date | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  endTime: Date | null;
+
+  @Column({ type: 'int', nullable: true })
+  duration: number | null;
+
+  @Column({ type: 'simple-json', nullable: true })
+  tokenUsage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  } | null;
+
+  @Column({ type: 'decimal', precision: 18, scale: 6, nullable: true })
+  cost: number | null;
+
+  @Column({ type: 'boolean', nullable: true })
+  success: boolean | null;
 
   @Column({ type: 'simple-json', nullable: true })
   output: {
@@ -194,4 +230,5 @@ export class ContentGenerationJob {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
+
 }

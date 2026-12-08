@@ -3,9 +3,13 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { CustomerChurn } from './customer-churn.entity';
+import { CustomerHealthSnapshot } from './customer-health.entity';
+import { CustomerSuccessPlan } from './customer-success-plan.entity';
 
 export const CUSTOMER_SEGMENTS = [
   'enterprise',
@@ -131,4 +135,16 @@ export class Customer {
 
   @UpdateDateColumn({ type: Date })
   updated_at: Date;
+
+  @Column({ name: 'interactions', type: 'jsonb', nullable: true })
+  interactions: any;
+
+  @OneToMany(() => CustomerChurn, (churn) => churn.customer)
+  churnCases: CustomerChurn[];
+
+  @OneToMany(() => CustomerHealthSnapshot, (snapshot) => snapshot.customer)
+  healthSnapshots: CustomerHealthSnapshot[];
+
+  @OneToMany(() => CustomerSuccessPlan, (plan) => plan.customer)
+  successPlans: CustomerSuccessPlan[];
 }

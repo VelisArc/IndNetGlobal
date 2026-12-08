@@ -36,15 +36,29 @@ import { NotificationService } from '../notifications/services/notification.serv
 import { ActivityService } from '../activity/activity.service';
 import { ConfigService } from '@nestjs/config';
 
+/**
+ * In-flight shape of a collaboration operation. This is the plain-object view
+ * used while transforming/buffering ops in memory; the persisted row is
+ * `CollaborationOperationEntity`. Fields present on the entity but absent here
+ * are optional so an entity can be held in an `Operation` slot (and vice versa
+ * for `DeepPartial` writes).
+ */
 interface Operation {
   id: string;
+  sessionId?: string;
   type: OperationType;
   path: (string | number)[];
   operation: Record<string, any>;
   userId: string;
   version: number;
   baseVersion: number;
-  timestamp: Date;
+  timestamp?: Date;
+  createdAt?: Date;
+  metadata?: Record<string, any>;
+  transformed?: boolean;
+  transformedOperations?: Record<string, any>[];
+  isAcknowledged?: boolean;
+  acknowledgedAt?: Date;
 }
 
 interface TransformedOperation {
@@ -160,7 +174,7 @@ export class RealtimeCollaborationEngineService {
 
     // Add creator as owner
     await this.addParticipant(saved.id, userId, userId, {
-      name: user.name || user.email,
+      name: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email,
       role: ParticipantRole.OWNER,
       color: this.generateColor(),
     });
@@ -534,8 +548,8 @@ export class RealtimeCollaborationEngineService {
   async applyOperation(
     sessionId: string,
     userId: string,
-    operation: Omit<Operation, 'id' | 'userId' | 'version' | 'baseVersion' | 'timestamp'>,
-  ): Promise<{ operation: Operation; transformed: boolean }> {
+    operation: Pick<Operation, 'type' | 'path' | 'operation'> & Partial<Pick<Operation, 'baseVersion' | 'metadata'>>,
+  ): Promise<{ operation: CollaborationOperationEntity; transformed: boolean }> {
     const session = await this.sessionRepo.findOneByOrFail({ id: sessionId });
     
     if (session.status !== SessionStatus.ACTIVE) {
@@ -554,7 +568,7 @@ export class RealtimeCollaborationEngineService {
       throw new ForbiddenException('Session is read-only');
     }
 
-    const state = this.getOrCreateSessionState(sessionId);
+    const state = await this.getOrCreateSessionState(sessionId);
     const currentVersion = state.version;
 
     // Create operation entity
@@ -624,10 +638,10 @@ export class RealtimeCollaborationEngineService {
     return { operation: finalOperation, transformed: finalOperation.transformed };
   }
 
-  private getOrCreateSessionState(sessionId: string): SessionState {
+  private async getOrCreateSessionState(sessionId: string): Promise<SessionState> {
     let state = this.sessionStates.get(sessionId);
     if (!state) {
-      const session = this.sessionRepo.findOneByOrFail({ id: sessionId });
+      const session = await this.sessionRepo.findOneByOrFail({ id: sessionId });
       state = {
         sessionId,
         version: session.currentVersion,
@@ -666,7 +680,7 @@ export class RealtimeCollaborationEngineService {
 
   private transformAgainst(
     op1: CollaborationOperationEntity,
-    op2: CollaborationOperationEntity,
+    op2: Operation,
   ): CollaborationOperationEntity {
     // Simplified operational transformation
     // In production, use a proper OT library like ShareDB or Yjs
@@ -944,7 +958,7 @@ export class RealtimeCollaborationEngineService {
       metadata: { restoredFromSnapshot: snapshotId },
     });
 
-    const state = this.getOrCreateSessionState(sessionId);
+    const state = await this.getOrCreateSessionState(sessionId);
     this.applyOperationToContent(state, restoreOp);
     state.version = restoreOp.version;
 

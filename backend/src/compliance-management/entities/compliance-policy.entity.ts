@@ -33,13 +33,13 @@ export class CompliancePolicy {
   @Column({ length: 50, default: 'draft' })
   status: 'draft' | 'pending_review' | 'approved' | 'published' | 'deprecated';
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   effective_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   review_due_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   next_review_date: Date | null;
 
   @Column({ length: 200, nullable: true })

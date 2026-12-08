@@ -160,6 +160,12 @@ export class DocumentValidation {
     cost: number;
   };
 
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  documentType: string;
+
+  @Column({ type: 'simple-json', default: '[]' })
+  rules: Array<Record<string, unknown>>;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

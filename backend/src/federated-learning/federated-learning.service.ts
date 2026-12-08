@@ -116,28 +116,28 @@ export class FederatedLearningService {
     actorId?: string,
   ): Promise<FederatedModel> {
     const existing = await this.modelRepo.findOne({
-      where: { model_code: dto.model_code, organization_id: orgId, is_active: true },
+      where: { modelCode: dto.model_code, organizationId: orgId, isActive: true },
     });
     if (existing) {
       throw new ConflictException(`Model code ${dto.model_code} already exists`);
     }
 
     const model = this.modelRepo.create({
-      organization_id: orgId,
+      organizationId: orgId,
       name: dto.name,
       description: dto.description || null,
-      model_code: dto.model_code,
-      model_type: dto.model_type,
+      modelCode: dto.model_code,
+      modelType: dto.model_type,
       status: ModelStatus.DRAFT,
       algorithm: dto.algorithm || null,
       hyperparameters: dto.hyperparameters || {},
       architecture: dto.architecture || {},
-      privacy_level: dto.privacy_level || PrivacyLevel.NONE,
-      privacy_config: dto.privacy_config || {},
+      privacyLevel: dto.privacy_level || PrivacyLevel.NONE,
+      privacyConfig: dto.privacy_config || {},
       tags: dto.tags || [],
       metadata: dto.metadata || {},
-      created_by: actorId || '',
-    } as any);
+      createdBy: actorId || '',
+    });
 
     const saved: FederatedModel = await this.modelRepo.save(model);
     await this.log(orgId, actorId, 'fl.model.created', 'fl_federated_model', saved.id, {
@@ -194,7 +194,7 @@ export class FederatedLearningService {
 
   async getModel(orgId: string, id: string): Promise<FederatedModel> {
     const model = await this.modelRepo.findOne({
-      where: { id, organization_id: orgId, is_active: true },
+      where: { id, organizationId: orgId, isActive: true },
     });
     if (!model) throw new NotFoundException('Federated model not found');
     return model;
@@ -237,7 +237,7 @@ export class FederatedLearningService {
 
   async getModelSummary(orgId: string): Promise<ModelSummary> {
     const models = await this.modelRepo.find({
-      where: { organization_id: orgId, is_active: true },
+      where: { organizationId: orgId, isActive: true },
     });
 
     const byStatus: Record<ModelStatus, number> = {
@@ -287,26 +287,26 @@ export class FederatedLearningService {
     actorId?: string,
   ): Promise<TrainingRound> {
     const model = await this.modelRepo.findOne({
-      where: { id: dto.model_id, organization_id: orgId, is_active: true },
+      where: { id: dto.model_id, organizationId: orgId, isActive: true },
     });
     if (!model) throw new NotFoundException('Federated model not found');
 
     const lastRound = await this.roundRepo.findOne({
-      where: { organization_id: orgId, model_id: dto.model_id },
+      where: { organizationId: orgId, modelId: dto.model_id },
       order: { roundNumber: 'DESC' },
     });
     const roundNumber = lastRound ? lastRound.roundNumber + 1 : 1;
 
     const round = this.roundRepo.create({
-      organization_id: orgId,
-      model_id: dto.model_id,
-      model_name: model.name,
-      round_number: roundNumber,
+      organizationId: orgId,
+      modelId: dto.model_id,
+      modelName: model.name,
+      roundNumber,
       status: RoundStatus.PENDING,
       configuration: dto.configuration || {},
-      participant_count: dto.participant_count || 0,
-      deadline_at: dto.deadline_at || null,
-    } as any);
+      participantCount: dto.participant_count || 0,
+      deadlineAt: dto.deadline_at || null,
+    });
 
     const saved: TrainingRound = await this.roundRepo.save(round);
     await this.log(orgId, actorId, 'fl.round.created', 'fl_training_round', saved.id, {
@@ -356,7 +356,7 @@ export class FederatedLearningService {
 
   async getRoundSummary(orgId: string): Promise<RoundSummary> {
     const rounds = await this.roundRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<RoundStatus, number> = {
@@ -394,36 +394,36 @@ export class FederatedLearningService {
     actorId?: string,
   ): Promise<ModelUpdate> {
     const round = await this.roundRepo.findOne({
-      where: { id: dto.round_id, organization_id: orgId },
+      where: { id: dto.round_id, organizationId: orgId },
     });
     if (!round) throw new NotFoundException('Training round not found');
 
     const existing = await this.updateRepo.findOne({
-      where: { round_id: dto.round_id, participant_id: dto.participant_id },
+      where: { roundId: dto.round_id, participantId: dto.participant_id },
     });
     if (existing) {
       throw new ConflictException('Model update already submitted for this round and participant');
     }
 
     const update = this.updateRepo.create({
-      organization_id: orgId,
-      round_id: dto.round_id,
-      round_number: round.roundNumber,
-      participant_id: dto.participant_id,
-      participant_name: dto.participant_name || null,
-      model_id: dto.model_id || null,
-      model_name: dto.model_name || null,
+      organizationId: orgId,
+      roundId: dto.round_id,
+      roundNumber: round.roundNumber,
+      participantId: dto.participant_id,
+      participantName: dto.participant_name || null,
+      modelId: dto.model_id || null,
+      modelName: dto.model_name || null,
       status: UpdateStatus.PENDING,
-      update_blob_url: dto.update_blob_url || null,
-      update_size_bytes: dto.update_size_bytes || 0,
-      local_metrics: dto.local_metrics || {},
-      local_accuracy: dto.local_accuracy || 0,
-      local_loss: dto.local_loss || 0,
-      data_samples: dto.data_samples || 0,
-      dp_noise_added: dto.dp_noise_added || {},
+      updateBlobUrl: dto.update_blob_url || null,
+      updateSizeBytes: dto.update_size_bytes || 0,
+      localMetrics: dto.local_metrics || {},
+      localAccuracy: dto.local_accuracy || 0,
+      localLoss: dto.local_loss || 0,
+      dataSamples: dto.data_samples || 0,
+      dpNoiseAdded: dto.dp_noise_added || {},
       metadata: dto.metadata || {},
-      submitted_at: new Date(),
-    } as any);
+      submittedAt: new Date(),
+    });
 
     const saved: ModelUpdate = await this.updateRepo.save(update);
     await this.log(orgId, actorId, 'fl.update.submitted', 'fl_model_update', saved.id, {
@@ -479,7 +479,7 @@ export class FederatedLearningService {
 
   async getUpdateSummary(orgId: string): Promise<UpdateSummary> {
     const updates = await this.updateRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<UpdateStatus, number> = {
@@ -517,26 +517,26 @@ export class FederatedLearningService {
     actorId?: string,
   ): Promise<ParticipantNode> {
     const existing = await this.nodeRepo.findOne({
-      where: { node_id: dto.node_id, is_active: true },
+      where: { nodeId: dto.node_id, isActive: true },
     });
     if (existing) {
       throw new ConflictException(`Node with ID ${dto.node_id} already exists`);
     }
 
     const node = this.nodeRepo.create({
-      organization_id: orgId,
-      node_id: dto.node_id,
+      organizationId: orgId,
+      nodeId: dto.node_id,
       name: dto.name,
       description: dto.description || null,
-      node_type: dto.node_type,
+      nodeType: dto.node_type,
       status: NodeStatus.ACTIVE,
-      endpoint_url: dto.endpoint_url || null,
+      endpointUrl: dto.endpoint_url || null,
       capabilities: dto.capabilities || [],
-      hardware_specs: dto.hardware_specs || {},
+      hardwareSpecs: dto.hardware_specs || {},
       location: dto.location || {},
       metadata: dto.metadata || {},
-      created_by: actorId || '',
-    } as any);
+      createdBy: actorId || '',
+    });
 
     const saved: ParticipantNode = await this.nodeRepo.save(node);
     await this.log(orgId, actorId, 'fl.node.created', 'fl_participant_node', saved.id, {
@@ -591,7 +591,7 @@ export class FederatedLearningService {
 
   async getNodeSummary(orgId: string): Promise<NodeSummary> {
     const nodes = await this.nodeRepo.find({
-      where: { organization_id: orgId, is_active: true },
+      where: { organizationId: orgId, isActive: true },
     });
 
     const byStatus: Record<NodeStatus, number> = {
@@ -629,25 +629,25 @@ export class FederatedLearningService {
     actorId?: string,
   ): Promise<AggregationJob> {
     const round = await this.roundRepo.findOne({
-      where: { id: dto.round_id, organization_id: orgId },
+      where: { id: dto.round_id, organizationId: orgId },
     });
     if (!round) throw new NotFoundException('Training round not found');
 
     const job = this.aggregationRepo.create({
-      organization_id: orgId,
-      round_id: dto.round_id,
-      round_number: round.roundNumber,
-      model_id: dto.model_id || null,
-      model_name: dto.model_name || null,
+      organizationId: orgId,
+      roundId: dto.round_id,
+      roundNumber: round.roundNumber,
+      modelId: dto.model_id || null,
+      modelName: dto.model_name || null,
       algorithm: dto.algorithm,
       status: AggregationStatus.PENDING,
-      updates_collected: 0,
-      updates_required: dto.updates_required || 0,
-      aggregation_config: dto.aggregation_config || {},
-      byzantine_detection: {},
+      updatesCollected: 0,
+      updatesRequired: dto.updates_required || 0,
+      aggregationConfig: dto.aggregation_config || {},
+      byzantineDetection: {},
       metadata: dto.metadata || {},
-      created_by: actorId || '',
-    } as any);
+      createdBy: actorId || '',
+    });
 
     const saved: AggregationJob = await this.aggregationRepo.save(job);
     await this.log(orgId, actorId, 'fl.aggregation.created', 'fl_aggregation_job', saved.id, {
@@ -698,7 +698,7 @@ export class FederatedLearningService {
 
   async getAggregationSummary(orgId: string): Promise<AggregationSummary> {
     const jobs = await this.aggregationRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<AggregationStatus, number> = {

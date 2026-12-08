@@ -1257,7 +1257,7 @@ export class SupplierDiversityService {
     return {
       processed: body.profile_ids.length,
       successful: results.length,
-      errors: errors.length,
+      failed: errors.length,
       results,
       errors: errors.length > 0 ? errors : undefined,
     };
@@ -1265,8 +1265,8 @@ export class SupplierDiversityService {
 
   async bulkExport(orgId: string, body: { categories?: string[]; status?: string; verification_status?: string }): Promise<string> {
     const profiles = await this.listProfiles(orgId, {
-      status,
-      verification: VerificationStatus,
+      status: body.status,
+      verification: body.verification_status,
       category: body.categories?.[0],
     });
     return this.exportProfilesCsv(orgId);
@@ -1325,7 +1325,7 @@ export class SupplierDiversityService {
         total: summary.total_goals,
         active: summary.active_goals,
         achieved: summary.goals_achieved,
-        at_risk: summary.active_goals - (summary.achieved || 0),
+        at_risk: summary.active_goals - (summary.goals_achieved || 0),
       },
       diversity_spend: {
         total: summary.total_spend,

@@ -70,4 +70,7 @@ export class WebhookDelivery {
 
   @CreateDateColumn()
   created_at: Date;
+
+  @Column({ name: 'metadata', type: 'jsonb', nullable: true })
+  metadata: any;
 }

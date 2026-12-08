@@ -1,62 +1,51 @@
-import { Module, Global } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
-import { EventEmitterModule } from '@nestjs/event-emitter';
-
-import { RealtimeAnalyticsService } from './services/realtime-analytics.service';
-import { RealtimeAnalyticsController } from './controllers/realtime-analytics.controller';
-
+import { RealtimeAnalyticsEngineService } from './services/realtime-analytics-engine.service';
+import { RealtimeAnalyticsEngineController } from './controllers/realtime-analytics-engine.controller';
 import {
-  DataSourceEntity,
-  MetricEntity,
-  MetricValueEntity,
-  AlertRuleEntity,
-  AlertEntity,
-  DashboardEntity,
-  DashboardWidgetEntity,
-  DashboardShareEntity,
-  ReportEntity,
-  ReportExecutionEntity,
-  QueryEntity,
-  DataLineageEntity,
-  AnomalyEntity,
-  MLModelEntity,
-  ExportEntity,
-} from './entities/analytics.entity';
+  StreamEntity,
+  StreamEventEntity,
+  StreamWindowEntity,
+  StreamAggregationEntity,
+  StreamAlertEntity,
+  StreamPatternEntity,
+  StreamProjectionEntity,
+  StreamCheckpointEntity,
+} from './entities';
+import { Organization } from '../iam/entities/organization.entity';
+import { User } from '../iam/entities/user.entity';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { BullModule } from '@nestjs/bullmq';
+import { SupplyChainDigitalTwinModule } from '../supply-chain-digital-twin/supply-chain-digital-twin.module';
+// AIAgentSwarmModule uses uppercase "AI" in export; import matches case-insensitively on Windows
+import { AIAgentSwarmModule } from '../ai-agent-swarm/ai-agent-swarm.module';
 
-import { AuthModule } from '../auth/auth.module';
-import { NotificationsModule } from '../notifications/notifications.module';
-
-@Global()
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      DataSourceEntity,
-      MetricEntity,
-      MetricValueEntity,
-      AlertRuleEntity,
-      AlertEntity,
-      DashboardEntity,
-      DashboardWidgetEntity,
-      DashboardShareEntity,
-      ReportEntity,
-      ReportExecutionEntity,
-      QueryEntity,
-      DataLineageEntity,
-      AnomalyEntity,
-      MLModelEntity,
-      ExportEntity,
+      StreamEntity,
+      StreamEventEntity,
+      StreamWindowEntity,
+      StreamAggregationEntity,
+      StreamAlertEntity,
+      StreamPatternEntity,
+      StreamProjectionEntity,
+      StreamCheckpointEntity,
+      Organization,
+      User,
     ]),
-    ScheduleModule.forRoot(),
-    EventEmitterModule.forRoot(),
-    AuthModule,
-    NotificationsModule,
+    EventEmitterModule,
+    BullModule.registerQueue(
+      { name: 'stream-processing' },
+      { name: 'stream-aggregation' },
+      { name: 'stream-alerting' },
+      { name: 'stream-checkpoint' },
+    ),
+    SupplyChainDigitalTwinModule,
+    AIAgentSwarmModule,
   ],
-  controllers: [RealtimeAnalyticsController],
-  providers: [RealtimeAnalyticsService],
-  exports: [
-    RealtimeAnalyticsService,
-    TypeOrmModule,
-  ],
+  controllers: [RealtimeAnalyticsEngineController],
+  providers: [RealtimeAnalyticsEngineService],
+  exports: [RealtimeAnalyticsEngineService],
 })
 export class RealtimeAnalyticsEngineModule {}

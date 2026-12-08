@@ -2237,3 +2237,781 @@ export const reliabilityEngineeringApi = {
     return api.post<unknown>('/private/reliability/executions/' + executionId + '/steps', body);
   },
 };
+
+/* ============================================================
+   Digital Product Passport API (EU ESPR / Battery Regulation)
+   ============================================================ */
+
+export interface ProductPassportResponse {
+  id: string;
+  organization_id: string;
+  passport_number: string;
+  product_name: string;
+  product_category: string;
+  gtin: string | null;
+  model_number: string | null;
+  serial_number: string | null;
+  manufacturer_name: string | null;
+  facility_location: string | null;
+  country_of_origin: string | null;
+  status: string;
+  compliance_frameworks: string[];
+  recycled_content_pct: number;
+  carbon_footprint_kgco2e: number;
+  durability_score: number;
+  repairability_score: number;
+  recyclability_score: number;
+  substances_of_concern: Array<{ name: string; cas_number?: string; concentration_ppm?: number; location?: string }>;
+  data_carrier: string;
+  passport_url: string | null;
+  technical_documentation: Record<string, unknown>;
+  valid_until: string | null;
+  lifecycle_event_count: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PassportListResponse {
+  passports: ProductPassportResponse[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface PassportSummary {
+  total: number;
+  active: number;
+  drafts: number;
+  categories: Array<{ category: string; count: number }>;
+}
+
+export interface CreateProductPassportInput {
+  passport_number: string;
+  product_name: string;
+  product_category?: string;
+  gtin?: string | null;
+  model_number?: string | null;
+  serial_number?: string | null;
+  manufacturer_name?: string | null;
+  facility_location?: string | null;
+  country_of_origin?: string | null;
+  compliance_frameworks?: string[];
+  recycled_content_pct?: number;
+  carbon_footprint_kgco2e?: number;
+  durability_score?: number;
+  repairability_score?: number;
+  recyclability_score?: number;
+  valid_until?: string | null;
+}
+
+export interface PassportLifecycleEventResponse {
+  id: string;
+  organization_id: string;
+  passport_id: string;
+  event_type: string;
+  description: string | null;
+  location: string | null;
+  actor_name: string | null;
+  event_data: Record<string, unknown>;
+  occurred_at: string;
+  created_at: string;
+}
+
+export interface AddPassportEventInput {
+  event_type: string;
+  description?: string | null;
+  location?: string | null;
+  actor_name?: string | null;
+  occurred_at?: string | null;
+  event_data?: Record<string, unknown>;
+}
+
+export interface GenerateDppUrlResponse {
+  passport_id: string;
+  passport_url: string;
+}
+
+export const digitalProductPassportApi = {
+  listPassports(params?: {
+    status?: string;
+    category?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return api.get<PassportListResponse>('/private/digital-product-passport/passports', { params });
+  },
+  createPassport(body: CreateProductPassportInput) {
+    return api.post<ProductPassportResponse>('/private/digital-product-passport/passports', body);
+  },
+  getPassport(id: string) {
+    return api.get<{ passport: ProductPassportResponse; events: PassportLifecycleEventResponse[] }>(
+      `/private/digital-product-passport/passports/${id}`,
+    );
+  },
+  updatePassport(id: string, body: Partial<CreateProductPassportInput>) {
+    return api.post<ProductPassportResponse>(`/private/digital-product-passport/passports/${id}`, body);
+  },
+  activatePassport(id: string) {
+    return api.post<ProductPassportResponse>(`/private/digital-product-passport/passports/${id}/activate`);
+  },
+  archivePassport(id: string) {
+    return api.post<ProductPassportResponse>(`/private/digital-product-passport/passports/${id}/archive`);
+  },
+  addPassportEvent(id: string, body: AddPassportEventInput) {
+    return api.post<PassportLifecycleEventResponse>(
+      `/private/digital-product-passport/passports/${id}/events`,
+      body,
+    );
+  },
+  getSummary() {
+    return api.get<PassportSummary>('/private/digital-product-passport/summary');
+  },
+  generateDppUrl(id: string) {
+    return api.post<GenerateDppUrlResponse>(`/private/digital-product-passport/passports/${id}/generate-url`);
+  },
+};
+
+/* ============================================================
+   Conflict Mineral & Due Diligence API (EU Conflict Minerals Regulation)
+   ============================================================ */
+
+export interface ConflictMineralRecordResponse {
+  id: string;
+  organization_id: string;
+  supply_chain_name: string;
+  mineral_type: string;
+  mineral_types: string[];
+  product_description: string | null;
+  smelters_refiners: Array<{ name: string; location_country: string; facility_id?: string; rmci_conformant?: boolean; audit_date?: string }>;
+  country_of_origin: string[];
+  risk_assessment: Array<{ category: string; score: number; determination: string; evidence?: string }>;
+  overall_risk_score: number;
+  risk_determination: string;
+  due_diligence_status: string;
+  mitigation_plan: string | null;
+  third_party_audit_report: string | null;
+  conflict_free_declaration: boolean;
+  supporting_documents: Record<string, unknown>;
+  next_review_date: string | null;
+  last_assessed_at: string | null;
+  assessed_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConflictMineralListResponse {
+  items: ConflictMineralRecordResponse[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface ConflictMineralSummary {
+  total: number;
+  critical: number;
+  high: number;
+  completed: number;
+  conflict_free_declarations: number;
+}
+
+export interface CreateConflictMineralInput {
+  supply_chain_name: string;
+  mineral_type?: string;
+  mineral_types?: string[];
+  product_description?: string | null;
+  smelters_refiners?: any[];
+  country_of_origin?: string[];
+  risk_assessment?: any[];
+  overall_risk_score?: number;
+  risk_determination?: string;
+  due_diligence_status?: string;
+  mitigation_plan?: string | null;
+  third_party_audit_report?: string | null;
+  conflict_free_declaration?: boolean;
+  next_review_date?: string | null;
+}
+
+export const conflictMineralDueDiligenceApi = {
+  listRecords(params?: {
+    status?: string;
+    mineral_type?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return api.get<ConflictMineralListResponse>('/private/conflict-mineral-due-diligence/records', { params });
+  },
+  createRecord(body: CreateConflictMineralInput) {
+    return api.post<ConflictMineralRecordResponse>('/private/conflict-mineral-due-diligence/records', body);
+  },
+  getRecord(id: string) {
+    return api.get<ConflictMineralRecordResponse>(`/private/conflict-mineral-due-diligence/records/${id}`);
+  },
+  updateRecord(id: string, body: Partial<CreateConflictMineralInput>) {
+    return api.post<ConflictMineralRecordResponse>(`/private/conflict-mineral-due-diligence/records/${id}`, body);
+  },
+  computeRiskScore(id: string) {
+    return api.post<ConflictMineralRecordResponse>(`/private/conflict-mineral-due-diligence/records/${id}/compute-risk`);
+  },
+  archiveRecord(id: string) {
+    return api.post<ConflictMineralRecordResponse>(`/private/conflict-mineral-due-diligence/records/${id}/archive`);
+  },
+  getSummary() {
+    return api.get<ConflictMineralSummary>('/private/conflict-mineral-due-diligence/summary');
+  },
+};
+
+/* ============================================================
+   Carbon Border Adjustment Mechanism (CBAM) API
+   ============================================================ */
+
+export interface CbamReportResponse {
+  id: string;
+  organization_id: string;
+  report_name: string;
+  reporting_period: string;
+  status: string;
+  installations: Array<{ installation_id: string; name: string; country_code: string; goods_category: string; production_quantity?: number; direct_emissions_tonnes_co2e?: number; indirect_emissions_tonnes_co2e?: number }>;
+  embedded_emissions: Array<{ source: string; emission_factor: number; quantity: number; unit: string; co2e_tonnes: number }>;
+  total_direct_emissions_tonnes_co2e: number;
+  total_indirect_emissions_tonnes_co2e: number;
+  total_embedded_emissions_tonnes_co2e: number;
+  cbam_goods_imported: Array<{ goods_category: string; cn_code: string; quantity_tonnes: number; origin_country: string; embedded_emissions_tonnes_co2e: number }>;
+  verification_body: string | null;
+  verified_at: string | null;
+  submitted_at: string | null;
+  submitted_by: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CbamListResponse {
+  reports: CbamReportResponse[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface CbamSummary {
+  total: number;
+  submitted: number;
+  verified: number;
+  total_embedded_emissions_tonnes_co2e: number;
+}
+
+export interface CreateCbamReportInput {
+  report_name: string;
+  reporting_period: string;
+  installations?: any[];
+  embedded_emissions?: any[];
+  cbam_goods_imported?: any[];
+}
+
+export const cbamApi = {
+  listReports(params?: {
+    status?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return api.get<CbamListResponse>('/private/cbam/reports', { params });
+  },
+  createReport(body: CreateCbamReportInput) {
+    return api.post<CbamReportResponse>('/private/cbam/reports', body);
+  },
+  getReport(id: string) {
+    return api.get<CbamReportResponse>(`/private/cbam/reports/${id}`);
+  },
+  updateReport(id: string, body: Partial<CreateCbamReportInput>) {
+    return api.post<CbamReportResponse>(`/private/cbam/reports/${id}`, body);
+  },
+  submitReport(id: string) {
+    return api.post<CbamReportResponse>(`/private/cbam/reports/${id}/submit`);
+  },
+  archiveReport(id: string) {
+    return api.post<CbamReportResponse>(`/private/cbam/reports/${id}/archive`);
+  },
+  getSummary() {
+    return api.get<CbamSummary>('/private/cbam/summary');
+  },
+};
+
+/* ============================================================
+   Working Capital & Reverse Factoring API
+   ============================================================ */
+
+export interface WorkingCapitalProgramResponse {
+  id: string;
+  organization_id: string;
+  program_name: string;
+  product_type: string;
+  status: string;
+  total_facility_amount: number;
+  total_utilized_amount: number;
+  average_discount_rate_pct: number;
+  parties: Array<{ party_id: string; name: string; role: string; credit_limit?: number }>;
+  tranches: Array<{ tranche_id: string; invoice_id: string; invoice_amount: number; discount_rate_pct: number; amount_advanced: number; status: string; due_date?: string }>;
+  terms_and_conditions: string | null;
+  start_date: string | null;
+  maturity_date: string | null;
+  supplier_count: number;
+  invoice_count: number;
+  financed_invoice_count: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkingCapitalListResponse {
+  programs: WorkingCapitalProgramResponse[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface WorkingCapitalSummary {
+  total: number;
+  active: number;
+  approved: number;
+  total_facility_amount: number;
+  total_utilized_amount: number;
+}
+
+export interface CreateWorkingCapitalInput {
+  program_name: string;
+  product_type?: string;
+  total_facility_amount?: number;
+  terms_and_conditions?: string | null;
+  start_date?: string | null;
+  maturity_date?: string | null;
+  parties?: any[];
+}
+
+export interface AddTrancheInput {
+  invoice_id: string;
+  invoice_amount: number;
+  discount_rate_pct: number;
+  amount_advanced: number;
+  due_date?: string | null;
+}
+
+export const workingCapitalApi = {
+  listPrograms(params?: {
+    status?: string;
+    product_type?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return api.get<WorkingCapitalListResponse>('/private/working-capital/programs', { params });
+  },
+  createProgram(body: CreateWorkingCapitalInput) {
+    return api.post<WorkingCapitalProgramResponse>('/private/working-capital/programs', body);
+  },
+  getProgram(id: string) {
+    return api.get<WorkingCapitalProgramResponse>(`/private/working-capital/programs/${id}`);
+  },
+  updateProgram(id: string, body: Partial<CreateWorkingCapitalInput>) {
+    return api.post<WorkingCapitalProgramResponse>(`/private/working-capital/programs/${id}`, body);
+  },
+  addTranche(id: string, body: AddTrancheInput) {
+    return api.post<WorkingCapitalProgramResponse>(`/private/working-capital/programs/${id}/tranches`, body);
+  },
+  archiveProgram(id: string) {
+    return api.post<WorkingCapitalProgramResponse>(`/private/working-capital/programs/${id}/archive`);
+  },
+  getSummary() {
+    return api.get<WorkingCapitalSummary>('/private/working-capital/summary');
+  },
+};
+
+/* ============================================================
+   Post-Quantum Cryptography API
+   ============================================================ */
+
+export interface PqcKeyResponse {
+  id: string;
+  organization_id: string;
+  key_label: string;
+  algorithm: string;
+  status: string;
+  key_material: { public_key: string; private_key?: string; key_size_bits: number };
+  operation_log: Array<{ operation: string; algorithm: string; timestamp: string; duration_ms: number; success: boolean; details?: Record<string, unknown> }>;
+  security_strength_bits: number;
+  is_primary: boolean;
+  rotated_at: string | null;
+  revoked_at: string | null;
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PqcListResponse {
+  keys: PqcKeyResponse[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface PqcSummary {
+  total: number;
+  active: number;
+  revoked: number;
+  by_algorithm: Array<{ algorithm: string; count: number }>;
+}
+
+export interface CreatePqcKeyInput {
+  key_label: string;
+  algorithm?: string;
+  is_primary?: boolean;
+  expires_at?: string | null;
+}
+
+export interface PqcOperationInput {
+  operation: string;
+  details?: Record<string, unknown>;
+}
+
+export const pqcApi = {
+  listKeys(params?: {
+    status?: string;
+    algorithm?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return api.get<PqcListResponse>('/private/post-quantum-crypto/keys', { params });
+  },
+  generateKey(body: CreatePqcKeyInput) {
+    return api.post<PqcKeyResponse>('/private/post-quantum-crypto/keys', body);
+  },
+  getKey(id: string) {
+    return api.get<PqcKeyResponse>(`/private/post-quantum-crypto/keys/${id}`);
+  },
+  rotateKey(id: string) {
+    return api.post<PqcKeyResponse>(`/private/post-quantum-crypto/keys/${id}/rotate`);
+  },
+  revokeKey(id: string) {
+    return api.post<PqcKeyResponse>(`/private/post-quantum-crypto/keys/${id}/revoke`);
+  },
+  performOperation(id: string, body: PqcOperationInput) {
+    return api.post<{ key_id: string; operation: string; algorithm: string; duration_ms: number; success: boolean; log_entry: any }>(
+      `/private/post-quantum-crypto/keys/${id}/operation`,
+      body,
+    );
+  },
+  getSummary() {
+    return api.get<PqcSummary>('/private/post-quantum-crypto/summary');
+  },
+};
+
+/* ============================================================
+   Business Continuity Management API
+   ============================================================ */
+
+export interface BcmPlan {
+  id: string;
+  organizationId: string;
+  planCode: string;
+  name: string;
+  scope: string | null;
+  status: string;
+  owner: string | null;
+  department: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  lastExercisedAt: string | null;
+  nextExerciseDue: string | null;
+  healthScore: number;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BcmPlanListResponse {
+  plans: BcmPlan[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface CreateBcmPlanInput {
+  planCode: string;
+  name: string;
+  scope?: string;
+  owner?: string;
+  department?: string;
+}
+
+export interface UpdateBcmPlanInput {
+  name?: string;
+  scope?: string;
+  owner?: string;
+  department?: string;
+  status?: string;
+}
+
+export interface BcmImpactAnalysis {
+  id: string;
+  organizationId: string;
+  planId: string;
+  processName: string;
+  description: string | null;
+  criticality: string;
+  criticalityScore: number;
+  biaScore: number;
+  rtoHours: number;
+  rpoHours: number;
+  maxTolerableDowntimeHours: number;
+  dependencies: string[] | null;
+  recoveryStrategies: string[] | null;
+  owner: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BcmImpactAnalysisListResponse {
+  analyses: BcmImpactAnalysis[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface CreateBcmImpactAnalysisInput {
+  processName: string;
+  description?: string;
+  criticality?: string;
+  rtoHours?: number;
+  rpoHours?: number;
+  maxTolerableDowntimeHours?: number;
+  dependencies?: string[];
+  recoveryStrategies?: string[];
+  owner?: string;
+}
+
+export interface BcmExercise {
+  id: string;
+  organizationId: string;
+  planId: string;
+  type: string;
+  status: string;
+  scheduledAt: string | null;
+  completedAt: string | null;
+  durationMinutes: number;
+  participants: string[] | null;
+  objectives: string[] | null;
+  results: Record<string, unknown> | null;
+  findings: any[] | null;
+  successRate: number;
+  score: number;
+  lessonsLearned: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BcmExerciseListResponse {
+  exercises: BcmExercise[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface CreateBcmExerciseInput {
+  type?: string;
+  scheduledAt?: string;
+  participants?: string[];
+  objectives?: string[];
+}
+
+export interface CompleteBcmExerciseInput {
+  score: number;
+  findings?: any[];
+  lessonsLearned?: string;
+}
+
+export interface BcmIncident {
+  id: string;
+  organizationId: string;
+  planId: string;
+  incidentCode: string;
+  title: string;
+  severity: string;
+  status: string;
+  declaredAt: string;
+  activationReason: string | null;
+  impact: Record<string, unknown>;
+  rtoAchievedHours: number;
+  dataLossHours: number;
+  recoveryActions: any[];
+  postIncidentReview: Record<string, unknown>;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BcmIncidentListResponse {
+  incidents: BcmIncident[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface CreateBcmIncidentInput {
+  title: string;
+  severity?: string;
+  activationReason?: string;
+  impact?: Record<string, unknown>;
+}
+
+export interface UpdateBcmIncidentInput {
+  status?: string;
+  severity?: string;
+  title?: string;
+  impact?: Record<string, unknown>;
+}
+
+export interface ResolveBcmIncidentInput {
+  rtoAchievedHours?: number;
+  dataLossHours?: number;
+  recoveryActions?: any[];
+  postIncidentReview?: Record<string, unknown>;
+}
+
+export interface BcmSummary {
+  totalPlans: number;
+  activePlans: number;
+  byStatus: Record<string, number>;
+  totalProcesses: number;
+  byCriticality: Record<string, number>;
+  totalExercises: number;
+  completedExercises: number;
+  averageExerciseScore: number;
+  openIncidents: number;
+  averageHealthScore: string;
+}
+
+export interface BcmCriticalProcess {
+  id: string;
+  planId: string;
+  processName: string;
+  criticality: string;
+  rtoHours: number;
+  rpoHours: number;
+  criticalityScore: number;
+}
+
+export interface BcmOverdueItem {
+  id: string;
+  type: 'exercise' | 'plan_review' | 'bia_review';
+  planId: string;
+  planName: string;
+  planCode: string;
+  dueDate: string;
+  daysOverdue: number;
+}
+
+/**
+ * BCM responses are consumed as plain domain objects by the workspace (query
+ * and mutation results are bound directly to typed state). Unwrap the axios
+ * envelope here so callers never see an `AxiosResponse` where a domain value
+ * is expected.
+ */
+function unwrapBcmResponse<T>(request: Promise<{ data: T }>): Promise<T> {
+  return request.then((response) => response.data);
+}
+
+export const businessContinuityManagementApi = {
+  // Plans
+  listPlans(params?: {
+    status?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return unwrapBcmResponse(api.get<BcmPlanListResponse>('/private/business-continuity-management/plans', { params }));
+  },
+  createPlan(body: CreateBcmPlanInput) {
+    return unwrapBcmResponse(api.post<BcmPlan>('/private/business-continuity-management/plans', body));
+  },
+  getPlan(id: string) {
+    return unwrapBcmResponse(api.get<BcmPlan>(`/private/business-continuity-management/plans/${id}`));
+  },
+  updatePlan(id: string, body: UpdateBcmPlanInput) {
+    return unwrapBcmResponse(api.patch<BcmPlan>(`/private/business-continuity-management/plans/${id}`, body));
+  },
+  archivePlan(id: string) {
+    return unwrapBcmResponse(api.delete(`/private/business-continuity-management/plans/${id}`));
+  },
+  transitionPlan(id: string, body: { action: string; supersededById?: string }) {
+    return unwrapBcmResponse(api.post<BcmPlan>(`/private/business-continuity-management/plans/${id}/transition`, body));
+  },
+
+  // Impact Analyses (BIAs)
+  listImpactAnalyses(planId: string, params?: {
+    criticality?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return unwrapBcmResponse(api.get<BcmImpactAnalysisListResponse>(`/private/business-continuity-management/plans/${planId}/impact-analyses`, { params }));
+  },
+  createImpactAnalysis(planId: string, body: CreateBcmImpactAnalysisInput) {
+    return unwrapBcmResponse(api.post<BcmImpactAnalysis>(`/private/business-continuity-management/plans/${planId}/impact-analyses`, body));
+  },
+  updateImpactAnalysis(planId: string, biaId: string, body: Partial<CreateBcmImpactAnalysisInput>) {
+    return unwrapBcmResponse(api.patch<BcmImpactAnalysis>(`/private/business-continuity-management/plans/${planId}/impact-analyses/${biaId}`, body));
+  },
+  getCriticalProcesses() {
+    return unwrapBcmResponse(api.get<BcmCriticalProcess[]>('/private/business-continuity-management/critical-processes'));
+  },
+
+  // Exercises
+  listExercises(params?: {
+    status?: string;
+    planId?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return unwrapBcmResponse(api.get<BcmExerciseListResponse>('/private/business-continuity-management/exercises', { params }));
+  },
+  createExercise(planId: string, body: CreateBcmExerciseInput) {
+    return unwrapBcmResponse(api.post<BcmExercise>(`/private/business-continuity-management/plans/${planId}/exercises`, body));
+  },
+  completeExercise(planId: string, exerciseId: string, body: CompleteBcmExerciseInput) {
+    return unwrapBcmResponse(api.post<BcmExercise>(`/private/business-continuity-management/plans/${planId}/exercises/${exerciseId}/complete`, body));
+  },
+  getOverdue() {
+    return unwrapBcmResponse(api.get<BcmOverdueItem[]>('/private/business-continuity-management/overdue'));
+  },
+
+  // Incidents
+  listIncidents(params?: {
+    planId?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return unwrapBcmResponse(api.get<BcmIncidentListResponse>('/private/business-continuity-management/incidents', { params }));
+  },
+  declareIncident(planId: string, body: CreateBcmIncidentInput) {
+    return unwrapBcmResponse(api.post<BcmIncident>(`/private/business-continuity-management/plans/${planId}/incidents`, body));
+  },
+  updateIncident(incidentId: string, body: UpdateBcmIncidentInput) {
+    return unwrapBcmResponse(api.patch<BcmIncident>(`/private/business-continuity-management/incidents/${incidentId}`, body));
+  },
+  resolveIncident(incidentId: string, body: ResolveBcmIncidentInput) {
+    return unwrapBcmResponse(api.post<BcmIncident>(`/private/business-continuity-management/incidents/${incidentId}/resolve`, body));
+  },
+
+  // Summary
+  getSummary() {
+    return unwrapBcmResponse(api.get<BcmSummary>('/private/business-continuity-management/summary'));
+  },
+};

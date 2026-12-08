@@ -1,56 +1,50 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
-import { EventEmitterModule } from '@nestjs/event-emitter';
-
-import {
-  IntegrationHub,
-  IntegrationConnection,
-  IntegrationFlow,
-  IntegrationExecution,
-  IntegrationTemplate,
-  IntegrationWebhook,
-  IntegrationSync,
-  IntegrationMapping,
-} from './entities';
-import { IntegrationEventLog } from './entities/integration.entity';
+import { IntegrationHubService } from './services/integration-hub.service';
 import { IntegrationHubController } from './controllers/integration-hub.controller';
-import { IntegrationsHubService } from './services/integration-hub.service';
-import { AuthModule } from '../auth/auth.module';
-import { IamModule } from '../iam/iam.module';
-import { AuditModule } from '../audit/audit.module';
-import { NotificationsModule } from '../notifications/notifications.module';
-import { ActivityModule } from '../activity/activity.module';
-import { UtilsModule } from '../utils/utils.module';
+import {
+  ConnectorEntity,
+  ConnectorInstanceEntity,
+  IntegrationFlowEntity,
+  IntegrationExecutionEntity,
+  DataMappingEntity,
+  TransformationEntity,
+  ConnectorHealthEntity,
+  SyncScheduleEntity,
+} from './entities';
+import { Organization } from '../iam/entities/organization.entity';
+import { User } from '../iam/entities/user.entity';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { BullModule } from '@nestjs/bullmq';
+import { RealtimeAnalyticsEngineModule } from '../realtime-analytics-engine/realtime-analytics-engine.module';
 import { WorkflowEngineModule } from '../workflow-engine/workflow-engine.module';
-import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      IntegrationHub,
-      IntegrationConnection,
-      IntegrationFlow,
-      IntegrationExecution,
-      IntegrationTemplate,
-      IntegrationWebhook,
-      IntegrationSync,
-      IntegrationMapping,
-      IntegrationEventLog,
+      ConnectorEntity,
+      ConnectorInstanceEntity,
+      IntegrationFlowEntity,
+      IntegrationExecutionEntity,
+      DataMappingEntity,
+      TransformationEntity,
+      ConnectorHealthEntity,
+      SyncScheduleEntity,
+      Organization,
+      User,
     ]),
-    ScheduleModule.forRoot(),
-    EventEmitterModule.forRoot(),
-    forwardRef(() => AuthModule),
-    forwardRef(() => IamModule),
-    forwardRef(() => AuditModule),
-    forwardRef(() => NotificationsModule),
-    forwardRef(() => ActivityModule),
-    forwardRef(() => UtilsModule),
-    forwardRef(() => WorkflowEngineModule),
-    forwardRef(() => StorageModule),
+    EventEmitterModule,
+    BullModule.registerQueue(
+      { name: 'integration-execution' },
+      { name: 'integration-sync' },
+      { name: 'integration-health' },
+      { name: 'integration-transformation' },
+    ),
+    RealtimeAnalyticsEngineModule,
+    WorkflowEngineModule,
   ],
   controllers: [IntegrationHubController],
-  providers: [IntegrationsHubService],
-  exports: [IntegrationsHubService],
+  providers: [IntegrationHubService],
+  exports: [IntegrationHubService],
 })
 export class IntegrationHubModule {}

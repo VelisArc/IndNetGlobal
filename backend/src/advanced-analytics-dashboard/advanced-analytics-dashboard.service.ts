@@ -157,7 +157,6 @@ export class AdvancedAnalyticsDashboardService {
         userIds: [orgId], // This would need actual user IDs
       })
       .orWhere('share.organization_id = :orgId', { orgId })
-      .getQuery()
       .getRawMany();
 
     return dashboards;
@@ -455,11 +454,12 @@ export class AdvancedAnalyticsDashboardService {
       name: dto.name,
       description: dto.description,
       dashboard_id: dto.dashboard_id,
-      schedule: dto.schedule,
+      schedule_type: dto.schedule_type || 'daily',
+      schedule: dto.schedule || {},
       recipients: dto.recipients || [],
       format: dto.format || 'pdf',
       include_data: dto.include_data !== false,
-      is_active: dto.is_active !== false,
+      status: dto.status || (dto.is_active === false ? 'paused' : 'active'),
       timezone: dto.timezone || 'UTC',
       last_run_at: dto.last_run_at ? new Date(dto.last_run_at) : null,
       next_run_at: dto.next_run_at ? new Date(dto.next_run_at) : null,

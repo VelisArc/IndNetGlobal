@@ -7,9 +7,18 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type JvStatus = 'draft' | 'active' | 'diluted' | 'terminated' | 'liquidated';
+export type JvStatus =
+  | 'draft'
+  | 'forming'
+  | 'active'
+  | 'diluted'
+  | 'terminated'
+  | 'liquidated'
+  | 'winding_down'
+  | 'closed';
 export type ContributionType = 'cash' | 'asset' | 'loan' | 'guarantee';
-export type DistributionStatus = 'proposed' | 'approved' | 'paid';
+/** 'declared' is the lifecycle step a distribution takes before it is paid. */
+export type DistributionStatus = 'proposed' | 'declared' | 'approved' | 'paid';
 
 /** A joint venture or strategic partnership entity. */
 @Entity('jv_ventures')
@@ -32,10 +41,18 @@ export class JvVenture {
   @Column({ type: 'varchar', length: 400, default: '' })
   purpose!: string;
 
+  /** Business purpose recorded when the venture is formed. */
+  @Column({ name: 'business_purpose', type: 'varchar', length: 400, nullable: true })
+  businessPurpose?: string | null;
+
+  /** Equity method used to consolidate the venture. */
+  @Column({ name: 'accounting_method', type: 'varchar', length: 20, default: 'equity' })
+  accountingMethod!: string;
+
   @Column({ length: 10, default: 'INR' })
   currency!: string;
 
-  @Column({ name: 'formation_date', type: Date })
+  @Column({ name: 'formation_date', type: Date, nullable: true })
   formationDate!: string;
 
   @Column({ type: 'varchar', length: 20, default: 'draft' })
@@ -43,6 +60,14 @@ export class JvVenture {
 
   @Column({ name: 'health_score', type: 'int', default: 0 })
   healthScore!: number;
+
+  /** Total capital the partners have committed to the venture. */
+  @Column({ name: 'committed_capital', type: 'decimal', precision: 18, scale: 2, default: 0 })
+  committedCapital!: number;
+
+  /** Undistributed earnings retained by the venture. */
+  @Column({ name: 'retained_earnings', type: 'decimal', precision: 18, scale: 2, default: 0 })
+  retainedEarnings!: number;
 
   @Column({ type: 'text', nullable: true })
   notes?: string | null;
@@ -68,11 +93,21 @@ export class JvPartner {
   @Column({ name: 'venture_id', type: 'uuid' })
   ventureId!: string;
 
+  /** Alternate association used by the joint venture service layer. */
+  @Column({ name: 'joint_venture_id', type: 'uuid', nullable: true })
+  jointVentureId?: string | null;
+
   @Column({ name: 'partner_name', length: 200 })
   partnerName!: string;
 
+  @Column({ name: 'partner_type', length: 20, default: 'corporate' })
+  partnerType!: string;
+
   @Column({ name: 'ownership_pct', type: 'decimal', precision: 7, scale: 4, default: 0 })
   ownershipPct!: number;
+
+  @Column({ name: 'contribution_amount', type: 'decimal', precision: 18, scale: 2, default: 0 })
+  contributionAmount!: number;
 
   @Column({ name: 'committed_capital', type: 'decimal', precision: 18, scale: 2, default: 0 })
   committedCapital!: number;
@@ -108,11 +143,19 @@ export class JvContribution {
   @Column({ name: 'partner_id', type: 'uuid' })
   partnerId!: string;
 
+  /** Alternate association used by the joint venture service layer. */
+  @Column({ name: 'joint_venture_id', type: 'uuid', nullable: true })
+  jointVentureId?: string | null;
+
   @Column({ name: 'contributed_on', type: Date })
   contributedOn!: string;
 
   @Column({ type: 'decimal', precision: 18, scale: 2 })
   amount!: number;
+
+  /** 'equity' vs 'loan' classification used by the equity method calculation. */
+  @Column({ type: 'varchar', length: 20, default: 'equity' })
+  kind!: string;
 
   @Column({ type: 'varchar', length: 20, default: 'cash' })
   type!: ContributionType;
@@ -142,8 +185,16 @@ export class JvDistribution {
   @Column({ name: 'venture_id', type: 'uuid' })
   ventureId!: string;
 
+  /** Alternate association used by the joint venture service layer. */
+  @Column({ name: 'joint_venture_id', type: 'uuid', nullable: true })
+  jointVentureId?: string | null;
+
   @Column({ length: 7 })
   period!: string;
+
+  /** Total amount declared for distribution to the partners. */
+  @Column({ type: 'decimal', precision: 18, scale: 2, default: 0 })
+  amount!: number;
 
   @Column({ name: 'distributable_amount', type: 'decimal', precision: 18, scale: 2 })
   distributableAmount!: number;
@@ -189,6 +240,10 @@ export class JvEvent {
 
   @Column({ name: 'actor_id', length: 100, nullable: true })
   actorId?: string | null;
+
+  /** Alternate association used by the joint venture service layer. */
+  @Column({ name: 'joint_venture_id', type: 'uuid', nullable: true })
+  jointVentureId?: string | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

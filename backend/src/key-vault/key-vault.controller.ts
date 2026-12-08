@@ -16,6 +16,21 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { KeyVaultService } from './services/key-vault.service';
+import { KeyAlgorithm, SecretType } from './entities';
+
+/** Narrow a client-supplied algorithm label to the KeyAlgorithm union. */
+function normalizeAlgorithm(value?: string): KeyAlgorithm {
+  return (Object.values(KeyAlgorithm) as string[]).includes(value ?? '')
+    ? (value as KeyAlgorithm)
+    : KeyAlgorithm.AES_256_GCM;
+}
+
+/** Narrow a client-supplied secret type to the SecretType union. */
+function normalizeSecretType(value?: string): SecretType {
+  return (Object.values(SecretType) as string[]).includes(value ?? '')
+    ? (value as SecretType)
+    : SecretType.API_KEY;
+}
 
 @ApiTags('key-vault')
 @ApiBearerAuth()
@@ -32,7 +47,7 @@ export class KeyVaultController {
   async createKey(@CurrentUser() user: any, @Body() body: { keyName: string; algorithm?: string }) {
     return this.keyVaultService.createKey(user.organization_id, user.sub, {
       keyName: body.keyName,
-      algorithm: body.algorithm,
+      algorithm: normalizeAlgorithm(body.algorithm),
     });
   }
 
@@ -89,7 +104,7 @@ export class KeyVaultController {
   ) {
     return this.keyVaultService.createSecret(user.organization_id, user.sub, {
       secretName: body.secretName,
-      secretType: body.secretType,
+      secretType: normalizeSecretType(body.secretType),
       value: body.value,
       description: body.description,
     });

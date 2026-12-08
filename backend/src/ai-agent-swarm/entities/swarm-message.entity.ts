@@ -25,6 +25,22 @@ export const SWARM_MESSAGE_TYPE = [
 
 export type SwarmMessageType = (typeof SWARM_MESSAGE_TYPE)[number];
 
+export enum SwarmMessageTypeEnum {
+  TASK_REQUEST = 'task_request',
+  TASK_RESPONSE = 'task_response',
+  HEARTBEAT = 'heartbeat',
+  STATUS_UPDATE = 'status_update',
+  CONSENSUS_PROPOSAL = 'consensus_proposal',
+  CONSENSUS_VOTE = 'consensus_vote',
+  DELEGATION = 'delegation',
+  HANDOFF = 'handoff',
+  ALERT = 'alert',
+  COORDINATION = 'coordination',
+}
+
+// Alias for type-safe enum usage
+export { SwarmMessageTypeEnum as SwarmMessageTypeEnumAlias };
+
 export const SWARM_MESSAGE_PRIORITY = [
   'low',
   'medium',
@@ -33,6 +49,13 @@ export const SWARM_MESSAGE_PRIORITY = [
 ] as const;
 
 export type SwarmMessagePriority = (typeof SWARM_MESSAGE_PRIORITY)[number];
+
+export enum SwarmMessagePriorityEnum {
+  LOW = 'low',
+  MEDIUM = 'medium',
+  HIGH = 'high',
+  CRITICAL = 'critical',
+}
 
 @Entity('swarm_messages')
 @Index(['organization_id'])
@@ -102,4 +125,33 @@ export class SwarmMessage {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  // CamelCase aliases for TypeORM mapping
+  get createdAt(): Date {
+    return this.created_at;
+  }
+  set createdAt(value: Date) {
+    this.created_at = value;
+  }
+
+  get updatedAt(): Date {
+    return this.updated_at;
+  }
+  set updatedAt(value: Date) {
+    this.updated_at = value;
+  }
+
+  get organizationId(): string {
+    return this.organization_id;
+  }
+  set organizationId(value: string) {
+    this.organization_id = value;
+  }
+
+  get swarmId(): string {
+    return this.swarm_id;
+  }
+  set swarmId(value: string) {
+    this.swarm_id = value;
+  }
 }

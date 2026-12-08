@@ -154,8 +154,10 @@ export class DocumentProcessingJob {
     cost: number;
   };
 
-  @Column({ type: 'text', nullable: true })
-  error: string;
+  // The service records either a plain message or a structured failure so the
+  // controller can surface the code alongside the text.
+  @Column({ type: 'simple-json', nullable: true })
+  error: string | { message: string; code: string } | null;
 
   @Column({ type: 'simple-json', nullable: true })
   errorDetails: {
@@ -190,6 +192,52 @@ export class DocumentProcessingJob {
 
   @Column({ type: 'simple-json', default: '{}' })
   metadata: Record<string, unknown>;
+
+  // Flat document-processing fields used by the service layer when a job is
+  // created from a single uploaded file rather than a job envelope.
+  @Column({ type: 'uuid', nullable: true })
+  documentId: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  fileName: string;
+
+  @Column({ type: 'int', nullable: true })
+  fileSize: number;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  mimeType: string;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  documentType: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  triggeredById: string;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'triggered_by_id' })
+  triggeredBy: User;
+
+  @Column({ type: 'simple-json', nullable: true })
+  configuration: {
+    extractEntities?: boolean;
+    extractKeyValuePairs?: boolean;
+    extractTables?: boolean;
+    validate?: boolean;
+    generateSummary?: boolean;
+    outputFormat?: 'json' | 'markdown' | 'txt';
+  } & Record<string, unknown>;
+
+  @Column({ type: 'simple-json', nullable: true })
+  extractionResult: Record<string, unknown>;
+
+  @Column({ type: 'simple-json', nullable: true })
+  validationResult: Record<string, unknown>;
+
+  @Column({ type: 'text', nullable: true })
+  summary: string;
+
+  @Column({ type: 'int', nullable: true })
+  duration: number;
 
   @Column({ type: Date, nullable: true })
   startedAt: Date;

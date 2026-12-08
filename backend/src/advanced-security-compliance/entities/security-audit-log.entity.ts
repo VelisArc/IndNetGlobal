@@ -7,9 +7,9 @@ import {
 } from 'typeorm';
 
 @Entity('security_audit_logs')
-@Index(['organization_id', 'event_type'], { name: 'idx_security_audit_org_event' })
-@Index(['organization_id', 'severity'], { name: 'idx_security_audit_org_severity' })
-@Index(['organization_id', 'created_at'], { name: 'idx_security_audit_created_at' })
+@Index('idx_security_audit_org_event', ['organization_id', 'event_type'])
+@Index('idx_security_audit_org_severity', ['organization_id', 'severity'])
+@Index('idx_security_audit_created_at', ['organization_id', 'created_at'])
 export class SecurityAuditLog {
   @PrimaryGeneratedColumn('uuid')
   id: string;

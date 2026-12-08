@@ -142,6 +142,9 @@ export class User {
   get organizationId(): string {
     return this.organization_id;
   }
+
+  @Column({ name: 'name', type: 'jsonb', nullable: true })
+  name: any;
 }
 
 

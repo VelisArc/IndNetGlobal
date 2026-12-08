@@ -22,7 +22,8 @@ import {
   type RiskSeverity,
   type RiskLikelihood,
 } from '../entities/risk.entity';
-import { INCIDENT_SEVERITIES } from '../entities/risk-incident.entity';
+import { INCIDENT_SEVERITIES, type IncidentSeverity } from '../entities/risk-incident.entity';
+import { MITIGATION_STATUSES, type MitigationStatus } from '../entities/risk-mitigation.entity';
 
 export class CreateRiskMitigationDto {
   @IsString()
@@ -41,9 +42,9 @@ export class CreateRiskMitigationDto {
   @IsOptional()
   due_date?: string;
 
-  @IsString()
+  @IsIn(MITIGATION_STATUSES)
   @IsOptional()
-  status?: string;
+  status?: MitigationStatus;
 
   @IsInt()
   @Min(0)
@@ -63,7 +64,7 @@ export class CreateRiskIncidentDto {
 
   @IsIn(INCIDENT_SEVERITIES)
   @IsOptional()
-  severity?: string;
+  severity?: IncidentSeverity;
 
   @IsDateString()
   @IsOptional()
@@ -254,17 +255,17 @@ export class RiskQueryDto {
   @IsOptional()
   q?: string;
 
-  @IsEnum(RiskStatus, { each: true })
+  @IsIn(RISK_STATUSES, { each: true })
   @IsArray()
   @IsOptional()
   status?: RiskStatus[];
 
-  @IsEnum(RiskCategory, { each: true })
+  @IsIn(RISK_CATEGORIES, { each: true })
   @IsArray()
   @IsOptional()
   category?: RiskCategory[];
 
-  @IsEnum(RiskSeverity, { each: true })
+  @IsIn(RISK_SEVERITIES, { each: true })
   @IsArray()
   @IsOptional()
   severity?: RiskSeverity[];

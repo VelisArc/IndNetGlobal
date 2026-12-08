@@ -39,10 +39,15 @@ export class RateLimitController {
   async getRateLimits(
     @Request() req,
     @Query('service') service?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 50,
+    @Query('page') page = '1',
+    @Query('limit') limit = '50',
   ) {
-    return this.service.getRateLimits(req.user.organizationId, service, parseInt(page), parseInt(limit));
+    return this.service.getRateLimits(
+      req.user.organizationId,
+      service,
+      parseInt(page, 10),
+      parseInt(limit, 10),
+    );
   }
 
   @Get('rate-limits/:id')

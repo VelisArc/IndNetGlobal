@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -13,7 +14,7 @@ import { requireString } from '../../utils/validation.util';
 
 @Injectable()
 export class QualityCapaService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(QualityCapaService.name);
 
   constructor(
     @InjectRepository(QualityCapa)
@@ -36,7 +37,7 @@ export class QualityCapaService {
       capa_number: capaNumber,
       title,
       description: dto.description || '',
-      ncr_id: dto.ncr_id || null,
+      ncr_id: dto.ncr_id || '',
       ncr_number: dto.ncr_number || '',
       status: dto.status || 'open',
       priority: dto.priority || 'medium',
@@ -86,7 +87,9 @@ export class QualityCapaService {
       qb.andWhere('qc.priority = :priority', { priority: filters.priority });
     }
     if (filters.owner_id) {
-      qb.andWhere(qc.assigned_to, ':owner_id', { owner_id: filters.owner_id });
+      qb.andWhere('CAST(qc.assigned_to AS TEXT) LIKE :owner_id', {
+        owner_id: `%${filters.owner_id}%`,
+      });
     }
 
     return qb.orderBy('qc.created_at', 'DESC').take(100).getMany();
@@ -213,7 +216,7 @@ export class QualityCapaService {
       throw new NotFoundException('CAPA not found');
     }
 
-    if (capa.status !== 'open' && capa.status !== ' Investigating' && capa.status !== 'verification') {
+    if (capa.status !== 'open' && capa.status !== 'investigating' && capa.status !== 'verification') {
       throw new BadRequestException('Cannot close a CAPA that is not in an active state');
     }
 

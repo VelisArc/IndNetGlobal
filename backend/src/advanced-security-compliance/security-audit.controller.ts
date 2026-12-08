@@ -24,13 +24,13 @@ import { SecurityAuditLog } from './entities/security-audit-log.entity';
   Role.SUPER_ADMIN,
   Role.OWNER,
   Role.ORG_ADMIN,
-  Role.SUPPORT,
+  Role.PLATFORM_SUPPORT,
 )
 export class SecurityAuditController {
   constructor(private readonly securityAuditService: SecurityAuditService) {}
 
   @Get('events')
-  @Roles(Role.ORG_ADMIN, Role.SUPPORT)
+  @Roles(Role.ORG_ADMIN, Role.PLATFORM_SUPPORT)
   async queryEvents(
     @Req() req: any,
     @Query('eventType') eventType?: string,

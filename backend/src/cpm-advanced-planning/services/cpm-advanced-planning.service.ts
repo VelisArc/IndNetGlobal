@@ -133,17 +133,17 @@ export class CPMAdvancedPlanningService {
     const demandPlans = await this.demandRepo.find({
       where: {
         organization_id: organizationId,
-        promise_date: In([]), // Will filter below
+        promised_date: In([]), // Will filter below
       },
     });
 
-    const filteredDemand = demandPlans.filter(d => 
-      new Date(d.promise_date) <= horizonEnds && d.status !== 'expailed'
+    const filteredDemand = demandPlans.filter(d =>
+      new Date(d.promised_date) <= horizonEnds && d.status !== 'expired'
     );
 
     // Get inventory items
     const items = await this.itemRepo.find({
-      where: { organization_id: organizationId, is_active: true },
+      where: { warehouse: { organization_id: organizationId }, is_active: true },
     });
 
     // Generate schedules for each demand item
@@ -256,7 +256,7 @@ export class CPMAdvancedPlanningService {
     actorId: string,
   ): Promise<CPMProductionSchedule> {
     const item = await this.itemRepo.findOne({
-      where: { id: scheduleData.item_id, organization_id: organizationId },
+      where: { id: scheduleData.item_id, warehouse: { organization_id: organizationId } },
     });
     if (!item) {
       throw new NotFoundException('Inventory item not found');
@@ -418,7 +418,7 @@ export class CPMAdvancedPlanningService {
       sku: string;
       promised_date: Date;
       quantity: number;
-      source: 'forecast' | 'sales_order' | 'rfq' | 'campaign' | 'promotion' | 'manual';
+      source?: 'forecast' | 'sales_order' | 'rfq' | 'campaign' | 'promotion' | 'manual';
       source_reference_id?: string;
       confidence?: number;
       customer_id?: string;
@@ -426,7 +426,7 @@ export class CPMAdvancedPlanningService {
     actorId: string,
   ): Promise<CPMDemandPlan> {
     const item = await this.itemRepo.findOne({
-      where: { sku: demandData.sku, organization_id: organizationId },
+      where: { sku: demandData.sku, warehouse: { organization_id: organizationId } },
     });
     if (!item) {
       throw new NotFoundException('Inventory item not found');
@@ -438,7 +438,7 @@ export class CPMAdvancedPlanningService {
       sku: demandData.sku,
       item_name: item.name,
       status: 'planned' as DemandPlanStatus,
-      source: demandData.source,
+      source: demandData.source || 'manual',
       source_reference_id: demandData.source_reference_id || null,
       promised_date: demandData.promised_date,
       quantity: demandData.quantity,
@@ -493,7 +493,7 @@ export class CPMAdvancedPlanningService {
   ): Promise<CPMBoMLine[]> {
     // Generate phantom BOM lines from demand forecasts
     const items = await this.itemRepo.find({
-      where: { organization_id: organizationId, is_active: true },
+      where: { warehouse: { organization_id: organizationId }, is_active: true },
     });
 
     // Get raw material demand from forecasts

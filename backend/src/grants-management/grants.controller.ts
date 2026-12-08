@@ -304,10 +304,15 @@ export class GrantsController {
   @Post('calculate/milestone-schedule')
   @Roles('admin', 'owner', 'member', 'viewer')
   @ApiOperation({ summary: 'Build a milestone disbursement schedule for an award' })
-  milestoneSchedule(@Body() dto: DisbursementScheduleDto, @Query('award_amount') awardAmount = '0') {
+  milestoneSchedule(
+    @Body() dto: DisbursementScheduleDto,
+    @Query('award_id') awardId = '',
+    @Query('award_amount') awardAmount = '0',
+  ) {
     return this.grants.milestoneSchedule(
-      dto.milestones,
+      awardId,
       Number(awardAmount) || 0,
+      dto.milestones,
     );
   }
 

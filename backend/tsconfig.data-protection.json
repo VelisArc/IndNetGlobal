@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.build.json",
-  "compilerOptions": { "noEmit": true, "incremental": false },
-  "include": [
-    "src/data-protection/**/*.ts",
-    "src/migrations/20261218020000-DataProtection.ts"
-  ],
-  "exclude": ["node_modules", "dist", "**/*.spec.ts"]
-}

@@ -25,6 +25,15 @@ export const appConfig = {
     enableAnalytics: process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== 'false',
     enableWallet: process.env.NEXT_PUBLIC_ENABLE_WALLET !== 'false',
     enableLoyalty: process.env.NEXT_PUBLIC_ENABLE_LOYALTY !== 'false',
+    enableSustainability: process.env.NEXT_PUBLIC_ENABLE_SUSTAINABILITY !== 'false',
+    enableCompliance: process.env.NEXT_PUBLIC_ENABLE_COMPLIANCE !== 'false',
+    enableITSM: process.env.NEXT_PUBLIC_ENABLE_ITSM !== 'false',
+    /** Finance & planning surfaces: payroll, FP&A and cloud FinOps. */
+    enableFinance: process.env.NEXT_PUBLIC_ENABLE_FINANCE !== 'false',
+    /** Data product marketplace and governed data commerce. */
+    enableDataMarketplace: process.env.NEXT_PUBLIC_ENABLE_DATA_MARKETPLACE !== 'false',
+    /** AI security surfaces: red teaming and model assurance. */
+    enableAISecurity: process.env.NEXT_PUBLIC_ENABLE_AI_SECURITY !== 'false',
   },
   pagination: {
     defaultPageSize: parseInt(process.env.NEXT_PUBLIC_DEFAULT_PAGE_SIZE || '20'),

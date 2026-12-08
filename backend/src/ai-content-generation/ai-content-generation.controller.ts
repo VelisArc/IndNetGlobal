@@ -39,8 +39,8 @@ export class AiContentGenerationController {
   @ApiQuery({ name: 'type', enum: ContentType, required: false })
   @ApiQuery({ name: 'status', enum: ContentGenerationStatus, required: false })
   @ApiQuery({ name: 'search', required: false })
-  @ApiQuery({ name: 'page', required: false, type: () => Number, defaultValue: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: () => Number, defaultValue: 20 })
+  @ApiQuery({ name: 'page', required: false, type: () => Number, default: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: () => Number, default: 20 })
   async findAll(
     @Request() req,
     @Query('type') type?: ContentType,
@@ -133,8 +133,8 @@ export class AiContentGenerationController {
   @ApiQuery({ name: 'tags', required: false })
   @ApiQuery({ name: 'dateFrom', required: false })
   @ApiQuery({ name: 'dateTo', required: false })
-  @ApiQuery({ name: 'page', required: false, type: () => Number, defaultValue: 1 })
-  @ApiQuery({ name: 'limit', required: false, type: () => Number, defaultValue: 20 })
+  @ApiQuery({ name: 'page', required: false, type: () => Number, default: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: () => Number, default: 20 })
   async getJobs(
     @Request() req,
     @Query('status') status?: string,

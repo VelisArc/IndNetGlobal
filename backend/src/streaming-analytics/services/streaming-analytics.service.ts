@@ -187,6 +187,13 @@ export class StreamingAnalyticsService {
         avg_lag_ms: 0,
         retention_compliance: 100,
       },
+      producers: [],
+      consumers: [],
+      index_config: {
+        enabled: false,
+        fields: [],
+        type: 'btree',
+      },
       access_control: {
         read_groups: [],
         write_groups: [],

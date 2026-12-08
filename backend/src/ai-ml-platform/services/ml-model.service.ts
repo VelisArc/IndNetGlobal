@@ -9,8 +9,8 @@ import { Repository, In, Between, ILike } from 'typeorm';
 import { MLModel, MLModelType, MLModelStatus, MLFramework } from '../entities/ml-model.entity';
 import { MLModelVersion, MLModelVersionStatus } from '../entities/ml-model-version.entity';
 import { MLExperiment, MLExperimentStatus, MLExperimentType } from '../entities/ml-experiment.entity';
-import { MLPipeline, MLPipelineStatus, MLPipelineType } from '../entities/ml-pipeline.entity';
-import { MLFeature, FeatureType, FeatureStatus, FeatureSourceType } from '../entities/ml-feature-store.entity';
+import { MLPipeline, MLPipelineStatus, MLPipelineType, MLPipelineRun } from '../entities/ml-pipeline.entity';
+import { MLFeature, MLFeatureGroup, FeatureType, FeatureStatus, FeatureSourceType } from '../entities/ml-feature-store.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
 import { CreateMLModelDto } from '../dto/create-ml-model.dto';
@@ -435,15 +435,15 @@ export class MLModelService {
       throw new BadRequestException('Pipeline must be validated before running');
     }
 
-    const lastRun = await this.pipelineRepository
-      .createQueryBuilder('run')
+    const lastRun = await this.pipelineRepository.manager
+      .createQueryBuilder(MLPipelineRun, 'run')
       .where('run.pipelineId = :pipelineId', { pipelineId })
       .orderBy('run.runNumber', 'DESC')
       .getOne();
 
     const runNumber = (lastRun?.runNumber || 0) + 1;
 
-    const pipelineRun = this.pipelineRepository.manager.create('ml_pipeline_runs', {
+    const pipelineRun = this.pipelineRepository.manager.create(MLPipelineRun, {
       pipelineId,
       organizationId,
       runNumber,
@@ -465,7 +465,7 @@ export class MLModelService {
     userId: string,
     createFeatureGroupDto: CreateMLFeatureGroupDto,
   ): Promise<MLFeatureGroup> {
-    const featureGroup = this.featureRepository.manager.create('ml_feature_groups', {
+    const featureGroup = this.featureRepository.manager.create(MLFeatureGroup, {
       ...createFeatureGroupDto,
       organizationId,
       status: FeatureStatus.DRAFT,

@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.build.json",
-  "compilerOptions": { "noEmit": true, "incremental": false },
-  "include": [
-    "src/insurance-management/**/*.ts",
-    "src/migrations/20261218010000-InsuranceManagement.ts"
-  ],
-  "exclude": ["node_modules", "dist", "**/*.spec.ts"]
-}

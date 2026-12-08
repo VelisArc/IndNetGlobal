@@ -224,10 +224,10 @@ export class CashFlowForecastingService {
     periodsAhead: number,
   ) {
     const scenarioTypes = [
-      { type: 'conservative', inflowAdj: -0.1, outflowAdj: 0.05, delay: 7 },
-      { type: 'base', inflowAdj: 0, outflowAdj: 0, delay: 0 },
-      { type: 'optimistic', inflowAdj: 0.1, outflowAdj: -0.05, delay: -5 },
-      { type: 'stress_test', inflowAdj: -0.3, outflowAdj: 0.15, delay: 15 },
+      { name: 'Conservative', type: 'conservative', inflowAdj: -0.1, outflowAdj: 0.05, delay: 7 },
+      { name: 'Base Case', type: 'base', inflowAdj: 0, outflowAdj: 0, delay: 0 },
+      { name: 'Optimistic', type: 'optimistic', inflowAdj: 0.1, outflowAdj: -0.05, delay: -5 },
+      { name: 'Stress Test', type: 'stress_test', inflowAdj: -0.3, outflowAdj: 0.15, delay: 15 },
     ];
 
     const baseData = forecast.historical_data || [];
@@ -361,9 +361,9 @@ export class CashFlowForecastingService {
 
     const alerts: any[] = [];
     for (const f of forecasts) {
-      const minBalance = f.liquidity_metrics?.['predicted_min_balance'] || 0;
-      const riskScore = f.liquidity_metrics?.['liquidity_risk_score'] || 0;
-      const runway = f.liquidity_metrics?.['days_of_runway'] || 0;
+      const minBalance = Number(f.liquidity_metrics?.['predicted_min_balance'] ?? 0) || 0;
+      const riskScore = Number(f.liquidity_metrics?.['liquidity_risk_score'] ?? 0) || 0;
+      const runway = Number(f.liquidity_metrics?.['days_of_runway'] ?? 0) || 0;
 
       if (minBalance < 0) {
         alerts.push({

@@ -33,7 +33,7 @@ export class QualityCapa {
   description: string;
 
   @Column({ length: 50, default: 'open' })
-  status: 'open' | ' Investigating' | 'verification' | 'validated' | 'closed' | 'cancelled';
+  status: 'open' | 'investigating' | 'verification' | 'validated' | 'closed' | 'cancelled';
 
   @Column({ length: 50, default: 'medium' })
   priority: 'low' | 'medium' | 'high' | 'critical';
@@ -82,6 +82,12 @@ export class QualityCapa {
 
   @Column({ type: 'simple-json', default: '{}' })
   metadata: Record<string, unknown>;
+
+  @Column({ type: 'text', default: '' })
+  long_term_corrective_action: string;
+
+  @Column({ type: Date, nullable: true })
+  closed_at: Date | null;
 
   @CreateDateColumn()
   created_at: Date;

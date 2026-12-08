@@ -8,6 +8,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
+import { EinvoiceDocument } from './einvoice-document.entity';
 export * from './einvoice-document.entity';
 export { EinvoiceDocument } from './einvoice-document.entity';
 

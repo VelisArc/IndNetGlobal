@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -13,7 +14,7 @@ import { requireString } from '../../utils/validation.util';
 
 @Injectable()
 export class QualityCertificationService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(QualityCertificationService.name);
 
   constructor(
     @InjectRepository(QualityCertification)
@@ -124,7 +125,7 @@ export class QualityCertificationService {
 
     if (dto.certification_name) cert.certification_name = dto.certification_name;
     if (dto.certificate_number) cert.certificate_number = dto.certificate_number;
-    if (dto.certificate_type) cert.certification_type = dto.certification_type;
+    if (dto.certification_type) cert.certification_type = dto.certification_type;
     if (dto.supplier_id !== undefined) cert.supplier_id = dto.supplier_id || null;
     if (dto.supplier_name !== undefined) cert.supplier_name = dto.supplier_name || null;
     if (dto.issue_date) cert.issue_date = dto.issue_date;

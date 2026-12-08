@@ -3,6 +3,9 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  ManyToOne,
+  OneToMany,
+  JoinColumn,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -48,6 +51,15 @@ export class QualityDashboard {
   @Column({ default: false })
   is_starred: boolean;
 
+  @Column({ default: false })
+  is_favorite: boolean;
+
+  @Column({ type: 'int', default: 0 })
+  view_count: number;
+
+  @Column({ type: 'simple-json', default: '[]' })
+  filters: unknown[];
+
   @Column({ nullable: true })
   description: string | null;
 
@@ -57,6 +69,9 @@ export class QualityDashboard {
     widget_count?: number;
     responsive_breakpoints?: Record<string, number>;
   } | null;
+
+  @OneToMany(() => DashboardWidget, (widget) => widget.dashboard)
+  widgets: DashboardWidget[];
 
   @CreateDateColumn()
   created_at: Date;
@@ -70,6 +85,12 @@ export class QualityDashboard {
 export class DashboardWidget {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @ManyToOne(() => QualityDashboard, (dashboard) => dashboard.widgets, {
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({ name: 'dashboard_id' })
+  dashboard: QualityDashboard;
 
   @Column('uuid')
   dashboard_id: string;

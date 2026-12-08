@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
+import { EinvoiceValidationResult, EinvoiceTransmission } from './index';
 
 export enum InvoiceType {
   INVOICE = 'invoice',
@@ -193,4 +194,7 @@ export class EinvoiceDocument {
 
   @OneToMany(() => EinvoiceTransmission, (t) => t.document)
   transmissions: EinvoiceTransmission[];
+
+  @Column({ name: 'sent_at', type: 'jsonb', nullable: true })
+  sentAt: any;
 }

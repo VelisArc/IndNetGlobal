@@ -16,7 +16,8 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { OrgScopeGuard } from '../../guards/org-scope.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { Role } from '../../auth/dto/login.dto';
-import { AiPerformanceIntelligenceService, PerformanceMetric, PerformanceAnalysisRequest } from '../services/ai-performance-intelligence.service';
+import { AiPerformanceIntelligenceService } from '../services/ai-performance-intelligence.service';
+import type { PerformanceMetric, PerformanceAnalysisRequest } from '../services/ai-performance-intelligence.service';
 
 const READ_ROLES = [
   Role.OWNER,
@@ -25,7 +26,6 @@ const READ_ROLES = [
   Role.ORG_ADMIN,
   Role.PROCESS_OWNER,
   Role.VIEWER,
-  Role.VIEWER_DEVELOPER,
 ];
 
 const WRITE_ROLES = [

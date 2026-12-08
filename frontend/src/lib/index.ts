@@ -105,3 +105,17 @@ export * as spendAnalytics from './spend-analytics';
 
 // Warehouse Management & Operations
 export * as warehouseManagement from './warehouse-management';
+
+// New Module Exports
+export * as businessContinuity from './api-client/business-continuity';
+export * as payroll from './api-client/payroll';
+export * as fpna from './api-client/fpna';
+export * as cloudFinops from './api-client/cloud-finops';
+export * as aiRedTeaming from './api-client/ai-red-teaming';
+export * as dataProductMarketplace from './api-client/data-product-marketplace';
+
+// MASSIVE ECOSYSTEM EXPANSION CYCLE 2026-12-08 -- New Backend Modules
+export * as priceWaterfall from './price-waterfall';
+export * as mroSpareParts from './mro-spare-parts';
+export * as delegationAuthority from './delegation-authority';
+export * as revenueLeakage from './revenue-leakage';

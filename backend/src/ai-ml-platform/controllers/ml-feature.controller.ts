@@ -222,7 +222,7 @@ export class MLFeatureController {
     @Query('isHealthy') isHealthy?: boolean,
   ) {
     return this.featureService.listServingEndpoints(organizationId, {
-      isHealthy: isHealthy !== undefined ? isHealthy === 'true' : undefined,
+      isHealthy: isHealthy !== undefined ? Boolean(isHealthy) : undefined,
     });
   }
 

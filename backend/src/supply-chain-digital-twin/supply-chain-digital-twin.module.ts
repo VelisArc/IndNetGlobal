@@ -22,6 +22,7 @@ import {
 } from './entities/supply-chain-digital-twin.entity';
 import { SupplyChainDigitalTwinController } from './supply-chain-digital-twin.controller';
 import { SupplyChainDigitalTwinService } from './supply-chain-digital-twin.service';
+import { AdvancedOptimizationService } from './services/advanced-optimization.service';
 
 @Module({
   imports: [
@@ -48,7 +49,7 @@ import { SupplyChainDigitalTwinService } from './supply-chain-digital-twin.servi
     AuditModule,
   ],
   controllers: [SupplyChainDigitalTwinController],
-  providers: [SupplyChainDigitalTwinService],
-  exports: [SupplyChainDigitalTwinService],
+  providers: [SupplyChainDigitalTwinService, AdvancedOptimizationService],
+  exports: [SupplyChainDigitalTwinService, AdvancedOptimizationService],
 })
 export class SupplyChainDigitalTwinModule {}

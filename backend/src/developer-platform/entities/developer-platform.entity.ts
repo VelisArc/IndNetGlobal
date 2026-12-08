@@ -710,4 +710,13 @@ export class ApiAnalytics {
 
   @UpdateDateColumn({ type: Date })
   updated_at: Date;
+
+  @Column({ name: 'usage_count', type: 'jsonb', nullable: true })
+  usage_count: any;
+  @Column({ name: 'rate_limit', type: 'jsonb', nullable: true })
+  rate_limit: any;
+  @Column({ name: 'deny_ips', type: 'jsonb', nullable: true })
+  deny_ips: any;
+  @Column({ name: 'allow_ips', type: 'jsonb', nullable: true })
+  allow_ips: any;
 }

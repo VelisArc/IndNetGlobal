@@ -42,6 +42,9 @@ export class ShoppingCart {
   subtotal: number;
 
   @Column({ type: 'decimal', precision: 18, scale: 4, default: 0 })
+  discount_total: number;
+
+  @Column({ type: 'decimal', precision: 18, scale: 4, default: 0 })
   grand_total: number;
 
   @Column({ type: 'timestamptz', nullable: true })
@@ -119,4 +122,7 @@ export class CartLine {
 
   @UpdateDateColumn({ type: 'timestamptz' })
   updated_at: Date;
+
+  @Column({ name: 'discount_total', type: 'jsonb', nullable: true })
+  discount_total: any;
 }

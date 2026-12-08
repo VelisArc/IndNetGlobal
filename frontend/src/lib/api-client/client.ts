@@ -4,6 +4,7 @@
  */
 
 import axios, { AxiosInstance } from 'axios';
+import { API_BASE_URL } from '../api';
 
 export interface APIError extends Error {
   status?: number;
@@ -234,3 +235,13 @@ export function createAPIClient(baseURL: string, options?: Partial<APIClientConf
     ...options,
   });
 }
+
+/**
+ * Shared client instance for module clients that do not own their own class.
+ *
+ * `APIClient` already unwraps axios responses and implements token refresh and
+ * organisation scoping (see `request` above). Re-exporting the raw platform
+ * axios instance here would give callers `AxiosResponse` envelopes instead of
+ * the domain values every module client is typed against.
+ */
+export const apiClient = createAPIClient(API_BASE_URL);

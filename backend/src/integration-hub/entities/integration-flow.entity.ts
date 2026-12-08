@@ -1,245 +1,313 @@
-import {
-  Entity,
-  Column,
-  PrimaryGeneratedColumn,
-  CreateDateColumn,
-  UpdateDateColumn,
-  ManyToOne,
-  JoinColumn,
-  Index,
-  OneToMany,
-} from 'typeorm';
-import { IntegrationHub } from './integration.entity';
-import { IntegrationConnection } from './integration-connection.entity';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Index, OneToMany } from 'typeorm';
+import { ConnectorInstanceEntity } from './connector-instance.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
-import { IntegrationExecution } from './integration-execution.entity';
-
-export enum FlowType {
-  SYNC = 'sync',
-  ASYNC = 'async',
-  EVENT_DRIVEN = 'event_driven',
-  SCHEDULED = 'scheduled',
-  STREAMING = 'streaming',
-  BATCH = 'batch',
-  REALTIME = 'realtime',
-  WEBHOOK = 'webhook',
-  API = 'api',
-  CUSTOM = 'custom',
-}
+import { DataMappingEntity } from './data-mapping.entity';
+import { IntegrationExecutionEntity } from './integration-execution.entity';
 
 export enum FlowStatus {
   DRAFT = 'draft',
+  VALIDATING = 'validating',
+  VALID = 'valid',
+  INVALID = 'invalid',
   DEPLOYING = 'deploying',
   ACTIVE = 'active',
   PAUSED = 'paused',
-  ERROR = 'error',
+  STOPPING = 'stopping',
   STOPPED = 'stopped',
-  DEPRECATED = 'deprecated',
+  ERROR = 'error',
   ARCHIVED = 'archived',
 }
 
 export enum FlowTriggerType {
-  MANUAL = 'manual',
-  SCHEDULE = 'schedule',
   WEBHOOK = 'webhook',
-  EVENT = 'event',
   POLLING = 'polling',
-  CDC = 'cdc',
-  MESSAGE = 'message',
-  FILE = 'file',
-  API_CALL = 'api_call',
-  CUSTOM = 'custom',
+  SCHEDULED = 'scheduled',
+  EVENT_DRIVEN = 'event_driven',
+  MANUAL = 'manual',
+  STREAMING = 'streaming',
+  BATCH = 'batch',
 }
 
 @Entity('integration_flows')
-@Index(['hubId', 'status'])
-@Index(['organizationId', 'type'])
-@Index(['triggerType'])
-export class IntegrationFlow {
+@Index(['organizationId', 'status'])
+@Index(['organizationId', 'triggerType'])
+@Index(['sourceInstanceId', 'status'])
+@Index(['targetInstanceId', 'status'])
+export class IntegrationFlowEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'uuid' })
-  hubId: string;
-
-  @ManyToOne(() => IntegrationHub, (h) => h.flows, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'hub_id' })
-  hub: IntegrationHub;
-
-  @Column({ type: 'uuid' })
-  organizationId: string;
-
-  @ManyToOne(() => Organization, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'organization_id' })
-  organization: Organization;
-
-  @Column({ type: 'uuid', nullable: true })
-  createdById: string;
-
-  @ManyToOne(() => User, { onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'created_by_id' })
-  createdBy: User;
-
-  @Column({ length: 255 })
+  @Column({ type: 'varchar', length: 255 })
   name: string;
 
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  @Column({
-    type: 'simple-enum',
-    enum: FlowType,
-    default: FlowType.SYNC,
-  })
-  type: FlowType;
+  @Column({ type: 'varchar', length: 50 })
+  @Index()
+  organizationId: string;
+
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organizationId' })
+  organization: Organization;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  createdById: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'createdById' })
+  createdBy: User;
+
+  @Column({ type: 'varchar', length: 50 })
+  @Index()
+  sourceInstanceId: string;
+
+  @ManyToOne(() => ConnectorInstanceEntity, instance => instance.sourceFlows, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'sourceInstanceId' })
+  sourceInstance: ConnectorInstanceEntity;
+
+  @Column({ type: 'varchar', length: 50 })
+  @Index()
+  targetInstanceId: string;
+
+  @ManyToOne(() => ConnectorInstanceEntity, instance => instance.targetFlows, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'targetInstanceId' })
+  targetInstance: ConnectorInstanceEntity;
 
   @Column({
-    type: 'simple-enum',
-    enum: FlowStatus,
-    default: FlowStatus.DRAFT,
-  })
-  status: FlowStatus;
-
-  @Column({
-    type: 'simple-enum',
+    type: 'enum',
     enum: FlowTriggerType,
-    default: FlowTriggerType.MANUAL,
+    default: FlowTriggerType.POLLING,
   })
   triggerType: FlowTriggerType;
 
-  @Column({ type: 'simple-json', default: '{}' })
+  @Column({ type: 'jsonb', nullable: true })
   triggerConfig: {
-    cron: string | null;
-    timezone: string | null;
-    webhookPath: string | null;
-    webhookSecret: string | null;
-    eventSource: string | null;
-    eventTypes: string[];
-    pollingIntervalMs: number | null;
-    pollingQuery: string | null;
-    filePattern: string | null;
-    fileDirectory: string | null;
-    cdcConfig: Record<string, unknown> | null;
-    custom: Record<string, unknown>;
-  };
-
-  @Column({ type: 'simple-json', default: '{}' })
-  source: {
-    connectionId: string | null;
-    connection: IntegrationConnection | null;
-    operation: string;
-    parameters: Record<string, unknown>;
-    filters: Array<{ field: string; operator: string; value: unknown }>;
-    transformations: Array<{ type: string; config: Record<string, unknown> }>;
-    pagination: { enabled: boolean; pageSize: number; cursorField: string | null };
-    batchSize: number;
-  };
-
-  @Column({ type: 'simple-json', default: '{}' })
-  destination: {
-    connectionId: string | null;
-    connection: IntegrationConnection | null;
-    operation: string;
-    parameters: Record<string, unknown>;
-    mapping: Array<{ source: string; target: string; transform: string | null }>;
-    upsertKeys: string[];
-    batchSize: number;
-    errorHandling: 'stop' | 'skip' | 'retry' | 'dead_letter';
-  };
-
-  @Column({ type: 'simple-json', default: '{}' })
-  transformations: Array<{
-    id: string;
-    name: string;
-    type: 'map' | 'filter' | 'aggregate' | 'join' | 'split' | 'merge' | 'enrich' | 'validate' | 'custom';
-    config: Record<string, unknown>;
-    order: number;
-    enabled: boolean;
-    code: string | null;
-    language: 'javascript' | 'python' | 'sql' | 'jsonata' | 'custom';
-  }>;
-
-  @Column({ type: 'simple-json', default: '{}' })
-  errorHandling: {
-    retryPolicy: { maxRetries: number; backoffMs: number; exponentialBackoff: boolean };
-    deadLetterQueue: { enabled: boolean; connectionId: string | null; retentionDays: number };
-    alerting: { enabled: boolean; channels: string[]; threshold: number };
-    fallback: { enabled: boolean; action: string; config: Record<string, unknown> };
-    compensation: { enabled: boolean; steps: Array<{ action: string; config: Record<string, unknown> }> };
-  };
-
-  @Column({ type: 'simple-json', default: '{}' })
-  scheduling: {
-    enabled: boolean;
-    timezone: string;
-    schedule: string | null; // cron
-    startDate: string | null;
-    endDate: string | null;
-    timezoneAware: boolean;
-    skipHolidays: boolean;
-    holidayCalendar: string | null;
-    concurrency: number;
-    maxCatchUpRuns: number;
-  };
-
-  @Column({ type: 'simple-json', default: '{}' })
-  monitoring: {
-    enabled: boolean;
-    logLevel: 'debug' | 'info' | 'warn' | 'error';
-    sampleRate: number;
-    metrics: { enabled: boolean; intervalSeconds: number };
-    tracing: { enabled: boolean; samplingRate: number };
-    alerting: {
-      enabled: boolean;
-      rules: Array<{ metric: string; condition: string; threshold: number; severity: string; channels: string[] }>;
+    // For webhook
+    webhookPath?: string;
+    webhookSecret?: string;
+    allowedMethods?: string[];
+    // For polling
+    pollingIntervalMs?: number;
+    pollQuery?: string;
+    pollParameters?: Record<string, any>;
+    // For scheduled
+    cronExpression?: string;
+    timezone?: string;
+    // For event driven
+    eventTypes?: string[];
+    eventFilter?: string;
+    // For streaming
+    streamConfig?: {
+      bufferSize: number;
+      flushIntervalMs: number;
+      checkpointing: boolean;
+    };
+    // For batch
+    batchConfig?: {
+      batchSize: number;
+      maxParallelism: number;
+      partitionKey: string;
     };
   };
 
-  @Column({ type: 'simple-json', default: '{}' })
-  versioning: {
-    currentVersion: string;
-    versions: Array<{
-      version: string;
-      changelog: string;
-      definition: Record<string, unknown>;
-      deployedAt: string;
-      deployedBy: string;
-      isActive: boolean;
-    }>;
-    rollbackVersion: string | null;
+  @Column({ type: 'jsonb', nullable: true })
+  sourceConfig: {
+    entity: string;
+    operation: 'query' | 'trigger' | 'stream';
+    filter?: string;
+    fields?: string[];
+    limit?: number;
+    orderBy?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+    pagination?: {
+      type: 'offset' | 'cursor' | 'page';
+      pageSize: number;
+    };
+    incremental?: {
+      enabled: boolean;
+      timestampField: string;
+      initialValue: string;
+    };
   };
 
-  @Column({ type: 'simple-json', default: '{}' })
-  performance: {
+  @Column({ type: 'jsonb', nullable: true })
+  targetConfig: {
+    entity: string;
+    operation: 'create' | 'update' | 'upsert' | 'delete' | 'bulk';
+    conflictResolution?: 'error' | 'update' | 'ignore' | 'custom';
+    idField?: string;
+    batchSize?: number;
+    transactional?: boolean;
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  transformations: Array<{
+    id: string;
+    name: string;
+    type: string;
+    config: Record<string, any>;
+    order: number;
+    enabled: boolean;
+    inputSchema: Record<string, any>;
+    outputSchema: Record<string, any>;
+  }>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  dataMappings: Array<{
+    id: string;
+    mappingId: string;
+    sourceFields: string[];
+    targetFields: string[];
+    transformation?: string;
+    defaultValue?: any;
+    required: boolean;
+  }>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  errorHandling: {
+    onError: 'stop' | 'continue' | 'retry' | 'dead_letter';
+    maxRetries: number;
+    retryDelayMs: number;
+    backoffMultiplier: number;
+    deadLetterQueue: {
+      enabled: boolean;
+      maxSize: number;
+      retentionDays: number;
+    };
+    notifications: {
+      onFailure: boolean;
+      onSuccess: boolean;
+      recipients: string[];
+      channels: Array<'email' | 'slack' | 'webhook' | 'in_app'>;
+    };
+    circuitBreaker: {
+      enabled: boolean;
+      failureThreshold: number;
+      successThreshold: number;
+      timeoutMs: number;
+    };
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  monitoring: {
+    enabled: boolean;
+    metricsIntervalMs: number;
+    alerts: Array<{
+      metric: string;
+      condition: string;
+      threshold: number;
+      severity: 'info' | 'warning' | 'critical';
+      recipients: string[];
+    }>;
+    logging: {
+      level: 'debug' | 'info' | 'warn' | 'error';
+      includePayload: boolean;
+      includeHeaders: boolean;
+      retentionDays: number;
+    };
+    tracing: {
+      enabled: boolean;
+      sampleRate: number;
+    };
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  scheduling: {
+    enabled: boolean;
+    timezone: string;
+    businessHoursOnly: boolean;
+    businessHours: {
+      start: string;
+      end: string;
+      days: number[];
+      timezone: string;
+    };
+    blackoutPeriods: Array<{
+      start: Date;
+      end: Date;
+      recurrence: 'none' | 'daily' | 'weekly' | 'monthly';
+    }>;
+  };
+
+  @Column({
+    type: 'enum',
+    enum: FlowStatus,
+    default: FlowStatus.DRAFT,
+  })
+  @Index()
+  status: FlowStatus;
+
+  @Column({ type: 'jsonb', nullable: true })
+  validationResult: {
+    valid: boolean;
+    errors: Array<{
+      field: string;
+      code: string;
+      message: string;
+      severity: 'error' | 'warning';
+    }>;
+    warnings: Array<{
+      field: string;
+      code: string;
+      message: string;
+    }>;
+    validatedAt: Date;
+    schemaVersion: string;
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  metrics: {
     totalExecutions: number;
     successfulExecutions: number;
     failedExecutions: number;
-    averageExecutionTimeMs: number;
-    p50ExecutionTimeMs: number;
-    p95ExecutionTimeMs: number;
-    p99ExecutionTimeMs: number;
-    throughputPerHour: number;
+    totalRecordsProcessed: number;
+    totalRecordsCreated: number;
+    totalRecordsUpdated: number;
+    totalRecordsDeleted: number;
+    totalRecordsFailed: number;
+    avgExecutionTimeMs: number;
+    avgRecordsPerExecution: number;
+    lastExecutionAt: Date | null;
+    lastSuccessAt: Date | null;
+    lastFailureAt: Date | null;
+    consecutiveFailures: number;
+    throughputPerSecond: number;
     errorRate: number;
-    lastExecutionAt: string | null;
-    lastSuccessAt: string | null;
-    lastFailureAt: string | null;
+    dataFreshnessMs: number;
   };
 
-  @Column({ type: 'simple-json', default: '{}' })
-  usage: {
-    currentMonthExecutions: number;
-    currentMonthRecords: number;
-    quotaExecutions: number;
-    quotaRecords: number;
-  };
+  @Column({ type: 'timestamp', nullable: true })
+  deployedAt: Date;
 
-  @OneToMany(() => IntegrationExecution, (e) => e.flow)
-  executions: IntegrationExecution[];
+  @Column({ type: 'timestamp', nullable: true })
+  lastRunAt: Date;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Column({ type: 'timestamp', nullable: true })
+  nextRunAt: Date;
+
+  @Column({ type: 'text', nullable: true })
+  lastError: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  lastErrorDetails: Record<string, any>;
+
+  @Column({ type: 'int', default: 1 })
+  version: number;
+
+  @Column({ type: 'jsonb', nullable: true })
+  tags: string[];
+
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
+
+  // Relations
+  @OneToMany(() => DataMappingEntity, mapping => mapping.flow)
+  mappings: DataMappingEntity[];
+
+  @OneToMany(() => IntegrationExecutionEntity, execution => execution.flow)
+  executions: IntegrationExecutionEntity[];
 }

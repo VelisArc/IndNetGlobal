@@ -5,7 +5,10 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   Index,
+  OneToMany,
 } from 'typeorm';
+import { SwarmAgent } from './swarm-agent.entity';
+import { SwarmTask } from './swarm-task.entity';
 
 export const SWARM_STATUS = [
   'draft',
@@ -34,20 +37,32 @@ export type SwarmTopology = (typeof SWARM_TOPOLOGY)[number];
 export {
   SWARM_AGENT_STATUS,
   type SwarmAgentStatus,
+  SwarmAgentRole,
   AGENT_ROLE,
   type AgentRole,
 } from './swarm-agent.entity';
 export {
   SWARM_TASK_STATUS,
-  type SwarmTaskStatus,
+  SwarmTaskStatus,
+} from './swarm-task.entity';
+export {
+  ExecutionStatus,
+  ExecutionPhase,
+} from './swarm-execution.entity';
+export {
+  SwarmTaskPriority,
+  SwarmTaskPriorityEnum,
   SWARM_TASK_PRIORITY,
-  type SwarmTaskPriority,
+  type SwarmTaskPriorityValue,
+} from './swarm-task.entity';
+export {
+  SwarmTaskType,
   SWARM_TASK_TYPE,
-  type SwarmTaskType,
 } from './swarm-task.entity';
 export {
   SWARM_EXECUTION_STATUS,
   type SwarmExecutionStatus,
+  type SwarmExecution,
 } from './swarm-execution.entity';
 export {
   CONSENSUS_STATUS,
@@ -130,4 +145,41 @@ export class AgentSwarm {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  // CamelCase aliases for TypeORM mapping
+  get organizationId(): string {
+    return this.organization_id;
+  }
+  set organizationId(value: string) {
+    this.organization_id = value;
+  }
+
+  // CamelCase aliases for TypeORM mapping
+  get createdAt(): Date {
+    return this.created_at;
+  }
+  set createdAt(value: Date) {
+    this.created_at = value;
+  }
+
+  get updatedAt(): Date {
+    return this.updated_at;
+  }
+  set updatedAt(value: Date) {
+    this.updated_at = value;
+  }
+
+  get createdBy(): string {
+    return this.created_by;
+  }
+  set createdBy(value: string) {
+    this.created_by = value;
+  }
+
+  // Inverse relations
+  @OneToMany(() => SwarmAgent, (agent) => agent.swarm)
+  agents: SwarmAgent[];
+
+  @OneToMany(() => SwarmTask, (task) => task.swarm)
+  tasks: SwarmTask[];
 }

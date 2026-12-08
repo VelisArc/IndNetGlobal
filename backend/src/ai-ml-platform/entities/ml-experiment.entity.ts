@@ -96,6 +96,9 @@ export class MLExperiment {
   @Column({ nullable: true })
   completedAt: Date;
 
+  @Column({ type: 'int', nullable: true })
+  durationSeconds: number;
+
   @Column({ nullable: true })
   pausedAt: Date;
 
@@ -117,8 +120,8 @@ export class MLExperiment {
   @Column({ type: 'int', nullable: true })
   currentTrial: number;
 
-  @Column({ type: 'jsonb', nullable: true })
-  error: Record<string, any>;
+  @Column({ type: 'text', nullable: true })
+  error: string;
 
   @Column({ nullable: true })
   errorDetails: Record<string, any>;
@@ -151,7 +154,7 @@ export class MLExperimentTrial {
   trialNumber: number;
 
   @Column({ type: 'jsonb' })
-  hyperparams: Record<string, any>;
+  hyperparameters: Record<string, any>;
 
   @Column({ type: 'jsonb' })
   metrics: Record<string, number>;

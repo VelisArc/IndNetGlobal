@@ -270,7 +270,7 @@ export class SupplierRiskIntelligenceService {
       action: string;
       owner: string;
       due_date: string;
-      status?: string;
+      status?: 'open' | 'in_progress' | 'completed' | 'overdue';
       effectiveness?: number;
     },
   ) {
@@ -282,12 +282,15 @@ export class SupplierRiskIntelligenceService {
     requireFields(body, ['action', 'owner', 'due_date']);
 
     const mitigations = assessment.mitigations || [];
+    const status = body.status
+      ? requireEnum(body.status, 'status', ['open', 'in_progress', 'completed', 'overdue'] as const)
+      : 'open';
     const newMitigation = {
       id: `mitigation-${Date.now()}`,
       action: requireString(body.action, 'action', { min: 1, max: 500 }),
       owner: requireString(body.owner, 'owner', { min: 1, max: 200 }),
       due_date: body.due_date,
-      status: body.status || 'open',
+      status,
       effectiveness: requireNumber(body.effectiveness, 'effectiveness') || 0,
       created_at: new Date().toISOString(),
     };

@@ -42,8 +42,8 @@ export class StreamingAnalyticsController {
     @Request() req,
     @Query('status') status?: string,
     @Query('type') type?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getProcessors(req.user.organizationId, {
       status: status as ProcessorStatus,
@@ -93,7 +93,7 @@ export class StreamingAnalyticsController {
   async getMetrics(
     @Request() req,
     @Param('id') id: string,
-    @Query('hours') hours?: number,
+    @Query('hours') hours?: string,
   ) {
     return this.service.getProcessorMetrics(req.user.organizationId, id, {
       hours: hours ? parseInt(hours) : undefined,
@@ -123,8 +123,8 @@ export class StreamingAnalyticsController {
   async getEventStores(
     @Request() req,
     @Query('status') status?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getEventStores(req.user.organizationId, {
       status: status as EventStoreStatus,
@@ -144,12 +144,12 @@ export class StreamingAnalyticsController {
   async queryEvents(
     @Request() req,
     @Param('id') id: string,
-    @Query('fromOffset') fromOffset: number,
-    @Query('toOffset') toOffset?: number,
+    @Query('fromOffset') fromOffset = '0',
+    @Query('toOffset') toOffset?: string,
     @Query('startTime') startTime?: string,
     @Query('endTime') endTime?: string,
-    @Query('partition') partition?: number,
-    @Query('limit') limit = 100,
+    @Query('partition') partition?: string,
+    @Query('limit') limit = '100',
   ) {
     return this.service.queryEvents(req.user.organizationId, id, {
       fromOffset: parseInt(fromOffset),
@@ -166,7 +166,7 @@ export class StreamingAnalyticsController {
   async getStoreMetrics(
     @Request() req,
     @Param('id') id: string,
-    @Query('hours') hours?: number,
+    @Query('hours') hours?: string,
   ) {
     return this.service.getStoreMetrics(req.user.organizationId, id, {
       hours: hours ? parseInt(hours) : undefined,
@@ -177,7 +177,7 @@ export class StreamingAnalyticsController {
   @ApiOperation({ summary: 'Get global ingestion statistics' })
   async getIngestionStats(
     @Request() req,
-    @Query('hours') hours = 24,
+    @Query('hours') hours = '24',
   ) {
     return this.service.getIngestionStats(req.user.organizationId, parseInt(hours));
   }

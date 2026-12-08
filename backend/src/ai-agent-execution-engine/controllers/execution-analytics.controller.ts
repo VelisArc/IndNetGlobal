@@ -62,7 +62,7 @@ export class ExecutionAnalyticsController {
 
   @Get('insights')
   @Roles('admin', 'owner', 'developer', 'viewer')
-  @ApiOperation({ summary: 'Generate execution recommendations' })
+  @ApiOperation({ summary: 'Generate execution insights' })
   @ApiQuery({ name: 'periodDays', required: false, type: Number })
   async getInsights(
     @OrganizationContext() organizationId: string,
@@ -125,16 +125,6 @@ export class ExecutionAnalyticsController {
     @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
   ) {
     return this.analyticsService.getTopExecutions(organizationId, metric, limit, periodDays);
-  }
-
-  @Get('insights')
-  @Roles('admin', 'owner', 'developer', 'viewer')
-  @ApiOperation({ summary: 'Generate execution insights' })
-  async getInsights(
-    @OrganizationContext() organizationId: string,
-    @Query('periodDays', new DefaultValuePipe(30), ParseIntPipe) periodDays = 30,
-  ) {
-    return this.analyticsService.generateInsights(organizationId, periodDays);
   }
 
   @Get('resources')

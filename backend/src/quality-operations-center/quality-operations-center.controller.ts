@@ -218,8 +218,8 @@ export class QualityOperationsCenterController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   getAlerts(
     @CurrentUser() user: User,
-    @Query('severity') severity?: string,
-    @Query('status') status?: string,
+    @Query('severity') severity?: 'info' | 'low' | 'medium' | 'high' | 'critical',
+    @Query('status') status?: 'new' | 'acknowledged' | 'in_progress' | 'resolved' | 'closed',
     @Query('category') category?: string,
     @Query('product_id') product_id?: string,
     @Query('supplier_id') supplier_id?: string,

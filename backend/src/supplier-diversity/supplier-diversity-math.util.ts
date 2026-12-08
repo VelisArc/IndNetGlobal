@@ -3,6 +3,8 @@
  * Core mathematical functions for diversity scoring, assessment, and forecasting
  */
 
+import { DIVERSITY_CATEGORIES, type DiversityCategory } from './entities/supplier-diversity.entity';
+
 /**
  * Calculate ownership score based on percentage and categories
  * Higher scores for higher ownership percentages and broader diversity categories
@@ -126,40 +128,38 @@ export function bandForScore(score: number): string {
 /**
  * Normalize categories array to standard format
  */
-export function normaliseCategories(categories: string[]): string[] {
-  const validCategories = [
-    'minority_owned',
-    'women_owned',
-    'veteran_owned',
-    'disabled_owned',
-    'lgbtq_owned',
-    'tribal_owned',
-    'small_business',
-    'micro_business',
-    'socially_disadvantaged',
-    'student_owned',
-  ];
+export function normaliseCategories(categories: unknown): DiversityCategory[] {
+  if (!Array.isArray(categories)) return [];
+  const validCategories: readonly string[] = DIVERSITY_CATEGORIES;
 
   return categories
-    .map((c) => c.toLowerCase().trim())
-    .filter((c) => validCategories.includes(c))
+    .map((c) => String(c ?? '').toLowerCase().trim())
+    .filter((c): c is DiversityCategory => validCategories.includes(c))
     .filter((v, i, a) => a.indexOf(v) === i); // Dedupe
 }
 
 /**
  * Normalize weights to sum to 100
  */
-export function normaliseWeights(weights: { [key: string]: number }): { [key: string]: number } {
-  const total = Object.values(weights).reduce((sum, w) => sum + (Number(w) || 0), 0);
+export function normaliseWeights(
+  weights?: Record<string, number>,
+): { ownership: number; certification: number; transparency: number; concentration: number } {
+  const defaults = { ownership: 40, certification: 30, transparency: 20, concentration: 10 };
+  const source = weights && typeof weights === 'object' ? weights : defaults;
+  const ownership = Number(source.ownership ?? 0) || 0;
+  const certification = Number(source.certification ?? 0) || 0;
+  const transparency = Number(source.transparency ?? 0) || 0;
+  const concentration = Number(source.concentration ?? 0) || 0;
+  const total = ownership + certification + transparency + concentration;
 
-  if (total === 0) return weights;
+  if (total <= 0) return { ...defaults };
 
-  const result: { [key: string]: number } = {};
-  for (const [key, value] of Object.entries(weights)) {
-    result[key] = ((Number(value) || 0) / total) * 100;
-  }
-
-  return result;
+  return {
+    ownership: (ownership / total) * 100,
+    certification: (certification / total) * 100,
+    transparency: (transparency / total) * 100,
+    concentration: (concentration / total) * 100,
+  };
 }
 
 /**
@@ -204,23 +204,39 @@ export function goalGapAmount(
 /**
  * Aggregate spend from records
  */
-export function aggregateSpend(records: { total_spend: number; diverse_spend: number; diverse_percentage: number }[]): {
+export type AggregateSpendInput =
+  | SpendRecord
+  | { total_spend: number; diverse_spend: number; diverse_percentage?: number };
+
+function isSpendRecord(record: AggregateSpendInput): record is SpendRecord {
+  return 'amount' in record;
+}
+
+export function aggregateSpend(records: AggregateSpendInput[]): {
   total_spend: number;
   diverse_spend: number;
   diverse_percentage: number;
 } {
-  const totals = records.reduce(
-    (acc, r) => ({
-      total_spend: acc.total_spend + Number(r.total_spend || 0),
-      diverse_spend: acc.diverse_spend + Number(r.diverse_spend || 0),
-    }),
-    { total_spend: 0, diverse_spend: 0 },
-  );
+  let totalSpend = 0;
+  let diverseSpend = 0;
+
+  for (const r of records) {
+    if (isSpendRecord(r)) {
+      const amt = Number(r.amount || 0);
+      totalSpend += amt;
+      if (r.is_diverse) {
+        diverseSpend += amt;
+      }
+    } else {
+      totalSpend += Number(r.total_spend || 0);
+      diverseSpend += Number(r.diverse_spend || 0);
+    }
+  }
 
   return {
-    total_spend: totals.total_spend,
-    diverse_spend: totals.diverse_spend,
-    diverse_percentage: spendShare(totals.diverse_spend, totals.total_spend),
+    total_spend: round2(totalSpend),
+    diverse_spend: round2(diverseSpend),
+    diverse_percentage: spendShare(diverseSpend, totalSpend),
   };
 }
 

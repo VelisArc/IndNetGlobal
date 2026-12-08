@@ -62,10 +62,10 @@ export class QualityIncident {
   @Column({ type: 'text', default: '' })
   long_term_corrective_action: string;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: Date, nullable: true })
   containment_start_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: Date, nullable: true })
   containment_end_date: Date | null;
 
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
@@ -85,6 +85,9 @@ export class QualityIncident {
 
   @Column({ type: 'simple-json', default: '{}' })
   evidence_documents: Record<string, unknown>;
+
+  @Column({ type: Date, nullable: true })
+  closed_at: Date | null;
 
   @CreateDateColumn()
   created_at: Date;

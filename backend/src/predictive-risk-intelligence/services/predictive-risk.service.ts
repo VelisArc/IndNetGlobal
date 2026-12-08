@@ -52,6 +52,24 @@ interface RiskFactorData {
   performanceTrend: number;
 }
 
+/**
+ * Normalised risk-signal shape produced by the module adapter methods below.
+ * The underlying domain services expose several different vocabularies
+ * (`financial_health_score` on the intelligence profile, `avg_compliance_score`
+ * on the compliance dashboard, ...), so each adapter folds them into this one
+ * shape before the scoring model consumes them.
+ */
+interface SupplierRiskSignals {
+  financialHealth: number;
+  operationalStability: number;
+  cyberPosture: number;
+  esgPerformance: number;
+  singleSourceDependency: boolean;
+  alternateSources: number;
+  performanceTrend: number;
+  riskScore: number;
+}
+
 @Injectable()
 export class PredictiveRiskIntelligenceService implements OnModuleInit {
   private readonly logger = new Logger(PredictiveRiskIntelligenceService.name);
@@ -122,7 +140,7 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     if (!supplier) throw new Error('Supplier not found');
 
     // Gather risk factor data
-    const riskData = await this.gatherRiskFactorData(supplierId, organizationId);
+    const riskData = await this.gatherRiskFactorData(supplier, organizationId);
 
     // Run all active models for this supplier
     const assessments: PredictiveRiskAssessment[] = [];
@@ -153,7 +171,12 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     return assessments;
   }
 
-  private async gatherRiskFactorData(supplierId: string, organizationId: string): Promise<RiskFactorData> {
+  private async gatherRiskFactorData(
+    supplier: Supplier,
+    organizationId: string,
+  ): Promise<RiskFactorData> {
+    const supplierId = supplier.id;
+
     const [
       intelligence,
       spend,
@@ -162,12 +185,12 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
       forecastRisk,
       complianceStatus,
     ] = await Promise.all([
-      this.supplierIntelligence.getSupplierProfile(supplierId),
-      this.spendAnalytics.getSupplierSpend(organizationId, supplierId, '12m'),
-      this.contractManagement.getSupplierContracts(supplierId),
-      this.inventoryOptimization.getSupplierInventoryRisk(supplierId),
-      this.forecasting.getSupplierDemandRisk(supplierId),
-      this.complianceAdvanced.getSupplierComplianceStatus(supplierId),
+      this.getSupplierProfile(supplierId, organizationId),
+      this.getSupplierSpend(organizationId, supplierId, '12m'),
+      this.getSupplierContracts(organizationId, supplierId),
+      this.getSupplierInventoryRisk(organizationId, supplierId),
+      this.getSupplierDemandRisk(organizationId, supplierId),
+      this.getSupplierComplianceStatus(organizationId, supplierId),
     ]);
 
     const activeContracts = contracts.filter(c => c.status === 'active');
@@ -175,17 +198,17 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
 
     return {
       supplierId,
-      financialHealth: intelligence?.financialHealth || 50,
-      operationalStability: intelligence?.operationalStability || 50,
-      geopoliticalExposure: this.calculateGeopoliticalExposure(Supplier),
-      cyberPosture: intelligence?.cyberPosture || 50,
-      complianceStatus: complianceStatus?.overallScore || 50,
-      esgPerformance: intelligence?.esgScore || 50,
+      financialHealth: intelligence?.financialHealth ?? 50,
+      operationalStability: intelligence?.operationalStability ?? 50,
+      geopoliticalExposure: this.calculateGeopoliticalExposure(supplier),
+      cyberPosture: intelligence?.cyberPosture ?? 50,
+      complianceStatus: complianceStatus?.overallScore ?? 50,
+      esgPerformance: intelligence?.esgPerformance ?? 50,
       concentrationRisk: this.calculateConcentrationRisk(spend, organizationId),
-      singleSourceDependency: intelligence?.singleSourceRisk || false,
-      alternateSources: intelligence?.alternateSourceCount || 0,
+      singleSourceDependency: intelligence?.singleSourceDependency ?? false,
+      alternateSources: intelligence?.alternateSources ?? 0,
       contractCoverage,
-      performanceTrend: intelligence?.performanceTrend || 0,
+      performanceTrend: intelligence?.performanceTrend ?? 0,
     };
   }
 
@@ -200,6 +223,201 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     // Simplified - would calculate actual portfolio concentration
     return spend > 5000000 ? 70 : spend > 1000000 ? 40 : 10;
   }
+
+  /**
+   * Supplier intelligence profile, normalised to the risk-signal vocabulary.
+   * `getOrCreateProfile` is used (rather than a plain read) so a supplier that
+   * has never been assessed still yields a neutral profile instead of a 404.
+   */
+  private async getSupplierProfile(
+    supplierId: string,
+    organizationId: string,
+  ): Promise<SupplierRiskSignals | null> {
+    try {
+      const profile = await this.supplierIntelligence.getOrCreateProfile(
+        organizationId,
+        supplierId,
+        'system',
+      );
+      return this.normalizeSupplierSignals(profile);
+    } catch (err) {
+      this.logger.warn(
+        `No supplier intelligence profile for ${supplierId}: ${err?.message || err}`,
+      );
+      return null;
+    }
+  }
+
+  private normalizeSupplierSignals(profile: any): SupplierRiskSignals {
+    const num = (value: unknown, fallback: number): number => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+    const riskTier = String(profile?.risk_tier || '').toLowerCase();
+
+    return {
+      financialHealth: num(profile?.financial_health_score, 50),
+      operationalStability: num(profile?.operational_excellence_score, 50),
+      cyberPosture: num(profile?.quality_score, 50),
+      esgPerformance: num(profile?.esg_score, 50),
+      singleSourceDependency: riskTier === 'critical' || riskTier === 'high',
+      alternateSources: 0,
+      performanceTrend: 0,
+      riskScore: num(profile?.overall_score, 50),
+    };
+  }
+
+  /**
+   * 12-month spend for one supplier, read back from the spend cube.
+   */
+  private async getSupplierSpend(
+    organizationId: string,
+    supplierId: string,
+    period: string,
+  ): Promise<number> {
+    try {
+      const analysis = await this.spendAnalytics.getSpendAnalysis(organizationId, {
+        period,
+        supplierId,
+        groupBy: ['supplier'],
+      });
+      const rows: any[] = analysis?.supplier || [];
+      const match = rows.find((row) => row?.id === supplierId);
+      return Number(match?.spend || 0);
+    } catch (err) {
+      this.logger.warn(`Spend lookup failed for supplier ${supplierId}: ${err?.message || err}`);
+      return 0;
+    }
+  }
+
+  /**
+   * Org-wide 12-month spend, used to size portfolio-level impact.
+   */
+  private async getTotalSpend(organizationId: string, period: string): Promise<number> {
+    try {
+      const analysis = await this.spendAnalytics.getSpendAnalysis(organizationId, { period });
+      return Number(analysis?.totals?.spend || 0);
+    } catch (err) {
+      this.logger.warn(`Total spend lookup failed: ${err?.message || err}`);
+      return 0;
+    }
+  }
+
+  /**
+   * Contract coverage for a supplier: how many contracts the tenant holds that
+   * reference this supplier's record.
+   */
+  private async getSupplierContracts(
+    organizationId: string,
+    supplierId: string,
+  ): Promise<Array<{ status: string }>> {
+    try {
+      const contracts = await this.contractManagement.listContracts(organizationId, {
+        q: supplierId,
+      });
+      if (contracts.length > 0) return contracts;
+      // Fall back to a full scan when the supplier identifier is not indexed.
+      return (await this.contractManagement.listContracts(organizationId, {})).filter((c) =>
+        JSON.stringify(c).includes(supplierId),
+      );
+    } catch (err) {
+      this.logger.warn(`Contract lookup failed for supplier ${supplierId}: ${err?.message || err}`);
+      return [];
+    }
+  }
+
+  /**
+   * Stock-out exposure for a supplier. The optimisation service scores SKUs, so
+   * the tenant's open stock-out risks are treated as the supplier-level signal.
+   */
+  private async getSupplierInventoryRisk(
+    organizationId: string,
+    supplierId: string,
+  ): Promise<{ overallScore: number }> {
+    try {
+      const risks = await this.inventoryOptimization.calculateStockoutRisks(organizationId);
+      const open = risks?.risks || [];
+      const severityWeight = { critical: 100, high: 75, medium: 50, low: 25 } as Record<string, number>;
+      const score = open.length > 0
+        ? open.reduce((sum, r) => sum + (severityWeight[String(r?.risk_level)] || 25), 0) / open.length
+        : 20;
+      return { overallScore: Math.round(Math.min(100, Math.max(0, score))) };
+    } catch (err) {
+      this.logger.warn(`Inventory risk lookup failed for supplier ${supplierId}: ${err?.message || err}`);
+      return { overallScore: 50 };
+    }
+  }
+
+  /**
+   * Demand-volatility proxy for a supplier, derived from the tenant's forecast
+   * backlog and average MAPE.
+   */
+  private async getSupplierDemandRisk(
+    organizationId: string,
+    supplierId: string,
+  ): Promise<{ overallScore: number }> {
+    try {
+      const summary = await this.forecasting.getSummary(organizationId);
+      const mape = Number(summary?.average_mape);
+      const openRecommendations = Number(summary?.open_recommendations || 0);
+      const score = Number.isFinite(mape) && mape > 0
+        ? Math.min(100, mape)
+        : Math.min(100, 25 + openRecommendations * 5);
+      return { overallScore: Math.round(score) };
+    } catch (err) {
+      this.logger.warn(`Demand risk lookup failed for supplier ${supplierId}: ${err?.message || err}`);
+      return { overallScore: 50 };
+    }
+  }
+
+  /**
+   * Compliance standing for a supplier. `screenSuppliers` is the supplier-scoped
+   * entry point; a supplier that survives screening counts as compliant.
+   */
+  private async getSupplierComplianceStatus(
+    organizationId: string,
+    supplierId: string,
+  ): Promise<{ overallScore: number }> {
+    try {
+      const allowed = await this.complianceAdvanced.screenSuppliers(
+        [supplierId],
+        { requireComplianceCheck: true },
+      );
+      const isAllowed = allowed.length > 0;
+      const dashboard: any = await this.complianceAdvanced.getComplianceDashboard(organizationId);
+      const orgScore = Number(dashboard?.avg_compliance_score);
+      const base = Number.isFinite(orgScore) && orgScore > 0 ? orgScore : 80;
+      return { overallScore: isAllowed ? Math.round(base) : 20 };
+    } catch (err) {
+      this.logger.warn(`Compliance lookup failed for supplier ${supplierId}: ${err?.message || err}`);
+      return { overallScore: 50 };
+    }
+  }
+
+  /**
+   * Spend by supplier for the tenant, used for HHI concentration scoring.
+   */
+  private async getSpendBySupplier(
+    organizationId: string,
+    period: string,
+  ): Promise<Record<string, number>> {
+    try {
+      const analysis = await this.spendAnalytics.getSpendAnalysis(organizationId, {
+        period,
+        groupBy: ['supplier'],
+      });
+      const rows: any[] = analysis?.supplier || [];
+      const bySupplier: Record<string, number> = {};
+      for (const row of rows) {
+        bySupplier[String(row?.id)] = Number(row?.spend || 0);
+      }
+      return bySupplier;
+    } catch (err) {
+      this.logger.warn(`Spend-by-supplier lookup failed: ${err?.message || err}`);
+      return {};
+    }
+  }
+
 
   private async runModelAssessment(
     model: PredictiveRiskModel,
@@ -274,7 +492,24 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
   }
 
   private prepareFeatures(model: PredictiveRiskModel, riskData: RiskFactorData): Record<string, number> {
-    const featureMap: Record<string, number> = {
+    const featureMap = this.toFeatureVector(riskData);
+
+    // Return only features used by this model
+    const features: Record<string, number> = {};
+    for (const feature of model.configuration.features) {
+      if (featureMap[feature] !== undefined) {
+        features[feature] = featureMap[feature];
+      }
+    }
+    return features;
+  }
+
+  /**
+   * Projects gathered risk factors onto the snake_case feature names the
+   * scoring/scenario helpers expect.
+   */
+  private toFeatureVector(riskData: RiskFactorData): Record<string, number> {
+    return {
       financial_health: riskData.financialHealth,
       operational_stability: riskData.operationalStability,
       geopolitical_exposure: riskData.geopoliticalExposure,
@@ -287,15 +522,6 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
       contract_coverage: riskData.contractCoverage,
       performance_trend: riskData.performanceTrend,
     };
-
-    // Return only features used by this model
-    const features: Record<string, number> = {};
-    for (const feature of model.configuration.features) {
-      if (featureMap[feature] !== undefined) {
-        features[feature] = featureMap[feature];
-      }
-    }
-    return features;
   }
 
   private simulateModelPrediction(modelType: string, features: Record<string, number>): any {
@@ -390,7 +616,7 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     const breakdown = breakdowns[modelType] || { financial: 0.5, operational: 0.5 };
     const result: any = {};
     for (const [key, weight] of Object.entries(breakdown)) {
-      result[key] = Math.round(totalImpact * weight);
+      result[key] = Math.round(totalImpact * Number(weight));
     }
     return result;
   }
@@ -550,17 +776,13 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
       predictionHorizon: PredictionHorizon.SHORT_TERM,
       predictedOnsetDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
       probability: Math.round(overallProbability * 100) / 100,
-      potentialImpact: this.calculateImpact('supplier_operational_disruption', riskData, overallProbability) * 1.5,
       impactCurrency: 'USD',
       impactBreakdown: {
         financial: 0.4, operational: 0.3, reputational: 0.15, regulatory: 0.1, strategic: 0.05,
       },
-      riskDrivers: this.identifyRiskDrivers('cross_risk', riskData),
-      leadingIndicators: this.identifyLeadingIndicators('cross_risk', riskData),
       aiAnalysis: {
         modelVersion: 'ensemble_v1',
         confidence: 0.8,
-        keyFactors: this.identifyKeyFactors('cross_risk', riskData),
         scenarioAnalysis: this.generateScenarios('cross_risk', overallProbability, 0),
         similarHistoricalEvents: [],
       },
@@ -613,13 +835,19 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
         await this.alertRepository.save(alert);
 
         // Notify risk owners
-        await this.notifications.send({
-          userId: assessment.assignedToId,
+        await this.notifications.sendNotification({
+          organization_id: assessment.organizationId,
           type: 'risk_alert',
           title: alert.title,
           message: alert.message,
-          data: { alertId: alert.id, assessmentId: assessment.id },
+          resource_type: 'predictive_risk_assessment',
+          resource_id: assessment.id,
           priority: assessment.severity === RiskSeverity.CRITICAL ? 'urgent' : 'high',
+          action_data: {
+            alertId: alert.id,
+            assessmentId: assessment.id,
+            severity: assessment.severity,
+          },
         });
       }
     }
@@ -630,15 +858,21 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     this.logger.log(`Assessing portfolio risk for organization ${organizationId}`);
 
     const suppliers = await this.supplierRepository.find({ where: { organizationId, status: 'active' } });
-    const totalSpend = await this.spendAnalytics.getTotalSpend(organizationId, '12m');
+    const totalSpend = await this.getTotalSpend(organizationId, '12m');
 
     // Calculate portfolio-level metrics
     const concentrationRisk = await this.calculatePortfolioConcentration(organizationId);
-    const singleSourceCount = suppliers.filter(s => (await this.supplierIntelligence.getSupplierProfile(s.id))?.singleSourceRisk).length;
-    const highRiskSuppliers = suppliers.filter(s => {
-      const intel = this.supplierIntelligence.getSupplierProfile(s.id);
-      return intel.then(i => (i?.riskScore || 0) > 70);
-    }).length;
+
+    // Intelligence profiles are resolved sequentially because the adapter
+    // issues its own lookup per supplier, and the fallback profile (no record
+    // yet) must not be counted as a dependency signal.
+    let singleSourceCount = 0;
+    let highRiskSuppliers = 0;
+    for (const supplier of suppliers) {
+      const intel = await this.getSupplierProfile(supplier.id, organizationId);
+      if (intel?.singleSourceDependency) singleSourceCount += 1;
+      if ((intel?.riskScore ?? 0) > 70) highRiskSuppliers += 1;
+    }
 
     const assessment = this.assessmentRepository.create({
       organizationId,
@@ -710,16 +944,17 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
 
   private async calculatePortfolioConcentration(organizationId: string): Promise<number> {
     // Herfindahl-Hirschman Index calculation
-    const spendBySupplier = await this.spendAnalytics.getSpendBySupplier(organizationId, '12m');
-    const totalSpend = Object.values(spendBySupplier).reduce((a, b) => a + b, 0);
-    
+    const spendBySupplier = await this.getSpendBySupplier(organizationId, '12m');
+    const spendValues = Object.values(spendBySupplier);
+    const totalSpend = spendValues.reduce((a, b) => a + b, 0);
+
     if (totalSpend === 0) return 0;
-    
-    const hhi = Object.values(spendBySupplier).reduce((sum, spend) => {
+
+    const hhi = spendValues.reduce((sum, spend) => {
       const share = spend / totalSpend;
       return sum + share * share;
     }, 0);
-    
+
     return Math.round(hhi * 10000); // Convert to standard HHI scale (0-10000)
   }
 
@@ -846,7 +1081,7 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
   async monitorRiskIndicators(): Promise<void> {
     this.logger.log('Monitoring risk indicators');
     
-    const organizations = await this.orgRepository.find({ where: { isActive: true } });
+    const organizations = await this.orgRepository.find({ where: { is_active: true } });
     
     for (const org of organizations) {
       try {
@@ -918,7 +1153,7 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
   async runDailyRiskAssessments(): Promise<void> {
     this.logger.log('Running daily risk assessments for critical suppliers');
     
-    const organizations = await this.orgRepository.find({ where: { isActive: true } });
+    const organizations = await this.orgRepository.find({ where: { is_active: true } });
     
     for (const org of organizations) {
       const criticalSuppliers = await this.supplierRepository
@@ -1003,6 +1238,28 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     return this.alertRepository.save(alert);
   }
 
+  async getAlert(id: string): Promise<PredictiveRiskAlert> {
+    return this.alertRepository.findOne({
+      where: { id },
+      relations: ['organization', 'assessment', 'assignedTo', 'acknowledgedBy'],
+    });
+  }
+
+  async updateAlertStatus(id: string, status: string): Promise<PredictiveRiskAlert> {
+    const alert = await this.alertRepository.findOne({ where: { id } });
+    if (!alert) throw new Error('Alert not found');
+    alert.status = status as PredictiveRiskAlert['status'];
+    alert.timeline.push({
+      timestamp: new Date(),
+      event: 'status_changed',
+      actor: 'user',
+      actorType: 'user',
+      details: { newStatus: status },
+    });
+    if (status === 'resolved') alert.resolvedAt = new Date();
+    return this.alertRepository.save(alert);
+  }
+
   async getModels(organizationId: string): Promise<PredictiveRiskModel[]> {
     return this.modelRepository.find({ 
       where: { organizationId },
@@ -1010,10 +1267,24 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
     });
   }
 
+  async getModel(id: string): Promise<PredictiveRiskModel> {
+    return this.modelRepository.findOne({
+      where: { id },
+      relations: ['organization', 'createdBy'],
+    });
+  }
+
   async getScenarios(organizationId: string): Promise<PredictiveRiskScenario[]> {
     return this.scenarioRepository.find({ 
       where: { organizationId },
       order: { createdAt: 'DESC' },
+    });
+  }
+
+  async getScenario(id: string): Promise<PredictiveRiskScenario> {
+    return this.scenarioRepository.findOne({
+      where: { id },
+      relations: ['organization', 'createdBy'],
     });
   }
 

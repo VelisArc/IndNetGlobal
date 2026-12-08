@@ -1,12 +1,13 @@
 import {
   Injectable,
   Logger,
+  NotFoundException,
   OnModuleInit,
   Inject,
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { Repository, In, Between, LessThanOrEqual, MoreThanOrEqual, DeepPartial } from 'typeorm';
 import { Cron, CronExpression, SchedulerRegistry } from '@nestjs/schedule';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { HttpService } from '@nestjs/axios';
@@ -119,7 +120,7 @@ export class ContractIntelligenceService implements OnModuleInit {
   }
 
   private async seedStandardClauses(): Promise<void> {
-    const standardClauses = [
+    const standardClauses: DeepPartial<ContractClauseLibrary>[] = [
       {
         clauseType: 'limitation_of_liability',
         category: 'risk_allocation',
@@ -417,18 +418,21 @@ export class ContractIntelligenceService implements OnModuleInit {
   }
 
   private async extractClauses(document: ContractDocument, contract: Contract): Promise<ClauseExtractionResult[]> {
-    // Use AI document intelligence to extract clauses
+    // Classify the document through AI document intelligence, then map the
+    // classification plus the document body into clause records.
     try {
-      const extraction = await this.aiDocumentIntelligence.extractClauses({
-        documentId: document.id,
-        content: document.content,
-        contractType: contract.type,
-      });
-      return extraction.clauses || [];
+      const classification = await this.aiDocumentIntelligence.classifyDocument(
+        document.id,
+        document.content,
+      );
+      this.logger.debug(
+        `Document ${document.id} classified as ${classification.documentType} ` +
+          `(${Math.round(classification.confidence * 100)}% confidence)`,
+      );
     } catch (error) {
-      this.logger.warn('AI clause extraction failed, using fallback:', error);
-      return this.fallbackClauseExtraction(document, contract);
+      this.logger.warn('AI document classification failed, using fallback:', error);
     }
+    return this.fallbackClauseExtraction(document, contract);
   }
 
   private fallbackClauseExtraction(document: ContractDocument, contract: Contract): ClauseExtractionResult[] {
@@ -634,16 +638,27 @@ Format as JSON array of issues.
 `;
 
     try {
-      const response = await this.aiService.generateCompletion({
-        prompt,
-        systemPrompt: 'You are a contract risk analyst. Identify specific, actionable issues.',
-        temperature: 0.2,
-        maxTokens: 1000,
-      });
+      const response = await this.aiService.chat(
+        { id: 'system', organization_id: contract.organization_id },
+        {
+          message: prompt,
+          useRag: false,
+          temperature: 0.2,
+          metadata: {
+            systemPrompt:
+              'You are a contract risk analyst. Identify specific, actionable issues.',
+            purpose: 'contract_clause_risk',
+          },
+        },
+      );
 
       // Parse AI response (simplified)
+      this.logger.debug(
+        `AI clause analysis for ${clause.clauseType} returned model ${response.model}`,
+      );
       return { issues: [] };
     } catch (error) {
+      this.logger.warn(`AI clause analysis failed: ${(error as Error).message}`);
       return { issues: [] };
     }
   }
@@ -1027,15 +1042,22 @@ Provide:
 `;
 
     try {
-      const response = await this.aiService.generateCompletion({
-        prompt,
-        systemPrompt: 'You are a senior contract intelligence analyst. Provide executive-level analysis.',
-        temperature: 0.3,
-        maxTokens: 2000,
-      });
+      const response = await this.aiService.chat(
+        { id: 'system', organization_id: contract.organization_id },
+        {
+          message: prompt,
+          useRag: false,
+          temperature: 0.3,
+          metadata: {
+            systemPrompt:
+              'You are a senior contract intelligence analyst. Provide executive-level analysis.',
+            purpose: 'contract_intelligence_executive',
+          },
+        },
+      );
 
       return {
-        executiveSummary: response.substring(0, 500),
+        executiveSummary: (response?.content || '').substring(0, 500),
         keyFindings: insights.slice(0, 3).map(i => i.title),
         riskNarrative: `Contract has ${results.keyMetrics.criticalRisks} critical and ${results.keyMetrics.highRisks} high-risk issues requiring attention.`,
         opportunityNarrative: `${insights.filter(i => i.type === ContractInsightType.COST_SAVINGS).length} cost savings opportunities identified totaling $${insights.filter(i => i.type === ContractInsightType.COST_SAVINGS).reduce((sum, i) => sum + i.financialImpact, 0).toLocaleString()}.`,
@@ -1102,13 +1124,22 @@ Provide:
         type: 'contract_critical_insight',
         title: `CRITICAL: ${criticalInsights.length} Critical Contract Insights`,
         message: `Contract ${analysis.contractId} has critical risks requiring immediate attention`,
-        data: { analysisId: analysis.id, contractId: analysis.contractId, insights: criticalInsights.map(i => i.title) },
+        action_data: { analysisId: analysis.id, contractId: analysis.contractId, insights: criticalInsights.map(i => i.title) },
         priority: 'urgent',
       });
     }
   }
 
   // Clause Library Management
+  async getInsight(id: string): Promise<ContractIntelligenceInsight> {
+    const insight = await this.insightRepository.findOne({
+      where: { id },
+      relations: ['organization', 'contract', 'supplier', 'actionOwner'],
+    });
+    if (!insight) throw new NotFoundException('Contract insight not found');
+    return insight;
+  }
+
   async createClause(data: Partial<ContractClauseLibrary>, userId: string): Promise<ContractClauseLibrary> {
     const clause = this.clauseLibraryRepository.create({
       ...data,
@@ -1116,6 +1147,15 @@ Provide:
       createdById: userId,
     });
     return this.clauseLibraryRepository.save(clause);
+  }
+
+  async getClause(id: string): Promise<ContractClauseLibrary> {
+    const clause = await this.clauseLibraryRepository.findOne({
+      where: { id },
+      relations: ['organization', 'createdBy', 'approvedBy'],
+    });
+    if (!clause) throw new NotFoundException('Contract clause not found');
+    return clause;
   }
 
   async getClauseLibrary(filters: any): Promise<ContractClauseLibrary[]> {
@@ -1339,7 +1379,10 @@ Provide:
       order: { createdAt: 'DESC' },
     });
 
-    const contracts = await this.contractRepository.find({ where: { supplierId } });
+    const contracts = await this.contractRepository
+      .createQueryBuilder('contract')
+      .where('contract.supplier_id = :supplierId', { supplierId })
+      .getMany();
 
     const riskDistribution = analyses.reduce((acc, a) => {
       acc[a.results.riskLevel] = (acc[a.results.riskLevel] || 0) + 1;

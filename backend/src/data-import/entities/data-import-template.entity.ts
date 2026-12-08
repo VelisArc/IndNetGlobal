@@ -68,4 +68,7 @@ export class DataImportTemplate {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'mappings', type: 'jsonb', nullable: true })
+  mappings: any;
 }

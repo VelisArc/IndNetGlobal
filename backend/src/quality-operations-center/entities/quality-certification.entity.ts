@@ -33,13 +33,13 @@ export class QualityCertification {
   @Column({ length: 100, unique: true })
   certificate_number: string;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: Date, nullable: true })
   issue_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: Date, nullable: true })
   expiry_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: Date, nullable: true })
   renewal_due_date: Date | null;
 
   @Column({ length: 50, default: 'valid' })

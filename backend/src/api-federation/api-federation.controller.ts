@@ -16,7 +16,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { FederationService } from './services/federation.service';
 import { CreateApiGatewayDto } from './dto/create-gateway.dto';
-import { SchemaStatus } from './entities';
+import { SchemaStatus, ApiGateway } from './entities';
 
 @ApiTags('api-federation')
 @Controller('api/v1/federation')
@@ -46,13 +46,13 @@ export class FederationController {
   async getSchemas(
     @Request() req,
     @Query('status') status?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getSchemas(req.user.organizationId, {
       status: status as SchemaStatus,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: parseInt(page, 10) || 1,
+      limit: parseInt(limit, 10) || 20,
     });
   }
 
@@ -119,13 +119,13 @@ export class FederationController {
   async getGateways(
     @Request() req,
     @Query('status') status?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getGateways(req.user.organizationId, {
       status: status as any,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: parseInt(page, 10) || 1,
+      limit: parseInt(limit, 10) || 20,
     });
   }
 
@@ -140,7 +140,7 @@ export class FederationController {
   async updateGateway(
     @Request() req,
     @Param('id') id: string,
-    @Body() data: Partial<{ status: string; routes: any[]; name: string }>,
+    @Body() data: Partial<{ status: ApiGateway['status']; routes: ApiGateway['routes'][]; name: string }>,
   ) {
     return this.service.updateGateway(req.user.organizationId, id, data);
   }
@@ -163,12 +163,12 @@ export class FederationController {
   async getAnalytics(
     @Request() req,
     @Param('id') id: string,
-    @Query('hours') hours?: number,
+    @Query('hours') hours?: string,
     @Query('path') path?: string,
     @Query('method') method?: string,
   ) {
     return this.service.getApiAnalytics(req.user.organizationId, id, {
-      hours: hours ? parseInt(hours) : undefined,
+      hours: hours ? parseInt(hours, 10) : undefined,
       path,
       method,
     });

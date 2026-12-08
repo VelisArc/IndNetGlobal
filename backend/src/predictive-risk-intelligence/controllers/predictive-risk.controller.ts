@@ -144,10 +144,7 @@ export class PredictiveRiskIntelligenceController {
   @ApiOperation({ summary: 'Get alert by ID' })
   @ApiResponse({ status: 200, type: PredictiveRiskAlert })
   async getAlert(@Param('id') id: string): Promise<PredictiveRiskAlert> {
-    return this.service.alertRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'assessment', 'assignedTo', 'acknowledgedBy'],
-    });
+    return this.service.getAlert(id);
   }
 
   @Post('alerts/:id/acknowledge')
@@ -169,18 +166,7 @@ export class PredictiveRiskIntelligenceController {
     @Param('id') id: string,
     @Body() body: { status: string },
   ): Promise<PredictiveRiskAlert> {
-    const alert = await this.service.alertRepository.findOne({ where: { id } });
-    if (!alert) throw new Error('Alert not found');
-    alert.status = body.status as any;
-    alert.timeline.push({
-      timestamp: new Date(),
-      event: 'status_changed',
-      actor: 'user',
-      actorType: 'user',
-      details: { newStatus: body.status },
-    });
-    if (body.status === 'resolved') alert.resolvedAt = new Date();
-    return this.service.alertRepository.save(alert);
+    return this.service.updateAlertStatus(id, body.status);
   }
 
   // Models
@@ -197,10 +183,7 @@ export class PredictiveRiskIntelligenceController {
   @ApiOperation({ summary: 'Get risk model by ID' })
   @ApiResponse({ status: 200, type: PredictiveRiskModel })
   async getModel(@Param('id') id: string): Promise<PredictiveRiskModel> {
-    return this.service.modelRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'createdBy'],
-    });
+    return this.service.getModel(id);
   }
 
   // Scenarios
@@ -251,10 +234,7 @@ export class PredictiveRiskIntelligenceController {
   @ApiOperation({ summary: 'Get scenario by ID' })
   @ApiResponse({ status: 200, type: PredictiveRiskScenario })
   async getScenario(@Param('id') id: string): Promise<PredictiveRiskScenario> {
-    return this.service.scenarioRepository.findOne({ 
-      where: { id },
-      relations: ['organization', 'createdBy'],
-    });
+    return this.service.getScenario(id);
   }
 
   // Analytics

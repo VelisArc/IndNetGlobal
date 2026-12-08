@@ -490,7 +490,19 @@ export class I18nLocalizationService {
       .execute();
 
     // Add to translation memory
-    await this.addToTranslationMemory(organizationId, locale.code, key.key, data.value, data.context || {});
+    const sourceLocaleCode = await this.resolveSourceLocaleCode(
+      organizationId,
+      key.namespaceId,
+      locale.fallbackCode,
+    );
+    await this.addToTranslationMemory(
+      organizationId,
+      sourceLocaleCode,
+      locale.code,
+      key.key,
+      data.value,
+      data.context || {},
+    );
 
     await this.auditService.log({
       organizationId,
@@ -561,7 +573,19 @@ export class I18nLocalizationService {
       translation.translatedById = userId;
       translation.translatedAt = new Date();
       // Update translation memory
-      await this.addToTranslationMemory(organizationId, translation.locale.code, translation.key.key, data.value, data.context || {});
+      const sourceLocaleCode = await this.resolveSourceLocaleCode(
+        organizationId,
+        translation.key.namespaceId,
+        translation.locale.fallbackCode,
+      );
+      await this.addToTranslationMemory(
+        organizationId,
+        sourceLocaleCode,
+        translation.locale.code,
+        translation.key.key,
+        data.value,
+        data.context || {},
+      );
     }
 
     const saved = await this.translationRepo.save(translation);
@@ -622,6 +646,24 @@ export class I18nLocalizationService {
   }
 
   // ==================== TRANSLATION MEMORY ====================
+
+  private async resolveSourceLocaleCode(
+    organizationId: string,
+    namespaceId: string,
+    fallbackCode?: string,
+  ): Promise<string> {
+    const namespace = await this.namespaceRepo.findOne({
+      where: { id: namespaceId, organizationId },
+      relations: ['project'],
+    });
+    if (namespace?.project?.sourceLocales?.length) {
+      return namespace.project.sourceLocales[0];
+    }
+    const defaultLocale = await this.localeRepo.findOne({
+      where: { organizationId, isDefault: true },
+    });
+    return defaultLocale?.code || fallbackCode || 'en';
+  }
 
   private async addToTranslationMemory(
     organizationId: string,

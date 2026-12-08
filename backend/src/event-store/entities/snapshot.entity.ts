@@ -39,6 +39,10 @@ export class EventStoreSnapshot {
   @Column({ type: 'int', default: 0 })
   event_count: number;
 
+  /** Soft-active flag so stale snapshots can be superseded without deletion. */
+  @Column({ type: 'boolean', default: true })
+  is_active: boolean;
+
   @CreateDateColumn({ type: Date })
   created_at: Date;
 

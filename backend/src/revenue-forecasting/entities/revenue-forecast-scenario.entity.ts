@@ -67,6 +67,9 @@ export class RevenueForecastScenario {
   @Column({ type: 'simple-json', default: '{}' })
   assumptions: Record<string, unknown>;
 
+  @Column({ nullable: true })
+  created_by: string | null;
+
   @Column({ default: 1 })
   version: number;
 

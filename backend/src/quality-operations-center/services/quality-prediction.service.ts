@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -13,7 +14,7 @@ import { requireString, requireNumber } from '../../utils/validation.util';
 
 @Injectable()
 export class QualityPredictionService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(QualityPredictionService.name);
 
   constructor(
     @InjectRepository(QualityPrediction)
@@ -262,7 +263,7 @@ export class QualityPredictionService {
     }
 
     if (dto.sku) prediction.sku = dto.sku;
-    if (dto.itemName) prediction.item_name = dto.itemName;
+    if (dto.item_name) prediction.item_name = dto.item_name;
     if (dto.lot_number !== undefined) prediction.lot_number = dto.lot_number;
     if (dto.supplier_id !== undefined) prediction.supplier_id = dto.supplier_id;
     if (dto.supplier_name) prediction.supplier_name = dto.supplier_name;

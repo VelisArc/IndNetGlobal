@@ -1,6 +1,3 @@
-export * from './cross-module-intelligence.module';
-export * from './services/cross-module-intelligence.service';
-export * from './controllers/cross-module-intelligence.controller';
-export * from './entities';
-export * from './dto/cross-module-intelligence.dto';
-export * from './utils/correlation-math.util';
+export { CrossModuleIntelligenceModule } from './cross-module-intelligence.module';
+export { CrossModuleIntelligenceService } from './services/cross-module-intelligence.service';
+export { CrossModuleIntelligenceController } from './controllers/cross-module-intelligence.controller';

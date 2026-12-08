@@ -283,12 +283,14 @@ export class GoldenRecordService {
           }
           case 'range': {
             const num = Number(fieldVal);
-            passed = !isNaN(num) && num >= (rule.rule_config?.min ?? -Infinity) && num <= (rule.rule_config?.max ?? Infinity);
+            const min = Number(rule.rule_config?.min ?? -Infinity);
+            const max = Number(rule.rule_config?.max ?? Infinity);
+            passed = !isNaN(num) && num >= min && num <= max;
             message = `${rule.field} out of range`;
             break;
           }
           case 'enum':
-            passed = (rule.rule_config?.values ?? []).includes(fieldVal);
+            passed = Array.isArray(rule.rule_config?.values) && (rule.rule_config?.values as unknown[]).includes(fieldVal);
             message = `${rule.field} not in allowed values`;
             break;
         }

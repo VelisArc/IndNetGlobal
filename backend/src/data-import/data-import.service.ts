@@ -11,6 +11,10 @@ import { DataImportJob } from './entities/data-import-job.entity';
 import { DataImportRow } from './entities/data-import-row.entity';
 import { DataImportTemplate } from './entities/data-import-template.entity';
 import { DataImportFieldMapping } from './entities/data-import-field-mapping.entity';
+import {
+  IMPORT_ENTITY_TYPES,
+  type ImportEntityType,
+} from './entities/data-import-template.entity';
 import { parseCsvFile } from './csv-parser.util';
 import { AuditService } from '../audit/audit.service';
 import { Organization } from '../iam/entities/organization.entity';
@@ -20,14 +24,10 @@ import { CostCenter } from '../procurement/entities/cost-center.entity';
 import { Budget } from '../procurement/entities/budget.entity';
 import { validateEmail, validateGST, validatePAN } from '../utils/validation.util';
 
-export const IMPORT_ENTITY_TYPES = [
-  'product',
-  'supplier',
-  'cost_center',
-  'budget',
-] as const;
-
-export type ImportEntityType = (typeof IMPORT_ENTITY_TYPES)[number];
+// The supported entity types are declared by the template entity (the source of
+// truth); they are re-exported here so existing consumers keep importing them
+// from the service.
+export { IMPORT_ENTITY_TYPES, type ImportEntityType };
 
 export interface ImportValidationError {
   field: string;
@@ -480,13 +480,16 @@ export class DataImportService {
           results.push({ rowNumber: row.row_number, entityId });
         } catch (error: any) {
           failed++;
+          const commitErrors: ImportValidationError[] = [
+            { field: '__commit__', messages: [error?.message || 'Commit failed'] },
+          ];
           results.push({
             rowNumber: row.row_number,
-            errors: { __commit__: [error?.message || 'Commit failed'] },
+            errors: commitErrors,
           });
           await manager.update(DataImportRow, row.id, {
             status: 'error',
-            errors: { __commit__: [error?.message || 'Commit failed'] },
+            errors: Object.fromEntries(commitErrors.map((e) => [e.field, e.messages])),
           });
         }
       }

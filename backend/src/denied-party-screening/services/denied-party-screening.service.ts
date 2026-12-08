@@ -6,7 +6,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import {
   DeniedPartyList,
   DeniedPartyEntry,
@@ -201,7 +201,7 @@ export class DeniedPartyScreeningService {
       where: {
         organizationId,
         status: ListStatus.ACTIVE,
-        ...(listsToScreen.length > 0 ? { listId: listsToScreen } : {}),
+        ...(listsToScreen.length > 0 ? { listId: In(listsToScreen) } : {}),
       },
     });
 

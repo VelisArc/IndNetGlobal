@@ -200,6 +200,85 @@ export class CanvasConfigDto {
   @IsOptional()
   @IsString()
   theme?: 'light' | 'dark' | 'auto';
+
+  @ApiPropertyOptional({ description: 'Canvas settings persisted on the template entity' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CanvasSettingsDto)
+  canvas?: CanvasSettingsDto;
+
+  @ApiPropertyOptional({ type: () => [CanvasGroupDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CanvasGroupDto)
+  groups?: CanvasGroupDto[];
+
+  @ApiPropertyOptional({ type: () => [CanvasAnnotationDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CanvasAnnotationDto)
+  annotations?: CanvasAnnotationDto[];
+}
+
+export class CanvasSettingsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  viewport?: ViewportDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  grid?: GridConfigDto;
+
+  @ApiPropertyOptional({ enum: ['light', 'dark', 'auto'] })
+  @IsOptional()
+  @IsString()
+  theme?: 'light' | 'dark' | 'auto';
+}
+
+export class CanvasGroupDto {
+  @ApiProperty()
+  @IsString()
+  id: string;
+
+  @ApiProperty()
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsString()
+  color: string;
+
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  nodes: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  collapsed?: boolean;
+}
+
+export class CanvasAnnotationDto {
+  @ApiProperty()
+  @IsString()
+  id: string;
+
+  @ApiProperty()
+  @IsString()
+  text: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  position?: { x: number; y: number };
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  color?: string;
 }
 
 export class ViewportDto {
@@ -503,11 +582,9 @@ export class RequirementsDto {
   @Type(() => ConnectorRequirementDto)
   connectors: ConnectorRequirementDto[];
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Permission identifiers; templates persist plain strings' })
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => PermissionRequirementDto)
-  permissions: PermissionRequirementDto[];
+  permissions: string[] | PermissionRequirementDto[];
 
   @ApiProperty()
   @IsArray()
@@ -532,9 +609,10 @@ export class RequirementsDto {
 }
 
 export class TestCaseDto {
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Identifier for persisted test cases; template definitions omit it' })
+  @IsOptional()
   @IsUUID()
-  id: string;
+  id?: string;
 
   @ApiProperty()
   @IsString()
@@ -577,7 +655,7 @@ export class AssertionDto {
 
   @ApiProperty({ enum: ['equals', 'contains', 'exists', 'gt', 'lt', 'regex', 'custom'] })
   @IsString()
-  operator: 'equals' | 'contains' | 'exists' | 'gt' | 'lt' | 'regex' | 'custom';
+  operator: string;
 
   @ApiProperty()
   expected: any;

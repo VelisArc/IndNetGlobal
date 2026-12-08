@@ -1,4 +1,5 @@
 import { IsDateString, IsIn, IsOptional, IsString } from 'class-validator';
+import type { CloseTaskStatus } from '../entities/close-task.entity';
 
 export class CreateCloseTaskDto {
   @IsString()
@@ -9,7 +10,7 @@ export class CreateCloseTaskDto {
 
   @IsOptional()
   @IsIn(['pending', 'in_progress', 'done', 'blocked'])
-  status?: string;
+  status?: CloseTaskStatus;
 
   @IsOptional()
   @IsString()

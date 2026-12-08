@@ -9,12 +9,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan, LessThan } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { EnterpriseIntegrationBusService } from '../enterprise-integration-bus/enterprise-integration-bus.service';
-import { CarbonEmission, CarbonScope } from './entities/carbon-emission.entity';
+import { CarbonEmission, CarbonScope, EmissionCategory } from './entities/carbon-emission.entity';
 import { EmissionFactor } from './entities/emission-factor.entity';
 import { Scope3SupplierEmission } from './entities/scope3-supplier-emission.entity';
-import { ScienceBasedTarget, SBTiStatus } from './entities/science-based-target.entity';
+import { ScienceBasedTarget, SBTiStatus, TargetType } from './entities/science-based-target.entity';
 import { ReductionPathway } from './entities/reduction-pathway.entity';
-import { OffsetProject, OffsetStatus } from './entities/offset-project.entity';
+import { OffsetProject, OffsetStatus, OffsetRegistry } from './entities/offset-project.entity';
 import { parsePagination } from '../utils/validation.util';
 
 /**
@@ -101,7 +101,7 @@ export class CarbonScienceTargetsService {
     const created = this.emissionRepository.create({
       organization_id,
       scope,
-      category,
+      category: category as EmissionCategory,
       source: source || null,
       source_entity_id: source_entity_id || null,
       source_entity_type: source_entity_type || null,
@@ -157,12 +157,14 @@ export class CarbonScienceTargetsService {
     if (scope) where.scope = scope;
     if (category) where.category = category;
 
-    return this.emissionRepository.findAndCount({
+    const [items, total] = await this.emissionRepository.findAndCount({
       where,
       order: { period_end: 'DESC', created_at: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });
+
+    return { items, total };
   }
 
   /* ------------------------------------------------------------- Emission factors */
@@ -294,12 +296,14 @@ export class CarbonScienceTargetsService {
     if (supplier_id) where.supplier_id = supplier_id;
     if (category) where.category = category;
 
-    return this.scope3Repository.findAndCount({
+    const [items, total] = await this.scope3Repository.findAndCount({
       where,
       order: { period_end: 'DESC', emission_value_tco2e: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });
+
+    return { items, total };
   }
 
   /* ------------------------------------------------------------- SBTi targets */
@@ -347,7 +351,7 @@ export class CarbonScienceTargetsService {
     const created = this.targetRepository.create({
       organization_id,
       target_name,
-      target_type,
+      target_type: target_type as TargetType,
       scope,
       base_year,
       target_year,
@@ -448,7 +452,7 @@ export class CarbonScienceTargetsService {
     target_id: string;
   }): Promise<ReductionPathway[]> {
     return this.pathwayRepository.find({
-      where: { organization_id, target_id },
+      where: { organization_id: params.organization_id, target_id: params.target_id },
       order: { year: 'ASC' },
     });
   }
@@ -477,7 +481,7 @@ export class CarbonScienceTargetsService {
     const created = this.offsetRepository.create({
       organization_id: params.organization_id,
       project_name: params.project_name,
-      registry: params.registry || 'verra',
+      registry: (params.registry || 'verra') as OffsetRegistry,
       project_id: params.project_id || null,
       vintage_year: params.vintage_year,
       volume_tco2e: params.volume_tco2e,

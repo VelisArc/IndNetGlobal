@@ -6,6 +6,10 @@ import {
   UpdateDateColumn,
   Index,
 } from 'typeorm';
+import {
+  DataQualityDimension,
+  DataQualitySeverity,
+} from '../golden-record-enums';
 
 /**
  * A configurable data quality rule that defines how a field on a domain is
@@ -26,7 +30,7 @@ export class QualityRule {
   domain: string;
 
   @Column({ name: 'dimension', length: 50 })
-  dimension: string;
+  dimension: DataQualityDimension;
 
   @Column({ name: 'field', length: 100 })
   field: string;
@@ -38,7 +42,7 @@ export class QualityRule {
   rule_config: Record<string, unknown>;
 
   @Column({ name: 'severity', length: 50 })
-  severity: string;
+  severity: DataQualitySeverity;
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   is_active: boolean;

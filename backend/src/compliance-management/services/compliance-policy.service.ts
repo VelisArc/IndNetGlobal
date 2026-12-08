@@ -38,9 +38,9 @@ export class CompliancePolicyService {
       content: dto.content,
       category: dto.category,
       status: dto.status || 'draft',
-      effective_date: dto.effective_date,
-      review_due_date: dto.review_due_date,
-      next_review_date: dto.review_due_date,
+      effective_date: dto.effective_date ? new Date(dto.effective_date) : null,
+      review_due_date: dto.review_due_date ? new Date(dto.review_due_date) : null,
+      next_review_date: dto.review_due_date ? new Date(dto.review_due_date) : null,
       version: dto.version || '1.0',
       owner_name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email,
       approval_workflow: dto.approval_workflow || {},
@@ -109,10 +109,10 @@ export class CompliancePolicyService {
     if (dto.content) entity.content = dto.content;
     if (dto.category) entity.category = dto.category;
     if (dto.status) entity.status = dto.status;
-    if (dto.effective_date) entity.effective_date = dto.effective_date;
+    if (dto.effective_date) entity.effective_date = new Date(dto.effective_date);
     if (dto.review_due_date) {
-      entity.review_due_date = dto.review_due_date;
-      entity.next_review_date = dto.review_due_date;
+      entity.review_due_date = new Date(dto.review_due_date);
+      entity.next_review_date = new Date(dto.review_due_date);
     }
     if (dto.version) entity.version = dto.version;
     if (dto.approval_workflow) entity.approval_workflow = dto.approval_workflow;

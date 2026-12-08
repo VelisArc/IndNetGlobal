@@ -10,8 +10,6 @@ import {
   JoinColumn,
   Unique,
 } from 'typeorm';
-import { ApiRouteEntity } from '../../api-gateway/entities/api-route.entity';
-import { ApiPolicyEntity } from '../../api-governance/entities/api-policy.entity';
 
 export enum GatewayType {
   REST = 'rest',

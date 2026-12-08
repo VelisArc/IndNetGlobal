@@ -142,11 +142,11 @@ export class IoTDigitalTwinService {
           organization_id: organizationId,
           device_id: (device as IoTDevice).id,
           timestamp: reading.timestamp ? new Date(reading.timestamp) : new Date(),
-        } as any),
+        }),
       );
     }
 
-    const saved = await this.telemetryRepo.save(rows as any);
+    const saved = await this.telemetryRepo.save(rows);
 
     // Fold the batch into the device heartbeat fields so the fleet view stays
     // current without a join on every row.

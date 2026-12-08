@@ -54,6 +54,11 @@ import {
   TemplateResponseDto,
   InstallationResponseDto,
   PaginatedResponseDto,
+  MarketplaceConfigDto,
+  TemplateConnectorDto,
+  ParameterDto,
+  UseCaseDto,
+  FlowDefinitionDto,
 } from '../dto/integration-marketplace.dto';
 
 import { AuthService } from '../../auth/services/auth.service';
@@ -115,7 +120,7 @@ export class IntegrationMarketplaceService {
     }
 
     // Encrypt sensitive configuration
-    const encryptedConfig = await this.encryptSensitiveFields(createConnectorDto.config);
+    const encryptedConfig = await this.encryptSensitiveFields(createConnectorDto.baseConfig);
     const encryptedAuth = await this.encryptAuthConfig(createConnectorDto.authentication);
 
     const connector = this.connectorRepository.create({
@@ -124,7 +129,7 @@ export class IntegrationMarketplaceService {
       publisherId: userId,
       status: ConnectorStatus.DRAFT,
       visibility: ConnectorVisibility.PRIVATE,
-      config: encryptedConfig,
+      baseConfig: encryptedConfig,
       authentication: encryptedAuth,
       versioning: {
         currentVersion: '1.0.0',
@@ -221,7 +226,7 @@ export class IntegrationMarketplaceService {
 
     // Decrypt for response
     const response = this.mapConnectorToResponse(connector);
-    response.config = await this.decryptSensitiveFields(connector.config);
+    response.baseConfig = await this.decryptSensitiveFields(connector.baseConfig);
     response.authentication = await this.decryptAuthConfig(connector.authentication);
 
     return response;
@@ -305,8 +310,8 @@ export class IntegrationMarketplaceService {
     }
 
     // Encrypt sensitive fields
-    if (updateConnectorDto.config) {
-      updateConnectorDto.config = await this.encryptSensitiveFields(updateConnectorDto.config);
+    if (updateConnectorDto.baseConfig) {
+      updateConnectorDto.baseConfig = await this.encryptSensitiveFields(updateConnectorDto.baseConfig);
     }
     if (updateConnectorDto.authentication) {
       updateConnectorDto.authentication = await this.encryptAuthConfig(updateConnectorDto.authentication);
@@ -650,13 +655,13 @@ export class IntegrationMarketplaceService {
     }
 
     try {
-      const url = `${connector.config.baseUrl}${testConfig.endpoint}`;
+      const url = `${connector.baseConfig?.baseUrl}${testConfig.endpoint}`;
       const response = await firstValueFrom(
         this.httpService.request({
           method: testConfig.method,
           url,
           headers: {
-            ...connector.config.headers,
+            ...connector.baseConfig?.headers,
             ...this.buildAuthHeaders(connector.authentication, decryptedCreds),
           },
           timeout: 10000,
@@ -722,6 +727,11 @@ export class IntegrationMarketplaceService {
       await this.unregisterWebhooks(connector, installation);
     }
 
+    // Capture the pre-uninstall state: after the assignment below the union
+    // narrows to 'uninstalled' and the active-install check below would be
+    // flagged as a no-overlap comparison.
+    const wasActive = installation.status.state === 'active';
+
     installation.status.state = 'uninstalled';
     installation.uninstalledAt = new Date();
     await this.installationRepository.save(installation);
@@ -729,7 +739,7 @@ export class IntegrationMarketplaceService {
     // Update counts
     if (connector) {
       connector.installCount = Math.max(0, connector.installCount - 1);
-      if (installation.status.state === 'active') {
+      if (wasActive) {
         connector.activeInstallCount = Math.max(0, connector.activeInstallCount - 1);
       }
       await this.connectorRepository.save(connector);
@@ -1038,11 +1048,19 @@ export class IntegrationMarketplaceService {
 
     try {
       const definition = flow.definition as any;
-      const nodeById = new Map(definition.nodes.map((n: any) => [n.id, n]));
+      // Explicit generics keep `get()` from resolving to `unknown`, which
+      // would break property access on the node below.
+      const nodeById = new Map<string, any>(
+        definition.nodes.map((n: any) => [n.id, n] as [string, any]),
+      );
       const edges = definition.edges;
       const executedNodes = new Set<string>();
       const nodeOutputs: Record<string, any> = {};
       const variables = { ...execution.variables };
+      // The tenant that owns the flow, used by trigger/action node execution.
+      const installation = await this.installationRepository.findOne({
+        where: { organizationId: execution.organizationId },
+      });
 
       // Topological sort for execution order
       const executionOrder = this.topologicalSort(definition.nodes, edges);
@@ -1064,10 +1082,11 @@ export class IntegrationMarketplaceService {
         const nodeStartTime = Date.now();
         let nodeOutput: any = {};
         let nodeError: string | null = null;
+        let nodeInput: any = {};
 
         try {
           // Prepare input with variable interpolation
-          const nodeInput = this.prepareNodeInput(node, execution.trigger.payload, nodeOutputs, variables);
+          nodeInput = this.prepareNodeInput(node, execution.trigger.payload, nodeOutputs, variables);
 
           // Execute node based on type
           switch (node.type) {
@@ -1089,6 +1108,9 @@ export class IntegrationMarketplaceService {
             case 'aggregator':
               nodeOutput = await this.executeAggregator(node, nodeInput, nodeOutputs);
               break;
+            default:
+              nodeOutput = nodeInput;
+              break;
           }
 
           executedNodes.add(nodeId);
@@ -1103,7 +1125,7 @@ export class IntegrationMarketplaceService {
 
         } catch (error) {
           nodeError = error.message;
-          if (!node.config.errorHandling?.continueOnError) {
+          if (!node.config?.errorHandling?.continueOnError) {
             throw error;
           }
         }
@@ -1287,7 +1309,9 @@ export class IntegrationMarketplaceService {
       reviewCount: 0,
     });
 
-    return this.templateRepository.save(template);
+    return this.mapTemplateToResponse(
+      await this.templateRepository.save(template),
+    );
   }
 
   // ==================== REVIEWS ====================
@@ -1339,25 +1363,35 @@ export class IntegrationMarketplaceService {
 
   // ==================== ENCRYPTION HELPERS ====================
 
-  private async encryptSensitiveFields(config: Record<string, any>): Promise<Record<string, any>> {
+  /**
+   * Walks a configuration object encrypting any string value whose key looks
+   * sensitive. Generic so the caller's type is preserved: callers assign the
+   * result back onto a typed DTO field (e.g. BaseConfigDto), which a plain
+   * Record<string, any> return would not satisfy.
+   */
+  private async encryptSensitiveFields<T extends Record<string, any>>(
+    config: T,
+  ): Promise<T> {
     const sensitiveKeys = ['password', 'secret', 'key', 'token', 'credential'];
-    const encrypted: Record<string, any> = {};
+    const encrypted = {} as Record<string, any>;
 
     for (const [key, value] of Object.entries(config)) {
       if (sensitiveKeys.some(k => key.toLowerCase().includes(k)) && typeof value === 'string') {
         encrypted[key] = await this.cryptoService.encrypt(value);
       } else if (typeof value === 'object' && value !== null) {
-        encrypted[key] = await this.encryptSensitiveFields(value);
+        encrypted[key] = await this.encryptSensitiveFields(value as Record<string, any>);
       } else {
         encrypted[key] = value;
       }
     }
 
-    return encrypted;
+    return encrypted as T;
   }
 
-  private async decryptSensitiveFields(config: Record<string, any>): Promise<Record<string, any>> {
-    const decrypted: Record<string, any> = {};
+  private async decryptSensitiveFields<T extends Record<string, any>>(
+    config: T,
+  ): Promise<T> {
+    const decrypted = {} as Record<string, any>;
 
     for (const [key, value] of Object.entries(config)) {
       if (typeof value === 'string' && this.isEncrypted(value)) {
@@ -1367,13 +1401,13 @@ export class IntegrationMarketplaceService {
           decrypted[key] = '***DECRYPT_FAILED***';
         }
       } else if (typeof value === 'object' && value !== null) {
-        decrypted[key] = await this.decryptSensitiveFields(value);
+        decrypted[key] = await this.decryptSensitiveFields(value as Record<string, any>);
       } else {
         decrypted[key] = value;
       }
     }
 
-    return decrypted;
+    return decrypted as T;
   }
 
   private async encryptAuthConfig(auth: any): Promise<any> {
@@ -1477,7 +1511,14 @@ export class IntegrationMarketplaceService {
       authentication: connector.authentication,
       baseConfig: connector.baseConfig,
       triggers: connector.triggers,
-      actions: connector.actions,
+      actions: (connector.actions || []).map((action) => ({
+        ...action,
+        examples: (action.examples || []).map((ex) => ({
+          name: ex.name,
+          config: ex.input,
+          output: ex.output,
+        })),
+      })),
       objects: connector.objects,
       dataMapping: connector.dataMapping,
       errorHandling: connector.errorHandling,
@@ -1519,17 +1560,58 @@ export class IntegrationMarketplaceService {
   }
 
   private mapFlowToResponse(flow: IntegrationFlow): FlowResponseDto {
+    // The persisted flow keeps a flow-level versioning/monitoring shape; the
+    // API contract exposes the connector-grade VersionConfigDto /
+    // MonitoringConfigDto, so normalise both before returning.
+    const flowVersioning = flow.versioning as any;
+    const flowMonitoring = flow.monitoring as any;
     return {
       id: flow.id,
       name: flow.name,
       description: flow.description,
-      tags: flow.tags,
+      tags: flow.tags || [],
       status: flow.status,
-      definition: flow.definition,
-      ui: flow.ui,
-      versioning: flow.versioning,
-      scheduling: flow.scheduling,
-      monitoring: flow.monitoring,
+      definition: flow.definition as unknown as FlowDefinitionDto,
+      ui: flow.ui as any,
+      versioning: {
+        currentVersion: flowVersioning?.currentVersion ?? '1.0.0',
+        versions: (flowVersioning?.versions ?? []).map((v: any) => ({
+          version: v.version,
+          changelog: v.changelog ?? '',
+          releasedAt: v.createdAt ?? new Date().toISOString(),
+          breakingChanges: false,
+          migrationGuide: null,
+          minPlatformVersion: '1.0.0',
+          deprecated: false,
+          sunsetDate: null,
+        })),
+        autoUpdate: flowVersioning?.autoDeploy ?? false,
+        updateChannel: 'stable',
+        ltsVersions: flowVersioning?.ltsVersions ?? [],
+      },
+      scheduling: flow.scheduling as any,
+      monitoring: {
+        metrics: (flowMonitoring?.metrics ?? []).map((m: any) => ({
+          name: m.name,
+          type: 'gauge' as const,
+          description: m.query ?? m.name,
+          labels: [],
+        })),
+        healthChecks: [],
+        alerts: (flowMonitoring?.alerts ?? []).map((a: any) => ({
+          name: a.name,
+          condition: a.condition,
+          severity: 'warning' as const,
+          channels: a.channels ?? [],
+          cooldownMs: a.cooldownMs ?? 0,
+        })),
+        logging: {
+          level: 'info' as const,
+          includeRequestBody: false,
+          includeResponseBody: false,
+          maskSensitiveFields: ['password', 'token', 'secret'],
+        },
+      },
       executionCount: flow.executionCount,
       successCount: flow.successCount,
       errorCount: flow.errorCount,
@@ -1592,18 +1674,46 @@ export class IntegrationMarketplaceService {
   }
 
   private mapTemplateToResponse(template: IntegrationMarketplaceTemplate): TemplateResponseDto {
+    // The persisted template stores a trimmed marketplace summary; expand it
+    // into the full MarketplaceConfigDto the API contract promises.
+    const marketplace = template.marketplace as unknown as MarketplaceConfigDto;
     return {
       id: template.id,
       name: template.name,
       slug: template.slug,
       description: template.description,
       category: template.category,
-      tags: template.tags,
-      connectors: template.connectors,
-      flowTemplate: template.flowTemplate,
-      parameters: template.parameters,
-      useCases: template.useCases,
-      marketplace: template.marketplace,
+      tags: template.tags || [],
+      connectors: (template.connectors || []) as unknown as TemplateConnectorDto[],
+      flowTemplate: template.flowTemplate || {},
+      parameters: (template.parameters || []) as unknown as ParameterDto[],
+      useCases: (template.useCases || []) as unknown as UseCaseDto[],
+      marketplace: {
+        price: marketplace?.price ?? 0,
+        currency: marketplace?.currency ?? 'USD',
+        pricingModel: marketplace?.pricingModel ?? 'free',
+        tiers: marketplace?.tiers ?? [],
+        trialDays: marketplace?.trialDays ?? 0,
+        license: marketplace?.license ?? 'MIT',
+        supportLevel: marketplace?.supportLevel ?? 'community',
+        sla: marketplace?.sla ?? {
+          responseTimeHours: 24,
+          uptimePercent: 99.9,
+          supportChannels: ['email'],
+          escalationPath: [],
+        },
+        categories: marketplace?.categories ?? [template.category],
+        featured: marketplace?.featured ?? false,
+        verified: marketplace?.verified ?? false,
+        certified: marketplace?.certified ?? false,
+        publisher: marketplace?.publisher ?? { name: 'Unknown', email: '', website: '', verified: false, certified: false, supportEmail: '', supportPhone: '', supportUrl: '' },
+        requirements: marketplace?.requirements ?? {
+          minPlatformVersion: '1.0.0',
+          requiredModules: [],
+          requiredPermissions: [],
+          externalServices: [],
+        },
+      },
       installCount: template.installCount,
       rating: Number(template.rating),
       reviewCount: template.reviewCount,
@@ -1738,8 +1848,8 @@ export class IntegrationMarketplaceService {
         priceMonthly: Number(data.priceMonthly || 0),
         priceYearly: Number(data.priceYearly || 0),
       },
-    } as any);
-    const saved = (await this.connectorRepository.save(entity)) as unknown as IntegrationConnector;
+    });
+    const saved = await this.connectorRepository.save(entity);
     return this.mapConnectorToUi(saved);
   }
 
@@ -1987,10 +2097,18 @@ export class IntegrationMarketplaceService {
       flowTemplate: { trigger: {}, steps: [] },
       parameters: [],
       useCases: [],
-      marketplace: { featured: false, difficulty: 'beginner', estimatedSetupMinutes: 5 },
+      marketplace: {
+        price: 0,
+        currency: 'USD',
+        pricingModel: 'free',
+        trialDays: 0,
+        featured: false,
+        verified: false,
+        publisher: { name: 'System', verified: false },
+      },
       status: 'published',
       metadata: { kind: 'category', parentId: data.parentId || null, order: data.order || 0, icon: data.icon || null },
-    } as any);
+    });
     return this.templateRepository.save(tpl);
   }
 
@@ -2013,14 +2131,27 @@ export class IntegrationMarketplaceService {
       description: data.description || '',
       category: 'collection',
       tags: ['__collection__'],
-      connectors: (data.integrationIds || []).map((id: string) => ({ connectorId: id, role: 'member', required: false })),
+      connectors: (data.integrationIds || []).map((id: string) => ({
+        connectorId: id,
+        name: id,
+        version: '1.0.0',
+        required: false,
+      })),
       flowTemplate: { trigger: {}, steps: [] },
       parameters: [],
       useCases: [],
-      marketplace: { featured: Boolean(data.isFeatured), difficulty: 'beginner', estimatedSetupMinutes: 5 },
+      marketplace: {
+        price: 0,
+        currency: 'USD',
+        pricingModel: 'free',
+        trialDays: 0,
+        featured: Boolean(data.isFeatured),
+        verified: false,
+        publisher: { name: 'System', verified: false },
+      },
       status: data.isPublic ? 'published' : 'draft',
       metadata: { kind: 'collection', integrationIds: data.integrationIds || [], isPublic: Boolean(data.isPublic), isFeatured: Boolean(data.isFeatured) },
-    } as any);
+    });
     return this.templateRepository.save(tpl);
   }
 
@@ -2085,10 +2216,18 @@ export class IntegrationMarketplaceService {
         flowTemplate: { trigger: {}, steps: [] },
         parameters: [],
         useCases: [],
-        marketplace: { featured: false, difficulty: 'beginner', estimatedSetupMinutes: 0 },
+        marketplace: {
+          price: 0,
+          currency: 'USD',
+          pricingModel: 'free',
+          trialDays: 0,
+          featured: false,
+          verified: false,
+          publisher: { name: data.displayName || 'Developer', verified: false },
+        },
         status: 'published',
         metadata: { kind: 'developer_profile', socialLinks: data.socialLinks || {} },
-      } as any);
+      });
     } else {
       if (data.displayName !== undefined) profile.name = data.displayName;
       if (data.bio !== undefined) profile.description = data.bio;

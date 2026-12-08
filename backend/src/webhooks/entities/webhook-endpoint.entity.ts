@@ -80,6 +80,10 @@ export const WEBHOOK_EVENT_TOPICS = [
   'production.component_issued',
   'production.order_completed',
   'production.order_cancelled',
+  // Metrology & calibration (ISO 17025)
+  'calibration.event_recorded',
+  'calibration.oot_detected',
+  'calibration.overdue',
 ] as const;
 
 export type WebhookEventTopic = (typeof WEBHOOK_EVENT_TOPICS)[number];

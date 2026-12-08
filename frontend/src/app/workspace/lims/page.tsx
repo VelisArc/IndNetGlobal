@@ -311,7 +311,7 @@ export default function LimsPage() {
   }
 
   return (
-    <div className="p-6">
+    <div className="p-6 lims-surface">
       <Toaster />
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -632,8 +632,8 @@ export default function LimsPage() {
         </ModalContent>
       </Modal>
 
-      <style jsx>{`
-        table th { background: #f8fafc; }
+      <style>{`
+        .lims-surface table th { background: #f8fafc; }
       `}</style>
     </div>
   );

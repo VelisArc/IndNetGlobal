@@ -34,6 +34,7 @@ export interface SagaQuery {
 }
 
 export interface SagaStepCompleteDto {
+  saga_id: string;
   step_name: string;
   result?: Record<string, unknown>;
   http_status?: number;
@@ -41,6 +42,7 @@ export interface SagaStepCompleteDto {
 }
 
 export interface SagaStepFailDto {
+  saga_id: string;
   step_name: string;
   error: Record<string, unknown>;
   http_status?: number;

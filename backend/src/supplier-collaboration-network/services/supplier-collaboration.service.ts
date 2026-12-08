@@ -26,6 +26,7 @@ import { User } from '../../iam/entities/user.entity';
 import { Supplier } from '../../supplier-lifecycle-management/entities/supplier.entity';
 
 import { SupplierIntelligenceService } from '../../supplier-intelligence/services/supplier-intelligence.service';
+import { SupplierIntelligenceProfile } from '../../supplier-intelligence/entities/supplier-profile-intelligence.entity';
 import { SpendAnalyticsService } from '../../spend-analytics/services/spend-analytics.service';
 import { ContractManagementService } from '../../contract-management/contract-management.service';
 import { AiService } from '../../ai/ai.service';
@@ -283,12 +284,12 @@ export class SupplierCollaborationService implements OnModuleInit {
     await this.ideaRepository.save(idea);
 
     // Notify submitter
-    await this.notifications.send({
+    await this.notifications.createNotification({
       userId: idea.submittedById,
       type: 'idea_evaluated',
       title: `Idea "${idea.title}" ${idea.status}`,
-      message: `Your idea has been ${idea.status} with score ${evaluation.overallScore}`,
-      data: { ideaId: idea.id, evaluation },
+      body: `Your idea has been ${idea.status} with score ${evaluation.overallScore}`,
+      action_data: { ideaId: idea.id, evaluation },
       priority: 'medium',
     });
 
@@ -324,17 +325,45 @@ export class SupplierCollaborationService implements OnModuleInit {
     const recommendations: CollaborationRecommendation[] = [];
 
     for (const supplier of suppliers) {
-      const intelligence = await this.supplierIntelligence.getSupplierProfile(supplier.id);
-      const spend = await this.spendAnalytics.getSupplierSpend(organizationId, supplier.id, '12m');
-      const contracts = await this.contractManagement.getSupplierContracts(supplier.id);
+      // Intelligence scores live on the supplier intelligence profile entity (snake_case).
+      let intelligence: SupplierIntelligenceProfile | null = null;
+      try {
+        intelligence = await this.supplierIntelligence.getProfile(organizationId, supplier.id);
+      } catch {
+        intelligence = null;
+      }
+
+      // Total spend with this supplier over the trailing 12 months.
+      const spendAnalysis = await this.spendAnalytics.getSpendAnalysis(organizationId, {
+        supplierId: supplier.id,
+        period: '12m',
+      });
+      const spend = Number(spendAnalysis?.totals?.spend || 0);
+
+      // Contracts naming this supplier, used to detect development-style agreements.
+      const contracts = await this.contractManagement.listContracts(organizationId, { q: supplier.name });
+      const hasDevelopmentContract = contracts.some(
+        (c) =>
+          c.type === 'master_service_agreement' ||
+          c.type === 'service_agreement' ||
+          c.type === 'licensing_agreement',
+      );
+
+      const capabilityScore = intelligence?.overall_score || 0;
+      const innovationScore = intelligence?.innovation_score || 0;
+      const deliveryReliability = intelligence?.delivery_reliability_score || 0;
+      const esgScore = intelligence?.esg_score || 0;
+      const riskScore = intelligence?.financial_intelligence?.bankruptcy_risk_score || 0;
+      const criticalDependency =
+        intelligence?.strategic_tier === 'strategic' || intelligence?.risk_tier === 'critical';
 
       // Strategic partnership for high-spend, high-capability suppliers
-      if (spend > 1000000 && intelligence?.capabilityScore > 80) {
+      if (spend > 1000000 && capabilityScore > 80) {
         recommendations.push({
           supplierId: supplier.id,
           supplierName: supplier.name,
           collaborationType: CollaborationType.STRATEGIC_PARTNERSHIP,
-          rationale: `High-spend supplier ($${spend.toLocaleString()}) with strong capabilities (${intelligence.capabilityScore}/100). Strategic partnership could unlock co-innovation and volume discounts.`,
+          rationale: `High-spend supplier ($${spend.toLocaleString()}) with strong capabilities (${capabilityScore}/100). Strategic partnership could unlock co-innovation and volume discounts.`,
           estimatedValue: spend * 0.15,
           confidence: 0.8,
           prerequisites: ['Executive sponsorship', 'Joint business planning', 'Governance framework'],
@@ -342,12 +371,12 @@ export class SupplierCollaborationService implements OnModuleInit {
       }
 
       // Joint innovation for innovative suppliers
-      if (intelligence?.innovationScore > 75 && contracts.some(c => c.type === 'development')) {
+      if (innovationScore > 75 && hasDevelopmentContract) {
         recommendations.push({
           supplierId: supplier.id,
           supplierName: supplier.name,
           collaborationType: CollaborationType.JOINT_INNOVATION,
-          rationale: `Supplier has high innovation score (${intelligence.innovationScore}/100) and existing development contracts. Joint innovation program could accelerate time-to-market.`,
+          rationale: `Supplier has high innovation score (${innovationScore}/100) and existing development contracts. Joint innovation program could accelerate time-to-market.`,
           estimatedValue: spend * 0.1,
           confidence: 0.75,
           prerequisites: ['IP agreement', 'Innovation fund', 'Dedicated teams'],
@@ -355,12 +384,12 @@ export class SupplierCollaborationService implements OnModuleInit {
       }
 
       // VMI for high-volume, stable-demand suppliers
-      if (spend > 500000 && intelligence?.deliveryReliability > 95) {
+      if (spend > 500000 && deliveryReliability > 95) {
         recommendations.push({
           supplierId: supplier.id,
           supplierName: supplier.name,
           collaborationType: CollaborationType.VENDOR_MANAGED_INVENTORY,
-          rationale: `High-volume supplier ($${spend.toLocaleString()}) with excellent delivery reliability (${intelligence.deliveryReliability}%). VMI could reduce inventory carrying costs by 20-30%.`,
+          rationale: `High-volume supplier ($${spend.toLocaleString()}) with excellent delivery reliability (${deliveryReliability}%). VMI could reduce inventory carrying costs by 20-30%.`,
           estimatedValue: spend * 0.05,
           confidence: 0.85,
           prerequisites: ['Demand visibility', 'System integration', 'Performance SLAs'],
@@ -368,12 +397,12 @@ export class SupplierCollaborationService implements OnModuleInit {
       }
 
       // Sustainability initiative for ESG-leading suppliers
-      if (intelligence?.esgScore > 80) {
+      if (esgScore > 80) {
         recommendations.push({
           supplierId: supplier.id,
           supplierName: supplier.name,
           collaborationType: CollaborationType.SUSTAINABILITY_INITIATIVE,
-          rationale: `Supplier is ESG leader (${intelligence.esgScore}/100). Joint sustainability initiative could reduce Scope 3 emissions and enhance brand value.`,
+          rationale: `Supplier is ESG leader (${esgScore}/100). Joint sustainability initiative could reduce Scope 3 emissions and enhance brand value.`,
           estimatedValue: spend * 0.03,
           confidence: 0.7,
           prerequisites: ['Carbon accounting alignment', 'Joint targets', 'Reporting framework'],
@@ -381,12 +410,12 @@ export class SupplierCollaborationService implements OnModuleInit {
       }
 
       // Risk sharing for critical single-source suppliers
-      if (intelligence?.riskScore > 70 && intelligence?.singleSourceRisk) {
+      if (riskScore > 70 && criticalDependency) {
         recommendations.push({
           supplierId: supplier.id,
           supplierName: supplier.name,
           collaborationType: CollaborationType.RISK_SHARING,
-          rationale: `Critical single-source supplier with high risk score (${intelligence.riskScore}/100). Risk-sharing agreement could mitigate supply disruption impact.`,
+          rationale: `Critical single-source supplier with high risk score (${riskScore}/100). Risk-sharing agreement could mitigate supply disruption impact.`,
           estimatedValue: spend * 0.2, // Risk mitigation value
           confidence: 0.9,
           prerequisites: ['Business continuity plan', 'Insurance alignment', 'Alternative source development'],
@@ -612,12 +641,12 @@ export class SupplierCollaborationService implements OnModuleInit {
     ];
 
     for (const stakeholder of stakeholders) {
-      await this.notifications.send({
+      await this.notifications.createNotification({
         userId: stakeholder,
         type: 'collaboration_update',
         title: `Collaboration ${collaboration.name} ${event.replace('_', ' ')}`,
-        message: `The collaboration "${collaboration.name}" with ${collaboration.supplier?.name} has been ${event.replace('_', ' ')}.`,
-        data: { collaborationId: collaboration.id, event },
+        body: `The collaboration "${collaboration.name}" with ${collaboration.supplier?.name} has been ${event.replace('_', ' ')}.`,
+        action_data: { collaborationId: collaboration.id, event },
         priority: 'medium',
       });
     }
@@ -633,19 +662,19 @@ export class SupplierCollaborationService implements OnModuleInit {
     ];
 
     for (const stakeholder of stakeholders) {
-      await this.notifications.send({
+      await this.notifications.createNotification({
         userId: stakeholder,
         type: 'collaboration_idea',
         title: `New ${event.replace('_', ' ')} in ${collaboration.name}`,
-        message: data.title ? `New idea submitted: ${data.title}` : event,
-        data: { collaborationId, ...data },
+        body: data.title ? `New idea submitted: ${data.title}` : event,
+        action_data: { collaborationId, ...data },
         priority: 'medium',
       });
     }
   }
 
   // Scheduled Tasks
-  @Cron(CronExpression.EVERY_MONDAY_AT_9AM)
+  @Cron(CronExpression.EVERY_DAY_AT_9AM)
   async reviewActiveCollaborations(): Promise<void> {
     this.logger.log('Reviewing active collaborations for health checks');
     
@@ -674,12 +703,12 @@ export class SupplierCollaborationService implements OnModuleInit {
     const escalationContacts = collaboration.governance?.escalationPath?.map(e => e.role) || [];
     
     for (const contact of escalationContacts) {
-      await this.notifications.send({
+      await this.notifications.createNotification({
         userId: contact,
         type: 'collaboration_escalation',
         title: `ESCALATION: Collaboration ${collaboration.name} Health Critical`,
-        message: `Collaboration health score: ${health.overallHealth}/100. Immediate attention required.`,
-        data: { collaborationId, health },
+        body: `Collaboration health score: ${health.overallHealth}/100. Immediate attention required.`,
+        action_data: { collaborationId, health },
         priority: 'urgent',
       });
     }
@@ -687,11 +716,11 @@ export class SupplierCollaborationService implements OnModuleInit {
     this.eventEmitter.emit('supplier_collaboration.escalated', { collaboration, health });
   }
 
-  @Cron(CronExpression.EVERY_1ST_DAY_OF_MONTH_AT_10AM)
+  @Cron(CronExpression.EVERY_1ST_DAY_OF_MONTH_AT_NOON)
   async generateMonthlyCollaborationReport(): Promise<void> {
     this.logger.log('Generating monthly collaboration reports');
     
-    const organizations = await this.orgRepository.find({ where: { isActive: true } });
+    const organizations = await this.orgRepository.find({ where: { is_active: true } });
     
     for (const org of organizations) {
       const summary = await this.getCollaborationPortfolioSummary(org.id);

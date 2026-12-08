@@ -8,8 +8,8 @@ import {
   Index,
 } from 'typeorm';
 import { IntegrationHub } from './integration.entity';
-import { IntegrationFlow } from './integration-flow.entity';
-import { IntegrationExecution } from './integration-execution.entity';
+import { IntegrationFlowEntity as IntegrationFlowEntity } from './integration-flow.entity';
+import { IntegrationExecutionEntity as IntegrationExecutionEntity } from './integration-execution.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 
 export enum LogLevel {
@@ -54,16 +54,16 @@ export class IntegrationLog {
   @Column({ type: 'uuid', nullable: true })
   flowId: string;
 
-  @ManyToOne(() => IntegrationFlow, { onDelete: 'SET NULL' })
+  @ManyToOne(() => IntegrationFlowEntity, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'flow_id' })
-  flow: IntegrationFlow;
+  flow: IntegrationFlowEntity;
 
   @Column({ type: 'uuid', nullable: true })
   executionId: string;
 
-  @ManyToOne(() => IntegrationExecution, { onDelete: 'SET NULL' })
+  @ManyToOne(() => IntegrationExecutionEntity, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'execution_id' })
-  execution: IntegrationExecution;
+  execution: IntegrationExecutionEntity;
 
   @Column({ type: 'uuid' })
   organizationId: string;

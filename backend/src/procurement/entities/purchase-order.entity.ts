@@ -164,4 +164,7 @@ export class PurchaseOrder {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'terms_and_conditions', type: 'jsonb', nullable: true })
+  termsAndConditions: any;
 }

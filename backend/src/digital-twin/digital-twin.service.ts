@@ -228,7 +228,7 @@ export class DigitalTwinService {
     const saved = await this.twinRepo.save(twin);
 
     await this.auditService.log({
-      organization: orgId,
+      organizationId: orgId,
       actor_user_id: actor.id,
       action: 'digital_twin.simulation_run',
       resource_type: 'digital_twin',

@@ -719,6 +719,9 @@ export class LLMModelBenchmarkEntity {
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
+
+  @Column({ name: 'error', type: 'jsonb', nullable: true })
+  error: any;
 }
 
 export const LLMEntities = [

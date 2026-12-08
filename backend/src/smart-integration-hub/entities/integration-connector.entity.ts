@@ -20,7 +20,8 @@ export type ConnectorType =
   | 'edi'
   | 'custom'
   | 'iot'
-  | 'pos';
+  | 'pos'
+  | 'accounting';
 export type ConnectorCategory = 'prebuilt' | 'custom' | 'template';
 export type ConnectorStatus =
   | 'draft'
@@ -117,4 +118,7 @@ export class IntegrationConnector {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'config', type: 'jsonb', nullable: true })
+  config: any;
 }

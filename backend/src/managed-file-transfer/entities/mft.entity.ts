@@ -116,7 +116,7 @@ export class MftConnection {
   @Column({ type: 'int', default: 0 })
   failed_transfers: number;
 
-  @Column({ type: 'simple-json', nullable, default: {} })
+  @Column({ type: 'simple-json', nullable: true, default: {} })
   metadata: Record<string, any>;
 
   @Column({ type: 'uuid', nullable: true })

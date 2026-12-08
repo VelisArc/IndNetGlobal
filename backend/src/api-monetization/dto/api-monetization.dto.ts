@@ -145,6 +145,12 @@ export interface ApiKeyView {
   expires_at?: Date;
   last_used_at?: Date;
   created_at: Date;
+  /**
+   * Plain-text key material, present only on the create response. The server
+   * stores a hash and a short display prefix, so this is the single chance a
+   * consumer has to record the key.
+   */
+  _rawKey?: string;
 }
 
 export interface UsageRecordView {

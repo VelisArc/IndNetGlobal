@@ -61,7 +61,7 @@ export const aiAgentExecutionApi = {
     executionId: string,
   ): Promise<AiAgentExecution> {
     return apiClient.get(`/api/v1/ai-execution-engine/executions/${executionId}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -90,7 +90,7 @@ export const aiAgentExecutionApi = {
     });
 
     return apiClient.get(`/api/v1/ai-execution-engine/executions?${params.toString()}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -167,7 +167,7 @@ export const aiAgentExecutionApi = {
     executionId: string,
   ): Promise<CheckpointInfo[]> {
     return apiClient.get(`/api/v1/ai-execution-engine/executions/${executionId}/checkpoints`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -216,7 +216,7 @@ export const aiAgentExecutionApi = {
   ): Promise<ExecutionTreeResponse> {
     const params = deep ? new URLSearchParams({ deep: 'true' }) : '';
     return apiClient.get(`/api/v1/ai-execution-engine/executions/${executionId}/tree?${params}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -253,7 +253,7 @@ export const aiAgentExecutionApi = {
   ): Promise<import('./types').ExecutionLog[]> {
     const params = level ? new URLSearchParams({ level }) : '';
     return apiClient.get(`/api/v1/ai-execution-engine/executions/${executionId}/logs?${params}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -273,7 +273,7 @@ export const aiAgentExecutionApi = {
       ? new URLSearchParams({ metricTypes: metricTypes.join(',') })
       : '';
     return apiClient.get(`/api/v1/ai-execution-engine/executions/${executionId}/metrics?${params}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -286,7 +286,7 @@ export const aiAgentExecutionApi = {
    */
   async getHealthReport(organizationId: string): Promise<HealthReport> {
     return apiClient.get('/api/v1/ai-execution-engine/monitoring/health', {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -295,7 +295,7 @@ export const aiAgentExecutionApi = {
    */
   async getDashboard(organizationId: string): Promise<SystemMetrics> {
     return apiClient.get('/api/v1/ai-execution-engine/monitoring/dashboard', {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -304,7 +304,7 @@ export const aiAgentExecutionApi = {
    */
   async detectAnomalies(organizationId: string): Promise<{ anomalies: Anomaly[] }> {
     return apiClient.get('/api/v1/ai-execution-engine/monitoring/anomalies', {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -319,7 +319,7 @@ export const aiAgentExecutionApi = {
     by_type: Record<string, number>;
   }> {
     return apiClient.get('/api/v1/ai-execution-engine/monitoring/queues', {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -341,7 +341,7 @@ export const aiAgentExecutionApi = {
     if (filters?.limit) params.set('limit', String(filters.limit));
 
     return apiClient.get(`/api/v1/ai-execution-engine/workers?${params.toString()}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -357,7 +357,7 @@ export const aiAgentExecutionApi = {
     byRegion: Record<string, { total: number; online: number; busy: number }>;
   }> {
     return apiClient.get('/api/v1/ai-execution-engine/workers/stats', {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -417,7 +417,7 @@ export const aiAgentExecutionApi = {
    */
   async unregisterWorker(organizationId: string, workerId: string): Promise<void> {
     return apiClient.delete(`/api/v1/ai-execution-engine/workers/${workerId}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -438,7 +438,7 @@ export const aiAgentExecutionApi = {
     if (filters?.is_active !== undefined) params.set('is_active', String(filters.is_active));
 
     return apiClient.get(`/api/v1/ai-execution-engine/pools?${params.toString()}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -447,7 +447,7 @@ export const aiAgentExecutionApi = {
    */
   async getPool(organizationId: string, poolId: string): Promise<ResourcePool> {
     return apiClient.get(`/api/v1/ai-execution-engine/pools/${poolId}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -474,7 +474,7 @@ export const aiAgentExecutionApi = {
     by_status: Record<string, number>;
   }> {
     return apiClient.get(`/api/v1/execution-analytics/summary?periodDays=${periodDays}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -492,7 +492,7 @@ export const aiAgentExecutionApi = {
     daily_costs: Array<{ date: string; cost: number }>;
   }> {
     return apiClient.get(`/api/v1/execution-analytics/costs?periodDays=${periodDays}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -511,7 +511,7 @@ export const aiAgentExecutionApi = {
     efficiency_score: number;
   }> {
     return apiClient.get(`/api/v1/execution-analytics/performance/insights?periodDays=${periodDays}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -523,7 +523,7 @@ export const aiAgentExecutionApi = {
     periodDays: number = 30,
   ): Promise<Array<{ date: string; count: number; completed: number; failed: number }>> {
     return apiClient.get(`/api/v1/execution-analytics/executions/metrics/trends?days=${periodDays}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -539,7 +539,7 @@ export const aiAgentExecutionApi = {
     const period = periodDays <= 1 ? '24h' : periodDays <= 7 ? '7d' : periodDays <= 30 ? '30d' : 'all';
     return apiClient.get(
       `/api/v1/execution-analytics/executions/metrics/top?metric=${metric}&limit=${limit}&period=${period}`,
-      { organizationId },
+      { params: { organizationId } },
     );
   },
 
@@ -556,7 +556,7 @@ export const aiAgentExecutionApi = {
     recommendations: string[];
   }> {
     return apiClient.get(`/api/v1/execution-analytics/insights?periodDays=${periodDays}`, {
-      organizationId,
+      params: { organizationId },
     });
   },
 
@@ -571,7 +571,7 @@ export const aiAgentExecutionApi = {
     worker_types: Record<string, number>;
   }> {
     return apiClient.get('/api/v1/execution-analytics/resources/utilization', {
-      organizationId,
+      params: { organizationId },
     });
   },
 

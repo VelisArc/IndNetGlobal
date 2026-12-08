@@ -5,6 +5,7 @@ import {
   Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import type { FlagVariant } from '../targeting-math.util';
 
 export type EvaluationReason = 'targeting' | 'rollout' | 'default';
 

@@ -162,13 +162,14 @@ export class OrganizationRoleRequestService {
       requester_id: requesterId,
       target_user_id: targetUserId,
       requested_role: requestedRole,
+      justification: reason || `Requested role ${requestedRole}`,
       approval_chain: approvalChain.length > 0 ? approvalChain : undefined,
-      expires_at: expiresAt,
-      requires_2fa_confirmation: requires2faConfirmation ?? true,
-      metadata: {
+      meta: {
         reason,
         ...metadata,
       },
+      expires_at: expiresAt,
+      requires_2fa_confirmation: requires2faConfirmation ?? true,
     });
 
     const saved = await this.roleRequestRepository.save(request);
@@ -324,14 +325,16 @@ export class OrganizationRoleRequestService {
         action: '/workspace/profile',
       });
 
-      this.realtime.emitToUser(
-        targetUser.id,
-        'role:updated',
-        {
-          new_role: request.requested_role,
-          request_id: requestId,
-        },
-      );
+      // RealtimeGateway exposes per-user delivery through emitNotification; the
+      // role-change payload is carried in the notification body so the client
+      // keeps receiving the same event semantics.
+      this.realtime.emitNotification(targetUser.id, {
+        type: 'role:updated',
+        title: 'Role Updated',
+        body: `Your role has been changed to "${request.requested_role}"`,
+        new_role: request.requested_role,
+        request_id: requestId,
+      });
     }
 
     return saved;

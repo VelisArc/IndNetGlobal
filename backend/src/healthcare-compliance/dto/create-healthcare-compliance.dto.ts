@@ -425,7 +425,7 @@ export class TestControlDto {
 
 export class ReviewEvidenceDto {
   @IsEnum(['approved', 'rejected'])
-  status: string;
+  status: 'approved' | 'rejected';
 
   @IsOptional()
   @IsString()

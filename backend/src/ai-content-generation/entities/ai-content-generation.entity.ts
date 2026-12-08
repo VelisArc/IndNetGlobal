@@ -178,7 +178,7 @@ export class AiContentGeneration {
     averageQualityScore: number;
     totalTokensUsed: number;
     totalCost: number;
-    lastGeneratedAt: string | null;
+    lastGeneratedAt: Date | null;
   };
 
   @Column({ type: 'simple-json', default: '{}' })

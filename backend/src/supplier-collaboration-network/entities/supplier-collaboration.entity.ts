@@ -103,11 +103,11 @@ export class SupplierCollaboration {
 
   @Column({ type: 'jsonb', default: {} })
   scope: {
-    categories: string[];
-    regions: string[];
-    businessUnits: string[];
-    products: string[];
-    services: string[];
+    categories?: string[];
+    regions?: string[];
+    businessUnits?: string[];
+    products?: string[];
+    services?: string[];
   };
 
   @Column({ type: 'jsonb', default: {} })
@@ -120,21 +120,21 @@ export class SupplierCollaboration {
 
   @Column({ type: 'jsonb', default: {} })
   commercialModel: {
-    revenueSharing: { enabled: boolean; model: string; buyerShare: number; supplierShare: number };
-    costSharing: { enabled: boolean; model: string; split: Record<string, number> };
-    investmentRequired: { buyer: number; supplier: number; currency: string };
-    roiTargets: { buyer: number; supplier: number; timeframe: string };
-    paymentTerms: string;
-    invoicingFrequency: string;
+    revenueSharing?: { enabled: boolean; model: string; buyerShare: number; supplierShare: number };
+    costSharing?: { enabled: boolean; model: string; split: Record<string, number> };
+    investmentRequired?: { buyer: number; supplier: number; currency: string };
+    roiTargets?: { buyer: number; supplier: number; timeframe: string };
+    paymentTerms?: string;
+    invoicingFrequency?: string;
   };
 
   @Column({ type: 'jsonb', default: {} })
   intellectualProperty: {
-    backgroundIp: { buyer: string[]; supplier: string[] };
-    foregroundIpOwnership: 'buyer' | 'supplier' | 'joint' | 'case_by_case';
-    licensingTerms: string;
-    publicationRights: string;
-    confidentialityLevel: 'standard' | 'enhanced' | 'strict';
+    backgroundIp?: { buyer: string[]; supplier: string[] };
+    foregroundIpOwnership?: 'buyer' | 'supplier' | 'joint' | 'case_by_case';
+    licensingTerms?: string;
+    publicationRights?: string;
+    confidentialityLevel?: 'standard' | 'enhanced' | 'strict';
   };
 
   @Column({ type: 'jsonb', default: {} })
@@ -167,7 +167,7 @@ export class SupplierCollaboration {
       owner: string;
       dependencies: string[];
     }>;
-    phases: Array<{
+    phases?: Array<{
       name: string;
       startDate: Date;
       endDate: Date;

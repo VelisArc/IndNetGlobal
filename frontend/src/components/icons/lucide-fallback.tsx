@@ -2,7 +2,7 @@
 
 // Auto-generated compatibility layer for icon names removed in lucide-react v1.
 // Unknown legacy names render a neutral help icon so dashboards stay usable.
-import { CircleQuestionMark } from 'lucide-react';
+import { CircleQuestionMark, Medal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export * from 'lucide-react';
@@ -143,3 +143,11 @@ export const Wand2: LucideIcon = CircleQuestionMark;
 export const Warning: LucideIcon = CircleQuestionMark;
 export const Waves: LucideIcon = CircleQuestionMark;
 export const XCircle: LucideIcon = CircleQuestionMark;
+
+/* ---------------------------------------------------------------------------
+ * Names that were never part of lucide-react but are referenced by workspace
+ * screens. They are mapped to the closest available icon so the UI keeps
+ * rendering a meaningful glyph instead of a broken import.
+ * ------------------------------------------------------------------------ */
+export const Award: LucideIcon = Medal;
+export const Wave: LucideIcon = Waves;

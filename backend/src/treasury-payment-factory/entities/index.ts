@@ -19,6 +19,7 @@ export type RunStatus =
   | 'executing'
   | 'executed'
   | 'completed'
+  | 'rejected'
   | 'failed'
   | 'cancelled';
 

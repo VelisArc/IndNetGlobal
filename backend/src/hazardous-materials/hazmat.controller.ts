@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { HazmatService } from './hazmat.service';
+import type { HazMatTransportMode } from './hazmat-math.util';
 
 const READ_ROLES = [
   Role.OWNER,
@@ -186,7 +187,7 @@ export class HazmatController {
 
   @Post('compatibility/check')
   @Roles(...READ_ROLES)
-  checkCompatibility(@Req() req: any, @Body() body: { class_a: string; class_b: string; transport_mode?: string }) {
+  checkCompatibility(@Req() req: any, @Body() body: { class_a: string; class_b: string; transport_mode?: HazMatTransportMode }) {
     return this.hazmatService.checkCompatibility(req.user.organization_id, body);
   }
 

@@ -33,10 +33,10 @@ export class ComplianceAssessment {
   @Column({ length: 50, default: 'low' })
   risk_level: 'low' | 'medium' | 'high' | 'critical';
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   assessment_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   due_date: Date | null;
 
   @Column({ length: 200, nullable: true })

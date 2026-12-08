@@ -48,8 +48,28 @@ export class OrganizationRoleRequest {
   @Column({ nullable: true })
   approver_id: string;
 
+  @Column({ nullable: true, length: 50 })
+  approver_role: string;
+
+  @Column({ nullable: true })
+  approved_by: string;
+
   @Column({ nullable: true })
   approved_at: Date;
+
+  @Column({ type: 'simple-json', nullable: true, default: '[]' })
+  approval_chain: Array<{
+    approver_id: string;
+    approver_role: string;
+    status: 'pending' | 'approved' | 'rejected';
+    sequence: number;
+  }>;
+
+  @Column({ type: 'simple-json', nullable: true, default: '{}' })
+  meta: Record<string, any>;
+
+  @Column({ type: 'boolean', default: true })
+  requires_2fa_confirmation: boolean;
 
   @Column({ nullable: true, length: 500 })
   rejection_reason: string;

@@ -266,13 +266,15 @@ export class AdvancedRiskAnalyticsService {
 
     for (const risk of risks) {
       const indicators = risk.indicators || [];
+      // A rising normalised score (newest reading above the previous one) is the
+      // indicator-level signal that a risk is accelerating toward escalation.
       const trendingIndicators = indicators.filter(
-        (i) => i.statistics?.trend === 'increasing' || i.statistics?.trend === 'unstable',
+        (i) => Number(i.current_score || 0) - Number(i.previous_score || 0) > 0,
       );
 
       if (trendingIndicators.length > 0) {
         const scoreAcceleration = trendingIndicators.reduce(
-          (sum, i) => sum + (i.statistics?.trendStrength || 0),
+          (sum, i) => sum + (Number(i.current_score || 0) - Number(i.previous_score || 0)),
           0,
         );
 
@@ -283,7 +285,7 @@ export class AdvancedRiskAnalyticsService {
 
         const confidence = Math.min(
           0.95,
-          0.3 + trendIndicators.length * 0.15 + scoreAcceleration * 0.05,
+          0.3 + trendingIndicators.length * 0.15 + scoreAcceleration * 0.05,
         );
 
         atRisk.push({

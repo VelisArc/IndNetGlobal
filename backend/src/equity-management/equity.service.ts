@@ -12,6 +12,7 @@ import { DataSource, Repository } from 'typeorm';
 import {
   DividendAllocation,
   DividendDeclaration,
+  HolderType,
   ShareClass,
   Shareholder,
   Shareholding,
@@ -32,6 +33,9 @@ export interface EquityActor {
 }
 
 const MAX_ROWS = 500;
+
+/** The closed HolderType union, mirrored for runtime validation of input. */
+const HOLDER_TYPES: readonly HolderType[] = ['individual', 'corporate', 'fund', 'trust'];
 
 /** Share capital register, holdings and dividend declarations. */
 @Injectable()
@@ -56,6 +60,11 @@ export class EquityService {
 
   private actor(userId: string, organizationId: string): EquityActor {
     return { id: userId, organization_id: organizationId };
+  }
+
+  /** Narrow a free-form holder type to the closed HolderType union. */
+  private holderType(value: string): HolderType {
+    return (HOLDER_TYPES as readonly string[]).includes(value) ? (value as HolderType) : 'individual';
   }
 
   private async log(
@@ -109,10 +118,11 @@ export class EquityService {
     const actor = this.actor(userId, organizationId);
     const name = String(input.name || '').trim();
     if (!name) throw new BadRequestException('name is required');
+    const holderType = this.holderType(String(input.holder_type || 'individual'));
     const shareholder = this.shareholders.create({
       organizationId,
       name,
-      holderType: String(input.holder_type || 'individual'),
+      holderType,
       country: String(input.country || 'Unknown'),
       taxId: input.tax_id ? String(input.tax_id) : null,
       email: input.email ? String(input.email) : null,

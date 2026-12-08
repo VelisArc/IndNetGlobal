@@ -1,0 +1,1910 @@
+"""
+IndNetGlobal Platform - GraphQL Schema
+Unified GraphQL API for all platform modules
+"""
+
+# ==================== SCALARS ====================
+
+scalar DateTime
+scalar JSON
+scalar UUID
+scalar BigInt
+
+# ==================== ENUMS ====================
+
+enum MarketplaceItemType {
+  AGENT_TEMPLATE
+  WORKFLOW_TEMPLATE
+  TOOL_PLUGIN
+  PROMPT_TEMPLATE
+  KNOWLEDGE_BASE
+  MODEL_CONFIG
+  INTEGRATION_CONNECTOR
+}
+
+enum MarketplaceItemStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+  DEPRECATED
+  ARCHIVED
+}
+
+enum LicenseType {
+  FREE
+  FREEMIUM
+  PAID
+  SUBSCRIPTION
+  ENTERPRISE
+  CUSTOM
+}
+
+enum SwarmTopology {
+  STAR
+  MESH
+  HIERARCHICAL
+  RING
+  TREE
+  CUSTOM
+}
+
+enum SwarmStatus {
+  INITIALIZING
+  ACTIVE
+  PAUSED
+  COMPLETED
+  FAILED
+  TERMINATED
+}
+
+enum AgentRole {
+  COORDINATOR
+  WORKER
+  SPECIALIST
+  VALIDATOR
+  AGGREGATOR
+  MONITOR
+}
+
+enum ConsensusAlgorithm {
+  MAJORITY_VOTE
+  WEIGHTED_VOTE
+  RAFT
+  PAXOS
+  BYZANTINE_FAULT_TOLERANT
+  CUSTOM
+}
+
+enum TaskStatus {
+  PENDING
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum DashboardType {
+  OPERATIONAL
+  STRATEGIC
+  TACTICAL
+  EXECUTIVE
+  REAL_TIME
+  CUSTOM
+}
+
+enum WidgetType {
+  LINE_CHART
+  BAR_CHART
+  PIE_CHART
+  AREA_CHART
+  SCATTER_PLOT
+  HEATMAP
+  GAUGE
+  KPI_CARD
+  TABLE
+  MAP
+  FUNNEL
+  SANKEY
+  TREEMAP
+  TEXT
+  MARKDOWN
+  IFRAME
+  CUSTOM
+}
+
+enum DataSourceType {
+  POSTGRESQL
+  MYSQL
+  MONGODB
+  ELASTICSEARCH
+  INFLUXDB
+  PROMETHEUS
+  CLICKHOUSE
+  SNOWFLAKE
+  BIGQUERY
+  REDSHIFT
+  API
+  KAFKA
+  WEBSOCKET
+  CUSTOM
+}
+
+enum OptimizationProblemType {
+  VRP
+  TSP
+  KNAPSACK
+  PORTFOLIO
+  SCHEDULING
+  RESOURCE_ALLOCATION
+  SUPPLY_CHAIN
+  NETWORK_FLOW
+  QUADRATIC_ASSIGNMENT
+  MAX_CUT
+  GRAPH_COLORING
+  CUSTOM
+}
+
+enum QuantumBackendType {
+  SIMULATOR
+  IBM_QUANTUM
+  GOOGLE_CIRQ
+  RIGETTI
+  IONQ
+  DWAVES
+  AWS_BRAKET
+  AZURE_QUANTUM
+  CUSTOM
+}
+
+enum OptimizationAlgorithm {
+  QAOA
+  VQE
+  QANNEALING
+  ADIABATIC
+  HYBRID_CLASSICAL
+  QUANTUM_WALK
+  GROVER
+  CUSTOM
+}
+
+enum JobStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMEOUT
+}
+
+enum ResultQuality {
+  OPTIMAL
+  NEAR_OPTIMAL
+  FEASIBLE
+  INFEASIBLE
+  UNKNOWN
+}
+
+# ==================== INTERFACES ====================
+
+interface Node {
+  id: ID!
+}
+
+interface Timestamped {
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# ==================== TYPES ====================
+
+type MarketplaceItem implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  longDescription: String
+  type: MarketplaceItemType!
+  status: MarketplaceItemStatus!
+  category: String
+  tags: [String!]!
+  version: String!
+  configuration: JSON
+  schema: JSON
+  exampleInput: JSON
+  exampleOutput: JSON
+  requirements: JSON
+  compatibility: JSON
+  licenseType: LicenseType!
+  price: Float!
+  subscriptionPriceMonthly: Float
+  subscriptionPriceYearly: Float
+  currency: String!
+  pricingTiers: [PricingTier!]!
+  metadata: JSON
+  iconUrl: String
+  screenshotUrls: [String!]!
+  videoUrls: [String!]!
+  documentationUrl: String
+  sourceUrl: String
+  changelogUrl: String
+  downloadCount: Int!
+  installCount: Int!
+  viewCount: Int!
+  averageRating: Float!
+  reviewCount: Int!
+  favoriteCount: Int!
+  isPublic: Boolean!
+  isFeatured: Boolean!
+  isVerified: Boolean!
+  allowReviews: Boolean!
+  allowForking: Boolean!
+  publishedAt: DateTime
+  lastUpdatedAt: DateTime
+  organizationId: ID!
+  authorId: ID!
+  reviewerId: ID
+  reviewNotes: String
+  reviewedAt: DateTime
+  moderationFlags: JSON
+  analytics: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+  author: User
+  versions: [MarketplaceVersion!]!
+  reviews: [MarketplaceReview!]!
+  installations: [MarketplaceInstallation!]!
+  isFavorited: Boolean
+  userInstallation: MarketplaceInstallation
+}
+
+type PricingTier {
+  name: String!
+  description: String
+  price: Float!
+  billingPeriod: String
+  features: [String!]!
+  limits: JSON
+  isPopular: Boolean
+}
+
+type MarketplaceVersion implements Node & Timestamped {
+  id: ID!
+  itemId: ID!
+  version: String!
+  changelog: String
+  configuration: JSON
+  schema: JSON
+  compatibility: JSON
+  isLatest: Boolean!
+  isStable: Boolean!
+  deprecatedAt: DateTime
+  createdAt: DateTime!
+}
+
+type MarketplaceReview implements Node & Timestamped {
+  id: ID!
+  itemId: ID!
+  userId: ID!
+  rating: Int!
+  title: String
+  content: String
+  pros: [String!]!
+  cons: [String!]!
+  metadata: JSON
+  status: String!
+  isVerifiedPurchase: Boolean!
+  helpfulCount: Int!
+  unhelpfulCount: Int!
+  moderatorId: ID
+  moderationNotes: String
+  moderatedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  user: User
+}
+
+type MarketplaceInstallation implements Node & Timestamped {
+  id: ID!
+  itemId: ID!
+  organizationId: ID!
+  userId: ID!
+  version: String
+  configuration: JSON
+  customizations: JSON
+  status: String!
+  installedAt: DateTime
+  lastUsedAt: DateTime
+  uninstalledAt: DateTime
+  errorInfo: JSON
+  usageCount: Int!
+  totalCost: Float!
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  item: MarketplaceItem
+}
+
+type MarketplaceFavorite implements Node & Timestamped {
+  id: ID!
+  itemId: ID!
+  userId: ID!
+  organizationId: ID!
+  createdAt: DateTime!
+  item: MarketplaceItem
+}
+
+type MarketplaceCollection implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  iconUrl: String
+  isPublic: Boolean!
+  organizationId: ID!
+  userId: ID!
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  items: [MarketplaceCollectionItem!]!
+}
+
+type MarketplaceCollectionItem implements Node & Timestamped {
+  id: ID!
+  collectionId: ID!
+  itemId: ID!
+  sortOrder: Int!
+  notes: String
+  createdAt: DateTime!
+  collection: MarketplaceCollection
+  item: MarketplaceItem
+}
+
+type MarketplacePurchase implements Node & Timestamped {
+  id: ID!
+  itemId: ID!
+  organizationId: ID!
+  userId: ID!
+  licenseType: LicenseType!
+  amount: Float!
+  currency: String!
+  pricingTier: JSON
+  subscriptionStartsAt: DateTime
+  subscriptionEndsAt: DateTime
+  autoRenew: Boolean!
+  status: String!
+  transactionId: String
+  paymentDetails: JSON
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  item: MarketplaceItem
+}
+
+type MarketplaceAnalyticsEvent implements Node {
+  id: ID!
+  itemId: ID
+  organizationId: ID
+  userId: ID
+  eventType: String!
+  eventData: JSON
+  sessionId: String
+  referrer: String
+  metadata: JSON
+  createdAt: DateTime!
+}
+
+# ==================== SWARM TYPES ====================
+
+type AgentSwarm implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  topology: SwarmTopology!
+  status: SwarmStatus!
+  topologyConfig: JSON
+  coordinationConfig: JSON
+  consensusConfig: JSON
+  resourceLimits: JSON
+  metadata: JSON
+  maxAgents: Int!
+  currentAgentCount: Int!
+  completedTaskCount: Int!
+  failedTaskCount: Int!
+  startedAt: DateTime
+  completedAt: DateTime
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+  agents: [SwarmAgent!]!
+  tasks: [SwarmTask!]!
+  messages: [SwarmMessage!]!
+  consensusRounds: [SwarmConsensus!]!
+  executions: [SwarmExecution!]!
+}
+
+type SwarmAgent implements Node & Timestamped {
+  id: ID!
+  swarmId: ID!
+  agentId: ID!
+  name: String!
+  role: AgentRole!
+  capabilities: JSON
+  configuration: JSON
+  resources: JSON
+  state: JSON
+  status: String!
+  taskCount: Int!
+  completedTaskCount: Int!
+  failedTaskCount: Int!
+  totalCost: Float!
+  lastHeartbeat: DateTime
+  joinedAt: DateTime
+  leftAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  swarm: AgentSwarm
+  assignedTasks: [SwarmTask!]!
+  sentMessages: [SwarmMessage!]!
+  receivedMessages: [SwarmMessage!]!
+}
+
+type SwarmTask implements Node & Timestamped {
+  id: ID!
+  swarmId: ID!
+  parentTaskId: ID
+  assignedAgentId: ID
+  name: String!
+  description: String
+  input: JSON
+  output: JSON
+  requirements: JSON
+  dependencies: [String!]!
+  status: TaskStatus!
+  priority: Int!
+  retryCount: Int!
+  maxRetries: Int!
+  startedAt: DateTime
+  completedAt: DateTime
+  error: JSON
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  swarm: AgentSwarm
+  parentTask: SwarmTask
+  subTasks: [SwarmTask!]!
+  assignedAgent: SwarmAgent
+  messages: [SwarmMessage!]!
+}
+
+type SwarmMessage implements Node {
+  id: ID!
+  swarmId: ID!
+  senderId: ID!
+  recipientId: ID
+  taskId: ID
+  conversationId: ID
+  messageType: String!
+  payload: JSON
+  metadata: JSON
+  isBroadcast: Boolean!
+  requiresAck: Boolean!
+  acknowledged: Boolean!
+  acknowledgedAt: DateTime
+  createdAt: DateTime!
+
+  swarm: AgentSwarm
+  sender: SwarmAgent
+  recipient: SwarmAgent
+  task: SwarmTask
+}
+
+type SwarmConsensus implements Node & Timestamped {
+  id: ID!
+  swarmId: ID!
+  proposalId: String!
+  proposal: String
+  proposalData: JSON
+  algorithm: ConsensusAlgorithm!
+  algorithmConfig: JSON
+  status: String!
+  votes: [JSON!]!
+  result: JSON
+  requiredVotes: Int!
+  receivedVotes: Int!
+  votingStartedAt: DateTime
+  votingEndedAt: DateTime
+  decidedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  swarm: AgentSwarm
+}
+
+type SwarmExecution implements Node & Timestamped {
+  id: ID!
+  swarmId: ID!
+  name: String!
+  input: JSON
+  output: JSON
+  configuration: JSON
+  status: String!
+  triggeredBy: ID!
+  startedAt: DateTime
+  completedAt: DateTime
+  totalTasks: Int!
+  completedTasks: Int!
+  failedTasks: Int!
+  totalCost: Float!
+  metrics: JSON
+  error: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  swarm: AgentSwarm
+}
+
+type SwarmTemplate implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  topologyConfig: JSON
+  agentRoles: [JSON!]!
+  coordinationConfig: JSON
+  consensusConfig: JSON
+  taskTemplates: [JSON!]!
+  resourceLimits: JSON
+  metadata: JSON
+  isPublic: Boolean!
+  usageCount: Int!
+  rating: Float!
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# ==================== ANALYTICS TYPES ====================
+
+type AnalyticsDashboard implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  type: DashboardType!
+  layout: JSON
+  theme: JSON
+  filters: JSON
+  variables: JSON
+  metadata: JSON
+  isPublic: Boolean!
+  isFavorite: Boolean!
+  viewCount: Int!
+  shareCount: Int!
+  organizationId: ID!
+  createdById: ID!
+  templateId: ID
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+  widgets: [DashboardWidget!]!
+  shares: [DashboardShare!]!
+  snapshots: [DashboardSnapshot!]!
+}
+
+type DashboardWidget implements Node & Timestamped {
+  id: ID!
+  dashboardId: ID!
+  title: String!
+  description: String
+  type: WidgetType!
+  visualizationConfig: JSON
+  queryConfig: JSON
+  dataSourceId: ID
+  transformConfig: JSON
+  displayConfig: JSON
+  drillDownConfig: JSON
+  alertConfig: JSON
+  cacheConfig: JSON
+  metadata: JSON
+  position: JSON
+  zIndex: Int!
+  enabled: Boolean!
+  isFullWidth: Boolean!
+  refreshIntervalMs: Int!
+  lastRefreshedAt: DateTime
+  lastData: JSON
+  lastError: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  dashboard: AnalyticsDashboard
+  dataSource: DataSource
+  dataSnapshots: [WidgetDataSnapshot!]!
+}
+
+type DataSource implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  type: DataSourceType!
+  connectionConfig: JSON
+  credentials: JSON
+  sslConfig: JSON
+  status: String!
+  schema: JSON
+  metadata: JSON
+  queryTimeoutMs: Int!
+  maxConnections: Int!
+  readOnly: Boolean!
+  lastTestedAt: DateTime
+  lastTestResult: JSON
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+  widgets: [DashboardWidget!]!
+  queries: [DataSourceQuery!]!
+}
+
+type DataSourceQuery implements Node & Timestamped {
+  id: ID!
+  dataSourceId: ID!
+  name: String!
+  description: String
+  query: String!
+  parameters: JSON
+  resultSchema: JSON
+  status: String!
+  executionCount: Int!
+  errorCount: Int!
+  avgExecutionTimeMs: Float!
+  lastExecutedAt: DateTime
+  lastResult: JSON
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  dataSource: DataSource
+}
+
+type DashboardShare implements Node & Timestamped {
+  id: ID!
+  dashboardId: ID!
+  sharedWithUserId: ID
+  sharedWithOrganizationId: ID
+  sharedWithGroupId: ID
+  permission: String!
+  expiresAt: DateTime
+  sharedById: ID!
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  dashboard: AnalyticsDashboard
+}
+
+type DashboardSnapshot implements Node & Timestamped {
+  id: ID!
+  dashboardId: ID!
+  name: String!
+  description: String
+  layout: JSON
+  widgetData: JSON
+  filters: JSON
+  variables: JSON
+  createdById: ID!
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  dashboard: AnalyticsDashboard
+}
+
+type WidgetDataSnapshot implements Node {
+  id: ID!
+  widgetId: ID!
+  data: JSON
+  metadata: JSON
+  createdAt: DateTime!
+
+  widget: DashboardWidget
+}
+
+type AnalyticsAlert implements Node & Timestamped {
+  id: ID!
+  widgetId: ID
+  dashboardId: ID
+  organizationId: ID!
+  name: String!
+  description: String
+  condition: JSON
+  severity: String!
+  status: String!
+  currentValue: JSON
+  threshold: JSON
+  metadata: JSON
+  triggeredAt: DateTime
+  acknowledgedAt: DateTime
+  acknowledgedById: ID
+  resolvedAt: DateTime
+  resolvedById: ID
+  notificationCount: Int!
+  lastNotifiedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  widget: DashboardWidget
+  dashboard: AnalyticsDashboard
+  organization: Organization
+}
+
+type AnalyticsReportSchedule implements Node & Timestamped {
+  id: ID!
+  dashboardId: ID
+  organizationId: ID!
+  name: String!
+  description: String
+  filters: JSON
+  variables: JSON
+  format: String!
+  deliveryConfig: JSON
+  frequency: String!
+  cronExpression: String
+  nextRunAt: DateTime
+  lastRunAt: DateTime
+  status: String!
+  metadata: JSON
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  dashboard: AnalyticsDashboard
+  organization: Organization
+}
+
+type AnalyticsExport implements Node & Timestamped {
+  id: ID!
+  dashboardId: ID
+  organizationId: ID!
+  userId: ID!
+  filters: JSON
+  variables: JSON
+  format: String!
+  status: String!
+  downloadUrl: String
+  expiresAt: DateTime
+  error: JSON
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  dashboard: AnalyticsDashboard
+  organization: Organization
+}
+
+type AnalyticsAnnotation implements Node & Timestamped {
+  id: ID!
+  dashboardId: ID
+  widgetId: ID
+  organizationId: ID!
+  title: String!
+  description: String
+  timeRange: JSON
+  tags: [String!]!
+  metadata: JSON
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  dashboard: AnalyticsDashboard
+  widget: DashboardWidget
+  organization: Organization
+}
+
+# ==================== QUANTUM TYPES ====================
+
+type QuantumOptimizationJob implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  problemType: OptimizationProblemType!
+  problemData: JSON
+  constraints: JSON
+  objectiveFunction: JSON
+  backendType: QuantumBackendType!
+  backendName: String
+  backendConfig: JSON
+  algorithm: OptimizationAlgorithm!
+  algorithmConfig: JSON
+  numQubits: Int!
+  maxIterations: Int!
+  shots: Int!
+  convergenceThreshold: Float!
+  timeoutSeconds: Int!
+  status: JobStatus!
+  result: JSON
+  bestSolution: JSON
+  bestObjectiveValue: Float
+  resultQuality: ResultQuality!
+  metrics: JSON
+  error: JSON
+  startedAt: DateTime
+  completedAt: DateTime
+  executionTimeSeconds: Float!
+  quantumTimeSeconds: Float!
+  classicalTimeSeconds: Float!
+  costUsd: Float!
+  metadata: JSON
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+  iterations: [QuantumOptimizationIteration!]!
+  comparisons: [QuantumOptimizationComparison!]!
+}
+
+type QuantumOptimizationIteration implements Node & Timestamped {
+  id: ID!
+  jobId: ID!
+  iterationNumber: Int!
+  parameters: JSON
+  objectiveValue: Float
+  solution: JSON
+  measurements: JSON
+  gradients: JSON
+  timeSeconds: Float!
+  quantumTimeSeconds: Float!
+  classicalTimeSeconds: Float!
+  metadata: JSON
+  createdAt: DateTime!
+
+  job: QuantumOptimizationJob
+}
+
+type QuantumOptimizationComparison implements Node & Timestamped {
+  id: ID!
+  jobId: ID!
+  classicalAlgorithm: String!
+  classicalConfig: JSON
+  classicalResult: JSON
+  classicalObjectiveValue: Float
+  classicalTimeSeconds: Float!
+  quantumAdvantage: Float!
+  comparisonMetrics: JSON
+  metadata: JSON
+  createdAt: DateTime!
+
+  job: QuantumOptimizationJob
+}
+
+type QuantumBackend implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  type: QuantumBackendType!
+  connectionConfig: JSON
+  credentials: JSON
+  status: String!
+  numQubits: Int!
+  qubitTopology: JSON
+  gateFidelities: JSON
+  coherenceTimes: JSON
+  supportedGates: [String!]!
+  supportedAlgorithms: [String!]!
+  pricing: JSON
+  rateLimits: JSON
+  metadata: JSON
+  lastCalibratedAt: DateTime
+  lastStatusCheck: DateTime
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+}
+
+type QuantumCircuit implements Node & Timestamped {
+  id: ID!
+  jobId: ID
+  name: String!
+  description: String
+  circuitData: JSON
+  parameters: JSON
+  numQubits: Int!
+  depth: Int!
+  gateCounts: JSON
+  metadata: JSON
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  job: QuantumOptimizationJob
+  organization: Organization
+}
+
+type QuantumOptimizationTemplate implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  problemType: OptimizationProblemType!
+  problemTemplate: JSON
+  defaultAlgorithmConfig: JSON
+  defaultBackendConfig: JSON
+  parameterRanges: JSON
+  isPublic: Boolean!
+  usageCount: Int!
+  rating: Float!
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+}
+
+type QuantumMLModel implements Node & Timestamped {
+  id: ID!
+  name: String!
+  description: String
+  type: String!
+  architecture: JSON
+  trainedParameters: JSON
+  trainingData: JSON
+  metrics: JSON
+  metadata: JSON
+  organizationId: ID!
+  createdById: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+
+  organization: Organization
+}
+
+# ==================== COMMON TYPES ====================
+
+type Organization implements Node & Timestamped {
+  id: ID!
+  name: String!
+  slug: String!
+  description: String
+  logoUrl: String
+  website: String
+  industry: String
+  size: String
+  metadata: JSON
+  isActive: Boolean!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type User implements Node & Timestamped {
+  id: ID!
+  email: String!
+  firstName: String!
+  lastName: String!
+  avatarUrl: String
+  role: String!
+  isActive: Boolean!
+  lastLoginAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# ==================== INPUT TYPES ====================
+
+input MarketplaceItemFilter {
+  search: String
+  type: MarketplaceItemType
+  status: MarketplaceItemStatus
+  category: String
+  tags: [String!]
+  licenseType: LicenseType
+  isPublic: Boolean
+  isFeatured: Boolean
+  isVerified: Boolean
+  minPrice: Float
+  maxPrice: Float
+  minRating: Float
+  authorId: ID
+  organizationId: ID
+}
+
+input MarketplaceItemSort {
+  field: String!
+  order: String!
+}
+
+input PaginationInput {
+  page: Int = 1
+  limit: Int = 20
+}
+
+input CreateMarketplaceItemInput {
+  name: String!
+  description: String
+  longDescription: String
+  type: MarketplaceItemType!
+  category: String
+  tags: [String!]
+  version: String
+  configuration: JSON
+  schema: JSON
+  exampleInput: JSON
+  exampleOutput: JSON
+  requirements: JSON
+  compatibility: JSON
+  licenseType: LicenseType
+  price: Float
+  subscriptionPriceMonthly: Float
+  subscriptionPriceYearly: Float
+  currency: String
+  pricingTiers: [PricingTierInput!]
+  metadata: JSON
+  iconUrl: String
+  screenshotUrls: [String!]
+  videoUrls: [String!]
+  documentationUrl: String
+  sourceUrl: String
+  changelogUrl: String
+  isPublic: Boolean
+  allowReviews: Boolean
+  allowForking: Boolean
+}
+
+input PricingTierInput {
+  name: String!
+  description: String
+  price: Float!
+  billingPeriod: String
+  features: [String!]
+  limits: JSON
+  isPopular: Boolean
+}
+
+input UpdateMarketplaceItemInput {
+  name: String
+  description: String
+  longDescription: String
+  category: String
+  tags: [String!]
+  version: String
+  configuration: JSON
+  schema: JSON
+  exampleInput: JSON
+  exampleOutput: JSON
+  requirements: JSON
+  compatibility: JSON
+  licenseType: LicenseType
+  price: Float
+  subscriptionPriceMonthly: Float
+  subscriptionPriceYearly: Float
+  currency: String
+  pricingTiers: [PricingTierInput!]
+  metadata: JSON
+  iconUrl: String
+  screenshotUrls: [String!]
+  videoUrls: [String!]
+  documentationUrl: String
+  sourceUrl: String
+  changelogUrl: String
+  isPublic: Boolean
+  isFeatured: Boolean
+  allowReviews: Boolean
+  allowForking: Boolean
+  status: MarketplaceItemStatus
+}
+
+input CreateReviewInput {
+  rating: Int!
+  title: String
+  content: String
+  pros: [String!]
+  cons: [String!]
+}
+
+input InstallItemInput {
+  version: String
+  configuration: JSON
+  customizations: JSON
+}
+
+input PurchaseItemInput {
+  licenseType: LicenseType!
+  pricingTier: JSON
+  autoRenew: Boolean
+  paymentDetails: JSON
+}
+
+# Swarm Inputs
+input CreateSwarmInput {
+  name: String!
+  description: String
+  topology: SwarmTopology
+  topologyConfig: JSON
+  coordinationConfig: JSON
+  consensusConfig: JSON
+  resourceLimits: JSON
+  metadata: JSON
+  maxAgents: Int
+  agents: [SwarmAgentConfigInput!]
+}
+
+input SwarmAgentConfigInput {
+  agentId: ID!
+  name: String!
+  role: AgentRole!
+  capabilities: JSON
+  configuration: JSON
+  resources: JSON
+}
+
+input UpdateSwarmInput {
+  name: String
+  description: String
+  topology: SwarmTopology
+  topologyConfig: JSON
+  coordinationConfig: JSON
+  consensusConfig: JSON
+  resourceLimits: JSON
+  metadata: JSON
+  maxAgents: Int
+  status: SwarmStatus
+}
+
+input CreateTaskInput {
+  name: String!
+  description: String
+  input: JSON
+  requirements: JSON
+  dependencies: [String!]
+  priority: Int
+  maxRetries: Int
+  metadata: JSON
+}
+
+input AssignTaskInput {
+  agentId: ID!
+}
+
+input ExecuteSwarmInput {
+  name: String!
+  input: JSON
+  configuration: JSON
+  tasks: [CreateTaskInput!]
+}
+
+input SendMessageInput {
+  senderId: ID!
+  recipientId: ID
+  taskId: ID
+  conversationId: ID
+  messageType: String!
+  payload: JSON!
+  metadata: JSON
+  isBroadcast: Boolean
+  requiresAck: Boolean
+}
+
+input CreateConsensusInput {
+  proposalId: String!
+  proposal: String
+  proposalData: JSON
+  algorithm: ConsensusAlgorithm
+  algorithmConfig: JSON
+  requiredVotes: Int
+  timeoutMs: Int
+}
+
+input VoteConsensusInput {
+  voterId: ID!
+  vote: Boolean!
+  metadata: JSON
+}
+
+# Analytics Inputs
+input DashboardFilter {
+  search: String
+  type: DashboardType
+  isPublic: Boolean
+  isFavorite: Boolean
+  createdById: ID
+}
+
+input CreateDashboardInput {
+  name: String!
+  description: String
+  type: DashboardType
+  layout: JSON
+  theme: JSON
+  filters: JSON
+  variables: JSON
+  metadata: JSON
+  isPublic: Boolean
+  templateId: ID
+}
+
+input UpdateDashboardInput {
+  name: String
+  description: String
+  type: DashboardType
+  layout: JSON
+  theme: JSON
+  filters: JSON
+  variables: JSON
+  metadata: JSON
+  isPublic: Boolean
+  isFavorite: Boolean
+}
+
+input CreateWidgetInput {
+  title: String!
+  description: String
+  type: WidgetType!
+  visualizationConfig: JSON
+  queryConfig: JSON
+  dataSourceId: ID
+  transformConfig: JSON
+  displayConfig: JSON
+  drillDownConfig: JSON
+  alertConfig: JSON
+  cacheConfig: JSON
+  metadata: JSON
+  position: JSON
+  zIndex: Int
+  enabled: Boolean
+  isFullWidth: Boolean
+  refreshIntervalMs: Int
+}
+
+input CreateDataSourceInput {
+  name: String!
+  description: String
+  type: DataSourceType!
+  connectionConfig: JSON
+  credentials: JSON
+  sslConfig: JSON
+  metadata: JSON
+  queryTimeoutMs: Int
+  maxConnections: Int
+  readOnly: Boolean
+}
+
+input ExecuteQueryInput {
+  query: String!
+  parameters: JSON
+  timeoutMs: Int
+  limit: Int
+}
+
+input ShareDashboardInput {
+  sharedWithUserId: ID
+  sharedWithOrganizationId: ID
+  sharedWithGroupId: ID
+  permission: String!
+  expiresAt: DateTime
+}
+
+# Quantum Inputs
+input JobFilter {
+  search: String
+  problemType: OptimizationProblemType
+  backendType: QuantumBackendType
+  algorithm: OptimizationAlgorithm
+  status: JobStatus
+  createdById: ID
+}
+
+input CreateJobInput {
+  name: String!
+  description: String
+  problemType: OptimizationProblemType!
+  problemData: JSON
+  constraints: JSON
+  objectiveFunction: JSON
+  backendType: QuantumBackendType
+  backendName: String
+  backendConfig: JSON
+  algorithm: OptimizationAlgorithm
+  algorithmConfig: JSON
+  numQubits: Int
+  maxIterations: Int
+  shots: Int
+  convergenceThreshold: Float
+  timeoutSeconds: Int
+  metadata: JSON
+}
+
+input RunOptimizationInput {
+  templateId: ID
+  problemData: JSON
+  algorithmConfig: JSON
+  backendConfig: JSON
+  runComparison: Boolean
+  classicalAlgorithms: [String!]
+}
+
+input BenchmarkRequestInput {
+  problemType: OptimizationProblemType!
+  problemData: JSON!
+  algorithms: [OptimizationAlgorithm!]!
+  classicalAlgorithms: [String!]!
+  backendConfigs: JSON
+}
+
+# ==================== PAYLOAD TYPES ====================
+
+type PaginatedMarketplaceItems {
+  data: [MarketplaceItem!]!
+  total: Int!
+  page: Int!
+  limit: Int!
+  totalPages: Int!
+}
+
+type PaginatedSwarmTasks {
+  data: [SwarmTask!]!
+  total: Int!
+  page: Int!
+  limit: Int!
+  totalPages: Int!
+}
+
+type PaginatedDashboards {
+  data: [AnalyticsDashboard!]!
+  total: Int!
+  page: Int!
+  limit: Int!
+  totalPages: Int!
+}
+
+type PaginatedJobs {
+  data: [QuantumOptimizationJob!]!
+  total: Int!
+  page: Int!
+  limit: Int!
+  totalPages: Int!
+}
+
+type MarketplaceStats {
+  totalItems: Int!
+  publishedItems: Int!
+  totalDownloads: Int!
+  totalInstalls: Int!
+  totalReviews: Int!
+  averageRating: Float!
+  itemsByType: JSON!
+  itemsByCategory: JSON!
+  itemsByLicense: JSON!
+  topItems: [MarketplaceItem!]!
+  topCategories: [CategoryCount!]!
+  recentActivity: [MarketplaceAnalyticsEvent!]!
+}
+
+type CategoryCount {
+  category: String!
+  count: Int!
+}
+
+type SwarmMetrics {
+  swarmId: ID!
+  totalAgents: Int!
+  activeAgents: Int!
+  idleAgents: Int!
+  totalTasks: Int!
+  completedTasks: Int!
+  failedTasks: Int!
+  pendingTasks: Int!
+  inProgressTasks: Int!
+  averageTaskDuration: Float!
+  totalCost: Float!
+  messagesPerSecond: Float!
+  consensusRounds: Int!
+  consensusSuccessRate: Float!
+  uptime: Float!
+}
+
+type SwarmHealth {
+  swarmId: ID!
+  status: SwarmStatus!
+  healthy: Boolean!
+  issues: [HealthIssue!]!
+  agentHealth: [AgentHealth!]!
+  resourceUtilization: JSON!
+  lastCheck: DateTime!
+}
+
+type HealthIssue {
+  type: String!
+  severity: String!
+  message: String!
+}
+
+type AgentHealth {
+  agentId: ID!
+  status: String!
+  lastHeartbeat: DateTime!
+  taskQueue: Int!
+}
+
+type QuantumAdvantageReport {
+  jobId: ID!
+  problemType: OptimizationProblemType!
+  quantumResult: QuantumResultSummary!
+  classicalResults: [ClassicalResultSummary!]!
+  advantageMetrics: QuantumAdvantageMetrics!
+  recommendation: String!
+}
+
+type QuantumResultSummary {
+  objectiveValue: Float!
+  timeSeconds: Float!
+  quality: ResultQuality!
+}
+
+type ClassicalResultSummary {
+  algorithm: String!
+  objectiveValue: Float!
+  timeSeconds: Float!
+  quality: String!
+}
+
+type QuantumAdvantageMetrics {
+  speedup: Float!
+  qualityImprovement: Float!
+  costRatio: Float!
+  qubitEfficiency: Float!
+  volumeAdvantage: Float!
+}
+
+type BenchmarkResult {
+  problemType: OptimizationProblemType!
+  problemSize: Int!
+  results: [AlgorithmBenchmarkResult!]!
+  bestQuantum: BestAlgorithmResult!
+  bestClassical: BestAlgorithmResult!
+  quantumAdvantage: Float!
+  recommendations: [String!]!
+}
+
+type AlgorithmBenchmarkResult {
+  algorithm: String!
+  type: String!
+  objectiveValue: Float!
+  timeSeconds: Float!
+  successRate: Float!
+  costUsd: Float!
+}
+
+type BestAlgorithmResult {
+  algorithm: String!
+  objectiveValue: Float!
+}
+
+type EcosystemHealth {
+  marketplace: MarketplaceStats!
+  swarms: SwarmSummary!
+  analytics: AnalyticsSummary!
+  quantum: QuantumSummary!
+  overall: String!
+}
+
+type SwarmSummary {
+  total: Int!
+  healthy: Int!
+  active: Int!
+}
+
+type AnalyticsSummary {
+  total: Int!
+  activeDashboards: Int!
+}
+
+type QuantumSummary {
+  total: Int!
+  completedJobs: Int!
+  runningJobs: Int!
+}
+
+type CrossModuleRecommendation {
+  type: String!
+  title: String!
+  description: String!
+  priority: String!
+  actions: [String!]!
+}
+
+# ==================== QUERIES ====================
+
+type Query {
+  # Marketplace
+  marketplaceItem(id: ID!): MarketplaceItem
+  marketplaceItems(
+    filter: MarketplaceItemFilter
+    sort: MarketplaceItemSort
+    pagination: PaginationInput
+  ): PaginatedMarketplaceItems!
+  marketplaceSearch(
+    query: String!
+    filter: MarketplaceItemFilter
+    pagination: PaginationInput
+  ): PaginatedMarketplaceItems!
+  marketplaceFeatured(limit: Int): [MarketplaceItem!]!
+  marketplaceRecommendations(limit: Int): [MarketplaceItem!]!
+  marketplaceCategories: [CategoryCount!]!
+  marketplaceStats: MarketplaceStats!
+  myFavorites: [MarketplaceFavorite!]!
+  isFavorited(itemId: ID!): Boolean!
+  myCollections: [MarketplaceCollection!]!
+  myPurchases: [MarketplacePurchase!]!
+  itemReviews(itemId: ID!, status: String): [MarketplaceReview!]!
+  itemInstallations(itemId: ID!): [MarketplaceInstallation!]!
+  itemAnalytics(itemId: ID!, days: Int): JSON!
+
+  # Swarm
+  swarm(id: ID!): AgentSwarm
+  swarms(
+    filter: SwarmFilter
+    pagination: PaginationInput
+  ): PaginatedSwarms!
+  swarmMetrics(swarmId: ID!): SwarmMetrics!
+  swarmHealth(swarmId: ID!): SwarmHealth!
+  swarmTasks(swarmId: ID!, status: TaskStatus): [SwarmTask!]!
+  swarmExecutions(swarmId: ID!): [SwarmExecution!]!
+  swarmConsensusHistory(swarmId: ID!): [SwarmConsensus!]!
+  swarmTemplates: [SwarmTemplate!]!
+
+  # Analytics
+  dashboard(id: ID!): AnalyticsDashboard
+  dashboards(
+    filter: DashboardFilter
+    pagination: PaginationInput
+  ): PaginatedDashboards!
+  dataSources(type: DataSourceType): [DataSource!]!
+  dataSource(id: ID!): DataSource
+  executeQuery(dataSourceId: ID!, input: ExecuteQueryInput!): JSON!
+  reportSchedules(dashboardId: ID): [AnalyticsReportSchedule!]!
+  exports: [AnalyticsExport!]!
+  annotations(dashboardId: ID, widgetId: ID): [AnalyticsAnnotation!]!
+
+  # Quantum
+  quantumJob(id: ID!): QuantumOptimizationJob
+  quantumJobs(
+    filter: JobFilter
+    pagination: PaginationInput
+  ): PaginatedJobs!
+  quantumBackends(type: QuantumBackendType): [QuantumBackend!]!
+  quantumTemplates(
+    problemType: OptimizationProblemType
+    isPublic: Boolean
+  ): [QuantumOptimizationTemplate!]!
+  quantumAdvantageReport(jobId: ID!): QuantumAdvantageReport!
+  benchmarkResults(
+    problemType: OptimizationProblemType
+  ): BenchmarkResult!
+
+  # Cross-module
+  ecosystemHealth: EcosystemHealth!
+  recommendations: [CrossModuleRecommendation!]!
+}
+
+# ==================== MUTATIONS ====================
+
+type Mutation {
+  # Marketplace
+  createMarketplaceItem(input: CreateMarketplaceItemInput!): MarketplaceItem!
+  updateMarketplaceItem(id: ID!, input: UpdateMarketplaceItemInput!): MarketplaceItem!
+  deleteMarketplaceItem(id: ID!): Boolean!
+  submitForReview(id: ID!): MarketplaceItem!
+  moderateItem(id: ID!, status: String!, notes: String): MarketplaceItem!
+  featureItem(id: ID!, featured: Boolean!): MarketplaceItem!
+  verifyItem(id: ID!, verified: Boolean!): MarketplaceItem!
+  installItem(itemId: ID!, input: InstallItemInput!): MarketplaceInstallation!
+  uninstallItem(itemId: ID!): Boolean!
+  createReview(itemId: ID!, input: CreateReviewInput!): MarketplaceReview!
+  updateReview(reviewId: ID!, input: CreateReviewInput!): MarketplaceReview!
+  deleteReview(reviewId: ID!): Boolean!
+  toggleFavorite(itemId: ID!): Boolean!
+  createCollection(name: String!, description: String, isPublic: Boolean): MarketplaceCollection!
+  addToCollection(collectionId: ID!, itemId: ID!): MarketplaceCollectionItem!
+  purchaseItem(itemId: ID!, input: PurchaseItemInput!): MarketplacePurchase!
+  trackEvent(input: MarketplaceAnalyticsEventInput!): Boolean!
+
+  # Swarm
+  createSwarm(input: CreateSwarmInput!): AgentSwarm!
+  updateSwarm(id: ID!, input: UpdateSwarmInput!): AgentSwarm!
+  deleteSwarm(id: ID!): Boolean!
+  startSwarm(id: ID!): AgentSwarm!
+  stopSwarm(id: ID!, force: Boolean): AgentSwarm!
+  pauseSwarm(id: ID!): AgentSwarm!
+  addAgent(swarmId: ID!, input: SwarmAgentConfigInput!): SwarmAgent!
+  removeAgent(swarmId: ID!, agentId: ID!): Boolean!
+  createTask(swarmId: ID!, input: CreateTaskInput!): SwarmTask!
+  updateTask(swarmId: ID!, taskId: ID!, input: UpdateTaskInput!): SwarmTask!
+  assignTask(swarmId: ID!, taskId: ID!, input: AssignTaskInput!): SwarmTask!
+  cancelTask(swarmId: ID!, taskId: ID!): SwarmTask!
+  executeSwarm(swarmId: ID!, input: ExecuteSwarmInput!): SwarmExecution!
+  sendMessage(swarmId: ID!, input: SendMessageInput!): SwarmMessage!
+  acknowledgeMessage(messageId: ID!): SwarmMessage!
+  createConsensus(swarmId: ID!, input: CreateConsensusInput!): SwarmConsensus!
+  voteConsensus(consensusId: ID!, input: VoteConsensusInput!): SwarmConsensus!
+  createSwarmTemplate(name: String!, description: String, topologyConfig: JSON!, agentRoles: [JSON!]!): SwarmTemplate!
+  createSwarmFromTemplate(templateId: ID!, name: String!, overrides: CreateSwarmInput): AgentSwarm!
+
+  # Analytics
+  createDashboard(input: CreateDashboardInput!): AnalyticsDashboard!
+  updateDashboard(id: ID!, input: UpdateDashboardInput!): AnalyticsDashboard!
+  deleteDashboard(id: ID!): Boolean!
+  duplicateDashboard(id: ID!, name: String): AnalyticsDashboard!
+  refreshDashboard(id: ID!): [WidgetRefreshResult!]!
+  createWidget(dashboardId: ID!, input: CreateWidgetInput!): DashboardWidget!
+  updateWidget(widgetId: ID!, input: UpdateWidgetInput!): DashboardWidget!
+  deleteWidget(widgetId: ID!): Boolean!
+  refreshWidget(widgetId: ID!): WidgetRefreshResult!
+  createDataSource(input: CreateDataSourceInput!): DataSource!
+  updateDataSource(id: ID!, input: UpdateDataSourceInput!): DataSource!
+  deleteDataSource(id: ID!): Boolean!
+  testDataSource(input: TestDataSourceInput!): JSON!
+  shareDashboard(dashboardId: ID!, input: ShareDashboardInput!): DashboardShare!
+  revokeShare(dashboardId: ID!, shareId: ID!): Boolean!
+  createSnapshot(dashboardId: ID!, name: String!, description: String): DashboardSnapshot!
+  restoreSnapshot(snapshotId: ID!): AnalyticsDashboard!
+  createAlert(input: CreateAlertInput!): AnalyticsAlert!
+  updateAlert(alertId: ID!, input: UpdateAlertInput!): AnalyticsAlert!
+  deleteAlert(alertId: ID!): Boolean!
+  createReportSchedule(input: CreateReportScheduleInput!): AnalyticsReportSchedule!
+  updateReportSchedule(scheduleId: ID!, input: UpdateReportScheduleInput!): AnalyticsReportSchedule!
+  deleteReportSchedule(scheduleId: ID!): Boolean!
+  createExport(input: CreateExportInput!): AnalyticsExport!
+  createAnnotation(input: CreateAnnotationInput!): AnalyticsAnnotation!
+  deleteAnnotation(annotationId: ID!): Boolean!
+
+  # Quantum
+  createQuantumJob(input: CreateJobInput!): QuantumOptimizationJob!
+  updateQuantumJob(id: ID!, input: UpdateJobInput!): QuantumOptimizationJob!
+  deleteQuantumJob(id: ID!): Boolean!
+  runQuantumJob(id: ID!): QuantumOptimizationJob!
+  createBackend(input: CreateBackendInput!): QuantumBackend!
+  updateBackend(id: ID!, input: UpdateBackendInput!): QuantumBackend!
+  createTemplate(input: CreateTemplateInput!): QuantumOptimizationTemplate!
+  runFromTemplate(templateId: ID!, input: RunOptimizationInput!): QuantumOptimizationJob!
+  runBenchmark(input: BenchmarkRequestInput!): BenchmarkResult!
+
+  # Cross-module
+  createSwarmFromMarketplace(templateId: ID!, customizations: JSON): AgentSwarm!
+  publishSwarmToMarketplace(swarmId: ID!, listing: PublishSwarmInput!): MarketplaceItem!
+  optimizeSwarmWithQuantum(swarmId: ID!, input: QuantumOptimizeInput!): QuantumOptimizationJob!
+  createMarketplaceDashboard: AnalyticsDashboard!
+  createSwarmDashboard(swarmId: ID!): AnalyticsDashboard!
+  createQuantumDashboard: AnalyticsDashboard!
+}
+
+# Additional Input Types
+input SwarmFilter {
+  search: String
+  topology: SwarmTopology
+  status: SwarmStatus
+  createdById: ID
+}
+
+input PaginatedSwarms {
+  data: [AgentSwarm!]!
+  total: Int!
+  page: Int!
+  limit: Int!
+  totalPages: Int!
+}
+
+input UpdateTaskInput {
+  name: String
+  description: String
+  input: JSON
+  requirements: JSON
+  dependencies: [String!]
+  priority: Int
+  status: TaskStatus
+  metadata: JSON
+}
+
+input MarketplaceAnalyticsEventInput {
+  eventType: String!
+  itemId: ID
+  eventData: JSON
+  sessionId: String
+  referrer: String
+}
+
+input WidgetRefreshResult {
+  widgetId: ID!
+  data: JSON
+  error: JSON
+}
+
+input CreateAlertInput {
+  widgetId: ID
+  dashboardId: ID
+  name: String!
+  description: String
+  condition: JSON!
+  severity: String
+  threshold: JSON
+  metadata: JSON
+}
+
+input UpdateAlertInput {
+  name: String
+  description: String
+  condition: JSON
+  severity: String
+  threshold: JSON
+  metadata: JSON
+  status: String
+}
+
+input CreateReportScheduleInput {
+  dashboardId: ID
+  name: String!
+  description: String
+  filters: JSON
+  variables: JSON
+  format: String!
+  deliveryConfig: JSON!
+  frequency: String!
+  cronExpression: String
+  metadata: JSON
+}
+
+input UpdateReportScheduleInput {
+  name: String
+  description: String
+  filters: JSON
+  variables: JSON
+  format: String
+  deliveryConfig: JSON
+  frequency: String
+  cronExpression: String
+  metadata: JSON
+  status: String
+}
+
+input CreateExportInput {
+  dashboardId: ID
+  filters: JSON
+  variables: JSON
+  format: String!
+  metadata: JSON
+}
+
+input CreateAnnotationInput {
+  dashboardId: ID
+  widgetId: ID
+  title: String!
+  description: String
+  timeRange: JSON
+  tags: [String!]
+  metadata: JSON
+}
+
+input UpdateJobInput {
+  name: String
+  description: String
+  problemData: JSON
+  constraints: JSON
+  objectiveFunction: JSON
+  backendType: QuantumBackendType
+  backendName: String
+  backendConfig: JSON
+  algorithm: OptimizationAlgorithm
+  algorithmConfig: JSON
+  numQubits: Int
+  maxIterations: Int
+  shots: Int
+  convergenceThreshold: Float
+  timeoutSeconds: Int
+  status: JobStatus
+  metadata: JSON
+}
+
+input CreateBackendInput {
+  name: String!
+  description: String
+  type: QuantumBackendType!
+  connectionConfig: JSON
+  credentials: JSON
+  metadata: JSON
+}
+
+input UpdateBackendInput {
+  name: String
+  description: String
+  connectionConfig: JSON
+  credentials: JSON
+  metadata: JSON
+  status: String
+}
+
+input CreateTemplateInput {
+  name: String!
+  description: String
+  problemType: OptimizationProblemType!
+  problemTemplate: JSON!
+  defaultAlgorithmConfig: JSON
+  defaultBackendConfig: JSON
+  parameterRanges: JSON
+  isPublic: Boolean
+}
+
+input PublishSwarmInput {
+  name: String!
+  description: String!
+  price: Float
+  licenseType: String
+}
+
+input QuantumOptimizeInput {
+  tasks: [TaskOptimizeInput!]!
+  agents: [AgentOptimizeInput!]!
+}
+
+input TaskOptimizeInput {
+  id: String!
+  requirements: JSON!
+  priority: Int!
+  duration: Int!
+}
+
+input AgentOptimizeInput {
+  id: String!
+  capabilities: JSON!
+  capacity: Int!
+}
+
+# ==================== SUBSCRIPTIONS ====================
+
+type Subscription {
+  # Marketplace
+  itemCreated(organizationId: ID): MarketplaceItem!
+  itemUpdated(organizationId: ID): MarketplaceItem!
+  reviewCreated(itemId: ID): MarketplaceReview!
+  installationCreated(organizationId: ID): MarketplaceInstallation!
+
+  # Swarm
+  swarmStatusChanged(swarmId: ID): AgentSwarm!
+  taskAssigned(swarmId: ID): SwarmTask!
+  taskCompleted(swarmId: ID): SwarmTask!
+  consensusStarted(swarmId: ID): SwarmConsensus!
+  consensusDecided(swarmId: ID): SwarmConsensus!
+  messageReceived(swarmId: ID): SwarmMessage!
+
+  # Analytics
+  widgetUpdated(dashboardId: ID): DashboardWidget!
+  alertTriggered(organizationId: ID): AnalyticsAlert!
+
+  # Quantum
+  jobStatusChanged(organizationId: ID): QuantumOptimizationJob!
+  iterationCompleted(jobId: ID): QuantumOptimizationIteration!
+
+  # Cross-module
+  ecosystemHealthChanged(organizationId: ID): EcosystemHealth!
+}
+
+# ==================== DIRECTIVES ====================
+
+directive @auth(requires: [String!]) on FIELD_DEFINITION
+directive @rateLimit(limit: Int!, window: String!) on FIELD_DEFINITION
+directive @cache(maxAge: Int!) on FIELD_DEFINITION
+directive @deprecated(reason: String) on FIELD_DEFINITION

@@ -26,8 +26,8 @@ export class CreateMLModelVersionDto {
   modelMetadata?: Record<string, any>;
 
   @IsOptional()
-  @IsObject()
-  modelPath?: Record<string, any>;
+  @IsString()
+  modelPath?: string;
 
   @IsOptional()
   @IsArray()

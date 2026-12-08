@@ -48,13 +48,13 @@ export class SemanticReasoningController {
   async getOntologies(
     @Request() req,
     @Query('status') status?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getOntologies(req.user.organizationId, {
       status: status as OntologyStatus,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: parseInt(page, 10) || 1,
+      limit: parseInt(limit, 10) || 20,
     });
   }
 
@@ -98,12 +98,12 @@ export class SemanticReasoningController {
     @Param('id') id: string,
     @Query('type') type: 'subclasses' | 'superclasses' | 'instances' | 'properties' | 'neighbors',
     @Query('entity') entityId: string,
-    @Query('maxDepth') maxDepth = 2,
+    @Query('maxDepth') maxDepth = '2',
   ) {
     return this.service.queryOntology(req.user.organizationId, id, {
       type,
       entity_id: entityId,
-      max_depth: parseInt(maxDepth),
+      max_depth: parseInt(maxDepth, 10),
     });
   }
 
@@ -130,14 +130,14 @@ export class SemanticReasoningController {
     @Request() req,
     @Query('status') status?: string,
     @Query('type') type?: string,
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
     return this.service.getKnowledgeGraphs(req.user.organizationId, {
       status: status as KnowledgeGraphStatus,
       type,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: parseInt(page, 10) || 1,
+      limit: parseInt(limit, 10) || 20,
     });
   }
 

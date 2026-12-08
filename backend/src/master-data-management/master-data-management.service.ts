@@ -9,8 +9,8 @@ import { Repository, In, LessThan, MoreThan } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { EnterpriseIntegrationBusService } from '../enterprise-integration-bus/enterprise-integration-bus.service';
 import { GoldenRecord, GoldenDomain, GoldenStatus } from './entities/golden-record.entity';
-import { EntityMatchRule } from './entities/entity-match-rule.entity';
-import { SurvivorshipRule } from './entities/survivorship-rule.entity';
+import { EntityMatchRule, MatchAlgorithm } from './entities/entity-match-rule.entity';
+import { SurvivorshipRule, SurvivorshipStrategy } from './entities/survivorship-rule.entity';
 import { DataQualityScore, QualityDimension } from './entities/data-quality-score.entity';
 import { MergeProposal, MergeProposalStatus } from './entities/merge-proposal.entity';
 import { parsePagination } from '../utils/validation.util';
@@ -202,7 +202,7 @@ export class MasterDataManagementService {
     domain: string;
     name: string;
     match_fields: string[];
-    algorithm?: string;
+    algorithm?: MatchAlgorithm;
     threshold?: number;
     blocking_keys?: string[];
     actor_user_id?: string;
@@ -234,7 +234,7 @@ export class MasterDataManagementService {
    */
   async findCandidateMatches(params: {
     organization_id: string;
-    domain: string;
+    domain: GoldenDomain;
     attributes: Record<string, any>;
   }): Promise<{ golden_id: string; golden_key: string; score: number; matched_fields: string[] }[]> {
     const { organization_id, domain, attributes } = params;
@@ -303,7 +303,7 @@ export class MasterDataManagementService {
     organization_id: string;
     domain: string;
     field: string;
-    strategy?: string;
+    strategy?: SurvivorshipStrategy;
     priority?: number;
     preferred_sources?: string[];
     actor_user_id?: string;
@@ -389,12 +389,13 @@ export class MasterDataManagementService {
     if (entity_id) where.entity_id = entity_id;
     if (dimension) where.dimension = dimension;
 
-    return this.qualityRepository.findAndCount({
+    const [items, total] = await this.qualityRepository.findAndCount({
       where,
       order: { computed_at: 'DESC', score: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,
     });
+    return { items, total };
   }
 
   private async computeQuality(record: GoldenRecord): Promise<void> {
@@ -460,12 +461,13 @@ export class MasterDataManagementService {
     if (domain) where.domain = domain;
     if (status) where.status = status;
 
-    return this.mergeRepository.findAndCount({
+    const [items, total] = await this.mergeRepository.findAndCount({
       where,
       order: { created_at: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });
+    return { items, total };
   }
 
   async proposeMerge(params: {

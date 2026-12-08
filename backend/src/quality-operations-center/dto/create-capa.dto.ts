@@ -44,6 +44,11 @@ export class CreateCapaDto {
   preventive_action?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  long_term_corrective_action?: string;
+
+  @IsOptional()
   @IsArray()
   implementation_steps?: unknown[];
 

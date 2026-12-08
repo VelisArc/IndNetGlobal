@@ -4,6 +4,7 @@ import {
   ReportScheduleFrequency,
   DeliveryChannel,
 } from '../embedded-reporting-enums';
+import { ReportJobStatus } from '../embedded-reporting-enums';
 
 export interface CreateReportDefinitionDto {
   name: string;

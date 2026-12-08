@@ -11,6 +11,9 @@ import {
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
+import { ContractVulnerability } from './contract-vulnerability.entity';
+import { AuditFinding } from './audit-finding.entity';
+import { ContractRemediation } from './contract-remediation.entity';
 
 export enum ContractType {
   SOLIDITY = 'solidity',

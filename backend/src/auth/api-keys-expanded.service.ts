@@ -5,13 +5,19 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository } from 'typeorm';
 import { ApiKey } from './entities/api-key.entity';
 import { randomBytes, createHash } from 'crypto';
 
 export type ApiKeyStatus = 'active' | 'revoked' | 'expired' | 'suspended';
 export type ApiKeyScope = 'read' | 'write' | 'admin' | 'custom';
 export type ApiKeyRateLimit = 'none' | 'low' | 'medium' | 'high' | 'unlimited';
+export type ApiKeyWithPolicy = ApiKey & {
+  rate_limit?: ApiKeyRateLimit;
+  allow_ips?: string[];
+  deny_ips?: string[];
+  description?: string;
+};
 
 @Injectable()
 export class ApiKeysExpandedService {
@@ -51,19 +57,18 @@ export class ApiKeysExpandedService {
     const keyHash = this.hash(key);
 
     const apiKey = this.apiKeyRepo.create({
+      owner_user_id: userId,
       organization_id: organizationId,
-      user_id: userId,
-      key_hash: keyHash,
+      key_scope: 'workspace',
       name: data.name,
-      description: data.description || null,
-      expires_at: data.expires_at || null,
+      template_id: 'custom',
+      key_prefix: key.slice(0, 24),
+      secret_hash: keyHash,
       scopes: data.scopes || ['read'],
-      rate_limit: data.rate_limit || 'medium',
-      allow_ips: data.allow_ips || [],
-      deny_ips: data.deny_ips || [],
-      status: 'active',
+      expires_at: data.expires_at || null,
+      revoked_at: null,
+      disabled_at: null,
       last_used_at: null,
-      usage_count: 0,
     });
 
     await this.apiKeyRepo.save(apiKey);
@@ -73,8 +78,17 @@ export class ApiKeysExpandedService {
       key_hash: keyHash,
       id: apiKey.id,
       name: apiKey.name,
-      expires_at: apiKey.expires_at,
+      expires_at: apiKey.expires_at ?? undefined,
     };
+  }
+
+  private getKeyStatus(key: ApiKey): ApiKeyStatus {
+    if (key.revoked_at) return 'revoked';
+    if (key.disabled_at) return 'suspended';
+    if (key.expires_at && new Date(key.expires_at).getTime() <= Date.now()) {
+      return 'expired';
+    }
+    return 'active';
   }
 
   async listApiKeys(
@@ -84,14 +98,31 @@ export class ApiKeysExpandedService {
       limit?: number;
     } = {},
   ): Promise<ApiKey[]> {
-    const where: any = { organization_id: organizationId };
-    if (options.status) where.status = options.status;
+    const qb = this.apiKeyRepo
+      .createQueryBuilder('k')
+      .where('k.organization_id = :organizationId', { organizationId });
 
-    return this.apiKeyRepo.find({
-      where,
-      order: { created_at: 'DESC' },
-      take: options.limit || 100,
-    });
+    const now = new Date();
+    if (options.status === 'revoked') {
+      qb.andWhere('k.revoked_at IS NOT NULL');
+    } else if (options.status === 'suspended') {
+      qb.andWhere('k.revoked_at IS NULL AND k.disabled_at IS NOT NULL');
+    } else if (options.status === 'expired') {
+      qb.andWhere(
+        'k.revoked_at IS NULL AND k.disabled_at IS NULL AND k.expires_at IS NOT NULL AND k.expires_at <= :now',
+        { now },
+      );
+    } else if (options.status === 'active') {
+      qb.andWhere(
+        'k.revoked_at IS NULL AND k.disabled_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > :now)',
+        { now },
+      );
+    }
+
+    return qb
+      .orderBy('k.created_at', 'DESC')
+      .take(options.limit || 100)
+      .getMany();
   }
 
   async getApiKey(id: string, organizationId: string): Promise<ApiKey | null> {
@@ -119,7 +150,21 @@ export class ApiKeysExpandedService {
     });
     if (!apiKey) throw new NotFoundException('API key not found');
 
-    Object.assign(apiKey, updates);
+    if (updates.name !== undefined) apiKey.name = updates.name;
+    if (updates.expires_at !== undefined) apiKey.expires_at = updates.expires_at;
+    if (updates.scopes !== undefined) apiKey.scopes = updates.scopes;
+    if (updates.status !== undefined) {
+      if (updates.status === 'revoked') {
+        apiKey.revoked_at = apiKey.revoked_at || new Date();
+      } else if (updates.status === 'suspended') {
+        apiKey.disabled_at = apiKey.disabled_at || new Date();
+      } else if (updates.status === 'expired') {
+        apiKey.expires_at = new Date();
+      } else if (updates.status === 'active') {
+        apiKey.revoked_at = null;
+        apiKey.disabled_at = null;
+      }
+    }
     return this.apiKeyRepo.save(apiKey);
   }
 
@@ -146,7 +191,7 @@ export class ApiKeysExpandedService {
     });
     if (!apiKey) throw new NotFoundException('API key not found');
 
-    apiKey.status = 'revoked';
+    apiKey.revoked_at = new Date();
     await this.apiKeyRepo.save(apiKey);
   }
 
@@ -164,15 +209,16 @@ export class ApiKeysExpandedService {
 
     const keyHash = this.hash(key);
     const apiKey = await this.apiKeyRepo.findOne({
-      where: { key_hash: keyHash },
+      where: { secret_hash: keyHash },
     });
 
     if (!apiKey) {
       return { valid: false, reason: 'not_found' };
     }
 
-    if (apiKey.status !== 'active') {
-      return { valid: false, reason: apiKey.status === 'revoked' ? 'revoked' : 'expired' };
+    const status = this.getKeyStatus(apiKey);
+    if (status !== 'active') {
+      return { valid: false, reason: status === 'revoked' ? 'revoked' : 'expired' };
     }
 
     if (apiKey.expires_at && apiKey.expires_at < new Date()) {
@@ -180,7 +226,6 @@ export class ApiKeysExpandedService {
     }
 
     // Update usage stats
-    apiKey.usage_count = (apiKey.usage_count || 0) + 1;
     apiKey.last_used_at = new Date();
     await this.apiKeyRepo.save(apiKey);
 
@@ -192,7 +237,7 @@ export class ApiKeysExpandedService {
   // ============================================================
 
   async checkApiKeyRateLimit(
-    key: ApiKey,
+    key: ApiKeyWithPolicy,
     requestSize: number = 1,
   ): Promise<{
     allowed: boolean;
@@ -222,7 +267,7 @@ export class ApiKeysExpandedService {
   // ============================================================
 
   async checkIpRestrictions(
-    key: ApiKey,
+    key: ApiKeyWithPolicy,
     clientIp: string,
   ): Promise<{ allowed: boolean; reason?: string }> {
     // If deny list has entries, the IP must NOT be in it
@@ -285,19 +330,33 @@ export class ApiKeysExpandedService {
     total_usage: number;
     top_keys: Array<{ keyId: string; name: string; usage: number }>;
   }> {
-    const where: any = { organization_id: organizationId };
+    const now = new Date();
+    const baseQb = () =>
+      this.apiKeyRepo
+        .createQueryBuilder('k')
+        .where('k.organization_id = :organizationId', { organizationId });
 
     const [totalKeys, activeKeys, expiredKeys, revokedKeys] = await Promise.all([
-      this.apiKeyRepo.count({ where: { ...where, status: In(['active', 'suspended']) } }),
-      this.apiKeyRepo.count({ where: { ...where, status: 'active' } }),
-      this.apiKeyRepo.count({ where: { ...where, status: 'expired' } }),
-      this.apiKeyRepo.count({ where: { ...where, status: 'revoked' } }),
+      baseQb().andWhere('k.revoked_at IS NULL').getCount(),
+      baseQb()
+        .andWhere(
+          'k.revoked_at IS NULL AND k.disabled_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > :now)',
+          { now },
+        )
+        .getCount(),
+      baseQb()
+        .andWhere(
+          'k.revoked_at IS NULL AND k.disabled_at IS NULL AND k.expires_at IS NOT NULL AND k.expires_at <= :now',
+          { now },
+        )
+        .getCount(),
+      baseQb().andWhere('k.revoked_at IS NOT NULL').getCount(),
     ]);
 
     // Get top used keys
     const keys = await this.apiKeyRepo.find({
-      where,
-      order: { usage_count: 'DESC' },
+      where: { organization_id: organizationId },
+      order: { last_used_at: 'DESC', created_at: 'DESC' },
       take: 10,
     });
 
@@ -306,11 +365,11 @@ export class ApiKeysExpandedService {
       active_keys: activeKeys,
       expired_keys: expiredKeys,
       revoked_keys: revokedKeys,
-      total_usage: keys.reduce((sum, k) => sum + (k.usage_count || 0), 0),
+      total_usage: keys.reduce((sum, k) => sum + (k.last_used_at ? 1 : 0), 0),
       top_keys: keys.map((k) => ({
         keyId: k.id,
         name: k.name,
-        usage: k.usage_count || 0,
+        usage: k.last_used_at ? 1 : 0,
       })),
     };
   }
@@ -346,17 +405,14 @@ export class ApiKeysExpandedService {
       userId,
       {
         name: newKeyName,
-        description: oldKey.description,
-        expires_at: newData.expires_at || oldKey.expires_at,
+        description: newData.description,
+        expires_at: newData.expires_at || oldKey.expires_at || undefined,
         scopes: newData.scopes || oldKey.scopes,
-        rate_limit: oldKey.rate_limit,
-        allow_ips: oldKey.allow_ips,
-        deny_ips: oldKey.deny_ips,
       },
     );
 
     // Revoke old key
-    oldKey.status = 'revoked';
+    oldKey.revoked_at = new Date();
     await this.apiKeyRepo.save(oldKey);
 
     return {

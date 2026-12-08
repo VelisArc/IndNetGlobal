@@ -221,7 +221,7 @@ export class AdvancedDocumentIntelligenceService {
     }
 
     queryBuilder.orderBy('job.startedAt', 'DESC');
-    queryBuilder.skip((filters.page || 1) - 1) * (filters.limit || 20);
+    queryBuilder.skip(((filters.page || 1) - 1) * (filters.limit || 20));
     queryBuilder.take(filters.limit || 20);
 
     const [data, total] = await queryBuilder.getManyAndCount();
@@ -270,7 +270,7 @@ export class AdvancedDocumentIntelligenceService {
   }
 
   async createModel(
-    createDto: any,
+    createDto: Partial<DocumentModel>,
     organizationId: string,
     userId: string,
   ): Promise<DocumentModel> {
@@ -324,7 +324,9 @@ export class AdvancedDocumentIntelligenceService {
     return defaultRules[documentType.toLowerCase()] || defaultRules.generic;
   }
 
-  async createValidationRules(createDto: any): Promise<DocumentValidation> {
+  async createValidationRules(
+    createDto: Partial<DocumentValidation>,
+  ): Promise<DocumentValidation> {
     const validation = this.validationRepository.create({
       documentType: createDto.documentType,
       rules: createDto.rules,

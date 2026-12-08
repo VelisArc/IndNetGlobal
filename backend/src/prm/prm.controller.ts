@@ -16,6 +16,12 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PrmService } from './prm.service';
+import type {
+  CertificationStatus,
+  LeadStatus,
+  MdfClaimStatus,
+  MdfProgramStatus,
+} from './entities';
 
 @ApiTags('partner-relationship-management')
 @ApiBearerAuth()
@@ -212,7 +218,7 @@ export class PrmController {
   setMdfProgramStatus(
     @CurrentUser() user: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: { status: string },
+    @Body() input: { status: MdfProgramStatus },
   ) {
     return this.prm.setMdfProgramStatus(user.sub, user.organization_id, id, input.status);
   }
@@ -263,7 +269,7 @@ export class PrmController {
   setMdfClaimStatus(
     @CurrentUser() user: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: { status: string; reviewNotes?: string },
+    @Body() input: { status: MdfClaimStatus; reviewNotes?: string },
   ) {
     return this.prm.setMdfClaimStatus(user.sub, user.organization_id, id, input.status, input.reviewNotes);
   }
@@ -323,7 +329,7 @@ export class PrmController {
   setCertificationStatus(
     @CurrentUser() user: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: { status: string },
+    @Body() input: { status: CertificationStatus },
   ) {
     return this.prm.setCertificationStatus(user.sub, user.organization_id, id, input.status);
   }
@@ -383,7 +389,7 @@ export class PrmController {
   setLeadStatus(
     @CurrentUser() user: any,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: { status: string },
+    @Body() input: { status: LeadStatus },
   ) {
     return this.prm.setLeadStatus(user.sub, user.organization_id, id, input.status);
   }

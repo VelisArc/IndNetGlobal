@@ -29,6 +29,20 @@ export enum UserRole {
   PROCUREMENT_POLICY_ADMIN = 'procurement_policy_admin',
   /** Contract Lifecycle Manager */
   CONTRACT_MANAGER = 'contract_manager',
+  /** Owns third-party due diligence, monitoring events and remediation plans. */
+  THIRD_PARTY_RISK_MANAGER = 'third_party_risk_manager',
+  /** Owns continuity plans, business impact analyses and exercise programmes. */
+  BUSINESS_CONTINUITY_MANAGER = 'business_continuity_manager',
+  /** Runs payroll cycles, adjustments, payslips and statutory reporting. */
+  PAYROLL_MANAGER = 'payroll_manager',
+  /** Owns budgets, rolling forecasts, scenarios and variance analysis. */
+  FPNA_ANALYST = 'fpna_analyst',
+  /** Publishes, prices and governs data products in the marketplace. */
+  DATA_PRODUCT_OWNER = 'data_product_owner',
+  /** Runs AI red team campaigns and triages model security findings. */
+  AI_SECURITY_ANALYST = 'ai_security_analyst',
+  /** Owns cloud spend, budgets, optimisation recommendations and commitments. */
+  CLOUD_FINOPS_MANAGER = 'cloud_finops_manager',
   /**
    * Operations Manager for plant/warehouse execution surfaces. Alias of
    * SCM_OPERATIONS kept for call sites already using the shorter name.

@@ -300,7 +300,7 @@ export class ColdChainService {
       max_temperature_c: maxTemp,
       target_temperature_c: targetTemp,
       total_value: requireNumber(body.total_value, 'total_value', { min: 0 }) || 0,
-      currency: requireString(body.currency, 'currency', { length: 3 }) || 'INR',
+      currency: requireString(body.currency, 'currency', { min: 3, max: 3 }) || 'INR',
       notes: requireString(body.notes, 'notes', { max: 4000 }) || '',
       created_by: actor.id,
     });
@@ -477,13 +477,15 @@ export class ColdChainService {
 
   async createComplianceRule(actor: ColdChainActor, body: LooseBody): Promise<ColdChainComplianceRule> {
     requireFields(body, ['rule_name', 'scope'], 'compliance rule');
+    const ruleAssetId = body.asset_id ?? null;
+    if (ruleAssetId) optionalUuid(ruleAssetId, 'asset_id');
     const rule = this.complianceRules.create({
       organization_id: actor.organization_id,
       rule_name: requireString(body.rule_name, 'rule_name', { required: true, min: 2, max: 120 }) as string,
       description: requireString(body.description, 'description', { max: 1000 }) || '',
       scope: requireEnum(body.scope, 'scope', COLD_CHAIN_COMPLIANCE_SCOPE),
       product_category: requireString(body.product_category, 'product_category', { max: 120 }) || null,
-      asset_id: optionalUuid(body.asset_id, 'asset_id') ? body.asset_id : null,
+      asset_id: ruleAssetId,
       lane: requireString(body.lane, 'lane', { max: 120 }) || null,
       min_temperature_c: requireNumber(body.min_temperature_c, 'min_temperature_c', { min: -50, max: 50 }) || 0,
       max_temperature_c: requireNumber(body.max_temperature_c, 'max_temperature_c', { min: -50, max: 50 }) || 0,
@@ -571,6 +573,9 @@ export class ColdChainService {
     });
     if (existing) throw new ConflictException('A certificate with this number already exists');
 
+    const certificateAssetId = body.asset_id ?? null;
+    if (certificateAssetId) optionalUuid(certificateAssetId, 'asset_id');
+
     const certificate = this.certificates.create({
       organization_id: actor.organization_id,
       certificate_number: certNumber,
@@ -581,7 +586,7 @@ export class ColdChainService {
       }) as string,
       certificate_type: requireEnum(body.certificate_type, 'certificate_type', COLD_CHAIN_CERTIFICATE_TYPE),
       status: requireEnum(body.status || 'draft', 'status', COLD_CHAIN_CERTIFICATE_STATUS),
-      asset_id: optionalUuid(body.asset_id, 'asset_id') ? body.asset_id : null,
+      asset_id: certificateAssetId,
       lane: requireString(body.lane, 'lane', { max: 120 }) || null,
       issue_date: optionalDate(body.issue_date, 'issue_date') ? new Date(body.issue_date) : null,
       expiry_date: optionalDate(body.expiry_date, 'expiry_date') ? new Date(body.expiry_date) : null,
@@ -590,7 +595,8 @@ export class ColdChainService {
       notes: requireString(body.notes, 'notes', { max: 4000 }) || '',
       created_by: actor.id,
     });
-    const saved = await this.certificates.create(certificate).save();
+    const certificateEntity = this.certificates.create(certificate);
+    const saved = await this.certificates.save(certificateEntity);
     await this.log(actor, 'cold_chain.certificate.created', 'cold_chain_certificate', saved.id, {
       certificate_number: saved.certificate_number,
     });

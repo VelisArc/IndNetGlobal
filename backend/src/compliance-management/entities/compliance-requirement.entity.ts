@@ -45,13 +45,13 @@ export class ComplianceRequirement {
   @Column({ type: 'simple-json', default: '{}' })
   evidence_requirements: Record<string, unknown>;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   effective_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   review_due_date: Date | null;
 
-  @Column({ type: 'Date', nullable: true })
+  @Column({ type: 'date', nullable: true })
   next_review_date: Date | null;
 
   @Column({ length: 200, nullable: true })

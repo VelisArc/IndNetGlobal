@@ -1,178 +1,275 @@
 import {
   Entity,
-  Column,
   PrimaryGeneratedColumn,
+  Column,
   CreateDateColumn,
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
   Index,
 } from 'typeorm';
-import { IntegrationFlow } from './integration-flow.entity';
-import { IntegrationHub } from './integration.entity';
+import { IntegrationFlowEntity } from './integration-flow.entity';
 import { Organization } from '../../iam/entities/organization.entity';
+import { User } from '../../iam/entities/user.entity';
 
 export enum ExecutionStatus {
   PENDING = 'pending',
   QUEUED = 'queued',
+  INITIALIZING = 'initializing',
   RUNNING = 'running',
+  PAUSED = 'paused',
   COMPLETED = 'completed',
   FAILED = 'failed',
-  PARTIAL = 'partial',
   CANCELLED = 'cancelled',
   TIMEOUT = 'timeout',
   RETRYING = 'retrying',
+  PARTIAL = 'partial',
 }
 
-export enum ExecutionTrigger {
-  MANUAL = 'manual',
-  SCHEDULE = 'schedule',
-  WEBHOOK = 'webhook',
-  EVENT = 'event',
-  POLLING = 'polling',
-  CDC = 'cdc',
-  MESSAGE = 'message',
-  FILE = 'file',
-  API_CALL = 'api_call',
-  RETRY = 'retry',
-  CUSTOM = 'custom',
+export enum ExecutionPhase {
+  INITIALIZATION = 'initialization',
+  SOURCE_FETCH = 'source_fetch',
+  TRANSFORMATION = 'transformation',
+  MAPPING = 'mapping',
+  TARGET_WRITE = 'target_write',
+  VALIDATION = 'validation',
+  CLEANUP = 'cleanup',
+  FINALIZATION = 'finalization',
 }
 
 @Entity('integration_executions')
 @Index(['flowId', 'status'])
-@Index(['hubId', 'status'])
 @Index(['organizationId', 'status'])
-@Index(['triggeredAt'])
-@Index(['correlationId'])
-export class IntegrationExecution {
+@Index(['triggeredById', 'status'])
+@Index(['startedAt'])
+export class IntegrationExecutionEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'uuid' })
+  @Column({ type: 'varchar', length: 50 })
+  @Index()
   flowId: string;
 
-  @ManyToOne(() => IntegrationFlow, (f) => f.executions, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'flow_id' })
-  flow: IntegrationFlow;
+  @ManyToOne(() => IntegrationFlowEntity, flow => flow.executions, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'flowId' })
+  flow: IntegrationFlowEntity;
 
-  @Column({ type: 'uuid' })
-  hubId: string;
-
-  @ManyToOne(() => IntegrationHub, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'hub_id' })
-  hub: IntegrationHub;
-
-  @Column({ type: 'uuid' })
+  @Column({ type: 'varchar', length: 50 })
+  @Index()
   organizationId: string;
 
-  @ManyToOne(() => Organization, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'organization_id' })
+  @ManyToOne(() => Organization)
+  @JoinColumn({ name: 'organizationId' })
   organization: Organization;
 
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  triggeredById: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'triggeredById' })
+  triggeredBy: User;
+
   @Column({
-    type: 'simple-enum',
+    type: 'enum',
     enum: ExecutionStatus,
     default: ExecutionStatus.PENDING,
   })
+  @Index()
   status: ExecutionStatus;
 
   @Column({
-    type: 'simple-enum',
-    enum: ExecutionTrigger,
-    default: ExecutionTrigger.MANUAL,
+    type: 'enum',
+    enum: ExecutionPhase,
+    default: ExecutionPhase.INITIALIZATION,
   })
-  trigger: ExecutionTrigger;
+  currentPhase: ExecutionPhase;
 
-  @Column({ type: 'simple-json', default: '{}' })
-  input: {
-    payload: Record<string, unknown>;
-    headers: Record<string, string>;
-    query: Record<string, string>;
-    files: Array<{ name: string; size: number; type: string; url: string }>;
-    metadata: Record<string, unknown>;
+  @Column({ type: 'jsonb', nullable: true })
+  trigger: {
+    type: 'manual' | 'scheduled' | 'webhook' | 'event' | 'retry';
+    payload: Record<string, any>;
+    metadata: Record<string, any>;
   };
 
-  @Column({ type: 'simple-json', nullable: true })
-  output: {
-    payload: Record<string, unknown>;
-    recordsProcessed: number;
-    recordsSuccessful: number;
-    recordsFailed: number;
-    filesGenerated: Array<{ name: string; size: number; url: string }>;
-    metadata: Record<string, unknown>;
+  @Column({ type: 'jsonb', nullable: true })
+  configuration: {
+    batchSize: number;
+    maxParallelism: number;
+    timeoutMs: number;
+    checkpointing: boolean;
+    checkpointIntervalMs: number;
+    validationEnabled: boolean;
+    dryRun: boolean;
   };
 
-  @Column({ type: 'simple-json', default: '{}' })
-  steps: Array<{
-    id: string;
-    name: string;
-    type: string;
-    status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
-    startedAt: string;
-    completedAt: string | null;
+  @Column({ type: 'jsonb', nullable: true })
+  phaseProgress: Record<string, {
+    startedAt: Date;
+    completedAt: Date | null;
     durationMs: number;
-    input: Record<string, unknown>;
-    output: Record<string, unknown> | null;
-    error: string | null;
-    metrics: Record<string, unknown>;
-    retries: number;
+    status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+    progress: number;
+    recordsProcessed: number;
+    recordsSucceeded: number;
+    recordsFailed: number;
+    details: Record<string, any>;
   }>;
 
-  @Column({ type: 'simple-json', default: '{}' })
+  @Column({ type: 'jsonb', nullable: true })
   metrics: {
-    totalDurationMs: number;
-    queueTimeMs: number;
-    executionTimeMs: number;
-    recordsRead: number;
+    totalRecords: number;
+    created: number;
+    updated: number;
+    deleted: number;
+    failed: number;
+    skipped: number;
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  sourceMetrics: {
+    query: string;
+    recordsFetched: number;
+    recordsFiltered: number;
+    fetchTimeMs: number;
+    errors: Array<{
+      recordId: string;
+      error: string;
+      timestamp: Date;
+    }>;
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  transformationMetrics: {
+    transformationsApplied: number;
+    recordsTransformed: number;
+    recordsFailed: number;
+    transformationTimeMs: number;
+    errors: Array<{
+      transformationId: string;
+      recordId: string;
+      error: string;
+      timestamp: Date;
+    }>;
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  mappingMetrics: {
+    mappingsApplied: number;
+    recordsMapped: number;
+    recordsFailed: number;
+    mappingTimeMs: number;
+    errors: Array<{
+      mappingId: string;
+      recordId: string;
+      error: string;
+      timestamp: Date;
+    }>;
+  };
+
+  @Column({ type: 'jsonb', nullable: true })
+  targetMetrics: {
+    operation: string;
     recordsWritten: number;
-    bytesRead: number;
-    bytesWritten: number;
-    apiCalls: number;
-    errors: number;
-    warnings: number;
-    retries: number;
+    recordsCreated: number;
+    recordsUpdated: number;
+    recordsDeleted: number;
+    recordsFailed: number;
+    writeTimeMs: number;
+    errors: Array<{
+      recordId: string;
+      error: string;
+      operation: string;
+      timestamp: Date;
+    }>;
   };
 
-  @Column({ type: 'text', nullable: true })
-  error: string;
-
-  @Column({ type: 'simple-json', nullable: true })
-  errorDetails: {
-    code: string;
-    message: string;
-    stepId: string | null;
-    recoverable: boolean;
-    retryCount: number;
-    stack: string | null;
+  @Column({ type: 'jsonb', nullable: true })
+  validationMetrics: {
+    rulesChecked: number;
+    recordsValidated: number;
+    recordsPassed: number;
+    recordsFailed: number;
+    validationTimeMs: number;
+    errors: Array<{
+      ruleId: string;
+      recordId: string;
+      error: string;
+      timestamp: Date;
+    }>;
   };
 
-  @Column({ type: 'int', default: 0 })
-  retryCount: number;
+  @Column({ type: 'jsonb', nullable: true })
+  output: {
+    summary: {
+      totalRecords: number;
+      created: number;
+      updated: number;
+      deleted: number;
+      failed: number;
+      skipped: number;
+    };
+    records: Array<{
+      id: string;
+      operation: 'create' | 'update' | 'delete' | 'skip' | 'error';
+      sourceId: string;
+      targetId: string | null;
+      status: 'success' | 'failed';
+      error: string | null;
+      timestamp: Date;
+    }>;
+    statistics: Record<string, any>;
+  };
 
-  @Column({ type: 'uuid', nullable: true })
-  parentExecutionId: string;
+  @Column({ type: 'jsonb', nullable: true })
+  checkpoints: Array<{
+    id: string;
+    phase: ExecutionPhase;
+    timestamp: Date;
+    state: Record<string, any>;
+    recordsProcessed: number;
+    sizeBytes: number;
+  }>;
 
-  @Column({ type: 'uuid', nullable: true })
-  correlationId: string;
+  @Column({ type: 'jsonb', nullable: true })
+  resourceUsage: {
+    cpuTimeMs: number;
+    memoryPeakMB: number;
+    networkInBytes: number;
+    networkOutBytes: number;
+    diskReadBytes: number;
+    diskWriteBytes: number;
+  };
 
-  @Column({ type: 'simple-json', default: '[]' })
-  tags: string[];
+  @Column({ type: 'timestamp', nullable: true })
+  queuedAt: Date;
 
-  @Column({ type: 'simple-json', default: '{}' })
-  metadata: Record<string, unknown>;
-
-  @Column({ type: Date, nullable: true })
-  triggeredAt: Date;
-
-  @Column({ type: Date, nullable: true })
+  @Column({ type: 'timestamp', nullable: true })
   startedAt: Date;
 
-  @Column({ type: Date, nullable: true })
+  @Column({ type: 'timestamp', nullable: true })
   completedAt: Date;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Column({ type: 'text', nullable: true })
+  errorMessage: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  errorDetails: Record<string, any>;
+
+  @Column({ type: 'int', default: 0 })
+  attemptNumber: number;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  parentExecutionId: string;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  correlationId: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  tags: string[];
+
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 }

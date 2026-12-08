@@ -1,0 +1,41 @@
+export { IntelligentProcessAutomationModule } from './intelligent-process-automation.module';
+export { IpaController } from './intelligent-process-automation.controller';
+export { IpaService } from './services/ipa.service';
+export {
+  IpaProcessEntity,
+  IpaProcessExecutionEntity,
+  IpaTaskEntity,
+  IpaBotEntity,
+  IpaProcessTemplateEntity,
+  IpaAnalyticsEntity,
+  ProcessType,
+  ProcessStatus,
+  ExecutionStatus,
+  TaskType,
+  TaskStatus,
+  BotType,
+  BotStatus,
+  ProcessTriggerType,
+  IpaEntities,
+} from './entities/ipa.entity';
+export {
+  CreateProcessDto,
+  UpdateProcessDto,
+  ProcessListQueryDto,
+  ExecuteProcessDto,
+  ProcessExecutionListQueryDto,
+  TaskListQueryDto,
+  CompleteTaskDto,
+  CreateBotDto,
+  UpdateBotDto,
+  BotListQueryDto,
+  CreateTemplateDto,
+  TemplateListQueryDto,
+  AnalyticsQueryDto,
+  ProcessResponseDto,
+  ProcessExecutionResponseDto,
+  TaskResponseDto,
+  BotResponseDto,
+  TemplateResponseDto,
+  AnalyticsResponseDto,
+} from './dto/ipa.dto';

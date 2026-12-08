@@ -13,8 +13,9 @@ import { WebhooksService } from '../webhooks/webhooks.service';
 import { EdgeDevice, DeviceStatus, DeviceType } from './entities/edge-device.entity';
 import { EdgeDeployment, DeploymentStatus, DeploymentType } from './entities/edge-deployment.entity';
 import { EdgeTelemetry } from './entities/edge-telemetry.entity';
-import { EdgeCommand, CommandStatus, CommandType } from './entities/edge-command.entity';
+import { EdgeCommand, CommandStatus, CommandType, CommandPriority } from './entities/edge-command.entity';
 import { EdgeAlert, AlertStatus, AlertSeverity } from './entities/edge-alert.entity';
+import { AlertType } from './entities/edge-alert.entity';
 
 export interface DeviceSummary {
   total_devices: number;
@@ -110,32 +111,32 @@ export class IotEdgeComputingService {
     actorId?: string,
   ): Promise<EdgeDevice> {
     const existing = await this.deviceRepo.findOne({
-      where: { device_id: dto.device_id, is_active: true },
+      where: { deviceId: dto.device_id, isActive: true },
     });
     if (existing) {
       throw new ConflictException(`Device with ID ${dto.device_id} already exists`);
     }
 
     const device = this.deviceRepo.create({
-      organization_id: orgId,
-      device_id: dto.device_id,
+      organizationId: orgId,
+      deviceId: dto.device_id,
       name: dto.name,
       description: dto.description || null,
-      device_type: dto.device_type,
-      connection_type: dto.connection_type,
-      endpoint_url: dto.endpoint_url || null,
+      deviceType: dto.device_type,
+      connectionType: dto.connection_type,
+      endpointUrl: dto.endpoint_url || null,
       capabilities: dto.capabilities || [],
       configuration: dto.configuration || {},
       location: dto.location || {},
-      firmware_version: dto.firmware_version || null,
-      software_version: dto.software_version || null,
-      hardware_model: dto.hardware_model || null,
+      firmwareVersion: dto.firmware_version || null,
+      softwareVersion: dto.software_version || null,
+      hardwareModel: dto.hardware_model || null,
       tags: dto.tags || [],
       metadata: dto.metadata || {},
-      created_by: actorId || '',
-    } as any);
+      createdBy: actorId || '',
+    });
 
-    const saved: EdgeDevice = await this.deviceRepo.save(device);
+    const saved = await this.deviceRepo.save(device);
     await this.log(orgId, actorId, 'iot.device.created', 'iot_edge_device', saved.id, {
       device_id: saved.deviceId,
       type: saved.deviceType,
@@ -194,7 +195,7 @@ export class IotEdgeComputingService {
 
   async getDevice(orgId: string, id: string): Promise<EdgeDevice> {
     const device = await this.deviceRepo.findOne({
-      where: { id, organization_id: orgId, is_active: true },
+      where: { id, organizationId: orgId, isActive: true },
     });
     if (!device) throw new NotFoundException('Edge device not found');
     return device;
@@ -208,16 +209,25 @@ export class IotEdgeComputingService {
   ): Promise<EdgeDevice> {
     const device = await this.getDevice(orgId, id);
 
-    const allowed = [
-      'name', 'description', 'status', 'endpoint_url', 'capabilities',
-      'configuration', 'firmware_version', 'software_version', 'hardware_model',
-      'tags', 'metadata',
-    ];
-    for (const key of allowed) {
-      if (dto[key] !== undefined) {
-        (device as any)[key] = dto[key];
-      }
+    if (dto.name !== undefined) device.name = dto.name;
+    if (dto.description !== undefined) device.description = dto.description;
+    if (dto.status !== undefined) device.status = dto.status;
+    if (dto.endpointUrl !== undefined || dto.endpoint_url !== undefined) {
+      device.endpointUrl = dto.endpointUrl ?? dto.endpoint_url;
     }
+    if (dto.capabilities !== undefined) device.capabilities = dto.capabilities;
+    if (dto.configuration !== undefined) device.configuration = dto.configuration;
+    if (dto.firmwareVersion !== undefined || dto.firmware_version !== undefined) {
+      device.firmwareVersion = dto.firmwareVersion ?? dto.firmware_version;
+    }
+    if (dto.softwareVersion !== undefined || dto.software_version !== undefined) {
+      device.softwareVersion = dto.softwareVersion ?? dto.software_version;
+    }
+    if (dto.hardwareModel !== undefined || dto.hardware_model !== undefined) {
+      device.hardwareModel = dto.hardwareModel ?? dto.hardware_model;
+    }
+    if (dto.tags !== undefined) device.tags = dto.tags;
+    if (dto.metadata !== undefined) device.metadata = dto.metadata;
 
     const saved = await this.deviceRepo.save(device);
     await this.log(orgId, actorId, 'iot.device.updated', 'iot_edge_device', id, {
@@ -238,7 +248,7 @@ export class IotEdgeComputingService {
 
   async getDeviceSummary(orgId: string): Promise<DeviceSummary> {
     const devices = await this.deviceRepo.find({
-      where: { organization_id: orgId, is_active: true },
+      where: { organizationId: orgId, isActive: true },
     });
 
     const byStatus: Record<DeviceStatus, number> = {
@@ -294,7 +304,7 @@ export class IotEdgeComputingService {
 
   async heartbeat(orgId: string, deviceId: string, metadata?: Record<string, unknown>): Promise<EdgeDevice> {
     const device = await this.deviceRepo.findOne({
-      where: { device_id: deviceId, organization_id: orgId, is_active: true },
+      where: { deviceId, organizationId: orgId, isActive: true },
     });
     if (!device) throw new NotFoundException('Edge device not found');
 
@@ -322,25 +332,26 @@ export class IotEdgeComputingService {
     actorId?: string,
   ): Promise<EdgeDeployment> {
     const device = await this.deviceRepo.findOne({
-      where: { device_id: dto.device_id, organization_id: orgId, is_active: true },
+      where: { deviceId: dto.device_id, organizationId: orgId, isActive: true },
     });
     if (!device) throw new NotFoundException('Edge device not found');
 
     const deployment = this.deploymentRepo.create({
-      organization_id: orgId,
-      device_id: dto.device_id,
-      device_name: dto.device_name || device.name,
-      deployment_type: dto.deployment_type,
+      organizationId: orgId,
+      deviceId: dto.device_id,
+      deviceName: dto.device_name || device.name,
+      deploymentType: dto.deployment_type,
       name: dto.name,
       description: dto.description || null,
       status: DeploymentStatus.PENDING,
       package: dto.package,
       parameters: dto.parameters || {},
-      max_retries: dto.max_retries || 3,
-      scheduled_at: dto.scheduled_at || null,
-    } as any);
+      maxRetries: dto.max_retries || 3,
+      scheduledAt: dto.scheduled_at || null,
+      createdBy: actorId || '',
+    });
 
-    const saved: EdgeDeployment = await this.deploymentRepo.save(deployment);
+    const saved = await this.deploymentRepo.save(deployment);
     await this.log(orgId, actorId, 'iot.deployment.created', 'iot_edge_deployment', saved.id, {
       device_id: dto.device_id,
       type: dto.deployment_type,
@@ -392,7 +403,7 @@ export class IotEdgeComputingService {
 
   async getDeploymentSummary(orgId: string): Promise<DeploymentSummary> {
     const deployments = await this.deploymentRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<DeploymentStatus, number> = {
@@ -424,7 +435,7 @@ export class IotEdgeComputingService {
 
   async cancelDeployment(orgId: string, id: string, actorId?: string): Promise<EdgeDeployment> {
     const deployment = await this.deploymentRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!deployment) throw new NotFoundException('Deployment not found');
 
@@ -450,23 +461,23 @@ export class IotEdgeComputingService {
     actorId?: string,
   ): Promise<EdgeTelemetry> {
     const device = await this.deviceRepo.findOne({
-      where: { device_id: dto.device_id, organization_id: orgId, is_active: true },
+      where: { deviceId: dto.device_id, organizationId: orgId, isActive: true },
     });
 
     const telemetry = this.telemetryRepo.create({
-      organization_id: orgId,
-      device_id: dto.device_id,
-      device_name: dto.device_name || (device?.name || null),
-      metric_name: dto.metric_name,
+      organizationId: orgId,
+      deviceId: dto.device_id,
+      deviceName: dto.device_name || (device?.name || null),
+      metricName: dto.metric_name,
       value: dto.value,
       unit: dto.unit || null,
       dimensions: dto.dimensions || {},
       metadata: dto.metadata || {},
       timestamp: dto.timestamp ? new Date(dto.timestamp) : new Date(),
-      received_at: new Date(),
-    } as any);
+      receivedAt: new Date(),
+    });
 
-    const saved: EdgeTelemetry = await this.telemetryRepo.save(telemetry);
+    const saved = await this.telemetryRepo.save(telemetry);
 
     await this.emit(orgId, 'iot.telemetry.recorded', {
       device_id: dto.device_id,
@@ -530,26 +541,26 @@ export class IotEdgeComputingService {
     actorId?: string,
   ): Promise<EdgeCommand> {
     const device = await this.deviceRepo.findOne({
-      where: { device_id: dto.device_id, organization_id: orgId, is_active: true },
+      where: { deviceId: dto.device_id, organizationId: orgId, isActive: true },
     });
     if (!device) throw new NotFoundException('Edge device not found');
 
     const command = this.commandRepo.create({
-      organization_id: orgId,
-      device_id: dto.device_id,
-      device_name: dto.device_name || device.name,
-      command_type: dto.command_type,
+      organizationId: orgId,
+      deviceId: dto.device_id,
+      deviceName: dto.device_name || device.name,
+      commandType: dto.command_type,
       name: dto.name,
       description: dto.description || null,
       status: CommandStatus.PENDING,
-      priority: dto.priority || 'normal',
+      priority: dto.priority || CommandPriority.NORMAL,
       payload: dto.payload || {},
-      timeout_seconds: dto.timeout_seconds || 300,
-      expires_at: dto.expires_at || null,
-      created_by: actorId || '',
-    } as any);
+      timeoutSeconds: dto.timeout_seconds || 300,
+      expiresAt: dto.expires_at || null,
+      createdBy: actorId || '',
+    });
 
-    const saved: EdgeCommand = await this.commandRepo.save(command);
+    const saved = await this.commandRepo.save(command);
     await this.log(orgId, actorId, 'iot.command.created', 'iot_edge_command', saved.id, {
       device_id: dto.device_id,
       type: dto.command_type,
@@ -599,7 +610,7 @@ export class IotEdgeComputingService {
 
   async getCommandSummary(orgId: string): Promise<CommandSummary> {
     const commands = await this.commandRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     const byStatus: Record<CommandStatus, number> = {
@@ -631,7 +642,7 @@ export class IotEdgeComputingService {
 
   async cancelCommand(orgId: string, id: string, actorId?: string): Promise<EdgeCommand> {
     const command = await this.commandRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!command) throw new NotFoundException('Command not found');
 
@@ -657,20 +668,20 @@ export class IotEdgeComputingService {
     actorId?: string,
   ): Promise<EdgeAlert> {
     const alert = this.alertRepo.create({
-      organization_id: orgId,
-      device_id: dto.device_id,
-      device_name: dto.device_name || null,
-      alert_type: dto.alert_type,
+      organizationId: orgId,
+      deviceId: dto.device_id,
+      deviceName: dto.device_name || null,
+      alertType: dto.alert_type,
       name: dto.name,
       description: dto.description || null,
       severity: dto.severity,
       status: AlertStatus.OPEN,
-      trigger_data: dto.trigger_data || {},
+      triggerData: dto.trigger_data || {},
       thresholds: dto.thresholds || {},
       metadata: dto.metadata || {},
-    } as any);
+    });
 
-    const saved: EdgeAlert = await this.alertRepo.save(alert);
+    const saved = await this.alertRepo.save(alert);
     await this.log(orgId, actorId, 'iot.alert.created', 'iot_edge_alert', saved.id, {
       device_id: dto.device_id,
       type: dto.alert_type,
@@ -733,7 +744,7 @@ export class IotEdgeComputingService {
 
   async getAlertSummary(orgId: string): Promise<AlertSummary> {
     const alerts = await this.alertRepo.find({
-      where: { organization_id: orgId },
+      where: { organizationId: orgId },
     });
 
     let openCount = 0;
@@ -762,7 +773,7 @@ export class IotEdgeComputingService {
     actorId?: string,
   ): Promise<EdgeAlert> {
     const alert = await this.alertRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!alert) throw new NotFoundException('Alert not found');
 
@@ -784,7 +795,7 @@ export class IotEdgeComputingService {
     actorId?: string,
   ): Promise<EdgeAlert> {
     const alert = await this.alertRepo.findOne({
-      where: { id, organization_id: orgId },
+      where: { id, organizationId: orgId },
     });
     if (!alert) throw new NotFoundException('Alert not found');
 

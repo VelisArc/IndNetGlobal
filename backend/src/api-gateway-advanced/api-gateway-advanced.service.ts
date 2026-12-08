@@ -62,26 +62,12 @@ export class ApiGatewayAdvancedService {
   async createGateway(
     organizationId: string,
     userId: string,
-    data: {
-      name: string;
-      description?: string;
-      type?: GatewayType;
-      configuration?: Record<string, any>;
-      security?: Record<string, any>;
-      rateLimiting?: Record<string, any>;
-      cors?: Record<string, any>;
-      ssl?: Record<string, any>;
-      loadBalancing?: Record<string, any>;
-      circuitBreaker?: Record<string, any>;
-      retryPolicy?: Record<string, any>;
-      timeout?: Record<string, any>;
-      transformation?: Record<string, any>;
-      monitoring?: Record<string, any>;
-      logging?: Record<string, any>;
-      metadata?: Record<string, any>;
-      tags?: string[];
-    },
+    data: Partial<ApiGatewayEntity>,
   ): Promise<ApiGatewayEntity> {
+    if (!data.name) {
+      throw new BadRequestException('Gateway name is required');
+    }
+
     const existing = await this.gatewayRepo.findOne({
       where: { organizationId, name: data.name },
     });
@@ -186,29 +172,12 @@ export class ApiGatewayAdvancedService {
     organizationId: string,
     userId: string,
     gatewayId: string,
-    data: {
-      path: string;
-      methods: string[];
-      name?: string;
-      description?: string;
-      upstream?: Record<string, any>;
-      matching?: Record<string, any>;
-      plugins?: Record<string, any>;
-      requestValidation?: Record<string, any>;
-      responseValidation?: Record<string, any>;
-      transformation?: Record<string, any>;
-      rateLimiting?: Record<string, any>;
-      authentication?: Record<string, any>;
-      authorization?: Record<string, any>;
-      cors?: Record<string, any>;
-      timeout?: Record<string, any>;
-      retryPolicy?: Record<string, any>;
-      circuitBreaker?: Record<string, any>;
-      loadBalancing?: Record<string, any>;
-      metadata?: Record<string, any>;
-      priority?: number;
-    },
+    data: Partial<ApiRouteEntity>,
   ): Promise<ApiRouteEntity> {
+    if (!data.path) {
+      throw new BadRequestException('Route path is required');
+    }
+
     const gateway = await this.getGateway(organizationId, gatewayId);
 
     const existing = await this.routeRepo.findOne({
@@ -317,17 +286,16 @@ export class ApiGatewayAdvancedService {
     organizationId: string,
     userId: string,
     gatewayId: string,
-    data: {
-      name: string;
-      description?: string;
-      type: string;
-      configuration: Record<string, any>;
-      conditions?: Record<string, any>;
-      routeId?: string;
-      priority?: number;
-      metadata?: Record<string, any>;
-    },
+    data: Partial<ApiPolicyEntity>,
   ): Promise<ApiPolicyEntity> {
+    if (!data.name) {
+      throw new BadRequestException('Policy name is required');
+    }
+
+    if (!data.type) {
+      throw new BadRequestException('Policy type is required');
+    }
+
     const gateway = await this.getGateway(organizationId, gatewayId);
 
     const existing = await this.policyRepo.findOne({
@@ -430,17 +398,12 @@ export class ApiGatewayAdvancedService {
   async createConsumer(
     organizationId: string,
     userId: string,
-    data: {
-      username: string;
-      email?: string;
-      fullName?: string;
-      description?: string;
-      customId?: Record<string, any>;
-      metadata?: Record<string, any>;
-      tags?: string[];
-      gatewayId?: string;
-    },
+    data: Partial<ApiConsumerEntity>,
   ): Promise<ApiConsumerEntity> {
+    if (!data.username) {
+      throw new BadRequestException('Consumer username is required');
+    }
+
     const existing = await this.consumerRepo.findOne({
       where: { organizationId, username: data.username },
     });

@@ -9,7 +9,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
+import { Repository, DeepPartial, In, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -112,49 +112,183 @@ export class WorkflowTemplateService {
     // Validate definition
     this.validateDefinition(createTemplateDto.definition);
 
-    const template = this.templateRepository.create({
-      ...createTemplateDto,
+    const templatePayload: DeepPartial<WorkflowTemplate> = {
+      name: createTemplateDto.name,
+      description: createTemplateDto.description,
+      category: createTemplateDto.category,
+      tags: createTemplateDto.tags ?? [],
       organizationId,
       createdById: userId,
       status: TemplateStatus.DRAFT,
       visibility: TemplateVisibility.PRIVATE,
+      definition: {
+        nodes: createTemplateDto.definition.nodes.map((n) => ({
+          id: n.id,
+          type: n.type,
+          name: n.name,
+          config: n.config ?? {},
+          position: n.position ?? { x: 0, y: 0 },
+          inputSchema: n.inputSchema ?? {},
+          outputSchema: n.outputSchema ?? {},
+          documentation: n.documentation ?? '',
+          required: n.required ?? false,
+          retryConfig: n.retryConfig ?? {},
+          timeoutMs: n.timeoutMs ?? 30000,
+        })),
+        edges: createTemplateDto.definition.edges.map((e) => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          sourcePort: e.sourcePort ?? 'out',
+          targetPort: e.targetPort ?? 'in',
+          condition: e.condition ?? null,
+          label: e.label ?? '',
+        })),
+        variables: Object.fromEntries(
+          Object.entries(createTemplateDto.definition.variables ?? {}).map(([k, v]) => [
+            k,
+            {
+              type: v.type,
+              default: v.defaultValue ?? (v as any).default,
+              description: v.description ?? '',
+              required: v.required ?? false,
+              validation: v.validation ?? {},
+            },
+          ]),
+        ),
+        triggers: (createTemplateDto.definition.triggers ?? []).map((t) => ({
+          type: t.type,
+          config: t.config ?? {},
+        })),
+      },
+      ui: createTemplateDto.ui
+        ? {
+            canvas: {
+              viewport: createTemplateDto.ui.viewport ?? createTemplateDto.ui.canvas?.viewport ?? { x: 0, y: 0, zoom: 1 },
+              grid: createTemplateDto.ui.grid ?? createTemplateDto.ui.canvas?.grid ?? { enabled: true, size: 20 },
+              theme: createTemplateDto.ui.theme ?? createTemplateDto.ui.canvas?.theme ?? 'light',
+            },
+            groups: (createTemplateDto.ui.groups ?? []).map((g) => ({
+              id: g.id,
+              name: g.name,
+              color: g.color ?? '#000000',
+              nodes: g.nodes ?? [],
+              collapsed: g.collapsed ?? false,
+            })),
+            annotations: (createTemplateDto.ui.annotations ?? []).map((a) => ({
+              id: a.id,
+              text: a.text,
+              position: a.position ?? { x: 0, y: 0 },
+              color: a.color ?? '#000000',
+            })),
+          }
+        : undefined,
+      parameters: createTemplateDto.parameters?.map((p) => ({
+        key: p.key,
+        label: p.label,
+        type: p.type,
+        description: p.description,
+        required: p.required,
+        defaultValue: p.defaultValue,
+        options: p.options ?? [],
+        validation: {
+          pattern: p.validation?.pattern ?? null,
+          min: p.validation?.min ?? null,
+          max: p.validation?.max ?? null,
+          minLength: p.validation?.minLength ?? null,
+          maxLength: p.validation?.maxLength ?? null,
+          customValidator: p.validation?.customValidator ?? null,
+        },
+        dependsOn: p.dependsOn ?? null,
+        showIf: p.showIf ?? null,
+        group: p.group ?? null,
+      })),
+      documentation: createTemplateDto.documentation,
+      useCases: createTemplateDto.useCases,
+      requirements: createTemplateDto.requirements
+        ? {
+            connectors: createTemplateDto.requirements.connectors,
+            permissions: createTemplateDto.requirements.permissions.map((perm) =>
+              typeof perm === 'string' ? perm : perm.permission,
+            ),
+            environmentVariables: createTemplateDto.requirements.environmentVariables.map((env) => ({
+              ...env,
+              defaultValue: env.defaultValue ?? null,
+            })),
+            externalServices: createTemplateDto.requirements.externalServices,
+            minVersion: createTemplateDto.requirements.minVersion,
+            dependencies: createTemplateDto.requirements.dependencies,
+          }
+        : undefined,
+      testing: createTemplateDto.testing
+        ? {
+            testCases: createTemplateDto.testing.testCases.map((tc) => ({
+              name: tc.name,
+              description: tc.description ?? '',
+              input: tc.input,
+              expectedOutput: tc.expectedOutput,
+              assertions: tc.assertions.map((a) => ({
+                path: a.path,
+                operator: (['equals', 'contains', 'exists', 'gt', 'lt', 'regex', 'custom'].includes(a.operator)
+                  ? a.operator
+                  : 'equals') as 'equals' | 'contains' | 'exists' | 'gt' | 'lt' | 'regex' | 'custom',
+                expected: a.expected,
+                customFn: a.customFn ?? null,
+              })),
+              setup: tc.setup ?? {},
+              teardown: tc.teardown ?? {},
+            })),
+            mockData: createTemplateDto.testing.mockData ?? {},
+            coverageTarget: createTemplateDto.testing.coverageTarget ?? 80,
+          }
+        : undefined,
       versioning: {
-        currentVersion: '1.0.0',
-        versions: [{
-          version: '1.0.0',
-          changelog: 'Initial version',
-          createdAt: new Date().toISOString(),
-          createdBy: userId,
-          isActive: true,
-          downloadCount: 0,
-          breakingChanges: false,
-          migrationGuide: null,
-        }],
-        autoUpdate: false,
-        updateChannel: 'stable',
+        currentVersion: createTemplateDto.versioning?.currentVersion ?? '1.0.0',
+        versions: (createTemplateDto.versioning?.versions ?? [
+          {
+            version: '1.0.0',
+            changelog: 'Initial version',
+            createdAt: new Date().toISOString(),
+            createdBy: userId,
+            isActive: true,
+            downloadCount: 0,
+            breakingChanges: false,
+            migrationGuide: null,
+          },
+        ]).map((v) => ({
+          version: v.version,
+          changelog: v.changelog,
+          createdAt: v.createdAt,
+          createdBy: v.createdBy,
+          isActive: v.isActive,
+          downloadCount: v.downloadCount ?? 0,
+          breakingChanges: v.breakingChanges ?? false,
+          migrationGuide: v.migrationGuide ?? null,
+        })),
+        autoUpdate: createTemplateDto.versioning?.autoUpdate ?? false,
+        updateChannel: createTemplateDto.versioning?.updateChannel ?? 'stable',
       },
       marketplace: {
-        price: 0,
-        currency: 'USD',
-        pricingModel: 'free',
-        trialDays: 0,
-        license: 'MIT',
-        supportLevel: 'community',
-        sla: {
+        price: createTemplateDto.marketplace?.price ?? 0,
+        currency: createTemplateDto.marketplace?.currency ?? 'USD',
+        pricingModel: createTemplateDto.marketplace?.pricingModel ?? 'free',
+        trialDays: createTemplateDto.marketplace?.trialDays ?? 0,
+        license: createTemplateDto.marketplace?.license ?? 'MIT',
+        supportLevel: createTemplateDto.marketplace?.supportLevel ?? 'community',
+        sla: createTemplateDto.marketplace?.sla ?? {
           responseTimeHours: 24,
           uptimePercent: 99.9,
           supportChannels: ['email'],
         },
-        categories: [createTemplateDto.category],
-        featured: false,
-        verified: false,
-        publisher: {
+        categories: createTemplateDto.marketplace?.categories ?? [createTemplateDto.category],
+        featured: createTemplateDto.marketplace?.featured ?? false,
+        verified: createTemplateDto.marketplace?.verified ?? false,
+        publisher: createTemplateDto.marketplace?.publisher ?? {
           name: 'Unknown',
           email: '',
           website: '',
           verified: false,
         },
-        ...createTemplateDto.marketplace,
       },
       downloadCount: 0,
       installCount: 0,
@@ -163,7 +297,9 @@ export class WorkflowTemplateService {
       forkCount: 0,
       starCount: 0,
       viewCount: 0,
-    });
+    };
+
+    const template = this.templateRepository.create(templatePayload);
 
     const savedTemplate = await this.templateRepository.save(template);
 
@@ -947,7 +1083,7 @@ export class WorkflowTemplateService {
             workflow.id,
             testRun.organizationId,
             testCase.input,
-            { trigger: 'test' },
+            { trigger: 'manual' },
           );
         }
 

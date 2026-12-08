@@ -7,7 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { CloudProvider, DeploymentStrategy, DeploymentStatus } from '../entities';
-import { CreateCloudProviderDto, CreateDeploymentStrategyDto } from '../dto';
+import { CreateCloudProviderDto, UpdateCloudProviderDto, CreateDeploymentStrategyDto } from '../dto';
 import * as crypto from 'crypto';
 
 export interface CloudCredentialsValidator {
@@ -89,7 +89,7 @@ export class MultiCloudOrchestrationService {
   async updateCloudProvider(
     organizationId: string,
     providerId: string,
-    data: Partial<CreateCloudProviderDto>,
+    data: UpdateCloudProviderDto,
   ): Promise<CloudProvider> {
     const provider = await this.getCloudProvider(organizationId, providerId);
 

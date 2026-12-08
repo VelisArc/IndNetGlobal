@@ -237,7 +237,7 @@ export class IDPService implements OnModuleInit {
 
       // Notify on failure
       await this.notificationsService.createNotification({
-        user_id: '',
+        userId: '',
         type: 'idp_processing_failed',
         title: `Document Processing Failed: ${job.original_filename}`,
         body: `Processing failed at stage: ${job.status}. Error: ${error.message}`,

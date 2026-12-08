@@ -12,6 +12,7 @@ import {
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 import { User } from '../../iam/entities/user.entity';
+import { MLModelVersion } from './ml-model-version.entity';
 
 export enum MLModelType {
   CLASSIFICATION = 'classification',
@@ -141,6 +142,9 @@ export class MLModel {
   @OneToMany(() => MLModel, (model) => model.parentModel)
   childModels: MLModel[];
 
+  @OneToMany(() => MLModelVersion, (version) => version.model)
+  versions: MLModelVersion[];
+
   @Column({ type: 'boolean', default: false })
   isPublic: boolean;
 
@@ -149,6 +153,9 @@ export class MLModel {
 
   @Column({ type: 'jsonb', nullable: true })
   labels: Record<string, string>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  deploymentConfig: Record<string, any>;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

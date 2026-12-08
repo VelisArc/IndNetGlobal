@@ -25,9 +25,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": [
-    "src/main.ts",
-    "src/app.module.ts",
-    "src/platform.ts"
+    "src/**/*"
   ],
   "exclude": [
     "node_modules",

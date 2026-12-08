@@ -72,7 +72,7 @@ export class BusinessRulesEngineService {
     const rule = this.ruleRepo.create({
       ...data,
       organization_id: organizationId,
-      status: data.status ?? 'draft',
+      status: data.status ?? RuleStatus.DRAFT,
       is_active: data.is_active ?? true,
       priority: data.priority ?? 0,
       execution_count: 0,
@@ -310,9 +310,9 @@ export class BusinessRulesEngineService {
         '24h',
         { rule_id: action.target, action: 'notify' },
       );
-      return { type: 'notify', target: action.target, success: true, detail: 'notified' };
+      return { type: RuleActionType.NOTIFY, target: action.target, success: true, detail: 'notified' };
     } catch (err: any) {
-      return { type: 'notify', target: action.target, success: false, error: err.message };
+      return { type: RuleActionType.NOTIFY, target: action.target, success: false, error: err.message };
     }
   }
 
@@ -322,7 +322,7 @@ export class BusinessRulesEngineService {
   ): Promise<RuleActionResult> {
     const url = (action.config as any)?.url;
     if (!url) {
-      return { type: 'webhook', target: action.target, success: false, error: 'No webhook URL configured' };
+      return { type: RuleActionType.WEBHOOK, target: action.target, success: false, error: 'No webhook URL configured' };
     }
     // Best-effort webhook delivery; do not fail the rule if unreachable.
     try {
@@ -334,9 +334,9 @@ export class BusinessRulesEngineService {
           body: JSON.stringify({ rule: action.target, data, triggered_at: new Date().toISOString() }),
         });
       }
-      return { type: 'webhook', target: action.target, success: true, detail: 'delivered' };
+      return { type: RuleActionType.WEBHOOK, target: action.target, success: true, detail: 'delivered' };
     } catch (err: any) {
-      return { type: 'webhook', target: action.target, success: false, error: err.message };
+      return { type: RuleActionType.WEBHOOK, target: action.target, success: false, error: err.message };
     }
   }
 
@@ -345,7 +345,7 @@ export class BusinessRulesEngineService {
     data: Record<string, any>,
     organizationId: string,
   ): Promise<RuleActionResult> {
-    return { type: 'email', target: action.target, success: true, detail: 'queued' };
+    return { type: RuleActionType.EMAIL, target: action.target, success: true, detail: 'queued' };
   }
 
   private async actionSlack(
@@ -353,7 +353,7 @@ export class BusinessRulesEngineService {
     data: Record<string, any>,
     organizationId: string,
   ): Promise<RuleActionResult> {
-    return { type: 'slack', target: action.target, success: true, detail: 'queued' };
+    return { type: RuleActionType.SLACK, target: action.target, success: true, detail: 'queued' };
   }
 
   private async actionUpdateRecord(
@@ -361,7 +361,7 @@ export class BusinessRulesEngineService {
     data: Record<string, any>,
     organizationId: string,
   ): Promise<RuleActionResult> {
-    return { type: 'update_record', target: action.target, success: true, detail: 'updated' };
+    return { type: RuleActionType.UPDATE_RECORD, target: action.target, success: true, detail: 'updated' };
   }
 
   private async actionChangeStatus(
@@ -369,7 +369,7 @@ export class BusinessRulesEngineService {
     data: Record<string, any>,
     organizationId: string,
   ): Promise<RuleActionResult> {
-    return { type: 'change_status', target: action.target, success: true, detail: 'status_changed' };
+    return { type: RuleActionType.CHANGE_STATUS, target: action.target, success: true, detail: 'status_changed' };
   }
 
   private async actionEscalate(
@@ -379,7 +379,7 @@ export class BusinessRulesEngineService {
     rule: Rule,
   ): Promise<RuleActionResult> {
     return {
-      type: 'escalate',
+      type: RuleActionType.ESCALATE,
       target: action.target,
       success: true,
       detail: `escalated from rule ${rule.name}`,

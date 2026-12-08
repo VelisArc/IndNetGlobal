@@ -126,7 +126,7 @@ export class PrmService {
       entityId,
       action,
       detail: detail || null,
-      actorId,
+      actorUserId: actorId,
     });
     await this.events.save(event);
   }

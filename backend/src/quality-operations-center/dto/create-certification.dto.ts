@@ -3,6 +3,10 @@ import { Type } from 'class-transformer';
 
 export class CreateCertificationDto {
   @IsOptional()
+  @IsUUID()
+  supplier_id?: string;
+
+  @IsOptional()
   @IsString()
   @MaxLength(300)
   supplier_name: string;

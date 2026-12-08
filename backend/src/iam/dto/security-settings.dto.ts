@@ -263,10 +263,25 @@ export class UpdateSecuritySettingsDto {
   experimental_features_enabled?: boolean;
 }
 
+/**
+ * One organisation's security-settings payload for a bulk update. The route
+ * body carries both the target organisation and its settings so a single
+ * request can fan out across many tenants.
+ */
+export class OrganizationSecuritySettingsEntryDto {
+  @IsString()
+  organization_id!: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UpdateSecuritySettingsDto)
+  settings?: UpdateSecuritySettingsDto;
+}
+
 export class BulkSecuritySettingsDto {
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => UpdateSecuritySettingsDto)
-  settings?: UpdateSecuritySettingsDto[];
+  @Type(() => OrganizationSecuritySettingsEntryDto)
+  settings?: OrganizationSecuritySettingsEntryDto[];
 }

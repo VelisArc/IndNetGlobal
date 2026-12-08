@@ -154,7 +154,7 @@ export class MdmService {
 
     Object.assign(domain, dto);
     const saved = await this.domains.save(domain);
-    await this.log(actor, 'mdm.domain.update', 'mdm_domain', id, dto);
+    await this.log(actor, 'mdm.domain.update', 'mdm_domain', id, { ...dto });
     return saved;
   }
 

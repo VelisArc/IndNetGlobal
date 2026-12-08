@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -13,7 +14,7 @@ import { requireString } from '../../utils/validation.util';
 
 @Injectable()
 export class QualityControlChartService {
-  private readonly logger = new Injectable().constructor as any;
+  private readonly logger = new Logger(QualityControlChartService.name);
 
   constructor(
     @InjectRepository(QualityControlChart)
@@ -79,7 +80,9 @@ export class QualityControlChartService {
       throw new NotFoundException('Chart not found');
     }
 
-    const points = (chart.recent_points as unknown[]) || [];
+    const points = Array.isArray(chart.recent_points)
+      ? (chart.recent_points as unknown as Array<Record<string, unknown>>)
+      : [];
     points.push({
       subgroup: dataPoint.subgroup,
       subgroup_mean: dataPoint.subgroup_mean,
@@ -134,14 +137,13 @@ export class QualityControlChartService {
       throw new NotFoundException('Chart not found');
     }
 
-    const points = (chart.recent_points as unknown[]) as Array<{
-      subgroup_mean?: number;
-      range?: number;
-    }> &&
-      (chart.recent_points as unknown[]) as Array<{
-        subgroup_mean?: number;
-        range?: number;
-      }>;
+    const rawPoints = Array.isArray(chart.recent_points)
+      ? (chart.recent_points as unknown as Array<{
+          subgroup_mean?: number;
+          range?: number;
+        }>)
+      : [];
+    const points = rawPoints;
 
     if (points.length < 3) {
       throw new BadRequestException('Need at least 3 data points to calculate control limits');
@@ -242,12 +244,9 @@ export class QualityControlChartService {
       severity: 'warning' | 'out_of_control';
     }> = [];
 
-    const points = (chart.recent_points as unknown[]) as Array<{
-      subgroup_mean?: number;
-    }> &&
-      (chart.recent_points as unknown[]) as Array<{
-        subgroup_mean?: number;
-      }>;
+    const points = Array.isArray(chart.recent_points)
+      ? (chart.recent_points as unknown as Array<{ subgroup_mean?: number }>)
+      : [];
 
     if (points.length < 2 || !chart.center_line || !chart.upper_control_limit || !chart.lower_control_limit) {
       return { violations: [] };
@@ -407,10 +406,10 @@ export class QualityControlChartService {
     }
 
     if (dto.sku) chart.sku = dto.sku;
-    if (dto.itemName) chart.item_name = dto.item_name;
-    if (dto.chartType) chart.chart_type = dto.chart_type;
-    if (dto.subgroupSize) chart.subgroup_size = dto.subgroup_size;
-    if (dto.chartParameters) chart.chart_parameters = dto.chart_parameters;
+    if (dto.item_name) chart.item_name = dto.item_name;
+    if (dto.chart_type) chart.chart_type = dto.chart_type;
+    if (dto.subgroup_size) chart.subgroup_size = dto.subgroup_size;
+    if (dto.chart_parameters) chart.chart_parameters = dto.chart_parameters;
     if (dto.status) chart.status = dto.status;
 
     const saved = await this.chartRepo.save(chart);

@@ -23,6 +23,8 @@ import {
   SWARM_TASK_STATUS,
   SWARM_TASK_PRIORITY,
   SWARM_TASK_TYPE,
+  SwarmTaskStatus,
+  SwarmTaskPriority,
   SWARM_EXECUTION_STATUS,
   CONSENSUS_STATUS,
   CONSENSUS_MECHANISM,
@@ -179,7 +181,7 @@ export class AiAgentSwarmService {
     if (!swarm) throw new NotFoundException('Swarm not found');
 
     const agents = await this.agentRepo.find({
-      where: { swarm_id: swarmId },
+      where: { swarmId: swarmId },
       order: { created_at: 'ASC' },
     });
     const health = swarmHealth(
@@ -264,7 +266,7 @@ export class AiAgentSwarmService {
     if (!swarm) throw new NotFoundException('Swarm not found');
 
     const activeAgents = await this.agentRepo.count({
-      where: { swarm_id: swarmId, status: In(['active', 'idle', 'busy']) },
+      where: { swarmId: swarmId, status: In(['active', 'idle', 'busy']) },
     });
     if (activeAgents > 0) {
       throw new ConflictException(
@@ -299,7 +301,7 @@ export class AiAgentSwarmService {
     }
 
     const existingCount = await this.agentRepo.count({
-      where: { swarm_id: dto.swarmId },
+      where: { swarmId: dto.swarmId },
     });
     if (existingCount >= swarm.max_agents) {
       throw new ConflictException('Swarm has reached maximum agent capacity');
@@ -309,12 +311,12 @@ export class AiAgentSwarmService {
       organization_id: orgId,
       swarm_id: dto.swarmId,
       name: dto.name,
-      description: dto.description ?? null,
+      description: dto.description ?? undefined,
       status: 'active',
       role,
-      capabilities: dto.capabilities ?? null,
-      specializations: dto.specializations ?? null,
-      resource_profile: dto.resourceProfile ?? null,
+      capabilities: dto.capabilities ?? undefined,
+      specializations: dto.specializations ?? undefined,
+      resource_profile: dto.resourceProfile ?? undefined,
       created_by: actorId,
     });
 
@@ -328,7 +330,7 @@ export class AiAgentSwarmService {
       action: 'swarm_agent.register',
       resource_type: 'swarm_agent',
       resource_id: saved.id,
-      metadata: { swarm_id: dto.swarmId, role, name: dto.name },
+      metadata: { swarmId: dto.swarmId, role, name: dto.name },
     });
 
     return saved;
@@ -341,7 +343,7 @@ export class AiAgentSwarmService {
     if (!swarm) throw new NotFoundException('Swarm not found');
 
     return this.agentRepo.find({
-      where: { swarm_id: swarmId },
+      where: { swarmId: swarmId },
       order: { created_at: 'ASC' },
     });
   }
@@ -358,7 +360,7 @@ export class AiAgentSwarmService {
     }
 
     const agent = await this.agentRepo.findOne({
-      where: { id: agentId, swarm_id: swarmId, organization_id: orgId },
+      where: { id: agentId, swarmId: swarmId, organization_id: orgId },
     });
     if (!agent) throw new NotFoundException('Agent not found');
 
@@ -375,7 +377,7 @@ export class AiAgentSwarmService {
       action: 'swarm_agent.status_change',
       resource_type: 'swarm_agent',
       resource_id: agentId,
-      metadata: { swarm_id: swarmId, status },
+      metadata: { swarmId: swarmId, status },
     });
 
     return saved;
@@ -393,10 +395,10 @@ export class AiAgentSwarmService {
 
     agent.last_heartbeat = new Date();
     if (heartbeat.status) agent.status = heartbeat.status as any;
-    if (heartbeat.taskCount !== undefined) agent.task_count = heartbeat.taskCount;
+    if (heartbeat.taskCount !== undefined) agent.taskCount = heartbeat.taskCount;
     if (heartbeat.latencyMs !== undefined) {
-      agent.average_latency_ms = Math.round(
-        (agent.average_latency_ms + heartbeat.latencyMs) / 2,
+      agent.averageLatencyMs = Math.round(
+        (agent.averageLatencyMs + heartbeat.latencyMs) / 2,
       );
     }
 
@@ -421,18 +423,20 @@ export class AiAgentSwarmService {
     }
 
     const task = this.taskRepo.create({
-      organization_id: orgId,
-      swarm_id: dto.swarmId,
+      organizationId: orgId,
+      swarmId: dto.swarmId,
       name: dto.name,
-      description: dto.description ?? null,
-      task_type: taskType,
-      priority,
-      status: 'pending',
-      input_data: dto.inputData ?? null,
-      required_capabilities: dto.requiredCapabilities ?? null,
-      max_retries: dto.maxRetries ?? 3,
-      deadline_at: dto.deadlineAt ? new Date(dto.deadlineAt) : null,
-      created_by: actorId,
+      description: dto.description ?? undefined,
+      taskType: taskType,
+      priority: priority as SwarmTaskPriority,
+      status: SwarmTaskStatus.PENDING,
+      input: dto.inputData ?? undefined,
+      configuration: {
+        requiredCapabilities: dto.requiredCapabilities ?? [],
+        maxRetries: dto.maxRetries ?? 3,
+      } as SwarmTask['configuration'],
+      deadlineAt: dto.deadlineAt ? new Date(dto.deadlineAt) : undefined,
+      createdById: actorId,
     });
 
     const saved = await this.taskRepo.save(task);
@@ -445,7 +449,7 @@ export class AiAgentSwarmService {
       action: 'swarm_task.create',
       resource_type: 'swarm_task',
       resource_id: saved.id,
-      metadata: { swarm_id: dto.swarmId, task_type: taskType, priority },
+      metadata: { swarmId: dto.swarmId, taskType: taskType, priority },
     });
 
     return saved;
@@ -458,14 +462,14 @@ export class AiAgentSwarmService {
     if (!swarm) throw new NotFoundException('Swarm not found');
 
     return this.taskRepo.find({
-      where: { swarm_id: swarmId },
-      order: { created_at: 'DESC' },
+      where: { swarmId: swarmId },
+      order: { createdAt: 'DESC' },
     });
   }
 
   async assignBestAgent(orgId: string, taskId: string, actorId: string) {
     const task = await this.taskRepo.findOne({
-      where: { id: taskId, organization_id: orgId },
+      where: { id: taskId, organizationId: orgId },
       relations: ['swarm'],
     });
     if (!task) throw new NotFoundException('Task not found');
@@ -477,7 +481,7 @@ export class AiAgentSwarmService {
     }
 
     const agents = await this.agentRepo.find({
-      where: { swarm_id: task.swarm_id },
+      where: { swarmId: task.swarmId },
     });
     const eligible = agents.filter(
       (a) => a.status === 'active' || a.status === 'idle',
@@ -491,14 +495,14 @@ export class AiAgentSwarmService {
         id: a.id,
         capabilities: (a.capabilities as string[]) ?? [],
         status: a.status,
-        taskCount: a.task_count,
-        successCount: a.success_count,
-        failureCount: a.failure_count,
-        averageLatencyMs: a.average_latency_ms,
+        taskCount: a.taskCount,
+        successCount: a.successCount,
+        failureCount: a.failureCount,
+        averageLatencyMs: a.averageLatencyMs,
         weight: a.weight,
-        reputationScore: a.reputation_score,
+        reputationScore: a.reputationScore,
       })),
-      (task.required_capabilities as string[]) ?? [],
+      (task.configuration.requiredCapabilities as string[]) ?? [],
       1,
     );
 
@@ -509,9 +513,9 @@ export class AiAgentSwarmService {
     const best = scored[0];
     const agent = await this.agentRepo.findOne({ where: { id: best.id } });
 
-    task.status = 'assigned';
-    task.assigned_agent_id = agent.id;
-    task.agent_scores = { [agent.id]: best.score };
+    task.status = SwarmTaskStatus.ASSIGNED;
+    task.assignedAgentId = agent.id;
+    (task.metrics as any).agentScores = { [agent.id]: best.score };
 
     const saved = await this.taskRepo.save(task);
 
@@ -521,7 +525,7 @@ export class AiAgentSwarmService {
       action: 'swarm_task.assign',
       resource_type: 'swarm_task',
       resource_id: taskId,
-      metadata: { agent_id: agent.id, score: best.score },
+      metadata: { agentId: agent.id, score: best.score },
     });
 
     return { task: saved, agent, score: best.score };
@@ -534,29 +538,29 @@ export class AiAgentSwarmService {
     result: { outputData?: Record<string, any>; success?: boolean; errorInfo?: Record<string, any> },
   ) {
     const task = await this.taskRepo.findOne({
-      where: { id: taskId, organization_id: orgId },
+      where: { id: taskId, organizationId: orgId },
     });
     if (!task) throw new NotFoundException('Task not found');
 
-    task.status = result.success !== false ? 'completed' : 'failed';
-    task.result_data = result.outputData ?? null;
-    task.completed_at = new Date();
-    if (result.errorInfo) task.error_info = result.errorInfo;
+    task.status = result.success !== false ? SwarmTaskStatus.COMPLETED : SwarmTaskStatus.FAILED;
+    (task.result as any) = { ...(task.result ?? {}), data: result.outputData ?? null };
+    (task.metrics as any).completedAt = new Date();
+    if (result.errorInfo) task.result.error = { code: 'ERROR', message: String(result.errorInfo), stack: '', retryable: false } as any;
 
     const saved = await this.taskRepo.save(task);
 
-    if (task.assigned_agent_id) {
+    if (task.assignedAgentId) {
       const agent = await this.agentRepo.findOne({
-        where: { id: task.assigned_agent_id },
+        where: { id: task.assignedAgentId },
       });
       if (agent) {
-        agent.task_count = (agent.task_count || 0) + 1;
-        if (result.success !== false) agent.success_count = (agent.success_count || 0) + 1;
-        else agent.failure_count = (agent.failure_count || 0) + 1;
-        agent.last_task_at = new Date();
-        agent.reputation_score = agentReputation(
-          agent.success_count,
-          agent.failure_count,
+        (agent as any).taskCount = ((agent as any).taskCount || 0) + 1;
+        if (result.success !== false) (agent as any).successCount = ((agent as any).successCount || 0) + 1;
+        else (agent as any).failureCount = ((agent as any).failureCount || 0) + 1;
+        (agent as any).lastTaskAt = new Date();
+        (agent as any).reputationScore = agentReputation(
+          (agent as any).successCount,
+          (agent as any).failureCount,
           agent.weight,
         );
         await this.agentRepo.save(agent);
@@ -564,7 +568,7 @@ export class AiAgentSwarmService {
     }
 
     await this.swarmRepo.increment({
-      id: task.swarm_id,
+      id: task.swarmId,
     }, result.success !== false ? 'completed_tasks' : 'failed_tasks', 1);
 
     await this.auditService.log({
@@ -573,7 +577,7 @@ export class AiAgentSwarmService {
       action: 'swarm_task.complete',
       resource_type: 'swarm_task',
       resource_id: taskId,
-      metadata: { status: task.status, agent_id: task.assigned_agent_id },
+      metadata: { status: task.status, agentId: task.assignedAgentId },
     });
 
     return saved;
@@ -583,7 +587,7 @@ export class AiAgentSwarmService {
 
   async proposeConsensus(orgId: string, actorId: string, dto: ConsensusVoteDto) {
     const task = await this.taskRepo.findOne({
-      where: { id: dto.taskId, organization_id: orgId },
+      where: { id: dto.taskId, organizationId: orgId },
     });
     if (!task) throw new NotFoundException('Task not found');
 
@@ -713,11 +717,13 @@ export class AiAgentSwarmService {
 
     const execution = this.executionRepo.create({
       organization_id: orgId,
-      swarm_id: dto.swarmId,
+      tenantId: orgId,
+      swarmId: dto.swarmId,
       name: dto.name,
-      description: dto.description ?? null,
+      description: dto.description ?? undefined,
       status: 'queued',
-      trigger_data: dto.triggerData ?? null,
+      input: dto.triggerData ?? {},
+      trigger_data: dto.triggerData ?? undefined,
       created_by: actorId,
     });
 
@@ -729,7 +735,7 @@ export class AiAgentSwarmService {
       action: 'swarm_execution.create',
       resource_type: 'swarm_execution',
       resource_id: saved.id,
-      metadata: { swarm_id: dto.swarmId },
+      metadata: { swarmId: dto.swarmId },
     });
 
     return saved;
@@ -742,8 +748,8 @@ export class AiAgentSwarmService {
     if (!swarm) throw new NotFoundException('Swarm not found');
 
     return this.executionRepo.find({
-      where: { swarm_id: swarmId },
-      order: { created_at: 'DESC' },
+      where: { swarmId: swarmId },
+      order: { createdAt: 'DESC' },
     });
   }
 
@@ -775,7 +781,7 @@ export class AiAgentSwarmService {
       to_agent_id: dto.toAgentId ?? null,
       message_type: messageType,
       priority: dto.priority || 'medium',
-      payload: dto.payload ?? null,
+      payload: dto.payload ?? undefined,
       parent_message_id: dto.parentMessageId ?? null,
       max_delivery_attempts: 3,
     });
@@ -788,7 +794,7 @@ export class AiAgentSwarmService {
       action: 'swarm_message.send',
       resource_type: 'swarm_message',
       resource_id: saved.id,
-      metadata: { swarm_id: dto.swarmId, message_type: messageType },
+      metadata: { swarmId: dto.swarmId, message_type: messageType },
     });
 
     return saved;
@@ -801,8 +807,8 @@ export class AiAgentSwarmService {
     if (!swarm) throw new NotFoundException('Swarm not found');
 
     return this.messageRepo.find({
-      where: { swarm_id: swarmId },
-      order: { created_at: 'DESC' },
+      where: { swarmId: swarmId },
+      order: { createdAt: 'DESC' },
     });
   }
 
@@ -814,30 +820,32 @@ export class AiAgentSwarmService {
     taskId: string,
   ) {
     const task = await this.taskRepo.findOne({
-      where: { id: taskId, organization_id: orgId },
+      where: { id: taskId, organizationId: orgId },
     });
     if (!task) throw new NotFoundException('Task not found');
 
     const subTasks = decomposeTask(
-      task.task_type,
-      task.input_data as Record<string, any>,
+      task.taskType,
+      task.input as Record<string, any>,
     );
 
     const created: any[] = [];
     for (const sub of subTasks) {
       const createdSub = await this.taskRepo.save(
         this.taskRepo.create({
-          organization_id: orgId,
-          swarm_id: task.swarm_id,
+          organizationId: orgId,
+          swarmId: task.swarmId,
           name: `${task.name} - ${sub.subTaskType}`,
-          description: sub.input.phase ? `Phase: ${sub.input.phase}` : null,
-          task_type: task.task_type,
+          description: sub.input.phase ? `Phase: ${sub.input.phase}` : undefined,
+          taskType: task.taskType,
           priority: task.priority,
-          status: 'pending',
-          input_data: sub.input,
-          required_capabilities: task.required_capabilities,
-          max_retries: task.max_retries,
-          created_by: actorId,
+          status: SwarmTaskStatus.PENDING,
+          input: sub.input,
+          configuration: {
+            requiredCapabilities: task.configuration?.requiredCapabilities ?? [],
+            maxRetries: task.configuration?.maxRetries ?? 3,
+          } as SwarmTask['configuration'],
+          createdById: actorId,
         }),
       );
       created.push(createdSub);
@@ -851,16 +859,16 @@ export class AiAgentSwarmService {
     taskId: string,
   ) {
     const task = await this.taskRepo.findOne({
-      where: { id: taskId, organization_id: orgId },
+      where: { id: taskId, organizationId: orgId },
     });
     if (!task) throw new NotFoundException('Task not found');
 
     // Find sibling sub-tasks (tasks with same swarm, not the root itself)
-    // In this simplified model we aggregate the task's own result_data
+    // In this simplified model we aggregate the task's own result
     const aggregated = aggregateResults([
       {
-        subTaskType: task.task_type,
-        output: task.result_data as Record<string, any>,
+        subTaskType: task.taskType,
+        output: task.result as Record<string, any>,
         success: task.status === 'completed',
       },
     ]);
@@ -877,7 +885,7 @@ export class AiAgentSwarmService {
     if (!swarm) throw new NotFoundException('Swarm not found');
 
     const agents = await this.agentRepo.find({
-      where: { swarm_id: swarmId },
+      where: { swarmId: swarmId },
     });
 
     return {
@@ -918,7 +926,7 @@ export class AiAgentSwarmService {
       .createQueryBuilder('agent')
       .select('agent.status', 'status')
       .addSelect('COUNT(*)', 'count')
-      .where('agent.organization_id = :orgId', { orgId })
+      .where('agent.organizationId = :orgId', { orgId })
       .groupBy('agent.status')
       .getRawMany();
 
@@ -926,7 +934,7 @@ export class AiAgentSwarmService {
       .createQueryBuilder('task')
       .select('task.status', 'status')
       .addSelect('COUNT(*)', 'count')
-      .where('task.organization_id = :orgId', { orgId })
+      .where('task.organizationId = :orgId', { orgId })
       .groupBy('task.status')
       .getRawMany();
 

@@ -57,7 +57,7 @@ export class MLPipelineController {
     return this.pipelineService.findPipelines(organizationId, {
       status: status as any,
       pipelineType: pipelineType as any,
-      isTemplate: isTemplate === 'true',
+      isTemplate: isTemplate !== undefined ? Boolean(isTemplate) : undefined,
       modelId,
       search,
       page: page ? Number(page) : undefined,

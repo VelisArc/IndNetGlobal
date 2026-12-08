@@ -23,7 +23,7 @@ import { User } from '../../iam/entities/user.entity';
   Role.SUPER_ADMIN,
   Role.OWNER,
   Role.ORG_ADMIN,
-  Role.RISK_MANAGER,
+  Role.THIRD_PARTY_RISK_MANAGER,
   Role.VIEWER,
 )
 export class AdvancedRiskAnalyticsController {
@@ -32,7 +32,7 @@ export class AdvancedRiskAnalyticsController {
   ) {}
 
   @Get('analytics')
-  @Roles(Role.ORG_ADMIN, Role.RISK_MANAGER, Role.VIEWER)
+  @Roles(Role.ORG_ADMIN, Role.THIRD_PARTY_RISK_MANAGER, Role.VIEWER)
   async getRiskAnalytics(
     @CurrentUser() user: User,
     @Query('category') category?: string,
@@ -63,7 +63,7 @@ export class AdvancedRiskAnalyticsController {
   }
 
   @Get('trends')
-  @Roles(Role.ORG_ADMIN, Role.RISK_MANAGER)
+  @Roles(Role.ORG_ADMIN, Role.THIRD_PARTY_RISK_MANAGER)
   async getRiskTrends(
     @CurrentUser() user: User,
     @Query('days') days?: string,
@@ -73,7 +73,7 @@ export class AdvancedRiskAnalyticsController {
   }
 
   @Get('predictions/escalations')
-  @Roles(Role.ORG_ADMIN, Role.RISK_MANAGER)
+  @Roles(Role.ORG_ADMIN, Role.THIRD_PARTY_RISK_MANAGER)
   async getPredictedEscalations(
     @CurrentUser() user: User,
     @Query('lookAheadDays') lookAheadDays?: string,
@@ -83,7 +83,7 @@ export class AdvancedRiskAnalyticsController {
   }
 
   @Get('correlation-matrix')
-  @Roles(Role.ORG_ADMIN, Role.RISK_MANAGER, Role.VIEWER)
+  @Roles(Role.ORG_ADMIN, Role.THIRD_PARTY_RISK_MANAGER, Role.VIEWER)
   async getCorrelationMatrix(
     @CurrentUser() user: User,
   ) {
@@ -91,7 +91,7 @@ export class AdvancedRiskAnalyticsController {
   }
 
   @Get('deduplication')
-  @Roles(Role.ORG_ADMIN, Role.RISK_MANAGER)
+  @Roles(Role.ORG_ADMIN, Role.THIRD_PARTY_RISK_MANAGER)
   async getDeduplicationReport(
     @CurrentUser() user: User,
   ) {
@@ -99,7 +99,7 @@ export class AdvancedRiskAnalyticsController {
   }
 
   @Post('insights/from-events')
-  @Roles(Role.ORG_ADMIN, Role.RISK_MANAGER)
+  @Roles(Role.ORG_ADMIN, Role.THIRD_PARTY_RISK_MANAGER)
   async generateInsightsFromEvents(
     @CurrentUser() user: User,
     @Body() body: { eventTypes?: string[] },

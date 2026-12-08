@@ -14,7 +14,8 @@ type SelectOptionInput = SelectOption | string | number;
 interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> {
   label?: string;
   error?: string;
-  options?: SelectOptionInput[];
+  /** Accepts readonly arrays so `as const` option lists can be passed inline. */
+  options?: readonly SelectOptionInput[];
   placeholder?: string;
   children?: React.ReactNode;
   /** Controlled value (Radix-style API). */

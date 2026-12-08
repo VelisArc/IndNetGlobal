@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsObject, IsArray, IsNumber, IsBoolean } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsObject, IsArray, IsNumber, IsBoolean, Length } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateControlPlanDto {

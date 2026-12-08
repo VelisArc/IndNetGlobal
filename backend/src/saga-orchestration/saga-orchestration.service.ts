@@ -303,7 +303,12 @@ export class SagaOrchestrationService {
       'X-Idempotency-Key': stepExecutionIdempotencyKey(input, stepDef),
     };
 
-    const request$ = this.http.request(method, url, { body: input, headers }).pipe(
+    const request$ = this.http.request({
+      method,
+      url,
+      data: input,
+      headers,
+    }).pipe(
       timeout(STEP_TIMEOUT_MS),
       catchError((err) => {
         throw err;
@@ -384,8 +389,10 @@ export class SagaOrchestrationService {
       const endpoint = stepDef.compensationEndpoint.replace(':id', step.output?.id ?? saga.entity_id ?? '');
       const url = `${baseUrl}${endpoint}`;
       const response = await firstValueFrom(
-        this.http.request(stepDef.compensationMethod?.toLowerCase() as 'post' | 'put' | 'patch' | 'delete', url, {
-          body: { saga_id: saga.id, step_name: step.step_name, original_output: step.output },
+        this.http.request({
+          method: stepDef.compensationMethod?.toLowerCase() as 'post' | 'put' | 'patch' | 'delete',
+          url,
+          data: { saga_id: saga.id, step_name: step.step_name, original_output: step.output },
           headers: { 'Content-Type': 'application/json', 'X-Saga-Id': saga.id, 'X-Step-Id': step.id },
         }).pipe(timeout(STEP_TIMEOUT_MS)),
       );
@@ -561,13 +568,13 @@ export class SagaOrchestrationService {
     await this.stepRepo.save(step);
 
     if (dto.force_compensate || saga.auto_compensate) {
-      return this.compensateSaga(saga.id, organizationId, dto.step_name, actorId, dto.error?.message ?? 'Step failed');
+      return this.compensateSaga(saga.id, organizationId, dto.step_name, actorId, String(dto.error?.message ?? 'Step failed'));
     }
 
     saga.status = SagaStatus.FAILED;
     saga.error = { message: dto.error?.message ?? 'step failed', failedStep: dto.step_name };
     await this.sagaRepo.save(saga);
-    await this.appendHistory(saga.id, 'saga.failed', actorId, SagaStatus.RUNNING, SagaStatus.FAILED, dto.error?.message);
+    await this.appendHistory(saga.id, 'saga.failed', actorId, SagaStatus.RUNNING, SagaStatus.FAILED, String(dto.error?.message));
 
     return this.toView(await this.sagaRepo.findOneBy({ id: saga.id }));
   }

@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   Index,
 } from 'typeorm';
+import type { ImportEntityType } from './data-import-template.entity';
 
 export const DATA_IMPORT_JOB_STATUSES = [
   'pending',
@@ -36,7 +37,7 @@ export class DataImportJob {
   template_id: string;
 
   @Column({ length: 100 })
-  entity_type: string;
+  entity_type: ImportEntityType;
 
   @Column({ length: 300 })
   file_name: string;
@@ -79,4 +80,7 @@ export class DataImportJob {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ name: 'rows', type: 'jsonb', nullable: true })
+  rows: any;
 }

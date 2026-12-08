@@ -17,7 +17,7 @@ import { Role } from '../auth/dto/login.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../iam/entities/user.entity';
 import { AiAgentSwarmService } from './ai-agent-swarm.service';
-import { SWARM_AGENT_STATUS } from './entities/swarm-agent.entity';
+import { SwarmAgentStatus } from './entities/swarm-agent.entity';
 import { SWARM_MESSAGE_TYPE, SWARM_MESSAGE_PRIORITY } from './entities/swarm-message.entity';
 import type {
   CreateSwarmDto,
@@ -25,6 +25,7 @@ import type {
   CreateTaskDto,
   ConsensusVoteDto,
 } from './ai-agent-swarm.service';
+import { SWARM_AGENT_STATUS } from './entities/swarm-agent.entity';
 
 @Controller('api/v1/private/ai-agent-swarm')
 @UseGuards(JwtAuthGuard, RolesGuard)

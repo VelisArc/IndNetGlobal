@@ -52,7 +52,20 @@ export class I18nLocalizationController {
   @Post('locales')
   @ApiOperation({ summary: 'Create a new locale' })
   @ApiResponse({ status: 201, type: LocaleEntity })
-  async createLocale(@Request() req: any, @Body() data: Partial<LocaleEntity>) {
+  async createLocale(
+    @Request() req: any,
+    @Body()
+    data: {
+      code: string;
+      name: string;
+      nativeName?: string;
+      fallbackCode?: string;
+      formatting?: Record<string, any>;
+      metadata?: Record<string, any>;
+      isDefault?: boolean;
+      isRtl?: boolean;
+    },
+  ) {
     const organizationId = getOrganizationId(req);
     const userId = getUserId(req);
     return this.service.createLocale(organizationId, userId, data);
@@ -107,7 +120,18 @@ export class I18nLocalizationController {
   @Post('projects')
   @ApiOperation({ summary: 'Create a new translation project' })
   @ApiResponse({ status: 201, type: TranslationProjectEntity })
-  async createProject(@Request() req: any, @Body() data: Partial<TranslationProjectEntity>) {
+  async createProject(
+    @Request() req: any,
+    @Body()
+    data: {
+      name: string;
+      description?: string;
+      sourceLocales?: string[];
+      targetLocales?: string[];
+      settings?: Record<string, any>;
+      metadata?: Record<string, any>;
+    },
+  ) {
     const organizationId = getOrganizationId(req);
     const userId = getUserId(req);
     return this.service.createProject(organizationId, userId, data);
@@ -148,7 +172,12 @@ export class I18nLocalizationController {
   async createNamespace(
     @Request() req: any,
     @Param('projectId') projectId: string,
-    @Body() data: Partial<TranslationNamespaceEntity>,
+    @Body()
+    data: {
+      name: string;
+      description?: string;
+      metadata?: Record<string, any>;
+    },
   ) {
     const organizationId = getOrganizationId(req);
     const userId = getUserId(req);
@@ -174,7 +203,16 @@ export class I18nLocalizationController {
   async createKey(
     @Request() req: any,
     @Param('namespaceId') namespaceId: string,
-    @Body() data: Partial<TranslationKeyEntity>,
+    @Body()
+    data: {
+      key: string;
+      description?: string;
+      context?: string;
+      metadata?: Record<string, any>;
+      tags?: string[];
+      isPlural?: boolean;
+      pluralForms?: Record<string, any>;
+    },
   ) {
     const organizationId = getOrganizationId(req);
     const userId = getUserId(req);
@@ -296,7 +334,16 @@ export class I18nLocalizationController {
   @Post('glossaries')
   @ApiOperation({ summary: 'Create a new glossary' })
   @ApiResponse({ status: 201, type: GlossaryEntity })
-  async createGlossary(@Request() req: any, @Body() data: Partial<GlossaryEntity>) {
+  async createGlossary(
+    @Request() req: any,
+    @Body()
+    data: {
+      name: string;
+      description?: string;
+      locales?: string[];
+      metadata?: Record<string, any>;
+    },
+  ) {
     const organizationId = getOrganizationId(req);
     const userId = getUserId(req);
     return this.service.createGlossary(organizationId, userId, data);
@@ -319,7 +366,17 @@ export class I18nLocalizationController {
   async addGlossaryTerm(
     @Request() req: any,
     @Param('glossaryId') glossaryId: string,
-    @Body() data: Partial<GlossaryTermEntity>,
+    @Body()
+    data: {
+      sourceTerm: string;
+      sourceLocale: string;
+      translations: Record<string, string>;
+      definition?: string;
+      context?: string;
+      metadata?: Record<string, any>;
+      caseSensitive?: boolean;
+      exactMatch?: boolean;
+    },
   ) {
     const organizationId = getOrganizationId(req);
     const userId = getUserId(req);

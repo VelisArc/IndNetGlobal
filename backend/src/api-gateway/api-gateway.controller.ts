@@ -177,9 +177,9 @@ export class ApiGatewayController {
     @Query('route_id') routeId?: string,
     @Query('route_path') routePath?: string,
     @Query('method') method?: string,
-    @Query('min_status') minStatus?: number,
-    @Query('max_status') maxStatus?: number,
-    @Query('limit') limit?: number,
+    @Query('min_status') minStatus?: string,
+    @Query('max_status') maxStatus?: string,
+    @Query('limit') limit?: string,
   ) {
     return this.service.getRequestLogs(req.user.organization_id, {
       route_id: routeId,

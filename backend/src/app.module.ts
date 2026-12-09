@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { reconcileSchema } from './database/schema-reconciler';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
@@ -754,6 +755,38 @@ import { CalibrationModule } from './calibration/calibration.module';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
+    }),
+    BullModule.forRootAsync({
+      useFactory: () => {
+        const redisUrl = process.env.REDIS_URL;
+        if (redisUrl) {
+          const parsed = new URL(redisUrl);
+          return {
+            connection: {
+              host: parsed.hostname || '127.0.0.1',
+              port: parsed.port ? parseInt(parsed.port, 10) : 6379,
+              username: parsed.username
+                ? decodeURIComponent(parsed.username)
+                : undefined,
+              password: parsed.password
+                ? decodeURIComponent(parsed.password)
+                : undefined,
+              db:
+                parsed.pathname && parsed.pathname.length > 1
+                  ? parseInt(parsed.pathname.slice(1), 10)
+                  : undefined,
+              tls: parsed.protocol === 'rediss:' ? {} : undefined,
+            },
+          };
+        }
+        return {
+          connection: {
+            host: process.env.REDIS_HOST || '127.0.0.1',
+            port: parseInt(process.env.REDIS_PORT || '6379', 10),
+            password: process.env.REDIS_PASSWORD || undefined,
+          },
+        };
+      },
     }),
     TypeOrmModule.forRootAsync({
       useFactory: () => databaseConfig,

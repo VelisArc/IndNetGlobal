@@ -112,12 +112,16 @@ export class CrossModuleIntelligenceEngineService
   ) {}
 
   async onModuleInit() {
-    await this.initializeModuleDataSources();
-    await this.loadActiveModels();
-    await this.loadSubscriptions();
-    await this.startRealTimeProcessing();
-    this.isInitialized = true;
-    this.logger.log('Cross-Module Intelligence Engine initialized');
+    try {
+      await this.initializeModuleDataSources();
+      await this.loadActiveModels();
+      await this.loadSubscriptions();
+      await this.startRealTimeProcessing();
+      this.isInitialized = true;
+      this.logger.log('Cross-Module Intelligence Engine initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async onModuleDestroy() {

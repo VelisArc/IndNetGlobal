@@ -78,8 +78,12 @@ export class AlertingService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.loadAlertRules();
-    this.logger.log('AlertingService initialized');
+    try {
+      await this.loadAlertRules();
+      this.logger.log('AlertingService initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async loadAlertRules() {

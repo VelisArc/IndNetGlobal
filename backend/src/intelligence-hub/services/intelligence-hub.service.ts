@@ -101,8 +101,12 @@ export class IntelligenceHubService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.initializeDefaultModules();
-    this.logger.log('Intelligence Hub initialized with cross-module orchestration');
+    try {
+      await this.initializeDefaultModules();
+      this.logger.log('Intelligence Hub initialized with cross-module orchestration');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   // ========================================================================

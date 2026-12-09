@@ -59,8 +59,12 @@ export class AiInsightEngineService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
-    await this.loadModels();
-    this.logger.log('AI Insight Engine initialized with multi-modal insight generation');
+    try {
+      await this.loadModels();
+      this.logger.log('AI Insight Engine initialized with multi-modal insight generation');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private registerInsightGenerators(): void {

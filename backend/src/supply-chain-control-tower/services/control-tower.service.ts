@@ -126,9 +126,13 @@ export class ControlTowerService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    this.registerKPICalculators();
-    await this.loadDashboards();
-    this.logger.log('Supply Chain Control Tower Service initialized');
+    try {
+      this.registerKPICalculators();
+      await this.loadDashboards();
+      this.logger.log('Supply Chain Control Tower Service initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private registerKPICalculators() {

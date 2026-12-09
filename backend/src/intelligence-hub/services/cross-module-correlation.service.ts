@@ -57,8 +57,12 @@ export class CrossModuleCorrelationService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.loadActiveRules();
-    this.logger.log(`Loaded ${this.activeRules.size} active correlation rules`);
+    try {
+      await this.loadActiveRules();
+      this.logger.log(`Loaded ${this.activeRules.size} active correlation rules`);
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async loadActiveRules(): Promise<void> {

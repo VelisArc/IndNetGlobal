@@ -105,8 +105,12 @@ export class ContractIntelligenceService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.initializeClauseLibrary();
-    this.logger.log('Contract Intelligence Platform initialized');
+    try {
+      await this.initializeClauseLibrary();
+      this.logger.log('Contract Intelligence Platform initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async initializeClauseLibrary(): Promise<void> {

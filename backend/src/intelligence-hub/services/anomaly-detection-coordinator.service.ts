@@ -64,9 +64,13 @@ export class AnomalyDetectionCoordinatorService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.loadDetectionConfigs();
-    await this.loadModelEndpoints();
-    this.logger.log(`Anomaly Detection Coordinator initialized with ${this.detectionConfigs.size} module configs`);
+    try {
+      await this.loadDetectionConfigs();
+      await this.loadModelEndpoints();
+      this.logger.log(`Anomaly Detection Coordinator initialized with ${this.detectionConfigs.size} module configs`);
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async loadDetectionConfigs(): Promise<void> {

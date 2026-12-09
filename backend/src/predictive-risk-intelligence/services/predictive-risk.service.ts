@@ -116,8 +116,12 @@ export class PredictiveRiskIntelligenceService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.loadActiveModels();
-    this.logger.log('Predictive Risk Intelligence Service initialized');
+    try {
+      await this.loadActiveModels();
+      this.logger.log('Predictive Risk Intelligence Service initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async loadActiveModels() {

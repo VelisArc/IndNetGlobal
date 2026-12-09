@@ -50,8 +50,12 @@ export class EmbeddingService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.initializeDefaultModels();
-    this.logger.log('EmbeddingService initialized');
+    try {
+      await this.initializeDefaultModels();
+      this.logger.log('EmbeddingService initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async initializeDefaultModels() {

@@ -100,8 +100,12 @@ export class AutonomousProcurementService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.loadActivePolicies();
-    this.logger.log('Autonomous Procurement Service initialized');
+    try {
+      await this.loadActivePolicies();
+      this.logger.log('Autonomous Procurement Service initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async loadActivePolicies() {

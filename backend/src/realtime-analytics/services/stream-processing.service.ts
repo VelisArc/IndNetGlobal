@@ -43,9 +43,13 @@ export class StreamProcessingService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit() {
-    this.registerBuiltinOperators();
-    await this.startActiveStreams();
-    this.logger.log('StreamProcessingService initialized');
+    try {
+      this.registerBuiltinOperators();
+      await this.startActiveStreams();
+      this.logger.log('StreamProcessingService initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async onModuleDestroy() {

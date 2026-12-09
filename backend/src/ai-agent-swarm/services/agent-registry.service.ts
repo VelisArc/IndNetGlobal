@@ -36,9 +36,13 @@ export class AgentRegistryService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.registerBuiltInTemplates();
-    await this.loadActiveAgents();
-    this.logger.log('Agent Registry initialized');
+    try {
+      await this.registerBuiltInTemplates();
+      await this.loadActiveAgents();
+      this.logger.log('Agent Registry initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async registerBuiltInTemplates(): Promise<void> {

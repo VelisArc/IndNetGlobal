@@ -94,8 +94,12 @@ export class ScenarioPlannerService implements OnModuleInit {
   }
 
   async onModuleInit() {
-    this.logger.log('Supply Chain Scenario Planner Service initialized');
-    await this.loadDefaultTemplates();
+    try {
+      this.logger.log('Supply Chain Scenario Planner Service initialized');
+      await this.loadDefaultTemplates();
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   // ============================================================

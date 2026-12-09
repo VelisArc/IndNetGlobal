@@ -30,8 +30,12 @@ export class TopologyManagerService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.registerBuiltInTopologies();
-    this.logger.log('Topology Manager initialized');
+    try {
+      await this.registerBuiltInTopologies();
+      this.logger.log('Topology Manager initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async registerBuiltInTopologies(): Promise<void> {
@@ -209,6 +213,7 @@ export class TopologyManagerService implements OnModuleInit {
     }
 
     Object.assign(topology, {
+      tenantId: topology.tenantId || 'system',
       name: template.name,
       description: template.description,
       type: template.type,

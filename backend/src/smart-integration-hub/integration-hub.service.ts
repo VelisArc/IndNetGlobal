@@ -49,7 +49,11 @@ export class IntegrationHubService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.seedPrebuiltConnectors();
+    try {
+      await this.seedPrebuiltConnectors();
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   // ========================================================================

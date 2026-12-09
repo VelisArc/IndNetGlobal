@@ -86,8 +86,12 @@ export class VectorSearchService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.initializeDefaultIndexes();
-    this.logger.log('VectorSearchService initialized');
+    try {
+      await this.initializeDefaultIndexes();
+      this.logger.log('VectorSearchService initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async initializeDefaultIndexes() {

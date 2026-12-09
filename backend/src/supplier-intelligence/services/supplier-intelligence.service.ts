@@ -96,8 +96,12 @@ export class SupplierIntelligenceService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    this.logger.log('Supplier Intelligence Service initialized');
-    await this.warmUpCache();
+    try {
+      this.logger.log('Supplier Intelligence Service initialized');
+      await this.warmUpCache();
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async warmUpCache() {

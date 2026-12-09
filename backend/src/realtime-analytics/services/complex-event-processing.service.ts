@@ -64,8 +64,12 @@ export class ComplexEventProcessingService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.loadActivePatterns();
-    this.logger.log('ComplexEventProcessingService initialized');
+    try {
+      await this.loadActivePatterns();
+      this.logger.log('ComplexEventProcessingService initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async loadActivePatterns() {

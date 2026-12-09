@@ -48,8 +48,12 @@ export class ConnectorRegistryService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    await this.registerBuiltInConnectors();
-    this.logger.log('Connector Registry initialized');
+    try {
+      await this.registerBuiltInConnectors();
+      this.logger.log('Connector Registry initialized');
+    } catch (error) {
+      this.logger.warn(`Non-fatal onModuleInit error: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async registerBuiltInConnectors(): Promise<void> {

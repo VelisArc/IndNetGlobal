@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { AuctionController } from './auction.controller';
 import { AuctionService } from './auction.service';
 import {
@@ -20,7 +19,6 @@ import {
       AuctionBid,
       AuctionEvent,
     ]),
-    ScheduleModule.forRoot(),
   ],
   controllers: [AuctionController],
   providers: [AuctionService],

@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { HttpModule } from '@nestjs/axios';
 
@@ -38,7 +37,6 @@ import { UtilsModule } from '../utils/utils.module';
       User,
       Supplier,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     HttpModule,
     forwardRef(() => AuthModule),

@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { ScenarioPlannerService } from './services/scenario-planner.service';
@@ -38,7 +37,6 @@ import { CrossModuleIntelligenceModule } from '../cross-module-intelligence/cros
       Organization,
       User,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     forwardRef(() => AuthModule),
     forwardRef(() => AuditModule),

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { FinancialManagementService } from './services/financial-management.service';
 import { FinancialManagementController } from './controllers/financial-management.controller';
@@ -24,7 +23,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     TypeOrmModule.forFeature([
       FMChartOfAccount,

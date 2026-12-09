@@ -21,7 +21,6 @@ import { ModelGovernanceService } from './services/model-governance.service';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { DomainEventsModule } from '../events/domain-events.module';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
@@ -40,7 +39,6 @@ import { ConfigModule } from '@nestjs/config';
     AuditModule,
     NotificationsModule,
     DomainEventsModule,
-    ScheduleModule.forRoot(),
     EventEmitterModule,
     HttpModule,
     ConfigModule,

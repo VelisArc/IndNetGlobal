@@ -4,6 +4,7 @@ import { reconcileSchema } from './database/schema-reconciler';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bullmq';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
@@ -755,6 +756,11 @@ import { CalibrationModule } from './calibration/calibration.module';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
+    }),
+    ScheduleModule.forRoot({
+      cronJobs: process.env.DISABLE_SCHEDULERS !== 'true',
+      intervals: process.env.DISABLE_SCHEDULERS !== 'true',
+      timeouts: process.env.DISABLE_SCHEDULERS !== 'true',
     }),
     BullModule.forRootAsync({
       useFactory: () => {

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import {
@@ -40,7 +39,6 @@ import { ProcurementModule } from '../procurement/procurement.module';
       ForecastInput,
       OptimizationResult,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule,
     AuditModule,
     NotificationsModule,

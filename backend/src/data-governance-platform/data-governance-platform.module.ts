@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { DataGovernancePlatformService } from './data-governance-platform.service';
@@ -27,7 +26,6 @@ import { ActivityModule } from '../activity/activity.module';
       DataLineage,
       DataClassificationRecord,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     forwardRef(() => AuthModule),
     forwardRef(() => IamModule),

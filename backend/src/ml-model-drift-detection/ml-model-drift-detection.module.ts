@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { MlModel } from './entities/ml-model.entity';
@@ -23,7 +22,6 @@ import { MlModelDriftController } from './controllers/ml-model-drift.controller'
       Organization,
       User,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule,
   ],
   controllers: [MlModelDriftController],

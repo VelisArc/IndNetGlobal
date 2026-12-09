@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ProcurementIntelligenceService } from './procurement-intelligence.service';
 import { ProcurementIntelligenceController } from './procurement-intelligence.controller';
@@ -13,7 +12,6 @@ import { ActivityModule } from '../activity/activity.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     EventEmitterModule,
     TypeOrmModule.forFeature([
       ProcurementIntelligenceInsight,

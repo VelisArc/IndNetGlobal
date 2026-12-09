@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { SagaOrchestrationService } from './saga-orchestration.service';
 import { SagaOrchestrationController } from './saga-orchestration.controller';
@@ -21,7 +20,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
   imports: [
     TypeOrmModule.forFeature([SagaInstance, SagaStepExecution, SagaCompensationLog, Organization, User]),
     HttpModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     ActivityModule,
     DomainEventsModule,

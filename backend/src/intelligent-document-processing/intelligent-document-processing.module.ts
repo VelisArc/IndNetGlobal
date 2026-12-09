@@ -2,7 +2,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import {
   IDPProcessingJob,
@@ -46,7 +45,6 @@ import { AuthModule } from '../auth/auth.module';
       Contract,
     ]),
     EventEmitterModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     forwardRef(() => MLAnalyticsModule),

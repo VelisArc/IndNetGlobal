@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import {
   GRCRegulation,
@@ -39,7 +38,6 @@ import { AdvancedAnalyticsPlatformModule } from '../advanced-analytics-platform/
       GRCBusinessContinuity,
     ]),
     HttpModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     AuthModule,

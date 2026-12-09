@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { Session } from '../auth/entities/session.entity';
 import { PasswordReset } from '../auth/entities/password-reset.entity';
 import { EmailVerification } from '../auth/entities/email-verification.entity';
@@ -11,7 +10,6 @@ import { RecurringInvoiceService } from './recurring-invoice.service';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([
       Session,
       PasswordReset,

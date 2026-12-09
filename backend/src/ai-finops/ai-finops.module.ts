@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
@@ -10,7 +9,6 @@ import { AiFinopsScheduler } from './ai-finops.scheduler';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     AuditModule,
     WebhooksModule,
     TypeOrmModule.forFeature([AiUsageRecord, AiBudget, AiCostAlert]),

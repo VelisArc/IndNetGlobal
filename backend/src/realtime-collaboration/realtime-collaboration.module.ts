@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { RealtimeCollaborationService } from './services/realtime-collaboration.service';
 import { RealtimeCollaborationController } from './controllers/realtime-collaboration.controller';
@@ -28,7 +27,6 @@ import {
       CollaborationWhiteboard,
       CollaborationChatMessage,
     ]),
-    ScheduleModule.forRoot(),
   ],
   controllers: [RealtimeCollaborationController],
   providers: [RealtimeCollaborationService],

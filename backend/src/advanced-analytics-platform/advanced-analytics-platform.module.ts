@@ -1,6 +1,5 @@
 import { Module, Global, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { HttpModule } from '@nestjs/axios';
 
@@ -83,7 +82,6 @@ import { AdvancedAnalyticsPlatformController } from './advanced-analytics-platfo
       AnalyticsMLModel,
       AnalyticsSemanticLayer,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     HttpModule,
     forwardRef(() => AuthModule),

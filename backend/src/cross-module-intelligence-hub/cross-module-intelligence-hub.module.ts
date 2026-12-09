@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { HttpModule } from '@nestjs/axios';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
@@ -26,7 +25,6 @@ import { CrossModuleIntelligenceHubController } from './controllers/cross-module
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     HttpModule.register({ timeout: 30000, maxRedirects: 0 }),
     EventEmitterModule.forRoot(),
     TypeOrmModule.forFeature([

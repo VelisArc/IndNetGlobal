@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { SupplyChainNode } from './entities/supply-chain-node.entity';
 import { SupplyChainEdge } from './entities/supply-chain-edge.entity';
@@ -32,7 +31,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
       User,
     ]),
     EventEmitterModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     forwardRef(() => ProcurementModule),

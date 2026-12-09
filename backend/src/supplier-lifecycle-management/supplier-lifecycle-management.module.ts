@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { SupplierLifecycleManagementService } from './services/supplier-lifecycle-management.service';
@@ -47,7 +46,6 @@ import { RiskModule } from '../risk/risk.module';
       SupplierContract,
       SupplierExit,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     forwardRef(() => AuthModule),
     forwardRef(() => IamModule),

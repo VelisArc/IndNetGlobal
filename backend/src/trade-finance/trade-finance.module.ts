@@ -1,6 +1,5 @@
 ﻿import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { TradeFinanceService } from './trade-finance.service';
 import { TradeFinanceController } from './trade-finance.controller';
@@ -40,7 +39,6 @@ import { RiskModule } from '../risk/risk.module';
       TaxInvoice,
       SupplierProfile,
     ]),
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     AiIntelligenceModule,

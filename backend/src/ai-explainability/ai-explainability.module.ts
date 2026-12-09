@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { ExplainabilityController } from './ai-explainability.controller';
@@ -36,7 +35,6 @@ import { AiModelRegistryModule } from '../ai-model-registry/ai-model-registry.mo
       timeout: 300000,
       maxRedirects: 5,
     }),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     forwardRef(() => AuthModule),
     forwardRef(() => AuditModule),

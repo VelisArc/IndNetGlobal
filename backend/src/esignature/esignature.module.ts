@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EsignatureController } from './esignature.controller';
 import { EsignatureService } from './services/esignature.service';
 import { SignatureRequest } from './entities/signature-request.entity';
@@ -16,7 +15,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([
       SignatureRequest,
       Signature,

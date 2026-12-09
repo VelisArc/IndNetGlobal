@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { HttpModule } from '@nestjs/axios';
 
@@ -29,7 +28,6 @@ import { EventStreamingPlatformV2Controller } from './controllers/event-streamin
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     HttpModule,
     TypeOrmModule.forFeature([

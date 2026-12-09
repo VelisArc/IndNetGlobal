@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { MarketplaceAdvancedService } from './marketplace-advanced.service';
 import { MarketplaceAdvancedController } from './marketplace-advanced.controller';
@@ -39,7 +38,6 @@ import { AiIntelligenceModule } from '../ai-intelligence/ai-intelligence.module'
       Product,
       SupplierProfile,
     ]),
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     AiIntelligenceModule,

@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { HttpModule } from '@nestjs/axios';
 
@@ -33,7 +32,6 @@ import { AiContentGenerationController } from './ai-content-generation.controlle
       ContentAsset,
       ContentReview,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     HttpModule,
     forwardRef(() => AuthModule),

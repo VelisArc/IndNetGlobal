@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { RiskRadarService } from './risk-radar.service';
@@ -22,7 +21,6 @@ import { AiDecisionIntelligenceModule } from '../ai-decision-intelligence/ai-dec
 @Module({
   imports: [
     TypeOrmModule.forFeature([RiskRadarRisk, RiskRadarIndicator, RiskRadarAssessment, RiskWatchlist, RiskWatchlistItem, RiskMitigationAction, Organization, User]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuditModule,
     NotificationsModule,

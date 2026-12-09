@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { HttpModule } from '@nestjs/axios';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
@@ -42,7 +41,6 @@ import { CustomAdapter } from './providers/custom.adapter';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     HttpModule,
     TypeOrmModule.forFeature([
       IntegrationConnector,

@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { HttpModule } from '@nestjs/axios';
 
@@ -35,7 +34,6 @@ import { AdvancedDocumentIntelligenceController } from './advanced-document-inte
       DocumentClassification,
       DocumentValidation,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     HttpModule,
     forwardRef(() => AuthModule),

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { MLAnalyticsService } from './services/ml-analytics.service';
 import { MLAnalyticsController } from './controllers/ml-analytics.controller';
 import {
@@ -18,7 +17,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([
       MLModel,
       MLPrediction,

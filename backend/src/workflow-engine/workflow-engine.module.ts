@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
-import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -35,7 +34,6 @@ import { WorkflowEngineService } from './services/workflow-engine.service';
  */
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     HttpModule.register({ timeout: 30_000, maxRedirects: 0 }),
     TypeOrmModule.forFeature([
       WorkflowDefinition,

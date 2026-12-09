@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { CircularEconomyService } from './circular-economy.service';
@@ -27,7 +26,6 @@ import { IamModule } from '../iam/iam.module';
       Product,
       SupplierProfile,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuthModule,
     AuditModule,

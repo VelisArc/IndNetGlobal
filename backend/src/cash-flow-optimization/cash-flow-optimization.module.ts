@@ -2,7 +2,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import {
   CashFlowForecast,
@@ -37,7 +36,6 @@ import { AuthModule } from '../auth/auth.module';
       PurchaseOrder,
     ]),
     EventEmitterModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     forwardRef(() => MLAnalyticsModule),

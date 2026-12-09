@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import {
   MLModel,
@@ -40,7 +39,6 @@ import { AdvancedAnalyticsPlatformModule } from '../advanced-analytics-platform/
       MLComputeResource,
     ]),
     HttpModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     AuthModule,

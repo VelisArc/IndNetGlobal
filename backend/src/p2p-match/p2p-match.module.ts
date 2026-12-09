@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { P2PMatchController } from './p2p-match.controller';
 import { P2PMatchService } from './services/p2p-match.service';
 import { SupplierInvoice } from './entities/supplier-invoice.entity';
@@ -18,7 +17,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([
       SupplierInvoice,
       P2PMatch,

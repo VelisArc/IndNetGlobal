@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { CategoryManagementService } from './services/category-management.service';
@@ -45,7 +44,6 @@ import { ActivityModule } from '../activity/activity.module';
       CategoryRiskAssessment,
       CategorySavingsTracker,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     forwardRef(() => AuthModule),
     forwardRef(() => IamModule),

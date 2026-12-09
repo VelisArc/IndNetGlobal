@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -12,7 +11,6 @@ import { CalEvent, CalInstrument, CalOotAssessment } from './entities';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([CalInstrument, CalEvent, CalOotAssessment]),
     AuditModule,
     QualityModule,

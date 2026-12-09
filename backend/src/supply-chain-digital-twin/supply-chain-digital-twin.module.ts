@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
@@ -26,7 +25,6 @@ import { AdvancedOptimizationService } from './services/advanced-optimization.se
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([
       SCDTNetworkNode,
       SCDTNetworkEdge,

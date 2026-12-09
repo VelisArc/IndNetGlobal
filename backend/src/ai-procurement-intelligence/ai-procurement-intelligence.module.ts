@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { AiProcurementIntelligenceService } from './ai-procurement-intelligence.service';
 import { AiProcurementIntelligenceController } from './ai-procurement-intelligence.controller';
@@ -82,7 +81,6 @@ import { Dispute } from '../dispute/entities/dispute.entity';
       Dispute,
     ]),
     EventEmitterModule.forRoot(),
-    ScheduleModule.forRoot(),
     forwardRef(() => CatalogModule),
     forwardRef(() => ProcurementModule),
     forwardRef(() => SupplierIntelligenceModule),

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { HttpModule } from '@nestjs/axios';
 
 import { DeveloperPlatformService } from './developer-platform.service';
@@ -44,7 +43,6 @@ import { AuthModule } from '../auth/auth.module';
       Organization,
       User,
     ]),
-    ScheduleModule.forRoot(),
     HttpModule,
     AuditModule,
     NotificationsModule,

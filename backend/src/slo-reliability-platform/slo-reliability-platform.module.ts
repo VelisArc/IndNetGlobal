@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ServiceLevelObjective, SLOMeasurement } from './entities';
@@ -13,7 +12,6 @@ import { SloReliabilityPlatformScheduler } from './slo-reliability-platform.sche
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     DecisionRegisterModule,
     TypeOrmModule.forFeature([
       ServiceLevelObjective,

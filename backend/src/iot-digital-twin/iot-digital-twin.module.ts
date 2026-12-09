@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import {
   IoTDevice,
@@ -38,7 +37,6 @@ import { MLOpsPlatformModule } from '../mlops-platform/mlops-platform.module';
       IoTFleetManagement,
     ]),
     HttpModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     AuthModule,

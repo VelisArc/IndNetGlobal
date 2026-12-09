@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpModule } from '@nestjs/axios';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { IpaController } from './intelligent-process-automation.controller';
@@ -34,7 +33,6 @@ import { ActivityModule } from '../activity/activity.module';
       timeout: 600000,
       maxRedirects: 5,
     }),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     forwardRef(() => AuthModule),
     forwardRef(() => AuditModule),

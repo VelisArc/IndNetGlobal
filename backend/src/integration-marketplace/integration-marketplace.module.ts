@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { HttpModule } from '@nestjs/axios';
 
 import { IntegrationMarketplaceService } from './services/integration-marketplace.service';
@@ -29,7 +28,6 @@ import {
       IntegrationFlowExecution,
       IntegrationMarketplaceTemplate,
     ]),
-    ScheduleModule.forRoot(),
     HttpModule,
     NotificationsModule,
     forwardRef(() => IntegrationConnectorsModule),

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { TradeComplianceService } from './trade-compliance.service';
 import { TradeComplianceController } from './trade-compliance.controller';
@@ -36,7 +35,6 @@ import { WebhooksModule } from '../webhooks/webhooks.module';
       Organization,
       User,
     ]),
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     ActivityModule,

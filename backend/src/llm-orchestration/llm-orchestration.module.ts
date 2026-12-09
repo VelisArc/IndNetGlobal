@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { LLMEntities } from './entities/llm-orchestration.entity';
@@ -15,7 +14,6 @@ import { IamModule } from '../iam/iam.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature(LLMEntities),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuthModule,
     AuditModule,

@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { AdvancedContractIntelligenceService } from './services/advanced-contract-intelligence.service';
 import { AdvancedContractIntelligenceController } from './controllers/advanced-contract-intelligence.controller';
@@ -14,7 +13,6 @@ import { IamModule } from '../iam/iam.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature(AdvancedContractIntelligenceEntities),
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     forwardRef(() => LLMOrchestrationModule),

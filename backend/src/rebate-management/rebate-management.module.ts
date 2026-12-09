@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
@@ -16,7 +15,6 @@ import { RebateManagementService } from './rebate-management.service';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     AuditModule,
     TypeOrmModule.forFeature([
       RebateProgram,

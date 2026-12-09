@@ -1,6 +1,5 @@
 ﻿import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MulterModule } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
@@ -21,7 +20,6 @@ import { StorageModule } from '../storage/storage.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature([Document, Organization, User]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     MulterModule.register({
       storage: diskStorage({

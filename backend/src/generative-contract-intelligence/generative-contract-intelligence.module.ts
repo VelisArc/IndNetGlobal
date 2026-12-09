@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { GCIEntities } from './entities/generative-contract-intelligence.entity';
@@ -16,7 +15,6 @@ import { LLMOrchestrationModule } from '../llm-orchestration/llm-orchestration.m
 @Module({
   imports: [
     TypeOrmModule.forFeature(GCIEntities),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuthModule,
     AuditModule,

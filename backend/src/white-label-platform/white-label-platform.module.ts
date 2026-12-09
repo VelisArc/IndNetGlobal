@@ -1,6 +1,5 @@
 import { Module, Global } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { WhiteLabelPlatformService } from './services/white-label-platform.service';
@@ -39,7 +38,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
       BillingPlanEntity,
       TenantSubscriptionEntity,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuthModule,
     NotificationsModule,

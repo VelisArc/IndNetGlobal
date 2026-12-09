@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { SmartContractAudit } from './entities/smart-contract-audit.entity';
 import { ContractVulnerability } from './entities/contract-vulnerability.entity';
@@ -27,7 +26,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
       User,
     ]),
     EventEmitterModule,
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
   ],

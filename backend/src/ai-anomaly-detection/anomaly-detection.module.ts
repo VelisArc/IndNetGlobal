@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import {
   AnomalyDetectionRule,
   AnomalyRecord,
@@ -12,7 +11,6 @@ import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([
       AnomalyDetectionRule,
       AnomalyRecord,

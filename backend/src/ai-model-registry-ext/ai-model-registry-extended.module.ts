@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { AiModelRegistryExtendedService } from './ai-model-registry-extended.service';
 import { AiModelRegistryExtendedController } from './ai-model-registry-extended.controller';
@@ -39,7 +38,6 @@ import { ModelEntity } from '../ai-model-registry/entities/model.entity';
       CostOptimizationRecommendation,
       ModelPricingTier,
     ]),
-    ScheduleModule.forRoot(),
   ],
   controllers: [AiModelRegistryExtendedController],
   providers: [AiModelRegistryExtendedService],

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { MLFeatureStoreService } from './services/ml-feature-store.service';
 import { MLFeatureStoreController } from './controllers/ml-feature-store.controller';
@@ -11,7 +10,6 @@ import { IamModule } from '../iam/iam.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature(MLFeatureStoreEntities),
-    ScheduleModule.forRoot(),
     AuditModule,
     IamModule,
   ],

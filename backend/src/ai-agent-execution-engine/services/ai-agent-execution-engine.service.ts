@@ -60,21 +60,29 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
+  private workerHealthInterval?: NodeJS.Timeout;
+  private taskProcessorInterval?: NodeJS.Timeout;
+
   async onModuleInit() {
     this.logger.log('AI Agent Execution Engine initializing...');
-    
-    // Start worker health monitoring
-    this.startWorkerHealthMonitor();
-    
-    // Start task queue processor
-    this.startTaskProcessor();
-    
+
+    if (process.env.DISABLE_SCHEDULERS !== 'true') {
+      // Start worker health monitoring
+      this.startWorkerHealthMonitor();
+
+      // Start task queue processor
+      this.startTaskProcessor();
+    }
+
     this.logger.log('AI Agent Execution Engine initialized successfully');
   }
 
   async onModuleDestroy() {
     this.logger.log('AI Agent Execution Engine shutting down...');
-    
+
+    if (this.workerHealthInterval) clearInterval(this.workerHealthInterval);
+    if (this.taskProcessorInterval) clearInterval(this.taskProcessorInterval);
+
     // Graceful shutdown of running executions
     await this.gracefulShutdown();
   }
@@ -465,44 +473,62 @@ export class AiAgentExecutionEngineService implements OnModuleInit, OnModuleDest
   }
 
   private startWorkerHealthMonitor() {
-    setInterval(async () => {
-      const workers = await this.workerNodeRepository.find({
-        where: { status: In([WorkerStatus.ONLINE, WorkerStatus.BUSY]) },
-      });
+    let running = false;
+    this.workerHealthInterval = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try {
+        const workers = await this.workerNodeRepository.find({
+          where: { status: In([WorkerStatus.ONLINE, WorkerStatus.BUSY]) },
+        });
 
-      for (const worker of workers) {
-        const now = new Date();
-        const lastHeartbeat = worker.last_heartbeat || worker.created_at;
-        const heartbeatAge = now.getTime() - lastHeartbeat.getTime();
+        for (const worker of workers) {
+          const now = new Date();
+          const lastHeartbeat = worker.last_heartbeat || worker.created_at;
+          const heartbeatAge = now.getTime() - lastHeartbeat.getTime();
 
-        if (heartbeatAge > 60000) { // 1 minute
-          if (worker.status !== WorkerStatus.OFFLINE) {
-            worker.status = WorkerStatus.OFFLINE;
-            await this.workerNodeRepository.save(worker);
-            
-            this.logger.warn(`Worker ${worker.name} marked as offline (last heartbeat: ${lastHeartbeat})`);
+          if (heartbeatAge > 60000) { // 1 minute
+            if (worker.status !== WorkerStatus.OFFLINE) {
+              worker.status = WorkerStatus.OFFLINE;
+              await this.workerNodeRepository.save(worker);
+
+              this.logger.warn(`Worker ${worker.name} marked as offline (last heartbeat: ${lastHeartbeat})`);
+            }
           }
         }
+      } catch (err) {
+        this.logger.warn(`Worker health monitor error: ${(err as Error).message}`);
+      } finally {
+        running = false;
       }
     }, 30000); // Check every 30 seconds
   }
 
   private startTaskProcessor() {
-    setInterval(async () => {
-      const pendingTasks = await this.taskQueueRepository.find({
-        where: { status: 'pending' },
-        order: { priority: 'DESC', created_at: 'ASC' },
-        take: 10,
-      });
+    let running = false;
+    this.taskProcessorInterval = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try {
+        const pendingTasks = await this.taskQueueRepository.find({
+          where: { status: 'pending' },
+          order: { priority: 'DESC', created_at: 'ASC' },
+          take: 10,
+        });
 
-      for (const task of pendingTasks) {
-        try {
-          await this.orchestrator.processTask(task);
-        } catch (error) {
-          this.logger.error(`Failed to process task ${task.id}: ${(error as Error).message}`);
+        for (const task of pendingTasks) {
+          try {
+            await this.orchestrator.processTask(task);
+          } catch (error) {
+            this.logger.error(`Failed to process task ${task.id}: ${(error as Error).message}`);
+          }
         }
+      } catch (err) {
+        this.logger.warn(`Task processor sweep error: ${(err as Error).message}`);
+      } finally {
+        running = false;
       }
-    }, 1000); // Check every second
+    }, 5000); // Check every 5 seconds with overlap guard
   }
 
   private async gracefulShutdown() {

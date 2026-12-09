@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { AISupplierRiskIntelligenceService } from './services/ai-supplier-risk-intelligence.service';
 import { AISupplierRiskIntelligenceController } from './controllers/ai-supplier-risk-intelligence.controller';
@@ -15,7 +14,6 @@ import { PublicProfileModule } from '../public-profile/public-profile.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature(AISupplierRiskIntelligenceEntities),
-    ScheduleModule.forRoot(),
     AuditModule,
     NotificationsModule,
     forwardRef(() => LLMOrchestrationModule),

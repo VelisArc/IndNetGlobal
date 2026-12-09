@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { BullModule } from '@nestjs/bullmq';
 
@@ -52,7 +51,6 @@ import { UtilsModule } from '../utils/utils.module';
       WhatIfScenario,
       PredictiveAlert,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     BullModule.registerQueue(
       {

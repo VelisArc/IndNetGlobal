@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { AiDecisionIntelligenceService } from './ai-decision-intelligence.service';
@@ -34,7 +33,6 @@ import { DecisionMathUtil } from './decision-math.util';
       CrossModuleSignal,
       DecisionAuditLog,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuditModule,
     NotificationsModule,

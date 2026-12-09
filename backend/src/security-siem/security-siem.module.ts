@@ -1,6 +1,5 @@
 import { Module, Global } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { SecuritySiemService } from './services/security-siem.service';
@@ -49,7 +48,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
       IncidentEntity,
       IncidentTimelineEntity,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuthModule,
     NotificationsModule,

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { EdiGatewayService } from './edi-gateway.service';
@@ -33,7 +32,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
       PurchaseOrder,
       TaxInvoice,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     AuditModule,
     NotificationsModule,

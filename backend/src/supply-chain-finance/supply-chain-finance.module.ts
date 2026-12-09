@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { SupplyChainFinanceService } from './services/supply-chain-finance.service';
@@ -27,7 +26,6 @@ import { AiModule } from '../ai/ai.module';
       FactoringArrangement,
       WorkingCapitalInsight,
     ]),
-    ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
     forwardRef(() => AuthModule),
     forwardRef(() => IamModule),

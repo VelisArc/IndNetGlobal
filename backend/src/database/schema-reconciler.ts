@@ -69,7 +69,19 @@ export async function reconcileSchema(
     return result;
   }
 
-  const liveTables = await queryRunner.getTables();
+  let liveTables: Table[] = [];
+  if (driver.options.type === 'postgres') {
+    const rows: Array<{ table_name: string }> = await queryRunner.query(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'`,
+    );
+    const existing = rows.map((row) => row.table_name);
+    for (let i = 0; i < existing.length; i += 40) {
+      const partial = await queryRunner.getTables(existing.slice(i, i + 40));
+      if (partial?.length) liveTables.push(...partial);
+    }
+  } else {
+    liveTables = await queryRunner.getTables();
+  }
   const liveByName = new Map<string, Table>(
     (liveTables || []).map((table: Table) => [
       String(table.name).toLowerCase(),

@@ -58,10 +58,12 @@ export class SchemaBootstrapService implements OnApplicationBootstrap {
       }
 
       if (process.env.DB_SCHEMA_RECONCILE === 'false') return;
-      await reconcileSchema(this.dataSource, queryRunner, {
-        dryRun: process.env.DB_SCHEMA_RECONCILE_DRY_RUN === 'true',
-        logger: this.logger,
-      });
+      if (!(this.dataSource as any).__schemaReconciled) {
+        await reconcileSchema(this.dataSource, queryRunner, {
+          dryRun: process.env.DB_SCHEMA_RECONCILE_DRY_RUN === 'true',
+          logger: this.logger,
+        });
+      }
 
       if (process.env.DB_SCHEMA_RECONCILE_DRY_RUN !== 'true') {
         await this.ensurePlatformStaffAndKey(queryRunner);

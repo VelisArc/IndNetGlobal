@@ -762,11 +762,19 @@ import { CalibrationModule } from './calibration/calibration.module';
         await dataSource.initialize();
         if (
           process.env.DB_BOOTSTRAP_SCHEMA !== 'false' &&
-          process.env.DB_SYNCHRONIZE !== 'true'
+          process.env.DB_SYNCHRONIZE !== 'true' &&
+          process.env.DB_SCHEMA_RECONCILE !== 'false'
         ) {
-          await reconcileSchema(dataSource, {
-            logger: new Logger('SchemaBootstrap'),
-          });
+          const queryRunner = dataSource.createQueryRunner();
+          try {
+            await reconcileSchema(dataSource, queryRunner, {
+              dryRun: process.env.DB_SCHEMA_RECONCILE_DRY_RUN === 'true',
+              logger: new Logger('SchemaBootstrap'),
+            });
+            (dataSource as any).__schemaReconciled = true;
+          } finally {
+            await queryRunner.release();
+          }
         }
         return dataSource;
       },

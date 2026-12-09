@@ -6,22 +6,10 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
-  Clock,
   Clock3,
-  Cpu,
-  Database,
-  ExternalLink,
-  HardDrive,
-  Layers,
   Radio,
   RefreshCw,
   Server,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  XCircle,
-  Zap,
 } from '@/components/icons/lucide-fallback';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -30,7 +18,6 @@ import {
   AdminPageHeader,
   AdminTableHead,
   AdminTableShell,
-  StatusPill,
 } from '@/components/admin/admin-ui';
 import { Toaster, toast } from 'sonner';
 
@@ -85,32 +72,6 @@ type Monitoring = {
     }>;
   };
   monitoring_limits: string[];
-};
-
-type AbuseSummary = {
-  timeframe: string;
-  rate_limit_hits: number;
-  abuse_flags_triggered: number;
-  failed_authentication_attempts: number;
-  active_ip_blocks: number;
-  note?: string;
-  recent_security_events: Array<{
-    id: string;
-    action: string;
-    created_at: string;
-    organization_id: string | null;
-  }>;
-};
-
-type DeliveryRecord = {
-  id: string;
-  channel: string;
-  provider: string;
-  recipient: string;
-  subject: string;
-  status: string;
-  attempts: number;
-  created_at: string;
 };
 
 const bytes = (value: number) => {
@@ -183,8 +144,6 @@ function IntegrationBadge({ status }: { status: string }) {
 
 export default function SystemMonitoringPage() {
   const [data, setData] = useState<Monitoring | null>(null);
-  const [abuse, setAbuse] = useState<AbuseSummary | null>(null);
-  const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [probing, setProbing] = useState(false);
@@ -199,28 +158,14 @@ export default function SystemMonitoringPage() {
     if (manual) setRefreshing(true);
     else setLoading(true);
 
-    const [monitoring, abuseResult, deliveryResult] = await Promise.allSettled([
-      apiGet<Monitoring>('/private/admin/monitoring'),
-      apiGet<AbuseSummary>('/private/admin/monitoring/abuse-summary'),
-      apiGet<DeliveryRecord[]>('/private/admin/notifications/delivery-history'),
-    ]);
-
-    if (monitoring.status === 'fulfilled') {
-      setData(monitoring.value);
-    } else {
-      toast.error('Could not load system monitoring data');
+    try {
+      setData(await apiGet<Monitoring>('/private/admin/monitoring'));
+    } catch {
+      if (manual) toast.error('Could not refresh system monitoring data');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-
-    if (abuseResult.status === 'fulfilled') {
-      setAbuse(abuseResult.value);
-    }
-
-    if (deliveryResult.status === 'fulfilled') {
-      setDeliveries(Array.isArray(deliveryResult.value) ? deliveryResult.value : []);
-    }
-
-    setLoading(false);
-    setRefreshing(false);
   }, []);
 
   useEffect(() => {
@@ -242,18 +187,18 @@ export default function SystemMonitoringPage() {
         status: dbIntegration?.status === 'healthy' ? 'ok' : 'warn',
         rtt_ms: rtt,
         timestamp: new Date().toLocaleTimeString(),
-        details: `API Loopback RTT: ${rtt}ms · Database SELECT 1: ${dbLatency}ms · RSS: ${bytes(
+        details: `API round-trip time: ${rtt}ms · Database SELECT 1: ${dbLatency}ms · RSS: ${bytes(
           res.metrics.process.memory_rss_bytes,
         )}`,
       });
       toast.success(`Live probe completed in ${rtt}ms`);
-    } catch (err: any) {
+    } catch (err) {
       const rtt = Math.round(performance.now() - start);
       setProbeResult({
         status: 'error',
         rtt_ms: rtt,
         timestamp: new Date().toLocaleTimeString(),
-        details: `Live probe failed after ${rtt}ms: ${err?.message || 'Network error'}`,
+        details: `Live probe failed after ${rtt}ms: ${err instanceof Error ? err.message : 'Network error'}`,
       });
       toast.error('Diagnostic probe failed');
     } finally {
@@ -305,7 +250,7 @@ export default function SystemMonitoringPage() {
       {/* Header matching Verifications page */}
       <AdminPageHeader
         title="System monitoring"
-        description={`Runtime telemetry, live dependency health, request traffic and security audit · ${data.environment.toUpperCase()}`}
+        description={`Runtime telemetry, live dependency health, request traffic · ${data.environment.toUpperCase()}`}
         action={
           <div className="flex items-center gap-2">
             <Button
@@ -529,128 +474,6 @@ export default function SystemMonitoringPage() {
         </div>
       </section>
 
-      {/* Trust, Abuse & Security Events */}
-      <div className="grid gap-4 xl:grid-cols-2">
-        <section className="border border-slate-200 bg-white">
-          <div className="border-b border-slate-100 p-4">
-            <h2 className="text-sm font-bold text-slate-900">Trust &amp; Abuse Telemetry (24h)</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Rate-limiting throttles, authentication failures and security audit events.
-            </p>
-          </div>
-
-          {abuse ? (
-            <>
-              <div className="grid grid-cols-2 gap-3 p-4">
-                <div className="border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Rate-Limit Hits</p>
-                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{abuse.rate_limit_hits}</p>
-                  <p className="text-[9px] text-slate-400">HTTP 429 throttles</p>
-                </div>
-                <div className="border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Failed Sign-Ins</p>
-                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">
-                    {abuse.failed_authentication_attempts}
-                  </p>
-                  <p className="text-[9px] text-slate-400">Auth audit logs</p>
-                </div>
-                <div className="border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Abuse Flags</p>
-                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">
-                    {abuse.abuse_flags_triggered}
-                  </p>
-                  <p className="text-[9px] text-slate-400">Pending reports</p>
-                </div>
-                <div className="border border-slate-200 bg-slate-50/50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Active IP Blocks</p>
-                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{abuse.active_ip_blocks}</p>
-                  <p className="text-[9px] text-slate-400">Security rule table</p>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Recent Security Events
-                </p>
-                <div className="space-y-1.5">
-                  {abuse.recent_security_events.slice(0, 5).map((event) => (
-                    <div
-                      key={event.id}
-                      className="flex items-center justify-between text-[11px] border-b border-slate-50 pb-1"
-                    >
-                      <span className="font-semibold text-slate-700">{event.action}</span>
-                      <span className="text-slate-400 font-mono text-[10px]">
-                        {new Date(event.created_at).toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                  ))}
-                  {!abuse.recent_security_events.length && (
-                    <p className="text-[11px] text-slate-400">No security audit events in the last 24 hours.</p>
-                  )}
-                </div>
-                {abuse.note && <p className="mt-3 text-[10px] text-slate-400 italic">{abuse.note}</p>}
-              </div>
-            </>
-          ) : (
-            <p className="p-4 text-xs text-slate-400">Abuse telemetry unavailable for current role.</p>
-          )}
-        </section>
-
-        {/* Outbound Delivery History */}
-        <section className="border border-slate-200 bg-white">
-          <div className="border-b border-slate-100 p-4">
-            <h2 className="text-sm font-bold text-slate-900">Outbound Notification Logs</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Real-time delivery status for transactional email, SMS, push and in-app alerts.
-            </p>
-          </div>
-
-          <AdminTableShell>
-            <AdminTableHead>
-              <th className="p-3 text-left">Channel</th>
-              <th className="p-3 text-left">Subject</th>
-              <th className="p-3 text-left">Status</th>
-              <th className="p-3 text-right">Timestamp</th>
-            </AdminTableHead>
-            <tbody className="divide-y divide-slate-100 text-[11px]">
-              {deliveries.slice(0, 8).map((record) => (
-                <tr key={record.id} className="hover:bg-slate-50/60 transition-colors">
-                  <td className="p-3 font-mono text-[10px] text-slate-600">{record.channel}</td>
-                  <td
-                    className="max-w-[14rem] truncate p-3 font-semibold text-slate-800"
-                    title={record.subject}
-                  >
-                    {record.subject}
-                  </td>
-                  <td className="p-3">
-                    <span
-                      className={`inline-flex items-center px-1.5 py-0.5 font-bold text-[10px] border ${
-                        record.status === 'sent'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                          : record.status === 'failed'
-                          ? 'border-rose-200 bg-rose-50 text-rose-800'
-                          : 'border-amber-200 bg-amber-50 text-amber-800'
-                      }`}
-                    >
-                      {record.status}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right text-slate-400 font-mono text-[10px]">
-                    {new Date(record.created_at).toLocaleTimeString()}
-                  </td>
-                </tr>
-              ))}
-              {!deliveries.length && (
-                <tr>
-                  <td colSpan={4} className="p-6 text-center text-slate-400 text-xs">
-                    No notification deliveries recorded yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </AdminTableShell>
-        </section>
-      </div>
 
       {/* Busiest API Routes & Runtime Specs */}
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">

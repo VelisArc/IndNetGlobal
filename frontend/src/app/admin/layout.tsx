@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { apiGet } from '@/lib/api';
@@ -9,7 +9,7 @@ import { WorkspaceHeader } from '@/components/workspace-header';
 import { LoadingIndicator } from '@/components/ui/loading-indicator';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { AdminActionConfirmProvider } from '@/components/admin/admin-action-confirm-provider';
-import { ADMIN_ROLE_PATHS, canAccessAdminPath } from '@/lib/admin-access';
+import { canAccessAdminPath } from '@/lib/admin-access';
 
 /**
  * Platform admin console.
@@ -22,70 +22,51 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const pathname = usePathname();
   const { user, hasHydrated, isAuthenticated, isLoading, loadUser, updateUser } = useAuthStore();
-  const [profile, setProfile] = useState<any>(null);
-  const [ready, setReady] = useState(false);
-  const fetchedFor = useRef<string | null>(null);
+  const userId = user?.id;
+  const [resolvedFor, setResolvedFor] = useState<string>();
+  const ready = Boolean(userId && resolvedFor === userId);
+  const hasAdminAccess = canAccessAdminPath(user?.role, '/admin');
+  const canOpenPage = canAccessAdminPath(user?.role, pathname);
 
   useEffect(() => {
     loadUser();
-    const onAuthChanged = () => loadUser();
-    window.addEventListener('indnet-auth-changed', onAuthChanged);
-    return () => window.removeEventListener('indnet-auth-changed', onAuthChanged);
+    window.addEventListener('indnet-auth-changed', loadUser);
+    return () => window.removeEventListener('indnet-auth-changed', loadUser);
   }, [loadUser]);
 
-  // Reconcile the cached browser profile with the database so a freshly
-  // promoted administrator does not have to sign out and back in.
   useEffect(() => {
-    if (!hasHydrated || isLoading) return;
-    if (!isAuthenticated) {
-      router.replace('/login');
+    if (!hasHydrated || !isAuthenticated || !userId) {
+      setResolvedFor(undefined);
       return;
     }
-    if (!user?.id || fetchedFor.current === user.id) return;
 
-    fetchedFor.current = user.id;
-    let alive = true;
-    apiGet<any>('/private/iam/users/me')
-      .then((me) => {
-        if (!alive) return;
-        const canonicalUser = me?.user ?? me?.data ?? me;
-        // Some API adapters wrap entity results. Keep the signed-in identity
-        // and role while refreshing fields so a partial response cannot kick
-        // an administrator out of a dossier route.
-        const mergedUser = { ...user, ...canonicalUser };
-        setProfile(mergedUser);
-        updateUser(mergedUser);
+    let current = true;
+    type Profile = Partial<NonNullable<typeof user>>;
+    apiGet<Profile | { user?: Profile; data?: Profile }>('/private/iam/users/me')
+      .then((response) => {
+        const signedInUser = useAuthStore.getState().user;
+        if (!current || signedInUser?.id !== userId || !response) return;
+        const profile = 'user' in response ? response.user : 'data' in response ? response.data : response;
+        if (profile && (!('id' in profile) || profile.id === userId)) {
+          updateUser({ ...signedInUser, ...profile });
+        }
       })
-      .catch(() => {
-        if (alive) setProfile(user);
-      })
+      .catch(() => {})
       .finally(() => {
-        if (alive) setReady(true);
+        if (current) setResolvedFor(userId);
       });
 
-    return () => {
-      alive = false;
-    };
-  }, [hasHydrated, isAuthenticated, isLoading, user?.id, router, updateUser]);
-
-  const effective = profile?.role ? profile : user;
+    return () => { current = false; };
+  }, [hasHydrated, isAuthenticated, userId, updateUser]);
 
   useEffect(() => {
-    if (!hasHydrated || !ready) return;
-    if (!effective) {
-      router.replace('/login');
-      return;
-    }
-    if (!ADMIN_ROLE_PATHS[effective.role]) {
-      router.replace('/workspace');
-      return;
-    }
-    if (!canAccessAdminPath(effective.role, pathname)) {
-      router.replace('/admin');
-    }
-  }, [hasHydrated, ready, effective, pathname, router]);
+    if (!hasHydrated || isLoading) return;
+    if (!isAuthenticated || !userId) router.replace('/login');
+    else if (ready && !hasAdminAccess) router.replace('/workspace');
+    else if (ready && !canOpenPage) router.replace('/admin');
+  }, [hasHydrated, isLoading, isAuthenticated, userId, ready, hasAdminAccess, canOpenPage, router]);
 
-  if (!hasHydrated || isLoading || (isAuthenticated && !ready)) {
+  if (!hasHydrated || isLoading || (isAuthenticated && userId && !ready)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
         <LoadingIndicator />
@@ -93,13 +74,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  if (
-    !isAuthenticated ||
-    !effective ||
-    !ADMIN_ROLE_PATHS[effective.role]
-  ) {
-    return null;
-  }
+  if (!isAuthenticated || !ready || !canOpenPage) return null;
 
   return (
     <AdminActionConfirmProvider>

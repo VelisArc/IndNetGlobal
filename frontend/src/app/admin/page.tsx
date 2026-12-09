@@ -15,6 +15,8 @@ import {
   Users,
 } from 'lucide-react';
 import { apiGet } from '@/lib/api';
+import { canAccessAdminPath } from '@/lib/admin-access';
+import { useAuthStore } from '@/stores/auth-store';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -75,6 +77,7 @@ function uptimeLabel(seconds: number) {
 }
 
 export default function AdminOverviewPage() {
+  const role = useAuthStore((state) => state.user?.role);
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -97,7 +100,7 @@ export default function AdminOverviewPage() {
     load();
   }, [load]);
 
-  if (loading || !data) {
+  if (loading) {
     return (
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -106,6 +109,21 @@ export default function AdminOverviewPage() {
           ))}
         </div>
         <Skeleton variant="card" />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="space-y-4">
+        <AdminPageHeader
+          title="Platform overview"
+          action={<Button variant="outline" size="sm" onClick={() => void load()}>Retry</Button>}
+        />
+        <p role="alert" className="border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+          Could not load the platform overview.
+        </p>
+        <Link href="/admin/modules" className="text-sm font-semibold text-blue-800 hover:underline">Browse admin modules</Link>
       </div>
     );
   }
@@ -120,16 +138,19 @@ export default function AdminOverviewPage() {
         title="Platform overview"
         description="Live cross-tenant health of the IndNetGlobal ecosystem."
         action={
-          <Button
-            variant="outline"
-            size="sm"
-            isLoading={refreshing}
-            onClick={() => load(true)}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            className="!rounded-none"
-          >
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/admin/modules" className="text-sm font-semibold text-blue-800 hover:underline">Browse admin modules</Link>
+            <Button
+              variant="outline"
+              size="sm"
+              isLoading={refreshing}
+              onClick={() => load(true)}
+              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              className="!rounded-none"
+            >
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -288,9 +309,11 @@ export default function AdminOverviewPage() {
         <Card className="!rounded-none border-slate-200 shadow-none" padding={false}>
           <div className="flex items-center justify-between border-b border-slate-100 p-4">
             <CardTitle className="text-sm">Recent platform activity</CardTitle>
-            <Link href="/admin/audit" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
-              Full audit
-            </Link>
+            {canAccessAdminPath(role, '/admin/audit') && (
+              <Link href="/admin/audit" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
+                Full audit
+              </Link>
+            )}
           </div>
           <ul className="divide-y divide-slate-100">
             {data.recent_activity.map((log) => (

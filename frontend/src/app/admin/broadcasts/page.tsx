@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
-  Bell,
   Building2,
   Mail,
   Megaphone,
   Radio,
-  RefreshCw,
   Search,
   Send,
   ShieldCheck,
@@ -16,34 +15,16 @@ import {
 import { apiGet, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { canManageCustomerTeams } from '@/lib/admin-access';
 import {
   AdminPageHeader,
-  AdminTableHead,
-  AdminTableShell,
   StatCard,
-  StatusPill,
   ToneChip,
   errorMessage,
-  formatDate,
   toneFor,
 } from '@/components/admin/admin-ui';
-
-interface BroadcastRecord {
-  id: string;
-  title: string;
-  message: string;
-  priority: string;
-  audience: string;
-  channel: string;
-  sent_by: string;
-  author_name?: string;
-  recipient_count: number;
-  created_at: string;
-}
 
 interface Recipient {
   id: string;
@@ -79,15 +60,6 @@ const recipientName = (recipient: Recipient) =>
   `${recipient.first_name || ''} ${recipient.last_name || ''}`.trim() ||
   recipient.email;
 
-const audienceLabel = (audience?: string | null) =>
-  ({
-    all: 'All organizations',
-    buyers: 'Buyers only',
-    suppliers: 'Suppliers & manufacturers',
-    verified: 'Verified organizations',
-    custom: 'Selected recipients',
-  })[String(audience || 'all')] || roleLabel(audience);
-
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const fieldClass =
@@ -103,8 +75,6 @@ export default function AdminBroadcastsPage() {
   const { user: currentUser } = useAuthStore();
   const readOnly = !canManageCustomerTeams(currentUser?.role);
 
-  const [broadcasts, setBroadcasts] = useState<BroadcastRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
   const [title, setTitle] = useState('');
@@ -126,22 +96,6 @@ export default function AdminBroadcastsPage() {
   const [planFilter, setPlanFilter] = useState('');
   const [organizations, setOrganizations] = useState<OrgOption[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
-
-  const loadHistory = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await apiGet<BroadcastRecord[]>('/private/admin/broadcasts');
-      setBroadcasts(list || []);
-    } catch (err) {
-      toast.error(errorMessage(err, 'Failed to load broadcasts'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadHistory();
-  }, [loadHistory, refreshKey]);
 
   useEffect(() => {
     apiGet<{ items: OrgOption[] }>('/private/admin/organizations', {
@@ -272,7 +226,7 @@ export default function AdminBroadcastsPage() {
     }
     setSending(true);
     try {
-      const res = await apiPost<BroadcastRecord>('/private/admin/broadcasts', {
+      const res = await apiPost<{ recipient_count: number }>('/private/admin/broadcasts', {
         title,
         message,
         priority,
@@ -314,28 +268,16 @@ export default function AdminBroadcastsPage() {
       <Toaster position="top-right" richColors />
 
       <AdminPageHeader
-        title="Organization Notification Broadcast"
+        title="Compose broadcast"
         description="Hand-pick members or filter by role, company, plan and verification, then deliver a platform alert in-app, by email, or both."
         action={
-          <Button
-            size="sm"
-            variant="outline"
-            className="!rounded-none"
-            onClick={() => setRefreshKey((key) => key + 1)}
-          >
-            <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
-          </Button>
+          <Link href="/admin/broadcasts/history" className="text-sm font-semibold text-blue-800 hover:underline">
+            Broadcast history
+          </Link>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard
-          label="Total Broadcasts Sent"
-          value={broadcasts.length}
-          hint="Historical alerts"
-          tone="blue"
-          icon={<Megaphone className="h-5 w-5" />}
-        />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatCard
           label="Selected Recipients"
           value={matchedRecipientCount}
@@ -744,69 +686,6 @@ export default function AdminBroadcastsPage() {
         </form>
       </div>
 
-      {/* History */}
-      <div className="space-y-2">
-        <h3 className="text-sm font-bold text-slate-900">Broadcast dispatch history</h3>
-        {loading ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map((index) => (
-              <Skeleton key={index} variant="card" className="h-16" />
-            ))}
-          </div>
-        ) : broadcasts.length === 0 ? (
-          <EmptyState
-            icon={<Bell className="h-8 w-8 text-slate-300" />}
-            title="No broadcasts dispatched yet"
-            description="Select recipients on the left and compose the first platform alert."
-          />
-        ) : (
-          <AdminTableShell>
-            <table className="w-full text-left text-xs">
-              <AdminTableHead>
-                <th className="p-3 pl-4">Subject &amp; message</th>
-                <th className="p-3">Audience</th>
-                <th className="p-3">Priority</th>
-                <th className="p-3">Channel</th>
-                <th className="p-3">Recipients</th>
-                <th className="p-3">Author</th>
-                <th className="p-3 pr-4 text-right">Dispatched</th>
-              </AdminTableHead>
-              <tbody className="divide-y divide-slate-100">
-                {broadcasts.map((broadcast) => (
-                  <tr key={broadcast.id} className="transition-colors hover:bg-slate-50/70">
-                    <td className="max-w-sm p-3 pl-4">
-                      <p className="font-bold text-slate-900">{broadcast.title}</p>
-                      <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
-                        {broadcast.message}
-                      </p>
-                    </td>
-                    <td className="p-3">
-                      <ToneChip tone={broadcast.audience === 'custom' ? 'violet' : 'blue'}>
-                        {audienceLabel(broadcast.audience)}
-                      </ToneChip>
-                    </td>
-                    <td className="p-3">
-                      <StatusPill status={broadcast.priority} />
-                    </td>
-                    <td className="p-3 font-medium capitalize text-slate-600">
-                      {broadcast.channel.replace('_', ' ')}
-                    </td>
-                    <td className="p-3 font-semibold tabular-nums text-slate-800">
-                      {broadcast.recipient_count}
-                    </td>
-                    <td className="p-3 text-slate-600">
-                      {broadcast.author_name || 'Admin'}
-                    </td>
-                    <td className="p-3 pr-4 text-right tabular-nums text-slate-500">
-                      {formatDate(broadcast.created_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </AdminTableShell>
-        )}
-      </div>
     </div>
   );
 }

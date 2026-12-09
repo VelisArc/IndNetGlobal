@@ -1,3 +1,5 @@
+const SHARED_ADMIN_PATHS = ['/admin/modules', '/admin/security-events', '/admin/notification-delivery'];
+
 export const ADMIN_ROLE_PATHS: Record<string, string[]> = {
   owner: ['*'],
   super_admin: ['*'],
@@ -43,10 +45,10 @@ export const PLATFORM_ROLE_LABELS: Record<string, string> = {
 };
 
 export const canAccessAdminPath = (role: string | undefined, pathname: string) => {
-  const allowedPaths = ADMIN_ROLE_PATHS[role || ''];
-  if (!allowedPaths) return false;
+  if (!role || !Object.hasOwn(ADMIN_ROLE_PATHS, role)) return false;
+  const allowedPaths = ADMIN_ROLE_PATHS[role];
   if (allowedPaths.includes('*')) return true;
-  return allowedPaths.some((path) => path === '/admin'
+  return [...allowedPaths, ...SHARED_ADMIN_PATHS].some((path) => path === '/admin'
     ? pathname === path
     : pathname === path || pathname.startsWith(`${path}/`));
 };

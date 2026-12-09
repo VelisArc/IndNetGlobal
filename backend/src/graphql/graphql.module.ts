@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
-import { GraphQLModule as NestGraphQLModule } from '@nestjs/graphql';
+import { GraphQLModule as NestGraphQLModule, Query, Resolver } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
-import { join } from 'path';
 
 import { AiAgentMarketplaceModule } from '../ai-agent-marketplace/ai-agent-marketplace.module';
 import { AIAgentSwarmModule } from '../ai-agent-swarm/ai-agent-swarm.module';
@@ -10,11 +9,19 @@ import { QuantumOptimizationModule } from '../quantum-optimization/quantum-optim
 import { CrossModuleIntelligenceModule } from '../cross-module-intelligence/cross-module-intelligence.module';
 import { AuthModule } from '../auth/auth.module';
 
+@Resolver()
+export class GraphqlRootResolver {
+  @Query(() => String, { name: 'health' })
+  health(): string {
+    return 'ok';
+  }
+}
+
 @Module({
   imports: [
     NestGraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
-      autoSchemaFile: join(process.cwd(), 'src/graphql/schema.generated.graphql'),
+      autoSchemaFile: true,
       sortSchema: true,
       playground: true,
       introspection: true,
@@ -34,5 +41,6 @@ import { AuthModule } from '../auth/auth.module';
     CrossModuleIntelligenceModule,
     AuthModule,
   ],
+  providers: [GraphqlRootResolver],
 })
 export class GraphQLModule {}

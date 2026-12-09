@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Logger,
+  OnModuleInit,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -100,7 +102,8 @@ export interface PaginatedResult<T> {
 }
 
 @Injectable()
-export class DataFabricService {
+export class DataFabricService implements OnModuleInit {
+  private readonly logger = new Logger(DataFabricService.name);
   private readonly queryEngineUrl: string;
   private readonly syncSchedulers: Map<string, CronJob> = new Map();
   private readonly qualitySchedulers: Map<string, CronJob> = new Map();
@@ -132,7 +135,16 @@ export class DataFabricService {
     private readonly notificationsService: NotificationsService,
   ) {
     this.queryEngineUrl = this.configService.get('DATA_FABRIC_QUERY_ENGINE_URL') || 'http://localhost:8003';
-    this.initializeSchedulers();
+  }
+
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.initializeSchedulers();
+    } catch (error) {
+      this.logger.warn(
+        `Skipping initial data fabric scheduler load: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async initializeSchedulers(): Promise<void> {

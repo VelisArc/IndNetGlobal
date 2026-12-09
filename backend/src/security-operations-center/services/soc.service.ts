@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Logger,
+  OnModuleInit,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -86,7 +88,8 @@ export interface PaginatedResult<T> {
 }
 
 @Injectable()
-export class SocService {
+export class SocService implements OnModuleInit {
+  private readonly logger = new Logger(SocService.name);
   private readonly threatIntelScheduler: Map<string, CronJob> = new Map();
   private readonly playbookExecutions: Map<string, SocPlaybookExecutionEntity> = new Map();
 
@@ -112,8 +115,16 @@ export class SocService {
     private readonly httpService: HttpService,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
-  ) {
-    this.initializeThreatIntelSchedulers();
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.initializeThreatIntelSchedulers();
+    } catch (error) {
+      this.logger.warn(
+        `Skipping initial threat intel scheduler load: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async initializeThreatIntelSchedulers(): Promise<void> {

@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  OnModuleInit,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
@@ -66,7 +67,7 @@ interface ProviderAdapter {
 }
 
 @Injectable()
-export class IntegrationHubService {
+export class IntegrationHubService implements OnModuleInit {
   private readonly logger = new Logger(IntegrationHubService.name);
   private providerAdapters = new Map<IntegrationProvider, ProviderAdapter>();
   private syncQueue: SyncJob[] = [];
@@ -113,7 +114,16 @@ export class IntegrationHubService {
     private readonly eventEmitter: EventEmitter2,
   ) {
     this.initializeProviderAdapters();
-    this.loadTemplates();
+  }
+
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.loadTemplates();
+    } catch (error) {
+      this.logger.warn(
+        `Skipping initial integration hub templates load: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private initializeProviderAdapters(): void {

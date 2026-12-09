@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  OnModuleInit,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -81,7 +82,7 @@ interface EntityProcessor {
 }
 
 @Injectable()
-export class IntegrationConnectorsService {
+export class IntegrationConnectorsService implements OnModuleInit {
   private readonly logger = new Logger(IntegrationConnectorsService.name);
   private syncQueue: SyncJob[] = [];
   private processingSyncs = new Map<string, boolean>();
@@ -140,7 +141,16 @@ export class IntegrationConnectorsService {
     private readonly providerRegistry: ProviderRegistry,
   ) {
     this.initializeEntityProcessors();
-    this.loadTemplates();
+  }
+
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.loadTemplates();
+    } catch (error) {
+      this.logger.warn(
+        `Skipping initial integration templates load: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private initializeEntityProcessors(): void {

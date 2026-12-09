@@ -1,4 +1,6 @@
-﻿import { Module } from '@nestjs/common';
+﻿import { Logger, Module } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { reconcileSchema } from './database/schema-reconciler';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
@@ -753,7 +755,22 @@ import { CalibrationModule } from './calibration/calibration.module';
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
     }),
-    TypeOrmModule.forRoot(databaseConfig),
+    TypeOrmModule.forRootAsync({
+      useFactory: () => databaseConfig,
+      dataSourceFactory: async (options) => {
+        const dataSource = new DataSource(options!);
+        await dataSource.initialize();
+        if (
+          process.env.DB_BOOTSTRAP_SCHEMA !== 'false' &&
+          process.env.DB_SYNCHRONIZE !== 'true'
+        ) {
+          await reconcileSchema(dataSource, {
+            logger: new Logger('SchemaBootstrap'),
+          });
+        }
+        return dataSource;
+      },
+    }),
     PlatformFlagsModule,
     ThrottlerModule.forRoot([
       {

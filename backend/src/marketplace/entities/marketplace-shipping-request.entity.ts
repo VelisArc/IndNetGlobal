@@ -66,7 +66,7 @@ export class MarketplaceShippingRequest {
   @Column('decimal', { precision: 10, scale: 2, nullable: true })
   distance_km: number;
 
-  @Column({ length: 30, default: 'requested' })
+  @Column('varchar', { length: 30, default: 'requested' })
   status: ShippingRequestStatus;
 
   @Column('decimal', { precision: 15, scale: 2, nullable: true })

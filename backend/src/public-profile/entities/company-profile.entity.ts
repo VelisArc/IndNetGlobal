@@ -196,10 +196,10 @@ export class CompanyProfile {
   @Column({ nullable: true, length: 300 })
   legal_entity_name: string;
 
-  @Column({ length: 50, default: 'draft' })
+  @Column('varchar', { length: 50, default: 'draft' })
   status: OrganizationStatus;
 
-  @Column({ length: 50, default: 'unverified' })
+  @Column('varchar', { length: 50, default: 'unverified' })
   verification_status: VerificationStatus;
 
   @Column('decimal', { precision: 3, scale: 2, default: 0 })

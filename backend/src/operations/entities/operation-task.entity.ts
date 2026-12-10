@@ -48,14 +48,14 @@ export class OperationTask {
   @Column('uuid') creator_id: string;
   @Column({ length: 200 }) title: string;
   @Column({ type: 'text', default: '' }) description: string;
-  @Column({ length: 20, default: 'todo' }) status: TaskStatus;
-  @Column({ length: 20, default: 'normal' }) priority: TaskPriority;
+  @Column('varchar', { length: 20, default: 'todo' }) status: TaskStatus;
+  @Column('varchar', { length: 20, default: 'normal' }) priority: TaskPriority;
   @Column('uuid', { nullable: true }) assignee_id: string;
   @Column({ nullable: true }) due_at: Date;
   @Column({ nullable: true }) completed_at: Date;
   @Column({ nullable: true }) overdue_notified_at: Date;
   @Column('uuid', { nullable: true }) blocked_by_id: string;
-  @Column({ length: 30, nullable: true }) resource_type: ResourceType;
+  @Column('varchar', { length: 30, nullable: true }) resource_type: ResourceType;
   @Column('uuid', { nullable: true }) resource_id: string;
   @Column({ length: 100, nullable: true }) source_key: string;
   @Column({ type: 'simple-json', default: '[]' }) checklist: ChecklistItem[];

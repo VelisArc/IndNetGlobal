@@ -98,7 +98,7 @@ export class MarketplaceOrder {
   @Column({ length: 10, default: 'INR' })
   currency: string;
 
-  @Column({ length: 30, default: 'pending_payment' })
+  @Column('varchar', { length: 30, default: 'pending_payment' })
   status: MarketplaceOrderStatus;
 
   /** Snapshot of the listing's fulfilment model at purchase time. */
@@ -114,7 +114,7 @@ export class MarketplaceOrder {
   @Column({ length: 30, default: 'cod' })
   payment_method: 'online' | 'cod';
 
-  @Column({ length: 30, default: 'unpaid' })
+  @Column('varchar', { length: 30, default: 'unpaid' })
   payment_status: MarketplacePaymentStatus;
 
   @Column({ length: 30, nullable: true })

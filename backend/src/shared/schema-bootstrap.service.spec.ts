@@ -146,8 +146,6 @@ describe('SchemaBootstrapService (additive reconciliation)', () => {
       'email',
       'legacy_note',
     ]);
-    await expect(
-      dataSource.query(`SELECT count(*) FROM audit_logs`),
-    ).rejects.toThrow();
+    expect(await columnsOf('audit_logs')).toEqual([]);
   });
 });

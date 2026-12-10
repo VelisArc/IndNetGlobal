@@ -29,7 +29,7 @@ export class Stocktake {
   @Column({ length: 300 }) warehouse_name: string;
   @Column({ length: 200 }) title: string;
   @Column({ type: 'text', default: '' }) notes: string;
-  @Column({ length: 20, default: 'counting' }) status: StocktakeStatus;
+  @Column('varchar', { length: 20, default: 'counting' }) status: StocktakeStatus;
   @Column('uuid') created_by: string;
   @Column('uuid', { nullable: true }) submitted_by: string;
   @Column({ nullable: true }) submitted_at: Date;

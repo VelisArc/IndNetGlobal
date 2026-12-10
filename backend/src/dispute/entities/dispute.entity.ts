@@ -87,7 +87,7 @@ export class Dispute {
   @Column({ type: 'text' })
   description: string;
 
-  @Column({ length: 30, default: 'open' })
+  @Column('varchar', { length: 30, default: 'open' })
   status: DisputeStatus;
 
   @Column({ length: 30, nullable: true })

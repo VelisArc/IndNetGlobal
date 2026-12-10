@@ -50,7 +50,7 @@ export class InboundPlan {
   rejected_quantity: number;
   @Column({ type: 'date' }) expected_date: string;
   @Column({ type: 'text', default: '' }) notes: string;
-  @Column({ length: 20, default: 'expected' }) status: InboundStatus;
+  @Column('varchar', { length: 20, default: 'expected' }) status: InboundStatus;
   @Column('uuid') created_by: string;
   @Column({ nullable: true }) completed_at: Date;
   @Column({ type: 'text', nullable: true }) cancellation_reason: string;

@@ -10,9 +10,8 @@ import type { NextRequest } from 'next/server';
  * Clients also received HTML (instead of the backend's JSON 404) for unknown
  * API paths.
  *
- * A route handler gives us `redirect: 'manual'`, preserves cookies and returns
- * the backend status/body/headers unchanged. The browser then follows the
- * OAuth redirect itself.
+ * The route preserves API redirects and independent response cookies. The
+ * browser follows the OAuth redirect itself.
  */
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +29,10 @@ const REQUEST_HOP_BY_HOP = new Set([
   'upgrade',
   'host',
   'content-length',
+  'forwarded',
+  'true-client-ip',
+  'x-real-ip',
+  'cf-connecting-ip',
 ]);
 
 const RESPONSE_HOP_BY_HOP = new Set([
@@ -45,17 +48,49 @@ const RESPONSE_HOP_BY_HOP = new Set([
   'content-length',
 ]);
 
-function apiOrigin(): string {
+function apiOrigin(siteHost: string): URL {
   const configured =
     process.env.NEXT_PUBLIC_API_ORIGIN ||
     process.env.NEXT_PUBLIC_API_URL ||
     process.env.NEXT_PUBLIC_API_BASE_URL ||
     'https://api.indnet.in';
-  return configured
-    .trim()
-    .replace(/\/+$/, '')
-    .replace(/\/api\/v\d+$/i, '')
-    .replace(/\/api$/i, '');
+  const origin = new URL(configured.trim());
+  if (
+    !['http:', 'https:'].includes(origin.protocol) ||
+    origin.username || origin.password || origin.search || origin.hash ||
+    !/^\/(?:api(?:\/v\d+)?\/?)?$/i.test(origin.pathname)
+  ) {
+    throw new Error('Invalid API origin');
+  }
+  // Requests proxied within the same Cloudflare zone retain its client IP.
+  if (
+    origin.origin === 'https://api.indnet.in' &&
+    ['indnetglobal.com', 'www.indnetglobal.com'].includes(siteHost)
+  ) {
+    return new URL('https://api.indnetglobal.com');
+  }
+  return new URL(origin.origin);
+}
+
+function proxyHeaders(source: Headers, excluded: Set<string>): Headers {
+  const headers = new Headers();
+  const connectionHeaders = new Set(
+    source.get('connection')?.toLowerCase().split(',').map((name) => name.trim()),
+  );
+  source.forEach((value, name) => {
+    if (
+      !excluded.has(name) &&
+      !connectionHeaders.has(name) &&
+      !/^(?:x-middleware-|x-nextjs-|x-vercel-|x-forwarded-)/.test(name) &&
+      name !== 'set-cookie'
+    ) {
+      headers.set(name, value);
+    }
+  });
+  if (!connectionHeaders.has('set-cookie')) {
+    for (const cookie of source.getSetCookie()) headers.append('set-cookie', cookie);
+  }
+  return headers;
 }
 
 function jsonError(
@@ -66,7 +101,7 @@ function jsonError(
   return new Response(
     JSON.stringify({
       statusCode: status,
-      error: status === 502 ? 'Bad Gateway' : 'Internal Server Error',
+      error: status === 400 ? 'Bad Request' : status === 504 ? 'Gateway Timeout' : status === 502 ? 'Bad Gateway' : 'Internal Server Error',
       message,
       code,
       path: '/api',
@@ -86,19 +121,24 @@ async function proxy(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ): Promise<Response> {
-  const origin = apiOrigin();
-  if (!origin) {
+  let target: URL;
+  try {
+    target = apiOrigin(request.nextUrl.hostname);
+  } catch {
     return jsonError(
       500,
-      'API origin is not configured',
-      'API_ORIGIN_MISSING',
+      'API origin is not configured correctly',
+      'API_ORIGIN_INVALID',
     );
   }
 
   const { path } = await context.params;
-  const target = new URL(
-    `${origin}/api/${(path || []).map(encodeURIComponent).join('/')}`,
-  );
+  if (!path?.length || path.some(
+    (segment) => !segment || segment === '.' || segment === '..' || /[/\\%\u0000-\u001f\u007f]/.test(segment),
+  )) {
+    return jsonError(400, 'Invalid API path', 'API_PATH_INVALID');
+  }
+  target.pathname = '/api/' + path.map(encodeURIComponent).join('/');
   target.search = request.nextUrl.search;
 
   // Never proxy to ourselves: a misconfigured origin would recurse until the
@@ -111,23 +151,14 @@ async function proxy(
     );
   }
 
-  const headers = new Headers();
-  request.headers.forEach((value, key) => {
-    if (!REQUEST_HOP_BY_HOP.has(key.toLowerCase())) {
-      headers.set(key, value);
-    }
-  });
-  headers.set('x-forwarded-host', request.nextUrl.host);
-  headers.set(
-    'x-forwarded-proto',
-    request.nextUrl.protocol.replace(/:$/, ''),
-  );
+  const headers = proxyHeaders(request.headers, REQUEST_HOP_BY_HOP);
 
   const method = request.method.toUpperCase();
   const init: RequestInit & { duplex?: 'half' } = {
     method,
     headers,
     redirect: 'manual',
+    cache: 'no-store',
     signal: AbortSignal.timeout(60_000),
   };
   if (method !== 'GET' && method !== 'HEAD') {
@@ -150,24 +181,17 @@ async function proxy(
     );
   }
 
-  const responseHeaders = new Headers();
-  upstream.headers.forEach((value, key) => {
-    if (!RESPONSE_HOP_BY_HOP.has(key.toLowerCase())) {
-      responseHeaders.set(key, value);
-    }
-  });
-
-  // Multiple Set-Cookie headers must survive independently. `forEach` folds
-  // them into one comma-joined value on some runtimes.
-  const getSetCookie = (upstream.headers as any).getSetCookie;
-  if (typeof getSetCookie === 'function') {
-    const cookies: string[] = getSetCookie.call(upstream.headers) || [];
-    if (cookies.length > 0) {
-      responseHeaders.delete('set-cookie');
-      for (const cookie of cookies) {
-        responseHeaders.append('set-cookie', cookie);
-      }
-    }
+  const responseHeaders = proxyHeaders(upstream.headers, RESPONSE_HOP_BY_HOP);
+  if (
+    method !== 'GET' && method !== 'HEAD' ||
+    /^\/api\/v\d+\/(?:auth|private|admin)(?:\/|$)/i.test(target.pathname) ||
+    ['authorization', 'x-api-key', 'cookie'].some((name) => request.headers.has(name)) ||
+    responseHeaders.has('set-cookie')
+  ) {
+    responseHeaders.set('cache-control', 'private, no-store');
+    responseHeaders.delete('cdn-cache-control');
+    responseHeaders.delete('cloudflare-cdn-cache-control');
+    responseHeaders.delete('surrogate-control');
   }
 
   return new Response(upstream.body, {

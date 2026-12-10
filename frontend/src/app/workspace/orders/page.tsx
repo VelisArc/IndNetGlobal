@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { ShoppingCart, XCircle, Eye, FileText, Truck } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -15,6 +16,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import type { PurchaseOrder } from '@/lib/types';
+import { useAuthStore } from '@/stores/auth-store';
+import { PurchaseInvoiceForm } from '@/components/purchase-invoice-form';
+
+type MatchResult = {
+  matched: boolean;
+  status: 'matched' | 'pending' | 'variance';
+  discrepancies: { type: string; message: string; order_item_id?: string }[];
+  discrepancy_count: number;
+  lines: { order_item_id: string; component_name: string; ordered: number; accepted: number; rejected: number; invoiced: number }[];
+  invoices: { id: string; invoice_number: string; status: string; currency: string; total_amount: number }[];
+};
 
 const formatMoney = (amount: number | string | undefined | null, currency = 'INR') => {
   const numericAmount = Number(amount || 0);
@@ -44,7 +56,13 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPO, setSelectedPO] = useState<PurchaseOrder | null>(null);
-  const [threeWayMatch, setThreeWayMatch] = useState<any>(null);
+  const [threeWayMatch, setThreeWayMatch] = useState<MatchResult | null>(null);
+  const [checkingMatch, setCheckingMatch] = useState(false);
+  const [recordingInvoice, setRecordingInvoice] = useState(false);
+  const matchRequest = useRef(0);
+  const role = useAuthStore((state) => state.user?.role);
+  const canRecordInvoice = ['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager'].includes(role || '');
+  const canMatch = canRecordInvoice || role === 'finance_viewer';
   const [confirmCancelPONumber, setConfirmCancelPONumber] = useState<string | null>(null);
   const [rejectPOId, setRejectPOId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -118,13 +136,23 @@ export default function OrdersPage() {
   };
 
   const runThreeWayMatch = async (poId: string) => {
+    const request = ++matchRequest.current;
+    setCheckingMatch(true);
     try {
-      const result = await apiGet<any>(`/private/procurement/purchase-orders/${poId}/three-way-match`);
-      setThreeWayMatch(result);
-      toast.success(result.matched ? '3-way match passed' : '3-way match found discrepancies');
-    } catch {
-      toast.error('Failed to run 3-way match');
+      const result = await apiGet<MatchResult>(`/private/procurement/purchase-orders/${poId}/three-way-match`);
+      if (request === matchRequest.current) setThreeWayMatch(result);
+    } catch (error) {
+      if (request === matchRequest.current) toast.error(apiErrorMessage(error, 'Failed to run 3-way match'));
+    } finally {
+      if (request === matchRequest.current) setCheckingMatch(false);
     }
+  };
+
+  const openOrder = (order: PurchaseOrder | null) => {
+    matchRequest.current++;
+    setCheckingMatch(false);
+    setThreeWayMatch(null);
+    setSelectedPO(order);
   };
 
   const currentStep = (status: string) => {
@@ -190,10 +218,7 @@ export default function OrdersPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => {
-                        setSelectedPO(po);
-                        setThreeWayMatch(null);
-                      }}
+                      onClick={() => openOrder(po)}
                       leftIcon={<Eye className="h-3 w-3" />}
                     >
                       Track
@@ -238,7 +263,7 @@ export default function OrdersPage() {
         </div>
       )}
 
-      <Modal isOpen={!!selectedPO} onClose={() => setSelectedPO(null)} title={`Order ${selectedPO?.po_number || ''}`} size="lg">
+      <Modal isOpen={!!selectedPO && !recordingInvoice} onClose={() => openOrder(null)} title={`Order ${selectedPO?.po_number || ''}`} size="lg">
         {selectedPO && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
@@ -341,29 +366,72 @@ export default function OrdersPage() {
                     </Button>
                   </>
                 )}
-              {selectedPO.viewer !== 'supplier' && (
-                <Button variant="outline" onClick={() => runThreeWayMatch(selectedPO.id)} leftIcon={<FileText className="h-4 w-4" />}>Run 3-way Match</Button>
+              {selectedPO.viewer !== 'supplier' && canMatch && (
+                <Button variant="outline" disabled={checkingMatch} onClick={() => void runThreeWayMatch(selectedPO.id)}
+                  leftIcon={<FileText className="h-4 w-4" />}>{checkingMatch ? 'Checking…' : 'Run 3-way match'}</Button>
               )}
+              {selectedPO.viewer !== 'supplier' && canRecordInvoice && Boolean(selectedPO.order_items?.length) &&
+                !['cancelled', 'rejected', 'draft'].includes(selectedPO.status) && (
+                  <Button variant="outline" onClick={() => setRecordingInvoice(true)}>Record supplier invoice</Button>
+                )}
             </div>
 
             {threeWayMatch && (
-              <div className={`rounded-md border p-3 text-xs ${threeWayMatch.matched ? 'border-success-200 bg-success-50 text-success-700' : 'border-warning-200 bg-warning-50 text-warning-700'}`}>
+              <div role="status" className={`rounded-md border p-3 text-xs ${threeWayMatch.matched ? 'border-success-200 bg-success-50 text-success-700' : 'border-warning-200 bg-warning-50 text-warning-700'}`}>
                 <p className="flex items-center gap-2 font-bold">
                   <Truck className="h-4 w-4" />
-                  {threeWayMatch.matched ? 'Matched' : 'Discrepancies found'}
+                  {threeWayMatch.matched ? 'Order, receipts and invoices match' : threeWayMatch.status === 'pending' ? 'Waiting for evidence' : 'Discrepancies found'}
                 </p>
                 {(threeWayMatch.discrepancies || []).length > 0 && (
                   <ul className="mt-2 space-y-1">
-                    {threeWayMatch.discrepancies.map((item: any, index: number) => (
-                      <li key={index}>{item.type}: ordered {item.ordered}, received {item.received}, variance {item.variance}</li>
+                    {threeWayMatch.discrepancies.map((item, index) => (
+                      <li key={item.type + '-' + index}>{item.message}</li>
                     ))}
                   </ul>
+                )}
+                {threeWayMatch.discrepancy_count > threeWayMatch.discrepancies.length && (
+                  <p className="mt-2">Showing {threeWayMatch.discrepancies.length} of {threeWayMatch.discrepancy_count} findings.</p>
+                )}
+                {!!threeWayMatch.lines.length && (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead><tr>
+                        <th scope="col" className="pr-3">Order line</th>
+                        <th scope="col" className="px-2 text-right">Ordered</th>
+                        <th scope="col" className="px-2 text-right">Accepted</th>
+                        <th scope="col" className="px-2 text-right">Rejected</th>
+                        <th scope="col" className="pl-2 text-right">Billed</th>
+                      </tr></thead>
+                      <tbody>{threeWayMatch.lines.map((line) => (
+                        <tr key={line.order_item_id} className="border-t border-current/10">
+                          <th scope="row" className="py-1 pr-3 font-medium">{line.component_name}</th>
+                          <td className="px-2 text-right">{line.ordered}</td>
+                          <td className="px-2 text-right">{line.accepted}</td>
+                          <td className="px-2 text-right">{line.rejected}</td>
+                          <td className="pl-2 text-right">{line.invoiced}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
+                {!!threeWayMatch.invoices.length && (
+                  <div className="mt-3">
+                    <Link href="/workspace/payments" className="font-semibold underline">Open invoices in Payments</Link>
+                    <ul className="mt-1 space-y-1">{threeWayMatch.invoices.map((invoice) => (
+                      <li key={invoice.id}>{invoice.invoice_number} · {formatMoney(invoice.total_amount, invoice.currency)} · {invoice.status}</li>
+                    ))}</ul>
+                  </div>
                 )}
               </div>
             )}
           </div>
         )}
       </Modal>
+
+      {recordingInvoice && selectedPO && (
+        <PurchaseInvoiceForm order={selectedPO} onClose={() => setRecordingInvoice(false)}
+          onSaved={() => { setRecordingInvoice(false); void runThreeWayMatch(selectedPO.id); }} />
+      )}
 
       <Modal
         isOpen={!!rejectPOId}

@@ -1,6 +1,7 @@
 const { DataSource } = require('typeorm');
 const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 
 /** Default: disposable SQLite. Optional PG: a generated, isolated schema only. */
 exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
@@ -25,18 +26,21 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
     if (process.env.INTEGRATION_POSTGRES === 'true') {
       if (!process.env.INTEGRATION_ENV_FILE)
         throw new Error('An explicit integration runtime env file is required');
-      require('dotenv').config({ path: process.env.INTEGRATION_ENV_FILE });
-      const url = process.env.DATABASE_URL;
+      const env = require('dotenv').parse(readFileSync(process.env.INTEGRATION_ENV_FILE));
+      const url = env.DATABASE_URL;
+      const database = url ? decodeURIComponent(new URL(url).pathname.slice(1)) : env.DB_NAME;
+      if (!database || database === 'indnetglobal')
+        throw new Error('Use an explicitly configured disposable PostgreSQL database');
       connection = {
         type: 'postgres',
         url,
-        host: url ? undefined : process.env.DB_HOST || 'localhost',
-        port: Number(process.env.DB_PORT || 5432),
-        username: url ? undefined : process.env.DB_USERNAME || 'postgres',
-        password: url ? undefined : process.env.DB_PASSWORD,
-        database: url ? undefined : process.env.DB_NAME || 'indnetglobal',
+        host: url ? undefined : env.DB_HOST || 'localhost',
+        port: Number(env.DB_PORT || 5432),
+        username: url ? undefined : env.DB_USERNAME || 'postgres',
+        password: url ? undefined : env.DB_PASSWORD,
+        database: url ? undefined : database,
         ssl:
-          process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,
+          env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,
         extra: { max: 2 },
       };
       bootstrap = await new DataSource({

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { apiPost } from '@/lib/api';
+import { apiPost, refreshAccessToken } from '@/lib/api';
 import { disconnectRealtime } from '@/lib/realtime';
 import { logger } from '@/lib/logger';
 import type { User, AuthResult } from '@/lib/types';
@@ -27,14 +27,6 @@ function persistAuthSession(result: AuthResult): boolean {
   }
 
   return allPersisted;
-}
-
-interface RefreshTokenResult {
-  access_token: string;
-  refresh_token: string;
-  expires_in: number;
-  token_type: string;
-  sessionId: string;
 }
 
 interface AuthState {
@@ -203,17 +195,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   tokenRefresh: async () => {
     set({ isLoading: true });
     try {
-      const refreshToken =
-        typeof window !== 'undefined' ? localStorage.getItem('refresh_token') : null;
-      if (!refreshToken) {
-        throw new Error('No refresh token available');
-      }
-      const result = await apiPost<RefreshTokenResult>('/auth/refresh-token', {
-        refresh_token: refreshToken,
-      });
-      safeSet('access_token', result.access_token);
-      safeSet('refresh_token', result.refresh_token);
-      safeSet('session_id', result.sessionId);
+      await refreshAccessToken();
       set({ isLoading: false });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('indnet-auth-changed'));

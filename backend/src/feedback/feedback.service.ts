@@ -87,7 +87,10 @@ export class FeedbackService {
       .getManyAndCount();
     const userIds = items.map((item) => item.user_id).filter(Boolean);
     const users = userIds.length
-      ? await this.userRepo.findBy({ id: In(userIds) })
+      ? await this.userRepo.find({
+          where: { id: In(userIds) },
+          select: ['id', 'first_name', 'last_name', 'email', 'avatar_url'],
+        })
       : [];
     const userMap = new Map(users.map((user) => [user.id, user]));
     return {
@@ -100,6 +103,18 @@ export class FeedbackService {
       limit,
       totalPages: Math.max(Math.ceil(total / limit), 1),
     };
+  }
+
+  async getAttachmentName(id: string, index: number): Promise<string> {
+    const item = await this.repo.findOne({
+      where: { id },
+      select: ['id', 'image_urls'],
+    });
+    const path = item?.image_urls?.[index];
+    const match = typeof path === 'string' &&
+      /^\/uploads\/feedback\/([a-f0-9-]{36}\.(?:png|jpe?g|gif|webp))$/i.exec(path);
+    if (!match) throw new NotFoundException('Attachment not found');
+    return match[1];
   }
 
   async update(id: string, body: any, actorId: string) {

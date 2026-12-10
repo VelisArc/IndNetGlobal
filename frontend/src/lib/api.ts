@@ -117,7 +117,7 @@ function clearSession() {
   window.dispatchEvent(new Event('indnet-auth-changed'));
 }
 
-async function refreshAccessToken(): Promise<string> {
+export async function refreshAccessToken(): Promise<string> {
   if (refreshPromise) {
     return refreshPromise;
   }
@@ -162,6 +162,9 @@ async function refreshAccessToken(): Promise<string> {
       } catch (err) {
         logger.error('Failed to persist session_id:', err);
       }
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('indnet-token-refreshed'));
     }
     return access_token;
   })().finally(() => {

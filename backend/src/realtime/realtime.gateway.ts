@@ -8,13 +8,14 @@ import {
   OnGatewayDisconnect,
   OnGatewayInit,
 } from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
+import { Namespace, Socket } from 'socket.io';
 import { Logger, OnApplicationShutdown } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { appConfig } from '../config/app.config';
 import { Session } from '../auth/entities/session.entity';
+import { User } from '../iam/entities/user.entity';
 import { ConversationParticipant } from '../chat/entities';
 import Redis from 'ioredis';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -23,8 +24,9 @@ interface AuthenticatedSocket extends Socket {
   user_id?: string;
   organization_id?: string;
   user_name?: string;
-  avatar_url?: string;
-  role?: string;
+  session_id?: string;
+  expires_at?: number;
+  expiryTimer?: NodeJS.Timeout;
 }
 
 const wsCorsOrigins = (
@@ -40,6 +42,11 @@ const wsCorsOrigins = (
 
 @WebSocketGateway({
   cors: { origin: wsCorsOrigins, credentials: true },
+  allowRequest: (request, callback) => {
+    const origin = request.headers.origin;
+    callback(null, origin === undefined || wsCorsOrigins.includes(origin));
+  },
+  maxHttpBufferSize: 64 * 1024,
   namespace: '/ws',
   transports: ['websocket', 'polling'],
 })
@@ -50,17 +57,21 @@ export class RealtimeGateway
     OnGatewayDisconnect,
     OnApplicationShutdown
 {
-  @WebSocketServer() server: Server;
+  @WebSocketServer() server: Namespace;
   private readonly logger = new Logger(RealtimeGateway.name);
   private readonly onlineUsers: Map<string, Set<string>> = new Map();
   private readonly userSockets: Map<string, Set<string>> = new Map();
   private redisPublisher?: Redis;
   private redisSubscriber?: Redis;
+  private sessionSweep?: NodeJS.Timeout;
+  private checkingSessions = false;
 
   constructor(
     private readonly jwtService: JwtService,
     @InjectRepository(Session)
     private readonly sessionRepo: Repository<Session>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     @InjectRepository(ConversationParticipant)
     private readonly participantRepo: Repository<ConversationParticipant>,
   ) {}
@@ -82,50 +93,100 @@ export class RealtimeGateway
 
   afterInit() {
     this.logger.log('Realtime WebSocket gateway initialized');
-    void this.configureRedisAdapter().catch((error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(
-        `Realtime Redis adapter unavailable; continuing with single-instance sockets: ${message}`,
-      );
+    void this.configureRedisAdapter().catch(() => {
+      this.logger.warn('Realtime Redis adapter unavailable; using local sockets');
     });
+    this.sessionSweep = setInterval(() => void this.checkActiveSessions(), 60_000);
+    this.sessionSweep.unref();
     this.server.use((socket: AuthenticatedSocket, next) => {
       void (async () => {
         try {
-          const token =
-            socket.handshake.auth?.token || socket.handshake.query?.token;
-          if (!token) {
+          const token = socket.handshake.auth?.token;
+          if (typeof token !== 'string' || !token || token.length > 8192) {
             next(new Error('Authentication token required'));
             return;
           }
           const payload = this.jwtService.verify(token, {
             secret: appConfig.jwtSecret,
+            algorithms: ['HS256'],
           });
 
           // The access token must still be bound to an active session, otherwise
           // logout / password change / revocation would not affect live sockets.
-          if (!payload.session_id) {
+          if (!payload.session_id || !Number.isSafeInteger(payload.exp)) {
             next(new Error('Invalid authentication token'));
             return;
           }
-          const session = await this.sessionRepo.findOne({
-            where: { id: payload.session_id, user_id: payload.sub },
-          });
-          if (!session || !session.is_active) {
+          const [session, user] = await Promise.all([
+            this.sessionRepo.findOne({
+              where: { id: payload.session_id, user_id: payload.sub, is_active: true },
+            }),
+            this.userRepo.findOne({
+              where: { id: payload.sub, status: 'active' },
+              relations: ['organization'],
+            }),
+          ]);
+          const exp = Math.min(payload.exp * 1000, session?.expires_at?.getTime() ?? Infinity);
+          if (
+            !this.canKeepSession(session, user, payload.organization_id) ||
+            !Number.isFinite(exp) || exp <= Date.now()
+          ) {
             next(new Error('Session has been revoked'));
             return;
           }
 
           socket.user_id = payload.sub;
           socket.organization_id = payload.organization_id;
-          socket.user_name = payload.name;
-          socket.avatar_url = payload.avatar_url;
-          socket.role = payload.role;
+          socket.user_name = [user.first_name, user.last_name].filter(Boolean).join(' ');
+          socket.session_id = payload.session_id;
+          socket.expires_at = exp;
           next();
         } catch (err) {
           next(new Error('Invalid authentication token'));
         }
       })();
     });
+  }
+
+  private canKeepSession(session: Session | null, user: User | null, orgId: string): boolean {
+    return Boolean(
+      session?.is_active &&
+      (!session.expires_at || session.expires_at.getTime() > Date.now()) &&
+      user?.status === 'active' &&
+      (user.organization?.id ?? user.organization_id) === orgId &&
+      session.organization_id === orgId &&
+      session.user_id === user.id &&
+      !['suspended', 'deactivated', 'disabled'].includes(user.organization?.status),
+    );
+  }
+
+  private async checkActiveSessions(): Promise<void> {
+    if (this.checkingSessions || !this.server?.sockets.size) return;
+    this.checkingSessions = true;
+    try {
+      const sockets = Array.from(this.server.sockets.values()) as AuthenticatedSocket[];
+      for (let index = 0; index < sockets.length; index += 250) {
+        const batch = sockets.slice(index, index + 250);
+        const [sessions, users] = await Promise.all([
+          this.sessionRepo.findBy({ id: In(batch.map((socket) => socket.session_id)), is_active: true }),
+          this.userRepo.find({
+            where: { id: In(batch.map((socket) => socket.user_id)), status: 'active' },
+            relations: ['organization'],
+          }),
+        ]);
+        const bySession = new Map(sessions.map((session) => [session.id, session]));
+        const byUser = new Map(users.map((user) => [user.id, user]));
+        for (const socket of batch) {
+          if (socket.expires_at <= Date.now() || !this.canKeepSession(
+            bySession.get(socket.session_id), byUser.get(socket.user_id), socket.organization_id,
+          )) socket.disconnect(true);
+        }
+      }
+    } catch {
+      this.logger.warn('Realtime session check could not reach the database');
+    } finally {
+      this.checkingSessions = false;
+    }
   }
 
   private async configureRedisAdapter() {
@@ -139,7 +200,9 @@ export class RealtimeGateway
 
     const options = {
       lazyConnect: true,
-      maxRetriesPerRequest: null,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      commandTimeout: 2500,
       enableReadyCheck: true,
     };
     this.redisPublisher = new Redis(redisUrl, options);
@@ -157,17 +220,7 @@ export class RealtimeGateway
         this.redisSubscriber.connect(),
       ]);
 
-      // The gateway is bound to the `/ws` namespace, so `this.server` is a
-      // Namespace instance. Namespace does not expose `adapter()`; the
-      // underlying Socket.IO Server does (`namespace.server`).
-      const io = ((this.server as unknown as { server?: Server }).server ??
-        this.server) as Server & {
-        adapter?: (adapter: unknown) => void;
-      };
-      if (typeof io.adapter !== 'function') {
-        throw new Error('Socket.IO server adapter API is unavailable');
-      }
-      io.adapter(createAdapter(this.redisPublisher, this.redisSubscriber));
+      this.server.server.adapter(createAdapter(this.redisPublisher, this.redisSubscriber));
       this.logger.log(
         'Realtime Redis adapter enabled for multi-instance sockets.',
       );
@@ -182,11 +235,10 @@ export class RealtimeGateway
     }
   }
 
-  async onApplicationShutdown() {
-    await Promise.allSettled([
-      this.redisPublisher?.quit(),
-      this.redisSubscriber?.quit(),
-    ]);
+  onApplicationShutdown() {
+    clearInterval(this.sessionSweep);
+    this.redisPublisher?.disconnect();
+    this.redisSubscriber?.disconnect();
   }
 
   async handleConnection(socket: AuthenticatedSocket) {
@@ -200,6 +252,11 @@ export class RealtimeGateway
     }
     const userId = socket.user_id;
     const orgId = socket.organization_id;
+    socket.expiryTimer = setTimeout(
+      () => socket.disconnect(true),
+      Math.max(1, Math.min(socket.expires_at - Date.now(), 2_147_483_647)),
+    );
+    socket.expiryTimer.unref();
     if (!this.userSockets.has(userId)) this.userSockets.set(userId, new Set());
     this.userSockets.get(userId).add(socket.id);
     if (orgId) {
@@ -233,6 +290,7 @@ export class RealtimeGateway
   }
 
   async handleDisconnect(socket: AuthenticatedSocket) {
+    clearTimeout(socket.expiryTimer);
     if (!socket.user_id) return;
     const userId = socket.user_id;
     const orgId = socket.organization_id;
@@ -241,7 +299,9 @@ export class RealtimeGateway
     if (remainingSockets === 0) {
       this.userSockets.delete(userId);
       if (orgId) {
-        this.onlineUsers.get(orgId)?.delete(userId);
+        const members = this.onlineUsers.get(orgId);
+        members?.delete(userId);
+        if (!members?.size) this.onlineUsers.delete(orgId);
       }
     }
 
@@ -376,45 +436,6 @@ export class RealtimeGateway
       result[userId] = onlineUsers.has(userId);
     }
     return { online: result };
-  }
-
-  @SubscribeMessage('rfq:broadcast')
-  handleRfqBroadcast(
-    @MessageBody()
-    data: { rfq_id: string; title: string; target_suppliers: string[] },
-    @ConnectedSocket() socket: AuthenticatedSocket,
-  ) {
-    // Only buyers with procurement privileges may push an RFQ event, and
-    // only to a bounded, well-formed recipient list. Otherwise any socket
-    // could spoof messages to arbitrary users.
-    if (
-      ![
-        'org_admin',
-        'workspace_owner',
-        'super_admin',
-        'owner',
-        'procurement_manager',
-      ].includes(socket.role || '')
-    ) {
-      socket.emit('error', {
-        code: 'forbidden',
-        message: 'Insufficient permissions to broadcast RFQs',
-      });
-      return;
-    }
-    const recipients = Array.isArray(data?.target_suppliers)
-      ? data.target_suppliers
-          .filter((id): id is string => typeof id === 'string' && id.length > 0)
-          .slice(0, 500)
-      : [];
-    for (const supplierId of recipients) {
-      this.server.to(`user:${supplierId}`).emit('rfq:new', {
-        rfq_id: data.rfq_id,
-        title: data.title,
-        from_org: socket.organization_id,
-        broadcast_at: new Date(),
-      });
-    }
   }
 
   // ============================================================

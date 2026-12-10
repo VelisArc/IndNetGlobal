@@ -17,6 +17,7 @@ import compression from 'compression';
 import { appConfig } from './config/app.config';
 import { assertProductionConfiguration } from './config/production-policy';
 import { RuntimeReadinessService } from './observability/runtime-readiness.service';
+import { isPublicUploadPath } from './utils/public-upload-path.util';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -95,7 +96,7 @@ async function bootstrap() {
     if (
       req.headers.authorization ||
       req.headers['x-api-key'] ||
-      /^\/api\/v1\/(?:private|auth|admin)(?:\/|$)/.test(req.path)
+      /^\/api\/v1\/(?:private|auth|admin)(?:\/|$)/i.test(req.path)
     ) {
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Pragma', 'no-cache');
@@ -135,7 +136,7 @@ async function bootstrap() {
   app.use((req: any, _res: any, next: () => void) => {
     const parsed = req.query;
     if (parsed && typeof parsed === 'object') {
-      const normalized: Record<string, string> = {};
+      const normalized: Record<string, string> = Object.create(null);
       for (const [key, value] of Object.entries(parsed)) {
         if (Array.isArray(value)) {
           normalized[key] = String(value[0] ?? '');
@@ -228,41 +229,20 @@ async function bootstrap() {
     return next(err);
   });
 
-  // Company document files are tenant-private. They are only reachable through
-  // the authenticated `GET /private/documents/:id/download` endpoint, never by
-  // guessing a public URL under `/uploads`.
-  app.use('/uploads/documents', (_req, res) => {
-    res.status(404).json({
-      statusCode: 404,
-      message: 'Document access requires authentication',
-    });
-  });
-
-  // Chat attachments are tenant-private too: the membership-checked
-  // `GET /private/chat/messages/:id/attachments/:index/download` endpoint is
-  // the only supported path. Public static serving leaked attachments to
-  // anyone holding a URL (removed participants, forwarded links, logs).
-  app.use('/uploads/chat', (_req, res) => {
-    res.status(404).json({
-      statusCode: 404,
-      message: 'Chat attachment access requires authentication',
-    });
-  });
-
   app.use(
     '/uploads',
+    (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      // Decide on the same decoded path the static sender will resolve.
+      if (isPublicUploadPath(req.path)) return next();
+      res.set('Cache-Control', 'private, no-store');
+      return res.status(404).json({ statusCode: 404, message: 'File not found' });
+    },
     express.static(resolve(process.cwd(), appConfig.uploadDir), {
       dotfiles: 'deny',
       index: false,
-      setHeaders: (res, filePath) => {
+      setHeaders: (res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
-        // Images may render inline (chat previews); every other stored file is
-        // forced to download so HTML/SVG can never execute as a document on
-        // the API origin.
-        res.setHeader(
-          'Content-Disposition',
-          /\.(?:png|jpe?g|gif|webp)$/i.test(filePath) ? 'inline' : 'attachment',
-        );
+        res.setHeader('Content-Disposition', 'inline');
         res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         res.setHeader('Cache-Control', 'public, max-age=86400');
       },
@@ -324,7 +304,7 @@ async function bootstrap() {
 
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  const port = process.env.PORT ?? 3001;
+  const port = appConfig.port;
 
   // Swagger / OpenAPI documentation
   const swaggerConfig = new DocumentBuilder()
@@ -346,7 +326,9 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
   logger.log(`Swagger UI: http://localhost:${port}/api/docs`);
-  await app.listen(port);
+  const bindHost = process.env.BIND_HOST;
+  if (bindHost) await app.listen(port, bindHost);
+  else await app.listen(port);
   const server = app.getHttpServer();
   server.keepAliveTimeout = Number(
     process.env.HTTP_KEEP_ALIVE_TIMEOUT_MS || 65000,

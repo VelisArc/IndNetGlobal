@@ -17,6 +17,18 @@ export const REALTIME_NOTIFICATION_EVENT = 'indnet:realtime-notification';
 export const REALTIME_CONNECTION_EVENT = 'indnet:realtime-connection';
 
 let socket: Socket | null = null;
+const TOKEN_REFRESH_EVENT = 'indnet-token-refreshed';
+
+function reauthenticateRealtime() {
+  if (socket && window.localStorage.getItem('access_token')) {
+    socket.disconnect().connect();
+  }
+}
+function onStorage(event: StorageEvent) {
+  if (event.key !== 'access_token') return;
+  if (event.newValue) reauthenticateRealtime();
+  else disconnectRealtime();
+}
 
 function apiOrigin(): string {
   const raw =
@@ -54,8 +66,7 @@ export function connectRealtime(): Socket | null {
       // hammering the gateway every couple of seconds.
       if (/authentication|invalid|revoked/i.test(error.message)) {
         logger.warn(`Realtime auth failed; falling back to polling: ${error.message}`);
-        socket?.close();
-        socket = null;
+        socket?.disconnect();
       }
     });
 
@@ -75,6 +86,8 @@ export function connectRealtime(): Socket | null {
         new CustomEvent(REALTIME_CONNECTION_EVENT, { detail: payload }),
       );
     });
+    window.addEventListener(TOKEN_REFRESH_EVENT, reauthenticateRealtime);
+    window.addEventListener('storage', onStorage);
   } catch (error) {
     logger.warn('Realtime connection setup failed; polling remains active', error);
     socket = null;
@@ -88,15 +101,13 @@ export function getRealtimeSocket(): Socket | null {
 }
 
 export function disconnectRealtime(): void {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener(TOKEN_REFRESH_EVENT, reauthenticateRealtime);
+    window.removeEventListener('storage', onStorage);
+  }
   if (socket) {
     socket.removeAllListeners();
     socket.close();
     socket = null;
   }
-}
-
-/** Rebuild the socket after a token rotation so reconnects use the new JWT. */
-export function reconnectRealtime(): void {
-  disconnectRealtime();
-  connectRealtime();
 }

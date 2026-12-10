@@ -1,24 +1,6 @@
 #!/usr/bin/env bash
-#
-# IndNetGlobal — production deploy for the primary backend host.
-#
-# Deploys a commit of the backend to /opt/indnetglobal/backend, restarts the
-# systemd unit and verifies the new release. A failed health check rolls the
-# previous build back automatically, so a bad release never stays up.
-#
-# Run it on the host:
-#   /opt/indnetglobal/scripts/deploy-primary.sh                # deploy origin/main
-#   /opt/indnetglobal/scripts/deploy-primary.sh --ref v1.2.3   # deploy a tag
-#   /opt/indnetglobal/scripts/deploy-primary.sh --ref 3f33176 --no-rollback
-#
-# Environment:
-#   APP_DIR       backend install directory      (default /opt/indnetglobal/backend)
-#   SOURCE_DIR    git checkout used as the source (default /home/ubuntu/build)
-#   SERVICE       systemd unit                   (default indnet-backend)
-#   HEALTH_URL    readiness probe                (default http://127.0.0.1:3001/readyz)
-#   RELEASE_URL   exact commit probe             (default http://127.0.0.1:3001/healthz)
-#   BACKUP_DIR    rollback archives              (default /opt/indnetglobal/backups)
-#
+# Stage a tested release and Linux production dependencies before stopping Node.
+# See docs/production-release.md for flags, behavior, and recovery.
 set -euo pipefail
 umask 077
 
@@ -29,171 +11,164 @@ HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3001/readyz}"
 RELEASE_URL="${RELEASE_URL:-http://127.0.0.1:3001/healthz}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/indnetglobal/backups}"
 DB_BACKUP_DIR="${DB_BACKUP_DIR:-/var/backups/indnet}"
+SCRIPTS_DIR="${SCRIPTS_DIR:-/opt/indnetglobal/scripts}"
 
-REF="origin/main"
-ALLOW_ROLLBACK=1
-HEALTH_RETRIES=20
-HEALTH_DELAY=3
-
+ref=origin/main
+allow_rollback=1
+health_retries=80
+artifact=
+artifact_sha=
 log() { printf '[deploy] %s\n' "$*"; }
 fail() { printf '[deploy] ERROR: %s\n' "$*" >&2; exit 1; }
 
-while [ $# -gt 0 ]; do
+while [ "$#" -gt 0 ]; do
   case "$1" in
-    --ref) REF="${2:-}"; shift 2 ;;
-    --no-rollback) ALLOW_ROLLBACK=0; shift ;;
-    --health-retries) HEALTH_RETRIES="${2:-}"; shift 2 ;;
+    --ref) ref="${2:?--ref needs a Git ref}"; shift 2 ;;
+    --artifact) artifact="${2:?--artifact needs a gzip tar file}"; shift 2 ;;
+    --artifact-sha256) artifact_sha="${2:?--artifact-sha256 needs a checksum}"; shift 2 ;;
+    --health-retries) health_retries="${2:?--health-retries needs a positive integer}"; shift 2 ;;
+    --no-rollback) allow_rollback=0; shift ;;
     *) fail "unknown argument: $1" ;;
   esac
 done
+[[ "$health_retries" =~ ^[1-9][0-9]{0,2}$ ]] || fail 'invalid health retry count'
+if [ -n "$artifact" ]; then
+  [[ "$artifact_sha" =~ ^[a-fA-F0-9]{64}$ ]] || fail 'the artifact requires its SHA-256 checksum'
+  artifact="$(realpath -e "$artifact")"
+  [ -f "$artifact" ] || fail 'artifact is not a regular file'
+  [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || fail 'prebuilt artifacts require a full commit SHA as --ref'
+else
+  [ -z "$artifact_sha" ] || fail 'a checksum requires --artifact'
+fi
 
-command -v node >/dev/null 2>&1 || fail "node is not installed"
-command -v npm >/dev/null 2>&1 || fail "npm is not installed"
-[ -d "$SOURCE_DIR/.git" ] || fail "$SOURCE_DIR is not a git checkout"
-SOURCE_DIR="$(realpath "$SOURCE_DIR")"
-APP_DIR="$(realpath -m "$APP_DIR")"
+APP_DIR="$(realpath -e "$APP_DIR")"
+SOURCE_DIR="$(realpath -e "$SOURCE_DIR")"
 BACKUP_DIR="$(realpath -m "$BACKUP_DIR")"
-[[ "$APP_DIR" != / && "$APP_DIR" != "$SOURCE_DIR" && "$APP_DIR" != "$SOURCE_DIR/backend" && "$BACKUP_DIR" != / ]] || fail 'unsafe deployment directory'
-exec 9>"$SOURCE_DIR/.git/indnet-deploy.lock"
+[[ "$APP_DIR" != / && "$SOURCE_DIR" != / && "$BACKUP_DIR" != / &&
+   "$APP_DIR" != "$SOURCE_DIR" && "$APP_DIR" != "$SOURCE_DIR/backend" &&
+   "$BACKUP_DIR" != "$APP_DIR" ]] || fail 'unsafe deployment directory'
+[ -f "$APP_DIR/.env" ] || fail 'existing runtime .env is missing'
+common_git_dir="$(git -C "$SOURCE_DIR" rev-parse --path-format=absolute --git-common-dir)"
+exec 9>"$common_git_dir/indnet-deploy.lock"
 flock -n 9 || fail 'another deployment is already running'
 
+log "resolving $ref"
+# A prebuilt artifact may use a commit already supplied to the VM as a bundle.
+if [ -z "$artifact" ] || ! git -C "$SOURCE_DIR" cat-file -e "$ref^{commit}" 2>/dev/null; then
+  git -C "$SOURCE_DIR" fetch --prune origin
+fi
+commit="$(git -C "$SOURCE_DIR" rev-parse --verify --end-of-options "$ref^{commit}")"
+short="${commit:0:8}"
+stamp="$(date -u +%Y%m%d%H%M%S)"
+version="$(date -u +%Y.%m.%d)-$short"
 mkdir -p "$BACKUP_DIR"
+[ "$(stat -c %d "$BACKUP_DIR")" = "$(stat -c %d "$APP_DIR")" ] ||
+  fail 'deployment and rollback directories must use the same filesystem'
+stage="$(mktemp -d "$BACKUP_DIR/.stage.XXXXXXXX")"
+runtime="$stage/backend"
+rollback=
+stopped=0
+promoted=0
+healthy=0
+saved=()
+installed=()
 
-# ---------------------------------------------------------------- fetch source
-log "fetching $REF from $SOURCE_DIR"
-git -C "$SOURCE_DIR" fetch --prune origin >/dev/null
-git -C "$SOURCE_DIR" checkout --detach "$REF" >/dev/null 2>&1 ||
-  git -C "$SOURCE_DIR" checkout "$REF" >/dev/null
-git -C "$SOURCE_DIR" reset --hard "$REF" >/dev/null
-
-COMMIT="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
-SHORT="$(git -C "$SOURCE_DIR" rev-parse --short HEAD)"
-RELEASE="$(git -C "$SOURCE_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo detached)"
-[ "$RELEASE" = "HEAD" ] && RELEASE="$SHORT"
-VERSION="$(date -u +%Y.%m.%d)-$SHORT"
-log "deploying commit $COMMIT ($VERSION)"
-
-# ------------------------------------------------------------------- preflight
-if [ -d "$APP_DIR" ] && [ -f "$APP_DIR/package-lock.json" ]; then
-  if ! cmp -s "$SOURCE_DIR/backend/package-lock.json" "$APP_DIR/package-lock.json"; then
-    log "package-lock.json changed, installing dependencies"
-    rm -rf "$SOURCE_DIR/backend/node_modules"
-    ( cd "$SOURCE_DIR/backend" && npm ci --include=dev --no-audit --no-fund )
-  elif [ ! -x "$SOURCE_DIR/backend/node_modules/.bin/tsc" ]; then
-    ( cd "$SOURCE_DIR/backend" && npm ci --include=dev --no-audit --no-fund )
-  else
-    log "package-lock.json unchanged, reusing installed dependencies"
-  fi
-else
-  log "installing dependencies"
-  rm -rf "$SOURCE_DIR/backend/node_modules"
-  ( cd "$SOURCE_DIR/backend" && npm ci --include=dev --no-audit --no-fund )
-fi
-
-log "compiling backend"
-( cd "$SOURCE_DIR/backend" && npm run build )
-
-[ -f "$SOURCE_DIR/backend/dist/main.js" ] || fail "build produced no dist/main.js"
-log "checking runtime configuration before changing the live application"
-node "$SOURCE_DIR/scripts/check-production-config.cjs" "$APP_DIR/.env"
-backup_database="$(node "$SOURCE_DIR/scripts/check-production-config.cjs" "$APP_DIR/.env" --local-backup-target)"
-log "taking a verified private database snapshot before migrations/restart"
-# The postgres account may not traverse the deploy user's private home directory.
-sudo -n install -d -m 755 /opt/indnetglobal/scripts
-sudo -n install -m 755 "$SOURCE_DIR/scripts/backup-db.sh" /opt/indnetglobal/scripts/backup-db.sh
-sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" bash /opt/indnetglobal/scripts/backup-db.sh
-
-# --------------------------------------------------------------- write metadata
-cat > "$SOURCE_DIR/backend/build-info.json" <<JSON
-{
-  "version": "$VERSION",
-  "release": "$RELEASE@$SHORT",
-  "commit": "$COMMIT",
-  "built_at": "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
-}
-JSON
-
-# ------------------------------------------------------------------- back up
-STAMP="$(date -u +%Y%m%d%H%M%S)"
-ROLLBACK="$BACKUP_DIR/rollback-$STAMP"
-mkdir -p "$ROLLBACK"
-if [ -d "$APP_DIR/dist" ]; then
-  log "saving rollback archive in $ROLLBACK"
-  tar -czf "$ROLLBACK/dist.tar.gz" -C "$APP_DIR" dist
-fi
-[ -f "$APP_DIR/build-info.json" ] && cp "$APP_DIR/build-info.json" "$ROLLBACK/" || true
-[ -f "$APP_DIR/package-lock.json" ] && cp "$APP_DIR/package-lock.json" "$ROLLBACK/" || true
-# Preserve the complete runtime, including its dependency versions and templates.
-runtime_files=()
-for item in dist src templates build-info.json package.json package-lock.json tsconfig.json tsconfig.build.json nest-cli.json; do
-  [ ! -e "$APP_DIR/$item" ] || runtime_files+=("$item")
-done
-[ ${#runtime_files[@]} -eq 0 ] || tar -czf "$ROLLBACK/runtime.tar.gz" -C "$APP_DIR" "${runtime_files[@]}"
-runtime_changed=0
-rollback_on_error() {
+cleanup() {
   status=$?
-  trap - ERR
-  if [ "$runtime_changed" -eq 1 ] && [ "$ALLOW_ROLLBACK" -eq 1 ] && [ -f "$ROLLBACK/runtime.tar.gz" ]; then
-    log "deployment failed; restoring $ROLLBACK"
-    rm -rf "$APP_DIR/dist" "$APP_DIR/src" "$APP_DIR/templates"
-    tar -xzf "$ROLLBACK/runtime.tar.gz" -C "$APP_DIR"
-    ( cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund ) || log "ERROR: rollback dependency restore failed"
-    sudo systemctl restart "$SERVICE" || log "ERROR: rollback restart failed"
+  trap - EXIT INT TERM
+  set +e
+  if [ "$stopped" -eq 1 ] && [ "$healthy" -eq 0 ] &&
+     { [ "$promoted" -eq 0 ] || [ "$allow_rollback" -eq 1 ]; }; then
+    log "restoring the previous runtime and its installed dependencies"
+    restored=1
+    if sudo -n systemctl stop "$SERVICE"; then
+      for name in "${installed[@]}"; do
+        mv -T -- "$APP_DIR/$name" "$runtime/$name" || restored=0
+      done
+      for name in "${saved[@]}"; do
+        mv -T -- "$rollback/$name" "$APP_DIR/$name" || restored=0
+      done
+      if [ "$restored" -eq 1 ]; then
+        sudo -n systemctl start "$SERVICE" || restored=0
+      fi
+    else
+      restored=0
+    fi
+    [ "$restored" -eq 1 ] || log "ERROR: previous runtime recovery requires attention: $rollback"
   fi
+  rm -rf -- "$stage"
+  if [ -n "$rollback" ]; then rmdir -- "$rollback" 2>/dev/null || true; fi
   exit "$status"
 }
-trap rollback_on_error ERR
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-# ---------------------------------------------------------------------- deploy
-log "installing new build into $APP_DIR"
-runtime_changed=1
-rm -rf "$APP_DIR/dist.new"
-cp -a "$SOURCE_DIR/backend/dist" "$APP_DIR/dist.new"
-# Keep the runtime tree readable by the service user but preserve the
-# owner-only production .env that already lives in $APP_DIR.
-rm -rf "$APP_DIR/dist"
-mv "$APP_DIR/dist.new" "$APP_DIR/dist"
-cp -f "$SOURCE_DIR/backend/build-info.json" "$APP_DIR/build-info.json"
-cp -f "$SOURCE_DIR/backend/package.json" "$APP_DIR/package.json"
-cp -f "$SOURCE_DIR/backend/package-lock.json" "$APP_DIR/package-lock.json"
-cp -f "$SOURCE_DIR/backend/tsconfig.build.json" "$APP_DIR/tsconfig.build.json" 2>/dev/null || true
-cp -f "$SOURCE_DIR/backend/tsconfig.json" "$APP_DIR/tsconfig.json" 2>/dev/null || true
-cp -f "$SOURCE_DIR/backend/nest-cli.json" "$APP_DIR/nest-cli.json" 2>/dev/null || true
-# Migrations and templates ship with the runtime.
-rm -rf "$APP_DIR/src"
-cp -a "$SOURCE_DIR/backend/src" "$APP_DIR/src"
-rm -rf "$APP_DIR/templates"
-cp -a "$SOURCE_DIR/backend/templates" "$APP_DIR/templates" 2>/dev/null || true
-if [ ! -d "$APP_DIR/node_modules" ] || ! cmp -s "$ROLLBACK/package-lock.json" "$APP_DIR/package-lock.json"; then
-  ( cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund )
+log "staging $commit ($version)"
+git -C "$SOURCE_DIR" archive "$commit" backend scripts/backup-db.sh scripts/check-production-config.cjs |
+  tar -xf - -C "$stage"
+if [ -n "$artifact" ]; then
+  printf '%s  %s\n' "${artifact_sha,,}" "$artifact" | sha256sum --check --status ||
+    fail 'prebuilt artifact checksum mismatch'
+  tar -tzf "$artifact" | awk '
+    !/^dist(\/|$)/ || /(^|\/)\.\.(\/|$)/ { bad=1 }
+    END { exit bad || NR == 0 }
+  ' || fail 'artifact may only contain the compiled dist tree'
+  tar -tvzf "$artifact" | awk '
+    !/^[-d]/ { bad=1 }
+    END { exit bad || NR == 0 }
+  ' || fail 'artifact may only contain files and directories'
+  tar -xzf "$artifact" --no-same-owner --no-same-permissions -C "$runtime"
+  log 'installing locked Linux production dependencies'
+  (cd "$runtime" && npm ci --omit=dev --no-audit --no-fund)
+else
+  log 'installing locked dependencies and compiling'
+  (cd "$runtime" && npm ci --include=dev --no-audit --no-fund &&
+    npm run build && npm prune --omit=dev --no-audit --no-fund)
 fi
+[ -f "$runtime/dist/main.js" ] || fail 'release has no dist/main.js'
+node "$stage/scripts/check-production-config.cjs" "$APP_DIR/.env"
+backup_database="$(node "$stage/scripts/check-production-config.cjs" "$APP_DIR/.env" --local-backup-target)"
 
-log "restarting $SERVICE"
-sudo systemctl restart "$SERVICE"
+log 'taking and verifying a private database snapshot'
+sudo -n install -d -m 755 "$SCRIPTS_DIR"
+sudo -n install -m 755 "$stage/scripts/backup-db.sh" "$SCRIPTS_DIR/backup-db.sh"
+sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
+  bash "$SCRIPTS_DIR/backup-db.sh"
 
-# --------------------------------------------------------------- health checks
-log "waiting for $HEALTH_URL to report the new release"
-ok=0
-for _ in $(seq 1 "$HEALTH_RETRIES"); do
-  sleep "$HEALTH_DELAY"
-  body="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null || true)"
-  if [ -n "$body" ]; then
-    release_body="$(curl -fsS --max-time 10 "$RELEASE_URL" 2>/dev/null || true)"
-    if printf '%s' "$release_body" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{process.exit(JSON.parse(s).commit===process.argv[1]?0:1)}catch{process.exit(1)}})' "$COMMIT"; then
-      ok=1
-      break
-    fi
+cat >"$runtime/build-info.json" <<JSON
+{"version":"$version","release":"$short@$short","commit":"$commit","built_at":"$(date -u +%FT%T.%3NZ)"}
+JSON
+
+rollback="$(mktemp -d "$BACKUP_DIR/rollback-$stamp.XXXXXXXX")"
+files=(dist src templates node_modules build-info.json package.json package-lock.json tsconfig.json tsconfig.build.json nest-cli.json)
+log "stopping $SERVICE for the release switch"
+stopped=1
+sudo -n systemctl stop "$SERVICE"
+for name in "${files[@]}"; do
+  if [ -e "$APP_DIR/$name" ] || [ -L "$APP_DIR/$name" ]; then
+    mv -T -- "$APP_DIR/$name" "$rollback/$name"
+    saved+=("$name")
+  fi
+  if [ -e "$runtime/$name" ]; then
+    mv -T -- "$runtime/$name" "$APP_DIR/$name"
+    installed+=("$name")
   fi
 done
+promoted=1
+sudo -n systemctl start "$SERVICE"
 
-if [ "$ok" -ne 1 ]; then
-  log "ERROR: $SERVICE did not become healthy on commit $COMMIT after ${HEALTH_RETRIES} attempts"
-  false
-fi
-
-log "health probe: $body"
-
-trap - ERR
-
-log "release $VERSION is live"
-log "rollback archive: $ROLLBACK"
+log 'waiting for database readiness and the exact release commit'
+for ((attempt=1; attempt<=health_retries; attempt++)); do
+  if curl -fsS --max-time 8 "$HEALTH_URL" >/dev/null 2>&1 &&
+     curl -fsS --max-time 8 "$RELEASE_URL" 2>/dev/null |
+     node -e 'let body="";process.stdin.on("data",s=>body+=s).on("end",()=>{try{process.exit(JSON.parse(body).commit===process.argv[1]?0:1)}catch{process.exit(1)}})' "$commit"
+  then
+    healthy=1
+    log "release $version is live"
+    log "previous runtime (with dependencies): $rollback"
+    exit 0
+  fi
+  sleep 3
+done
+fail "release did not become healthy after $health_retries probes"

@@ -3,34 +3,40 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
   Req,
+  Res,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { diskStorage } from 'multer';
 import { mkdirSync } from 'fs';
-import { extname, join } from 'path';
+import { extname, resolve } from 'path';
 import { randomUUID } from 'crypto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import {
+  attachmentContentDisposition,
   IMAGE_EXTENSIONS,
   removeFileQuietly,
   validateUploadedFile,
 } from '../utils/upload-validation.util';
 import { FeedbackService } from './feedback.service';
 import { Public } from '../auth/decorators/public.decorator';
+import { appConfig } from '../config/app.config';
 
-const uploadDir = join(process.cwd(), 'uploads', 'feedback');
-mkdirSync(uploadDir, { recursive: true });
+const uploadDir = resolve(appConfig.uploadDir, 'feedback');
 const adminRoles = [
   'owner',
   'super_admin',
@@ -46,17 +52,25 @@ export class FeedbackController {
 
   @Post('private/feedback')
   @Public()
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
   @UseInterceptors(
     FilesInterceptor('images', 3, {
       storage: diskStorage({
-        destination: uploadDir,
+        destination: (_req, _file, cb) => {
+          try {
+            mkdirSync(uploadDir, { recursive: true, mode: 0o700 });
+            cb(null, uploadDir);
+          } catch (error) {
+            cb(error as Error, uploadDir);
+          }
+        },
         filename: (_req, file, cb) =>
           cb(
             null,
             `${randomUUID()}${extname(file.originalname).toLowerCase()}`,
           ),
       }),
-      limits: { fileSize: 5 * 1024 * 1024 },
+      limits: { fileSize: 5 * 1024 * 1024, fields: 8, fieldSize: 24_000, parts: 12 },
     }),
   )
   async create(
@@ -83,6 +97,29 @@ export class FeedbackController {
   @Roles(...adminRoles)
   list(@Query() query: any) {
     return this.feedback.list(query);
+  }
+
+  @Get('private/admin/feedback/:id/attachments/:index')
+  @Roles(...adminRoles)
+  async attachment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('index', ParseIntPipe) index: number,
+    @Res() res: Response,
+  ) {
+    const name = await this.feedback.getAttachmentName(id, index);
+    res.set({
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': attachmentContentDisposition(name),
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return new Promise<void>((complete, reject) => {
+      res.sendFile(name, { root: uploadDir, cacheControl: false, dotfiles: 'deny' }, (error) => {
+        if (!error || res.headersSent) return complete();
+        if ('status' in error && error.status === 404)
+          return reject(new NotFoundException('Attachment not found'));
+        reject(error);
+      });
+    });
   }
 
   @Patch('private/admin/feedback/:id')

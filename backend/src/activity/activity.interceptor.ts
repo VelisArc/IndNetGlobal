@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Observable, tap } from 'rxjs';
 import { ActivityService } from './activity.service';
+import { getClientIp } from '../utils/request-client.util';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -58,9 +59,9 @@ export class ActivityInterceptor implements NestInterceptor {
       actor_role: actor.role || null,
       method: String(request.method).toUpperCase(),
       path,
-      ip_address: this.clientIp(request),
+      ip_address: getClientIp(request),
       user_agent: request.headers?.['user-agent'] || null,
-      request_id: request.headers?.['x-request-id'] || null,
+      request_id: request.requestId || null,
     };
 
     const persist = (payload: any, statusCode: number) => {
@@ -84,14 +85,6 @@ export class ActivityInterceptor implements NestInterceptor {
           persist(null, error?.status || error?.statusCode || 500),
       }),
     );
-  }
-
-  private clientIp(request: any): string | null {
-    const forwarded = request.headers?.['x-forwarded-for'];
-    if (typeof forwarded === 'string' && forwarded.trim()) {
-      return forwarded.split(',')[0].trim().slice(0, 200);
-    }
-    return request.ip || request.socket?.remoteAddress || null;
   }
 
   private responseId(payload: any): string | null {

@@ -12,8 +12,11 @@ import { AuditService } from '../audit/audit.service';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import {
   InboundPlan,
+  InboundReceipt,
   OPEN_INBOUND_STATUSES,
 } from '../inbound/entities/inbound.entity';
+import { Invoice } from '../payment/entities';
+import { InboundLineEvidence, reconcilePurchaseOrder } from './three-way-match';
 import { Blueprint } from './entities/blueprint.entity';
 import { BlueprintItem } from './entities/blueprint-item.entity';
 import { SupplierProductMatch } from './entities/supplier-product-match.entity';
@@ -219,8 +222,6 @@ export class ProcurementService {
     private readonly shipmentRepo: Repository<Shipment>,
     @InjectRepository(ShipmentItem)
     private readonly shipmentItemRepo: Repository<ShipmentItem>,
-    @InjectRepository(Delivery)
-    private readonly deliveryRepo: Repository<Delivery>,
     @InjectRepository(Budget)
     private readonly budgetRepo: Repository<Budget>,
     @InjectRepository(CostCenter)
@@ -2621,50 +2622,52 @@ export class ProcurementService {
   // 3-Way Match
   // ============================================================
 
-  async performThreeWayMatch(
-    orgId: string,
-    poId: string,
-    actorId?: string,
-  ): Promise<{
-    matched: boolean;
-    discrepancies: any[];
-    po: PurchaseOrder;
-    receipt: any;
-    invoice?: any;
-  }> {
-    const po = await this.getPoDetails(orgId, poId);
-    const deliveries = await this.deliveryRepo.find({
-      where: { purchase_order_id: poId },
+  async performThreeWayMatch(orgId: string, poId: string) {
+    const isolation = this.dataSource.options.type === 'postgres' ? 'REPEATABLE READ' : 'SERIALIZABLE';
+    return this.dataSource.transaction(isolation, async (manager) => {
+      const po = await manager.getRepository(PurchaseOrder).findOne({
+        where: { id: poId, organization_id: orgId },
+        relations: ['order_items'],
+      });
+      if (!po) throw new NotFoundException('Purchase order not found');
+
+      const limit = 200;
+      const deliveries = await manager.getRepository(Delivery).find({
+        where: { purchase_order_id: po.id, status: 'received' },
+        order: { created_at: 'ASC', id: 'ASC' },
+        take: limit + 1,
+      });
+      const invoices = await manager.getRepository(Invoice).find({
+        where: {
+          organization_id: orgId,
+          po_id: po.id,
+          type: 'standard',
+          status: Not(In(['cancelled', 'void', 'refunded'])),
+        },
+        order: { created_at: 'ASC', id: 'ASC' },
+        take: limit + 1,
+      });
+      const inbound = await manager
+        .getRepository(InboundReceipt)
+        .createQueryBuilder('receipt')
+        .innerJoin(InboundPlan, 'plan', 'plan.id = receipt.plan_id AND plan.organization_id = receipt.organization_id')
+        .where('plan.organization_id = :orgId AND plan.purchase_order_id = :poId', { orgId, poId })
+        .select('plan.order_line_id', 'order_item_id')
+        .addSelect('SUM(receipt.accepted_quantity)', 'accepted')
+        .addSelect('SUM(receipt.rejected_quantity)', 'rejected')
+        .addSelect('COUNT(*)', 'receipt_count')
+        .groupBy('plan.order_line_id')
+        .getRawMany<InboundLineEvidence>();
+      const evidence = deliveries.slice(0, limit);
+      return {
+        ...reconcilePurchaseOrder(
+          po, evidence, inbound, invoices.slice(0, limit),
+          deliveries.length > limit || invoices.length > limit,
+        ),
+        po,
+        receipt: evidence,
+      };
     });
-    const discrepancies: any[] = [];
-    let matched = true;
-    for (const item of po.order_items) {
-      const totalReceived = deliveries.reduce((sum, d) => {
-        const items = d.items_received;
-        if (!Array.isArray(items)) return sum;
-        const r = items.find((i: any) => i.order_item_id === item.id);
-        return sum + (r ? Number(r.quantity_received) : 0);
-      }, 0);
-      if (totalReceived < Number(item.quantity)) {
-        matched = false;
-        discrepancies.push({
-          type: 'UNDER_RECEIPT',
-          order_item_id: item.id,
-          ordered: item.quantity,
-          received: totalReceived,
-          variance: Number(item.quantity) - totalReceived,
-        });
-      }
-    }
-    await this.audit(
-      orgId,
-      actorId,
-      'po.three_way_match',
-      'purchase_order',
-      poId,
-      { matched, discrepancy_count: discrepancies.length },
-    );
-    return { matched, discrepancies, po, receipt: deliveries };
   }
 
   // ============================================================

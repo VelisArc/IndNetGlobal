@@ -96,6 +96,23 @@ mode uses `INTEGRATION_POSTGRES=true` plus an explicit `INTEGRATION_ENV_FILE`; t
 helper applies this migration and exercises the workflow inside a randomly named
 isolated schema, then drops it. Application tenant rows are not used.
 
-Full signed-in browser workflows, concurrency/load stress, retrospective stock
-reconciliation and receipt-backed invoice matching remain outside this release's
-verification scope.
+## Receipt-backed invoice reconciliation
+
+In **Orders**, open a buyer purchase order to record a supplier invoice against
+its lines and run the three-way match. Procurement managers and workspace admins
+can create an invoice draft. Authorized finance viewers can inspect the match.
+Mark reviewed drafts as issued in Payments.
+
+The match reads the order, same-workspace invoices, inbound receipts and legacy
+delivery records from one database snapshot. It compares accepted units with
+the billed and ordered quantities, checks unit prices and currency, and checks
+the invoice and PO totals in exact decimal amounts. Rejected units are displayed
+separately. A partial receipt or draft invoice returns pending evidence. Excess
+billing, invalid legacy lines, wrong prices and other differences require review.
+Cancelled invoices and credit/debit notes do not count as supplier invoice
+lines. The match is advisory and does not change stock, issue invoices, or pay
+them. Legacy invoices without order line references require manual review.
+
+The PostgreSQL migration widens invoice balances to two decimal places and
+indexes purchase-order receipt lookups. Existing balances retain their values.
+Supplier return reversals and retrospective stock reconciliation remain separate workflows.

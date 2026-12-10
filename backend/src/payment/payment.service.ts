@@ -3,8 +3,10 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
 import { Repository, Between, MoreThan, DataSource, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -15,6 +17,9 @@ import {
   RecurringInvoiceSchedule,
 } from './entities';
 import { Organization } from '../iam/entities/organization.entity';
+import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
+import { invoiceCents, purchaseInvoiceLine } from './invoice-money';
+import { isUniqueViolation } from '../utils/db-error.util';
 import {
   optionalDate,
   pickDefined,
@@ -41,6 +46,7 @@ export interface CreateInvoiceDto {
   line_items?: any[];
   type?: string;
   supplier_name?: string;
+  shipping_address?: Invoice['shipping_address'];
   shipping_cost?: number;
   discount?: number;
 }
@@ -197,28 +203,56 @@ export class PaymentService {
     actorId?: string,
   ): Promise<Invoice> {
     requireFields(dto, ['total_amount']);
-    const total = requireNumber(dto.total_amount, 'total_amount', {
-      min: 0,
-      max: 1_000_000_000_000,
-      required: true,
-    });
-    const subtotal =
-      dto.subtotal === undefined
-        ? total
-        : requireNumber(dto.subtotal, 'subtotal', { min: 0 });
-    const taxAmount = requireNumber(dto.tax_amount, 'tax_amount', {
-      min: 0,
-    });
-    const shippingAmount = requireNumber(
-      dto.shipping_amount,
-      'shipping_amount',
-      { min: 0 },
-    );
-    const discountAmount = requireNumber(
-      dto.discount_amount,
-      'discount_amount',
-      { min: 0 },
-    );
+    if (dto.type && dto.type !== 'standard') {
+      throw new BadRequestException('Use the dedicated recurring invoice, credit note or debit note workflow');
+    }
+    const cents = (value: unknown, field: string) => {
+      const amount = invoiceCents(value);
+      if (amount === undefined)
+        throw new BadRequestException(field + ' must be a nonnegative amount with at most two decimal places');
+      return amount;
+    };
+    const total = cents(dto.total_amount, 'total_amount');
+    const tax = cents(dto.tax_amount ?? 0, 'tax_amount');
+    const shipping = cents(dto.shipping_amount ?? dto.shipping_cost ?? 0, 'shipping_amount');
+    const discount = cents(dto.discount_amount ?? dto.discount ?? 0, 'discount_amount');
+    const subtotal = dto.subtotal === undefined
+      ? total - tax - shipping + discount
+      : cents(dto.subtotal, 'subtotal');
+    if (subtotal < 0n || subtotal >= 1_000_000_000_000_000n || subtotal + tax + shipping - discount !== total) {
+      throw new BadRequestException('Invoice subtotal, charges and discount must add up to the total');
+    }
+
+    let purchaseOrder: PurchaseOrder | null = null;
+    let lines = dto.line_items;
+    if (dto.po_id !== undefined && dto.po_id !== null && dto.po_id !== '') {
+      requireUuid(dto.po_id, 'po_id');
+      purchaseOrder = await this.dataSource.getRepository(PurchaseOrder).findOne({
+        where: { id: dto.po_id, organization_id: dto.organization_id },
+        relations: ['order_items'],
+      });
+      if (!purchaseOrder) throw new NotFoundException('Purchase order not found');
+      if (lines !== undefined) {
+        if (!Array.isArray(lines) || lines.length === 0 || lines.length > 500)
+          throw new BadRequestException('A linked invoice must have 1 to 500 lines');
+        const allowedLines = new Set(purchaseOrder.order_items.map((item) => item.id));
+        let lineSubtotal = 0n;
+        lines = lines.map((input) => {
+          const line = purchaseInvoiceLine(input);
+          if (!line || !allowedLines.delete(line.order_item_id)) {
+            throw new BadRequestException('Each invoice line must reference a unique line on the purchase order with a valid quantity and unit price');
+          }
+          lineSubtotal += cents(input.unit_price, 'unit_price') * BigInt(line.quantity);
+          return line;
+        });
+        if (lineSubtotal !== subtotal)
+          throw new BadRequestException('The invoice subtotal must equal the sum of its line amounts');
+      }
+    }
+    const currency = requireString(dto.currency ?? purchaseOrder?.currency ?? 'INR', 'currency', {
+      required: true, max: 3,
+    }).toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Currency must be a three-letter code');
     const invoiceDate = requireDate(
       dto.invoice_date || new Date().toISOString().slice(0, 10),
       'invoice_date',
@@ -229,36 +263,46 @@ export class PaymentService {
         'due_date cannot be earlier than invoice_date',
       );
     }
+    const number = requireString(dto.invoice_number, 'invoice_number', { max: 100 });
     const invoice = this.invoiceRepo.create({
-      ...dto,
-      po_id: dto.po_id || null,
+      organization_id: dto.organization_id,
+      po_id: purchaseOrder?.id ?? null,
       // Standalone (non-PO) invoices are valid; generate the human-readable
       // number and dates when the caller omits them.
       invoice_number:
-        dto.invoice_number ||
-        `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now()
-          .toString()
-          .slice(-6)}`,
+        number || 'INV-' + invoiceDate.toISOString().slice(0, 10).replace(/-/g, '') + '-' + randomUUID().slice(0, 12),
       invoice_date: invoiceDate.toISOString().slice(0, 10),
-      due_date: dueDate ? dueDate.toISOString().slice(0, 10) : dto.due_date,
-      subtotal,
-      tax_amount: taxAmount ?? dto.tax_amount,
-      shipping_amount: shippingAmount ?? dto.shipping_amount,
-      discount_amount: discountAmount ?? dto.discount_amount,
-      total_amount: total,
-      currency: dto.currency || 'INR',
+      due_date: dueDate?.toISOString().slice(0, 10) ?? null,
+      subtotal: Number(subtotal) / 100,
+      tax_amount: Number(tax) / 100,
+      shipping_amount: Number(shipping) / 100,
+      discount_amount: Number(discount) / 100,
+      total_amount: Number(total) / 100,
+      currency,
+      supplier_name: requireString(dto.supplier_name, 'supplier_name', { max: 300 }) || purchaseOrder?.supplier_name,
+      notes: requireString(dto.notes, 'notes', { max: 10000 }),
+      shipping_address: dto.shipping_address,
+      line_items: lines,
       status: 'draft',
       amount_paid: 0,
-      amount_remaining: total,
-    } as any);
-    const saved = (await this.invoiceRepo.save(invoice)) as unknown as Invoice;
+      amount_remaining: Number(total) / 100,
+    });
+    let saved: Invoice;
+    try {
+      saved = await this.invoiceRepo.save(invoice);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('An invoice with that number already exists in this workspace');
+      }
+      throw error;
+    }
     await this.auditService.log({
       organization_id: dto.organization_id,
       actor_user_id: actorId,
       action: 'invoice.create',
       resource_type: 'invoice',
       resource_id: saved.id,
-      metadata: { po_id: dto.po_id, total: dto.total_amount },
+      metadata: { po_id: purchaseOrder?.id, total: saved.total_amount },
     });
     return saved;
   }

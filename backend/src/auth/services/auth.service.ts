@@ -904,6 +904,10 @@ export class AuthService {
     if (!user || user.status !== 'active') {
       throw new UnauthorizedException('User not found or inactive');
     }
+    const organizationId = user.organization?.id || user.organization_id;
+    if (payload.organization_id !== organizationId) {
+      throw new UnauthorizedException('Organization membership mismatch');
+    }
     if (
       user.organization &&
       ['suspended', 'deactivated', 'disabled'].includes(
@@ -923,17 +927,21 @@ export class AuthService {
     }
 
     const currentSession = await this.sessionRepository.findOne({
-      where: { id: payload.session_id, user_id: user.id },
+      where: {
+        id: payload.session_id,
+        user_id: user.id,
+        organization_id: organizationId,
+      },
     });
 
     if (!currentSession || !currentSession.is_active) {
       throw new UnauthorizedException('Refresh token has been revoked');
     }
 
-    if (
-      currentSession.expires_at &&
-      new Date(currentSession.expires_at) < new Date()
-    ) {
+    const remainingSeconds = currentSession.expires_at
+      ? Math.floor((new Date(currentSession.expires_at).getTime() - Date.now()) / 1000)
+      : null;
+    if (remainingSeconds !== null && remainingSeconds <= 0) {
       await this.sessionRepository.update(
         { id: currentSession.id, user_id: user.id },
         { is_active: false },
@@ -945,47 +953,51 @@ export class AuthService {
     // session so "remember me" survives rotation instead of silently falling
     // back to the default 7-day window.
     const newSessionId = uuidv4();
-    const remainingSeconds = currentSession.expires_at
-      ? Math.floor(
-          (new Date(currentSession.expires_at).getTime() - Date.now()) / 1000,
-        )
-      : 0;
     const refreshExpiresIn =
-      remainingSeconds > 0
+      remainingSeconds !== null
         ? `${remainingSeconds}s`
         : appConfig.jwtRefreshExpiresIn;
     const newTokenPair = this.jwtUtil.generateTokenPair(
       {
         sub: user.id,
         email: user.email,
-        organization_id: user.organization_id,
+        organization_id: organizationId,
         role: user.role,
         session_id: newSessionId,
       },
       { session_id: newSessionId, refresh_expires_in: refreshExpiresIn },
     );
 
-    // Consume the old session atomically. Two tabs refreshing at the same time
-    // must not both mint a new session from one refresh token; the loser is a
-    // replay and is rejected.
-    const consumed = await this.sessionRepository.update(
-      { id: payload.session_id, user_id: user.id, is_active: true },
-      { is_active: false },
-    );
-    if (!consumed.affected) {
-      throw new UnauthorizedException('Refresh token has been revoked');
-    }
-
-    await this.persistSession(
-      user,
-      newSessionId,
-      newTokenPair.access_token,
-      {
-        ipAddress: currentSession.ip_address,
-        userAgent: currentSession.user_agent,
-      },
-      refreshExpiresIn,
-    );
+    // Consume and replace in one transaction. If inserting the replacement
+    // fails, the client can retry with its original refresh token.
+    await this.sessionRepository.manager.transaction(async (manager) => {
+      const sessions = manager.getRepository(Session);
+      const consumed = await sessions.update(
+        {
+          id: currentSession.id,
+          user_id: user.id,
+          organization_id: organizationId,
+          is_active: true,
+        },
+        { is_active: false },
+      );
+      if (!consumed.affected) {
+        throw new UnauthorizedException('Refresh token has been revoked');
+      }
+      await sessions.insert({
+        id: newSessionId,
+        user_id: user.id,
+        organization_id: organizationId,
+        token_hash: crypto.createHash('sha256').update(newTokenPair.access_token).digest('hex'),
+        device_type: currentSession.device_type,
+        device_info: currentSession.device_info,
+        ip_address: currentSession.ip_address,
+        user_agent: currentSession.user_agent,
+        location: currentSession.location,
+        expires_at: currentSession.expires_at || this.getExpiryDate(refreshExpiresIn),
+        last_activity_at: new Date(),
+      });
+    });
 
     return {
       access_token: newTokenPair.access_token,

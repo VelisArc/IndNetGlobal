@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 /** Shared boot/deployment policy. Errors identify settings, never their values. */
 export function productionConfigurationErrors(
   env: NodeJS.ProcessEnv,
@@ -55,6 +57,8 @@ export function productionConfigurationErrors(
       errors.push(`${key} must be an integer from ${minimum} to ${maximum}`);
   };
   integer('PORT', 1, 65535);
+  if (env.BIND_HOST && !isIP(env.BIND_HOST))
+    errors.push('BIND_HOST must be an IPv4 or IPv6 address');
   integer('DB_PORT', 1, 65535);
   integer('DB_POOL_SIZE', 1, 100);
   integer('DB_POOL_MIN', 0, 100);

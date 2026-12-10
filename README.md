@@ -88,10 +88,9 @@ USE_SQLITE=true SQLITE_PATH=./data/dev.sqlite PORT=3101 node dist/main.js
 - **Root directory:** `frontend`
 - **Build and deploy command:** `npm run pages:deploy`
 - **Configuration:** `frontend/worker.wrangler.jsonc` (OpenNext Worker and assets)
-- **Node:** 20 or newer (Cloudflare's Node 22 image is supported)
-- **Toolchain:** Next.js `15.5.28`, `@opennextjs/cloudflare` `1.20.x`,
-  `wrangler` `4.152.x`. OpenNext rejects older Next.js 15 patch releases
-  (the 15.x support window has ended), so keep the lockfile in sync.
+- **Node:** 22.13 or newer
+- **Toolchain:** Next.js `15.5.29`, `@opennextjs/cloudflare` `1.20.x` and
+  `wrangler` `4.172.x` as pinned in the lockfile.
 - Set `NEXT_PUBLIC_API_URL=https://api.indnet.in/api/v1`
   in the build environment. Production builds fall back to that URL if
   the variable is absent; development uses `http://localhost:3001/api/v1`.

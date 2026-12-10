@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test:session": "node scripts/test-api-session.cjs",
+    "test:proxy": "node scripts/test-api-proxy.cjs",
     "dev": "next dev",
     "build": "node scripts/with-heap.mjs next build",
     "start": "next start",
@@ -17,7 +18,7 @@
     "axios": "^1.16.1",
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.21.0",
-    "next": "^15.5.28",
+    "next": "^15.5.29",
     "ol": "^10.9.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
@@ -28,23 +29,28 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.20.13",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "^15.5.28",
+    "eslint-config-next": "^15.5.29",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "wrangler": "^4.152.0"
+    "wrangler": "^4.172.1"
   },
   "overrides": {
     "@ast-grep/napi": "^0.45.3",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "brace-expansion@^1.0.0": "1.1.22",
+    "brace-expansion@>=3": "5.1.4",
+    "cross-spawn": "7.1.2",
     "esbuild": "^0.28.1",
-    "next": {
-      "postcss": "8.5.15"
-    },
-    "ws": "^8.21.0"
+    "js-yaml@^4": "4.3.3",
+    "postcss": "8.5.34",
+    "terser": "5.51.4",
+    "ws": "8.23.2"
   }
 }

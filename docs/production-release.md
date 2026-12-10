@@ -32,24 +32,54 @@ remain exempt.
 
 ## Deployment and recovery
 
-`scripts/deploy-primary.sh` serializes deployments using a filesystem lock,
-builds the exact selected commit, checks the real runtime environment, and takes
-a completed private PostgreSQL snapshot before changing the application. The
-primary deploy procedure supports local PostgreSQL; remote database deployments
-need their own backup procedure. `DB_BACKUP_DIR` defaults to `/var/backups/indnet`.
-The invoking account needs noninteractive sudo access for postgres and systemd.
-Configuration or backup failure leaves the running application unchanged.
+Run `bash scripts/deploy-primary.sh --ref origin/main` from the primary VM
+checkout. The script holds a Git repository lock, stages the commit in its own
+directory and installs dependencies there. A prebuilt TypeScript output is
+also supported for small VMs. After building from the release commit, archive
+the backend `dist` directory using `tar -czf backend.tgz -C backend dist`.
+Pass its verified SHA-256 and full source commit using `--artifact`,
+`--artifact-sha256` and `--ref`. The VM still installs Linux runtime dependencies
+from the source commit's lockfile.
 
-Runtime rollback restores code/dependencies after an unsuccessful release check.
-It does not reverse database migrations. Keep migrations additive/compatible and
-use the predeployment snapshot for an explicitly planned database recovery.
-See [backup procedures](BACKUP.md) for snapshot and restore commands.
+Configuration validation and a private database snapshot finish before systemd
+stops the current process. The new runtime and the rollback directory must be
+on the same filesystem. The switch preserves the service environment and writable
+storage in the application directory. If `/readyz` and `/healthz` cannot confirm
+the release, the script restores the previous installed runtime, including its
+original dependency directory. It defaults to 80 health attempts, three seconds
+apart after each failed probe.
+
+The primary procedure requires local PostgreSQL and noninteractive sudo for
+postgres and systemd. `DB_BACKUP_DIR` defaults to `/var/backups/indnet`. Database
+migrations remain applied across runtime rollback. The predeployment snapshot
+is available for a separate recovery. [Backup procedures](BACKUP.md)
+
+## Origin and private files
+
+Install [the API virtual host](../scripts/nginx/indnet-api.conf) on the primary
+nginx host with `/etc/nginx/indnet-cloudflare-ips.conf` containing
+`set_real_ip_from CIDR;` entries from [Cloudflare IP ranges](https://www.cloudflare.com/ips/).
+Validate with `nginx -t` before reload. Install [the systemd drop-in](../scripts/systemd/indnet-origin.conf)
+under `indnet-backend.service.d` and [its settings](../scripts/systemd/origin.env)
+at `/etc/indnetglobal/origin.env`, then reload systemd. Node listens on
+loopback and trusts the one address provided by nginx. Public IP restoration
+depends on the Cloudflare ranges file. Per-zone authenticated origin pulls
+require separate provisioning.
+
+The public legacy upload mount serves raster images outside private directories.
+Documents and chat attachments use tenant-authorized download routes. Feedback
+screenshots use platform support authorization and private response caching.
+The public API relay preserves redirects and multiple cookies while filtering
+framework headers and keeping credentials and private API responses out of shared caches.
 
 ## Client continuity and directory contracts
 
 Session refresh times out after 15 seconds. Temporary network/provider failures
 preserve stored credentials; only rejected refresh credentials clear a session.
 Refresh completion after logout or another login cannot restore the old session.
+Consumption and replacement happen in one transaction. Realtime connections
+reauthenticate when the browser rotates its token, close at access expiry, and
+check account, workspace and session revocation at one-minute intervals.
 
 The company registry submits explicit filter snapshots. Loading more uses the
 last successful search, even if draft text has changed. Clear resets all filters;
@@ -67,9 +97,10 @@ entry; this release does not invent access or claim an offsite copy exists.
 Uploaded documents/attachments require a separate filesystem or object-storage
 backup policy; the PostgreSQL snapshot does not contain their bytes.
 
-`.github/workflows/ci.yml` runs backend tests/build, disposable PostgreSQL
-receiving/discovery integration, frontend session regression checks and the
-OpenNext Worker build on pushes and pull requests. Its token has read-only
+`.github/workflows/ci.yml` runs production dependency audits, backend tests,
+deployment rollback regression, disposable PostgreSQL receiving/discovery/invoice
+checks, frontend API relay and session regressions and the OpenNext Worker build.
+Its token has read-only
 repository permissions and its database contains disposable fixtures only. The
 native PostgreSQL helper installs any UUID compatibility function inside its
 random test schema, which is dropped after each integration run; it never adds

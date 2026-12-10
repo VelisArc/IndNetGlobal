@@ -41,7 +41,6 @@ function buildService(overrides: Record<string, any> = {}) {
     overrides.orderItemRepo || noopRepo,
     overrides.shipmentRepo || noopRepo,
     {} as any,
-    overrides.deliveryRepo || noopRepo,
     {} as any,
     {} as any,
     overrides.supplierProfileRepo || noopRepo,

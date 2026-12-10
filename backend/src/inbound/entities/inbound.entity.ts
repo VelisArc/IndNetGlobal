@@ -28,6 +28,7 @@ export const OPEN_INBOUND_STATUSES = ['expected', 'partial'];
 ])
 @Index('IDX_inbound_item', ['item_id', 'status'])
 @Index('IDX_inbound_order_line', ['order_line_id', 'status'])
+@Index('IDX_inbound_po_match', ['organization_id', 'purchase_order_id', 'order_line_id'])
 export class InboundPlan {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() organization_id: string;

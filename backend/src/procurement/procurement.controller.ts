@@ -722,7 +722,6 @@ export class ProcurementController {
     return this.procurementService.performThreeWayMatch(
       this.getOrgId(req),
       id,
-      this.getActorId(req),
     );
   }
 

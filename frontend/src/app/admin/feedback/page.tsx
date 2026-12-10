@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { MessageSquareWarning, RefreshCw, Search } from 'lucide-react';
-import { apiGet, apiPatch } from '@/lib/api';
-import { getFullImageUrl } from '@/lib/utils';
+import { Download, MessageSquareWarning, RefreshCw, Search } from 'lucide-react';
+import api, { apiGet, apiPatch } from '@/lib/api';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +20,7 @@ export default function AdminFeedbackPage() {
   const [category, setCategory] = useState('');
   const [selected, setSelected] = useState<Report | null>(null);
   const [notes, setNotes] = useState('');
+  const [downloading, setDownloading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -41,6 +41,29 @@ export default function AdminFeedbackPage() {
     } catch (error) { toast.error(errorMessage(error, 'Could not update report')); }
   };
 
+  const downloadAttachment = async (report: Report, index: number) => {
+    setDownloading(true);
+    try {
+      const { data } = await api.get<Blob>(
+        '/private/admin/feedback/' + report.id + '/attachments/' + index,
+        { responseType: 'blob', silentStatuses: [404] } as Parameters<typeof api.get>[1],
+      );
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      const extension = /\.(png|jpe?g|gif|webp)$/i.exec(report.image_urls[index])?.[1];
+      link.download = 'feedback-' + (index + 1) + (extension ? '.' + extension : '');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not download screenshot'));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return <div className="space-y-4">
     <AdminPageHeader title="Feedback & Issues" description="Review user reports, inspect screenshots, and track fixes." action={<Button size="sm" variant="outline" onClick={() => void load()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>Refresh</Button>} />
     <div className="grid gap-2 border border-slate-200 bg-white p-3 md:grid-cols-[1fr_190px_180px_auto]">
@@ -57,7 +80,17 @@ export default function AdminFeedbackPage() {
       {selected && <div className="space-y-4">
         <div className="grid gap-2 text-xs sm:grid-cols-2"><p><b>Category:</b> {FEEDBACK_CATEGORIES.find((item) => item.value === selected.category)?.label || selected.category}</p><p><b>Priority:</b> {selected.priority}</p><p><b>Submitted by:</b> {selected.user?.email || selected.reporter_email || selected.user_id || 'Anonymous'}</p><p><b>Page:</b> {selected.page_url || 'Not provided'}</p></div>
         <p className="whitespace-pre-wrap border border-slate-200 bg-slate-50 p-3 text-sm">{selected.description}</p>
-        {!!selected.image_urls?.length && <div className="flex flex-wrap gap-2">{selected.image_urls.map((src) => <a key={src} href={getFullImageUrl(src)} target="_blank" rel="noreferrer"><img src={getFullImageUrl(src)} alt="User attachment" className="h-28 w-40 border border-slate-200 object-cover" /></a>)}</div>}
+        {!!selected.image_urls?.length && (
+          <div className="flex flex-wrap gap-2">
+            {selected.image_urls.map((src, index) => (
+              <Button key={src} size="sm" variant="outline" disabled={downloading}
+                leftIcon={<Download className="h-4 w-4" />}
+                onClick={() => void downloadAttachment(selected, index)}>
+                Download screenshot {index + 1}
+              </Button>
+            ))}
+          </div>
+        )}
         <label className="block text-xs font-semibold">Internal resolution notes<textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 w-full border border-slate-200 p-2 text-sm" /></label>
         <div className="flex flex-wrap items-center gap-2"><select value={selected.status} onChange={(e) => void update({ status: e.target.value })} className="border border-slate-200 bg-white p-2 text-xs"><option value="new">New</option><option value="in_review">In review</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><select value={selected.priority} onChange={(e) => void update({ priority: e.target.value })} className="border border-slate-200 bg-white p-2 text-xs"><option value="normal">Normal priority</option><option value="high">High priority</option><option value="urgent">Urgent</option></select><Button size="sm" onClick={() => void update({ admin_notes: notes })}>Save notes</Button></div>
       </div>}

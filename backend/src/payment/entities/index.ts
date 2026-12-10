@@ -11,6 +11,13 @@ import {
 } from 'typeorm';
 import { Organization } from '../../iam/entities/organization.entity';
 
+const invoiceBalance = {
+  precision: 15,
+  scale: 2,
+  default: 0,
+  transformer: { to: (value: number) => value, from: (value: string | number) => Number(value) },
+};
+
 @Entity('payment_payment_terms')
 @Index(['organization_id'])
 export class PaymentTerm {
@@ -120,10 +127,10 @@ export class Invoice {
   @Column({ nullable: true })
   paid_at: Date;
 
-  @Column({ default: 0 })
+  @Column('decimal', invoiceBalance)
   amount_paid: number;
 
-  @Column({ default: 0 })
+  @Column('decimal', invoiceBalance)
   amount_remaining: number;
 
   @CreateDateColumn()

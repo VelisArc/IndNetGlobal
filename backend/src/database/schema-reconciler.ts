@@ -69,10 +69,19 @@ export async function reconcileSchema(
     return result;
   }
 
-  const liveTables = await queryRunner.getTables();
+  // The production schema also has tables owned by other ecosystem services.
+  // Loading their columns and indexes at every boot spends I/O without giving
+  // this reconciler any information it uses.
+  const liveTables = await queryRunner.getTables(
+    [...new Set(metadatas.map((metadata) => metadata.tablePath))],
+  );
+  const tableKey = (target: EntityMetadata | Table) => {
+    const { tableName, schema, database } = driver.parseTableName(target);
+    return driver.buildTableName(tableName, schema, database).toLowerCase();
+  };
   const liveByName = new Map<string, Table>(
     (liveTables || []).map((table: Table) => [
-      String(table.name).toLowerCase(),
+      tableKey(table),
       table,
     ]),
   );
@@ -80,7 +89,7 @@ export async function reconcileSchema(
   // ---- pass 1: missing tables (foreign keys are added in pass 4) ----------
   for (const metadata of metadatas) {
     const name = metadata.tableName;
-    if (liveByName.has(String(name).toLowerCase())) continue;
+    if (liveByName.has(tableKey(metadata))) continue;
     if (dryRun) {
       result.createdTables.push(name);
       continue;
@@ -89,7 +98,7 @@ export async function reconcileSchema(
       const table = Table.create(metadata, driver);
       await queryRunner.createTable(table, true, false);
       result.createdTables.push(name);
-      liveByName.set(String(name).toLowerCase(), table);
+      liveByName.set(tableKey(metadata), table);
     } catch (error: any) {
       result.skipped.push(`table ${name}: ${reason(error)}`);
     }
@@ -97,7 +106,7 @@ export async function reconcileSchema(
 
   // ---- pass 2: missing columns on pre-existing tables ---------------------
   for (const metadata of metadatas) {
-    const live = liveByName.get(String(metadata.tableName).toLowerCase());
+    const live = liveByName.get(tableKey(metadata));
     if (!live || result.createdTables.includes(metadata.tableName)) continue;
     const desired = Table.create(metadata, driver);
     const missing = (desired.columns || []).filter(
@@ -139,7 +148,7 @@ export async function reconcileSchema(
 
   // ---- pass 3: missing indexes and unique constraints --------------------
   for (const metadata of metadatas) {
-    const live = liveByName.get(String(metadata.tableName).toLowerCase());
+    const live = liveByName.get(tableKey(metadata));
     if (!live) continue;
     const desired = Table.create(metadata, driver);
 
@@ -182,7 +191,7 @@ export async function reconcileSchema(
 
   // ---- pass 4: missing foreign keys --------------------------------------
   for (const metadata of metadatas) {
-    const live = liveByName.get(String(metadata.tableName).toLowerCase());
+    const live = liveByName.get(tableKey(metadata));
     if (!live || !(metadata.foreignKeys || []).length) continue;
     const missing = metadata.foreignKeys
       .filter(

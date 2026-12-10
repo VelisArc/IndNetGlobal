@@ -4,6 +4,7 @@ import { Repository, In } from 'typeorm';
 import * as crypto from 'crypto';
 
 import { appConfig } from '../../config/app.config';
+import { getClientIp } from '../../utils/request-client.util';
 import { Session } from '../entities/session.entity';
 
 @Injectable()
@@ -22,8 +23,7 @@ export class SecurityService {
     const components = [
       req.headers['user-agent'] || '',
       req.headers['accept-language'] || '',
-      req.ip || '',
-      req.headers['x-forwarded-for'] || '',
+      getClientIp(req),
     ];
     return crypto
       .createHash('sha256')

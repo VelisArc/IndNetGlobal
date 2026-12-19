@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Loads only the explicitly selected runtime file. Never print settings/secrets.
+const { existsSync } = require('node:fs');
 const { resolve } = require('node:path');
-const backend = resolve(__dirname, '../backend');
+const repoBackend = resolve(__dirname, '../backend');
+const backend = existsSync(resolve(repoBackend, 'dist/config/production-policy.js'))
+  ? repoBackend
+  : resolve(__dirname, '..');
 const dotenv = require(resolve(backend, 'node_modules/dotenv'));
 const { assertProductionConfiguration } = require(resolve(backend, 'dist/config/production-policy.js'));
 const file = process.argv[2];

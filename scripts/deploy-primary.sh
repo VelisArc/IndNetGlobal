@@ -163,15 +163,15 @@ tar -xzf "$artifact" --no-same-owner --no-same-permissions -C "$stage"
 [ -f "$stage/package.json" ] && [ -f "$stage/package-lock.json" ] ||
   fail 'release artifact must include package.json and package-lock.json'
 
-# Validate production configuration BEFORE starting anything.
-if [ -f "$stage/scripts/check-production-config.cjs" ]; then
-  node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env"
-fi
-
 # Install production dependencies using a disposable cache so zero npm junk persists.
 log 'installing locked Linux production dependencies'
 (cd "$stage" && npm ci --omit=dev --no-audit --no-fund --cache "$stage/.npm-cache")
 rm -rf -- "$stage/.npm-cache"
+
+# Validate production configuration BEFORE starting the new slot.
+if [ -f "$stage/scripts/check-production-config.cjs" ]; then
+  node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env"
+fi
 
 # Optional safety DB snapshot (stored in /var/backups/indnet with rotation).
 if [ "$skip_db_backup" -eq 0 ] && [ -f "$stage/scripts/backup-db.sh" ] && [ -f "$stage/scripts/check-production-config.cjs" ]; then

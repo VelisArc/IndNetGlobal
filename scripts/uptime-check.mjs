@@ -7,19 +7,12 @@
  * Exits 1 when any probe fails so a cron wrapper can alert. Prints one JSON
  * line with the observed status and latency.
  */
-const flags = new Set(process.argv.slice(2).filter((arg) => arg.startsWith('--')));
 const customUrls = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
-const checkSecondary = process.env.CHECK_SECONDARY === 'true' || flags.has('--secondary');
 
 const DEFAULT_TARGETS = [
   { name: 'api-health', url: 'https://api.indnet.in/api/v1/health', expect: 200 },
   { name: 'api-ready', url: 'https://api.indnet.in/ready', expect: 200 },
-  ...(checkSecondary
-    ? [
-        { name: 'api-secondary-health', url: 'https://api2-54-242-49-246.nip.io/api/v1/health', expect: 200 },
-        { name: 'api-secondary-ready', url: 'https://api2-54-242-49-246.nip.io/ready', expect: 200 },
-      ]
-    : []),
+  { name: 'api-alt-health', url: 'https://api.indnetglobal.com/api/v1/health', expect: 200 },
   { name: 'site-health', url: 'https://indnet.in/health', expect: 200 },
   { name: 'site-ready', url: 'https://indnet.in/ready', expect: 200 },
   { name: 'site', url: 'https://indnet.in/', expect: 200 },

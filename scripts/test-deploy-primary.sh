@@ -4,9 +4,8 @@ deploy="$(realpath "$1")"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 
-mkdir -p "$scratch/bin" "$scratch/source/backend/src" "$scratch/source/scripts"
+mkdir -p "$scratch/bin" "$scratch/artifact/dist" "$scratch/artifact/scripts"
 export PATH="$scratch/bin:$PATH"
-export SOURCE_DIR="$scratch/source"
 
 cat > "$scratch/bin/npm" <<'SH'
 #!/usr/bin/env bash
@@ -16,9 +15,6 @@ if [ "$1" = ci ]; then
   [ "$SCENARIO" != npm_fail ] || exit 1
   mkdir -p node_modules
   printf 'new dependencies\n' > node_modules/version
-elif [ "$1" = run ]; then
-  mkdir -p dist
-  printf 'new code\n' > dist/main.js
 fi
 SH
 cat > "$scratch/bin/curl" <<'SH'
@@ -32,79 +28,136 @@ SH
 cat > "$scratch/bin/sudo" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DEPLOY_LOG"
-if [[ "$*" == *'env DB_NAME='* && "$SCENARIO" = backup_fail ]]; then exit 1; fi
+if [[ "$1" = "-n" ]]; then shift; fi
+case "$1" in
+  nginx)
+    [ "$SCENARIO" != nginx_fail ] || exit 1
+    ;;
+  mv|cp|rm|install|test)
+    "$@"
+    ;;
+  systemctl)
+    ;;
+  -u)
+    if [ "$SCENARIO" = backup_fail ]; then exit 1; fi
+    ;;
+esac
 SH
 printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/bin/sleep"
-# Git for Windows lacks flock. CI and the production host use the native lock.
 if ! command -v flock >/dev/null; then
   printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/bin/flock"
 fi
 chmod +x "$scratch/bin/"*
 
-cat > "$SOURCE_DIR/scripts/check-production-config.cjs" <<'JS'
+# Build fake release artifact.
+printf 'new code\n' > "$scratch/artifact/dist/main.js"
+printf '{"name":"backend","version":"2.0.0"}\n' > "$scratch/artifact/package.json"
+printf '{"name":"backend","version":"2.0.0","lockfileVersion":3}\n' > "$scratch/artifact/package-lock.json"
+cat > "$scratch/artifact/scripts/check-production-config.cjs" <<'JS'
 if (process.env.SCENARIO === 'config_fail') process.exit(1);
 console.log(process.argv.includes('--local-backup-target') ? 'indnet_test' : 'configuration valid');
 JS
-printf '#!/usr/bin/env bash\nexit 0\n' > "$SOURCE_DIR/scripts/backup-db.sh"
-printf 'new source\n' > "$SOURCE_DIR/backend/src/new.ts"
-printf '{}\n' > "$SOURCE_DIR/backend/package.json"
-printf 'new lockfile\n' > "$SOURCE_DIR/backend/package-lock.json"
-git -C "$SOURCE_DIR" init -q -b main
-git -C "$SOURCE_DIR" add .
-git -C "$SOURCE_DIR" -c user.email=test@example.test -c user.name=Test commit -qm staged
-git -C "$SOURCE_DIR" remote add origin "$SOURCE_DIR"
-commit="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
-mkdir -p "$scratch/artifact/dist"
-printf 'new code\n' > "$scratch/artifact/dist/main.js"
-tar -czf "$scratch/release.tgz" -C "$scratch/artifact" dist
+printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/artifact/scripts/backup-db.sh"
+tar -czf "$scratch/release.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts
 sha="$(sha256sum "$scratch/release.tgz" | cut -d' ' -f1)"
+commit="1111111111111111111111111111111111111111"
 
-for SCENARIO in success artifact bad_checksum wrong_commit config_fail backup_fail npm_fail; do
-  export SCENARIO APP_DIR="$scratch/$SCENARIO/app" BACKUP_DIR="$scratch/$SCENARIO/rollback"
-  export DEPLOY_LOG="$scratch/$SCENARIO/log" PROBE_COMMIT="$commit"
-  mkdir -p "$APP_DIR"/{dist,src,node_modules,uploads}
-  printf 'old code\n' > "$APP_DIR/dist/main.js"
-  printf 'old source\n' > "$APP_DIR/src/old.ts"
-  printf 'old dependencies\n' > "$APP_DIR/node_modules/version"
-  printf 'old lockfile\n' > "$APP_DIR/package-lock.json"
-  printf 'test-only environment\n' > "$APP_DIR/.env"
-  printf 'user file\n' > "$APP_DIR/uploads/keep.txt"
+for SCENARIO in legacy_migration blue_to_green green_to_blue bad_checksum wrong_commit config_fail npm_fail nginx_fail; do
+  export SCENARIO
+  export OPT_DIR="$scratch/$SCENARIO/opt"
+  export RELEASES_DIR="$OPT_DIR/releases"
+  export SHARED_DIR="$OPT_DIR/shared"
+  export LEGACY_APP_DIR="$OPT_DIR/backend"
+  export CURRENT_LINK="$OPT_DIR/current"
+  export UPSTREAM_CONF="$scratch/$SCENARIO/indnet-upstream.conf"
+  export SCRIPTS_DIR="$OPT_DIR/scripts"
+  export LOCK_FILE="$scratch/$SCENARIO/deploy.lock"
+  export DEPLOY_LOG="$scratch/$SCENARIO/log"
+  export PROBE_COMMIT="$commit"
+  mkdir -p "$OPT_DIR"
   touch "$DEPLOY_LOG"
-  flags=(--health-retries 1)
-  if [ "$SCENARIO" = wrong_commit ]; then PROBE_COMMIT=wrong; fi
-  if [[ "$SCENARIO" = artifact || "$SCENARIO" = bad_checksum ]]; then
-    artifact_hash="$sha"
-    if [ "$SCENARIO" = bad_checksum ]; then printf -v artifact_hash '%064d' 0; fi
-    flags+=(--ref "$commit" --artifact "$scratch/release.tgz" --artifact-sha256 "$artifact_hash")
+
+  if [ "$SCENARIO" = "legacy_migration" ]; then
+    mkdir -p "$LEGACY_APP_DIR/uploads" "$LEGACY_APP_DIR/storage" "$OPT_DIR/backups/rollback-old"
+    printf 'legacy env\n' > "$LEGACY_APP_DIR/.env"
+    printf 'user file\n' > "$LEGACY_APP_DIR/uploads/keep.txt"
+    printf 'junk' > "$OPT_DIR/backend-rollback-20261102.tar.gz"
+    printf 'upstream indnet_backend { server 127.0.0.1:3001; }\n' > "$UPSTREAM_CONF"
+  else
+    active="blue"
+    port="3001"
+    if [ "$SCENARIO" = "green_to_blue" ]; then active="green"; port="3002"; fi
+    mkdir -p "$RELEASES_DIR/$active/dist" "$SHARED_DIR/uploads" "$SHARED_DIR/storage" "$SHARED_DIR/private-storage"
+    printf 'old code\n' > "$RELEASES_DIR/$active/dist/main.js"
+    printf 'prod env\n' > "$SHARED_DIR/.env"
+    printf 'user file\n' > "$SHARED_DIR/uploads/keep.txt"
+    printf '%s\n' "$active" > "$SHARED_DIR/active-slot"
+    ln -sfn "$RELEASES_DIR/$active" "$CURRENT_LINK"
+    printf 'upstream indnet_backend { server 127.0.0.1:%s; }\n' "$port" > "$UPSTREAM_CONF"
   fi
+
+  artifact_hash="$sha"
+  if [ "$SCENARIO" = "bad_checksum" ]; then printf -v artifact_hash '%064d' 0; fi
+  if [ "$SCENARIO" = "wrong_commit" ]; then PROBE_COMMIT="2222222222222222222222222222222222222222"; fi
+
   status=0
-  bash "$deploy" "${flags[@]}" >"$scratch/$SCENARIO/output" 2>&1 || status=$?
+  bash "$deploy" \
+    --ref "$commit" \
+    --version "2.0.0" \
+    --artifact "$scratch/release.tgz" \
+    --artifact-sha256 "$artifact_hash" \
+    --health-retries 1 \
+    --drain-seconds 0 \
+    --skip-db-backup >"$scratch/$SCENARIO/output" 2>&1 || status=$?
   cat "$scratch/$SCENARIO/output"
+
   case "$SCENARIO" in
-    success|artifact)
+    legacy_migration)
       [ "$status" -eq 0 ]
-      grep -q 'new code' "$APP_DIR/dist/main.js"
-      grep -q 'new dependencies' "$APP_DIR/node_modules/version"
-      find "$BACKUP_DIR" -path '*/node_modules/version' -exec grep -q 'old dependencies' {} \; -print | grep -q .
-      if [ "$SCENARIO" = artifact ]; then ! grep -q 'run build' "$DEPLOY_LOG"; fi
+      [ "$(cat "$SHARED_DIR/active-slot")" = "green" ]
+      grep -q '127.0.0.1:3002' "$UPSTREAM_CONF"
+      grep -q 'new code' "$CURRENT_LINK/dist/main.js"
+      grep -q 'user file' "$SHARED_DIR/uploads/keep.txt"
+      grep -q 'legacy env' "$SHARED_DIR/.env"
+      [ ! -d "$LEGACY_APP_DIR" ]
+      [ ! -d "$OPT_DIR/backups" ]
+      [ ! -f "$OPT_DIR/backend-rollback-20261102.tar.gz" ]
+      grep -q 'systemctl stop indnet-backend' "$DEPLOY_LOG"
       ;;
-    wrong_commit)
+    blue_to_green)
+      [ "$status" -eq 0 ]
+      [ "$(cat "$SHARED_DIR/active-slot")" = "green" ]
+      grep -q '127.0.0.1:3002' "$UPSTREAM_CONF"
+      [ ! -d "$RELEASES_DIR/blue" ]
+      [ -d "$RELEASES_DIR/green" ]
+      grep -q 'new code' "$CURRENT_LINK/dist/main.js"
+      grep -q 'systemctl reload nginx' "$DEPLOY_LOG"
+      grep -q 'systemctl stop indnet-backend@blue' "$DEPLOY_LOG"
+      ;;
+    green_to_blue)
+      [ "$status" -eq 0 ]
+      [ "$(cat "$SHARED_DIR/active-slot")" = "blue" ]
+      grep -q '127.0.0.1:3001' "$UPSTREAM_CONF"
+      [ ! -d "$RELEASES_DIR/green" ]
+      [ -d "$RELEASES_DIR/blue" ]
+      grep -q 'new code' "$CURRENT_LINK/dist/main.js"
+      ;;
+    wrong_commit|nginx_fail)
       [ "$status" -ne 0 ]
-      grep -q 'old code' "$APP_DIR/dist/main.js"
-      grep -q 'old dependencies' "$APP_DIR/node_modules/version"
-      [ "$(grep -c '^ci ' "$DEPLOY_LOG")" -eq 1 ]
-      [ "$(grep -c 'systemctl start' "$DEPLOY_LOG")" -eq 2 ]
-      [ -f "$APP_DIR/src/old.ts" ] && [ ! -f "$APP_DIR/src/new.ts" ]
+      [ "$(cat "$SHARED_DIR/active-slot")" = "blue" ]
+      grep -q '127.0.0.1:3001' "$UPSTREAM_CONF"
+      grep -q 'old code' "$CURRENT_LINK/dist/main.js"
+      [ ! -d "$RELEASES_DIR/green" ]
+      grep -q 'systemctl stop indnet-backend@green' "$DEPLOY_LOG"
       ;;
     *)
       [ "$status" -ne 0 ]
-      grep -q 'old code' "$APP_DIR/dist/main.js"
-      grep -q 'old dependencies' "$APP_DIR/node_modules/version"
-      ! grep -q 'systemctl ' "$DEPLOY_LOG"
+      [ "$(cat "$SHARED_DIR/active-slot")" = "blue" ]
+      grep -q '127.0.0.1:3001' "$UPSTREAM_CONF"
+      grep -q 'old code' "$CURRENT_LINK/dist/main.js"
+      ! grep -q 'systemctl reload nginx' "$DEPLOY_LOG"
       ;;
   esac
-  grep -q 'test-only environment' "$APP_DIR/.env"
-  grep -q 'user file' "$APP_DIR/uploads/keep.txt"
-  [ -z "$(find "$BACKUP_DIR" -maxdepth 1 -name '.stage.*' -print -quit)" ]
+  [ -z "$(find "$RELEASES_DIR" -maxdepth 1 -name '.stage.*' -print -quit 2>/dev/null || true)" ]
   printf 'PASS deployment %s\n' "$SCENARIO"
 done

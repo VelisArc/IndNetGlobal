@@ -1,174 +1,291 @@
 #!/usr/bin/env bash
-# Stage a tested release and Linux production dependencies before stopping Node.
-# See docs/production-release.md for flags, behavior, and recovery.
+# Zero-downtime blue/green deployment for the IndNetGlobal NestJS backend.
+# Starts the new release on the inactive local port (3001 <-> 3002), waits for
+# /readyz and /healthz commit verification, reloads nginx gracefully, drains
+# in-flight traffic, stops the old slot, and removes old release files so only
+# the clean active version remains on disk.
 set -euo pipefail
 umask 077
 
-APP_DIR="${APP_DIR:-/opt/indnetglobal/backend}"
-SOURCE_DIR="${SOURCE_DIR:-/home/ubuntu/build}"
-SERVICE="${SERVICE:-indnet-backend}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3001/readyz}"
-RELEASE_URL="${RELEASE_URL:-http://127.0.0.1:3001/healthz}"
-BACKUP_DIR="${BACKUP_DIR:-/opt/indnetglobal/backups}"
+OPT_DIR="${OPT_DIR:-/opt/indnetglobal}"
+RELEASES_DIR="${RELEASES_DIR:-$OPT_DIR/releases}"
+SHARED_DIR="${SHARED_DIR:-$OPT_DIR/shared}"
+LEGACY_APP_DIR="${LEGACY_APP_DIR:-$OPT_DIR/backend}"
+LEGACY_SERVICE="${LEGACY_SERVICE:-indnet-backend}"
+CURRENT_LINK="${CURRENT_LINK:-$OPT_DIR/current}"
+UPSTREAM_CONF="${UPSTREAM_CONF:-/etc/nginx/indnet-upstream.conf}"
+SCRIPTS_DIR="${SCRIPTS_DIR:-$OPT_DIR/scripts}"
 DB_BACKUP_DIR="${DB_BACKUP_DIR:-/var/backups/indnet}"
-SCRIPTS_DIR="${SCRIPTS_DIR:-/opt/indnetglobal/scripts}"
+LOCK_FILE="${LOCK_FILE:-/tmp/indnet-deploy.lock}"
 
-ref=origin/main
-allow_rollback=1
-health_retries=80
+ref=
+version=
 artifact=
 artifact_sha=
+health_retries=80
+drain_seconds=8
+skip_db_backup=0
+
 log() { printf '[deploy] %s\n' "$*"; }
 fail() { printf '[deploy] ERROR: %s\n' "$*" >&2; exit 1; }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --ref) ref="${2:?--ref needs a Git ref}"; shift 2 ;;
+    --ref) ref="${2:?--ref needs a full commit SHA}"; shift 2 ;;
+    --version) version="${2:?--version needs a release version}"; shift 2 ;;
     --artifact) artifact="${2:?--artifact needs a gzip tar file}"; shift 2 ;;
     --artifact-sha256) artifact_sha="${2:?--artifact-sha256 needs a checksum}"; shift 2 ;;
     --health-retries) health_retries="${2:?--health-retries needs a positive integer}"; shift 2 ;;
-    --no-rollback) allow_rollback=0; shift ;;
+    --drain-seconds) drain_seconds="${2:?--drain-seconds needs a non-negative integer}"; shift 2 ;;
+    --skip-db-backup) skip_db_backup=1; shift ;;
     *) fail "unknown argument: $1" ;;
   esac
 done
-[[ "$health_retries" =~ ^[1-9][0-9]{0,2}$ ]] || fail 'invalid health retry count'
-if [ -n "$artifact" ]; then
-  [[ "$artifact_sha" =~ ^[a-fA-F0-9]{64}$ ]] || fail 'the artifact requires its SHA-256 checksum'
-  artifact="$(realpath -e "$artifact")"
-  [ -f "$artifact" ] || fail 'artifact is not a regular file'
-  [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || fail 'prebuilt artifacts require a full commit SHA as --ref'
-else
-  [ -z "$artifact_sha" ] || fail 'a checksum requires --artifact'
-fi
 
-APP_DIR="$(realpath -e "$APP_DIR")"
-SOURCE_DIR="$(realpath -e "$SOURCE_DIR")"
-BACKUP_DIR="$(realpath -m "$BACKUP_DIR")"
-[[ "$APP_DIR" != / && "$SOURCE_DIR" != / && "$BACKUP_DIR" != / &&
-   "$APP_DIR" != "$SOURCE_DIR" && "$APP_DIR" != "$SOURCE_DIR/backend" &&
-   "$BACKUP_DIR" != "$APP_DIR" ]] || fail 'unsafe deployment directory'
-[ -f "$APP_DIR/.env" ] || fail 'existing runtime .env is missing'
-common_git_dir="$(git -C "$SOURCE_DIR" rev-parse --path-format=absolute --git-common-dir)"
-exec 9>"$common_git_dir/indnet-deploy.lock"
+[[ "$ref" =~ ^[0-9a-f]{40}$ ]] || fail '--ref must be a full 40-character lowercase commit SHA'
+[[ "$artifact_sha" =~ ^[a-fA-F0-9]{64}$ ]] || fail '--artifact-sha256 must be a 64-character SHA-256 hex digest'
+[[ "$health_retries" =~ ^[1-9][0-9]{0,2}$ ]] || fail 'invalid --health-retries value'
+[[ "$drain_seconds" =~ ^[0-9]{1,3}$ ]] || fail 'invalid --drain-seconds value'
+[ -n "$artifact" ] || fail '--artifact is required'
+artifact="$(realpath -e "$artifact")"
+[ -f "$artifact" ] || fail 'artifact is not a regular file'
+
+short="${ref:0:8}"
+if [ -z "$version" ]; then
+  version="$(date -u +%Y.%m.%d)-$short"
+fi
+[[ "$version" =~ ^[0-9A-Za-z._+-]+$ ]] || fail 'invalid --version string'
+
+exec 9>"$LOCK_FILE"
 flock -n 9 || fail 'another deployment is already running'
 
-log "resolving $ref"
-# A prebuilt artifact may use a commit already supplied to the VM as a bundle.
-if [ -z "$artifact" ] || ! git -C "$SOURCE_DIR" cat-file -e "$ref^{commit}" 2>/dev/null; then
-  git -C "$SOURCE_DIR" fetch --prune origin
+# Verify artifact integrity and contents before touching the host.
+printf '%s  %s\n' "${artifact_sha,,}" "$artifact" | sha256sum --check --status ||
+  fail 'artifact SHA-256 checksum mismatch'
+
+tar -tzf "$artifact" | awk '
+  /(^|\/)\.\.(\/|$)/ || /^\// { bad=1 }
+  !/^(dist|templates|scripts)(\/|$)|^package\.json$|^package-lock\.json$/ { bad=1 }
+  END { exit bad || NR == 0 }
+' || fail 'artifact contains unexpected paths'
+
+tar -tvzf "$artifact" | awk '
+  !/^[-d]/ { bad=1 }
+  END { exit bad || NR == 0 }
+' || fail 'artifact may only contain regular files and directories'
+
+# Ensure persistent shared layout exists.
+mkdir -p "$RELEASES_DIR" "$SHARED_DIR/uploads" "$SHARED_DIR/storage" "$SHARED_DIR/private-storage"
+
+# One-time migration from legacy /opt/indnetglobal/backend layout.
+if [ ! -f "$SHARED_DIR/.env" ]; then
+  [ -f "$LEGACY_APP_DIR/.env" ] || fail 'production .env missing in both shared/ and legacy backend/'
+  log 'migrating persistent runtime state from legacy backend/ to shared/'
+  cp -a "$LEGACY_APP_DIR/.env" "$SHARED_DIR/.env"
+  chmod 600 "$SHARED_DIR/.env"
+  for d in uploads storage private-storage; do
+    if [ -d "$LEGACY_APP_DIR/$d" ]; then
+      cp -a "$LEGACY_APP_DIR/$d/." "$SHARED_DIR/$d/"
+    fi
+  done
+  if [ -d "$OPT_DIR/uploads" ]; then
+    cp -an "$OPT_DIR/uploads/." "$SHARED_DIR/uploads/" 2>/dev/null || true
+  fi
 fi
-commit="$(git -C "$SOURCE_DIR" rev-parse --verify --end-of-options "$ref^{commit}")"
-short="${commit:0:8}"
-stamp="$(date -u +%Y%m%d%H%M%S)"
-version="$(date -u +%Y.%m.%d)-$short"
-mkdir -p "$BACKUP_DIR"
-[ "$(stat -c %d "$BACKUP_DIR")" = "$(stat -c %d "$APP_DIR")" ] ||
-  fail 'deployment and rollback directories must use the same filesystem'
-stage="$(mktemp -d "$BACKUP_DIR/.stage.XXXXXXXX")"
-runtime="$stage/backend"
-rollback=
-stopped=0
-promoted=0
+
+printf 'PORT=3001\n' > "$SHARED_DIR/slot-blue.env"
+printf 'PORT=3002\n' > "$SHARED_DIR/slot-green.env"
+chmod 600 "$SHARED_DIR/.env" "$SHARED_DIR/slot-blue.env" "$SHARED_DIR/slot-green.env"
+
+# Determine active and next slot.
+prev_slot=""
+is_legacy=0
+if [ -f "$SHARED_DIR/active-slot" ]; then
+  prev_slot="$(tr -d '[:space:]' < "$SHARED_DIR/active-slot")"
+fi
+
+if [ "$prev_slot" = "blue" ]; then
+  next_slot="green"
+  next_port=3002
+  prev_port=3001
+elif [ "$prev_slot" = "green" ]; then
+  next_slot="blue"
+  next_port=3001
+  prev_port=3002
+else
+  # First blue/green deploy while legacy service runs on 3001.
+  is_legacy=1
+  prev_slot=""
+  prev_port=3001
+  next_slot="green"
+  next_port=3002
+fi
+
+log "deploying v$version ($short) to slot '$next_slot' (port $next_port); active is ${prev_slot:-legacy} (port $prev_port)"
+
+stage="$(mktemp -d "$RELEASES_DIR/.stage.XXXXXXXX")"
+next_dir="$RELEASES_DIR/$next_slot"
+upstream_bak=""
+started_new=0
+switched_nginx=0
 healthy=0
-saved=()
-installed=()
 
 cleanup() {
   status=$?
   trap - EXIT INT TERM
   set +e
-  if [ "$stopped" -eq 1 ] && [ "$healthy" -eq 0 ] &&
-     { [ "$promoted" -eq 0 ] || [ "$allow_rollback" -eq 1 ]; }; then
-    log "restoring the previous runtime and its installed dependencies"
-    restored=1
-    if sudo -n systemctl stop "$SERVICE"; then
-      for name in "${installed[@]}"; do
-        mv -T -- "$APP_DIR/$name" "$runtime/$name" || restored=0
-      done
-      for name in "${saved[@]}"; do
-        mv -T -- "$rollback/$name" "$APP_DIR/$name" || restored=0
-      done
-      if [ "$restored" -eq 1 ]; then
-        sudo -n systemctl start "$SERVICE" || restored=0
-      fi
-    else
-      restored=0
+  if [ "$healthy" -eq 0 ]; then
+    if [ "$switched_nginx" -eq 1 ] && [ -n "$upstream_bak" ] && [ -s "$upstream_bak" ]; then
+      log 'restoring previous nginx upstream configuration'
+      sudo -n cp -f "$upstream_bak" "$UPSTREAM_CONF"
+      sudo -n nginx -t >/dev/null 2>&1 && sudo -n systemctl reload nginx
     fi
-    [ "$restored" -eq 1 ] || log "ERROR: previous runtime recovery requires attention: $rollback"
+    if [ "$started_new" -eq 1 ]; then
+      log "stopping failed slot indnet-backend@$next_slot"
+      sudo -n systemctl stop "indnet-backend@$next_slot" >/dev/null 2>&1 || true
+      sudo -n systemctl disable "indnet-backend@$next_slot" >/dev/null 2>&1 || true
+    fi
+    rm -rf -- "$next_dir"
   fi
   rm -rf -- "$stage"
-  if [ -n "$rollback" ]; then rmdir -- "$rollback" 2>/dev/null || true; fi
+  [ -n "$upstream_bak" ] && rm -f -- "$upstream_bak"
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-log "staging $commit ($version)"
-git -C "$SOURCE_DIR" archive "$commit" backend scripts/backup-db.sh scripts/check-production-config.cjs |
-  tar -xf - -C "$stage"
-if [ -n "$artifact" ]; then
-  printf '%s  %s\n' "${artifact_sha,,}" "$artifact" | sha256sum --check --status ||
-    fail 'prebuilt artifact checksum mismatch'
-  tar -tzf "$artifact" | awk '
-    !/^dist(\/|$)/ || /(^|\/)\.\.(\/|$)/ { bad=1 }
-    END { exit bad || NR == 0 }
-  ' || fail 'artifact may only contain the compiled dist tree'
-  tar -tvzf "$artifact" | awk '
-    !/^[-d]/ { bad=1 }
-    END { exit bad || NR == 0 }
-  ' || fail 'artifact may only contain files and directories'
-  tar -xzf "$artifact" --no-same-owner --no-same-permissions -C "$runtime"
-  log 'installing locked Linux production dependencies'
-  (cd "$runtime" && npm ci --omit=dev --no-audit --no-fund)
-else
-  log 'installing locked dependencies and compiling'
-  (cd "$runtime" && npm ci --include=dev --no-audit --no-fund &&
-    npm run build && npm prune --omit=dev --no-audit --no-fund)
+# Unpack artifact into clean staging dir.
+tar -xzf "$artifact" --no-same-owner --no-same-permissions -C "$stage"
+[ -f "$stage/dist/main.js" ] || fail 'release artifact has no dist/main.js'
+[ -f "$stage/package.json" ] && [ -f "$stage/package-lock.json" ] ||
+  fail 'release artifact must include package.json and package-lock.json'
+
+# Validate production configuration BEFORE starting anything.
+if [ -f "$stage/scripts/check-production-config.cjs" ]; then
+  node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env"
 fi
-[ -f "$runtime/dist/main.js" ] || fail 'release has no dist/main.js'
-node "$stage/scripts/check-production-config.cjs" "$APP_DIR/.env"
-backup_database="$(node "$stage/scripts/check-production-config.cjs" "$APP_DIR/.env" --local-backup-target)"
 
-log 'taking and verifying a private database snapshot'
-sudo -n install -d -m 755 "$SCRIPTS_DIR"
-sudo -n install -m 755 "$stage/scripts/backup-db.sh" "$SCRIPTS_DIR/backup-db.sh"
-sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
-  bash "$SCRIPTS_DIR/backup-db.sh"
+# Install production dependencies using a disposable cache so zero npm junk persists.
+log 'installing locked Linux production dependencies'
+(cd "$stage" && npm ci --omit=dev --no-audit --no-fund --cache "$stage/.npm-cache")
+rm -rf -- "$stage/.npm-cache"
 
-cat >"$runtime/build-info.json" <<JSON
-{"version":"$version","release":"$short@$short","commit":"$commit","built_at":"$(date -u +%FT%T.%3NZ)"}
+# Optional safety DB snapshot (stored in /var/backups/indnet with rotation).
+if [ "$skip_db_backup" -eq 0 ] && [ -f "$stage/scripts/backup-db.sh" ] && [ -f "$stage/scripts/check-production-config.cjs" ]; then
+  backup_database="$(node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env" --local-backup-target)"
+  log 'taking verified pre-deploy database snapshot'
+  sudo -n install -d -m 755 "$SCRIPTS_DIR"
+  sudo -n install -m 755 "$stage/scripts/backup-db.sh" "$SCRIPTS_DIR/backup-db.sh"
+  sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
+    bash "$SCRIPTS_DIR/backup-db.sh"
+fi
+
+# Remove scripts dir from runtime release dir (not needed at runtime).
+rm -rf -- "$stage/scripts"
+
+# Attach persistent shared state via symlinks.
+ln -sfn "$SHARED_DIR/.env" "$stage/.env"
+ln -sfn "$SHARED_DIR/uploads" "$stage/uploads"
+ln -sfn "$SHARED_DIR/storage" "$stage/storage"
+ln -sfn "$SHARED_DIR/private-storage" "$stage/private-storage"
+
+cat > "$stage/build-info.json" <<JSON
+{"version":"$version","release":"v$version-$short","commit":"$ref","built_at":"$(date -u +%FT%T.%3NZ)"}
 JSON
+chmod 600 "$stage/build-info.json"
 
-rollback="$(mktemp -d "$BACKUP_DIR/rollback-$stamp.XXXXXXXX")"
-files=(dist src templates node_modules build-info.json package.json package-lock.json tsconfig.json tsconfig.build.json nest-cli.json)
-log "stopping $SERVICE for the release switch"
-stopped=1
-sudo -n systemctl stop "$SERVICE"
-for name in "${files[@]}"; do
-  if [ -e "$APP_DIR/$name" ] || [ -L "$APP_DIR/$name" ]; then
-    mv -T -- "$APP_DIR/$name" "$rollback/$name"
-    saved+=("$name")
-  fi
-  if [ -e "$runtime/$name" ]; then
-    mv -T -- "$runtime/$name" "$APP_DIR/$name"
-    installed+=("$name")
-  fi
-done
-promoted=1
-sudo -n systemctl start "$SERVICE"
+# Move clean staged release into the inactive slot.
+rm -rf -- "$next_dir"
+mv -T -- "$stage" "$next_dir"
+stage="$(mktemp -d "$RELEASES_DIR/.stage.XXXXXXXX")"
 
-log 'waiting for database readiness and the exact release commit'
+# Start inactive slot (active slot continues serving 100% of live traffic!).
+log "starting indnet-backend@$next_slot on 127.0.0.1:$next_port"
+started_new=1
+sudo -n systemctl start "indnet-backend@$next_slot"
+
+ready_url="http://127.0.0.1:$next_port/readyz"
+health_url="http://127.0.0.1:$next_port/healthz"
+
+log "waiting for $ready_url and commit $short"
+slot_ok=0
 for ((attempt=1; attempt<=health_retries; attempt++)); do
-  if curl -fsS --max-time 8 "$HEALTH_URL" >/dev/null 2>&1 &&
-     curl -fsS --max-time 8 "$RELEASE_URL" 2>/dev/null |
-     node -e 'let body="";process.stdin.on("data",s=>body+=s).on("end",()=>{try{process.exit(JSON.parse(body).commit===process.argv[1]?0:1)}catch{process.exit(1)}})' "$commit"
+  if curl -fsS --max-time 6 "$ready_url" >/dev/null 2>&1 &&
+     curl -fsS --max-time 6 "$health_url" 2>/dev/null |
+     node -e 'let b="";process.stdin.on("data",c=>b+=c).on("end",()=>{try{const j=JSON.parse(b);process.exit(j.commit===process.argv[1]?0:1)}catch{process.exit(1)}})' "$ref"
   then
-    healthy=1
-    log "release $version is live"
-    log "previous runtime (with dependencies): $rollback"
-    exit 0
+    slot_ok=1
+    break
   fi
-  sleep 3
+  sleep 2
 done
-fail "release did not become healthy after $health_retries probes"
+[ "$slot_ok" -eq 1 ] || fail "slot '$next_slot' did not become healthy with commit $short after $health_retries probes"
+
+# Extra stability check (confirm slot stays healthy before cutting traffic).
+sleep 1
+curl -fsS --max-time 6 "$ready_url" >/dev/null 2>&1 ||
+  fail "slot '$next_slot' failed stability check before cutover"
+
+# Atomically switch nginx upstream and reload gracefully (zero downtime!).
+upstream_bak="$(mktemp /tmp/indnet-upstream.bak.XXXXXX)"
+if sudo -n test -f "$UPSTREAM_CONF"; then
+  sudo -n cp -f "$UPSTREAM_CONF" "$upstream_bak"
+fi
+upstream_tmp="$(mktemp /tmp/indnet-upstream.new.XXXXXX)"
+cat > "$upstream_tmp" <<NGINX
+upstream indnet_backend {
+    server 127.0.0.1:$next_port max_fails=0;
+    keepalive 32;
+}
+NGINX
+chmod 644 "$upstream_tmp"
+switched_nginx=1
+sudo -n mv -f "$upstream_tmp" "$UPSTREAM_CONF"
+sudo -n nginx -t || fail 'nginx configuration test failed after upstream update'
+sudo -n systemctl reload nginx || fail 'nginx reload failed'
+
+# Update current symlink and active-slot state atomically.
+if [ -L "$CURRENT_LINK" ] || [ ! -e "$CURRENT_LINK" ]; then
+  ln -sfn "$next_dir" "$CURRENT_LINK.tmp"
+  mv -Tf "$CURRENT_LINK.tmp" "$CURRENT_LINK"
+else
+  rm -rf -- "$CURRENT_LINK"
+  ln -sfn "$next_dir" "$CURRENT_LINK"
+fi
+printf '%s\n' "$next_slot" > "$SHARED_DIR/active-slot.tmp"
+mv -f "$SHARED_DIR/active-slot.tmp" "$SHARED_DIR/active-slot"
+sudo -n systemctl enable "indnet-backend@$next_slot" >/dev/null 2>&1 || true
+
+# Mark healthy so trap won't roll back the live slot.
+healthy=1
+
+# Drain in-flight HTTP/WS connections on the previous instance before stopping it.
+if [ "$drain_seconds" -gt 0 ]; then
+  log "draining old instance for ${drain_seconds}s"
+  sleep "$drain_seconds"
+fi
+
+# Stop and disable the old instance.
+if [ "$is_legacy" -eq 1 ]; then
+  log "stopping legacy service $LEGACY_SERVICE"
+  sudo -n systemctl stop "$LEGACY_SERVICE" >/dev/null 2>&1 || true
+  sudo -n systemctl disable "$LEGACY_SERVICE" >/dev/null 2>&1 || true
+else
+  log "stopping previous slot indnet-backend@$prev_slot"
+  sudo -n systemctl stop "indnet-backend@$prev_slot" >/dev/null 2>&1 || true
+  sudo -n systemctl disable "indnet-backend@$prev_slot" >/dev/null 2>&1 || true
+fi
+
+# Clean old release and all leftover rollback junk so VM only holds clean latest version.
+log 'cleaning old release and temporary rollback artifacts'
+if [ -n "$prev_slot" ] && [ -d "$RELEASES_DIR/$prev_slot" ]; then
+  sudo -n rm -rf -- "$RELEASES_DIR/$prev_slot"
+fi
+if [ "$is_legacy" -eq 1 ] && [ -d "$LEGACY_APP_DIR" ]; then
+  sudo -n rm -rf -- "$LEGACY_APP_DIR"
+fi
+sudo -n rm -f -- "$OPT_DIR"/backend-rollback-*.tar.gz 2>/dev/null || true
+sudo -n rm -rf -- "$OPT_DIR/backups" 2>/dev/null || true
+
+log "zero-downtime deploy complete: v$version ($short) live on slot '$next_slot' (port $next_port)"

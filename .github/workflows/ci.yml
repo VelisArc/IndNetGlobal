@@ -1,4 +1,4 @@
-name: CI
+name: CI and Auto-Deploy
 
 permissions:
   contents: read
@@ -10,15 +10,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   backend:
     name: Backend test and build
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:
+      group: ci-backend-${{ github.ref }}
+      cancel-in-progress: true
     services:
       postgres:
         image: postgres:18
@@ -73,11 +72,35 @@ jobs:
           rm .ci-pg.env
       - run: bash scripts/test-deploy-primary.sh scripts/deploy-primary.sh
         working-directory: .
+      - name: Package backend release artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: .
+        run: |
+          mkdir -p .release-pkg/scripts
+          cp -r backend/dist .release-pkg/dist
+          if [ -d backend/templates ]; then cp -r backend/templates .release-pkg/templates; fi
+          cp backend/package.json backend/package-lock.json .release-pkg/
+          cp scripts/check-production-config.cjs scripts/backup-db.sh .release-pkg/scripts/
+          tar -czf backend-release.tgz -C .release-pkg .
+          sha256sum backend-release.tgz | awk '{print $1}' > backend-release.sha256
+          node -p "require('./backend/package.json').version" > backend-release.version
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: backend-release
+          retention-days: 1
+          path: |
+            backend-release.tgz
+            backend-release.sha256
+            backend-release.version
 
   frontend:
     name: Frontend typecheck and build
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:
+      group: ci-frontend-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: frontend
@@ -94,7 +117,151 @@ jobs:
       - run: node scripts/with-heap.mjs opennextjs-cloudflare build --config worker.wrangler.jsonc
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: https://api.indnet.in/api/v1
           NEXT_BUILD_MAX_OLD_SPACE_MB: "4096"
           NODE_OPTIONS: --max-old-space-size=4096
       - run: npm run test:session
       - run: npm run test:proxy
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: frontend-worker
+          retention-days: 1
+          path: |
+            frontend/.open-next
+            frontend/worker.wrangler.jsonc
+
+  deploy-backend:
+    name: Deploy backend (zero-downtime blue/green)
+    needs: [backend, frontend]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-release
+          path: .deploy
+      - name: Configure SSH
+        env:
+          OCI_VM_SSH_KEY: ${{ secrets.OCI_VM_SSH_KEY }}
+          OCI_VM_KNOWN_HOSTS: ${{ secrets.OCI_VM_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$OCI_VM_SSH_KEY" > ~/.ssh/id_oci
+          chmod 600 ~/.ssh/id_oci
+          printf '%s\n' "$OCI_VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Upload and execute zero-downtime deploy on OCI VM
+        env:
+          OCI_VM_HOST: ${{ secrets.OCI_VM_HOST }}
+          OCI_VM_USER: ${{ secrets.OCI_VM_USER }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          PKG_SHA="$(tr -d '[:space:]' < .deploy/backend-release.sha256)"
+          PKG_VER="$(tr -d '[:space:]' < .deploy/backend-release.version)"
+          REMOTE_TGZ="/tmp/indnet-release-${COMMIT_SHA:0:8}.tgz"
+          SSH_OPTS=(-i ~/.ssh/id_oci -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o ServerAliveInterval=15)
+
+          retry() {
+            local n=1
+            until "$@"; do
+              if [ "$n" -ge 4 ]; then return 1; fi
+              echo "Retry $n failed; waiting 5s..."
+              sleep 5
+              n=$((n + 1))
+            done
+          }
+
+          retry scp "${SSH_OPTS[@]}" \
+            .deploy/backend-release.tgz \
+            "${OCI_VM_USER}@${OCI_VM_HOST}:${REMOTE_TGZ}"
+
+          retry scp "${SSH_OPTS[@]}" \
+            scripts/deploy-primary.sh \
+            scripts/systemd/indnet-backend@.service \
+            scripts/nginx/indnet-api.conf \
+            "${OCI_VM_USER}@${OCI_VM_HOST}:/tmp/"
+
+          retry ssh "${SSH_OPTS[@]}" "${OCI_VM_USER}@${OCI_VM_HOST}" "
+            set -euo pipefail
+            sudo -n install -d -m 755 /opt/indnetglobal/scripts /etc/indnetglobal
+            sudo -n install -m 755 /tmp/deploy-primary.sh /opt/indnetglobal/scripts/deploy-primary.sh
+            sudo -n install -m 644 /tmp/indnet-backend@.service /etc/systemd/system/indnet-backend@.service
+            sudo -n install -m 644 /tmp/indnet-api.conf /etc/nginx/sites-available/indnet
+            if [ ! -f /etc/nginx/indnet-upstream.conf ]; then
+              printf 'upstream indnet_backend {\n    server 127.0.0.1:3001 max_fails=0;\n    keepalive 32;\n}\n' | sudo -n tee /etc/nginx/indnet-upstream.conf >/dev/null
+            fi
+            sudo -n systemctl daemon-reload
+            rm -f /tmp/deploy-primary.sh /tmp/indnet-backend@.service /tmp/indnet-api.conf
+            bash /opt/indnetglobal/scripts/deploy-primary.sh \
+              --ref '${COMMIT_SHA}' \
+              --version '${PKG_VER}' \
+              --artifact '${REMOTE_TGZ}' \
+              --artifact-sha256 '${PKG_SHA}'
+            rm -f '${REMOTE_TGZ}'
+          "
+
+  deploy-frontend:
+    name: Deploy frontend (Cloudflare Worker)
+    needs: [backend, frontend, deploy-backend]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-production-frontend
+      cancel-in-progress: false
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-worker
+          path: frontend
+      - name: Deploy OpenNext Worker to Cloudflare
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.172.1 deploy --config worker.wrangler.jsonc
+
+  verify-production:
+    name: Verify live production
+    needs: [deploy-backend, deploy-frontend]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run uptime and exact release checks
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          EXPECTED_VER="$(node -p "require('./backend/package.json').version")"
+          node scripts/uptime-check.mjs
+          for url in https://api.indnet.in/healthz https://api.indnetglobal.com/healthz; do
+            echo "Checking $url"
+            BODY="$(curl -fsS --max-time 15 "$url")"
+            echo "$BODY"
+            printf '%s' "$BODY" | EXPECTED_VER="$EXPECTED_VER" node -e '
+              let b="";
+              process.stdin.on("data", c => b += c).on("end", () => {
+                const j = JSON.parse(b);
+                if (j.commit !== process.env.EXPECTED_SHA || j.version !== process.env.EXPECTED_VER) {
+                  console.error("Mismatch:", { got: j, expectedSha: process.env.EXPECTED_SHA, expectedVer: process.env.EXPECTED_VER });
+                  process.exit(1);
+                }
+              });
+            '
+          done

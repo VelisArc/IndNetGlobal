@@ -32,27 +32,35 @@ remain exempt.
 
 ## Deployment and recovery
 
-Run `bash scripts/deploy-primary.sh --ref origin/main` from the primary VM
-checkout. The script holds a Git repository lock, stages the commit in its own
-directory and installs dependencies there. A prebuilt TypeScript output is
-also supported for small VMs. After building from the release commit, archive
-the backend `dist` directory using `tar -czf backend.tgz -C backend dist`.
-Pass its verified SHA-256 and full source commit using `--artifact`,
-`--artifact-sha256` and `--ref`. The VM still installs Linux runtime dependencies
-from the source commit's lockfile.
+Pushing to `main` triggers `.github/workflows/ci.yml`:
 
-Configuration validation and a private database snapshot finish before systemd
-stops the current process. The new runtime and the rollback directory must be
-on the same filesystem. The switch preserves the service environment and writable
-storage in the application directory. If `/readyz` and `/healthz` cannot confirm
-the release, the script restores the previous installed runtime, including its
-original dependency directory. It defaults to 80 health attempts, three seconds
-apart after each failed probe.
+1. Backend tests, PostgreSQL 18 integration checks, production dependency audit,
+   deployment script regression tests, and TypeScript compilation run on GitHub Actions.
+2. Frontend typecheck, session/proxy regression tests, dependency audit, and the
+   OpenNext Cloudflare Worker build run on GitHub Actions.
+3. On `main` pushes (or manual `workflow_dispatch`), GitHub Actions packages the
+   compiled backend artifact (with its SHA-256 checksum) and invokes
+   `scripts/deploy-primary.sh` on the OCI VM over SSH for a **zero-downtime
+   blue/green cutover**:
+   - Persistent runtime state lives in `/opt/indnetglobal/shared/` (`.env`,
+     `uploads/`, `storage/`, `private-storage/`, `slot-blue.env`, `slot-green.env`).
+   - The new release is staged in the inactive slot (`blue` on `3001` or `green`
+     on `3002`), validated against `check-production-config.cjs`, started
+     alongside the live instance, and probed via `/readyz` and `/healthz` until
+     the exact commit SHA responds healthy.
+   - If validation or health checks fail, the inactive slot is stopped and
+     deleted without interrupting live traffic.
+   - Once healthy, `/etc/nginx/indnet-upstream.conf` is updated atomically,
+     validated with `nginx -t`, and gracefully reloaded (`systemctl reload nginx`).
+     After the drain window completes, the old slot is stopped and deleted so
+     only the clean active release remains on disk (no leftover rollback tarballs).
+4. After backend verification passes, GitHub Actions deploys the Cloudflare
+   Worker frontend (`indnetglobal-frontend`) and runs `scripts/uptime-check.mjs`.
 
 The primary procedure requires local PostgreSQL and noninteractive sudo for
-postgres and systemd. `DB_BACKUP_DIR` defaults to `/var/backups/indnet`. Database
-migrations remain applied across runtime rollback. The predeployment snapshot
-is available for a separate recovery. [Backup procedures](BACKUP.md)
+postgres, nginx, and systemd. `DB_BACKUP_DIR` defaults to `/var/backups/indnet`.
+Database backups remain managed by the nightly `indnet-backup.timer` (14-day
+retention). [Backup procedures](BACKUP.md)
 
 ## Origin and private files
 
@@ -91,15 +99,16 @@ mixing pages. Private identity fields remain excluded.
 
 ## Remaining operational limits
 
-Backups on the primary VM do not protect against losing that VM. The secondary
-transfer script requires a readable dedicated key and a preverified known-hosts
-entry; this release does not invent access or claim an offsite copy exists.
+Backups on the primary VM do not protect against losing that VM; offsite copies
+require external encrypted storage or a separate backup host.
 Uploaded documents/attachments require a separate filesystem or object-storage
 backup policy; the PostgreSQL snapshot does not contain their bytes.
 
 `.github/workflows/ci.yml` runs production dependency audits, backend tests,
 deployment rollback regression, disposable PostgreSQL receiving/discovery/invoice
-checks, frontend API relay and session regressions and the OpenNext Worker build.
+checks, frontend API relay and session regressions, OpenNext Worker build,
+automated zero-downtime backend blue/green deployment, Cloudflare Worker
+deployment, and post-deploy live uptime checks.
 Its token has read-only
 repository permissions and its database contains disposable fixtures only. The
 native PostgreSQL helper installs any UUID compatibility function inside its

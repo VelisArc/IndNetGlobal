@@ -10,7 +10,7 @@ import { Notification } from '../notifications/entities/notification.entity';
 import { User } from '../iam/entities/user.entity';
 
 /** Persist overdue reminders and their deduplication marker in one transaction.
- * PostgreSQL workers share the queue using SKIP LOCKED, including standby VMs.
+ * PostgreSQL workers share the queue using SKIP LOCKED across overlapping instances.
  */
 @Injectable()
 export class OperationsReminderService

@@ -1,0 +1,23 @@
+[Unit]
+Description=IndNetGlobal backend (%i slot)
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/indnetglobal/releases/%i
+EnvironmentFile=/opt/indnetglobal/shared/.env
+EnvironmentFile=/etc/indnetglobal/origin.env
+EnvironmentFile=/opt/indnetglobal/shared/slot-%i.env
+Environment=NODE_OPTIONS=--max-old-space-size=512
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=3
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

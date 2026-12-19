@@ -59,11 +59,8 @@ sudo -u postgres bash /opt/indnetglobal/scripts/restore-drill.sh
 
 Backups live on the same VM as the database. They protect against bad
 migrations and accidental deletes, not against losing the instance. Copy dumps
-offsite using `scripts/sync-secondary.sh` after provisioning a dedicated readable
-SSH key and a verified known-hosts entry. The transfer requires strict host-key
-verification and publishes the snapshot only after verifying its remote checksum.
-It does not restore the secondary database or automatically fail over traffic.
-The invoking account must be able to read the private backup directory.
+offsite periodically (for example, to encrypted object storage or a private
+backup host) after verifying each snapshot's `.sha256` checksum.
 
 Database snapshots do not include uploaded files. Retain document/chat upload
 bytes separately, with the same access controls and an independent retention

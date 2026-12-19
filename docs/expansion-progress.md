@@ -27,9 +27,10 @@ at receipt time; retroactive lot allocation and return reversals are not impleme
 No certification, load-test coverage or signed-in browser QA is claimed.
 
 Current production contract: [release and recovery procedures](production-release.md).
-Offsite backup transfer needs the secondary SSH key and trusted host provisioning;
-uploaded file bytes need a separate backup policy. CI is now published as an
-active GitHub workflow with disposable PostgreSQL checks. No full-project
+Offsite database backup copies require external storage provisioning;
+uploaded file bytes need a separate backup policy. CI/CD runs in
+`.github/workflows/ci.yml` with disposable PostgreSQL checks and automated
+zero-downtime deployment to the OCI VM and Cloudflare Worker. No full-project
 certification is claimed.
 
 Next valuable frontier: connect immutable inbound receipts to the existing invoice/

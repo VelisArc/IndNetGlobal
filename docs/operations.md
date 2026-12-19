@@ -2,19 +2,18 @@
 
 ## Environments
 
-| Layer | Production (Primary) | Production (Secondary / Disaster Recovery) |
-| --- | --- | --- |
-| Frontend | Cloudflare Worker `indnetglobal-frontend` (OpenNext, Next.js 15) | Cloudflare Worker `indnetglobal-frontend` |
-| API | NestJS on OCI VM (155.248.242.149), unit `indnet-backend` | NestJS on AWS EC2 (54.242.49.246), unit `indnet-backend` |
-| Reverse proxy | nginx, TLS 443, `api.indnet.in`, `api.indnetglobal.com` | nginx, TLS 443, `api2-54-242-49-246.nip.io` |
-| Database | PostgreSQL 18 on OCI VM, database `indnetglobal` | Central PostgreSQL on OCI VM via secure connection |
-| Cache/realtime | Redis on OCI VM | Redis on OCI VM |
-| DNS/WAF | Cloudflare zones, SSL Full, Always Use HTTPS | Cloudflare / Let's Encrypt automated TLS |
+| Layer | Production |
+| --- | --- |
+| Frontend | Cloudflare Worker `indnetglobal-frontend` (OpenNext, Next.js 15) |
+| API | NestJS on OCI VM (`155.248.242.149`), blue/green systemd units `indnet-backend@blue` (3001) & `indnet-backend@green` (3002) |
+| Reverse proxy | nginx, TLS 443, `api.indnet.in`, `api.indnetglobal.com` (`/etc/nginx/indnet-upstream.conf`) |
+| Database | PostgreSQL 18 on OCI VM, database `indnetglobal` |
+| Cache/realtime | Redis on OCI VM |
+| DNS/WAF | Cloudflare zones (`indnet.in`, `indnetglobal.com`), SSL Full, Always Use HTTPS |
 
 Health probe:
-- Primary: `GET https://api.indnet.in/api/v1/health` (also `https://api.indnetglobal.com/api/v1/health`)
-- Secondary: `GET https://api2-54-242-49-246.nip.io/api/v1/health`
-- Readiness check: `GET https://api.indnet.in/readyz` & `https://api2-54-242-49-246.nip.io/readyz`
+- API: `GET https://api.indnet.in/api/v1/health` (also `https://api.indnetglobal.com/api/v1/health`)
+- Readiness check: `GET https://api.indnet.in/readyz`
 
 Both the API and the public site domains answer the same JSON on `/health`,
 `/healthz`, `/ready` and `/readyz` (the site proxies them to the API). `/metrics`
@@ -23,70 +22,27 @@ is intentionally absent from OpenAPI and returns 404 unless
 not a partner API route. Health and metrics routes are throttle-exempt, which is
 why they do not carry `X-RateLimit-*` headers; every other response does.
 
-## Frontend deploy
+## Automated Deploy (Frontend & Backend)
 
-Push to `main`. Cloudflare Workers builds and deploys automatically.
+Push to `main`. `.github/workflows/ci.yml` automatically:
+
+1. Runs backend unit tests, e2e tests, PostgreSQL 18 integration checks, production dependency audit, and deployment regression tests.
+2. Runs frontend typecheck, session/proxy regression tests, dependency audit, and builds the OpenNext Cloudflare Worker.
+3. Packages the compiled backend release and executes a **zero-downtime blue/green cutover** on the OCI VM via `scripts/deploy-primary.sh` (starting the new slot on the standby port, verifying `/readyz` + `/healthz` commit SHA, gracefully reloading nginx, draining in-flight requests, stopping and deleting the old slot with zero leftover junk files).
+4. Deploys the Cloudflare Worker (`indnetglobal-frontend`) and runs `scripts/uptime-check.mjs` against all live endpoints.
 
 ```bash
 git push origin main
 ```
 
-Verify after the build completes:
+Verify after the workflow finishes:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" https://indnet.in/
-curl -s -o /dev/null -w "%{http_code}\n" https://indnetglobal.com/
-curl -s https://indnet.in/sitemap.xml | grep -c "<loc>"
-curl -s https://indnetglobal.com/sitemap.xml | grep -c "<loc>"
+node scripts/uptime-check.mjs
+curl -fsS https://api.indnet.in/healthz
 ```
 
-The sitemap count should stay in sync across hosts, and a code change is live
-only when its markup or chunk appears in the served HTML.
-
-## Backend deploy
-
-1. Build from the exact commit being deployed, in a clean worktree:
-
-```bash
-cd backend
-NODE_OPTIONS=--max-old-space-size=4096 npx nest build
-```
-
-2. Package the build and sources without tests:
-
-```bash
-tar --exclude='*.spec.ts' --exclude='test' -czf /tmp/indnet-backend.tgz \
-  -C backend src dist package.json
-scp -i <key> /tmp/indnet-backend.tgz ubuntu@<vm>:/tmp/
-```
-
-3. On the VM, keep one rollback tarball, then extract and restart:
-
-```bash
-sudo tar -czf /opt/indnetglobal/backups/backend-rollback.tgz \
-  -C /opt/indnetglobal/backend src dist package.json
-sudo chown -R ubuntu:ubuntu /opt/indnetglobal/backend
-sudo tar -xzf /tmp/indnet-backend.tgz -C /opt/indnetglobal/backend
-sudo chown -R ubuntu:ubuntu /opt/indnetglobal/backend
-sudo find /opt/indnetglobal/backend/src /opt/indnetglobal/backend/dist \
-  -name '*.spec.*' -delete
-sudo systemctl restart indnet-backend
-rm -f /tmp/indnet-backend.tgz
-```
-
-Keep a single `backend-rollback.tgz`. Old `backend.bak.*` trees and dated
-snapshots are not needed once the new build passes health checks; remove them
-so `/opt` stays small.
-
-4. Wait for startup (a 502 for a few seconds is normal) and verify:
-
-```bash
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3001/api/v1/health
-systemctl is-active indnet-backend nginx
-```
-
-Migrations run at boot when `DB_MIGRATIONS_RUN=true`. Never set
-`DB_SYNCHRONIZE=true` in production.
+Migrations run at boot when `DB_MIGRATIONS_RUN=true`. Never set `DB_SYNCHRONIZE=true` in production.
 
 ## Environment and secrets
 
@@ -109,10 +65,11 @@ Migrations run at boot when `DB_MIGRATIONS_RUN=true`. Never set
 ## Rollback
 
 - **Frontend:** redeploy the previous commit (Workers keeps deployment history),
-  or push a revert commit.
-- **Backend:** extract `/opt/indnetglobal/backups/backend-rollback.tgz` over
-  `/opt/indnetglobal/backend`, chown it to `ubuntu`, and restart the service.
-  Do not roll back a migration that already changed data without a plan.
+  or push a revert commit to `main`.
+- **Backend:** push a revert commit to `main` (or trigger `workflow_dispatch` on a
+  previous commit). GitHub Actions builds and performs a zero-downtime blue/green
+  switch back cleanly. Do not roll back a migration that already changed data
+  without a plan.
 
 ## QA and deep verification
 

@@ -88,7 +88,9 @@ jobs:
           if [ -d backend/templates ]; then cp -r backend/templates .release-pkg/templates; fi
           cp backend/package.json backend/package-lock.json .release-pkg/
           cp scripts/check-production-config.cjs scripts/backup-db.sh .release-pkg/scripts/
-          tar -czf backend-release.tgz -C .release-pkg .
+          ITEMS=(dist package.json package-lock.json scripts)
+          if [ -d .release-pkg/templates ]; then ITEMS+=(templates); fi
+          tar -czf backend-release.tgz -C .release-pkg "${ITEMS[@]}"
           PKG_SHA="$(sha256sum backend-release.tgz | awk '{print $1}')"
           PKG_VER="$(node -p "require('./backend/package.json').version")"
           REMOTE_TGZ="/tmp/indnet-release-${COMMIT_SHA:0:8}.tgz"
@@ -133,12 +135,15 @@ jobs:
             fi
             sudo -n systemctl daemon-reload
             rm -f /tmp/deploy-primary.sh /tmp/indnet-backend@.service /tmp/indnet-api.conf
+          "
+          ssh "${SSH_OPTS[@]}" "${OCI_VM_USER}@${OCI_VM_HOST}" "
+            set -euo pipefail
+            trap 'rm -f \"${REMOTE_TGZ}\"' EXIT
             bash /opt/indnetglobal/scripts/deploy-primary.sh \
               --ref '${COMMIT_SHA}' \
               --version '${PKG_VER}' \
               --artifact '${REMOTE_TGZ}' \
               --artifact-sha256 '${PKG_SHA}'
-            rm -f '${REMOTE_TGZ}'
           "
           rm -rf .release-pkg backend-release.tgz
 

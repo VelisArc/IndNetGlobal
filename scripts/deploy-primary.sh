@@ -64,8 +64,10 @@ printf '%s  %s\n' "${artifact_sha,,}" "$artifact" | sha256sum --check --status |
   fail 'artifact SHA-256 checksum mismatch'
 
 tar -tzf "$artifact" | awk '
-  /(^|\/)\.\.(\/|$)/ || /^\// { bad=1 }
-  !/^(dist|templates|scripts)(\/|$)|^package\.json$|^package-lock\.json$/ { bad=1 }
+  { p=$0; sub(/^\.\//, "", p) }
+  p == "" || p == "." { next }
+  p ~ /(^|\/)\.\.(\/|$)/ || /^\// { bad=1 }
+  p !~ /^(dist|templates|scripts)(\/|$)|^package\.json$|^package-lock\.json$/ { bad=1 }
   END { exit bad || NR == 0 }
 ' || fail 'artifact contains unexpected paths'
 

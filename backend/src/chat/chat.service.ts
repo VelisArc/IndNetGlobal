@@ -670,69 +670,51 @@ export class ChatService {
   async markMessagesAsRead(
     conversationId: string,
     userId: string,
+    messageId?: string,
   ): Promise<void> {
-    const result = await this.participantRepo.update(
-      { conversation_id: conversationId, user_id: userId },
-      { last_read_at: new Date() },
-    );
-    if (!result.affected) {
-      throw new NotFoundException('Conversation not found');
+    await this.assertParticipant(conversationId, userId);
+    if (messageId != null) requireUuid(messageId, 'message_id');
+    const message = await this.messageRepo.findOne({
+      where: { conversation_id: conversationId, ...(messageId ? { id: messageId } : {}) },
+      select: ['id'],
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    if (!message) {
+      if (messageId) throw new NotFoundException('Message not found');
+      return;
     }
+    // Compare database timestamps directly to retain sub-millisecond precision.
+    // The ID breaks ties and prevents delayed requests from moving the cursor back.
+    const timestamp = '(SELECT created_at FROM chat_messages WHERE id = :messageId AND conversation_id = :conversationId)';
+    await this.participantRepo.createQueryBuilder().update(ConversationParticipant)
+      .set({ last_read_at: () => timestamp, last_read_message_id: message.id })
+      .where('conversation_id = :conversationId AND user_id = :userId AND is_active = :active')
+      .andWhere(`(last_read_at IS NULL OR last_read_at < ${timestamp} OR
+        (last_read_at = ${timestamp} AND last_read_message_id IS NOT NULL AND last_read_message_id < :messageId))`)
+      .setParameters({ conversationId, userId, active: true, messageId: message.id })
+      .execute();
   }
 
   async getUnreadCount(userId: string): Promise<{
     total: number;
     conversations: { conversation_id: string; unread_count: number }[];
   }> {
-    const participations = await this.participantRepo.find({
-      where: { user_id: userId },
-    });
-
-    if (participations.length === 0) {
-      return { total: 0, unread_count: 0, conversations: [] } as any;
-    }
-
-    const convIds = participations.map((p) => p.conversation_id);
-    const conditions: string[] = [];
-    const params: Record<string, any> = { convIds, userId };
-    participations.forEach((p, i) => {
-      if (p.last_read_at) {
-        conditions.push(
-          `(m.conversation_id = :cid${i} AND m.created_at > :lastRead${i})`,
-        );
-        params[`cid${i}`] = p.conversation_id;
-        params[`lastRead${i}`] = p.last_read_at;
-      } else {
-        conditions.push(`(m.conversation_id = :cid${i})`);
-        params[`cid${i}`] = p.conversation_id;
-      }
-    });
-
-    const rawCounts = await this.messageRepo
-      .createQueryBuilder('m')
-      .select('m.conversation_id', 'conversation_id')
-      .addSelect('COUNT(*)', 'unread_count')
-      .where('m.conversation_id IN (:...convIds)', { convIds })
-      .andWhere('m.sender_id != :userId', { userId })
-      .andWhere('m.is_deleted = :notDeleted', { notDeleted: false })
-      .andWhere(`(${conditions.join(' OR ')})`, params)
-      .groupBy('m.conversation_id')
-      .getRawMany();
-
-    const result = rawCounts.map((r: any) => ({
-      conversation_id: r.conversation_id,
-      unread_count: parseInt(r.unread_count, 10),
+    const rawCounts = await this.messageRepo.createQueryBuilder('m')
+      .innerJoin(ConversationParticipant, 'p',
+        'p.conversation_id = m.conversation_id AND p.user_id = :userId AND p.is_active = :active',
+        { userId, active: true })
+      .select('m.conversation_id', 'conversation_id').addSelect('COUNT(*)', 'unread_count')
+      .where('m.sender_id != :userId', { userId })
+      .andWhere('m.is_deleted = :deleted', { deleted: false })
+      .andWhere('(p.last_read_at IS NULL OR m.created_at > p.last_read_at OR ' +
+        '(m.created_at = p.last_read_at AND p.last_read_message_id IS NOT NULL AND m.id > p.last_read_message_id))')
+      .groupBy('m.conversation_id').getRawMany();
+    const conversations = rawCounts.map((row: any) => ({
+      conversation_id: row.conversation_id, unread_count: Number(row.unread_count),
     }));
-    const total = result.reduce((sum, r) => sum + r.unread_count, 0);
-
-    // `unread_count` is kept as an alias because older web clients read it
-    // directly; `total` is the canonical field.
-    return { total, unread_count: total, conversations: result } as any;
+    const total = conversations.reduce((sum, row) => sum + row.unread_count, 0);
+    return { total, unread_count: total, conversations } as any;
   }
-
-  // ============================================================
-  // Notification Operations
-  // ============================================================
 
   async createNotification(data: {
     user_id: string;
@@ -1204,27 +1186,19 @@ export class ChatService {
     messageId: string,
     userId?: string,
   ): Promise<{ user_id: string; read_at: string }[]> {
-    const message = await this.messageRepo.findOne({
-      where: { id: messageId },
-    });
+    const message = await this.messageRepo.findOne({ where: { id: messageId } });
     if (!message) throw new NotFoundException('Message not found');
     if (userId) await this.assertParticipant(message.conversation_id, userId);
-
-    const participants = await this.participantRepo.find({
-      where: { conversation_id: message.conversation_id },
-      select: ['user_id', 'last_read_at'],
-    });
-
-    return participants
-      .filter(
-        (participant) =>
-          participant.last_read_at &&
-          new Date(participant.last_read_at) >= new Date(message.created_at),
-      )
-      .map((participant) => ({
-        user_id: participant.user_id,
-        read_at: participant.last_read_at as unknown as string,
-      }));
+    const timestamp = '(SELECT created_at FROM chat_messages WHERE id = :messageId)';
+    const participants = await this.participantRepo.createQueryBuilder('p')
+      .select(['p.user_id', 'p.last_read_at'])
+      .where('p.conversation_id = :conversationId AND p.is_active = :active', {
+        conversationId: message.conversation_id, active: true, messageId,
+      })
+      .andWhere(`(p.last_read_at > ${timestamp} OR
+        (p.last_read_at = ${timestamp} AND (p.last_read_message_id IS NULL OR p.last_read_message_id >= :messageId)))`)
+      .getMany();
+    return participants.map(p => ({ user_id: p.user_id, read_at: p.last_read_at as unknown as string }));
   }
 
   async getConversationReadStatus(
@@ -1233,7 +1207,7 @@ export class ChatService {
   ): Promise<any[]> {
     if (userId) await this.assertParticipant(conversationId, userId);
     return this.participantRepo.find({
-      where: { conversation_id: conversationId },
+      where: { conversation_id: conversationId, is_active: true },
       select: ['user_id', 'last_read_at'],
     });
   }

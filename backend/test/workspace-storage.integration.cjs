@@ -50,6 +50,14 @@ const { Invitation } = require('../dist/auth/entities/invitation.entity');
     }
     assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
     assert.equal(await workspaceStorageMb(db.manager, org.id), 93);
+    await assert.rejects(service.createNewVersion(doc.id, {
+      url: '/uploads/documents/other.pdf', uploaded_by: actor, file_size_mb: 1,
+    }, actor, org.id), /already attached|Upload a new version/);
+    const revision = await service.uploadVersion(doc.id, {
+      filename: randomUUID() + '.pdf', size: 1048576,
+    }, 'Updated specification', actor, org.id);
+    assert.equal(revision.file_size_mb, 1);
+    assert.equal(await workspaceStorageMb(db.manager, org.id), 94);
     console.log('Workspace storage integration passed (' + db.options.type + ')');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

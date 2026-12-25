@@ -176,9 +176,12 @@ describe('DocumentService', () => {
         throw new Error('Unexpected repository');
       } };
     docRepo.manager = { transaction: async (fn: any) => fn(manager) };
-    await service.createNewVersion('doc-1', {
-      url: '/uploads/documents/updated.pdf', uploaded_by: 'user-1', file_size_mb: 2,
-    }, 'user-1', 'org-1');
+    await expect(service.createNewVersion('doc-1', {
+      url: '/uploads/documents/foreign.pdf', uploaded_by: 'user-1', file_size_mb: 2,
+    }, 'user-1', 'org-1')).rejects.toThrow('Upload a new version');
+    await service.uploadVersion('doc-1', {
+      filename: '12345678-1234-1234-1234-123456789abc.pdf', size: 2 * 1024 * 1024,
+    }, undefined, 'user-1', 'org-1');
     expect(history.map((v) => v.version)).toEqual([1, 2]);
     await service.restoreVersion('doc-1', 1, 'user-1', 'org-1');
     expect(doc.version).toBe(3);

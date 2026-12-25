@@ -199,7 +199,7 @@ export class DocumentService {
     }
     const { doc, version: savedVersion } = await this.appendVersion(
       docId, orgId, actorId || data.uploaded_by,
-      { ...data, url: versionUrl },
+      { url: versionUrl, notes: data.notes },
     );
     if (actorId) {
       await this.auditService.log({
@@ -215,13 +215,35 @@ export class DocumentService {
     return savedVersion;
   }
 
+  async uploadVersion(
+    docId: string,
+    file: { filename: string; size: number },
+    notes: string | undefined,
+    actorId: string,
+    orgId: string,
+  ): Promise<DocumentVersion> {
+    if (!/^[a-f0-9-]{36}\.[a-z0-9]+$/i.test(file.filename) ||
+        !Number.isFinite(file.size) || file.size < 0) {
+      throw new BadRequestException('Invalid uploaded document');
+    }
+    if (notes !== undefined && (typeof notes !== 'string' || notes.length > 2000))
+      throw new BadRequestException('Version notes must be at most 2000 characters');
+    const { version } = await this.appendVersion(docId, orgId, actorId, {
+      url: `/uploads/documents/${file.filename}`,
+      file_size_mb: Math.ceil(file.size / 1_048_576 * 100) / 100,
+      notes,
+      uploaded: true,
+    });
+    return version;
+  }
+
   /** Serialize version changes on the document row and keep the original file
    * in history. A restore is another revision, so version numbers never rewind. */
   private async appendVersion(
     docId: string,
     orgId: string | undefined,
     actorId: string,
-    change: { url: string; notes?: string; file_size_mb?: number } | { restore: number },
+    change: { url: string; notes?: string; file_size_mb?: number; uploaded?: boolean } | { restore: number },
   ): Promise<{ doc: Document; version: DocumentVersion }> {
     if (!orgId) throw new BadRequestException('Organization is required');
     return withWorkspaceQuotaLock(this.docRepo.manager, orgId, async (manager) => {
@@ -258,6 +280,8 @@ export class DocumentService {
       }
       const retained = await versions.findOne({ where: { document_id: docId, url } });
       const alreadyStored = doc.url === url || !!retained;
+      if (!alreadyStored && !('uploaded' in change && change.uploaded))
+        throw new BadRequestException('Upload a new version or restore a version of this document');
       if (alreadyStored) size = Number(retained?.file_size_mb ?? doc.file_size_mb ?? 0);
       await this.entitlements.assertStorageAvailable(orgId, alreadyStored ? 0 : size, manager);
       const original = await versions.findOne({ where: { document_id: docId, version: current } });
@@ -281,11 +305,20 @@ export class DocumentService {
       await manager.getRepository(DocumentSignatureRequest).update(
         { document_id: docId, status: 'pending' }, { status: 'cancelled' },
       );
+      if ('uploaded' in change && change.uploaded) await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: actorId,
+        action: 'document.version_create',
+        resource_type: 'document',
+        resource_id: docId,
+        metadata: { version: version.version },
+      }, manager);
       return { doc, version };
     });
   }
 
   async getVersions(docId: string, orgId?: string): Promise<DocumentVersion[]> {
+    if (!orgId) throw new BadRequestException('Organization is required');
     await this.requireDocument(docId, orgId);
     return this.versionRepo.find({
       where: { document_id: docId },
@@ -298,6 +331,7 @@ export class DocumentService {
     versionNumber: number,
     orgId?: string,
   ): Promise<DocumentVersion> {
+    if (!orgId) throw new BadRequestException('Organization is required');
     await this.requireDocument(docId, orgId);
     const version = await this.versionRepo.findOne({
       where: { document_id: docId, version: versionNumber },

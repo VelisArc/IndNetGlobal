@@ -8,16 +8,16 @@ export async function workspaceStorageMb(manager: EntityManager, organizationId:
     `SELECT
       (SELECT COALESCE(SUM(files.size_mb), 0) FROM (
         SELECT document_id, url, MAX(size_mb) AS size_mb FROM (
-          SELECT d.id AS document_id, d.url, d.file_size_mb AS size_mb
+          SELECT CAST(d.id AS text) AS document_id, d.url, d.file_size_mb AS size_mb
             FROM documents d WHERE d.organization_id = ${parameter} AND d.is_active = true
           UNION ALL
           SELECT v.document_id, v.url, v.file_size_mb AS size_mb
-            FROM document_versions v JOIN documents d ON d.id = v.document_id
+            FROM document_versions v JOIN documents d ON CAST(d.id AS text) = v.document_id
             WHERE d.organization_id = ${parameter} AND d.is_active = true
         ) entries GROUP BY document_id, url
       ) files) AS documents_mb,
       (SELECT COALESCE(SUM(i.size_bytes), 0) FROM catalog_product_images i
-        JOIN catalog_products p ON p.id = i.product_id
+        JOIN catalog_products p ON CAST(p.id AS text) = i.product_id
         WHERE p.organization_id = ${parameter} AND p.is_active = true AND i.is_active = true) AS images_bytes`,
     postgres ? [organizationId] : [organizationId, organizationId, organizationId],
   );

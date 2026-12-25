@@ -222,6 +222,7 @@ export class GlobalSearchService {
           tags: p.tags,
           price: (p as any).base_price,
           currency: (p as any).currency,
+          publicly_visible: p.status === 'active' && p.is_active && p.visibility === 'public',
         },
       }));
     } catch (err) {
@@ -294,6 +295,7 @@ export class GlobalSearchService {
           region: s.region,
           rating: s.rating,
           verified: s.is_verified,
+          publicly_visible: s.verification_status === 'verified',
         },
       }));
     } catch (err) {

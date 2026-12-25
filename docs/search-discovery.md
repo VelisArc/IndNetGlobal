@@ -19,6 +19,17 @@ synonyms are trimmed and normalized to lowercase. Shared synonyms remain availab
 to public searches. Search queries are limited to 500 characters and expansion
 is bounded to 12 terms.
 
+## Saved workspace searches
+
+The workspace discovery page searches products and suppliers and lets each
+member save, rerun and remove queries. Saved searches belong to both the
+authenticated user and workspace. Repeated saves of the same query and types
+return the existing entry. Lists show the most recent 100 entries.
+
+The API uses `GET` and `POST /private/search/saved` and
+`DELETE /private/search/saved/:id`. The additive
+`WorkspaceSavedSearches20261226210000` migration creates the storage and indexes.
+
 ## Verification
 
 After building the backend, run `node test/search.integration.cjs` from

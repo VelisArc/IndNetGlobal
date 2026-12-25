@@ -7,10 +7,12 @@ const { InventoryReservation } = require('../dist/inventory/entities/reservation
 const { InventoryReservationsService } = require('../dist/inventory/inventory-reservations.service');
 const { InventoryService } = require('../dist/inventory/inventory.service');
 const { InventoryConsistencySubscriber } = require('../dist/inventory/inventory-consistency.subscriber');
+const { InventoryReservationLedger20261226230000 } = require('../dist/migrations/20261226230000-InventoryReservationLedger');
 const { Organization } = require('../dist/iam/entities/organization.entity');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'reservation_test' });
+  const { db, close } = await openIsolatedDatabase({ prefix: 'reservation_test',
+    migrations: [InventoryReservationLedger20261226230000] });
   try {
     new InventoryConsistencySubscriber(db);
     const orgs = db.getRepository(Organization);
@@ -25,6 +27,10 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     const reservations = new InventoryReservationsService(db);
     await assert.rejects(reservations.reserve(other.id, item.id, 1, 'SO-1', 'sales_order'), /not found/i);
     await reservations.reserve(org.id, item.id, 2.0001, 'SO-1', 'sales_order');
+    if (db.options.type === 'postgres') {
+      await assert.rejects(db.query(`UPDATE inventory_items SET quantity_reserved = 0,
+        quantity_available = quantity_on_hand, version = version + 1 WHERE id = $1`, [item.id]), /conflicts with reservations/);
+    }
     await reservations.reserve(org.id, item.id, 2.0001, 'SO-1', 'sales_order');
     await assert.rejects(reservations.reserve(org.id, item.id, 2, 'SO-1', 'sales_order'), /different details/);
     await assert.rejects(reservations.reserve(org.id, item.id, 5, 'SO-2', 'sales_order'), /Insufficient/);
@@ -57,11 +63,22 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     assert.equal((await inventory.listTransferOrders(other.id)).total, 0);
     assert.equal((await inventory.listTransferOrders(org.id)).transfers[0].tracking_number, 'TRACK-1');
     await assert.rejects(inventory.receiveTransferOrder(other.id, transfer.transfer_id), /not found/i);
-    await inventory.receiveTransferOrder(org.id, transfer.transfer_id);
+    if (db.options.type === 'postgres') {
+      const received = await Promise.all([inventory.receiveTransferOrder(org.id, transfer.transfer_id),
+        inventory.receiveTransferOrder(org.id, transfer.transfer_id)]);
+      assert.equal(received.filter(r => r.already_received).length, 1);
+    } else await inventory.receiveTransferOrder(org.id, transfer.transfer_id);
     assert.equal((await inventory.receiveTransferOrder(org.id, transfer.transfer_id)).already_received, true);
     assert.equal((await inventory.createTransferOrder(org.id, transferInput)).status, 'completed');
     assert.equal(Number((await items.findOneBy({ warehouse_id: to.id, sku: 'A' })).quantity_on_hand), 2);
     assert.equal(Number((await items.findOneBy({ id: item.id })).quantity_available), 3.9999);
+    if (db.options.type === 'postgres') {
+      const attempts = await Promise.allSettled([
+        reservations.reserve(org.id, item.id, 3, 'SO-2', 'sales_order'),
+        reservations.reserve(org.id, item.id, 3, 'SO-3', 'sales_order'),
+      ]);
+      assert.equal(attempts.filter(r => r.status === 'fulfilled').length, 1);
+    }
     console.log('Inventory reservation and transfer integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

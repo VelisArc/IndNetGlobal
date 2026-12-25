@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Quote } from '../procurement/entities/quote.entity';
@@ -9,6 +9,10 @@ import { SupplierProductMatch } from '../procurement/entities/supplier-product-m
 import { InventoryItem, Warehouse } from '../inventory/entities';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
+import { InboundPlan } from '../inbound/entities/inbound.entity';
+import { Stocktake } from '../stock-control/entities/stocktake.entity';
+import { OperationTask } from '../operations/entities/operation-task.entity';
+import { Shipment } from '../shipment/entities/shipment.entity';
 
 type Severity = 'high' | 'medium' | 'low';
 
@@ -20,6 +24,7 @@ export interface AttentionItem {
   detail: string;
   action: string;
   route: string;
+  evidence?: { source: string; condition: string; as_of: string };
 }
 
 export interface SupplierSignal {
@@ -33,6 +38,8 @@ export interface SupplierSignal {
 export interface AssistantOverview {
   generated_at: string;
   metrics: Record<string, number>;
+  spend_by_currency: Record<string, string>;
+  methodology: { version: string; risk_has_data: boolean; recommendation_score: string };
   attention: AttentionItem[];
   top_suppliers: SupplierSignal[];
   watchlist: SupplierSignal[];
@@ -68,12 +75,22 @@ export class AssistantService {
 
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
 
+  private decimalMoney(value: unknown): string {
+    const raw = String(value ?? '0');
+    if (/^-?\d+(?:\.\d{1,2})?$/.test(raw)) {
+      const [whole, fraction = ''] = raw.split('.');
+      return whole + '.' + fraction.padEnd(2, '0');
+    }
+    return this.num(value).toFixed(2);
+  }
+
   private num(v: unknown): number {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   }
 
   async getOverview(organizationId: string): Promise<AssistantOverview> {
+    if (!organizationId) throw new BadRequestException('Workspace required');
     const now = new Date();
     const in7 = new Date(now.getTime() + 7 * 86400000);
     const in30 = new Date(now.getTime() - 30 * 86400000);
@@ -89,8 +106,9 @@ export class AssistantService {
       bomTotal,
       bomMatched,
       pendingInquiries,
-      poValue30d,
+      poValues,
       supplierSignals,
+      operational,
     ] = await Promise.all([
       this.ds
         .getRepository(Quote)
@@ -199,24 +217,24 @@ export class AssistantService {
         })
         .getCount(),
 
-      this.ds
-        .getRepository(PurchaseOrder)
-        .createQueryBuilder('po')
-        .select('COALESCE(SUM(po.total_amount), 0)', 'v')
-        .where('po.organization_id = :org', { org: organizationId })
-        .andWhere('po.created_at >= :in30', { in30: in30 })
-        .getRawOne()
-        .then((r) => this.num(r?.v)),
-
+      this.ds.getRepository(PurchaseOrder).createQueryBuilder('po')
+        .select('po.currency', 'currency').addSelect('SUM(po.total_amount)', 'value')
+        .where('po.organization_id = :org AND po.created_at >= :since AND po.created_at <= :now', { org: organizationId, since: in30, now })
+        .groupBy('po.currency').getRawMany(),
       this.supplierSignals(organizationId),
+      this.operationalSignals(organizationId, now),
     ]);
 
+    const spendByCurrency: Record<string, string> = Object.create(null);
+    for (const row of poValues) spendByCurrency[row.currency || 'Unknown'] = this.decimalMoney(row.value);
+    const poValue30d = poValues.length === 1 ? this.num(poValues[0].value) : 0;
     const unmatchedBom = Math.max(0, bomTotal - bomMatched);
 
     const top = [...supplierSignals]
       .filter((s) => s.matches >= 1)
       .sort((a, b) => b.avg_reliability - a.avg_reliability)
       .slice(0, 5);
+    const lowReliability = supplierSignals.filter(s => s.avg_reliability > 0 && s.avg_reliability < 60).length;
     const watchlist = [...supplierSignals]
       .filter((s) => s.avg_reliability > 0 && s.avg_reliability < 60)
       .sort((a, b) => a.avg_reliability - b.avg_reliability)
@@ -228,8 +246,18 @@ export class AssistantService {
       lowStock,
       unmatchedBom,
       pendingInquiries,
-      watchlistCount: watchlist.length,
+      watchlistCount: lowReliability,
     });
+    const operationalItems: Array<{ count: number; type: string; severity: Severity; title: string; condition: string; source: string; action: string; route: string }> = [
+      { count: operational.overdueInbound, type: 'overdue_inbound', severity: 'high', title: 'overdue inbound plan(s)', source: 'Inbound plans', condition: 'Expected date before today (UTC), status expected or partial', action: 'Review inbound plans', route: '/workspace/inbound' },
+      { count: operational.submittedStocktakes, type: 'submitted_stocktakes', severity: 'medium', title: 'stocktake(s) awaiting review', source: 'Stocktakes', condition: 'Status submitted', action: 'Review stocktakes', route: '/workspace/stock-control' },
+      { count: operational.overdueTasks, type: 'overdue_operations', severity: 'high', title: 'overdue operations task(s)', source: 'Operations tasks', condition: 'Due before now, status todo, in progress or blocked', action: 'Review operations tasks', route: '/workspace/operations' },
+      { count: operational.blockedTasks, type: 'blocked_operations', severity: 'medium', title: 'blocked operations task(s)', source: 'Operations tasks', condition: 'Status blocked', action: 'Review blocked tasks', route: '/workspace/operations' },
+      { count: operational.shipmentExceptions, type: 'shipment_exceptions', severity: 'high', title: 'lost or returned shipment(s) updated in 30 days', source: 'Shipments', condition: 'Status lost or returned, updated in the last 30 days', action: 'Review shipments', route: '/workspace/shipments' },
+    ];
+    for (const item of operationalItems) if (item.count > 0) attention.push({ type: item.type, severity: item.severity,
+      count: item.count, title: item.count + ' ' + item.title, detail: item.condition, action: item.action, route: item.route,
+      evidence: { source: item.source, condition: item.condition, as_of: now.toISOString() } });
 
     const risk = this.buildRisk({
       deliveredOnTime,
@@ -239,7 +267,7 @@ export class AssistantService {
       bomTotal,
       bomMatched,
       supplierCount: supplierSignals.length,
-      lowReliability: watchlist.length,
+      lowReliability,
     });
 
     const recommendations = this.buildRecommendations(attention, {
@@ -267,13 +295,35 @@ export class AssistantService {
         delivered_late: deliveredLate,
         po_value_30d: Math.round(poValue30d * 100) / 100,
         suppliers_tracked: supplierSignals.length,
+        overdue_inbound: operational.overdueInbound, submitted_stocktakes: operational.submittedStocktakes,
+        overdue_operations: operational.overdueTasks, blocked_operations: operational.blockedTasks,
+        shipment_exceptions: operational.shipmentExceptions,
       },
+      spend_by_currency: spendByCurrency,
+      methodology: { version: '2', risk_has_data: risk.factors.length > 0,
+        recommendation_score: 'Heuristic rule score based on matching item count; not a probability.' },
       attention,
       top_suppliers: top,
       watchlist,
       risk,
       recommendations,
     };
+  }
+
+  private async operationalSignals(org: string, now: Date) {
+    const today = now.toISOString().slice(0, 10);
+    const since = new Date(now.getTime() - 30 * 86400000);
+    const [overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions] = await Promise.all([
+      this.ds.getRepository(InboundPlan).createQueryBuilder('p').where('p.organization_id = :org', { org })
+        .andWhere('p.status IN (:...open) AND p.expected_date < :today', { open: ['expected', 'partial'], today }).getCount(),
+      this.ds.getRepository(Stocktake).countBy({ organization_id: org, status: 'submitted' }),
+      this.ds.getRepository(OperationTask).createQueryBuilder('t').where('t.organization_id = :org', { org })
+        .andWhere('t.status IN (:...open) AND t.due_at < :now', { open: ['todo', 'in_progress', 'blocked'], now }).getCount(),
+      this.ds.getRepository(OperationTask).countBy({ organization_id: org, status: 'blocked' }),
+      this.ds.getRepository(Shipment).createQueryBuilder('s').where('s.organization_id = :org', { org })
+        .andWhere('s.status IN (:...status) AND s.updated_at >= :since AND s.updated_at <= :now', { status: ['lost', 'returned'], since, now }).getCount(),
+    ]);
+    return { overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions };
   }
 
   private async supplierSignals(org: string): Promise<SupplierSignal[]> {

@@ -93,6 +93,7 @@ never returned.
 | `/private/documents` | document vault, versions, checklist, scan, watermark | bearer/key |
 | `/private/chat` | threads, messages, reactions, receipts, uploads, pins, reports | bearer/key |
 | `/private/notifications` | notification list, read state, preferences | bearer/key |
+| `/private/notifications/deliveries` | own paginated delivery history with recipient/provider details omitted | bearer/key |
 | `/private/analytics` | dashboards, saved reports, exports | bearer/key |
 | `/private/assistant` | workspace AI assistant | bearer/key |
 | `/private/activity` | activity ledger | bearer/key |

@@ -6,9 +6,11 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { randomBytes } from 'crypto';
 import { Shipment } from './entities/shipment.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { AuditService } from '../audit/audit.service';
+import { optionalDate, parseBoundedInt, requireNumber, requireString, requireUuid } from '../utils/validation.util';
 
 @Injectable()
 export class ShipmentService {
@@ -105,13 +107,19 @@ export class ShipmentService {
     },
     actorId?: string,
   ): Promise<Shipment> {
-    if (!data.po_id || !data.carrier)
+    if (!orgId) throw new BadRequestException('Workspace required');
+    if (!data?.po_id || !data.carrier)
       throw new BadRequestException('po_id and carrier are required');
-    if (!this.carrierRates[data.carrier]) {
-      throw new BadRequestException(
-        `Unknown carrier. Supported carriers: ${Object.keys(this.carrierRates).join(', ')}`,
-      );
-    }
+    requireUuid(data.po_id, 'po_id');
+    const carrier = requireString(data.carrier, 'carrier', { required: true, max: 100 });
+    const rate = Object.prototype.hasOwnProperty.call(this.carrierRates, carrier) ? this.carrierRates[carrier] : null;
+    const suppliedEstimate = optionalDate(data.estimated_delivery, 'estimated_delivery');
+    if (!rate && !suppliedEstimate)
+      throw new BadRequestException('An estimated delivery is required for an unlisted carrier');
+    if (suppliedEstimate && suppliedEstimate.getTime() <= Date.now())
+      throw new BadRequestException('Estimated delivery must be in the future');
+    const currency = requireString(data.currency || 'INR', 'currency', { required: true, max: 3 });
+    if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('Currency must be a three-letter code');
 
     // A shipment may only reference a purchase order owned by the caller's
     // organisation; otherwise any PO id could be attached to a shipment.
@@ -120,29 +128,33 @@ export class ShipmentService {
     });
     if (!po) throw new NotFoundException('Purchase order not found');
 
-    const tracking_number =
-      data.tracking_number || this.generateTrackingNumber(data.carrier);
-    const isInternational = data.origin_country !== data.destination_country;
-    const transitDays = (this.carrierRates[data.carrier]?.transit_days || {
+    const tracking_number = requireString(data.tracking_number, 'tracking_number', { max: 200 }) ||
+      this.generateTrackingNumber(carrier);
+    if (!/^[A-Za-z0-9_-]+$/.test(tracking_number))
+      throw new BadRequestException('Tracking number must contain letters, numbers, hyphens or underscores');
+    const originCountry = data.origin_country || 'IN';
+    const destinationCountry = data.destination_country || 'IN';
+    const isInternational = originCountry !== destinationCountry;
+    const transitDays = (rate?.transit_days || {
       domestic: 3,
       international: 7,
     })[isInternational ? 'international' : 'domestic'];
-    const estimated_delivery = new Date(Date.now() + transitDays * 86400000);
+    const estimated_delivery = suppliedEstimate || new Date(Date.now() + transitDays * 86400000);
     const shipment = this.shipmentRepo.create({
       organization_id: orgId,
       po_id: data.po_id,
       tracking_number,
-      carrier: data.carrier,
-      origin_country: data.origin_country || 'IN',
-      destination_country: data.destination_country || 'IN',
+      carrier,
+      origin_country: originCountry,
+      destination_country: destinationCountry,
       origin_address: data.origin_address,
       destination_address: data.destination_address,
       service_level: data.service_level || 'standard',
       transport_mode: data.transport_mode || 'road',
-      weight_kg: data.weight_kg || 0,
-      volume_cbm: data.volume_cbm || 0,
-      shipping_cost: data.shipping_cost || 0,
-      currency: data.currency || 'INR',
+      weight_kg: requireNumber(data.weight_kg, 'weight_kg', { min: 0, max: 9999999999 }) || 0,
+      volume_cbm: requireNumber(data.volume_cbm, 'volume_cbm', { min: 0, max: 9999999999 }) || 0,
+      shipping_cost: requireNumber(data.shipping_cost, 'shipping_cost', { min: 0, max: 9999999999 }) || 0,
+      currency,
       container_details: data.container_details,
       freight_details: data.freight_details,
       customs: data.customs,
@@ -158,9 +170,16 @@ export class ShipmentService {
         },
       ],
     });
-    const saved = await this.shipmentRepo.save(shipment);
-    if (actorId) {
-      await this.auditService.log({
+    return this.shipmentRepo.manager.transaction(async manager => {
+      // Serialize new tracking numbers across application instances. Older
+      // duplicate numbers are handled defensively by public lookup.
+      if (manager.connection.options.type === 'postgres')
+        await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`shipment-tracking:${tracking_number}`]);
+      const repo = manager.getRepository(Shipment);
+      if (await repo.findOne({ where: { tracking_number } }))
+        throw new BadRequestException('Tracking number is already in use');
+      const saved = await repo.save(shipment);
+      if (actorId) await this.auditService.log({
         organization_id: orgId,
         actor_user_id: actorId,
         action: 'shipment.create',
@@ -171,16 +190,14 @@ export class ShipmentService {
           carrier: saved.carrier,
           tracking_number: saved.tracking_number,
         },
-      });
-    }
-    return saved;
+      }, manager);
+      return saved;
+    });
   }
 
   private generateTrackingNumber(carrier: string): string {
     const prefix = carrier.substring(0, 3).toUpperCase();
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = Math.random().toString(36).substr(2, 6).toUpperCase();
-    return `${prefix}${timestamp}${random}`;
+    return `${prefix}${randomBytes(12).toString('hex').toUpperCase()}`;
   }
 
   // ============================================================
@@ -191,6 +208,7 @@ export class ShipmentService {
     orgId: string,
     filters?: { po_id?: string; status?: string; carrier?: string },
   ): Promise<Shipment[]> {
+    if (!orgId) throw new BadRequestException('Workspace required');
     const where: any = { organization_id: orgId };
     if (filters?.po_id) where.po_id = filters.po_id;
     if (filters?.status) where.status = filters.status;
@@ -198,7 +216,35 @@ export class ShipmentService {
     return this.shipmentRepo.find({ where, order: { created_at: 'DESC' } });
   }
 
+  async searchShipments(orgId: string, query: {
+    page?: string; limit?: string; q?: string; po_id?: string; status?: string; carrier?: string;
+  }) {
+    if (!orgId) throw new BadRequestException('Workspace required');
+    const page = parseBoundedInt(query.page, 1, 1, 100000);
+    const limit = parseBoundedInt(query.limit, 25, 1, 100);
+    if (query.po_id) requireUuid(query.po_id, 'po_id');
+    const q = requireString(query.q, 'q', { max: 200 });
+    const qb = this.shipmentRepo.createQueryBuilder('s').where('s.organization_id = :org', { org: orgId });
+    if (query.po_id) qb.andWhere('s.po_id = :po', { po: query.po_id });
+    if (query.status) qb.andWhere('s.status = :status', { status: query.status });
+    if (query.carrier) qb.andWhere('s.carrier = :carrier', { carrier: requireString(query.carrier, 'carrier', { max: 100 }) });
+    if (q) {
+      const term = `%${q.toLowerCase().replace(/[!%_]/g, '!$&')}%`;
+      qb.andWhere("(LOWER(s.tracking_number) LIKE :term ESCAPE '!' OR LOWER(s.carrier) LIKE :term ESCAPE '!')", { term });
+    }
+    const [items, total] = await qb.orderBy('s.created_at', 'DESC').addOrderBy('s.id', 'DESC')
+      .skip((page - 1) * limit).take(limit).getManyAndCount();
+    // Workspace totals are independent of the current page and search filters.
+    const summary = await this.shipmentRepo.createQueryBuilder('s')
+      .select('s.status', 'status').addSelect('s.currency', 'currency')
+      .addSelect('COUNT(*)', 'count').addSelect('SUM(s.shipping_cost)', 'cost')
+      .where('s.organization_id = :org', { org: orgId })
+      .groupBy('s.status').addGroupBy('s.currency').getRawMany();
+    return { items, total, page, pages: Math.ceil(total / limit), summary };
+  }
+
   async getShipment(orgId: string, id: string): Promise<Shipment> {
+    if (!orgId) throw new BadRequestException('Workspace required');
     const s = await this.shipmentRepo.findOne({
       where: { id, organization_id: orgId },
     });
@@ -207,14 +253,17 @@ export class ShipmentService {
   }
 
   async getByTrackingNumber(trackingNumber: string): Promise<Shipment> {
-    const s = await this.shipmentRepo.findOne({
+    const matches = await this.shipmentRepo.find({
       where: { tracking_number: trackingNumber },
+      take: 2,
     });
-    if (!s)
+    // Legacy carrier numbers are not globally unique. Never disclose an
+    // arbitrary workspace's shipment when a number is ambiguous.
+    if (matches.length !== 1)
       throw new NotFoundException(
         `Shipment with tracking number ${trackingNumber} not found`,
       );
-    return s;
+    return matches[0];
   }
 
   /**
@@ -239,8 +288,6 @@ export class ShipmentService {
       tracking_events: events.map((event) => ({
         timestamp: event.timestamp,
         status: event.status,
-        location: event.location,
-        description: event.description,
       })),
     };
   }
@@ -275,7 +322,13 @@ export class ShipmentService {
     description: string,
     actorId?: string,
   ): Promise<Shipment> {
-    const s = await this.getShipment(orgId, id);
+    if (!orgId) throw new BadRequestException('Workspace required');
+    return this.shipmentRepo.manager.transaction(async manager => {
+    const repo = manager.getRepository(Shipment);
+    const query = repo.createQueryBuilder('s').where('s.id = :id AND s.organization_id = :org', { id, org: orgId });
+    if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+    const s = await query.getOne();
+    if (!s) throw new NotFoundException('Shipment not found');
     // Ordered lifecycle: a tracking update must never regress a shipment
     // (delivered → pending) or revive a terminal one. Re-posting the same
     // status is allowed so carriers can append location pings.
@@ -286,15 +339,13 @@ export class ShipmentService {
       );
     }
     s.status = status;
-    const events = (s.tracking_events as any[]) || [];
-    events.push({ timestamp: new Date(), status, location, description });
-    s.tracking_events = events;
-    if (status === 'delivered') s.actual_delivery = new Date();
+    s.tracking_events = [...(s.tracking_events || []), { timestamp: new Date(), status, location, description }];
+    if (status === 'delivered' && !s.actual_delivery) s.actual_delivery = new Date();
     // Keep the FIRST pickup timestamp; overwriting it on every in_transit
     // ping corrupted carrier-performance averages.
     if ((status === 'picked_up' || status === 'in_transit') && !s.shipped_at)
       s.shipped_at = new Date();
-    await this.shipmentRepo.save(s);
+    await repo.save(s);
     if (actorId) {
       await this.auditService.log({
         organization_id: orgId,
@@ -303,9 +354,10 @@ export class ShipmentService {
         resource_type: 'shipment',
         resource_id: id,
         metadata: { status, location },
-      });
+      }, manager);
     }
     return s;
+    });
   }
 
   async getTrackingHistory(orgId: string, id: string): Promise<any[]> {
@@ -392,7 +444,8 @@ export class ShipmentService {
         containerData.seal_number ||
         `SEAL-${Math.random().toString(36).substr(2, 8).toUpperCase()}`,
     };
-    return this.shipmentRepo.save(s);
+    await this.shipmentRepo.update(s.id, { container_details: s.container_details });
+    return this.getShipment(orgId, s.id);
   }
 
   async generateManifest(orgId: string, shipmentId: string): Promise<any> {
@@ -443,7 +496,8 @@ export class ShipmentService {
       );
     const s = await this.getShipment(orgId, shipmentId);
     s.freight_details = freight;
-    return this.shipmentRepo.save(s);
+    await this.shipmentRepo.update(s.id, { freight_details: s.freight_details });
+    return this.getShipment(orgId, s.id);
   }
 
   async setCustomsInfo(
@@ -458,7 +512,8 @@ export class ShipmentService {
   ): Promise<Shipment> {
     const s = await this.getShipment(orgId, shipmentId);
     s.customs = customs;
-    return this.shipmentRepo.save(s);
+    await this.shipmentRepo.update(s.id, { customs: s.customs });
+    return this.getShipment(orgId, s.id);
   }
 
   // ============================================================

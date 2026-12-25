@@ -210,9 +210,7 @@ export default function TrackShipmentPage() {
                           <p className={`text-sm font-bold capitalize ${latest ? 'text-text' : 'text-text-muted'}`}>
                             {String(event.status || 'update').replace(/_/g, ' ')}
                           </p>
-                          <p className="text-xs text-text-muted">
-                            {event.location || '—'} · {formatDate(event.timestamp)}
-                          </p>
+                            <p className="text-xs text-text-muted">{formatDate(event.timestamp)}</p>
                           {event.description && (
                             <p className="mt-1 text-sm text-text-muted">{event.description}</p>
                           )}

@@ -57,14 +57,14 @@ export class ShipmentController {
   @Get('private/shipments')
   async list(
     @Req() req: any,
-    @Query('po_id') poId: string,
-    @Query('status') status: string,
-    @Query('carrier') carrier: string,
+    @Query() query: { po_id?: string; status?: string; carrier?: string; page?: string; limit?: string; q?: string },
   ) {
+    if (query.page !== undefined || query.limit !== undefined || query.q !== undefined)
+      return this.shipmentService.searchShipments(req.user.organization_id, query);
     return this.shipmentService.getShipments(req.user.organization_id, {
-      po_id: poId,
-      status,
-      carrier,
+      po_id: query.po_id,
+      status: query.status,
+      carrier: query.carrier,
     });
   }
 

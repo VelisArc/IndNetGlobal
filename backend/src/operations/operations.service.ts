@@ -24,6 +24,7 @@ import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
+import { ShipmentIncident } from '../shipment/entities/shipment-incident.entity';
 import { InventoryItem } from '../inventory/entities';
 import { Invoice } from '../payment/entities';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -212,9 +213,23 @@ export class OperationsService {
     const dependency = task.blocked_by_id
       ? await this.get(actor, task.blocked_by_id)
       : null;
+    const geoLead = task.resource_type === 'geo_lead' && task.resource_id
+      ? await this.resource(actor, 'geo_lead', task.resource_id).catch((error) => {
+          if (error instanceof NotFoundException) return null;
+          throw error;
+        }) as GeoLead | null
+      : null;
     return {
       ...task,
-      linked_href: task.resource_type === 'geo_lead' && task.resource_id ? `/workspace/geo?lead=${task.resource_id}` : null,
+      linked_href: geoLead ? `/workspace/geo?lead=${geoLead.id}` :
+        task.resource_type === 'shipment_incident' && task.resource_id
+          ? (await this.resource(actor, 'shipment_incident', task.resource_id).catch((error) => {
+              if (error instanceof NotFoundException) return null;
+              throw error;
+            }) as ShipmentIncident | null)
+            ? `/workspace/shipments?incident=${task.resource_id}`
+            : null
+          : null,
       dependency: dependency
         ? {
             id: dependency.id,
@@ -305,6 +320,12 @@ export class OperationsService {
     id: string,
     manager = this.db.manager,
   ) {
+    if (type === 'shipment_incident') {
+      const incident = await manager.getRepository(ShipmentIncident)
+        .findOne({ where: { id, organization_id: this.org(actor) } });
+      if (!incident) throw new NotFoundException('Shipment incident not found');
+      return incident;
+    }
     if (type === 'compliance_checklist') {
       const checklist = await manager.getRepository(ComplianceChecklist)
         .findOne({ where: { id, organization_id: this.org(actor) } });
@@ -730,6 +751,18 @@ export class OperationsService {
       href: `/workspace/stock-control`,
     };
   }
+  private incidentSignal(incident: ShipmentIncident): Signal | null {
+    if (!['open', 'investigating'].includes(incident.status)) return null;
+    return {
+      resource_type: 'shipment_incident', resource_id: incident.id,
+      title: `Resolve shipment ${incident.type} incident`,
+      description: incident.description,
+      priority: ['loss', 'damage'].includes(incident.type) ? 'high' : 'normal',
+      due_at: new Date(incident.created_at),
+      href: `/workspace/shipments?incident=${incident.id}`,
+    };
+  }
+
   private complianceSignal(checklist: ComplianceChecklist): Signal | null {
     if (checklist.status === 'completed' || !checklist.due_date) return null;
     const due = new Date(checklist.due_date);
@@ -863,6 +896,12 @@ export class OperationsService {
         org, completed: 'completed', horizon: new Date(now.getTime() + 14 * 86400000),
       })
       .orderBy('c.due_date', 'ASC').addOrderBy('c.id', 'ASC').take(50);
+    const incidentsQb = this.db.getRepository(ShipmentIncident)
+      .createQueryBuilder('incident')
+      .where('incident.organization_id = :org AND incident.status IN (:...active)', {
+        org, active: ['open', 'investigating'],
+      })
+      .orderBy('incident.created_at', 'ASC').addOrderBy('incident.id', 'ASC').take(50);
     const [
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
@@ -873,6 +912,7 @@ export class OperationsService {
       [stocktakeItems, stocktakeTotal],
       [geoLeadItems, geoLeadTotal],
       [complianceItems, complianceTotal],
+      [incidentItems, incidentTotal],
     ] = await Promise.all([
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
@@ -883,6 +923,7 @@ export class OperationsService {
       stocktakesQb.getManyAndCount(),
       geoLeadsQb.getManyAndCount(),
       complianceQb.getManyAndCount(),
+      incidentsQb.getManyAndCount(),
     ]);
     const items = [
       ...inventoryItems.map((item) => this.inventorySignal(item)),
@@ -894,6 +935,7 @@ export class OperationsService {
       ...stocktakeItems.map((item) => this.stocktakeSignal(item)),
       ...geoLeadItems.map((item) => this.geoLeadSignal(item)),
       ...complianceItems.map((item) => this.complianceSignal(item)),
+      ...incidentItems.map((item) => this.incidentSignal(item)),
     ].filter((s): s is Signal => !!s);
     if (items.length) {
       const tasks = await this.base(actor)
@@ -922,6 +964,7 @@ export class OperationsService {
         stocktake: stocktakeTotal,
         geo_lead: geoLeadTotal,
         compliance_checklist: complianceTotal,
+        shipment_incident: incidentTotal,
       },
       limit_per_category: 50,
       evaluated_at: now.toISOString(),
@@ -930,7 +973,9 @@ export class OperationsService {
   async triage(actor: Actor, dto: SignalDto) {
     const item = await this.resource(actor, dto.resource_type, dto.resource_id);
     const signal =
-      dto.resource_type === 'compliance_checklist'
+      dto.resource_type === 'shipment_incident'
+        ? this.incidentSignal(item as ShipmentIncident)
+        : dto.resource_type === 'compliance_checklist'
         ? this.complianceSignal(item as ComplianceChecklist)
         : dto.resource_type === 'geo_lead'
         ? this.geoLeadSignal(item as GeoLead)

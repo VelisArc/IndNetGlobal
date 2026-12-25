@@ -116,6 +116,30 @@ them. Legacy invoices without order line references require manual review.
 
 The PostgreSQL migration widens invoice balances to two decimal places and
 indexes purchase-order receipt lookups. Existing balances retain their values.
+### Allocate a lot to an existing receipt
+
+From an incoming plan's receipt history, a purchasing administrator can assign
+the full accepted quantity of an originally untracked receipt to a new lot.
+The operator must confirm the goods are physically present and record a reason.
+The service checks that enough untracked on-hand stock exists and creates a
+separate allocation record without changing aggregate stock or the immutable
+receipt. Receipts with active returns or an original lot cannot be allocated.
+Subsequent returns use the allocated lot and enforce its remaining quantity.
+
+An allocation may be revoked with a reason if its lot quantity is unchanged and
+there are no active returns. Revocation zeros the lot without changing on-hand
+stock and preserves the history. A corrected allocation uses a new lot number.
+The revocation request identifies the allocation so a delayed retry cannot
+revoke its replacement.
+
+The private endpoints are `GET` and `POST`
+`/private/inbound/receipts/:id/lot-allocations`, and
+`POST /private/inbound/receipts/:id/lot-allocations/revoke`. Placement requires
+a UUID `client_request_id`, `lot_number`, `reason` and
+`physical_stock_confirmed: true`, with optional batch and date fields.
+Revocation requires `allocation_id` and `reason`. Reuse the same request UUID
+and payload when retrying placement.
+
 ### Recovery of dispatched supplier returns
 
 When a supplier sends the full quantity back in usable condition, an authorized

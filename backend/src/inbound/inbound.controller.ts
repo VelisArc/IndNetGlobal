@@ -18,6 +18,7 @@ import { Role } from '../auth/dto/login.dto';
 import { PageDto } from '../stock-control/dto';
 import { InboundService } from './inbound.service';
 import { InboundReturnsService } from './inbound-returns.service';
+import { ReceiptLotAllocationService } from './receipt-lot-allocation.service';
 import {
   AcknowledgeReturnDto,
   BulkImportPayloadDto,
@@ -32,6 +33,8 @@ import {
   ItemQueryDto,
   ReceiveInboundDto,
   RecoverReturnDto,
+  AllocateReceiptLotDto,
+  RevokeReceiptLotDto,
   ReturnQueryDto,
   SourceQueryDto,
   UpdateInboundDto,
@@ -62,6 +65,7 @@ export class InboundController {
   constructor(
     private readonly inbound: InboundService,
     private readonly returns: InboundReturnsService,
+    private readonly lotAllocations: ReceiptLotAllocationService,
   ) {}
   @Get('warehouses') warehouses(@Req() req: any) {
     return this.inbound.warehouses(req.user);
@@ -172,6 +176,15 @@ export class InboundController {
   ) {
     return this.returns.listForPlan(req.user, id);
   }
+  @Get('receipts/:id/lot-allocations') receiptLotHistory(
+    @Req() req: any, @Param('id', ParseUUIDPipe) id: string,
+  ) { return this.lotAllocations.history(req.user, id); }
+  @Post('receipts/:id/lot-allocations') @Roles(...WRITE) allocateReceiptLot(
+    @Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AllocateReceiptLotDto,
+  ) { return this.lotAllocations.allocate(req.user, id, dto); }
+  @Post('receipts/:id/lot-allocations/revoke') @Roles(...WRITE) revokeReceiptLot(
+    @Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RevokeReceiptLotDto,
+  ) { return this.lotAllocations.revoke(req.user, id, dto.allocation_id, dto.reason); }
   @Get('plans/:id/events') events(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,

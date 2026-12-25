@@ -27,6 +27,7 @@ export type InboundPlan = {
   cancellation_reason: string | null;
 };
 export type InboundReceipt = {
+  lot_allocation?: ReceiptLotAllocation | null;
   lot_id: string | null;
   lot_details: {
     lot_number: string;
@@ -45,6 +46,11 @@ export type InboundReceipt = {
   receiver_name: string;
   created_at: string;
   movement_id: string | null;
+};
+export type ReceiptLotAllocation = {
+  id: string; receipt_id: string; lot_id: string; quantity: number | string; reason: string;
+  created_at: string; revoked_at: string | null; revoke_reason: string | null;
+  lot?: { lot_number: string; batch_number: string | null; manufacturing_date: string | null; expiry_date: string | null } | null;
 };
 export type InboundReturnStatus =
   | "requested"

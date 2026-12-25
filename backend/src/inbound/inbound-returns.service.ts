@@ -1,10 +1,11 @@
+import { ReceiptLotAllocation } from './entities/receipt-lot-allocation.entity';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Brackets, DataSource, EntityManager, In } from 'typeorm';
+import { Brackets, DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { createHash, randomUUID } from 'crypto';
 import {
   InboundEvent,
@@ -510,9 +511,13 @@ export class InboundReturnsService {
           manager,
         );
 
+        const allocation = await manager.getRepository(ReceiptLotAllocation).findOne({
+          where: { organization_id: this.org(actor), receipt_id: receipt.id, revoked_at: IsNull() },
+        });
+        const effectiveLotId = receipt.lot_id || allocation?.lot_id;
         let lot: InventoryLot | null = null;
-        if (receipt.lot_id) {
-          lot = await this.lockLot(receipt.lot_id, item.id, manager);
+        if (effectiveLotId) {
+          lot = await this.lockLot(effectiveLotId, item.id, manager);
           if (!lot) {
             throw new ConflictException(
               'The inventory lot created by this receipt no longer exists; reconcile it manually before returning',

@@ -215,9 +215,14 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
       }),
       /available/,
     );
+    const reserved = await itemRepo.findOneBy({ id: item.id });
+    reserved.is_active = false;
+    await assert.rejects(itemRepo.save(reserved), /reserved stock/);
+    await itemRepo.update(item.id, { quantity_reserved: 0, quantity_available: Number(reserved.quantity_on_hand) });
     const deactivate = await itemRepo.findOneBy({ id: item.id });
     deactivate.is_active = false;
-    await assert.rejects(itemRepo.save(deactivate), /reserved stock/);
+    await assert.rejects(itemRepo.save(deactivate), /incoming stock plans/);
+    await itemRepo.update(item.id, { quantity_reserved: 2, quantity_available: Number(reserved.quantity_on_hand) - 2 });
     const cancelPo = await db
       .getRepository(PurchaseOrder)
       .findOneBy({ id: po.id });

@@ -24,7 +24,7 @@ associations and invalid-state attributes; no formal accessibility audit is clai
 Known boundaries: direct adjustments retain their documented existing behavior;
 incoming plans are explicitly created, not inferred from all historical orders.
 Supplier names without a PO/profile link are not guessed. Lot tracking is optional
-at receipt time; retroactive lot allocation is not implemented. Dispatched or
+at receipt time or through controlled full-receipt allocation. Dispatched or
 acknowledged supplier returns can be recovered before credit is issued, with
 physical-return confirmation and stock, lot and commitment checks.
 No certification, load-test coverage or signed-in browser QA is claimed.
@@ -36,9 +36,8 @@ uploaded file bytes need a separate backup policy. CI/CD runs in
 zero-downtime deployment to the OCI VM and Cloudflare Worker. No full-project
 certification is claimed.
 
-Next valuable frontier: support controlled retroactive lot allocation while
-preserving inventory and receipt provenance, and extend bulk contracts where
-actual customer workflows justify them.
+Next valuable frontier: extend bulk contracts where actual customer workflows
+justify them, and improve stock traceability across outbound movements.
 
 ## Scheduled job visibility
 
@@ -69,3 +68,10 @@ audited placement and release, workspace management and PostgreSQL safeguards.
 See [document legal holds](document-legal-holds.md). Supplier return recovery
 restores confirmed physical stock and eligible purchase commitments before
 credit issuance, with an immutable movement and return history.
+
+### Existing receipt lot allocation
+
+Untracked receipts can be assigned to a lot without changing aggregate stock.
+Allocation history, controlled revocation, return-lot enforcement and
+PostgreSQL safeguards preserve receipt provenance. See
+[inbound receiving](inbound-receiving.md).

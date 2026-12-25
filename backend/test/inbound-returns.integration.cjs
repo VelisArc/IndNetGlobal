@@ -9,6 +9,8 @@ const {
   InboundReturnsAndDunning20261225180000,
 } = require('../dist/migrations/20261225180000-InboundReturnsAndDunning');
 const { ReturnRecovery20261227090000 } = require('../dist/migrations/20261227090000-ReturnRecovery');
+const { ReceiptLotAllocations20261227100000 } = require('../dist/migrations/20261227100000-ReceiptLotAllocations');
+const { ReceiptLotAllocationService } = require('../dist/inbound/receipt-lot-allocation.service');
 const { InboundService } = require('../dist/inbound/inbound.service');
 const {
   InboundReturnsService,
@@ -55,6 +57,7 @@ const {
       InboundReceiving20261113180000,
       InboundReturnsAndDunning20261225180000,
       ReturnRecovery20261227090000,
+      ReceiptLotAllocations20261227100000,
     ],
   });
   new InventoryConsistencySubscriber(db);
@@ -447,6 +450,45 @@ const {
     assert.ok(
       movements.some((m) => m.reference_type === 'inbound_return_cancel'),
     );
+
+    // Assign an existing untracked receipt without increasing aggregate stock.
+    const extraPlan = await inbound.create(actor, {
+      warehouse_id: warehouse.id, item_id: item.id, reference: 'ASN-LOT-RECON',
+      expected_quantity: 2, expected_date: '2026-12-01',
+    });
+    const extra = (await inbound.receive(actor, extraPlan.id, {
+      version: extraPlan.version, client_request_id: randomUUID(), accepted_quantity: 2, rejected_quantity: 0,
+    })).receipt;
+    const allocations = new ReceiptLotAllocationService(db);
+    const request = { client_request_id: randomUUID(), lot_number: 'RECON-1',
+      reason: 'Verified original delivery labels', physical_stock_confirmed: true };
+    const before = Number((await itemRepo.findOneBy({ id: item.id })).quantity_on_hand);
+    await assert.rejects(allocations.allocate(outsider, extra.id, request));
+    await assert.rejects(allocations.allocate(actor, extra.id, { ...request, physical_stock_confirmed: false }));
+    const allocation = await allocations.allocate(actor, extra.id, request);
+    assert.equal((await allocations.allocate(actor, extra.id, request)).id, allocation.id);
+    assert.equal(Number((await itemRepo.findOneBy({ id: item.id })).quantity_on_hand), before);
+    assert.equal((await inbound.receipts(actor, extraPlan.id)).items[0].lot_allocation.lot.lot_number, 'RECON-1');
+    const allocatedReturn = (await returns.create(actor, {
+      receipt_id: extra.id, client_request_id: randomUUID(), returned_quantity: 1,
+      return_type: 'supplier_return', reopen_commitment: false, expect_credit: false,
+      reason_category: 'quality_failure', reason_notes: 'One unit failed inspection',
+    })).return_record;
+    assert.equal(allocatedReturn.lot_id, allocation.lot_id);
+    await assert.rejects(allocations.revoke(actor, extra.id, allocation.id, 'Incorrect label'));
+    await returns.cancel(actor, allocatedReturn.id, { version: allocatedReturn.version, reason: 'Inspection corrected' });
+    await allocations.revoke(actor, extra.id, allocation.id, 'Correcting lot label');
+    assert.equal(Number((await db.getRepository(InventoryLot).findOneBy({ id: allocation.lot_id })).quantity), 0);
+    const replacement = await allocations.allocate(actor, extra.id, {
+      ...request, client_request_id: randomUUID(), lot_number: 'RECON-2',
+    });
+    assert.notEqual(replacement.lot_id, allocation.lot_id);
+    await allocations.revoke(actor, extra.id, allocation.id, 'Retry earlier revocation');
+    assert.equal(Number((await db.getRepository(InventoryLot).findOneBy({ id: replacement.lot_id })).quantity), 2);
+    assert.equal((await allocations.history(actor, extra.id)).length, 2);
+    if (db.options.type === 'postgres') {
+      await assert.rejects(db.query('DELETE FROM inbound_receipt_lot_allocations WHERE id = $1', [allocation.id]));
+    }
 
     console.log('Inbound returns & full expansion integration passed (' + db.options.type + ')');
   } finally {

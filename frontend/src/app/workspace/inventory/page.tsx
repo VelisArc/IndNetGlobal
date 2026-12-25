@@ -28,6 +28,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { COUNTRY_NAME_OPTIONS } from '@/lib/country-codes';
 import { Toaster, toast } from 'sonner';
+import { InventoryReservations } from '@/components/inventory-reservations';
+import { InventoryTransfers } from '@/components/inventory-transfers';
+import { useAuthStore } from '@/stores/auth-store';
 
 const money = (value: number | string | undefined | null, currency = 'INR') => {
   const amount = Number(value || 0);
@@ -68,12 +71,15 @@ const emptyItem = {
 };
 
 export default function InventoryPage() {
+  const { user } = useAuthStore();
+  const canReserve = Boolean(user && ['org_admin', 'procurement_manager', 'owner', 'workspace_owner', 'super_admin'].includes(user.role));
+  const [reservationItem, setReservationItem] = useState<{ id: string; name: string } | null>(null);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
   const [lowStock, setLowStock] = useState<any[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'items' | 'warehouses' | 'movements'>('items');
+  const [tab, setTab] = useState<'items' | 'warehouses' | 'movements' | 'transfers'>('items');
 
   const [warehouseModal, setWarehouseModal] = useState(false);
   const [itemModal, setItemModal] = useState(false);
@@ -238,6 +244,7 @@ export default function InventoryPage() {
     { id: 'items' as const, label: 'Stock items', icon: Package },
     { id: 'warehouses' as const, label: 'Warehouses', icon: WarehouseIcon },
     { id: 'movements' as const, label: 'Movements', icon: ArrowLeftRight },
+    ...(canReserve ? [{ id: 'transfers' as const, label: 'Transfers', icon: ArrowLeftRight }] : []),
   ];
 
   return (
@@ -265,7 +272,7 @@ export default function InventoryPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
+          {tab !== 'transfers' && <Button
             variant="outline"
             leftIcon={<Download className="h-4 w-4" />}
             onClick={async () => {
@@ -279,7 +286,7 @@ export default function InventoryPage() {
             }}
           >
             Export {tab === 'movements' ? 'Movements' : 'Items'} CSV
-          </Button>
+          </Button>}
           <Button
             variant="outline"
             disabled={!warehouses.length}
@@ -357,6 +364,8 @@ export default function InventoryPage() {
             </Card>
           ))}
         </div>
+      ) : tab === 'transfers' ? (
+        <InventoryTransfers warehouses={warehouses} items={items} onChange={() => void fetchAll()} />
       ) : tab === 'items' ? (
         items.length === 0 ? (
           <EmptyState
@@ -399,6 +408,7 @@ export default function InventoryPage() {
                       <td className="px-4 py-3">{getStatusBadge(item.status || 'in_stock')}</td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
+                          {canReserve && <Button variant="ghost" size="sm" onClick={() => setReservationItem(item)}>Reservations</Button>}
                           <Button variant="ghost" size="sm" onClick={() => setMovementItem(item)} leftIcon={<ArrowLeftRight className="h-3 w-3" />}>
                             Move
                           </Button>
@@ -577,6 +587,8 @@ export default function InventoryPage() {
           </div>
         </form>
       </Modal>
+      {reservationItem && <InventoryReservations key={reservationItem.id} item={reservationItem}
+        onClose={() => setReservationItem(null)} onChange={() => void fetchAll()} />}
       <BulkImportModal
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}

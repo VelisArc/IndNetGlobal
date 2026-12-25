@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { DataSource, EntitySubscriberInterface, UpdateEvent } from 'typeorm';
-import { InventoryItem } from './entities';
+import { InventoryItem, InventoryMovement } from './entities';
+import { stockUnits } from '../utils/quantity.util';
 import {
   InboundPlan,
   OPEN_INBOUND_STATUSES,
@@ -45,9 +46,16 @@ export class InventoryConsistencySubscriber implements EntitySubscriberInterface
       );
     if (
       event.entity.is_active === false &&
-      current.is_active &&
-      this.db.hasMetadata(InboundPlan)
+      current.is_active
     ) {
+      if (stockUnits(current.quantity_reserved) > 0) {
+        throw new ConflictException('Release reserved stock before deactivating this item');
+      }
+      const transfers = await event.manager.getRepository(InventoryMovement).count({
+        where: { item_id: current.id, reference_type: 'transfer_order', status: 'in_transit' },
+      });
+      if (transfers) throw new ConflictException('Receive open transfers before deactivating this item');
+      if (!this.db.hasMetadata(InboundPlan)) return;
       const open = await event.manager
         .getRepository(InboundPlan)
         .createQueryBuilder('plan')

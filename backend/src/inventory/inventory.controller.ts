@@ -14,6 +14,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
+import { InventoryReservationsService } from './inventory-reservations.service';
 import { ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -29,7 +30,8 @@ import {
 @Controller('api/v1/private/inventory')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(private readonly inventoryService: InventoryService,
+    private readonly reservations: InventoryReservationsService) {}
 
   private getOrgId(@Req() req: any): string {
     return req.user.organization_id;
@@ -337,6 +339,30 @@ export class InventoryController {
   // Stock Reservation
   // ============================================================
 
+  @Get('items/:itemId/reservations')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async listReservations(@Param('itemId', ParseUUIDPipe) itemId: string, @Req() req: any,
+    @Query('page') page?: string) {
+    return this.reservations.list(this.getOrgId(req), itemId, Number(page) || 1);
+  }
+
+  @Get('items/:itemId/reservations/:id/releases')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async reservationReleases(@Param('itemId', ParseUUIDPipe) itemId: string,
+    @Param('id', ParseUUIDPipe) id: string, @Req() req: any, @Query('page') page?: string) {
+    return this.reservations.releases(this.getOrgId(req), itemId, id, Number(page) || 1);
+  }
+
+  @Post('items/:itemId/reservations/claim-legacy')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async claimLegacyReservation(@Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body() body: { quantity: number; reference: string; reference_type: string }, @Req() req: any) {
+    requireFields(body, ['quantity', 'reference', 'reference_type']);
+    return this.reservations.reserve(this.getOrgId(req), itemId,
+      requireNumber(body.quantity, 'quantity', { min: 0.0001, required: true }),
+      body.reference, body.reference_type, this.getActorId(req), true);
+  }
+
   @Post('items/:itemId/reserve')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async reserve(
@@ -350,7 +376,7 @@ export class InventoryController {
       min: 0.0001,
       required: true,
     });
-    return this.inventoryService.reserveStock(
+    return this.reservations.reserve(
       this.getOrgId(req),
       itemId,
       quantity,
@@ -370,7 +396,7 @@ export class InventoryController {
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async releaseReservation(
     @Param('itemId', ParseUUIDPipe) itemId: string,
-    @Body() body: { quantity: number; reference: string },
+    @Body() body: { quantity: number; reference: string; reference_type?: string; request_id?: string },
     @Req() req: any,
   ) {
     requireFields(body, ['quantity', 'reference']);
@@ -378,7 +404,7 @@ export class InventoryController {
       min: 0.0001,
       required: true,
     });
-    return this.inventoryService.releaseReservation(
+    return this.reservations.release(
       this.getOrgId(req),
       itemId,
       quantity,
@@ -387,6 +413,8 @@ export class InventoryController {
         required: true,
       }),
       this.getActorId(req),
+        body.reference_type,
+        body.request_id,
     );
   }
 
@@ -446,6 +474,12 @@ export class InventoryController {
       body,
       this.getActorId(req),
     );
+  }
+
+  @Get('transfers')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async listTransfers(@Req() req: any, @Query('page') page?: string) {
+    return this.inventoryService.listTransferOrders(this.getOrgId(req), Number(page) || 1);
   }
 
   @Post('transfers/:transferId/receive')

@@ -11,6 +11,8 @@ import {
 } from './entities';
 import { AuditModule } from '../audit/audit.module';
 import { InventoryConsistencySubscriber } from './inventory-consistency.subscriber';
+import { InventoryReservationsService } from './inventory-reservations.service';
+import { InventoryReservation, InventoryReservationRelease, InventoryTransfer } from './entities/reservation.entity';
 
 @Module({
   imports: [
@@ -21,10 +23,13 @@ import { InventoryConsistencySubscriber } from './inventory-consistency.subscrib
       InventoryMovement,
       InventoryAdjustment,
       InventoryLot,
+      InventoryReservation,
+      InventoryReservationRelease,
+      InventoryTransfer,
     ]),
   ],
   controllers: [InventoryController],
-  providers: [InventoryService, InventoryConsistencySubscriber],
+  providers: [InventoryService, InventoryConsistencySubscriber, InventoryReservationsService],
   exports: [InventoryService],
 })
 export class InventoryModule {}

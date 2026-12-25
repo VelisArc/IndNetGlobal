@@ -7,6 +7,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Between, LessThanOrEqual, DataSource } from 'typeorm';
+import { EntityManager } from 'typeorm';
+import { createHash, randomUUID } from 'node:crypto';
+import { InventoryTransfer } from './entities/reservation.entity';
 import { AuditService } from '../audit/audit.service';
 import {
   Warehouse,
@@ -23,7 +26,7 @@ import {
   requireUuid,
 } from '../utils/validation.util';
 import { csvFilename, parseCsv, serializeCsv } from '../utils/csv.util';
-import { MAX_STOCK_QUANTITY } from '../utils/quantity.util';
+import { MAX_STOCK_QUANTITY, stockQuantity, stockUnits } from '../utils/quantity.util';
 
 export interface CreateWarehouseDto {
   organization_id: string;
@@ -507,6 +510,9 @@ export class InventoryService {
     };
 
     return await this.dataSource.transaction(async (manager) => {
+      if (normalized.movement_type === 'transfer') {
+        await this.lockTransferWarehouses(manager, orgId, [warehouseId, normalized.destination_warehouse_id]);
+      }
       const movementRepo = manager.getRepository(InventoryMovement);
       const warehouseRepo = manager.getRepository(Warehouse);
 
@@ -529,7 +535,7 @@ export class InventoryService {
           resource_type: 'inventory_movement',
           resource_id: saved.id,
           metadata: { type: data.movement_type, quantity: data.quantity },
-        });
+        }, manager);
       }
 
       return saved;
@@ -598,13 +604,13 @@ export class InventoryService {
           where: { id: adj.item_id, warehouse_id: data.warehouse_id },
         });
         if (item) {
-          item.quantity_on_hand =
-            (parseFloat(String(item.quantity_on_hand)) || 0) +
-            adj.quantity_change;
-          if (item.quantity_on_hand < 0) item.quantity_on_hand = 0;
-          item.quantity_available =
-            item.quantity_on_hand -
-            (parseFloat(String(item.quantity_reserved)) || 0);
+          const next = stockUnits(item.quantity_on_hand) + stockUnits(adj.quantity_change);
+          const reserved = stockUnits(item.quantity_reserved);
+          if (next < reserved || next > stockUnits(MAX_STOCK_QUANTITY)) {
+            throw new BadRequestException('Adjustment would exceed stock limits or consume reserved stock');
+          }
+          item.quantity_on_hand = stockQuantity(next);
+          item.quantity_available = stockQuantity(next - reserved);
           item.updated_at = new Date();
           await itemRepo.save(item);
         }
@@ -727,31 +733,38 @@ export class InventoryService {
     });
     if (!item) return;
 
-    const qoh = parseFloat(String(item.quantity_on_hand)) || 0;
-    const qr = parseFloat(String(item.quantity_reserved)) || 0;
+    const qoh = stockUnits(item.quantity_on_hand);
+    const qr = stockUnits(item.quantity_reserved);
     // Postgres returns `decimal` columns as strings; coerce before any `+`
     // arithmetic or stock silently turns into string concatenation.
-    const qty = Number(movement.quantity) || 0;
+    const qty = stockUnits(movement.quantity);
+    if (!Number.isSafeInteger(qty) || qty <= 0 || qty > stockUnits(MAX_STOCK_QUANTITY) ||
+        Math.abs(Number(movement.quantity) - stockQuantity(qty)) > 1e-9) {
+      throw new BadRequestException('Movement quantity must be positive with at most four decimal places');
+    }
+    if (['in', 'return', 'adjustment'].includes(movement.movement_type) && qoh + qty > stockUnits(MAX_STOCK_QUANTITY)) {
+      throw new BadRequestException('Movement exceeds the maximum supported stock quantity');
+    }
 
     if (
       (movement.movement_type === 'out' ||
         movement.movement_type === 'transfer') &&
-      qty > qoh
+      qty > qoh - qr
     ) {
       throw new BadRequestException(
-        `Insufficient stock: requested ${qty}, available ${qoh}`,
+        `Insufficient unreserved stock: requested ${stockQuantity(qty)}, available ${stockQuantity(qoh - qr)}`,
       );
     }
 
     switch (movement.movement_type) {
       case 'in':
-        item.quantity_on_hand = qoh + qty;
+        item.quantity_on_hand = stockQuantity(qoh + qty);
         break;
       case 'out':
-        item.quantity_on_hand = Math.max(0, qoh - qty);
+        item.quantity_on_hand = stockQuantity(qoh - qty);
         break;
       case 'transfer':
-        item.quantity_on_hand = Math.max(0, qoh - qty);
+        item.quantity_on_hand = stockQuantity(qoh - qty);
         if (movement.destination_warehouse_id) {
           let destItem = await itemRepo.findOne({
             where: {
@@ -765,38 +778,41 @@ export class InventoryService {
               sku: item.sku,
               name: item.name,
               description: item.description,
-              quantity_on_hand: qty,
-              quantity_available: qty,
+              quantity_on_hand: stockQuantity(qty),
+              quantity_available: stockQuantity(qty),
               unit_cost: item.unit_cost,
               average_cost: item.average_cost,
               status: 'in_stock',
               is_active: true,
             });
           } else {
-            const dq = parseFloat(String(destItem.quantity_on_hand)) || 0;
-            const dqr = parseFloat(String(destItem.quantity_reserved)) || 0;
-            destItem.quantity_on_hand = dq + qty;
-            destItem.quantity_available = destItem.quantity_on_hand - dqr;
+            const dq = stockUnits(destItem.quantity_on_hand);
+            const dqr = stockUnits(destItem.quantity_reserved);
+            destItem.quantity_on_hand = stockQuantity(dq + qty);
+            destItem.quantity_available = stockQuantity(dq + qty - dqr);
+          }
+          if (stockUnits(destItem.quantity_on_hand) > stockUnits(MAX_STOCK_QUANTITY)) {
+            throw new BadRequestException('Destination stock exceeds the maximum supported quantity');
           }
           await itemRepo.save(destItem);
         }
         break;
       case 'adjustment':
-        item.quantity_on_hand = qoh + qty;
+        item.quantity_on_hand = stockQuantity(qoh + qty);
         break;
       case 'return':
-        item.quantity_on_hand = qoh + qty;
+        item.quantity_on_hand = stockQuantity(qoh + qty);
         break;
       case 'damage':
         item.quantity_damaged =
-          (parseFloat(String(item.quantity_damaged)) || 0) + qty;
+          stockQuantity(stockUnits(item.quantity_damaged || 0) + qty);
         break;
     }
 
-    item.quantity_available =
-      (parseFloat(String(item.quantity_on_hand)) || 0) - qr;
+    item.quantity_available = stockQuantity(stockUnits(item.quantity_on_hand) - qr);
 
     if (item.quantity_on_hand <= 0) item.status = 'out_of_stock';
+    else if (item.quantity_available <= 0) item.status = 'reserved';
     else if (item.quantity_available <= (item.reorder_point || 0))
       item.status = 'low_stock';
     else item.status = 'in_stock';
@@ -909,97 +925,6 @@ export class InventoryService {
   // ============================================================
   // Stock Reservation
   // ============================================================
-
-  async reserveStock(
-    orgId: string,
-    itemId: string,
-    quantity: number,
-    reference: string,
-    referenceType: string,
-    actorId?: string,
-  ): Promise<InventoryItem> {
-    let retries = 3;
-    while (retries > 0) {
-      try {
-        const item = await this.requireItem(itemId, orgId);
-        const available = parseFloat(String(item.quantity_available)) || 0;
-        if (available < quantity)
-          throw new BadRequestException(
-            `Insufficient available stock. Available: ${available}, requested: ${quantity}`,
-          );
-        item.quantity_reserved =
-          (parseFloat(String(item.quantity_reserved)) || 0) + quantity;
-        item.quantity_available =
-          (parseFloat(String(item.quantity_on_hand)) || 0) -
-          item.quantity_reserved;
-        if (item.quantity_available <= 0) item.status = 'reserved';
-
-        const savedItem = await this.itemRepo.save(item);
-
-        await this.movementRepo.save(
-          this.movementRepo.create({
-            item_id: itemId,
-            warehouse_id: item.warehouse_id,
-            movement_type: 'reservation',
-            quantity,
-            reference,
-            reference_type: referenceType,
-            performed_by: actorId,
-            status: 'active',
-          } as any),
-        );
-        return savedItem;
-      } catch (err: any) {
-        if (err.name === 'OptimisticLockVersionMismatchError') {
-          retries--;
-          if (retries === 0) {
-            throw new BadRequestException(
-              'Transaction conflict: Please try again.',
-            );
-          }
-          await new Promise((resolve) => setTimeout(resolve, 50));
-        } else {
-          throw err;
-        }
-      }
-    }
-  }
-
-  async releaseReservation(
-    orgId: string,
-    itemId: string,
-    quantity: number,
-    reference: string,
-    actorId?: string,
-  ): Promise<InventoryItem> {
-    let retries = 3;
-    while (retries > 0) {
-      try {
-        const item = await this.requireItem(itemId, orgId);
-        const reserved = parseFloat(String(item.quantity_reserved)) || 0;
-        item.quantity_reserved = Math.max(0, reserved - quantity);
-        item.quantity_available =
-          (parseFloat(String(item.quantity_on_hand)) || 0) -
-          item.quantity_reserved;
-        if (item.status === 'reserved' && item.quantity_available > 0)
-          item.status = 'in_stock';
-
-        return await this.itemRepo.save(item);
-      } catch (err: any) {
-        if (err.name === 'OptimisticLockVersionMismatchError') {
-          retries--;
-          if (retries === 0) {
-            throw new BadRequestException(
-              'Transaction conflict: Please try again.',
-            );
-          }
-          await new Promise((resolve) => setTimeout(resolve, 50));
-        } else {
-          throw err;
-        }
-      }
-    }
-  }
 
   // ============================================================
   // Cycle Count
@@ -1279,156 +1204,186 @@ export class InventoryService {
   // Multi-warehouse Transfer (with in-transit tracking)
   // ============================================================
 
-  async createTransferOrder(
-    orgId: string,
-    data: {
-      from_warehouse_id: string;
-      to_warehouse_id: string;
-      items: Array<{ item_id: string; quantity: number }>;
-      expected_arrival?: Date;
-      carrier?: string;
-      tracking_number?: string;
-      notes?: string;
-    },
-    actorId?: string,
-  ): Promise<any> {
-    await this.requireWarehouse(data.from_warehouse_id, orgId);
-    await this.requireWarehouse(data.to_warehouse_id, orgId);
-    if (data.from_warehouse_id === data.to_warehouse_id) {
-      throw new BadRequestException(
-        'Source and destination warehouses must differ',
-      );
-    }
-    const transferId = `TR-${Date.now()}`;
-    const movements: InventoryMovement[] = [];
-    for (const ti of data.items) {
-      const item = await this.itemRepo.findOne({
-        where: { id: ti.item_id, warehouse_id: data.from_warehouse_id },
-      });
-      if (!item)
-        throw new NotFoundException(
-          `Item ${ti.item_id} not found in source warehouse`,
-        );
-      if (Number(item.quantity_available) < ti.quantity)
-        throw new BadRequestException(`Insufficient stock for ${item.sku}`);
-      const movement = this.movementRepo.create({
-        item_id: ti.item_id,
-        warehouse_id: data.from_warehouse_id,
-        movement_type: 'transfer',
-        quantity: ti.quantity,
-        source_warehouse_id: data.from_warehouse_id,
-        destination_warehouse_id: data.to_warehouse_id,
-        reference: transferId,
-        reference_type: 'transfer_order',
-        status: 'in_transit',
-        performed_by: actorId,
-      } as any);
-      const saved = (await this.movementRepo.save(
-        movement,
-      )) as unknown as InventoryMovement;
-      movements.push(saved);
-      item.quantity_on_hand =
-        (parseFloat(String(item.quantity_on_hand)) || 0) - ti.quantity;
-      item.quantity_available =
-        item.quantity_on_hand -
-        (parseFloat(String(item.quantity_reserved)) || 0);
-      item.status = 'in_transit';
-      await this.itemRepo.save(item);
-    }
-    return {
-      transfer_id: transferId,
-      status: 'in_transit',
-      movements,
-      from_warehouse_id: data.from_warehouse_id,
-      to_warehouse_id: data.to_warehouse_id,
-      expected_arrival: data.expected_arrival,
-      carrier: data.carrier,
-      tracking_number: data.tracking_number,
-    };
+  private async lockTransferWarehouses(manager: EntityManager, orgId: string, ids: string[]) {
+    if (!orgId) throw new NotFoundException('Warehouse not found');
+    const qb = manager.getRepository(Warehouse).createQueryBuilder('w')
+      .where('w.id IN (:...ids) AND w.organization_id = :orgId', { ids: [...new Set(ids)].sort(), orgId })
+      .orderBy('w.id', 'ASC');
+    if (manager.connection.options.type === 'postgres') qb.setLock('pessimistic_write');
+    const warehouses = await qb.getMany();
+    if (warehouses.length !== new Set(ids).size) throw new NotFoundException('Warehouse not found');
   }
 
-  async receiveTransferOrder(
-    orgId: string,
-    transferId: string,
-    actorId?: string,
-  ): Promise<any> {
-    const reference = String(transferId || '').trim();
-    if (!reference || reference.length > 100) {
-      throw new BadRequestException('Invalid transfer id');
+  async listTransferOrders(orgId: string, page = 1) {
+    if (!orgId) throw new NotFoundException('Workspace not found');
+    page = Math.min(100000, Math.max(1, Math.trunc(page) || 1));
+    const base = () => this.movementRepo.createQueryBuilder('m')
+      .innerJoin(Warehouse, 'w', 'CAST(w.id AS TEXT) = m.warehouse_id')
+      .where('w.organization_id = :orgId AND m.reference_type = :type', { orgId, type: 'transfer_order' });
+    const count = await base().select('COUNT(DISTINCT m.reference)', 'total').getRawOne<{ total: string }>();
+    const groups = await base().select('m.reference', 'reference').addSelect('MAX(m.created_at)', 'created_at')
+      .groupBy('m.reference').orderBy('MAX(m.created_at)', 'DESC').addOrderBy('m.reference', 'DESC')
+      .offset((page - 1) * 25).limit(25).getRawMany<{ reference: string; created_at: Date }>();
+    const rows = groups.length ? await base().andWhere('m.reference IN (:...refs)', { refs: groups.map(g => g.reference) })
+      .orderBy('m.id', 'ASC').getMany() : [];
+    const headers = groups.length ? await this.dataSource.getRepository(InventoryTransfer).find({
+      where: { organization_id: orgId, reference: In(groups.map(g => g.reference)) },
+    }) : [];
+    return { total: Number(count?.total || 0), page, transfers: groups.map(group => {
+      const lines = rows.filter(row => row.reference === group.reference);
+      const header = headers.find(h => h.reference === group.reference);
+      return { transfer_id: group.reference, created_at: group.created_at,
+        status: lines.every(row => row.status === 'completed') ? 'completed' : 'in_transit',
+        from_warehouse_id: lines[0]?.warehouse_id, to_warehouse_id: lines[0]?.destination_warehouse_id,
+        expected_arrival: header?.expected_arrival, carrier: header?.carrier,
+        tracking_number: header?.tracking_number, notes: header?.notes, lines };
+    }) };
+  }
+
+  async createTransferOrder(orgId: string, data: {
+    from_warehouse_id: string; to_warehouse_id: string;
+    items: Array<{ item_id: string; quantity: number }>;
+    expected_arrival?: Date | string; carrier?: string; tracking_number?: string; notes?: string; request_id?: string;
+  }, actorId?: string) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!data || data.from_warehouse_id === data.to_warehouse_id ||
+        typeof data.from_warehouse_id !== 'string' || !uuid.test(data.from_warehouse_id) ||
+        typeof data.to_warehouse_id !== 'string' || !uuid.test(data.to_warehouse_id) ||
+        !Array.isArray(data.items) || !data.items.length || data.items.length > 500 ||
+        data.items.some(i => !i || typeof i.item_id !== 'string' || !uuid.test(i.item_id)) ||
+        new Set(data.items.map(i => i.item_id)).size !== data.items.length) {
+      throw new BadRequestException('Provide distinct warehouses and up to 500 distinct items');
     }
-    const orgWarehouses = await this.orgWarehouseIds(orgId);
-    const movements = await this.movementRepo.find({
-      where: { reference, reference_type: 'transfer_order' },
-    });
-    if (movements.length === 0)
-      throw new NotFoundException('Transfer not found');
-    if (
-      movements.some(
-        (movement) => !orgWarehouses.includes(movement.warehouse_id),
-      )
-    ) {
-      throw new NotFoundException('Transfer not found');
-    }
-    if (movements.every((movement) => movement.status === 'completed')) {
-      // Idempotent replay: a double-click must not add stock twice.
-      return {
-        transfer_id: reference,
-        status: 'completed',
-        received: [],
-        already_received: true,
-      };
-    }
-    const received: any[] = [];
-    for (const m of movements) {
-      if (m.status === 'completed') continue;
-      m.status = 'completed';
-      await this.movementRepo.save(m);
-      const sourceItem = await this.itemRepo.findOne({
-        where: { id: m.item_id, warehouse_id: m.warehouse_id },
-      });
-      if (sourceItem) {
-        sourceItem.status =
-          sourceItem.quantity_on_hand > 0 ? 'in_stock' : 'out_of_stock';
-        await this.itemRepo.save(sourceItem);
+    for (const line of data.items) {
+      const qty = Number(line.quantity);
+      if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_STOCK_QUANTITY ||
+          Math.abs(qty - stockQuantity(stockUnits(qty))) > 1e-9) {
+        throw new BadRequestException('Transfer quantities must be positive with at most four decimal places');
       }
-      if (m.destination_warehouse_id) {
-        let destItem = await this.itemRepo.findOne({
-          where: {
-            warehouse_id: m.destination_warehouse_id,
-            sku: sourceItem?.sku,
-          },
-        });
-        if (!destItem && sourceItem) {
-          destItem = this.itemRepo.create({
-            warehouse_id: m.destination_warehouse_id,
-            sku: sourceItem.sku,
-            name: sourceItem.name,
-            description: sourceItem.description,
-            product_id: sourceItem.product_id,
-            quantity_on_hand: m.quantity,
-            quantity_available: m.quantity,
-            unit_cost: sourceItem.unit_cost,
-            average_cost: sourceItem.average_cost,
-            status: 'in_stock',
-            is_active: true,
-          } as any) as unknown as InventoryItem;
-        } else if (destItem) {
-          destItem.quantity_on_hand =
-            (parseFloat(String(destItem.quantity_on_hand)) || 0) +
-            Number(m.quantity);
-          destItem.quantity_available =
-            destItem.quantity_on_hand -
-            (parseFloat(String(destItem.quantity_reserved)) || 0);
+    }
+    if (data.request_id && (typeof data.request_id !== 'string' || !uuid.test(data.request_id))) {
+      throw new BadRequestException('Invalid transfer request ID');
+    }
+    if ((data.carrier != null && (typeof data.carrier !== 'string' || data.carrier.length > 100)) ||
+        (data.tracking_number != null && (typeof data.tracking_number !== 'string' || data.tracking_number.length > 200)) ||
+        (data.notes != null && (typeof data.notes !== 'string' || data.notes.length > 5000))) {
+      throw new BadRequestException('Invalid transfer details');
+    }
+    const arrival = data.expected_arrival ? new Date(data.expected_arrival instanceof Date
+      ? data.expected_arrival.getTime() : String(data.expected_arrival)) : null;
+    if (arrival && !Number.isFinite(arrival.getTime())) throw new BadRequestException('Invalid expected arrival');
+    const details = { from: data.from_warehouse_id, to: data.to_warehouse_id,
+      items: [...data.items].sort((a, b) => a.item_id.localeCompare(b.item_id))
+        .map(line => [line.item_id, stockUnits(line.quantity)]),
+      arrival: arrival?.toISOString() || null, carrier: data.carrier || null,
+      tracking: data.tracking_number || null, notes: data.notes || null };
+    const payloadHash = createHash('sha256').update(JSON.stringify(details)).digest('hex');
+    // Bind retry identifiers to the workspace so another tenant cannot collide with them.
+    const reference = data.request_id ? 'TR-' + createHash('sha256')
+      .update(orgId + ':' + data.request_id.toLowerCase()).digest('hex').slice(0, 32) : 'TR-' + randomUUID();
+    return this.dataSource.transaction(async manager => {
+      if (data.request_id && manager.connection.options.type === 'postgres') {
+        await manager.query('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', [reference]);
+      }
+      await this.lockTransferWarehouses(manager, orgId, [data.from_warehouse_id, data.to_warehouse_id]);
+      const items = manager.getRepository(InventoryItem);
+      const movements = manager.getRepository(InventoryMovement);
+      const headers = manager.getRepository(InventoryTransfer);
+      if (data.request_id) {
+        const header = await headers.findOne({ where: { organization_id: orgId, request_id: data.request_id } });
+        if (header) {
+          if (header.payload_hash !== payloadHash) throw new ConflictException('Transfer request ID was already used with different details');
+          const prior = await movements.find({ where: { reference: header.reference, reference_type: 'transfer_order' } });
+          return { transfer_id: reference, status: prior.every(line => line.status === 'completed') ? 'completed' : 'in_transit',
+            movements: prior, from_warehouse_id: data.from_warehouse_id, to_warehouse_id: data.to_warehouse_id,
+            expected_arrival: header.expected_arrival, carrier: header.carrier, tracking_number: header.tracking_number };
         }
-        if (destItem) await this.itemRepo.save(destItem);
       }
-      received.push({
-        movement_id: m.id,
-        item_id: m.item_id,
-        quantity: m.quantity,
-      });
-    }
-    return { transfer_id: transferId, status: 'completed', received };
+      await headers.save(headers.create({ organization_id: orgId, reference, request_id: data.request_id || null,
+        payload_hash: payloadHash, from_warehouse_id: data.from_warehouse_id, to_warehouse_id: data.to_warehouse_id,
+        expected_arrival: details.arrival, carrier: details.carrier, tracking_number: details.tracking,
+        notes: details.notes, created_by: actorId || null }));
+      const saved: InventoryMovement[] = [];
+      for (const line of [...data.items].sort((a, b) => a.item_id.localeCompare(b.item_id))) {
+        const qb = items.createQueryBuilder('item')
+          .where('item.id = :id AND item.warehouse_id = :warehouse', { id: line.item_id, warehouse: data.from_warehouse_id });
+        if (manager.connection.options.type === 'postgres') qb.setLock('pessimistic_write');
+        const item = await qb.getOne();
+        if (!item || !item.is_active) throw new NotFoundException('Source item not found');
+        const qty = stockUnits(line.quantity);
+        const onHand = stockUnits(item.quantity_on_hand);
+        const reserved = stockUnits(item.quantity_reserved);
+        if (qty > onHand - reserved) throw new BadRequestException('Insufficient unreserved stock for ' + item.sku);
+        item.quantity_on_hand = stockQuantity(onHand - qty);
+        item.quantity_available = stockQuantity(onHand - qty - reserved);
+        item.status = item.quantity_on_hand <= 0 ? 'out_of_stock' : item.quantity_available <= 0 ? 'reserved' :
+          item.quantity_available <= Number(item.reorder_point || 0) ? 'low_stock' : 'in_stock';
+        await items.save(item);
+        saved.push(await movements.save(movements.create({
+          item_id: item.id, warehouse_id: data.from_warehouse_id, movement_type: 'transfer',
+          quantity: stockQuantity(qty), source_warehouse_id: data.from_warehouse_id,
+          destination_warehouse_id: data.to_warehouse_id, reference, reference_type: 'transfer_order',
+          status: 'in_transit', performed_by: actorId || null, notes: data.notes || null,
+        })));
+      }
+      if (actorId) await this.auditService.log({ organization_id: orgId, actor_user_id: actorId,
+        action: 'stock_transfer.create', resource_type: 'inventory_transfer', resource_id: reference,
+        metadata: { from: data.from_warehouse_id, to: data.to_warehouse_id, lines: saved.length } }, manager);
+      return { transfer_id: reference, status: 'in_transit', movements: saved,
+        from_warehouse_id: data.from_warehouse_id, to_warehouse_id: data.to_warehouse_id,
+        expected_arrival: details.arrival, carrier: details.carrier, tracking_number: details.tracking };
+    });
+  }
+
+  async receiveTransferOrder(orgId: string, transferId: string, actorId?: string) {
+    const reference = String(transferId || '').trim();
+    if (!reference || reference.length > 100) throw new BadRequestException('Invalid transfer id');
+    return this.dataSource.transaction(async manager => {
+      const movements = manager.getRepository(InventoryMovement);
+      const qb = movements.createQueryBuilder('m')
+        .where('m.reference = :reference AND m.reference_type = :type', { reference, type: 'transfer_order' })
+        .orderBy('m.id', 'ASC');
+      if (manager.connection.options.type === 'postgres') qb.setLock('pessimistic_write');
+      const rows = await qb.getMany();
+      if (!rows.length) throw new NotFoundException('Transfer not found');
+      await this.lockTransferWarehouses(manager, orgId, rows.flatMap(m => [m.warehouse_id, m.destination_warehouse_id]));
+      if (rows.some(m => !m.destination_warehouse_id || !['in_transit', 'completed'].includes(m.status))) {
+        throw new ConflictException('Transfer has invalid movement state');
+      }
+      if (rows.every(m => m.status === 'completed')) return {
+        transfer_id: reference, status: 'completed', received: [], already_received: true,
+      };
+      const items = manager.getRepository(InventoryItem);
+      const received = [];
+      for (const m of rows) {
+        if (m.status === 'completed') continue;
+        const source = await items.findOne({ where: { id: m.item_id, warehouse_id: m.warehouse_id } });
+        if (!source) throw new ConflictException('Transfer source item is missing');
+        const dest = await items.findOne({ where: { warehouse_id: m.destination_warehouse_id, sku: source.sku } });
+        const qty = stockUnits(m.quantity);
+        if (dest) {
+          const next = stockUnits(dest.quantity_on_hand) + qty;
+          if (next > stockUnits(MAX_STOCK_QUANTITY)) throw new ConflictException('Destination stock exceeds supported quantity');
+          dest.quantity_on_hand = stockQuantity(next);
+          dest.quantity_available = stockQuantity(next - stockUnits(dest.quantity_reserved));
+          dest.status = dest.quantity_available <= 0 ? 'reserved' :
+            dest.quantity_available <= Number(dest.reorder_point || 0) ? 'low_stock' : 'in_stock';
+          await items.save(dest);
+        } else {
+          await items.save(items.create({ warehouse_id: m.destination_warehouse_id, sku: source.sku,
+            name: source.name, description: source.description, product_id: source.product_id,
+            quantity_on_hand: stockQuantity(qty), quantity_reserved: 0, quantity_available: stockQuantity(qty),
+            unit_cost: source.unit_cost, average_cost: source.average_cost, status: 'in_stock', is_active: true }));
+        }
+        m.status = 'completed';
+        await movements.save(m);
+        received.push({ movement_id: m.id, item_id: m.item_id, quantity: m.quantity });
+      }
+      if (actorId) await this.auditService.log({ organization_id: orgId, actor_user_id: actorId,
+        action: 'stock_transfer.receive', resource_type: 'inventory_transfer', resource_id: reference,
+        metadata: { lines: received.length } }, manager);
+      return { transfer_id: reference, status: 'completed', received };
+    });
   }
 
   // ============================================================

@@ -64,12 +64,14 @@ jobs:
       - run: node test/assistant-signals.integration.cjs
       - run: node test/notification-delivery-history.integration.cjs
       - run: node test/notification-queue.integration.cjs
+      - run: node test/operations-schedules.integration.cjs
       - run: node test/chat-message-requests.integration.cjs
       - run: node test/compliance-notifications.integration.cjs
       - run: node test/stock-control.integration.cjs
       - run: node test/inbound.integration.cjs
       - run: node test/inbound-returns.integration.cjs
       - run: node test/inventory-lot-issues.integration.cjs
+      - run: node test/feedback-triage.integration.cjs
       - run: node test/document-holds.integration.cjs
       - run: node test/purchase-match.integration.cjs
       - name: PostgreSQL receiving, discovery and invoice reconciliation
@@ -86,9 +88,11 @@ jobs:
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/assistant-signals.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-delivery-history.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-queue.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/operations-schedules.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/chat-message-requests.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound-returns.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inventory-lot-issues.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/feedback-triage.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/document-holds.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/discovery.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo.integration.cjs

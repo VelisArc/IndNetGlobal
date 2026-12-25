@@ -45,6 +45,7 @@ const WORKSPACE_SCOPES = [
   'payments:read',
   'payments:write',
   'feedback:write',
+  'feedback:read',
   'account:read',
   'account:write',
   'profile:read',

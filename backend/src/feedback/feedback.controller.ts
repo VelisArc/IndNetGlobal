@@ -33,7 +33,7 @@ import {
   validateUploadedFile,
 } from '../utils/upload-validation.util';
 import { FeedbackService } from './feedback.service';
-import { Public } from '../auth/decorators/public.decorator';
+import { OptionalAuth } from '../auth/decorators/public.decorator';
 import { appConfig } from '../config/app.config';
 
 const uploadDir = resolve(appConfig.uploadDir, 'feedback');
@@ -51,7 +51,7 @@ export class FeedbackController {
   constructor(private readonly feedback: FeedbackService) {}
 
   @Post('private/feedback')
-  @Public()
+  @OptionalAuth()
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
   @UseInterceptors(
     FilesInterceptor('images', 3, {
@@ -93,6 +93,16 @@ export class FeedbackController {
     }
   }
 
+  @Get('private/feedback/mine')
+  mine(@Req() req: any, @Query() query: any) {
+    return this.feedback.mine(req.user, query);
+  }
+
+  @Get('private/feedback/mine/:id')
+  mineDetail(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.feedback.mineDetail(req.user, id);
+  }
+
   @Get('private/admin/feedback')
   @Roles(...adminRoles)
   list(@Query() query: any) {
@@ -130,5 +140,17 @@ export class FeedbackController {
     @Req() req: any,
   ) {
     return this.feedback.update(id, body, req.user.id);
+  }
+
+  @Get('private/admin/feedback/:id/history')
+  @Roles(...adminRoles)
+  history(@Param('id', ParseUUIDPipe) id: string) {
+    return this.feedback.history(id);
+  }
+
+  @Post('private/admin/feedback/:id/replies')
+  @Roles(...adminRoles)
+  reply(@Param('id', ParseUUIDPipe) id: string, @Body() body: any, @Req() req: any) {
+    return this.feedback.reply(id, req.user.id, body);
   }
 }

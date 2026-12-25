@@ -30,6 +30,7 @@ Start here for the current, production-accurate documentation.
 | [notification-delivery-queue.md](notification-delivery-queue.md) | Workspace alert preferences, delivery retries and operations |
 | [chat-message-requests.md](chat-message-requests.md) | Chat message retries and delivery semantics |
 | [geo-search-alerts.md](geo-search-alerts.md) | saved Geo searches and alerts |
+| [feedback-triage.md](feedback-triage.md) | feedback ownership, triage history and support replies |
 
 ## Historical planning documents
 

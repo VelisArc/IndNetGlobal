@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 
 /** Default: disposable SQLite. Optional PG: a generated, isolated schema only. */
-exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
+exports.openIsolatedDatabase = async function ({ prefix, migrations = [], extraEntities = [] }) {
   if (!/^[a-z][a-z0-9_]{0,20}$/.test(prefix))
     throw new Error('Invalid test schema prefix');
   let connection = { type: 'better-sqlite3', database: ':memory:' };
@@ -73,7 +73,7 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [] }) {
       ...connection,
       ...isolatedOptions,
       schema,
-      entities: [join(__dirname, '../../dist/**/entities/*.js')],
+      entities: [join(__dirname, '../../dist/**/entities/*.js'), ...extraEntities],
       synchronize: true,
     }).initialize();
     if (bootstrap) {

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { FEEDBACK_CATEGORIES } from '@/lib/feedback-categories';
+import { FeedbackHistory } from './feedback-history';
 
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -27,6 +28,7 @@ export function FeedbackReportModal({ isOpen, onClose }: { isOpen: boolean; onCl
   const [images, setImages] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { user } = useAuthStore();
 
@@ -79,7 +81,7 @@ export function FeedbackReportModal({ isOpen, onClose }: { isOpen: boolean; onCl
     data.append('category', category);
     data.append('reporter_email', user?.email || reporterEmail.trim());
     data.append('description', description.trim());
-    data.append('page_url', window.location.href);
+    data.append('page_url', window.location.pathname);
     images.forEach((image) => data.append('images', image));
     setSaving(true);
     try {
@@ -93,7 +95,12 @@ export function FeedbackReportModal({ isOpen, onClose }: { isOpen: boolean; onCl
     } finally { setSaving(false); }
   };
 
-  return <Modal isOpen={isOpen} onClose={onClose} title="Report a problem" size="md">
+  return <Modal isOpen={isOpen} onClose={() => { setHistoryOpen(false); onClose(); }} title="Report a problem" size="md">
+    {user && <div className="mb-3 flex gap-2">
+      <Button size="sm" variant={historyOpen ? 'outline' : 'primary'} onClick={() => setHistoryOpen(false)}>New report</Button>
+      <Button size="sm" variant={historyOpen ? 'primary' : 'outline'} onClick={() => setHistoryOpen(true)}>My reports</Button>
+    </div>}
+    {historyOpen ? <FeedbackHistory /> :
     <form onSubmit={submit} className="space-y-3">
       <p className="text-xs text-slate-500">Tell us what went wrong. Attach up to 3 screenshots (5 MB each). Never include your password or one-time code.</p>
       <label className="block text-xs font-semibold text-slate-700">Category
@@ -184,5 +191,6 @@ export function FeedbackReportModal({ isOpen, onClose }: { isOpen: boolean; onCl
 
       <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" isLoading={saving}>Send report</Button></div>
     </form>
+    }
   </Modal>;
 }

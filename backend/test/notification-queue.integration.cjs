@@ -1,0 +1,70 @@
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
+const { NotificationService } = require('../dist/notifications/services/notification.service');
+const { NotificationDeliveryWorker } = require('../dist/notifications/services/notification-delivery-worker.service');
+const { Notification } = require('../dist/notifications/entities/notification.entity');
+const { NotificationDeliveryJob } = require('../dist/notifications/entities/notification-delivery-job.entity');
+const { NotificationDeliveryLog } = require('../dist/notifications/entities/notification-delivery-log.entity');
+const { User } = require('../dist/iam/entities/user.entity');
+const { Organization } = require('../dist/iam/entities/organization.entity');
+
+(async () => {
+  const { db, close } = await openIsolatedDatabase({ prefix: 'notify_queue' });
+  try {
+    const repo = entity => db.getRepository(entity);
+    const org = await repo(Organization).save({ name: 'Queue workspace', type: 'Buyer', is_active: true });
+    const other = await repo(Organization).save({ name: 'Other workspace', type: 'Buyer', is_active: true });
+    const makeUser = (name, organization_id, emailEnabled, inApp = true) => repo(User).save({
+      email: `${name}@example.test`, password_hash: 'unused', first_name: name, last_name: 'Test',
+      organization_id, email_verified: true, status: 'active',
+      preferences: { notifications: { email_enabled: emailEnabled, in_app_enabled: inApp } },
+    });
+    const a = await makeUser('alpha', org.id, true);
+    const b = await makeUser('bravo', org.id, true, false);
+    await makeUser('charlie', org.id, false);
+    const d = await makeUser('delta', org.id, true);
+    await makeUser('outsider', other.id, true);
+    const notifications = new NotificationService(repo(Notification), repo(User), repo(NotificationDeliveryLog), { emitNotification() {} });
+    await assert.rejects(notifications.broadcast('', { type: 'quote_received', title: 'Quote', body: 'Review' }));
+    assert.deepEqual(await notifications.broadcast(org.id, { type: 'quote_received', title: 'Quote', body: 'Review' }),
+      { sent: 3, queued: 3 });
+    const jobs = repo(NotificationDeliveryJob);
+    assert.equal(await jobs.countBy({ recipient_org_id: other.id }), 0);
+    assert.equal(await repo(Notification).countBy({ user_id: b.id }), 0);
+    await repo(User).update(d.id, { preferences: { notifications: { email_enabled: false } } });
+    const attempts = new Map();
+    const sender = { sendEmail: async message => {
+      const count = (attempts.get(message.recipient_user_id) || 0) + 1;
+      attempts.set(message.recipient_user_id, count);
+      assert.ok(message.idempotencyKey);
+      return message.recipient_user_id !== b.id || count > 1;
+    } };
+    const auditCalls = [];
+    const health = { begin: () => () => {} };
+    const audit = { log: async entry => { auditCalls.push(entry); } };
+    const worker = new NotificationDeliveryWorker(jobs, repo(User), sender, health, audit);
+    const now = new Date(Date.now() + 2000);
+    const first = await worker.run(now);
+    assert.deepEqual(first, { claimed: 3, sent: 1, skipped: 1, retried: 1, failed: 0 });
+    assert.equal(attempts.get(a.id), 1);
+    assert.equal(attempts.has(d.id), false);
+    const second = await worker.run(new Date(now.getTime() + 61_000));
+    assert.equal(second.sent, 1);
+    const job = await jobs.findOneByOrFail({ recipient_user_id: b.id });
+    assert.equal(job.status, 'sent');
+    assert.equal(job.attempts, 2);
+    assert.equal('email' in job, false);
+    await jobs.update(job.id, { status: 'failed', completed_at: new Date() });
+    await assert.rejects(worker.retryFailed(other.id, job.id, randomUUID()));
+    await worker.retryFailed(org.id, job.id, randomUUID());
+    assert.equal((await jobs.findOneByOrFail({ id: job.id })).status, 'pending');
+    assert.equal(auditCalls.length, 1);
+    const page = await worker.listForWorkspace(org.id, 1, 20);
+    assert.equal(page.total, 3);
+    assert.equal('body' in page.items[0], false);
+    assert.equal('recipient_fingerprint' in page.items[0], false);
+    console.log('Notification queue integration passed');
+  } finally { await close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

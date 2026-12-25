@@ -6,13 +6,15 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import * as nodemailer from 'nodemailer';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Notification } from '../entities/notification.entity';
 import { NotificationDeliveryLog } from '../entities/notification-delivery-log.entity';
 import { User } from '../../iam/entities/user.entity';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
+import { workspaceNotificationChannels } from '../notification-channel-policy';
 
 export interface SendOptions {
   to: string | string[];
@@ -20,6 +22,7 @@ export interface SendOptions {
   /** Internal attribution used to show this attempt to the signed-in recipient. */
   recipient_user_id?: string;
   notification_type?: string;
+  idempotencyKey?: string;
   template?: string;
   context?: Record<string, any>;
   html?: string;
@@ -28,7 +31,7 @@ export interface SendOptions {
 
 type DeliveryEntry = {
   channel: 'in_app' | 'email' | 'sms' | 'push';
-  status: 'sent' | 'failed' | 'skipped';
+  status: 'queued' | 'sent' | 'failed' | 'skipped';
   recipient_user_id?: string | null;
   recipient_org_id?: string | null;
   recipient?: string | null;
@@ -101,7 +104,7 @@ export class NotificationService {
           error: entry.error ? String(entry.error).slice(0, 2000) : null,
           metadata: entry.metadata || null,
         }),
-      ));
+      ), { chunk: 200 });
     } catch (error) {
       this.logger.warn(
         `Could not persist ${entries.length} notification delivery log(s): ${
@@ -177,6 +180,9 @@ export class NotificationService {
         host: process.env.SMTP_HOST,
         port: Number(process.env.SMTP_PORT || 587),
         secure: process.env.SMTP_SECURE === 'true',
+        connectionTimeout: 15000,
+        greetingTimeout: 15000,
+        socketTimeout: 30000,
         auth: {
           user: process.env.SMTP_USER,
           pass: process.env.SMTP_PASS,
@@ -211,7 +217,9 @@ export class NotificationService {
           headers: {
             Authorization: `Bearer ${apiKey}`,
             'Content-Type': 'application/json',
+            ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
           },
+          signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             from: process.env.EMAIL_FROM || 'noreply@indnet.in',
             to,
@@ -285,6 +293,9 @@ export class NotificationService {
           provider: 'resend',
           error: message,
         });
+        // A timed-out provider may already have accepted this message. Retry
+        // the same idempotency key instead of falling back to a second provider.
+        if (options.idempotencyKey) return false;
         // Fall through to SMTP when it is independently configured.
       }
     }
@@ -596,6 +607,8 @@ export class NotificationService {
       created_at: row.created_at,
       summary: row.status === 'sent'
         ? 'Accepted by the delivery channel'
+        : row.status === 'queued'
+          ? 'Waiting for delivery'
         : row.status === 'skipped'
           ? 'Skipped because the channel or destination was unavailable'
           : 'Delivery attempt failed. Review your channel settings and try again.',
@@ -863,7 +876,7 @@ export class NotificationService {
     return (
       persisted ||
       {
-        email_enabled: true,
+        email_enabled: false,
         sms_enabled: false,
         push_enabled: true,
         in_app_enabled: true,
@@ -910,7 +923,7 @@ export class NotificationService {
       const user = await query.getOne();
       if (!user) throw new NotFoundException('User not found');
       const current = user.preferences?.notifications || {
-        email_enabled: true, sms_enabled: false, push_enabled: true, in_app_enabled: true,
+        email_enabled: false, sms_enabled: false, push_enabled: true, in_app_enabled: true,
         digest_frequency: 'realtime', per_type: this.getDefaultPerTypePrefs(),
       };
       const updated = change(current);
@@ -1173,34 +1186,62 @@ export class NotificationService {
       priority?: string;
       metadata?: any;
     },
-  ): Promise<{ sent: number }> {
-    const users = await this.userRepo.find({
-      where: { organization_id: orgId, status: 'active' },
-      select: ['id'],
+  ): Promise<{ sent: number; queued: number }> {
+    if (!orgId || !/^[a-z][a-z0-9_]{0,99}$/.test(notification.type || '') ||
+        !notification.title || !notification.body) {
+      throw new BadRequestException('A workspace, notification type, title and body are required');
+    }
+    const eventId = randomUUID();
+    const title = String(notification.title).replace(/[\r\n]+/g, ' ').slice(0, 300);
+    const body = String(notification.body).slice(0, 10000);
+    const queuedEntries: DeliveryEntry[] = [];
+    const saved = await this.notificationRepo.manager.transaction(async (manager) => {
+      const notifications = manager.getRepository(Notification);
+      const jobs = manager.getRepository(NotificationDeliveryJob);
+      const users = manager.getRepository(User);
+      const savedRows: Notification[] = [];
+      let after: string | undefined;
+      while (true) {
+        const page = await users.find({
+          where: { organization_id: orgId, status: 'active', ...(after ? { id: MoreThan(after) } : {}) },
+          select: ['id', 'email', 'email_verified', 'preferences'],
+          order: { id: 'ASC' }, take: 250,
+        });
+        if (!page.length) break;
+        const inApp: Notification[] = [];
+        const emailJobs: NotificationDeliveryJob[] = [];
+        for (const user of page) {
+          const channels = workspaceNotificationChannels(user.preferences, notification.type);
+          if (channels.inApp) inApp.push(notifications.create({
+            user_id: user.id, type: notification.type, title, body,
+            priority: notification.priority || 'normal', action_data: notification.metadata,
+          }));
+          if (channels.email && user.email_verified && user.email) {
+            emailJobs.push(jobs.create({
+              event_id: eventId, recipient_user_id: user.id, recipient_org_id: orgId,
+              recipient_fingerprint: createHash('sha256').update(user.email.trim().toLowerCase()).digest('hex'),
+              channel: 'email', status: 'pending', notification_type: notification.type,
+              subject: title, body, attempts: 0, available_at: new Date(),
+            }));
+            queuedEntries.push({ channel: 'email', status: 'queued', recipient_user_id: user.id,
+              recipient_org_id: orgId, notification_type: notification.type, subject: title, provider: 'queue' });
+          }
+        }
+        if (inApp.length) savedRows.push(...await notifications.save(inApp, { chunk: 100 }));
+        if (emailJobs.length) await jobs.save(emailJobs, { chunk: 100 });
+        after = page[page.length - 1].id;
+        if (page.length < 250) break;
+      }
+      return savedRows;
     });
-    if (users.length === 0) return { sent: 0 };
-    const rows = users.map((user) =>
-      this.notificationRepo.create({
-        user_id: user.id,
-        type: notification.type,
-        title: notification.title,
-        body: notification.body,
-        priority: notification.priority || 'normal',
-        action_data: notification.metadata,
-      }),
-    );
-    const saved = await this.notificationRepo.save(rows);
     saved.forEach((row) => this.emitToRecipient(row));
-    await this.recordDeliveries(saved.map((row) => ({
-      channel: 'in_app' as const,
-      status: 'sent' as const,
-      recipient_user_id: row.user_id,
-      recipient_org_id: orgId,
-      notification_type: row.type,
-      subject: row.title,
-      provider: 'in_app',
-    })));
-    return { sent: saved.length };
+    await this.recordDeliveries([
+      ...saved.map((row): DeliveryEntry => ({ channel: 'in_app', status: 'sent',
+        recipient_user_id: row.user_id, recipient_org_id: orgId,
+        notification_type: row.type, subject: row.title, provider: 'in_app' })),
+      ...queuedEntries,
+    ]);
+    return { sent: saved.length, queued: queuedEntries.length };
   }
 
   // ============================================================

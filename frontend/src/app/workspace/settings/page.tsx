@@ -1,6 +1,7 @@
 'use client';
 
 import { NotificationDevices } from '@/components/notification-devices';
+import { NotificationQueuePanel } from '@/components/notification-queue-panel';
 
 import React, { useEffect, useState } from 'react';
 import { Bell, Shield, Sliders, Eye, Volume2, RotateCcw, Compass, Map, ShieldAlert, Globe, Activity, Truck, Coins, LayoutGrid, Users } from 'lucide-react';
@@ -262,7 +263,7 @@ export default function SettingsPage() {
         const email: Record<string, boolean> = {};
         const inApp: Record<string, boolean> = {};
         for (const key of notificationTypeKeys) {
-          email[key] = perType[key]?.email !== false;
+          email[key] = prefs?.email_enabled === true && perType[key]?.email !== false;
           inApp[key] = perType[key]?.in_app !== false;
         }
         setNotificationEmail(email);
@@ -271,7 +272,7 @@ export default function SettingsPage() {
         setNotificationLoaded(true);
       })
       .catch(() => {
-        // Keep the checked defaults when the lookup fails.
+        // Email stays off until preferences can be loaded and explicitly saved.
         if (!cancelled) setNotificationLoaded(true);
       });
     return () => {
@@ -298,10 +299,10 @@ export default function SettingsPage() {
           <form onSubmit={async (e) => {
             e.preventDefault();
                     try { await apiPut('/private/notifications/preferences', {
-                      email_enabled: notificationTypeKeys.some((key) => notificationEmail[key] !== false),
+                      email_enabled: notificationTypeKeys.some((key) => notificationEmail[key] === true),
                       in_app_enabled: notificationInAppAll,
                       per_type: Object.fromEntries(notificationTypeKeys.map((key) => [key, {
-                        email: notificationEmail[key] !== false,
+                        email: notificationEmail[key] === true,
                         in_app: notificationInApp[key] !== false,
                       }])),
                     });
@@ -309,27 +310,33 @@ export default function SettingsPage() {
                     catch { toast.error('Failed to save preferences'); }
           }} className="space-y-4 mt-4">
             {[
-              { key: 'rfq_received', label: 'Sourcing Responses', desc: 'When suppliers respond to product requests' },
+              { key: 'rfq_received', label: 'Sourcing Requests', desc: 'When a new sourcing request is available' },
               { key: 'quote_received', label: 'New Quotes', desc: 'When you receive new quotes' },
               { key: 'approval_required', label: 'Approval Requests', desc: 'When something needs your approval' },
-              { key: 'po_created', label: 'Order Updates', desc: 'When purchase order status changes' },
-              { key: 'inquiry_received', label: 'Inquiry Replies', desc: 'When suppliers reply to your inquiries' },
+              { key: 'po_created', label: 'Purchase Orders', desc: 'When a purchase order is created' },
+              { key: 'inquiry_received', label: 'New Inquiries', desc: 'When a sourcing inquiry is received' },
             ].map((n) => (
-              <label key={n.key} className="flex items-center justify-between py-3 border-b border-border last:border-0">
+              <div key={n.key} className="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-border last:border-0">
                 <div>
                   <p className="text-sm font-medium text-text">{n.label}</p>
                   <p className="text-xs text-text-muted">{n.desc}</p>
                 </div>
-                <input type="checkbox" name={n.key}
-                  checked={notificationEmail[n.key] !== false}
-                  onChange={(e) => setNotificationEmail((prev) => ({ ...prev, [n.key]: e.target.checked }))}
-                  className="rounded border-border text-primary-600 focus:ring-primary-500 w-5 h-5" />
-              </label>
+                <div className="flex items-center gap-4 text-xs text-text-muted">
+                  <label className="flex items-center gap-2"><input type="checkbox" name={`${n.key}_email`}
+                    checked={notificationEmail[n.key] === true}
+                    onChange={(e) => setNotificationEmail((prev) => ({ ...prev, [n.key]: e.target.checked }))}
+                    className="rounded border-border text-primary-600 focus:ring-primary-500 w-4 h-4" /> Email</label>
+                  <label className="flex items-center gap-2"><input type="checkbox" name={`${n.key}_in_app`}
+                    checked={notificationInApp[n.key] !== false}
+                    onChange={(e) => setNotificationInApp((prev) => ({ ...prev, [n.key]: e.target.checked }))}
+                    className="rounded border-border text-primary-600 focus:ring-primary-500 w-4 h-4" /> In-app</label>
+                </div>
+              </div>
             ))}
             <label className="flex items-center justify-between py-3 border-b border-border last:border-0">
               <div>
                 <p className="text-sm font-medium text-text">In-App Notifications</p>
-                <p className="text-xs text-text-muted">Show notifications in the app</p>
+                <p className="text-xs text-text-muted">Show workspace broadcasts in the app</p>
               </div>
               <input type="checkbox" name="in_app_all"
                 checked={notificationInAppAll}
@@ -337,8 +344,10 @@ export default function SettingsPage() {
                 className="rounded border-border text-primary-600 focus:ring-primary-500 w-5 h-5" />
             </label>
             <Button type="submit">Save Preferences</Button>
+            <p className="text-xs text-text-muted">Email alerts require a verified account email and a configured delivery provider.</p>
           </form>
           <NotificationDevices />
+          <NotificationQueuePanel />
         </Card>
       )}
 

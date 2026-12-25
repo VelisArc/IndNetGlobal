@@ -113,13 +113,13 @@ export default function AdminDisputesPage() {
     void load();
   }, [load]);
 
-  const openDetail = async (id: string) => {
+  const openDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
     try {
       const detail = await apiGet<Dispute>(`/private/admin/disputes/${id}`);
       setSelected(detail);
       setForm({
-        status: detail.status === 'under_review' ? 'under_review' : detail.status,
+        status: ['resolved', 'rejected'].includes(detail.status) ? 'closed' : detail.status,
         resolution: detail.resolution || 'other',
         notes: detail.resolution_notes || '',
       });
@@ -128,7 +128,12 @@ export default function AdminDisputesPage() {
     } finally {
       setDetailLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('dispute');
+    if (id) void openDetail(id);
+  }, [openDetail]);
 
   const save = async () => {
     if (!selected) return;
@@ -136,7 +141,7 @@ export default function AdminDisputesPage() {
     try {
       const updated = await apiPatch<Dispute>(
         `/private/admin/disputes/${selected.id}`,
-        { ...form, resolution: ['resolved', 'closed'].includes(form.status) ? form.resolution : undefined },
+        { ...form, resolution: form.status === 'resolved' ? form.resolution : undefined },
       );
       setSelected(updated);
       toast.success('Dispute updated');
@@ -290,7 +295,7 @@ export default function AdminDisputesPage() {
 
             <div className="border border-slate-200 p-3">
               <p className="text-xs font-medium text-slate-700">Platform decision</p>
-              {canDecide ? (
+              {canDecide && selected.status !== 'closed' ? (
                 <>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <Select
@@ -299,7 +304,7 @@ export default function AdminDisputesPage() {
                   onChange={(event) =>
                     setForm((current) => ({ ...current, status: event.target.value }))
                   }
-                  options={[
+                  options={['resolved', 'rejected'].includes(selected.status) ? [{ value: 'closed', label: 'Closed' }] : [
                     { value: 'under_review', label: 'Keep under review' },
                     { value: 'resolved', label: 'Resolved' },
                     { value: 'rejected', label: 'Rejected' },

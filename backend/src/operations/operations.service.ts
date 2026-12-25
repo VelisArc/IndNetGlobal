@@ -25,6 +25,7 @@ import { Organization } from '../iam/entities/organization.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { ShipmentIncident } from '../shipment/entities/shipment-incident.entity';
+import { Dispute } from '../dispute/entities/dispute.entity';
 import { InventoryItem } from '../inventory/entities';
 import { Invoice } from '../payment/entities';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -61,6 +62,7 @@ export interface Signal {
   href: string;
   task_id?: string;
   task_status?: string;
+  source_key?: string;
 }
 const MANAGERS = new Set([
   'owner',
@@ -101,10 +103,15 @@ export class OperationsService {
     return actor.organization_id;
   }
   private base(actor: Actor, manager: EntityManager = this.db.manager) {
-    return manager
+    const query = manager
       .getRepository(OperationTask)
       .createQueryBuilder('task')
       .where('task.organization_id = :org', { org: this.org(actor) });
+    if (!MANAGERS.has(actor.role)) {
+      query.andWhere('(task.resource_type IS NULL OR task.resource_type NOT IN (:...restricted))',
+        { restricted: ['dispute_case', 'dispute_settlement'] });
+    }
+    return query;
   }
   private filtered(actor: Actor, q: TaskQueryDto) {
     const qb = this.base(actor);
@@ -219,9 +226,13 @@ export class OperationsService {
           throw error;
         }) as GeoLead | null
       : null;
+    const disputeLink = ['dispute_case', 'dispute_settlement'].includes(task.resource_type || '') && task.resource_id
+      ? await this.resource(actor, task.resource_type!, task.resource_id).then(() => `/workspace/disputes?dispute=${task.resource_id}`)
+        .catch(error => { if (error instanceof NotFoundException) return null; throw error; })
+      : null;
     return {
       ...task,
-      linked_href: geoLead ? `/workspace/geo?lead=${geoLead.id}` :
+      linked_href: disputeLink || (geoLead ? `/workspace/geo?lead=${geoLead.id}` :
         task.resource_type === 'shipment_incident' && task.resource_id
           ? (await this.resource(actor, 'shipment_incident', task.resource_id).catch((error) => {
               if (error instanceof NotFoundException) return null;
@@ -229,7 +240,7 @@ export class OperationsService {
             }) as ShipmentIncident | null)
             ? `/workspace/shipments?incident=${task.resource_id}`
             : null
-          : null,
+          : null),
       dependency: dependency
         ? {
             id: dependency.id,
@@ -320,6 +331,13 @@ export class OperationsService {
     id: string,
     manager = this.db.manager,
   ) {
+    if (type === 'dispute_case' || type === 'dispute_settlement') {
+      const dispute = await manager.getRepository(Dispute).findOne({
+        where: [{ id, buyer_org_id: this.org(actor) }, { id, seller_org_id: this.org(actor) }],
+      });
+      if (!dispute) throw new NotFoundException('Dispute not found');
+      return dispute;
+    }
     if (type === 'shipment_incident') {
       const incident = await manager.getRepository(ShipmentIncident)
         .findOne({ where: { id, organization_id: this.org(actor) } });
@@ -764,6 +782,30 @@ export class OperationsService {
     };
   }
 
+  private disputeSignal(dispute: Dispute, org: string, type: 'dispute_case' | 'dispute_settlement'): Signal | null {
+    const seller = dispute.seller_org_id === org, buyer = dispute.buyer_org_id === org;
+    const action = type === 'dispute_case'
+      ? seller && dispute.status === 'open' ? 'Propose a dispute resolution' :
+        buyer && dispute.status === 'seller_responded' ? 'Review the seller proposal' : null
+      : seller && dispute.settlement_status === 'pending' ? 'Submit fulfillment evidence' :
+        buyer && dispute.settlement_status === 'submitted' ? 'Review resolution fulfillment' : null;
+    if (!action) return null;
+    const lastSettlement = dispute.settlement_history?.[dispute.settlement_history.length - 1];
+    const lastProposal = dispute.proposal_history?.[dispute.proposal_history.length - 1];
+    const since = type === 'dispute_settlement' ? lastSettlement?.created_at || dispute.updated_at
+      : dispute.status === 'open' ? dispute.created_at : lastProposal?.created_at || dispute.updated_at;
+    const due = new Date(new Date(since).getTime() + 2 * 86400000);
+    return { resource_type: type, resource_id: dispute.id, title: `${action}: ${dispute.dispute_number}`,
+      description: `Order ${dispute.order_number} · ${dispute.product_name}. ${action}.`,
+      priority: due.getTime() < Date.now() ? 'high' : 'normal', due_at: due,
+      source_key: `${type}:${dispute.id}:${type === 'dispute_case' ? dispute.proposal_revision || 0 : dispute.settlement_revision || 0}`,
+      href: `/workspace/disputes?dispute=${dispute.id}` };
+  }
+
+  private signalKey(signal: Signal) {
+    return signal.source_key || `${signal.resource_type}:${signal.resource_id}`;
+  }
+
   private complianceSignal(checklist: ComplianceChecklist): Signal | null {
     if (checklist.status === 'completed' || !checklist.due_date) return null;
     const due = new Date(checklist.due_date);
@@ -903,6 +945,11 @@ export class OperationsService {
         org, active: ['open', 'investigating'],
       })
       .orderBy('incident.created_at', 'ASC').addOrderBy('incident.id', 'ASC').take(50);
+    const disputesQb = this.db.getRepository(Dispute).createQueryBuilder('d')
+      .where('(d.seller_org_id = :org AND (d.status = :open OR d.settlement_status = :pending)) OR ' +
+        '(d.buyer_org_id = :org AND (d.status = :proposed OR d.settlement_status = :submitted))',
+      { org, open: 'open', proposed: 'seller_responded', pending: 'pending', submitted: 'submitted' })
+      .orderBy('d.updated_at', 'ASC').addOrderBy('d.id', 'ASC').take(50);
     const [
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
@@ -914,6 +961,7 @@ export class OperationsService {
       [geoLeadItems, geoLeadTotal],
       [complianceItems, complianceTotal],
       [incidentItems, incidentTotal],
+      [disputeItems, disputeTotal],
     ] = await Promise.all([
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
@@ -925,6 +973,7 @@ export class OperationsService {
       geoLeadsQb.getManyAndCount(),
       complianceQb.getManyAndCount(),
       incidentsQb.getManyAndCount(),
+      disputesQb.getManyAndCount(),
     ]);
     const items = [
       ...inventoryItems.map((item) => this.inventorySignal(item)),
@@ -937,16 +986,18 @@ export class OperationsService {
       ...geoLeadItems.map((item) => this.geoLeadSignal(item)),
       ...complianceItems.map((item) => this.complianceSignal(item)),
       ...incidentItems.map((item) => this.incidentSignal(item)),
+      ...disputeItems.map(item => this.disputeSignal(item, org, 'dispute_case')),
+      ...disputeItems.map(item => this.disputeSignal(item, org, 'dispute_settlement')),
     ].filter((s): s is Signal => !!s);
     if (items.length) {
       const tasks = await this.base(actor)
         .andWhere('task.source_key IN (:...keys)', {
-          keys: items.map((s) => `${s.resource_type}:${s.resource_id}`),
+          keys: items.map(s => this.signalKey(s)),
         })
         .getMany();
       const byKey = new Map(tasks.map((task) => [task.source_key, task]));
       for (const item of items) {
-        const task = byKey.get(`${item.resource_type}:${item.resource_id}`);
+        const task = byKey.get(this.signalKey(item));
         if (task) {
           item.task_id = task.id;
           item.task_status = task.status;
@@ -966,6 +1017,7 @@ export class OperationsService {
         geo_lead: geoLeadTotal,
         compliance_checklist: complianceTotal,
         shipment_incident: incidentTotal,
+        dispute_cases_and_settlements: disputeTotal,
       },
       limit_per_category: 50,
       evaluated_at: now.toISOString(),
@@ -974,7 +1026,9 @@ export class OperationsService {
   async triage(actor: Actor, dto: SignalDto) {
     const item = await this.resource(actor, dto.resource_type, dto.resource_id);
     const signal =
-      dto.resource_type === 'shipment_incident'
+      dto.resource_type === 'dispute_case' || dto.resource_type === 'dispute_settlement'
+        ? this.disputeSignal(item as Dispute, this.org(actor), dto.resource_type)
+      : dto.resource_type === 'shipment_incident'
         ? this.incidentSignal(item as ShipmentIncident)
         : dto.resource_type === 'compliance_checklist'
         ? this.complianceSignal(item as ComplianceChecklist)
@@ -1007,7 +1061,7 @@ export class OperationsService {
         resource_type: signal.resource_type,
         resource_id: signal.resource_id,
       },
-      `${signal.resource_type}:${signal.resource_id}`,
+      this.signalKey(signal),
     );
   }
   async scorecards(actor: Actor, since?: string) {

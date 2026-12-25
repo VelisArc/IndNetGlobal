@@ -205,7 +205,18 @@ export default function DisputesPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (new URLSearchParams(window.location.search).get('order')) {
+    const params = new URLSearchParams(window.location.search);
+    const disputeId = params.get('dispute');
+    if (disputeId) {
+      let active = true;
+      setDetailLoading(true);
+      void apiGet<Dispute>(`/private/disputes/${encodeURIComponent(disputeId)}`)
+        .then(detail => { if (active) setSelected(detail); })
+        .catch(error => { if (active) toast.error(apiErrorMessage(error, 'Could not load this dispute')); })
+        .finally(() => { if (active) setDetailLoading(false); });
+      return () => { active = false; };
+    }
+    if (params.get('order')) {
       void openCreate();
     }
   }, [openCreate]);

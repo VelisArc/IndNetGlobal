@@ -548,7 +548,7 @@ export class DisputeService {
           title,
           body,
           priority: 'high',
-          action_data: { dispute_id: disputeId },
+          action_data: { dispute_id: disputeId, action: `/workspace/disputes?dispute=${disputeId}` },
         });
       }
     } catch (error) {
@@ -569,7 +569,7 @@ export class DisputeService {
           title: 'Dispute needs platform review',
           body: `${dispute.dispute_number}: ${dispute.product_name}`,
           priority: 'high',
-          action_data: { dispute_id: dispute.id },
+          action_data: { dispute_id: dispute.id, action: `/admin/disputes?dispute=${dispute.id}` },
         });
       }
     } catch (error) {

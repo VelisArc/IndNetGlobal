@@ -26,6 +26,8 @@ export const RESOURCE_TYPES = [
   'geo_lead',
   'compliance_checklist',
   'shipment_incident',
+  'dispute_case',
+  'dispute_settlement',
 ] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];

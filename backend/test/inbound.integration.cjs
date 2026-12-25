@@ -215,9 +215,14 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
       }),
       /available/,
     );
+    const reserved = await itemRepo.findOneBy({ id: item.id });
+    reserved.is_active = false;
+    await assert.rejects(itemRepo.save(reserved), /reserved stock/);
+    await itemRepo.update(item.id, { quantity_reserved: 0, quantity_available: Number(reserved.quantity_on_hand) });
     const deactivate = await itemRepo.findOneBy({ id: item.id });
     deactivate.is_active = false;
     await assert.rejects(itemRepo.save(deactivate), /incoming stock plans/);
+    await itemRepo.update(item.id, { quantity_reserved: 2, quantity_available: Number(reserved.quantity_on_hand) - 2 });
     const cancelPo = await db
       .getRepository(PurchaseOrder)
       .findOneBy({ id: po.id });
@@ -297,6 +302,15 @@ const { ApiKeyService } = require('../dist/auth/services/api-key.service');
     );
     assert.equal((await inbound.receipts(actor, a.id)).total, 1);
     assert.ok((await db.getRepository(InboundPlan).count()) > 0);
+    // Exercise the incoming-plan guard independently of the reservation guard.
+    const guardedItem = await itemRepo.save({ warehouse_id: warehouse.id, sku: 'GUARD',
+      name: 'Guard item', quantity_on_hand: 0, quantity_reserved: 0,
+      quantity_available: 0, quantity_on_order: 0 });
+    await inbound.create(actor, { warehouse_id: warehouse.id, item_id: guardedItem.id,
+      reference: 'Guard plan', expected_quantity: 1, expected_date: '2030-01-01' });
+    const guarded = await itemRepo.findOneBy({ id: guardedItem.id });
+    guarded.is_active = false;
+    await assert.rejects(itemRepo.save(guarded), /incoming stock plans/);
     console.log(
       'PASS inbound: atomic balances, partial/rejected receipts, linked lots, idempotency, PO allocations, supplier quality, legacy guards, tenant isolation, planner/Operations integration',
     );

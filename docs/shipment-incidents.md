@@ -14,6 +14,13 @@ audit log. Public tracking exposes milestone status and time only, since free
 text and locations can contain private addresses or notes. Ambiguous legacy
 tracking numbers return not found.
 
+Managers may set or clear an incident deadline when opening or updating it.
+The Operations reminder sweep sends one overdue notification to the active
+workspace assignee. Changing the deadline or assignee permits a new reminder.
+Unassigned incidents remain visible in Operations Center and receive no personal
+notification. Closed incidents are excluded. Reminder delivery follows the
+existing `OPERATIONS_REMINDERS_ENABLED` setting and runs every minute.
+
 The private API provides `GET /shipment-incidents`, `GET/PATCH
 /shipment-incidents/:id`, `POST /shipments/:id/incidents` and `POST
 /shipments/:id/reforecast`, relative to `/api/v1/private`. List accepts

@@ -14,6 +14,9 @@ const { OperationsService } = require('../dist/operations/operations.service');
 const { User } = require('../dist/iam/entities/user.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
 const { InboundPlan } = require('../dist/inbound/entities/inbound.entity');
+const { OperationsReminderService } = require('../dist/operations/operations-reminder.service');
+const { JobHealthService } = require('../dist/observability/job-health.service');
+const { Notification } = require('../dist/notifications/entities/notification.entity');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({
@@ -101,7 +104,14 @@ const { InboundPlan } = require('../dist/inbound/entities/inbound.entity');
       type: 'delay',
       description: 'Late',
       assignee_id: actor.id,
+      due_at: new Date(Date.now() - 60000).toISOString(),
     });
+    const reminders = new OperationsReminderService(db, new JobHealthService());
+    assert.equal((await reminders.run()).reminded, 1);
+    assert.equal((await reminders.run()).reminded, 0);
+    assert.equal(await db.getRepository(Notification).countBy({
+      user_id: actor.id, type: 'shipment_incident_overdue',
+    }), 1);
     await assert.rejects(
       incidents.create(org.id, actor.id, shipment.id, {
         type: 'delay',
@@ -131,7 +141,9 @@ const { InboundPlan } = require('../dist/inbound/entities/inbound.entity');
       version: 1,
       status: 'investigating',
       note: 'Carrier contacted',
+      due_at: new Date(Date.now() - 120000).toISOString(),
     });
+    assert.equal((await reminders.run()).reminded, 1);
     await assert.rejects(
       incidents.update(org.id, actor.id, incident.id, {
         version: 1,
@@ -152,6 +164,7 @@ const { InboundPlan } = require('../dist/inbound/entities/inbound.entity');
       3,
     );
     assert.equal((await ops.signals(actor)).totals.shipment_incident, 0);
+    assert.equal((await reminders.run()).reminded, 0);
     await assert.rejects(
       incidents.reforecast(org.id, actor.id, shipment.id, {
         estimated_delivery: new Date(Date.now() + 172800000).toISOString(),

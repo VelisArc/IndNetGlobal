@@ -15,6 +15,7 @@ export const RETURN_STATUSES = [
   'credited',
   'closed',
   'cancelled',
+  'recovered',
 ] as const;
 export type InboundReturnStatus = (typeof RETURN_STATUSES)[number];
 export const ACTIVE_RETURN_STATUSES = [
@@ -54,6 +55,7 @@ export type ReturnCreditStatus = (typeof RETURN_CREDIT_STATUSES)[number];
 
 @Entity('inbound_rma_returns')
 @Check('CHK_inbound_rma_return_quantity', 'returned_quantity > 0')
+@Check('CHK_inbound_rma_recovered_evidence', "status <> 'recovered' OR (stock_reversed = false AND reverse_movement_id IS NOT NULL AND credit_note_invoice_id IS NULL AND credit_status <> 'credited')")
 @Index('UQ_inbound_rma_return_number', ['organization_id', 'return_number'], {
   unique: true,
 })

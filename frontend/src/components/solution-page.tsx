@@ -24,6 +24,7 @@ interface SolutionWorkflow {
 }
 
 interface SolutionPageProps {
+  children?: ReactNode;
   eyebrow: string;
   title: string;
   description: string;
@@ -40,6 +41,7 @@ interface SolutionPageProps {
 }
 
 export function SolutionPage({
+  children,
   eyebrow,
   title,
   description,
@@ -121,6 +123,8 @@ export function SolutionPage({
           </div>
         </div>
       </section>
+
+      {children && <section className="section-compact bg-white"><div className="page-shell">{children}</div></section>}
 
       <section className="border-b border-border-light bg-white">
         <div className="page-shell grid grid-cols-2 gap-3 py-8 lg:grid-cols-4">

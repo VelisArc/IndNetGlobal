@@ -32,10 +32,10 @@ export class GeoEntity {
   @Column({ type: 'simple-json', nullable: true })
   boundary_geojson: any;
 
-  @Column({ nullable: true })
+  @Column({ type: 'float', nullable: true })
   center_lat: number;
 
-  @Column({ nullable: true })
+  @Column({ type: 'float', nullable: true })
   center_lng: number;
 
   @Column({ default: true })

@@ -3,6 +3,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { DocumentController } from './document.controller';
 import { PublicSignatureController } from './public-signature.controller';
 import { DocumentService } from './document.service';
+import { DocumentHold } from './entities/document-hold.entity';
+import { DocumentHoldService } from './document-hold.service';
+import { DocumentHoldController } from './document-hold.controller';
 import {
   Document,
   DocumentVersion,
@@ -23,6 +26,7 @@ import { User } from '../iam/entities/user.entity';
     EntitlementsModule,
     TypeOrmModule.forFeature([
       Document,
+      DocumentHold,
       DocumentVersion,
       DocumentAccess,
       ComplianceChecklist,
@@ -33,8 +37,8 @@ import { User } from '../iam/entities/user.entity';
       User,
     ]),
   ],
-  controllers: [DocumentController, PublicSignatureController],
-  providers: [DocumentService],
+  controllers: [DocumentController, PublicSignatureController, DocumentHoldController],
+  providers: [DocumentService, DocumentHoldService],
   exports: [DocumentService],
 })
 export class DocumentModule {}

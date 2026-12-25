@@ -1218,7 +1218,7 @@ export class InventoryService {
     if (!orgId) throw new NotFoundException('Workspace not found');
     page = Math.min(100000, Math.max(1, Math.trunc(page) || 1));
     const base = () => this.movementRepo.createQueryBuilder('m')
-      .innerJoin(Warehouse, 'w', 'CAST(w.id AS TEXT) = m.warehouse_id')
+      .innerJoin('m.warehouse', 'w')
       .where('w.organization_id = :orgId AND m.reference_type = :type', { orgId, type: 'transfer_order' });
     const count = await base().select('COUNT(DISTINCT m.reference)', 'total').getRawOne<{ total: string }>();
     const groups = await base().select('m.reference', 'reference').addSelect('MAX(m.created_at)', 'created_at')

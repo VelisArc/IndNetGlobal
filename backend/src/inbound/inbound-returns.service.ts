@@ -1,10 +1,11 @@
+import { ReceiptLotAllocation } from './entities/receipt-lot-allocation.entity';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Brackets, DataSource, EntityManager, In } from 'typeorm';
+import { Brackets, DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { createHash, randomUUID } from 'crypto';
 import {
   InboundEvent,
@@ -26,6 +27,7 @@ import {
   CreateReturnDto,
   DispatchReturnDto,
   ReturnQueryDto,
+  RecoverReturnDto,
   UpdateReturnDto,
 } from './dto';
 import {
@@ -509,9 +511,13 @@ export class InboundReturnsService {
           manager,
         );
 
+        const allocation = await manager.getRepository(ReceiptLotAllocation).findOne({
+          where: { organization_id: this.org(actor), receipt_id: receipt.id, revoked_at: IsNull() },
+        });
+        const effectiveLotId = receipt.lot_id || allocation?.lot_id;
         let lot: InventoryLot | null = null;
-        if (receipt.lot_id) {
-          lot = await this.lockLot(receipt.lot_id, item.id, manager);
+        if (effectiveLotId) {
+          lot = await this.lockLot(effectiveLotId, item.id, manager);
           if (!lot) {
             throw new ConflictException(
               'The inventory lot created by this receipt no longer exists; reconcile it manually before returning',
@@ -853,7 +859,7 @@ export class InboundReturnsService {
     await this.db.transaction(async (manager) => {
       const record = await this.getReturn(actor, id, manager, true);
       this.assertVersion(record, dto.version);
-      if (['closed', 'cancelled'].includes(record.status)) {
+      if (['closed', 'cancelled', 'recovered'].includes(record.status)) {
         throw new ConflictException(
           'Closed or cancelled return records are immutable',
         );
@@ -955,7 +961,7 @@ export class InboundReturnsService {
         const current = await this.getReturn(actor, id, manager, true);
         this.assertVersion(current, dto.version);
         if (
-          current.status === 'cancelled' ||
+          ['cancelled', 'recovered'].includes(current.status) ||
           current.return_type === 'receipt_reversal'
         ) {
           throw new ConflictException(
@@ -1129,7 +1135,7 @@ export class InboundReturnsService {
     await this.db.transaction(async (manager) => {
       const record = await this.getReturn(actor, id, manager, true);
       this.assertVersion(record, dto.version);
-      if (record.status === 'closed' || record.status === 'cancelled') {
+      if (['closed', 'cancelled', 'recovered'].includes(record.status)) {
         throw new ConflictException(
           `Return is already '${record.status}'`,
         );
@@ -1162,170 +1168,206 @@ export class InboundReturnsService {
     return this.detail(actor, id);
   }
 
+  private async restoreReturnStock(
+    manager: EntityManager, actor: Actor, record: InboundReturn,
+    reason: string, mode: 'cancelled' | 'recovered',
+  ) {
+    const qtyUnits = stockUnits(record.returned_quantity);
+    if (!record.stock_reversed || !Number.isSafeInteger(qtyUnits) || qtyUnits <= 0) {
+      throw new ConflictException('This return has no stock movement to restore');
+    }
+    // Receipt creation takes the receipt lock before the plan lock as well.
+    await this.lockReceipt(actor, record.receipt_id, manager);
+    const plan = await this.lockPlan(actor, record.plan_id, manager);
+    let po: PurchaseOrder | null = null;
+    let line: OrderItem | null = null;
+    if (record.purchase_order_id) {
+      po = await this.lockPo(actor, record.purchase_order_id, manager);
+      if (['closed', 'cancelled', 'rejected'].includes(po.status)) {
+        throw new ConflictException('The linked purchase order is closed or cancelled; reconcile it before restoring stock');
+      }
+      if (record.order_line_id) {
+        line = await manager.getRepository(OrderItem).findOne({
+          where: { id: record.order_line_id, purchase_order_id: po.id },
+        });
+        if (!line) throw new NotFoundException('Linked purchase order line not found');
+        if (stockUnits(line.received_quantity || 0) + qtyUnits > stockUnits(line.quantity)) {
+          throw new ConflictException('The purchase order line already received replacement units');
+        }
+      }
+    }
+    const item = await this.lockItem(
+      actor,
+      record.item_id,
+      record.warehouse_id,
+      manager,
+    );
+
+    // If this return reopened the incoming commitment, ensure no subsequent
+    // receipt has already consumed that reopened capacity before restoring.
+    if (record.reopen_commitment) {
+      if (plan.status === 'cancelled') {
+        throw new ConflictException('The incoming plan was cancelled; reconcile it before restoring stock');
+      }
+      const nextAccepted = stockUnits(plan.accepted_quantity) + qtyUnits;
+      if (nextAccepted > stockUnits(plan.expected_quantity)) {
+        throw new ConflictException(
+          'A replacement receipt or plan edit consumed the reopened quantity; cannot cancel automatically',
+        );
+      }
+      if (
+        line &&
+        stockUnits(line.received_quantity || 0) + qtyUnits >
+          stockUnits(line.quantity)
+      ) {
+        throw new ConflictException(
+          'PO line already received replacement units; cannot cancel this return automatically',
+        );
+      }
+      // Trigger-safe ordering: raise plan.accepted_quantity FIRST (lowering
+      // required on-order commitment), THEN decrement item.quantity_on_order.
+      const nextStatus =
+        nextAccepted === stockUnits(plan.expected_quantity)
+          ? 'received'
+          : nextAccepted > 0
+            ? 'partial'
+            : 'expected';
+      const restoredPlan = await manager.getRepository(InboundPlan).update(
+        {
+          id: plan.id,
+          organization_id: this.org(actor),
+          version: plan.version,
+        },
+        {
+          accepted_quantity: stockQuantity(nextAccepted),
+          status: nextStatus,
+          completed_at: nextStatus === 'received' ? new Date() : null,
+          version: plan.version + 1,
+        },
+      );
+      if (restoredPlan.affected !== 1) throw new ConflictException('Incoming plan changed concurrently');
+    }
+
+    if (record.stock_reversed) {
+      await this.updateItemBalances(
+        manager,
+        item,
+        qtyUnits,
+        record.reopen_commitment ? -qtyUnits : 0,
+      );
+      if (record.lot_id) {
+        const lot = await this.lockLot(record.lot_id, item.id, manager);
+        if (!lot) {
+          throw new ConflictException('The original receipt lot is missing; reconcile it before cancelling');
+        }
+        if (lot.expiry_date && new Date(lot.expiry_date).toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) {
+          throw new ConflictException('The receipt lot has expired; reconcile it through an appropriate stock adjustment');
+        }
+        const restoredLot = stockUnits(lot.quantity) + qtyUnits;
+        if (restoredLot > stockUnits(MAX_STOCK_QUANTITY)) {
+          throw new ConflictException('Restored lot quantity exceeds supported capacity');
+        }
+        await manager.getRepository(InventoryLot).update(lot.id, {
+          quantity: stockQuantity(restoredLot),
+        });
+      }
+    }
+
+    if (line && po) {
+      const restored = stockUnits(line.received_quantity || 0) + qtyUnits;
+      await manager.getRepository(OrderItem).update(line.id, {
+        received_quantity: Number(stockQuantity(restored)),
+        status:
+          restored >= stockUnits(line.quantity)
+            ? 'received'
+            : restored > 0
+              ? 'partially_received'
+              : 'pending',
+      });
+      if (record.reopen_commitment && po.status === 'acknowledged') {
+        const remainingLines = await manager
+          .getRepository(OrderItem)
+          .createQueryBuilder('l')
+          .where(
+            'l.purchase_order_id = :po AND COALESCE(l.received_quantity, 0) < l.quantity',
+            { po: po.id },
+          )
+          .getCount();
+        if (!remainingLines) {
+          await manager.getRepository(PurchaseOrder).update(po.id, {
+            status: 'received',
+          });
+        }
+      }
+    }
+
+    const reverseMovement = await manager
+      .getRepository(InventoryMovement)
+      .save({
+        item_id: item.id,
+        warehouse_id: item.warehouse_id,
+        movement_type: 'in',
+        quantity: record.returned_quantity,
+        reference: record.return_number,
+        reference_type: mode === 'recovered' ? 'inbound_return_recovery' : 'inbound_return_cancel',
+        notes: `${mode === 'recovered' ? 'Recovered' : 'Cancelled'} return: ${reason}`.slice(0, 2000),
+        performed_by: actor.id,
+        status: 'completed',
+      });
+    return { reverseMovement, plan };
+  }
+
   async cancel(actor: Actor, id: string, dto: CancelReturnDto) {
     await this.db.transaction(async (manager) => {
       const record = await this.getReturn(actor, id, manager, true);
       if (record.status === 'cancelled') return;
       this.assertVersion(record, dto.version);
       if (record.status !== 'requested') {
-        throw new ConflictException(
-          `Only requested returns before dispatch may be cancelled (current status: ${record.status})`,
-        );
+        throw new ConflictException('Only requested returns before dispatch may be cancelled');
       }
-      if (record.credit_note_invoice_id) {
-        throw new ConflictException(
-          'Cannot cancel a return with a linked credit note',
-        );
+      if (record.credit_note_invoice_id || record.credit_status === 'credited') {
+        throw new ConflictException('Cannot cancel a return with a linked credit note');
       }
-
-      const qtyUnits = stockUnits(record.returned_quantity);
-      const plan = await this.lockPlan(actor, record.plan_id, manager);
-      let po: PurchaseOrder | null = null;
-      let line: OrderItem | null = null;
-      if (record.purchase_order_id) {
-        po = await this.lockPo(actor, record.purchase_order_id, manager);
-        if (record.order_line_id) {
-          line = await manager.getRepository(OrderItem).findOne({
-            where: { id: record.order_line_id, purchase_order_id: po.id },
-          });
-        }
-      }
-      const item = await this.lockItem(
-        actor,
-        record.item_id,
-        record.warehouse_id,
-        manager,
-      );
-
-      // If this return reopened the incoming commitment, ensure no subsequent
-      // receipt has already consumed that reopened capacity before restoring.
-      if (record.reopen_commitment) {
-        const nextAccepted = stockUnits(plan.accepted_quantity) + qtyUnits;
-        if (nextAccepted > stockUnits(plan.expected_quantity)) {
-          throw new ConflictException(
-            'A replacement receipt or plan edit consumed the reopened quantity; cannot cancel automatically',
-          );
-        }
-        if (
-          line &&
-          stockUnits(line.received_quantity || 0) + qtyUnits >
-            stockUnits(line.quantity)
-        ) {
-          throw new ConflictException(
-            'PO line already received replacement units; cannot cancel this return automatically',
-          );
-        }
-        // Trigger-safe ordering: raise plan.accepted_quantity FIRST (lowering
-        // required on-order commitment), THEN decrement item.quantity_on_order.
-        const nextStatus =
-          nextAccepted === stockUnits(plan.expected_quantity)
-            ? 'received'
-            : nextAccepted > 0
-              ? 'partial'
-              : 'expected';
-        await manager.getRepository(InboundPlan).update(
-          {
-            id: plan.id,
-            organization_id: this.org(actor),
-            version: plan.version,
-          },
-          {
-            accepted_quantity: stockQuantity(nextAccepted),
-            status: nextStatus,
-            completed_at: nextStatus === 'received' ? new Date() : null,
-            version: plan.version + 1,
-          },
-        );
-      }
-
-      if (record.stock_reversed) {
-        await this.updateItemBalances(
-          manager,
-          item,
-          qtyUnits,
-          record.reopen_commitment ? -qtyUnits : 0,
-        );
-        if (record.lot_id) {
-          const lot = await this.lockLot(record.lot_id, item.id, manager);
-          if (!lot) {
-            throw new ConflictException('The original receipt lot is missing; reconcile it before cancelling');
-          }
-          const restoredLot = stockUnits(lot.quantity) + qtyUnits;
-          if (restoredLot > stockUnits(MAX_STOCK_QUANTITY)) {
-            throw new ConflictException('Restored lot quantity exceeds supported capacity');
-          }
-          await manager.getRepository(InventoryLot).update(lot.id, {
-            quantity: stockQuantity(restoredLot),
-          });
-        }
-      }
-
-      if (line && po) {
-        const restored = stockUnits(line.received_quantity || 0) + qtyUnits;
-        await manager.getRepository(OrderItem).update(line.id, {
-          received_quantity: Number(stockQuantity(restored)),
-          status:
-            restored >= stockUnits(line.quantity)
-              ? 'received'
-              : restored > 0
-                ? 'partially_received'
-                : 'pending',
-        });
-        if (record.reopen_commitment && po.status === 'acknowledged') {
-          const remainingLines = await manager
-            .getRepository(OrderItem)
-            .createQueryBuilder('l')
-            .where(
-              'l.purchase_order_id = :po AND COALESCE(l.received_quantity, 0) < l.quantity',
-              { po: po.id },
-            )
-            .getCount();
-          if (!remainingLines) {
-            await manager.getRepository(PurchaseOrder).update(po.id, {
-              status: 'received',
-            });
-          }
-        }
-      }
-
-      const reverseMovement = await manager
-        .getRepository(InventoryMovement)
-        .save({
-          item_id: item.id,
-          warehouse_id: item.warehouse_id,
-          movement_type: 'in',
-          quantity: record.returned_quantity,
-          reference: record.return_number,
-          reference_type: 'inbound_return_cancel',
-          notes: `Cancelled return: ${dto.reason}`.slice(0, 2000),
-          performed_by: actor.id,
-          status: 'completed',
-        });
-
+      const { reverseMovement, plan } = await this.restoreReturnStock(manager, actor, record, dto.reason, 'cancelled');
       await this.updateReturn(manager, record, {
-        status: 'cancelled',
-        cancellation_reason: dto.reason,
-        stock_reversed: false,
-        reverse_movement_id: reverseMovement.id,
-        closed_at: new Date(),
+        status: 'cancelled', cancellation_reason: dto.reason, stock_reversed: false,
+        reverse_movement_id: reverseMovement.id, closed_at: new Date(),
+        credit_status: record.credit_status === 'pending_claim' ? 'waived' : record.credit_status,
       });
+      await this.addEvent(manager, actor, record.id, 'cancelled',
+        `Return cancelled before dispatch; stock restored. Reason: ${dto.reason}`,
+        { reverse_movement_id: reverseMovement.id });
+      await this.addPlanEvent(manager, actor, plan.id, 'return_cancelled',
+        `${record.return_number} cancelled; stock restored`, { return_id: record.id });
+    });
+    return this.detail(actor, id);
+  }
 
-      await this.addEvent(
-        manager,
-        actor,
-        record.id,
-        'cancelled',
-        `Return cancelled before dispatch; stock and lot restored. Reason: ${dto.reason}`,
-        { reverse_movement_id: reverseMovement.id },
-      );
-      await this.addPlanEvent(
-        manager,
-        actor,
-        plan.id,
-        'return_cancelled',
-        `${record.return_number} cancelled; ${record.returned_quantity} ${record.unit || 'units'} restored to stock`,
-        { return_id: record.id, return_number: record.return_number },
-      );
+  async recover(actor: Actor, id: string, dto: RecoverReturnDto) {
+    if (dto.physical_return_confirmed !== true || dto.no_credit_confirmed !== true ||
+        typeof dto.reason !== 'string' || dto.reason.trim().length < 3) {
+      throw new BadRequestException('Confirm physical receipt, absence of credit, and provide a reason');
+    }
+    await this.db.transaction(async (manager) => {
+      const record = await this.getReturn(actor, id, manager, true);
+      if (record.status === 'recovered') return;
+      this.assertVersion(record, dto.version);
+      if (record.return_type !== 'supplier_return' || !['dispatched', 'acknowledged'].includes(record.status)) {
+        throw new ConflictException('Only dispatched or acknowledged supplier returns can be recovered');
+      }
+      if (record.credit_note_invoice_id || record.credit_status === 'credited') {
+        throw new ConflictException('Reverse the linked credit note through finance before reconciling this return');
+      }
+      const { reverseMovement, plan } = await this.restoreReturnStock(manager, actor, record, dto.reason.trim(), 'recovered');
+      await this.updateReturn(manager, record, {
+        status: 'recovered', stock_reversed: false, reverse_movement_id: reverseMovement.id,
+        closed_at: new Date(), credit_status: record.credit_status === 'pending_claim' ? 'waived' : record.credit_status,
+      });
+      await this.addEvent(manager, actor, record.id, 'recovered',
+        `Goods returned from supplier and restored to stock. Reason: ${dto.reason.trim()}`,
+        { reverse_movement_id: reverseMovement.id, physical_return_confirmed: true, no_credit_confirmed: true });
+      await this.addPlanEvent(manager, actor, plan.id, 'return_recovered',
+        `${record.return_number} recovered; stock restored`, { return_id: record.id });
     });
     return this.detail(actor, id);
   }

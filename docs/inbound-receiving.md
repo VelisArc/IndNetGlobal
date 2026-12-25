@@ -47,7 +47,8 @@ Expired stock and future manufacturing dates cannot be accepted. Receipt-specifi
 lot rows remain separate even when supplier lot references repeat.
 
 Receipt rows are immutable. This release does not provide retroactive lot
-allocation or supplier-return stock reversals. Do not use the existing standalone
+allocation. Supplier-return recovery is available under the conditions described
+below. Do not use the existing standalone
 lot-create stock-in API merely to annotate stock that was already received.
 
 Quality rejections can create one linked Operations investigation per incoming
@@ -115,4 +116,41 @@ them. Legacy invoices without order line references require manual review.
 
 The PostgreSQL migration widens invoice balances to two decimal places and
 indexes purchase-order receipt lookups. Existing balances retain their values.
-Supplier return reversals and retrospective stock reconciliation remain separate workflows.
+### Allocate a lot to an existing receipt
+
+From an incoming plan's receipt history, a purchasing administrator can assign
+the full accepted quantity of an originally untracked receipt to a new lot.
+The operator must confirm the goods are physically present and record a reason.
+The service checks that enough untracked on-hand stock exists and creates a
+separate allocation record without changing aggregate stock or the immutable
+receipt. Receipts with active returns or an original lot cannot be allocated.
+Subsequent returns use the allocated lot and enforce its remaining quantity.
+
+An allocation may be revoked with a reason if its lot quantity is unchanged and
+there are no active returns. Revocation zeros the lot without changing on-hand
+stock and preserves the history. A corrected allocation uses a new lot number.
+The revocation request identifies the allocation so a delayed retry cannot
+revoke its replacement.
+
+The private endpoints are `GET` and `POST`
+`/private/inbound/receipts/:id/lot-allocations`, and
+`POST /private/inbound/receipts/:id/lot-allocations/revoke`. Placement requires
+a UUID `client_request_id`, `lot_number`, `reason` and
+`physical_stock_confirmed: true`, with optional batch and date fields.
+Revocation requires `allocation_id` and `reason`. Reuse the same request UUID
+and payload when retrying placement.
+
+### Recovery of dispatched supplier returns
+
+When a supplier sends the full quantity back in usable condition, an authorized
+workspace member can record recovery from the return detail panel. The member
+must confirm physical receipt and that no credit was issued, and provide a
+reason. `POST /private/inbound/returns/:id/recover` accepts the current version
+and both confirmations. Recovery records a compensating stock movement and
+history, restores the original lot and any reopened commitment and PO line,
+and waives an unissued credit claim. Retries do not restore stock twice.
+
+Recovery is limited to dispatched or acknowledged supplier returns. Linked
+credit notes, expired or missing lots, closed purchase orders, cancelled plans,
+and replacement quantities already consumed require reconciliation first.
+Partial physical recoveries are not supported by this operation.

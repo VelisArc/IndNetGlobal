@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Brackets, DataSource, EntityManager, In } from 'typeorm';
 import { createHash } from 'crypto';
+import { ReceiptLotAllocation } from './entities/receipt-lot-allocation.entity';
 import {
   InboundEvent,
   InboundPlan,
@@ -967,7 +968,18 @@ export class InboundService {
         skip: (page - 1) * 25,
       });
     const returnedByReceipt = new Map<string, number>();
+    const allocationByReceipt = new Map<string, ReceiptLotAllocation>();
+    const lotById = new Map<string, InventoryLot>();
     if (items.length) {
+      const allocations = await this.db.getRepository(ReceiptLotAllocation).createQueryBuilder('a')
+        .where('a.organization_id = :org AND a.receipt_id IN (:...ids) AND a.revoked_at IS NULL', {
+          org: this.org(actor), ids: items.map(r => r.id),
+        }).getMany();
+      for (const allocation of allocations) allocationByReceipt.set(allocation.receipt_id, allocation);
+      if (allocations.length) {
+        const lots = await this.db.getRepository(InventoryLot).findBy({ id: In(allocations.map(a => a.lot_id)) });
+        for (const lot of lots) lotById.set(lot.id, lot);
+      }
       const returnRows = await this.db
         .getRepository(InboundReturn)
         .createQueryBuilder('ret')
@@ -993,6 +1005,9 @@ export class InboundService {
         const acceptedUnits = stockUnits(receipt.accepted_quantity);
         return {
           ...receipt,
+          lot_allocation: allocationByReceipt.has(receipt.id)
+            ? { ...allocationByReceipt.get(receipt.id), lot: lotById.get(allocationByReceipt.get(receipt.id).lot_id) || null }
+            : null,
           returned_quantity: stockQuantity(returnedUnits),
           net_accepted_quantity: stockQuantity(
             Math.max(0, acceptedUnits - returnedUnits),

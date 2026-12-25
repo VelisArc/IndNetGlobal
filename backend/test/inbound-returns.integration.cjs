@@ -8,6 +8,9 @@ const {
 const {
   InboundReturnsAndDunning20261225180000,
 } = require('../dist/migrations/20261225180000-InboundReturnsAndDunning');
+const { ReturnRecovery20261227090000 } = require('../dist/migrations/20261227090000-ReturnRecovery');
+const { ReceiptLotAllocations20261227100000 } = require('../dist/migrations/20261227100000-ReceiptLotAllocations');
+const { ReceiptLotAllocationService } = require('../dist/inbound/receipt-lot-allocation.service');
 const { InboundService } = require('../dist/inbound/inbound.service');
 const {
   InboundReturnsService,
@@ -53,6 +56,8 @@ const {
     migrations: [
       InboundReceiving20261113180000,
       InboundReturnsAndDunning20261225180000,
+      ReturnRecovery20261227090000,
+      ReceiptLotAllocations20261227100000,
     ],
   });
   new InventoryConsistencySubscriber(db);
@@ -333,6 +338,36 @@ const {
     assert.ok(exported.content.includes('RMA-'));
     assert.equal(exported.count, 2);
 
+    // A dispatched return can be recovered only after physical receipt and
+    // confirmation that no credit was issued. Replays must not add stock twice.
+    const beforeRecovery = await itemRepo.findOneBy({ id: item.id });
+    let recovery = (await returns.create(actor, {
+      receipt_id: receipt.id, client_request_id: randomUUID(), returned_quantity: 2,
+      return_type: 'supplier_return', reopen_commitment: true, expect_credit: true,
+      reason_category: 'quality_failure', reason_notes: 'Supplier requested return',
+    })).return_record;
+    recovery = await returns.dispatch(actor, recovery.id, { version: recovery.version });
+    const confirmation = {
+      version: recovery.version, reason: 'Supplier returned both usable units',
+      physical_return_confirmed: true, no_credit_confirmed: true,
+    };
+    await assert.rejects(returns.recover(outsider, recovery.id, confirmation), /not found/i);
+    await assert.rejects(returns.recover(actor, recovery.id, { ...confirmation, no_credit_confirmed: false }));
+    recovery = await returns.recover(actor, recovery.id, confirmation);
+    assert.equal(recovery.status, 'recovered');
+    assert.equal(recovery.credit_status, 'waived');
+    assert.equal(recovery.stock_reversed, false);
+    await returns.recover(actor, recovery.id, confirmation);
+    bal = await itemRepo.findOneBy({ id: item.id });
+    assert.equal(Number(bal.quantity_on_hand), 9);
+    assert.equal(Number(bal.quantity_reserved), 2);
+    assert.equal(Number(bal.quantity_on_order), Number(beforeRecovery.quantity_on_order));
+    assert.equal(Number((await db.getRepository(InventoryLot).findOneBy({ id: receipt.lot_id })).quantity), 7);
+    assert.equal(Number((await db.getRepository(OrderItem).findOneBy({ id: poLine.id })).received_quantity), 7);
+    const recoveredMatch = await procurement.performThreeWayMatch(org.id, po.id);
+    assert.equal(recoveredMatch.lines[0].returned, 3);
+    await assert.rejects(returns.recover(actor, closed.id, { ...confirmation, version: closed.version }));
+
     // 11. Payments: FX CRUD, recurring schedule CRUD, dunning persistence & notifications, currency summary
     await payments.upsertExchangeRate(
       org.id,
@@ -415,6 +450,45 @@ const {
     assert.ok(
       movements.some((m) => m.reference_type === 'inbound_return_cancel'),
     );
+
+    // Assign an existing untracked receipt without increasing aggregate stock.
+    const extraPlan = await inbound.create(actor, {
+      warehouse_id: warehouse.id, item_id: item.id, reference: 'ASN-LOT-RECON',
+      expected_quantity: 2, expected_date: '2026-12-01',
+    });
+    const extra = (await inbound.receive(actor, extraPlan.id, {
+      version: extraPlan.version, client_request_id: randomUUID(), accepted_quantity: 2, rejected_quantity: 0,
+    })).receipt;
+    const allocations = new ReceiptLotAllocationService(db);
+    const request = { client_request_id: randomUUID(), lot_number: 'RECON-1',
+      reason: 'Verified original delivery labels', physical_stock_confirmed: true };
+    const before = Number((await itemRepo.findOneBy({ id: item.id })).quantity_on_hand);
+    await assert.rejects(allocations.allocate(outsider, extra.id, request));
+    await assert.rejects(allocations.allocate(actor, extra.id, { ...request, physical_stock_confirmed: false }));
+    const allocation = await allocations.allocate(actor, extra.id, request);
+    assert.equal((await allocations.allocate(actor, extra.id, request)).id, allocation.id);
+    assert.equal(Number((await itemRepo.findOneBy({ id: item.id })).quantity_on_hand), before);
+    assert.equal((await inbound.receipts(actor, extraPlan.id)).items[0].lot_allocation.lot.lot_number, 'RECON-1');
+    const allocatedReturn = (await returns.create(actor, {
+      receipt_id: extra.id, client_request_id: randomUUID(), returned_quantity: 1,
+      return_type: 'supplier_return', reopen_commitment: false, expect_credit: false,
+      reason_category: 'quality_failure', reason_notes: 'One unit failed inspection',
+    })).return_record;
+    assert.equal(allocatedReturn.lot_id, allocation.lot_id);
+    await assert.rejects(allocations.revoke(actor, extra.id, allocation.id, 'Incorrect label'));
+    await returns.cancel(actor, allocatedReturn.id, { version: allocatedReturn.version, reason: 'Inspection corrected' });
+    await allocations.revoke(actor, extra.id, allocation.id, 'Correcting lot label');
+    assert.equal(Number((await db.getRepository(InventoryLot).findOneBy({ id: allocation.lot_id })).quantity), 0);
+    const replacement = await allocations.allocate(actor, extra.id, {
+      ...request, client_request_id: randomUUID(), lot_number: 'RECON-2',
+    });
+    assert.notEqual(replacement.lot_id, allocation.lot_id);
+    await allocations.revoke(actor, extra.id, allocation.id, 'Retry earlier revocation');
+    assert.equal(Number((await db.getRepository(InventoryLot).findOneBy({ id: replacement.lot_id })).quantity), 2);
+    assert.equal((await allocations.history(actor, extra.id)).length, 2);
+    if (db.options.type === 'postgres') {
+      await assert.rejects(db.query('DELETE FROM inbound_receipt_lot_allocations WHERE id = $1', [allocation.id]));
+    }
 
     console.log('Inbound returns & full expansion integration passed (' + db.options.type + ')');
   } finally {

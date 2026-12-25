@@ -33,7 +33,7 @@ function StatusPill({ status }: { status: string }) {
   const color =
     status === "credited" || status === "closed"
       ? "bg-green-50 text-green-700"
-      : status === "cancelled"
+      : status === "cancelled" || status === "recovered"
         ? "bg-slate-200 text-slate-600"
         : status === "dispatched" || status === "acknowledged"
           ? "bg-blue-50 text-blue-700"
@@ -88,12 +88,14 @@ export function InboundReturnsPanel({
   const [detailOpen, setDetailOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const [actionModal, setActionModal] = useState<
-    "" | "dispatch" | "ack" | "credit" | "cancel" | "close"
+    "" | "dispatch" | "ack" | "credit" | "cancel" | "close" | "recover"
   >("");
   const [carrier, setCarrier] = useState("");
   const [tracking, setTracking] = useState("");
   const [rmaRef, setRmaRef] = useState("");
   const [notes, setNotes] = useState("");
+  const [physicalConfirmed, setPhysicalConfirmed] = useState(false);
+  const [noCreditConfirmed, setNoCreditConfirmed] = useState(false);
   const [invoiceId, setInvoiceId] = useState("");
   const [creditAmount, setCreditAmount] = useState("");
   const [invoices, setInvoices] = useState<
@@ -238,6 +240,12 @@ export function InboundReturnsPanel({
           reason: notes,
         });
         toast.success("Return cancelled and stock restored");
+      } else if (kind === "recover") {
+        await apiPost(`${BASE}/returns/${detail.id}/recover`, {
+          version: detail.version, reason: notes,
+          physical_return_confirmed: physicalConfirmed, no_credit_confirmed: noCreditConfirmed,
+        });
+        toast.success("Returned goods restored to stock");
       }
       setActionModal("");
       await openDetail(detail.id);
@@ -341,6 +349,7 @@ export function InboundReturnsPanel({
               "credited",
               "closed",
               "cancelled",
+              "recovered",
             ].map((s) => (
               <option key={s} value={s}>
                 {s.replace(/\b\w/g, (c) => c.toUpperCase())}
@@ -546,7 +555,7 @@ export function InboundReturnsPanel({
             </div>
             <p className="whitespace-pre-wrap text-sm">{detail.reason_notes}</p>
 
-            {writable && detail.status !== "cancelled" && (
+            {writable && !["cancelled", "recovered"].includes(detail.status) && (
               <div className="flex flex-wrap gap-2">
                 {detail.status === "requested" && (
                   <Button
@@ -572,7 +581,7 @@ export function InboundReturnsPanel({
                     Supplier acknowledged
                   </Button>
                 )}
-                {!detail.credit_note_invoice_id && (
+                {!detail.credit_note_invoice_id && detail.return_type === "supplier_return" && (
                   <Button variant="outline" onClick={() => void openCreditModal()}>
                     Issue / link credit note
                   </Button>
@@ -599,6 +608,14 @@ export function InboundReturnsPanel({
                     >
                       Cancel & restore stock
                     </Button>
+                  )}
+                {detail.return_type === "supplier_return" &&
+                  ["dispatched", "acknowledged"].includes(detail.status) &&
+                  !detail.credit_note_invoice_id && (
+                    <Button variant="outline" onClick={() => {
+                      setNotes(""); setPhysicalConfirmed(false); setNoCreditConfirmed(false);
+                      setActionModal("recover");
+                    }}>Record goods returned to stock</Button>
                   )}
                 {returnIsOpen(detail) && (
                   <Button
@@ -738,6 +755,20 @@ export function InboundReturnsPanel({
           >
             Confirm cancellation
           </Button>
+        </div>
+      </Modal>
+      <Modal isOpen={actionModal === "recover"} onClose={() => !busy && setActionModal("")}
+        title="Recover dispatched goods">
+        <div className="space-y-3">
+          <p className="text-sm text-text-muted">Restore the full return quantity and its lot after physical receipt. Replacement receipts and linked credit notes can prevent recovery.</p>
+          <Input label="Recovery reason" minLength={3} maxLength={2000} value={notes}
+            onChange={e => setNotes(e.target.value)} />
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={physicalConfirmed}
+            onChange={e => setPhysicalConfirmed(e.target.checked)} /> The full quantity was physically received and is usable.</label>
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={noCreditConfirmed}
+            onChange={e => setNoCreditConfirmed(e.target.checked)} /> No supplier credit was issued for this return.</label>
+          <Button isLoading={busy === "recover"} disabled={notes.trim().length < 3 || !physicalConfirmed || !noCreditConfirmed}
+            onClick={() => void runAction("recover")}>Confirm stock recovery</Button>
         </div>
       </Modal>
     </div>

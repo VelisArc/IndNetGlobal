@@ -32,6 +32,7 @@ import type { WorkflowEntry } from "@/lib/workflow";
 import { useAuthStore } from "@/stores/auth-store";
 import { InboundPlanForm } from "@/components/inbound-plan-form";
 import { InboundReceiptForm } from "@/components/inbound-receipt-form";
+import { ReceiptLotAllocationModal } from "@/components/receipt-lot-allocation";
 import { InboundReturnForm } from "@/components/inbound-return-form";
 import { InboundReturnsPanel } from "@/components/inbound-returns-panel";
 import { BulkImportModal } from "@/components/bulk-import-modal";
@@ -86,6 +87,7 @@ export default function InboundPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [detail, setDetail] = useState<InboundPlan | null>(null);
+  const [allocationTarget, setAllocationTarget] = useState<InboundReceipt | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [receipts, setReceipts] = useState<Page<InboundReceipt>>({
@@ -928,8 +930,19 @@ export default function InboundPage() {
                                       : ""}
                                   </p>
                                 )}
+                                {receipt.lot_allocation && (
+                                  <p className="mt-2 text-xs font-medium text-primary-700">
+                                    Allocated lot {receipt.lot_allocation.lot?.lot_number || receipt.lot_allocation.lot_id}
+                                  </p>
+                                )}
                               </td>
                               <td className="p-3">
+                                {writable && !receipt.lot_id && Number(receipt.accepted_quantity) > 0 && (
+                                  <Button size="sm" variant="outline" disabled={!!busy}
+                                    onClick={() => setAllocationTarget(receipt)}>
+                                    {receipt.lot_allocation ? "Manage lot" : "Allocate lot"}
+                                  </Button>
+                                )}
                                 {returned > 0 && (
                                   <p className="mb-1 text-xs font-medium text-amber-700">
                                     {stockNumber(returned)} returned
@@ -1073,6 +1086,11 @@ export default function InboundPage() {
           </Button>
         </div>
       </Modal>
+      {allocationTarget && detail && (
+        <ReceiptLotAllocationModal key={allocationTarget.id} receipt={allocationTarget}
+          onClose={() => setAllocationTarget(null)}
+          onSaved={async () => { await open(detail.id); await reload(); }} />
+      )}
       <Modal
         isOpen={!!returnTarget && !!detail}
         onClose={() => {

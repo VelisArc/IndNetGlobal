@@ -35,6 +35,19 @@ import type {
 import { MAX_STOCK_QUANTITY } from '../utils/quantity.util';
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+export class AllocateReceiptLotDto {
+  @IsUUID() client_request_id: string;
+  @Transform(trim) @IsString() @MinLength(1) @MaxLength(100) lot_number: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(100) batch_number?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({ strict: true }) manufacturing_date?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsDateString({ strict: true }) expiry_date?: string;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
+  @IsBoolean() physical_stock_confirmed: boolean;
+}
+export class RevokeReceiptLotDto {
+  @IsUUID() allocation_id: string;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
+}
 export class CreateInboundDto {
   @IsUUID() warehouse_id: string;
   @IsUUID() item_id: string;
@@ -232,6 +245,13 @@ export class CloseReturnDto {
 export class CancelReturnDto {
   @IsInt() @Min(1) version: number;
   @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
+}
+
+export class RecoverReturnDto {
+  @IsInt() @Min(1) version: number;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
+  @IsBoolean() physical_return_confirmed: boolean;
+  @IsBoolean() no_credit_confirmed: boolean;
 }
 
 export class ReturnQueryDto {

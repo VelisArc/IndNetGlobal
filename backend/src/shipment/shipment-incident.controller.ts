@@ -69,6 +69,7 @@ export class ShipmentIncidentController {
       type?: string;
       description?: string;
       assignee_id?: string | null;
+      due_at?: string | null;
     },
   ) {
     return this.incidents.create(
@@ -89,6 +90,7 @@ export class ShipmentIncidentController {
       version?: number;
       status?: string;
       assignee_id?: string | null;
+      due_at?: string | null;
       note?: string;
     },
   ) {

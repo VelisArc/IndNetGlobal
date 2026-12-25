@@ -184,6 +184,7 @@ export class ShipmentIncidentService {
       type?: string;
       description?: string;
       assignee_id?: string | null;
+      due_at?: string | null;
     },
   ) {
     this.workspace(org);
@@ -193,6 +194,7 @@ export class ShipmentIncidentService {
       required: true,
       max: 4000,
     });
+    const dueAt = input.due_at == null ? null : requireDate(input.due_at, 'due_at');
     try {
       return await this.db.transaction(async (manager) => {
         const shipment = await this.lock(manager, Shipment, {
@@ -229,6 +231,7 @@ export class ShipmentIncidentService {
             status: 'open',
             description,
             assignee_id: input.assignee_id || null,
+            due_at: dueAt,
             created_by: actor,
           }),
         );
@@ -243,6 +246,7 @@ export class ShipmentIncidentService {
             shipment_id: shipment.id,
             type: incident.type,
             assignee_id: incident.assignee_id,
+            due_at: incident.due_at,
           },
         );
         return incident;
@@ -265,6 +269,7 @@ export class ShipmentIncidentService {
       version?: number;
       status?: string;
       assignee_id?: string | null;
+      due_at?: string | null;
       note?: string;
     },
   ) {
@@ -297,10 +302,16 @@ export class ShipmentIncidentService {
       const before = {
         status: incident.status,
         assignee_id: incident.assignee_id,
+        due_at: incident.due_at,
       };
       if (input.status) incident.status = input.status as IncidentStatus;
       if (input.assignee_id !== undefined)
         incident.assignee_id = input.assignee_id;
+      if (input.due_at !== undefined)
+        incident.due_at = input.due_at === null ? null : requireDate(input.due_at, 'due_at');
+      if (before.assignee_id !== incident.assignee_id ||
+          (before.due_at?.getTime() ?? null) !== (incident.due_at?.getTime() ?? null))
+        incident.overdue_notified_at = null;
       if (incident.status === 'resolved' || incident.status === 'cancelled') {
         incident.resolution = note;
         incident.resolved_at = new Date();
@@ -309,7 +320,7 @@ export class ShipmentIncidentService {
       await manager.getRepository(ShipmentIncident).save(incident);
       await this.event(manager, org, actor, id, 'updated', note, {
         before,
-        after: { status: incident.status, assignee_id: incident.assignee_id },
+        after: { status: incident.status, assignee_id: incident.assignee_id, due_at: incident.due_at },
       });
       return incident;
     });

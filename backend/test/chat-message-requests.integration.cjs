@@ -45,6 +45,22 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
     assert.equal(await repo(ChatNotification).countBy({ user_id: recipient.id }), 1);
     assert.equal(await repo(ChatNotification).countBy({ user_id: removed.id }), 0);
     assert.deepEqual(events, [first.id]);
+    const ids = [1, 2, 3].map(n => '00000000-0000-4000-8000-00000000000' + n);
+    await repo(Message).save(ids.map(id => ({
+      id, conversation_id: conversation.id, sender_id: sender.id, content: 'Cursor test',
+      message_type: 'text', created_at: new Date('2099-01-01T00:00:00.000Z'),
+    })));
+    await service.markMessagesAsRead(conversation.id, recipient.id, ids[1]);
+    assert.equal((await service.getUnreadCount(recipient.id)).total, 1);
+    await service.markMessagesAsRead(conversation.id, recipient.id, ids[0]);
+    assert.equal((await service.getUnreadCount(recipient.id)).total, 1);
+    assert.ok((await service.getReadReceipts(ids[1], sender.id)).some(r => r.user_id === recipient.id));
+    assert.ok(!(await service.getReadReceipts(ids[2], sender.id)).some(r => r.user_id === recipient.id));
+    await assert.rejects(service.markMessagesAsRead(conversation.id, recipient.id, randomUUID()), /Message not found/);
+    await repo(ConversationParticipant).update({ conversation_id: conversation.id, user_id: recipient.id }, { is_active: false });
+    await assert.rejects(service.markMessagesAsRead(conversation.id, recipient.id, ids[2]), /Conversation not found/);
+    assert.equal((await service.getUnreadCount(recipient.id)).total, 0);
+    assert.ok(!(await service.getReadReceipts(ids[1], sender.id)).some(r => r.user_id === recipient.id));
     console.log('Chat message request integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

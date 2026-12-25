@@ -381,6 +381,38 @@ export default function ChatPage() {
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
+  const readSent = useRef(new Map<string, string>());
+  useEffect(() => {
+    let timer: number | undefined;
+    let live = true;
+    const markVisible = () => {
+      if (!live || !selected?.id || !atBottom || document.visibilityState !== 'visible' ||
+        (!mobileChatOpen && !window.matchMedia('(min-width: 1024px)').matches)) return;
+      const latest = [...messages].reverse().find(m => m.conversation_id === selected.id);
+      if (!latest?.id || readSent.current.get(selected.id) === latest.id) return;
+      const conversationId = selected.id;
+      if (readSent.current.size >= 100) readSent.current.delete(readSent.current.keys().next().value!);
+      readSent.current.set(conversationId, latest.id);
+      apiPost(`/private/chat/conversations/${conversationId}/messages/read`, { message_id: latest.id })
+        .then(() => apiGet<any>('/private/chat/unread'))
+        .then(data => { if (live) setUnreadCount(data?.total ?? data?.unread_count ?? 0); })
+        .catch(() => {
+          if (readSent.current.get(conversationId) === latest.id) readSent.current.delete(conversationId);
+          if (live) timer = window.setTimeout(markVisible, 5000);
+        });
+    };
+    markVisible();
+    document.addEventListener('visibilitychange', markVisible);
+    window.addEventListener('resize', markVisible);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', markVisible);
+      window.removeEventListener('resize', markVisible);
+    };
+  }, [selected?.id, messages, atBottom, mobileChatOpen]);
+
+
   const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
 
   // Dismiss the emoji picker when the user clicks elsewhere in the page.
@@ -577,15 +609,11 @@ export default function ChatPage() {
     if (selected) {
       apiGet<any[]>(`/private/chat/conversations/${selected.id}/messages`)
         .then(async (data) => {
+          if (selectedIdRef.current !== selected.id) return;
           const rawMessages = Array.isArray(data) ? data.reverse() : [];
           setMessages(rawMessages.filter((msg: any) => !isLegacyCiphertext(msg.content)));
 
-          // Mark conversation messages as read
-          apiPost(`/private/chat/conversations/${selected.id}/messages/read`)
-            .then(() => {
-              apiGet<any>('/private/chat/unread').then(d => setUnreadCount(d?.total ?? d?.unread_count ?? 0));
-            })
-            .catch(() => {});
+
         })
         .catch(() => {
           toast.error('Failed to load message history');

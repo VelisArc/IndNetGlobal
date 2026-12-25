@@ -7,3 +7,9 @@ The server checks active membership before writing or returning a previous messa
 Older clients may omit the ID, in which case each submission creates a message. The workspace retains retry IDs and pending attachment details in memory for the current page session. Reloading the page discards that local retry state. An attachment may already have been delivered when its response was lost, so check the conversation before dismissing an unconfirmed attachment.
 
 Apply migration `20261227020000-ChatMessageRequests` before deploying the updated backend. Existing messages retain null request IDs.
+
+## Read cursors
+
+The read endpoint accepts an optional `message_id` from the displayed conversation. The server advances the active member's cursor through that message and never moves it backward. Messages arriving afterward remain unread. Timestamp ties are ordered by message ID. Older clients may omit the ID to mark through the latest stored message.
+
+Existing timestamp-only cursors retain their previous meaning. Former participants are excluded from unread counts and read receipts. Apply migration `20261227130000-ChatReadCursor` before deploying this change.

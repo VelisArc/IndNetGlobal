@@ -177,8 +177,9 @@ export class ChatController {
   async markMessagesAsRead(
     @Param('id', ParseUUIDPipe) conversationId: string,
     @Req() req: any,
+    @Body() body: { message_id?: string },
   ) {
-    await this.chatService.markMessagesAsRead(conversationId, req.user.id);
+    await this.chatService.markMessagesAsRead(conversationId, req.user.id, body?.message_id);
     return { message: 'Messages marked as read' };
   }
 

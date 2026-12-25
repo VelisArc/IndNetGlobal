@@ -27,7 +27,7 @@ const { Invitation } = require('../dist/auth/entities/invitation.entity');
       { document_id: doc.id, version: 2, url: doc.url, file_size_mb: 60, created_by: actor },
       { document_id: doc.id, version: 3, url: doc.url, file_size_mb: 60, created_by: actor },
     ]);
-    await repo(Document).save({ organization_id: other.id, name: 'Other', type: 'other',
+    const foreignDoc = await repo(Document).save({ organization_id: other.id, name: 'Other', type: 'other',
       url: '/uploads/documents/other.pdf', file_size_mb: 90, is_active: true });
     const product = await repo(Product).save({ name: 'Listing', organization_id: org.id, visibility: 'public' });
     await repo(ProductImage).save({ product_id: product.id, url: '/image', size_bytes: 1048576 });
@@ -58,6 +58,16 @@ const { Invitation } = require('../dist/auth/entities/invitation.entity');
     }, 'Updated specification', actor, org.id);
     assert.equal(revision.file_size_mb, 1);
     assert.equal(await workspaceStorageMb(db.manager, org.id), 94);
+    const download = await service.getDownloadRecord(org.id, doc.id);
+    assert.equal(download.url, '/uploads/documents/' + revision.url.split('/').pop());
+    await assert.rejects(service.getDownloadRecord(other.id, doc.id), /not found/i);
+    const conflicting = await repo(DocumentVersion).save({ document_id: foreignDoc.id,
+      version: 1, url: download.url, file_size_mb: 1, created_by: actor });
+    await assert.rejects(service.getDownloadRecord(org.id, doc.id), /not found/i);
+    await repo(DocumentVersion).delete(conflicting.id);
+    await repo(Document).update(doc.id, { status: 'quarantined' });
+    await assert.rejects(service.getDownloadRecord(org.id, doc.id), /not found/i);
+    await assert.rejects(service.getDownloadRecord(org.id, doc.id, revision.version), /not found/i);
     console.log('Workspace storage integration passed (' + db.options.type + ')');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

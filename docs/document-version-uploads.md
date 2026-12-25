@@ -23,5 +23,7 @@ client-supplied sizes for existing files. If an upload response is lost, refresh
 history before retrying to avoid creating another revision.
 
 Historical references created before this change are not retroactively verified.
-Review old document and revision URLs during a security audit. File availability
+Downloads are refused for quarantined documents and for URLs shared by multiple
+document records. Review conflicting old document and revision URLs during a
+security audit. File availability
 still depends on the private file backup and restore procedures.

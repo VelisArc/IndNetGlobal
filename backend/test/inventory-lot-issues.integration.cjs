@@ -4,11 +4,13 @@ const { randomUUID } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { InventoryLotIssues20261227140000 } = require('../dist/migrations/20261227140000-InventoryLotIssues');
 const { LotReservationFulfillment20261227150000 } = require('../dist/migrations/20261227150000-LotReservationFulfillment');
+const { InventoryTransferLots20261227170000 } = require('../dist/migrations/20261227170000-InventoryTransferLots');
 const { InventoryReservationLedger20261226230000 } = require('../dist/migrations/20261226230000-InventoryReservationLedger');
 const { InventoryReservationsService } = require('../dist/inventory/inventory-reservations.service');
 const { InventoryItem, InventoryLot, InventoryMovement, Warehouse } = require('../dist/inventory/entities');
 const { InventoryConsistencySubscriber } = require('../dist/inventory/inventory-consistency.subscriber');
 const { InventoryLotIssuesService } = require('../dist/inventory/inventory-lot-issues.service');
+const { InventoryService } = require('../dist/inventory/inventory.service');
 const { AuditService } = require('../dist/audit/audit.service');
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integrity-checkpoint.entity');
@@ -17,6 +19,7 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'lot_issue_test', migrations: [
     InventoryReservationLedger20261226230000, InventoryLotIssues20261227140000, LotReservationFulfillment20261227150000,
+    InventoryTransferLots20261227170000,
   ] });
   new InventoryConsistencySubscriber(db);
   try {
@@ -76,6 +79,33 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     assert.equal(Number((await reservations.list(org, item.id)).reservations[0].released_quantity), 0);
     await reservations.release(org, item.id, 2, 'ORDER-1', actor, 'sales_order', randomUUID());
     assert.equal(Number((await items.findOneBy({ id: item.id })).quantity_reserved), 3);
+    const dest = await db.getRepository(Warehouse).save({ organization_id: org, name: 'Destination', code: 'DEST' });
+    const transfers = Object.assign(Object.create(InventoryService.prototype), {
+      dataSource: db, movementRepo: db.getRepository(InventoryMovement), auditService: audit,
+    });
+    const transferRequest = { from_warehouse_id: wh.id, to_warehouse_id: dest.id, request_id: randomUUID(),
+      items: [{ item_id: item.id, lot_id: lot.id, quantity: 2 }] };
+    await assert.rejects(transfers.createTransferOrder(org, { ...transferRequest, items: [{ item_id: item.id, quantity: 1 }] }, actor));
+    await assert.rejects(transfers.createTransferOrder(org, { ...transferRequest, items: [{ item_id: item.id, lot_id: expired.id, quantity: 1 }] }, actor));
+    const transfer = await transfers.createTransferOrder(org, transferRequest, actor);
+    assert.equal((await transfers.createTransferOrder(org, transferRequest, actor)).transfer_id, transfer.transfer_id);
+    assert.equal(Number((await items.findOneBy({ id: item.id })).quantity_on_hand), 8);
+    assert.equal(Number((await lots.findOneBy({ id: lot.id })).quantity), 4);
+    assert.equal((await service.trace(org, item.id, lot.id)).transfer_count, 1);
+    const listed = (await transfers.listTransferOrders(org)).transfers.find(t => t.transfer_id === transfer.transfer_id);
+    assert.equal(listed.lines[0].lot_transfer.lot_number, 'L1');
+    if (db.options.type === 'postgres') {
+      await assert.rejects(db.query('DELETE FROM inventory_transfer_lots WHERE movement_id = $1', [transfer.movements[0].id]));
+      await assert.rejects(db.query('UPDATE inventory_movements SET quantity = 1 WHERE id = $1', [transfer.movements[0].id]));
+      await assert.rejects(db.query("UPDATE inventory_lots SET lot_number = 'OTHER' WHERE id = $1", [lot.id]));
+    }
+    await transfers.receiveTransferOrder(org, transfer.transfer_id, actor);
+    assert.equal((await transfers.receiveTransferOrder(org, transfer.transfer_id, actor)).already_received, true);
+    const destItem = await items.findOneBy({ warehouse_id: dest.id, sku: 'LOT-A' });
+    const destLot = await lots.findOneBy({ item_id: destItem.id, lot_number: 'L1' });
+    assert.equal(Number(destItem.quantity_on_hand), 2);
+    assert.equal(Number(destLot.quantity), 2);
+    assert.equal((await service.trace(org, destItem.id, destLot.id)).transfer_count, 1);
     console.log('Inventory lot issue integration passed (' + db.options.type + ')');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

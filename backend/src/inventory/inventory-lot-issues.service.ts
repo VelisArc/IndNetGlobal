@@ -11,6 +11,7 @@ import { InboundReceipt } from '../inbound/entities/inbound.entity';
 import { InboundReturn } from '../inbound/entities/inbound-return.entity';
 import { ReceiptLotAllocation } from '../inbound/entities/receipt-lot-allocation.entity';
 import { InventoryReservation } from './entities/reservation.entity';
+import { InventoryTransferLot } from './entities/transfer-lot.entity';
 
 type IssueInput = { client_request_id: string; lot_id: string; reservation_id?: string; quantity: number; reference: string; reason: string };
 
@@ -111,7 +112,7 @@ export class InventoryLotIssuesService {
     await this.item(this.db.manager, org, itemId, false);
     const lot = await this.db.getRepository(InventoryLot).findOneBy({ id: lotId, item_id: itemId });
     if (!lot) throw new NotFoundException('Inventory lot not found');
-    const [direct, allocations, returns, issues] = await Promise.all([
+    const [direct, allocations, returns, issues, transfers] = await Promise.all([
       this.db.getRepository(InboundReceipt).findAndCount({ where: { organization_id: org, lot_id: lotId },
         order: { created_at: 'DESC' }, take: 100 }),
       this.db.getRepository(ReceiptLotAllocation).findAndCount({ where: { organization_id: org, lot_id: lotId },
@@ -120,7 +121,12 @@ export class InventoryLotIssuesService {
         order: { created_at: 'DESC' }, take: 100 }),
       this.db.getRepository(InventoryLotIssue).findAndCount({ where: { item_id: itemId, lot_id: lotId },
         order: { created_at: 'DESC' }, take: 100 }),
+      this.db.getRepository(InventoryTransferLot).createQueryBuilder('t')
+        .where('t.source_lot_id = :lot OR t.destination_lot_id = :lot', { lot: lotId })
+        .orderBy('t.created_at', 'DESC').take(100).getManyAndCount(),
     ]);
+    const transferMovements = transfers[0].length ? await this.db.getRepository(InventoryMovement)
+      .findBy({ id: In(transfers[0].map(t => t.movement_id)) }) : [];
     const allocatedReceipts = allocations[0].length ? await this.db.getRepository(InboundReceipt).findBy({
       organization_id: org, id: In(allocations[0].map(a => a.receipt_id)),
     }) : [];
@@ -133,7 +139,10 @@ export class InventoryLotIssuesService {
       returns: returns[0].map(r => ({ id: r.id, return_number: r.return_number, receipt_id: r.receipt_id,
         quantity: r.returned_quantity, status: r.status, created_at: r.created_at })), return_count: returns[1],
       issues: issues[0].map(i => ({ id: i.id, reference: i.reference, quantity: i.quantity,
-        reservation_id: i.reservation_id, created_at: i.created_at, reversed_at: i.reversed_at })), issue_count: issues[1] };
+        reservation_id: i.reservation_id, created_at: i.created_at, reversed_at: i.reversed_at })), issue_count: issues[1],
+      transfers: transfers[0].map(t => ({ movement_id: t.movement_id, quantity: t.quantity, destination_lot_id: t.destination_lot_id,
+        reference: transferMovements.find(m => m.id === t.movement_id)?.reference || '',
+        status: t.received_at ? 'received' : 'in_transit', created_at: t.created_at })), transfer_count: transfers[1] };
   }
 
   async issue(org: string, itemId: string, actor: string, input: IssueInput) {

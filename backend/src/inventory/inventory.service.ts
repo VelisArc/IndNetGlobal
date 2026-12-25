@@ -10,6 +10,7 @@ import { Repository, In, Between, LessThanOrEqual, DataSource } from 'typeorm';
 import { EntityManager } from 'typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { InventoryTransfer } from './entities/reservation.entity';
+import { InventoryTransferLot } from './entities/transfer-lot.entity';
 import { AuditService } from '../audit/audit.service';
 import {
   Warehouse,
@@ -1229,6 +1230,8 @@ export class InventoryService {
     const headers = groups.length ? await this.dataSource.getRepository(InventoryTransfer).find({
       where: { organization_id: orgId, reference: In(groups.map(g => g.reference)) },
     }) : [];
+    const lotLinks = rows.length ? await this.dataSource.getRepository(InventoryTransferLot).findBy({ movement_id: In(rows.map(r => r.id)) }) : [];
+    const byMovement = new Map(lotLinks.map(l => [l.movement_id, l]));
     return { total: Number(count?.total || 0), page, transfers: groups.map(group => {
       const lines = rows.filter(row => row.reference === group.reference);
       const header = headers.find(h => h.reference === group.reference);
@@ -1236,13 +1239,14 @@ export class InventoryService {
         status: lines.every(row => row.status === 'completed') ? 'completed' : 'in_transit',
         from_warehouse_id: lines[0]?.warehouse_id, to_warehouse_id: lines[0]?.destination_warehouse_id,
         expected_arrival: header?.expected_arrival, carrier: header?.carrier,
-        tracking_number: header?.tracking_number, notes: header?.notes, lines };
+        tracking_number: header?.tracking_number, notes: header?.notes,
+        lines: lines.map(line => ({ ...line, lot_transfer: byMovement.get(line.id) || null })) };
     }) };
   }
 
   async createTransferOrder(orgId: string, data: {
     from_warehouse_id: string; to_warehouse_id: string;
-    items: Array<{ item_id: string; quantity: number }>;
+    items: Array<{ item_id: string; quantity: number; lot_id?: string }>;
     expected_arrival?: Date | string; carrier?: string; tracking_number?: string; notes?: string; request_id?: string;
   }, actorId?: string) {
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1255,6 +1259,9 @@ export class InventoryService {
       throw new BadRequestException('Provide distinct warehouses and up to 500 distinct items');
     }
     for (const line of data.items) {
+      if (line.lot_id != null && (typeof line.lot_id !== 'string' || !uuid.test(line.lot_id))) {
+        throw new BadRequestException('Invalid source lot ID');
+      }
       const qty = Number(line.quantity);
       if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_STOCK_QUANTITY ||
           Math.abs(qty - stockQuantity(stockUnits(qty))) > 1e-9) {
@@ -1274,7 +1281,7 @@ export class InventoryService {
     if (arrival && !Number.isFinite(arrival.getTime())) throw new BadRequestException('Invalid expected arrival');
     const details = { from: data.from_warehouse_id, to: data.to_warehouse_id,
       items: [...data.items].sort((a, b) => a.item_id.localeCompare(b.item_id))
-        .map(line => [line.item_id, stockUnits(line.quantity)]),
+        .map(line => line.lot_id ? [line.item_id, stockUnits(line.quantity), line.lot_id] : [line.item_id, stockUnits(line.quantity)]),
       arrival: arrival?.toISOString() || null, carrier: data.carrier || null,
       tracking: data.tracking_number || null, notes: data.notes || null };
     const payloadHash = createHash('sha256').update(JSON.stringify(details)).digest('hex');
@@ -1314,17 +1321,45 @@ export class InventoryService {
         const onHand = stockUnits(item.quantity_on_hand);
         const reserved = stockUnits(item.quantity_reserved);
         if (qty > onHand - reserved) throw new BadRequestException('Insufficient unreserved stock for ' + item.sku);
+        const lots = manager.getRepository(InventoryLot);
+        const tracked = await lots.createQueryBuilder('lot').select('COALESCE(SUM(lot.quantity), 0)', 'quantity')
+          .addSelect('COALESCE(MIN(lot.quantity), 0)', 'minimum')
+          .where('lot.item_id = :item', { item: item.id }).getRawOne();
+        if (stockUnits(tracked.minimum) < 0 || stockUnits(tracked.quantity) > onHand) {
+          throw new ConflictException('Source lot balances require reconciliation');
+        }
+        let sourceLot: InventoryLot | null = null;
+        if (line.lot_id) {
+          const lotQuery = lots.createQueryBuilder('lot').where('lot.id = :id AND lot.item_id = :item', { id: line.lot_id, item: item.id });
+          if (manager.connection.options.type === 'postgres') lotQuery.setLock('pessimistic_write');
+          sourceLot = await lotQuery.getOne();
+          if (!sourceLot || qty > stockUnits(sourceLot.quantity)) throw new ConflictException('Insufficient source lot stock');
+          if (sourceLot.expiry_date && new Date(sourceLot.expiry_date).toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) {
+            throw new ConflictException('Expired lots cannot be transferred');
+          }
+          await lots.update(sourceLot.id, { quantity: stockQuantity(stockUnits(sourceLot.quantity) - qty) });
+        } else {
+          if (qty > onHand - stockUnits(tracked.quantity)) {
+            throw new ConflictException('Select a source lot for tracked stock');
+          }
+        }
         item.quantity_on_hand = stockQuantity(onHand - qty);
         item.quantity_available = stockQuantity(onHand - qty - reserved);
         item.status = item.quantity_on_hand <= 0 ? 'out_of_stock' : item.quantity_available <= 0 ? 'reserved' :
           item.quantity_available <= Number(item.reorder_point || 0) ? 'low_stock' : 'in_stock';
         await items.save(item);
-        saved.push(await movements.save(movements.create({
+        const movement = await movements.save(movements.create({
           item_id: item.id, warehouse_id: data.from_warehouse_id, movement_type: 'transfer',
           quantity: stockQuantity(qty), source_warehouse_id: data.from_warehouse_id,
           destination_warehouse_id: data.to_warehouse_id, reference, reference_type: 'transfer_order',
           status: 'in_transit', performed_by: actorId || null, notes: data.notes || null,
-        })));
+        }));
+        saved.push(movement);
+        if (sourceLot) await manager.getRepository(InventoryTransferLot).save({
+          movement_id: movement.id, source_lot_id: sourceLot.id, lot_number: sourceLot.lot_number,
+          batch_number: sourceLot.batch_number, manufacturing_date: sourceLot.manufacturing_date,
+          expiry_date: sourceLot.expiry_date, quantity: stockQuantity(qty),
+        });
       }
       if (actorId) await this.auditService.log({ organization_id: orgId, actor_user_id: actorId,
         action: 'stock_transfer.create', resource_type: 'inventory_transfer', resource_id: reference,
@@ -1359,9 +1394,14 @@ export class InventoryService {
         if (m.status === 'completed') continue;
         const source = await items.findOne({ where: { id: m.item_id, warehouse_id: m.warehouse_id } });
         if (!source) throw new ConflictException('Transfer source item is missing');
-        const dest = await items.findOne({ where: { warehouse_id: m.destination_warehouse_id, sku: source.sku } });
+        const destQuery = items.createQueryBuilder('item').where('item.warehouse_id = :warehouse AND item.sku = :sku', {
+          warehouse: m.destination_warehouse_id, sku: source.sku,
+        });
+        if (manager.connection.options.type === 'postgres') destQuery.setLock('pessimistic_write');
+        let dest = await destQuery.getOne();
         const qty = stockUnits(m.quantity);
         if (dest) {
+          if (!dest.is_active) throw new ConflictException('Destination item is inactive');
           const next = stockUnits(dest.quantity_on_hand) + qty;
           if (next > stockUnits(MAX_STOCK_QUANTITY)) throw new ConflictException('Destination stock exceeds supported quantity');
           dest.quantity_on_hand = stockQuantity(next);
@@ -1370,10 +1410,38 @@ export class InventoryService {
             dest.quantity_available <= Number(dest.reorder_point || 0) ? 'low_stock' : 'in_stock';
           await items.save(dest);
         } else {
-          await items.save(items.create({ warehouse_id: m.destination_warehouse_id, sku: source.sku,
+          dest = await items.save(items.create({ warehouse_id: m.destination_warehouse_id, sku: source.sku,
             name: source.name, description: source.description, product_id: source.product_id,
             quantity_on_hand: stockQuantity(qty), quantity_reserved: 0, quantity_available: stockQuantity(qty),
             unit_cost: source.unit_cost, average_cost: source.average_cost, status: 'in_stock', is_active: true }));
+        }
+        const links = manager.getRepository(InventoryTransferLot);
+        const link = await links.findOneBy({ movement_id: m.id });
+        if (link) {
+          if (link.received_at || stockUnits(link.quantity) !== qty) throw new ConflictException('Transfer lot evidence requires reconciliation');
+          const lots = manager.getRepository(InventoryLot);
+          const lotQuery = lots.createQueryBuilder('lot').where('lot.item_id = :item AND lot.lot_number = :number', {
+            item: dest.id, number: link.lot_number,
+          });
+          if (manager.connection.options.type === 'postgres') lotQuery.setLock('pessimistic_write');
+          const matches = await lotQuery.getMany();
+          const dateKey = (date: Date | null) => date ? new Date(date).getTime() : null;
+          const same = (lot: InventoryLot) => (lot.batch_number ?? null) === (link.batch_number ?? null) &&
+            dateKey(lot.manufacturing_date) === dateKey(link.manufacturing_date) && dateKey(lot.expiry_date) === dateKey(link.expiry_date);
+          if (matches.length > 1 || matches.length === 1 && !same(matches[0])) {
+            throw new ConflictException('Destination lot number has conflicting traceability details');
+          }
+          let destinationLot = matches[0];
+          if (destinationLot) {
+            const next = stockUnits(destinationLot.quantity) + qty;
+            if (next > stockUnits(MAX_STOCK_QUANTITY)) throw new ConflictException('Destination lot exceeds supported quantity');
+            await lots.update(destinationLot.id, { quantity: stockQuantity(next) });
+          } else {
+            destinationLot = await lots.save({ item_id: dest.id, lot_number: link.lot_number, batch_number: link.batch_number,
+              manufacturing_date: link.manufacturing_date, expiry_date: link.expiry_date, quantity: stockQuantity(qty) });
+          }
+          link.destination_lot_id = destinationLot.id; link.received_at = new Date();
+          await links.save(link);
         }
         m.status = 'completed';
         await movements.save(m);

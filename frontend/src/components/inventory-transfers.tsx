@@ -7,18 +7,44 @@ import { inventoryRequestId } from './inventory-reservations';
 
 type Warehouse = { id: string; name: string };
 type Item = { id: string; warehouse_id: string; sku: string; name: string; quantity_available: number | string };
+type Lot = { id: string; lot_number: string; quantity: number | string; expiry_date: string | null };
+type TransferLine = { item_id: string; quantity: string; lot_id?: string };
 type Transfer = { transfer_id: string; status: string; from_warehouse_id: string; to_warehouse_id: string;
   created_at: string; expected_arrival?: string; carrier?: string; tracking_number?: string;
-  lines: { id: string; item_id: string; quantity: number | string }[] };
+  lines: { id: string; item_id: string; quantity: number | string; lot_transfer?: { lot_number: string; destination_lot_id: string | null } }[] };
 const field = 'w-full rounded-lg border border-border bg-white px-3 py-2 text-sm';
 const base = '/private/inventory/transfers';
+
+function TransferLotSelector({ itemId, value, onChange }: { itemId: string; value?: string; onChange: (value: string) => void }) {
+  const [lots, setLots] = useState<Lot[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let live = true;
+    setLots([]); setError(''); setLoading(true);
+    apiGet<Lot[]>('/private/inventory/items/' + itemId + '/lots').then(data => {
+      if (live) setLots(data);
+    }).catch(err => { if (live) setError(apiErrorMessage(err, 'Could not load lots')); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [itemId]);
+  const today = new Date().toISOString().slice(0, 10);
+  return <label className="flex-1 text-sm">Stock lot
+    <select className={field} disabled={loading || !!error} value={value || ''} onChange={e => onChange(e.target.value)}>
+      <option value="">{loading ? 'Loading lots' : 'Untracked stock'}</option>
+      {lots.filter(l => Number(l.quantity) > 0 && (!l.expiry_date || l.expiry_date.slice(0, 10) >= today))
+        .map(l => <option key={l.id} value={l.id}>{l.lot_number} · {Number(l.quantity)} units{l.expiry_date ? ' · ' + l.expiry_date.slice(0, 10) : ''}</option>)}
+    </select>
+    {error && <span role="alert" className="text-red-700">{error}</span>}
+  </label>;
+}
 
 export function InventoryTransfers({ warehouses, items, onChange }: {
   warehouses: Warehouse[]; items: Item[]; onChange: () => void;
 }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [lines, setLines] = useState([{ item_id: '', quantity: '1' }]);
+  const [lines, setLines] = useState<TransferLine[]>([{ item_id: '', quantity: '1' }]);
   const [rows, setRows] = useState<Transfer[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -40,7 +66,7 @@ export function InventoryTransfers({ warehouses, items, onChange }: {
     const form = e.currentTarget;
     const data = new FormData(form);
     const payload = { from_warehouse_id: from, to_warehouse_id: to,
-      items: lines.map(l => ({ item_id: l.item_id, quantity: Number(l.quantity) })),
+      items: lines.map(l => ({ item_id: l.item_id, quantity: Number(l.quantity), lot_id: l.lot_id || undefined })),
       expected_arrival: data.get('arrival') ? new Date(String(data.get('arrival')) + 'T12:00:00Z').toISOString() : undefined,
       carrier: data.get('carrier') || undefined, tracking_number: data.get('tracking') || undefined,
       notes: data.get('notes') || undefined };
@@ -73,9 +99,11 @@ export function InventoryTransfers({ warehouses, items, onChange }: {
       </div>
       {lines.map((line, index) => <div key={index} className="flex flex-wrap items-end gap-2">
         <label className="flex-1 text-sm">Stock item<select required className={field} value={line.item_id}
-          onChange={e => setLines(lines.map((l, i) => i === index ? { ...l, item_id: e.target.value } : l))}>
+          onChange={e => setLines(lines.map((l, i) => i === index ? { item_id: e.target.value, quantity: l.quantity } : l))}>
           <option value="">Choose item</option>{items.filter(i => i.warehouse_id === from).map(i => <option key={i.id} value={i.id}>
             {i.sku} · {i.name} · {Number(i.quantity_available)} available</option>)}</select></label>
+        {line.item_id && <TransferLotSelector key={line.item_id} itemId={line.item_id} value={line.lot_id}
+          onChange={value => setLines(lines.map((l, i) => i === index ? { ...l, lot_id: value } : l))} />}
         <label className="text-sm">Quantity<input required className={field} type="number" min="0.0001" step="0.0001" value={line.quantity}
           onChange={e => setLines(lines.map((l, i) => i === index ? { ...l, quantity: e.target.value } : l))} /></label>
         <Button type="button" variant="outline" disabled={lines.length <= 1} onClick={() => setLines(lines.filter((_, i) => i !== index))}>Remove</Button>
@@ -93,7 +121,8 @@ export function InventoryTransfers({ warehouses, items, onChange }: {
       <strong>{row.transfer_id}</strong><p className="text-sm">{name(row.from_warehouse_id)} → {name(row.to_warehouse_id)} · {row.status}</p>
       <p className="text-xs text-text-muted">{new Date(row.created_at).toLocaleString()} {row.expected_arrival && '· Expected ' + new Date(row.expected_arrival).toLocaleDateString()}
         {row.carrier && ' · ' + row.carrier} {row.tracking_number && '· ' + row.tracking_number}</p>
-      {row.lines.map(line => <p key={line.id} className="text-sm">{items.find(i => i.id === line.item_id)?.sku || line.item_id} · {Number(line.quantity)}</p>)}
+      {row.lines.map(line => <p key={line.id} className="text-sm">{items.find(i => i.id === line.item_id)?.sku || line.item_id} · {Number(line.quantity)}
+        {line.lot_transfer && ' · Lot ' + line.lot_transfer.lot_number}</p>)}
       {row.status === 'in_transit' && <Button disabled={busy} onClick={() => void receive(row.transfer_id)}>Receive transfer</Button>}
     </article>)}</div>
     {!total && <p className="text-sm text-text-muted">No transfers recorded.</p>}

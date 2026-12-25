@@ -28,9 +28,17 @@ Reversals require `reason` and
 
 The lot trace endpoint
 `/private/inventory/items/:itemId/lots/:lotId/trace` connects original receipts,
-retroactive allocations, supplier returns and outbound issues. Each category
+retroactive allocations, supplier returns, outbound issues and warehouse transfers. Each category
 shows its total and the most recent 100 records.
 
 Ordinary stock reductions cannot consume tracked lot quantities. PostgreSQL
 enforces this for older writers as well, and preserves issue evidence on
-rollback. Lot-aware transfers require a separate coordinated ledger transition.
+rollback.
+
+Warehouse transfers accept an optional `lot_id` on each item line. Select a
+source lot to transfer tracked stock, or omit it to transfer untracked stock.
+Dispatch rejects expired lots and checks available stock. Receipt creates or
+updates a destination lot with matching traceability details. A conflicting
+lot number requires reconciliation before receipt can proceed. The transfer
+retains its source and destination lot links, and both lots expose the transfer
+in their trace histories. Transfers are received in full.

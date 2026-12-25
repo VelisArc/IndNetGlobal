@@ -10,6 +10,9 @@ const {
 } = require('../dist/migrations/20261225180000-InboundReturnsAndDunning');
 const { ReturnRecovery20261227090000 } = require('../dist/migrations/20261227090000-ReturnRecovery');
 const { ReceiptLotAllocations20261227100000 } = require('../dist/migrations/20261227100000-ReceiptLotAllocations');
+const { ReceiptLotEvidenceSafety20261227130000 } = require('../dist/migrations/20261227130000-ReceiptLotEvidenceSafety');
+const { ReceiptLotAllocation } = require('../dist/inbound/entities/receipt-lot-allocation.entity');
+const { InboundReceipt } = require('../dist/inbound/entities/inbound.entity');
 const { ReceiptLotAllocationService } = require('../dist/inbound/receipt-lot-allocation.service');
 const { InboundService } = require('../dist/inbound/inbound.service');
 const {
@@ -58,6 +61,7 @@ const {
       InboundReturnsAndDunning20261225180000,
       ReturnRecovery20261227090000,
       ReceiptLotAllocations20261227100000,
+      ReceiptLotEvidenceSafety20261227130000,
     ],
   });
   new InventoryConsistencySubscriber(db);
@@ -488,6 +492,34 @@ const {
     assert.equal((await allocations.history(actor, extra.id)).length, 2);
     if (db.options.type === 'postgres') {
       await assert.rejects(db.query('DELETE FROM inbound_receipt_lot_allocations WHERE id = $1', [allocation.id]));
+      await assert.rejects(db.getRepository(InboundReceipt).update(extra.id, { notes: 'Changed' }), /immutable/);
+      await assert.rejects(db.getRepository(InventoryLot).update(replacement.lot_id, { lot_number: 'Changed' }), /immutable/);
+    }
+
+    const reservedItem = await itemRepo.save({ warehouse_id: warehouse.id, sku: 'LOT-RESERVED', name: 'Reserved lot test' });
+    const reservedPlan = await inbound.create(actor, {
+      warehouse_id: warehouse.id, item_id: reservedItem.id, reference: 'Reserved receipt',
+      expected_quantity: 2, expected_date: '2030-01-01',
+    });
+    const reservedReceipt = (await inbound.receive(actor, reservedPlan.id, {
+      version: reservedPlan.version, client_request_id: randomUUID(), accepted_quantity: 2, rejected_quantity: 0,
+    })).receipt;
+    const balance = await itemRepo.findOneByOrFail({ id: reservedItem.id });
+    balance.quantity_reserved = 1;
+    balance.quantity_available = 1;
+    await itemRepo.save(balance);
+    await assert.rejects(allocations.allocate(actor, reservedReceipt.id, {
+      ...request, client_request_id: randomUUID(), lot_number: 'RESERVED-1',
+    }), /unreserved/);
+    if (db.options.type === 'postgres') {
+      await assert.rejects(db.transaction(async manager => {
+        const lot = await manager.getRepository(InventoryLot).save({ item_id: reservedItem.id, lot_number: 'RESERVED-1', quantity: 2 });
+        await manager.getRepository(ReceiptLotAllocation).save({
+          organization_id: org.id, receipt_id: reservedReceipt.id, lot_id: lot.id,
+          client_request_id: randomUUID(), request_fingerprint: 'a'.repeat(64), quantity: 2,
+          reason: 'Direct writer test', allocated_by: actor.id,
+        });
+      }), /unreserved/);
     }
 
     console.log('Inbound returns & full expansion integration passed (' + db.options.type + ')');

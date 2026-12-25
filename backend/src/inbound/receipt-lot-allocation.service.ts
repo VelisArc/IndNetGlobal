@@ -103,9 +103,12 @@ export class ReceiptLotAllocationService {
       const lots = manager.getRepository(InventoryLot);
       if (await lots.findOneBy({ item_id: item.id, lot_number: lotNumber })) throw new ConflictException('Lot number already exists for this item');
       const sum = await lots.createQueryBuilder('l').select('COALESCE(SUM(l.quantity), 0)', 'quantity')
+        .addSelect('COALESCE(MIN(l.quantity), 0)', 'minimum')
         .where('l.item_id = :item', { item: item.id }).getRawOne();
-      const untracked = stockUnits(item.quantity_on_hand) - stockUnits(sum.quantity);
-      if (untracked < stockUnits(receipt.accepted_quantity)) throw new ConflictException('Insufficient untracked stock for the full receipt');
+      const untracked = stockUnits(item.quantity_on_hand) - stockUnits(item.quantity_reserved) - stockUnits(sum.quantity);
+      if (!Number.isSafeInteger(untracked) || Number(sum.minimum) < 0 || untracked < stockUnits(receipt.accepted_quantity)) {
+        throw new ConflictException('Insufficient untracked, unreserved stock for the full receipt');
+      }
       const lot = await lots.save({ item_id: item.id, lot_number: lotNumber, batch_number: batch,
         quantity: receipt.accepted_quantity, manufacturing_date: manufactured ? new Date(manufactured) : null,
         expiry_date: expiry ? new Date(expiry) : null });

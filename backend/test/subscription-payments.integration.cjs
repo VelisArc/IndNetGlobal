@@ -1,0 +1,63 @@
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
+const { Subscription } = require('../dist/subscription/entities/subscription.entity');
+const { Organization } = require('../dist/iam/entities/organization.entity');
+const { SubscriptionPayment } = require('../dist/subscription/entities/subscription-payment.entity');
+const { SubscriptionService } = require('../dist/subscription/subscription.service');
+const { SubscriptionPayments20261227210000 } = require('../dist/migrations/20261227210000-SubscriptionPayments');
+
+(async () => {
+  const { db, close } = await openIsolatedDatabase({
+    prefix: 'sub_pay_test', migrations: [SubscriptionPayments20261227210000],
+  });
+  try {
+    const repo = db.getRepository(Subscription);
+    const receipts = db.getRepository(SubscriptionPayment);
+    const org = randomUUID(), otherOrg = randomUUID();
+    await db.getRepository(Organization).save([{ id: org, name: 'Buyer', type: 'buyer' },
+      { id: otherOrg, name: 'Other', type: 'buyer' }]);
+    const pending = { provider: 'razorpay', order_id: 'order_one', payment_id: 'pay_one',
+      amount: 999, amount_subunits: 99900, currency: 'INR', interval: 'monthly',
+      status: 'captured' };
+    const plan = { id: 'premium', features: ['export_data'], limits: { max_products: 100 } };
+    const sub = await repo.save(repo.create({ organization_id: org, plan: 'free', status: 'active',
+      billing: { pending_payment: { ...pending, plan_id: plan.id, status: 'created' } } }));
+    const events = [];
+    const service = Object.assign(Object.create(SubscriptionService.prototype), {
+      subRepo: repo,
+      auditService: { log: async (event, manager) => { assert.ok(manager); events.push(event); } },
+    });
+    const activate = () => service.activatePaidSubscription(sub, plan, pending);
+    if (db.options.type === 'postgres') await Promise.all([activate(), activate()]);
+    else { await activate(); await activate(); }
+    assert.equal(await receipts.count(), 1);
+    assert.equal(events.length, 1);
+    const active = await repo.findOneBy({ id: sub.id });
+    assert.equal(active.plan, 'premium');
+    assert.equal(active.billing.last_payment.payment_id, 'pay_one');
+    assert.deepEqual((await service.getPaymentHistory(otherOrg)).payments, []);
+    assert.equal((await service.getPaymentHistory(org)).payments[0].amount, 999);
+    await assert.rejects(service.activatePaidSubscription(sub, plan, { ...pending, amount_subunits: 1 }),
+      e => e.status === 409);
+    await repo.update(sub.id, { billing: { ...active.billing, pending_payment: {
+      ...pending, order_id: 'order_two', plan_id: plan.id, status: 'created',
+    } } });
+    const originalAudit = service.auditService;
+    service.auditService = { log: async () => { throw new Error('audit unavailable'); } };
+    await assert.rejects(service.activatePaidSubscription(sub, plan,
+      { ...pending, order_id: 'order_two', payment_id: 'pay_two' }), /audit unavailable/);
+    assert.equal(await receipts.count(), 1);
+    assert.equal((await repo.findOneBy({ id: sub.id })).billing.pending_payment.order_id, 'order_two');
+    service.auditService = originalAudit;
+    await service.activatePaidSubscription(sub, plan, { ...pending, order_id: 'order_two', payment_id: 'pay_two' });
+    assert.equal((await service.getPaymentHistory(org)).payments.length, 2);
+    if (db.options.type === 'postgres') {
+      const receipt = await receipts.findOneByOrFail({ payment_id: 'pay_one' });
+      await assert.rejects(receipts.update(receipt.id, { currency: 'USD' }));
+      await assert.rejects(receipts.delete(receipt.id));
+    }
+    console.log('Subscription payment receipts passed');
+  } finally { await close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

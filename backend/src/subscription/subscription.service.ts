@@ -17,6 +17,7 @@ import {
 } from './entities/subscription.entity';
 import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { RazorpayWebhookEvent } from './entities/razorpay-webhook-event.entity';
+import { SubscriptionPayment } from './entities/subscription-payment.entity';
 import { AuditService } from '../audit/audit.service';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
 import { NotificationService } from '../notifications/services/notification.service';
@@ -1411,6 +1412,15 @@ export class SubscriptionService implements OnModuleInit {
 
     const sub = await this.getSubscription(orgId);
     const pendingPayment = sub.billing?.pending_payment;
+    const lastPayment = sub.billing?.last_payment;
+    if (lastPayment?.provider === 'razorpay' &&
+      lastPayment.order_id === data.razorpay_order_id &&
+      lastPayment.payment_id === data.razorpay_payment_id &&
+      this.paymentGatewayService.verifyRazorpayPaymentSignature(
+        data.razorpay_order_id, data.razorpay_payment_id, data.razorpay_signature,
+      )) {
+      return { subscription: sub, payment: lastPayment };
+    }
     if (!pendingPayment || pendingPayment.order_id !== data.razorpay_order_id) {
       throw new BadRequestException('No matching pending Razorpay order found');
     }
@@ -1569,6 +1579,12 @@ export class SubscriptionService implements OnModuleInit {
         const pendingPayment = sub.billing?.pending_payment;
         const alreadyApplied =
           sub.billing?.last_payment?.payment_id === payment.id;
+        if (pendingPayment?.order_id === orderId && !alreadyApplied &&
+          (!payment.id || payment.status !== 'captured' ||
+            Number(payment.amount) !== Number(pendingPayment.amount_subunits) ||
+            String(payment.currency || '').toUpperCase() !== pendingPayment.currency.toUpperCase())) {
+          throw new BadRequestException('Captured payment does not match the subscription checkout');
+        }
         if (
           pendingPayment?.order_id === orderId &&
           !alreadyApplied &&
@@ -2082,61 +2098,97 @@ export class SubscriptionService implements OnModuleInit {
       provider?: 'razorpay' | 'payu';
     },
   ): Promise<Subscription> {
-    const now = new Date();
     const provider = payment.provider || 'razorpay';
-    const nextBillingDate = this.computeNextBillingDate(payment.interval, now);
-    const periodStart = this.toDateOnly(now);
-    const periodEnd = this.toDateOnly(nextBillingDate);
-
-    sub.plan = plan.id;
-    sub.status = 'active';
-    sub.start_date = periodStart;
-    sub.end_date = periodEnd;
-    sub.features = plan.features;
-    sub.limits = plan.limits;
-    sub.billing = {
-      plan_id: plan.id,
-      amount: payment.amount,
-      currency: payment.currency,
-      interval: payment.interval,
-      next_billing_date: periodEnd,
-      purchased_at: now.toISOString(),
-      current_period_start: periodStart,
-      current_period_end: periodEnd,
-      paid_until: periodEnd,
-      last_payment: {
-        provider,
-        order_id: payment.order_id,
-        payment_id: payment.payment_id,
-        amount: payment.amount,
-        amount_subunits: payment.amount_subunits,
-        currency: payment.currency,
-        status: payment.status,
-        paid_at: now.toISOString(),
-      },
-    };
-    const saved = await this.subRepo.save(sub);
-    await this.auditService.log({
-      organization_id: sub.organization_id,
-      actor_user_id: payment.actor_user_id,
-      action: `subscription.${provider}_payment_verified`,
-      resource_type: 'subscription',
-      resource_id: sub.id,
-      metadata: {
-        plan: plan.id,
-        interval: payment.interval,
-        order_id: payment.order_id,
-        payment_id: payment.payment_id,
-        amount: payment.amount,
-        currency: payment.currency,
-        status: payment.status,
-      },
+    const result = await this.subRepo.manager.transaction(async manager => {
+      const subscriptions = manager.getRepository(Subscription);
+      const receipts = manager.getRepository(SubscriptionPayment);
+      const current = await subscriptions.findOne({
+        where: { id: sub.id, organization_id: sub.organization_id },
+        ...(manager.connection.options.type === 'postgres'
+          ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!current) throw new NotFoundException('Subscription not found');
+      const existing = await receipts.findOne({
+        where: [{ provider, payment_id: payment.payment_id }, { provider, order_id: payment.order_id }],
+      });
+      if (existing) {
+        if (existing.organization_id !== current.organization_id ||
+          existing.subscription_id !== current.id || existing.payment_id !== payment.payment_id ||
+          existing.order_id !== payment.order_id || existing.amount_subunits !== payment.amount_subunits ||
+          existing.currency !== payment.currency) {
+          throw new ConflictException('Payment is already associated with another checkout');
+        }
+        return current;
+      }
+      const pending = current.billing?.pending_payment;
+      if (!pending || pending.provider !== provider || pending.order_id !== payment.order_id ||
+        pending.plan_id !== plan.id || pending.interval !== payment.interval ||
+        Number(pending.amount_subunits) !== Number(payment.amount_subunits) ||
+        pending.currency !== payment.currency) {
+        throw new ConflictException('Payment no longer matches the pending subscription checkout');
+      }
+      const now = new Date();
+      const periodStart = this.toDateOnly(now);
+      const periodEnd = this.toDateOnly(this.computeNextBillingDate(payment.interval, now));
+      await receipts.save(receipts.create({
+        organization_id: current.organization_id, subscription_id: current.id, provider,
+        order_id: payment.order_id, payment_id: payment.payment_id, plan_id: plan.id,
+        interval: payment.interval, amount_subunits: payment.amount_subunits,
+        currency: payment.currency, period_start: periodStart, period_end: periodEnd,
+        actor_user_id: payment.actor_user_id || null,
+      }));
+      current.plan = plan.id;
+      current.status = 'active';
+      current.start_date = periodStart;
+      current.end_date = periodEnd;
+      current.features = plan.features;
+      current.limits = plan.limits;
+      current.billing = {
+        plan_id: plan.id, amount: payment.amount, currency: payment.currency,
+        interval: payment.interval, next_billing_date: periodEnd, purchased_at: now.toISOString(),
+        current_period_start: periodStart, current_period_end: periodEnd, paid_until: periodEnd,
+        last_payment: {
+          provider, order_id: payment.order_id, payment_id: payment.payment_id,
+          amount: payment.amount, amount_subunits: payment.amount_subunits,
+          currency: payment.currency, status: payment.status, paid_at: now.toISOString(),
+        },
+      };
+      const saved = await subscriptions.save(current);
+      await this.auditService.log({
+        organization_id: saved.organization_id,
+        actor_user_id: payment.actor_user_id,
+        action: `subscription.${provider}_payment_verified`,
+        resource_type: 'subscription',
+        resource_id: saved.id,
+        metadata: {
+          plan: plan.id,
+          interval: payment.interval,
+          order_id: payment.order_id,
+          payment_id: payment.payment_id,
+          amount: payment.amount,
+          currency: payment.currency,
+          status: payment.status,
+        },
+      }, manager);
+      return saved;
     });
-    return saved;
+    return result;
   }
 
-  async getPaymentHistory(orgId: string): Promise<any[]> {
-    return this.paymentGatewayService.listOrdersForOrg(orgId);
+  async getPaymentHistory(orgId: string, offset = 0): Promise<{ payments: any[]; next_offset: number | null }> {
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000)
+      throw new BadRequestException('Invalid payment history offset');
+    const receipts = await this.subRepo.manager.getRepository(SubscriptionPayment).find({
+      where: { organization_id: orgId },
+      order: { created_at: 'DESC', id: 'DESC' },
+      skip: offset, take: 51,
+    });
+    return { payments: receipts.slice(0, 50).map(receipt => ({
+      order_id: receipt.order_id, payment_id: receipt.payment_id, provider: receipt.provider,
+      plan_id: receipt.plan_id, interval: receipt.interval, amount: receipt.amount_subunits / 100,
+      currency: receipt.currency, status: 'captured', created_at: receipt.created_at,
+      period_start: receipt.period_start, period_end: receipt.period_end,
+    })), next_offset: receipts.length > 50 ? offset + 50 : null };
   }
 
   async switchPlan(

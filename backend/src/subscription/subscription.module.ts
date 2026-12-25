@@ -9,6 +9,7 @@ import {
 } from './entities/subscription.entity';
 import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { RazorpayWebhookEvent } from './entities/razorpay-webhook-event.entity';
+import { SubscriptionPayment } from './entities/subscription-payment.entity';
 import { AuditModule } from '../audit/audit.module';
 import { PaymentModule } from '../payment/payment.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -32,6 +33,7 @@ import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
       InquiryReply,
       SubscriptionPlan,
       RazorpayWebhookEvent,
+      SubscriptionPayment,
       Product,
       ProductImage,
       Document,

@@ -12,6 +12,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
 import { Public } from '../auth/decorators/public.decorator';
@@ -256,11 +257,12 @@ export class SubscriptionController {
   }
 
   @Get('subscription/payment-history')
-  async getPaymentHistory(@Req() req: any) {
-    const history = await this.subscriptionService.getPaymentHistory(
-      req.user.organization_id,
-    );
-    return { payments: history };
+  @Roles(Role.ORG_ADMIN)
+  async getPaymentHistory(@Req() req: any, @Query('offset') offset?: string) {
+    if (offset !== undefined && !/^\d{1,7}$/.test(offset)) {
+      throw new BadRequestException('Invalid payment history offset');
+    }
+    return this.subscriptionService.getPaymentHistory(req.user.organization_id, Number(offset || 0));
   }
 
   @Post('subscription/cancel')

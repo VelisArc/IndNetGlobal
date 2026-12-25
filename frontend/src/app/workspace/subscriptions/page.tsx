@@ -190,15 +190,45 @@ export default function SubscriptionsPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [countryDialCode, setCountryDialCode] = useState("+91");
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
+  const [historyOffset, setHistoryOffset] = useState<number | null>(null);
+  const [historyError, setHistoryError] = useState("");
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const loadMoreHistory = async () => {
+    if (historyOffset === null || loadingHistory) return;
+    setLoadingHistory(true);
+    setHistoryError("");
+    try {
+      const page = await apiGet<{ payments: any[]; next_offset: number | null }>(
+        `/subscription/payment-history?offset=${historyOffset}`,
+      );
+      setPaymentHistory(current => {
+        const seen = new Set(current.map(item => item.order_id));
+        return [...current, ...page.payments.filter(item => !seen.has(item.order_id))];
+      });
+      setHistoryOffset(page.next_offset);
+    } catch (error) {
+      setHistoryError(getErrorMessage(error, "Unable to load more payment receipts"));
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
 
   const loadBilling = async () => {
     setLoading(true);
+    setHistoryError("");
     try {
       const [sub, planData, usageData, historyData] = await Promise.all([
         apiGet<Subscription>("/subscription"),
         apiGet<{ plans: Plan[] }>("/plans"),
         apiGet<UsageResponse>("/subscription/usage"),
-        apiGet<{ payments: any[] }>("/subscription/payment-history").catch(() => ({ payments: [] })),
+        apiGet<{ payments: any[]; next_offset: number | null }>("/subscription/payment-history")
+          .catch(error => {
+            setHistoryError(error?.response?.status === 403
+              ? "Payment receipts are available to workspace administrators."
+              : getErrorMessage(error, "Unable to load payment receipts"));
+            return { payments: [], next_offset: null };
+          }),
       ]);
       setSubscription(sub);
       // Inactive plans stay visible in the admin console, but tenants must
@@ -206,6 +236,7 @@ export default function SubscriptionsPage() {
       setPlans((planData.plans || []).filter((plan: Plan) => plan.is_active !== false));
       setUsage(usageData);
       setPaymentHistory(historyData?.payments || []);
+      setHistoryOffset(historyData?.next_offset ?? null);
       setInterval((sub.billing?.interval as "monthly" | "yearly") || "monthly");
     } catch {
       toast.error("Failed to load billing ecosystem");
@@ -632,9 +663,9 @@ export default function SubscriptionsPage() {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-bold text-slate-900">Payment & Transaction History</h3>
+            <h3 className="text-lg font-bold text-slate-900">Subscription payment receipts</h3>
             <p className="text-xs text-slate-500">
-              Audit trail of all checkout transactions, gateway references, and invoices.
+              Successfully applied subscription payments and their gateway references.
             </p>
           </div>
           <Badge variant="info">
@@ -647,7 +678,7 @@ export default function SubscriptionsPage() {
             <CreditCard className="mx-auto h-8 w-8 text-slate-400 mb-2" />
             <p className="text-sm font-semibold text-slate-700">No payment records yet</p>
             <p className="text-xs text-slate-500 mt-0.5">
-              Completed and pending transactions processed through PayU or Razorpay will appear here.
+              Applied subscription payments will appear here.
             </p>
           </Card>
         ) : (
@@ -687,7 +718,9 @@ export default function SubscriptionsPage() {
                       {item.payment_id || item.metadata?.captured_payment_id || item.metadata?.txnid || "—"}
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
-                      ₹{Number(item.amount || 0).toLocaleString()}
+                      {Number(item.amount || 0).toLocaleString("en-IN", {
+                        style: "currency", currency: item.currency || "INR",
+                      })}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <Badge
@@ -711,6 +744,12 @@ export default function SubscriptionsPage() {
               </tbody>
             </table>
           </Card>
+        )}
+        {historyError && <p role="alert" className="text-sm text-red-700">{historyError}</p>}
+        {historyOffset !== null && (
+          <Button variant="outline" disabled={loadingHistory} onClick={loadMoreHistory}>
+            {loadingHistory ? "Loading…" : "Load older receipts"}
+          </Button>
         )}
       </div>
 

@@ -19,7 +19,30 @@ export class SavedSearchService {
   async list(orgId: string, userId: string) {
     const rows = await this.repo.find({ where: this.owner(orgId, userId),
       order: { created_at: 'DESC', id: 'DESC' }, take: 100 });
-    return rows.map(({ id, name, query, types, created_at }) => ({ id, name, query, types, created_at }));
+    return rows.map(({ id, name, query, types, created_at, alert_enabled }) => ({ id, name, query, types, created_at, alert_enabled }));
+  }
+
+  async get(orgId: string, userId: string, id: string) {
+    const row = await this.repo.findOneBy({ ...this.owner(orgId, userId), id });
+    if (!row) throw new NotFoundException('Saved search not found');
+    const { name, query, types, created_at, alert_enabled } = row;
+    return { id, name, query, types, created_at, alert_enabled };
+  }
+
+  async setAlert(orgId: string, userId: string, id: string, enabled: boolean) {
+    const owner = this.owner(orgId, userId);
+    if (typeof enabled !== 'boolean') throw new BadRequestException('alert_enabled must be boolean');
+    return this.repo.manager.transaction(async manager => {
+      const repo = manager.getRepository(WorkspaceSavedSearch);
+      const row = await repo.findOne({ where: { ...owner, id },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!row) throw new NotFoundException('Saved search not found');
+      if (row.alert_enabled !== enabled) {
+        row.alert_enabled = enabled; row.last_checked_at = null; row.last_result_keys = null;
+        await repo.save(row);
+      }
+      return { id, alert_enabled: row.alert_enabled };
+    });
   }
 
   async save(orgId: string, userId: string, body: { name: string; query: string; types?: DiscoveryType[] }) {
@@ -37,7 +60,7 @@ export class SavedSearchService {
     const row = await this.repo.findOneBy({ ...owner, fingerprint });
     if (!row) throw new NotFoundException('Saved search not found');
     const { id, created_at } = row;
-    return { id, name: row.name, query: row.query, types: row.types, created_at };
+    return { id, name: row.name, query: row.query, types: row.types, created_at, alert_enabled: row.alert_enabled };
   }
 
   async remove(orgId: string, userId: string, id: string) {

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import api, { apiErrorMessage } from '@/lib/api';
 
 type Kind = 'product' | 'supplier';
-type Saved = { id: string; name: string; query: string; types: Kind[]; created_at: string };
+type Saved = { id: string; name: string; query: string; types: Kind[]; created_at: string; alert_enabled: boolean };
 type Result = { id: string; type: Kind; title: string; description?: string; metadata?: { publicly_visible?: boolean } };
 const kinds: Kind[] = ['product', 'supplier'];
 
@@ -50,6 +50,22 @@ export default function DiscoveryPage() {
     try { await api.delete(`/private/search/saved/${id}`); await loadSaved(); setMessage('Saved search removed.'); }
     catch (e) { setMessage(apiErrorMessage(e, 'Could not remove search')); }
   }
+  async function toggleAlert(item: Saved) {
+    try {
+      await api.patch(`/private/search/saved/${item.id}/alert`, { alert_enabled: !item.alert_enabled });
+      await loadSaved(); setMessage(item.alert_enabled ? 'Alert disabled.' : 'Alert enabled. The first check establishes a baseline.');
+    } catch (e) { setMessage(apiErrorMessage(e, 'Could not update alert')); }
+  }
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('search');
+    if (!id) return;
+    let active = true;
+    void api.get<Saved>(`/private/search/saved/${encodeURIComponent(id)}`).then(({ data }) => {
+      if (!active) return;
+      setQuery(data.query); setTypes(data.types); void search(data.query, data.types);
+    }).catch(e => { if (active) setMessage(apiErrorMessage(e, 'Could not open saved search')); });
+    return () => { active = false; };
+  }, []);
   return <main className="space-y-5 p-4">
     <header><h1 className="text-2xl font-bold">Workspace discovery</h1>
       <p className="text-sm text-slate-600">Search products and suppliers and keep personal searches for later.</p></header>
@@ -73,7 +89,11 @@ export default function DiscoveryPage() {
       {!saved.length && <p className="text-sm text-slate-600">No saved searches yet.</p>}
       {saved.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 p-3">
         <button className="text-left text-sm font-semibold underline" onClick={() => { setQuery(item.query); setTypes(item.types); void search(item.query, item.types); }}>{item.name}</button>
-        <button className="text-sm text-red-700" onClick={() => void remove(item.id)}>Remove</button>
+        <div className="flex gap-3 text-sm">
+          <button className="underline" aria-pressed={item.alert_enabled} onClick={() => void toggleAlert(item)}>
+            {item.alert_enabled ? 'Disable alert' : 'Enable alert'}</button>
+          <button className="text-red-700" onClick={() => void remove(item.id)}>Remove</button>
+        </div>
       </div>)}
     </section>
     {searched && <section className="space-y-2"><h2 className="text-lg font-semibold">Results</h2>

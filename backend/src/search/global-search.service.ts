@@ -88,6 +88,7 @@ export class GlobalSearchService {
     types?: ('product' | 'supplier')[],
     limit: number = 20,
     userId?: string,
+    options?: { recordHistory?: boolean; strict?: boolean },
   ): Promise<SearchResult[]> {
     const normalizedQuery = typeof query === 'string' ? query.trim().slice(0, 500) : '';
     if (!normalizedQuery) return [];
@@ -109,6 +110,7 @@ export class GlobalSearchService {
         searchTerms,
         safeLimit,
         normalizedQuery,
+        options?.strict,
       );
       results.push(...products);
     }
@@ -118,12 +120,13 @@ export class GlobalSearchService {
         searchTerms,
         safeLimit,
         normalizedQuery,
+        options?.strict,
       );
       results.push(...suppliers);
     }
     // Anonymous public searches are not persisted in organisation-scoped
     // history (the column is non-nullable and has no tenant).
-    if (orgId) {
+    if (orgId && options?.recordHistory !== false) {
       await this.recordSearch(orgId, normalizedQuery, results.length, userId);
     }
     return results.sort((a, b) => b.score - a.score).slice(0, safeLimit);
@@ -155,6 +158,7 @@ export class GlobalSearchService {
     searchTerms: string[],
     limit: number,
     originalQuery: string,
+    strict = false,
   ): Promise<SearchResult[]> {
     try {
       const qb = this.productRepo.createQueryBuilder('p');
@@ -226,6 +230,7 @@ export class GlobalSearchService {
         },
       }));
     } catch (err) {
+      if (strict) throw err;
       this.logger.error(`Product search error: ${err.message}`);
       return [];
     }
@@ -236,6 +241,7 @@ export class GlobalSearchService {
     searchTerms: string[],
     limit: number,
     originalQuery: string,
+    strict = false,
   ): Promise<SearchResult[]> {
     try {
       const supplierQuery = this.supplierRepo
@@ -299,6 +305,7 @@ export class GlobalSearchService {
         },
       }));
     } catch (err) {
+      if (strict) throw err;
       this.logger.error(`Supplier search error: ${err.message}`);
       return [];
     }

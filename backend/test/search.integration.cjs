@@ -10,9 +10,14 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
 const { WorkspaceSavedSearch } = require('../dist/search/entities/saved-search.entity');
 const { SavedSearchService } = require('../dist/search/saved-search.service');
 const { WorkspaceSavedSearches20261226210000 } = require('../dist/migrations/20261226210000-WorkspaceSavedSearches');
+const { SavedSearchAlerts20261227200000 } = require('../dist/migrations/20261227200000-SavedSearchAlerts');
+const { SavedSearchAlertsService } = require('../dist/search/saved-search-alerts.service');
+const { JobHealthService } = require('../dist/observability/job-health.service');
+const { User } = require('../dist/iam/entities/user.entity');
+const { Notification } = require('../dist/notifications/entities/notification.entity');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'search_test', migrations: [WorkspaceSavedSearches20261226210000] });
+  const { db, close } = await openIsolatedDatabase({ prefix: 'search_test', migrations: [WorkspaceSavedSearches20261226210000, SavedSearchAlerts20261227200000] });
   try {
     const products = db.getRepository(Product);
     const synonyms = db.getRepository(SearchSynonym);
@@ -52,6 +57,21 @@ const { WorkspaceSavedSearches20261226210000 } = require('../dist/migrations/202
     await assert.rejects(() => saved.save(tenantA, user, { name: 'Invalid', query: 'steel', types: ['invalid'] }));
     await saved.remove(tenantA, user, first.id);
     assert.equal((await saved.list(tenantA, user)).length, 0);
+    await db.getRepository(Organization).save({ id: tenantA, name: 'Buyer', type: 'buyer' });
+    await db.getRepository(User).save({ id: user, organization_id: tenantA, email: 'buyer@example.com',
+      password_hash: 'test', first_name: 'Buyer', last_name: 'User' });
+    const alert = await saved.save(tenantA, user, { name: 'Steel alert', query: 'steel', types: ['product'] });
+    await assert.rejects(() => saved.setAlert(tenantB, user, alert.id, true));
+    await saved.setAlert(tenantA, user, alert.id, true);
+    const worker = new SavedSearchAlertsService(db, service, new JobHealthService());
+    assert.deepEqual(await worker.run(), { notified: 0, failures: 0 });
+    await products.save({ ...base, name: 'Steel cable', sku: 'S6' });
+    assert.deepEqual(await worker.run(), { notified: 1, failures: 0 });
+    assert.deepEqual(await worker.run(), { notified: 0, failures: 0 });
+    assert.equal(await db.getRepository(Notification).countBy({ user_id: user, type: 'saved_search_alert' }), 1);
+    assert.equal((await service.getRecentSearches(tenantA, user)).length, 1);
+    await saved.setAlert(tenantA, user, alert.id, false);
+    assert.equal((await saved.get(tenantA, user, alert.id)).alert_enabled, false);
     console.log('PASS search: ranking, literal matching, visibility and tenant isolation');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

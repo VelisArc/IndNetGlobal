@@ -30,6 +30,21 @@ The API uses `GET` and `POST /private/search/saved` and
 `DELETE /private/search/saved/:id`. The additive
 `WorkspaceSavedSearches20261226210000` migration creates the storage and indexes.
 
+### Discovery alerts
+
+Each saved search can opt into in-app alerts. The first successful check stores
+the current top 100 result IDs as a baseline. Subsequent checks notify the owner
+when IDs enter that result set. Results that leave and later re-enter the top
+100 can trigger another alert. Changes to an existing result alone do not trigger
+an alert. Search visibility follows the owner’s workspace and public catalogue
+rules. Notifications open the saved search in Workspace Discovery.
+
+The worker checks up to 50 searches every five minutes. A failed search keeps
+its previous baseline for the next attempt. Disable processing with
+`SAVED_SEARCH_ALERTS_ENABLED=false`; job health is available in platform
+monitoring. Apply `SavedSearchAlerts20261227200000` before deployment. Alerts
+are opt-in and do not send email.
+
 ## Verification
 
 After building the backend, run `node test/search.integration.cjs` from

@@ -6,6 +6,7 @@ const JOBS = {
   operations_reminders: 60_000,
   operations_schedules: 60_000,
   geo_search_alerts: 300_000,
+  saved_search_alerts: 300_000,
   notification_deliveries: 30_000,
 } as const;
 type JobName = keyof typeof JOBS;
@@ -60,7 +61,8 @@ export class JobHealthService {
       const disabled = (name === 'operations_reminders' && process.env.OPERATIONS_REMINDERS_ENABLED === 'false') ||
         (name === 'operations_schedules' && process.env.OPERATIONS_SCHEDULES_ENABLED === 'false') ||
         (name === 'notification_deliveries' && process.env.NOTIFICATION_DELIVERIES_ENABLED === 'false') ||
-        (name === 'geo_search_alerts' && process.env.GEO_SEARCH_ALERTS_ENABLED === 'false');
+        (name === 'geo_search_alerts' && process.env.GEO_SEARCH_ALERTS_ENABLED === 'false') ||
+        (name === 'saved_search_alerts' && process.env.SAVED_SEARCH_ALERTS_ENABLED === 'false');
       const stale = now - (job.last_finished_at ?? this.startedAt) > JOBS[name] * 2 + 120_000;
       const status = disabled ? 'disabled' : job.running ? 'running' :
         job.consecutive_failures ? 'failed' : stale ? 'stale' :

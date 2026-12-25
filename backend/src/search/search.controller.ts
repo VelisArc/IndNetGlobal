@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Param,
   ParseUUIDPipe,
@@ -34,6 +35,16 @@ export class SearchController {
   @Post('private/search/saved')
   async saveSearch(@Req() req: any, @Body() body: { name: string; query: string; types?: DiscoveryType[] }) {
     return this.savedSearches.save(req.user.organization_id, req.user.id, body);
+  }
+
+  @Get('private/search/saved/:id')
+  getSaved(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.savedSearches.get(req.user.organization_id, req.user.id, id);
+  }
+
+  @Patch('private/search/saved/:id/alert')
+  setAlert(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: { alert_enabled: boolean }) {
+    return this.savedSearches.setAlert(req.user.organization_id, req.user.id, id, body?.alert_enabled);
   }
 
   @Delete('private/search/saved/:id')

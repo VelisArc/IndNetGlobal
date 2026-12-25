@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily IndNetGlobal private runtime file backup
+
+[Timer]
+OnCalendar=*-*-* 20:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+Unit=indnet-files-backup.service
+
+[Install]
+WantedBy=timers.target

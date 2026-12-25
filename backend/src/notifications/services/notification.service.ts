@@ -1137,31 +1137,37 @@ export class NotificationService {
     };
     const channelsDispatched: string[] = [];
     if (perType.in_app && prefs.in_app_enabled) {
-      await this.sendInApp(userId, {
+      const sent = await this.sendInApp(userId, {
         title: rendered.title,
         body: rendered.body,
         type,
         action: context.action,
       });
-      channelsDispatched.push('in_app');
+      if (sent) channelsDispatched.push('in_app');
     }
     if (perType.email && prefs.email_enabled) {
       const emailTo = user?.email;
       if (emailTo) {
-        await this.sendEmail({
-          to: emailTo,
-          subject: rendered.title,
-          text: rendered.body,
-          // Context values are user-controlled: escape them so a notification
-          // cannot inject HTML/links into the email body.
-          html: `<p>${this.escapeHtml(rendered.body)}</p>`,
-        });
-        channelsDispatched.push('email');
+        try {
+          const sent = await this.sendEmail({
+            to: emailTo,
+            subject: rendered.title,
+            text: rendered.body,
+            // Context values are user-controlled: escape them for HTML.
+            html: `<p>${this.escapeHtml(rendered.body)}</p>`,
+          });
+          if (sent) channelsDispatched.push('email');
+        } catch {
+          this.logger.warn('Email dispatch failed; continuing other channels');
+        }
       }
     }
     if (perType.sms && prefs.sms_enabled && user?.phone) {
-      await this.sendSms(user.phone, rendered.body);
-      channelsDispatched.push('sms');
+      try {
+        if (await this.sendSms(user.phone, rendered.body)) channelsDispatched.push('sms');
+      } catch {
+        this.logger.warn('SMS dispatch failed; continuing other channels');
+      }
     }
     if (perType.push && prefs.push_enabled) {
       const pushResult = await this.sendPush(userId, {

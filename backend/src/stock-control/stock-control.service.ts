@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Brackets, DataSource, EntityManager, In } from 'typeorm';
+import { csvFilename, serializeCsv } from '../utils/csv.util';
 import {
   Stocktake,
   StocktakeEvent,
@@ -765,6 +766,39 @@ export class StockControlService {
       }),
     };
   }
+  /** Export the filtered planner in bounded batches using the same calculations as the UI. */
+  async exportPlan(actor: Actor, q: PlanQueryDto) {
+    const limit = 100;
+    const cap = 10_000;
+    const rows: Record<string, unknown>[] = [];
+    let total = 0;
+    let evaluatedAt = '';
+    for (let page = 1; page <= cap / limit; page++) {
+      const result = await this.plan(actor, { ...q, page, limit });
+      if (page === 1) evaluatedAt = result.evaluated_at;
+      total = Math.max(total, result.total);
+      rows.push(...result.items.map((row) => ({
+        ...row, history_days: q.history_days, lead_days: q.lead_days,
+        safety_days: q.safety_days, target_days: q.target_days, evaluated_at: result.evaluated_at,
+      })));
+      if (result.items.length < limit || page * limit >= result.total) break;
+    }
+    const columns = [
+      ['Warehouse ID', 'warehouse_id'], ['SKU', 'sku'], ['Item', 'name'], ['Unit', 'unit'],
+      ['Available', 'available'], ['On order', 'on_order'], ['Inventory position', 'inventory_position'],
+      ['Window issues', 'issued_in_window'], ['Issue movements', 'movement_samples'],
+      ['Daily issues', 'average_daily_issue'], ['Coverage days', 'coverage_days'],
+      ['Reorder threshold', 'reorder_threshold'], ['Target quantity', 'target_quantity'],
+      ['Suggested quantity', 'suggested_quantity'], ['History days', 'history_days'],
+      ['Lead days', 'lead_days'], ['Safety days', 'safety_days'], ['Target days', 'target_days'],
+      ['Evaluated at', 'evaluated_at'],
+    ].map(([header, key]) => ({ header, key }));
+    return {
+      filename: csvFilename('replenishment-plan'), content: serializeCsv(columns, rows),
+      count: rows.length, truncated: total > cap, evaluated_at: evaluatedAt,
+    };
+  }
+
   async replenishFollowUp(actor: Actor, id: string, q: PlanQueryDto) {
     const row = (await this.plan(actor, q, id)).items[0];
     if (!row) throw new NotFoundException('Inventory item not found');

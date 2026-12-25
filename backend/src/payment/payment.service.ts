@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { Repository, Between, MoreThan, DataSource, In } from 'typeorm';
+import { Repository, Between, MoreThan, DataSource, EntityManager, In } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import {
   Invoice,
@@ -552,11 +552,12 @@ export class PaymentService {
       line_items?: any[];
     },
     actorId?: string,
+    transactionManager?: EntityManager,
   ): Promise<Invoice> {
     // Both writes (the note and the original invoice update) must commit or
     // fail together; a crash between them left the ledger inconsistent.
     const useLock = this.dataSource.options.type === 'postgres';
-    return await this.dataSource.transaction(async (manager) => {
+    const issue = async (manager: EntityManager): Promise<Invoice> => {
       const invoiceRepo = manager.getRepository(Invoice);
       const original = await invoiceRepo.findOne({
         where: { id: data.original_invoice_id, organization_id: orgId },
@@ -622,20 +623,26 @@ export class PaymentService {
         original.status = 'partial';
       }
       await invoiceRepo.save(original);
-      await this.auditService.log({
-        organization_id: orgId,
-        actor_user_id: actorId,
-        action: 'invoice.credit_note',
-        resource_type: 'invoice',
-        resource_id: saved.id,
-        metadata: {
-          original_invoice: original.id,
-          amount: data.amount,
-          reason: data.reason,
+      await this.auditService.log(
+        {
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'invoice.credit_note',
+          resource_type: 'invoice',
+          resource_id: saved.id,
+          metadata: {
+            original_invoice: original.id,
+            amount: data.amount,
+            reason: data.reason,
+          },
         },
-      });
+        manager,
+      );
       return saved;
-    });
+    };
+    return transactionManager
+      ? issue(transactionManager)
+      : this.dataSource.transaction(issue);
   }
 
   async createDebitNote(
@@ -1544,7 +1551,12 @@ export class PaymentService {
     }>,
     actorId?: string,
   ) {
-    const schedule = await this.getRecurringInvoice(orgId, id);
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(RecurringInvoiceSchedule);
+      const query = repo.createQueryBuilder('schedule').where('schedule.id = :id AND schedule.organization_id = :org', { id, org: orgId });
+      if (this.dataSource.options.type === 'postgres') query.setLock('pessimistic_write');
+      const schedule = await query.getOne();
+      if (!schedule) throw new NotFoundException('Recurring invoice schedule not found');
     if (data.frequency !== undefined) {
       if (!['weekly', 'monthly', 'quarterly', 'yearly'].includes(data.frequency)) {
         throw new BadRequestException('Invalid recurring frequency');
@@ -1582,7 +1594,8 @@ export class PaymentService {
     if (typeof data.is_active === 'boolean') {
       schedule.is_active = data.is_active;
     }
-    const saved = await this.recurringRepo.save(schedule);
+      return repo.save(schedule);
+    });
     await this.auditService.log({
       organization_id: orgId,
       actor_user_id: actorId,
@@ -1611,69 +1624,89 @@ export class PaymentService {
   }
 
   async processRecurringInvoices(): Promise<{ generated: number }> {
-    let generated = 0;
+    const today = new Date().toISOString().slice(0, 10);
     const schedules = await this.recurringRepo.find({
       where: { is_active: true },
+      select: ['id'],
     });
-    for (const schedule of schedules) {
-      const template = await this.invoiceRepo.findOne({
-        where: { id: schedule.template_invoice_id },
-      });
-      if (!template || ['cancelled', 'refunded'].includes(template.status)) {
-        continue;
+    let generated = 0;
+    for (const candidate of schedules) {
+      try {
+        const created = await this.dataSource.transaction(async (manager) => {
+          const repo = manager.getRepository(RecurringInvoiceSchedule);
+          const query = repo.createQueryBuilder('schedule')
+            .where('schedule.id = :id AND schedule.is_active = :active', {
+              id: candidate.id, active: true,
+            });
+          if (this.dataSource.options.type === 'postgres') {
+            query.setLock('pessimistic_write').setOnLocked('skip_locked');
+          }
+          const schedule = await query.getOne();
+          if (!schedule || !schedule.next_run || schedule.next_run > today) return false;
+          if (schedule.end_date && schedule.next_run > schedule.end_date) {
+            schedule.is_active = false;
+            await repo.save(schedule);
+            return false;
+          }
+          const invoices = manager.getRepository(Invoice);
+          const template = await invoices.findOne({
+            where: { id: schedule.template_invoice_id, organization_id: schedule.organization_id },
+          });
+          if (!template || ['cancelled', 'refunded'].includes(template.status)) return false;
+          const next = this.nextRecurringDate(schedule.next_run, schedule.frequency, schedule.day_of_month);
+          const inv = invoices.create({
+            organization_id: schedule.organization_id,
+            po_id: template.po_id,
+            invoice_number: template.invoice_number + '-R' + (schedule.runs_count + 1) + '-' + randomUUID().slice(0, 4).toUpperCase(),
+            type: 'recurring',
+            supplier_name: schedule.supplier_name,
+            subtotal: template.subtotal,
+            tax_amount: template.tax_amount,
+            shipping_amount: template.shipping_amount,
+            discount_amount: template.discount_amount,
+            total_amount: template.total_amount,
+            currency: template.currency,
+            status: 'issued',
+            invoice_date: today,
+            due_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+            line_items: template.line_items,
+            amount_paid: 0,
+            amount_remaining: template.total_amount,
+          } as any);
+          await invoices.save(inv);
+          schedule.runs_count += 1;
+          schedule.last_run = new Date().toISOString();
+          schedule.next_run = next;
+          if (schedule.end_date && next > schedule.end_date) schedule.is_active = false;
+          await repo.save(schedule);
+          return true;
+        });
+        if (created) generated += 1;
+      } catch (error) {
+        this.logger.warn('Recurring invoice schedule failed: ' + candidate.id);
       }
-      if (!schedule.next_run) continue;
-      const nextDate = new Date(schedule.next_run);
-      if (nextDate > new Date()) continue;
-      if (schedule.end_date && nextDate > new Date(schedule.end_date)) {
-        schedule.is_active = false;
-        await this.recurringRepo.save(schedule);
-        continue;
-      }
-
-      const invoiceNumber = `${template.invoice_number}-R${schedule.runs_count + 1}-${randomUUID().slice(0, 4).toUpperCase()}`;
-      const inv = this.invoiceRepo.create({
-        organization_id: schedule.organization_id,
-        po_id: template.po_id,
-        invoice_number: invoiceNumber,
-        type: 'recurring',
-        supplier_name: schedule.supplier_name,
-        subtotal: template.subtotal,
-        tax_amount: template.tax_amount,
-        shipping_amount: template.shipping_amount,
-        discount_amount: template.discount_amount,
-        total_amount: template.total_amount,
-        currency: template.currency,
-        status: 'issued',
-        invoice_date: new Date().toISOString().split('T')[0],
-        due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-          .toISOString()
-          .split('T')[0],
-        line_items: template.line_items,
-        amount_paid: 0,
-        amount_remaining: template.total_amount,
-      } as any);
-      await this.invoiceRepo.save(inv);
-
-      schedule.runs_count += 1;
-      schedule.last_run = new Date().toISOString();
-      const next = new Date(nextDate);
-      if (schedule.frequency === 'weekly') next.setDate(next.getDate() + 7);
-      else if (schedule.frequency === 'monthly') {
-        next.setMonth(next.getMonth() + 1);
-        if (schedule.day_of_month) next.setDate(Math.min(schedule.day_of_month, 28));
-      } else if (schedule.frequency === 'quarterly')
-        next.setMonth(next.getMonth() + 3);
-      else if (schedule.frequency === 'yearly')
-        next.setFullYear(next.getFullYear() + 1);
-      schedule.next_run = next.toISOString().slice(0, 10);
-      if (schedule.end_date && next > new Date(schedule.end_date))
-        schedule.is_active = false;
-
-      await this.recurringRepo.save(schedule);
-      generated += 1;
     }
     return { generated };
+  }
+
+  private nextRecurringDate(date: string, frequency: string, day?: number): string {
+    const current = new Date(date + 'T00:00:00.000Z');
+    if (!Number.isFinite(current.getTime()) || current.toISOString().slice(0, 10) !== date) {
+      throw new BadRequestException('Invalid recurring schedule date');
+    }
+    if (frequency === 'weekly') {
+      current.setUTCDate(current.getUTCDate() + 7);
+    } else {
+      const intervals: Record<string, number> = { monthly: 1, quarterly: 3, yearly: 12 };
+      const months = intervals[frequency];
+      if (!months) throw new BadRequestException('Invalid recurring frequency');
+      const targetDay = day || current.getUTCDate();
+      current.setUTCDate(1);
+      current.setUTCMonth(current.getUTCMonth() + months);
+      const last = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0)).getUTCDate();
+      current.setUTCDate(Math.min(targetDay, last));
+    }
+    return current.toISOString().slice(0, 10);
   }
 
   // ============================================================

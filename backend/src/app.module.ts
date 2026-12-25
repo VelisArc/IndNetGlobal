@@ -49,6 +49,7 @@ import { DisputeModule } from './dispute/dispute.module';
 import { OperationsModule } from './operations/operations.module';
 import { StockControlModule } from './stock-control/stock-control.module';
 import { InboundModule } from './inbound/inbound.module';
+import { JobHealthModule } from './observability/job-health.module';
 import { RuntimeReadinessService } from './observability/runtime-readiness.service';
 
 @Module({
@@ -91,6 +92,7 @@ import { RuntimeReadinessService } from './observability/runtime-readiness.servi
     ShipmentModule,
     SearchModule,
     MetricsModule,
+    JobHealthModule,
     AdminModule,
     AssistantModule,
     FeedbackModule,

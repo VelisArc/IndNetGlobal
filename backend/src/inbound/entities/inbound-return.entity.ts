@@ -60,6 +60,9 @@ export type ReturnCreditStatus = (typeof RETURN_CREDIT_STATUSES)[number];
 @Index('UQ_inbound_rma_return_request', ['organization_id', 'client_request_id'], {
   unique: true,
 })
+@Index('UQ_inbound_rma_return_credit', ['organization_id', 'credit_note_invoice_id'], {
+  unique: true,
+})
 @Index('IDX_inbound_rma_return_receipt', ['organization_id', 'receipt_id', 'status'])
 @Index('IDX_inbound_rma_return_plan', ['organization_id', 'plan_id', 'created_at'])
 @Index('IDX_inbound_rma_return_po', ['organization_id', 'purchase_order_id', 'order_line_id'])

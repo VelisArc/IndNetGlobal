@@ -7,6 +7,7 @@ operations, company discovery and geo-commerce application.
 The current [production release contract](docs/production-release.md) describes
 configuration gates, deployment, recovery and known operational limits. Completed
 expansion stages are recorded in [project continuity](docs/expansion-progress.md).
+Private upload recovery is covered in [file backups](docs/file-backups.md).
 
 ## Core Goals
 

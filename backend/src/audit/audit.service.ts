@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, MoreThan } from 'typeorm';
+import { Repository, Between, MoreThan, EntityManager } from 'typeorm';
 import * as crypto from 'crypto';
 import { AuditLog } from './entities/audit-log.entity';
 import { AuditIntegrityCheckpoint } from './entities/audit-integrity-checkpoint.entity';
@@ -39,8 +39,9 @@ export class AuditService {
     metadata?: Record<string, unknown>;
     ip_address?: string;
     user_agent?: string;
-  }): Promise<AuditLog> {
-    const entity = this.auditLogRepository.create({
+  }, manager?: EntityManager): Promise<AuditLog> {
+    const repository = manager?.getRepository(AuditLog) ?? this.auditLogRepository;
+    const entity = repository.create({
       organization_id: params.organization_id,
       actor_user_id: params.actor_user_id,
       action: params.action,
@@ -51,7 +52,7 @@ export class AuditService {
       user_agent: params.user_agent || null,
     });
 
-    const saved = await this.auditLogRepository.save(entity);
+    const saved = await repository.save(entity);
     return saved;
   }
 

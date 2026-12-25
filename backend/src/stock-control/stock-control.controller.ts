@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -24,6 +25,7 @@ import {
   StocktakeQueryDto,
   VersionDto,
 } from './dto';
+import { BalanceDiagnosticsService } from './balance-diagnostics.service';
 import { StockControlService } from './stock-control.service';
 const READ = [
   Role.OWNER,
@@ -55,7 +57,10 @@ const REVIEW = [
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...READ)
 export class StockControlController {
-  constructor(private readonly stock: StockControlService) {}
+  constructor(private readonly stock: StockControlService, private readonly diagnostics: BalanceDiagnosticsService) {}
+  @Get('balance-diagnostics') diagnosticsList(@Req() req: any, @Query() query: PageDto) {
+    return this.diagnostics.list(req.user, query.page);
+  }
   @Get('warehouses') warehouses(@Req() req: any) {
     return this.stock.warehouses(req.user);
   }
@@ -64,6 +69,18 @@ export class StockControlController {
   }
   @Get('plan') plan(@Req() req: any, @Query() query: PlanQueryDto) {
     return this.stock.plan(req.user, query);
+  }
+  @Get('plan/export') async exportPlan(
+    @Req() req: any,
+    @Query() query: PlanQueryDto,
+    @Res() res: any,
+  ) {
+    const result = await this.stock.exportPlan(req.user, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
   }
   @Post('plan/:id/follow-up') @Roles(...WRITE) planTask(
     @Req() req: any,

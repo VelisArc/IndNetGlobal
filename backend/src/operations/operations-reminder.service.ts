@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { JobHealthService } from '../observability/job-health.service';
 import { DataSource } from 'typeorm';
 import { OperationTask } from './entities/operation-task.entity';
 import { Notification } from '../notifications/entities/notification.entity';
@@ -19,7 +20,7 @@ export class OperationsReminderService
   private readonly logger = new Logger(OperationsReminderService.name);
   private timer?: NodeJS.Timeout;
   private running = false;
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly db: DataSource, private readonly jobHealth: JobHealthService) {}
   onModuleInit() {
     if (process.env.OPERATIONS_REMINDERS_ENABLED === 'false') return;
     this.timer = setInterval(() => void this.run(), 60000);
@@ -31,6 +32,7 @@ export class OperationsReminderService
   async run() {
     if (this.running) return { reminded: 0 };
     this.running = true;
+    const finish = this.jobHealth.begin('operations_reminders');
     try {
       const reminded = await this.db.transaction(async (manager) => {
         const qb = manager
@@ -74,8 +76,10 @@ export class OperationsReminderService
         }
         return tasks.length;
       });
+      finish();
       return { reminded };
     } catch (error) {
+      finish(true);
       this.logger.warn(
         `Overdue task sweep failed: ${error instanceof Error ? error.message : 'unknown error'}`,
       );

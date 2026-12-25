@@ -13,6 +13,7 @@ import { OrderItem } from './order-item.entity';
 @Index(['organization_id'])
 @Index(['status'])
 @Index(['quote_id'])
+@Index('UQ_procurement_po_quote', ['organization_id', 'quote_id'], { unique: true })
 @Index(['supplier_id'])
 @Index(['parent_po_id'])
 export class PurchaseOrder {

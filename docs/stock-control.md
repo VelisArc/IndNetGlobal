@@ -1,5 +1,19 @@
 # Stock Control
 
+## Balance diagnostics
+
+The stock control workspace can run a read-only, paginated check of inventory
+availability and open receiving commitments. It flags available quantities that
+do not equal on-hand less reserved, reservations exceeding on-hand, and tracked
+incoming quantities exceeding the recorded on-order balance.
+
+`GET /api/v1/private/inventory-control/balance-diagnostics?page=1` uses the
+existing stock-control read permissions and workspace isolation. Results contain
+up to 25 items per page. The timestamp records when the check completed.
+An on-order surplus is not treated as an error because legacy or manually
+recorded incoming stock may exist outside the receiving plans. The check does
+not modify balances or establish that all historical stock is reconciled.
+
 Company workspaces use `/workspace/stock-control` for reviewed physical stocktaking
 and recorded-demand replenishment planning. Inventory and Operations Center link
 to this workflow; the previous Operations features remain available.

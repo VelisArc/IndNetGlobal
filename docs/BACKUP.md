@@ -62,7 +62,7 @@ migrations and accidental deletes, not against losing the instance. Copy dumps
 offsite periodically (for example, to encrypted object storage or a private
 backup host) after verifying each snapshot's `.sha256` checksum.
 
-Database snapshots do not include uploaded files. Retain document/chat upload
-bytes separately, with the same access controls and an independent retention
-policy. PostgreSQL restores require a maintenance/recovery plan; application
+Database snapshots do not include uploaded files. The separate
+[file backup service](file-backups.md) covers document/chat and other shared
+runtime files. PostgreSQL restores require a maintenance/recovery plan; application
 rollback does not automatically restore a previous database state.

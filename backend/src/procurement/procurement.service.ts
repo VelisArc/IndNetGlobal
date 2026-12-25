@@ -7,7 +7,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { Repository, DataSource, In, Not } from 'typeorm';
+import { Repository, DataSource, EntityManager, In, Not } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import {
@@ -1013,85 +1013,136 @@ export class ProcurementService {
     return quote;
   }
 
+  // All buyer decisions lock the sourcing parent before the quote. This
+  // serializes awards across different quotes for the same request.
+  private async lockQuoteForDecision(
+    manager: EntityManager,
+    quoteId: string,
+    orgId: string,
+    supplier = false,
+  ) {
+    const quotes = manager.getRepository(Quote);
+    const seed = await quotes.findOne({ where: { id: quoteId } });
+    if (!seed) throw new NotFoundException('Quote not found');
+    const lock =
+      this.dataSource.options.type === 'postgres'
+        ? { lock: { mode: 'pessimistic_write' as const } }
+        : {};
+    let request: QuoteRequest | null = null;
+    let buyer: string | undefined;
+    if (seed.quote_request_id) {
+      request = await manager.getRepository(QuoteRequest).findOne({
+        where: { id: seed.quote_request_id },
+        ...lock,
+      });
+      buyer = request?.organization_id;
+    } else if (seed.inquiry_id) {
+      const inquiry = await manager.getRepository(Inquiry).findOne({
+        where: { id: seed.inquiry_id },
+        ...lock,
+      });
+      buyer = inquiry?.buyer_org_id;
+    }
+    if (
+      !buyer ||
+      (supplier ? seed.organization_id !== orgId : buyer !== orgId)
+    ) {
+      throw new NotFoundException('Quote not found');
+    }
+    const quote = await quotes.findOne({ where: { id: quoteId }, ...lock });
+    if (
+      !quote ||
+      quote.quote_request_id !== seed.quote_request_id ||
+      quote.inquiry_id !== seed.inquiry_id
+    ) {
+      throw new ConflictException(
+        'Quote sourcing context changed. Refresh and retry.',
+      );
+    }
+    return {
+      quote,
+      request,
+      scope: seed.quote_request_id
+        ? { quote_request_id: seed.quote_request_id }
+        : { inquiry_id: seed.inquiry_id },
+    };
+  }
+
   async acceptQuote(
     orgId: string,
     quoteId: string,
     actorId?: string,
   ): Promise<Quote> {
-    const quote = await this.getQuoteDetails(orgId, quoteId);
-
-    // Only the buyer (quote request or inquiry owner) can accept quotes
-    let buyerOrgId = quote.quote_request?.organization_id;
-    if (!buyerOrgId && quote.inquiry_id) {
-      const inquiry = await this.inquiryRepo.findOne({
-        where: { id: quote.inquiry_id },
-      });
-      buyerOrgId = inquiry?.buyer_org_id;
-    }
-
-    if (!buyerOrgId || buyerOrgId !== orgId) {
-      throw new BadRequestException('Only the buyer can accept a quote');
-    }
-
-    if (!['submitted', 'pending', 'under_review'].includes(quote.status)) {
-      if (quote.status === 'accepted') return quote;
-      throw new BadRequestException(
-        `Cannot accept quote in status: ${quote.status}`,
+    return this.dataSource.transaction(async (manager) => {
+      const { quote, request, scope } = await this.lockQuoteForDecision(
+        manager,
+        quoteId,
+        orgId,
       );
-    }
-    // One award per RFQ/inquiry. A supplier can edit a losing quote back to
-    // under_review; without this guard the buyer could accept it too and end
-    // up with two accepted quotes and two POs for the same request.
-    const siblingScope = quote.quote_request_id
-      ? { quote_request_id: quote.quote_request_id }
-      : quote.inquiry_id
-        ? { inquiry_id: quote.inquiry_id }
-        : null;
-    if (siblingScope) {
-      const alreadyAccepted = await this.quoteRepo.findOne({
-        where: { ...siblingScope, status: 'accepted', id: Not(quoteId) },
-      });
-      if (alreadyAccepted) {
+      const quotes = manager.getRepository(Quote);
+      if (!['submitted', 'pending', 'under_review'].includes(quote.status)) {
+        if (quote.status === 'accepted') return quote;
         throw new BadRequestException(
-          'Another quote was already accepted for this request; a second award is not allowed',
+          `Cannot accept quote in status: ${quote.status}`,
         );
       }
-    }
-    quote.status = 'accepted';
-    const saved = await this.quoteRepo.save(quote);
-    if (quote.quote_request) {
-      quote.quote_request.status = 'awarded';
-      await this.quoteReqRepo.save(quote.quote_request);
-      await this.quoteRepo
-        .createQueryBuilder()
-        .update(Quote)
-        .set({ status: 'not_selected' })
-        .where('quote_request_id = :rfqId', { rfqId: quote.quote_request_id })
-        .andWhere('id != :quoteId', { quoteId })
-        .andWhere('status IN (:...statuses)', {
-          statuses: ['submitted', 'pending', 'under_review'],
-        })
-        .execute();
-    } else if (quote.inquiry_id) {
-      // Inquiry-based quotes have no quote_request row, but awarding one must
-      // still close the competing supplier quotes instead of leaving them
-      // open indefinitely.
-      await this.quoteRepo
-        .createQueryBuilder()
-        .update(Quote)
-        .set({ status: 'not_selected' })
-        .where('inquiry_id = :inquiryId', { inquiryId: quote.inquiry_id })
-        .andWhere('id != :quoteId', { quoteId })
-        .andWhere('status IN (:...statuses)', {
-          statuses: ['submitted', 'pending', 'under_review'],
-        })
-        .execute();
-    }
-    await this.audit(orgId, actorId, 'quote.accept', 'quote', quoteId, {
-      rfq_id: quote.quote_request_id,
-      amount: quote.total_amount,
+      // One award per RFQ/inquiry. A supplier can edit a losing quote back to
+      // under_review; without this guard the buyer could accept it too and end
+      // up with two accepted quotes and two POs for the same request.
+      if (scope) {
+        const alreadyAccepted = await quotes.findOne({
+          where: { ...scope, status: 'accepted', id: Not(quoteId) },
+        });
+        if (alreadyAccepted) {
+          throw new BadRequestException(
+            'Another quote was already accepted for this request; a second award is not allowed',
+          );
+        }
+      }
+      quote.status = 'accepted';
+      const saved = await quotes.save(quote);
+      if (request) {
+        request.status = 'awarded';
+        await manager.getRepository(QuoteRequest).save(request);
+        await quotes
+          .createQueryBuilder()
+          .update(Quote)
+          .set({ status: 'not_selected' })
+          .where('quote_request_id = :rfqId', { rfqId: quote.quote_request_id })
+          .andWhere('id != :quoteId', { quoteId })
+          .andWhere('status IN (:...statuses)', {
+            statuses: ['submitted', 'pending', 'under_review'],
+          })
+          .execute();
+      } else if (quote.inquiry_id) {
+        // Inquiry-based quotes have no quote_request row, but awarding one must
+        // still close the competing supplier quotes instead of leaving them
+        // open indefinitely.
+        await quotes
+          .createQueryBuilder()
+          .update(Quote)
+          .set({ status: 'not_selected' })
+          .where('inquiry_id = :inquiryId', { inquiryId: quote.inquiry_id })
+          .andWhere('id != :quoteId', { quoteId })
+          .andWhere('status IN (:...statuses)', {
+            statuses: ['submitted', 'pending', 'under_review'],
+          })
+          .execute();
+      }
+      if (actorId)
+        await manager.getRepository(AuditLog).save({
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'quote.accept',
+          resource_type: 'quote',
+          resource_id: quoteId,
+          metadata: {
+            rfq_id: quote.quote_request_id,
+            amount: quote.total_amount,
+          },
+        });
+      return saved;
     });
-    return saved;
   }
 
   async rejectQuote(
@@ -1100,33 +1151,31 @@ export class ProcurementService {
     reason?: string,
     actorId?: string,
   ): Promise<Quote> {
-    const quote = await this.getQuoteDetails(orgId, quoteId);
-
-    // Only the buyer (quote request or inquiry owner) can reject quotes
-    let buyerOrgId = quote.quote_request?.organization_id;
-    if (!buyerOrgId && quote.inquiry_id) {
-      const inquiry = await this.inquiryRepo.findOne({
-        where: { id: quote.inquiry_id },
-      });
-      buyerOrgId = inquiry?.buyer_org_id;
-    }
-
-    if (!buyerOrgId || buyerOrgId !== orgId) {
-      throw new BadRequestException('Only the buyer can reject a quote');
-    }
-
-    if (['accepted', 'rejected', 'not_selected'].includes(quote.status)) {
-      return quote;
-    }
-    quote.status = 'rejected';
-    quote.notes = reason
-      ? `${quote.notes || ''}\nRejected: ${reason}`.trim()
-      : quote.notes;
-    const saved = await this.quoteRepo.save(quote);
-    await this.audit(orgId, actorId, 'quote.reject', 'quote', quoteId, {
-      reason,
+    return this.dataSource.transaction(async (manager) => {
+      const { quote } = await this.lockQuoteForDecision(
+        manager,
+        quoteId,
+        orgId,
+      );
+      if (['accepted', 'rejected', 'not_selected'].includes(quote.status)) {
+        return quote;
+      }
+      quote.status = 'rejected';
+      quote.notes = reason
+        ? `${quote.notes || ''}\nRejected: ${reason}`.trim()
+        : quote.notes;
+      const saved = await manager.getRepository(Quote).save(quote);
+      if (actorId)
+        await manager.getRepository(AuditLog).save({
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'quote.reject',
+          resource_type: 'quote',
+          resource_id: quoteId,
+          metadata: { reason },
+        });
+      return saved;
     });
-    return saved;
   }
 
   async updateQuote(
@@ -1135,82 +1184,115 @@ export class ProcurementService {
     dto: any,
     actorId?: string,
   ): Promise<Quote> {
-    const quote = await this.getQuoteDetails(orgId, id);
+    await this.dataSource.transaction(async (manager) => {
+      const { quote, request, scope } = await this.lockQuoteForDecision(
+        manager,
+        id,
+        orgId,
+        true,
+      );
+      quote.line_items = await manager
+        .getRepository(QuoteLineItem)
+        .find({ where: { quote_id: id } });
 
-    // Only the supplier (quote submitter) can edit/negotiate charges
-    if (quote.organization_id !== orgId) {
-      throw new BadRequestException('Only the supplier can edit quote charges');
-    }
+      // Only the supplier (quote submitter) can edit/negotiate charges
+      if (quote.organization_id !== orgId) {
+        throw new BadRequestException(
+          'Only the supplier can edit quote charges',
+        );
+      }
 
-    if (quote.status === 'accepted') {
-      throw new BadRequestException('Cannot modify an accepted quote');
-    }
+      if (quote.status === 'accepted') {
+        throw new BadRequestException('Cannot modify an accepted quote');
+      }
 
-    if (quote.status === 'rejected' || quote.status === 'not_selected') {
-      quote.status = 'under_review';
-    }
+      if (quote.status === 'rejected' || quote.status === 'not_selected') {
+        const winner = await manager.getRepository(Quote).findOne({
+          where: { ...scope, status: 'accepted' },
+        });
+        if (winner || request?.status === 'awarded') {
+          throw new ConflictException(
+            'This sourcing request has already been awarded',
+          );
+        }
+        quote.status = 'under_review';
+      }
 
-    if (dto.shipping_cost !== undefined) {
-      quote.shipping_cost = requireNumber(dto.shipping_cost, 'shipping_cost', {
-        min: 0,
-      });
-    }
-    if (dto.tax_amount !== undefined) {
-      quote.tax_amount = requireNumber(dto.tax_amount, 'tax_amount', {
-        min: 0,
-      });
-    }
-    if (dto.discounts !== undefined) {
-      quote.discounts = requireNumber(dto.discounts, 'discounts', { min: 0 });
-    }
-    if (dto.notes !== undefined) quote.notes = dto.notes;
+      if (dto.shipping_cost !== undefined) {
+        quote.shipping_cost = requireNumber(
+          dto.shipping_cost,
+          'shipping_cost',
+          {
+            min: 0,
+          },
+        );
+      }
+      if (dto.tax_amount !== undefined) {
+        quote.tax_amount = requireNumber(dto.tax_amount, 'tax_amount', {
+          min: 0,
+        });
+      }
+      if (dto.discounts !== undefined) {
+        quote.discounts = requireNumber(dto.discounts, 'discounts', { min: 0 });
+      }
+      if (dto.notes !== undefined) quote.notes = dto.notes;
 
-    if (dto.line_items && Array.isArray(dto.line_items)) {
-      for (const lineDto of dto.line_items) {
-        const item = quote.line_items.find((li) => li.id === lineDto.id);
-        if (item) {
-          if (lineDto.quantity !== undefined) {
-            item.quantity = requireNumber(lineDto.quantity, 'quantity', {
-              min: 0,
-            });
+      if (dto.line_items && Array.isArray(dto.line_items)) {
+        for (const lineDto of dto.line_items) {
+          const item = quote.line_items.find((li) => li.id === lineDto.id);
+          if (item) {
+            if (lineDto.quantity !== undefined) {
+              item.quantity = requireNumber(lineDto.quantity, 'quantity', {
+                min: 0,
+              });
+            }
+            if (lineDto.unit_price !== undefined) {
+              item.unit_price = requireNumber(
+                lineDto.unit_price,
+                'unit_price',
+                {
+                  min: 0,
+                },
+              );
+            }
+            item.total_price = Number(item.unit_price) * Number(item.quantity);
+            if (lineDto.lead_time_days !== undefined) {
+              item.lead_time_days = lineDto.lead_time_days;
+            }
+            await manager.getRepository(QuoteLineItem).save(item);
           }
-          if (lineDto.unit_price !== undefined) {
-            item.unit_price = requireNumber(lineDto.unit_price, 'unit_price', {
-              min: 0,
-            });
-          }
-          item.total_price = Number(item.unit_price) * Number(item.quantity);
-          if (lineDto.lead_time_days !== undefined) {
-            item.lead_time_days = lineDto.lead_time_days;
-          }
-          await this.quoteLineItemRepo.save(item);
         }
       }
-    }
 
-    // Recalculate the line-item subtotal only. Shipping, tax and discounts are
-    // stored separately and added when a purchase order is generated, so
-    // including them here would double-count them downstream. A quote created
-    // with only a lump-sum amount has no line items; keep that amount instead
-    // of silently zeroing the quote on any edit.
-    if (quote.line_items.length > 0) {
-      const subtotal = quote.line_items.reduce(
-        (sum, item) =>
-          sum +
-          Number(
-            item.total_price ??
-              Number(item.quantity || 0) * Number(item.unit_price || 0),
-          ),
-        0,
-      );
-      quote.total_amount = Math.round(subtotal * 100) / 100;
-    }
+      // Recalculate the line-item subtotal only. Shipping, tax and discounts are
+      // stored separately and added when a purchase order is generated, so
+      // including them here would double-count them downstream. A quote created
+      // with only a lump-sum amount has no line items; keep that amount instead
+      // of silently zeroing the quote on any edit.
+      if (quote.line_items.length > 0) {
+        const subtotal = quote.line_items.reduce(
+          (sum, item) =>
+            sum +
+            Number(
+              item.total_price ??
+                Number(item.quantity || 0) * Number(item.unit_price || 0),
+            ),
+          0,
+        );
+        quote.total_amount = Math.round(subtotal * 100) / 100;
+      }
 
-    quote.updated_at = new Date();
-    await this.quoteRepo.save(quote);
-
-    await this.audit(orgId, actorId, 'quote.update', 'quote', id, {
-      total_amount: quote.total_amount,
+      quote.updated_at = new Date();
+      await manager.getRepository(Quote).save(quote);
+      if (actorId)
+        await manager.getRepository(AuditLog).save({
+          organization_id: orgId,
+          actor_user_id: actorId,
+          action: 'quote.update',
+          resource_type: 'quote',
+          resource_id: id,
+          metadata: { total_amount: quote.total_amount },
+        });
     });
 
     return this.getQuoteDetails(orgId, id);
@@ -1629,7 +1711,7 @@ export class ProcurementService {
     // just the line-item subtotal.
     let requiresApproval = false;
     let matchingPolicy: ApprovalPolicy | null = null;
-    try {
+    {
       const policies = await this.getApprovalPolicies(orgId);
       for (const policy of policies) {
         const rules = policy.rules;
@@ -1641,8 +1723,6 @@ export class ProcurementService {
           break;
         }
       }
-    } catch (err) {
-      this.logger.error(`Error checking approval policies: ${err.message}`);
     }
 
     // The client controls neither branch: a matching policy always requires
@@ -1697,28 +1777,90 @@ export class ProcurementService {
     );
 
     (po as any).order_items = items;
-    const saved = await this.savePurchaseOrder(po, orgId, dto.po_number);
-
-    await this.audit(orgId, actorId, 'po.create', 'purchase_order', saved.id, {
-      quote_id: dto.quote_id,
-      requires_approval: requiresApproval,
-    });
+    let saved: PurchaseOrder | undefined;
+    let created = false;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < (dto.po_number ? 1 : 5); attempt++) {
+      if (attempt > 0)
+        po.po_number = await this.generatePoNumber(orgId, attempt);
+      try {
+        saved = await this.dataSource.transaction(async (manager) => {
+          const { quote: lockedQuote } = await this.lockQuoteForDecision(
+            manager,
+            quote.id,
+            orgId,
+          );
+          if (lockedQuote.status !== 'accepted') {
+            throw new ConflictException('Quote is no longer accepted');
+          }
+          const orders = manager.getRepository(PurchaseOrder);
+          const existing = await orders.findOne({
+            where: { organization_id: orgId, quote_id: quote.id },
+          });
+          if (existing) return existing;
+          const order = await orders.save(
+            orders.create({
+              ...po,
+              id: undefined,
+              order_items: items.map((item) => ({ ...item, id: undefined })),
+            }),
+          );
+          if (requiresApproval && matchingPolicy) {
+            await manager.getRepository(Approval).save({
+              organization_id: orgId,
+              resource_type: 'purchase_order',
+              resource_id: order.id,
+              requested_by_user_id: actorId,
+              status: 'pending',
+              priority: 'high',
+              policy_id: matchingPolicy.id,
+              comment: `Automated approval routing for PO ${order.po_number}`,
+              metadata: {
+                amount: Number(order.total_amount),
+                currency: order.currency,
+                po_number: order.po_number,
+                supplier_name: order.supplier_name,
+              },
+            });
+          }
+          if (actorId)
+            await manager.getRepository(AuditLog).save({
+              organization_id: orgId,
+              actor_user_id: actorId,
+              action: 'po.create',
+              resource_type: 'purchase_order',
+              resource_id: order.id,
+              metadata: {
+                quote_id: quote.id,
+                requires_approval: requiresApproval,
+              },
+            });
+          created = true;
+          return order;
+        });
+        break;
+      } catch (error) {
+        lastError = error;
+        created = false;
+        if (!isUniqueViolation(error) || dto.po_number) throw error;
+      }
+    }
+    if (!saved) throw lastError;
+    if (!created) return this.getPoDetails(orgId, saved.id);
 
     if (requiresApproval && matchingPolicy) {
-      // Create approval request automatically
-      await this.requestApproval(
-        orgId,
-        {
+      await this.notificationService.broadcast(orgId, {
+        type: 'approval_required',
+        title: 'Approval required',
+        body: `${saved.po_number} is awaiting management review.`,
+        priority: 'high',
+        metadata: {
           resource_type: 'purchase_order',
           resource_id: saved.id,
-          requested_by_user_id: actorId,
-          priority: 'high',
-          policy_id: matchingPolicy.id,
-          comment: `Automated approval routing for PO ${saved.po_number} with value INR ${saved.total_amount.toLocaleString()}.`,
+          action: '/workspace/approvals',
         },
-        actorId,
-      );
-
+      });
+      // Create approval request automatically
       await this.notificationService.broadcast(orgId, {
         type: 'po_created',
         title: 'Purchase order awaiting approval',

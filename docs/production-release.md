@@ -101,8 +101,9 @@ mixing pages. Private identity fields remain excluded.
 
 Backups on the primary VM do not protect against losing that VM; offsite copies
 require external encrypted storage or a separate backup host.
-Uploaded documents/attachments require a separate filesystem or object-storage
-backup policy; the PostgreSQL snapshot does not contain their bytes.
+Uploaded documents and attachments are covered by the separate
+[file backup service](file-backups.md). PostgreSQL snapshots do not contain
+their bytes. Configure a separately hosted replica for protection against VM loss.
 
 `.github/workflows/ci.yml` runs production dependency audits, backend tests,
 deployment rollback regression, disposable PostgreSQL receiving/discovery/invoice

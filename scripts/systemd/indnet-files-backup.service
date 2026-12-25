@@ -1,0 +1,15 @@
+[Unit]
+Description=IndNetGlobal private runtime file backup
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+EnvironmentFile=-/etc/indnetglobal/file-backup.env
+ExecStart=/bin/bash /opt/indnetglobal/scripts/run-file-backup.sh
+Nice=10
+IOSchedulingClass=idle

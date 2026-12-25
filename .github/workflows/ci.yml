@@ -72,6 +72,8 @@ jobs:
           rm .ci-pg.env
       - run: bash scripts/test-deploy-primary.sh scripts/deploy-primary.sh
         working-directory: .
+      - run: python3 scripts/test-file-backups.py
+        working-directory: .
       - name: Deploy backend (zero-downtime blue/green on OCI VM)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         working-directory: .
@@ -88,6 +90,8 @@ jobs:
           if [ -d backend/templates ]; then cp -r backend/templates .release-pkg/templates; fi
           cp backend/package.json backend/package-lock.json .release-pkg/
           cp scripts/check-production-config.cjs scripts/backup-db.sh .release-pkg/scripts/
+          cp scripts/backup-files.py scripts/run-file-backup.sh .release-pkg/scripts/
+          cp scripts/systemd/indnet-files-backup.{service,timer} .release-pkg/scripts/
           ITEMS=(dist package.json package-lock.json scripts)
           if [ -d .release-pkg/templates ]; then ITEMS+=(templates); fi
           tar -czf backend-release.tgz -C .release-pkg "${ITEMS[@]}"

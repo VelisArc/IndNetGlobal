@@ -1,3 +1,4 @@
+import { JobHealthService } from '../observability/job-health.service';
 import { RecurringInvoiceService } from './recurring-invoice.service';
 
 describe('RecurringInvoiceService', () => {
@@ -5,7 +6,7 @@ describe('RecurringInvoiceService', () => {
     const payment = {
       processRecurringInvoices: jest.fn().mockResolvedValue({ generated: 2 }),
     };
-    const service = new RecurringInvoiceService(payment as any);
+    const service = new RecurringInvoiceService(payment as any, new JobHealthService());
     await expect(service.run()).resolves.toEqual({ generated: 2 });
     expect(payment.processRecurringInvoices).toHaveBeenCalledTimes(1);
   });
@@ -20,7 +21,7 @@ describe('RecurringInvoiceService', () => {
           }),
       ),
     };
-    const service = new RecurringInvoiceService(payment as any);
+    const service = new RecurringInvoiceService(payment as any, new JobHealthService());
     const first = service.run();
     await expect(service.run()).resolves.toEqual({ generated: 0 });
     resolveFirst({ generated: 1 });
@@ -34,13 +35,13 @@ describe('RecurringInvoiceService', () => {
         .fn()
         .mockRejectedValue(new Error('database down')),
     };
-    const service = new RecurringInvoiceService(payment as any);
+    const service = new RecurringInvoiceService(payment as any, new JobHealthService());
     await expect(service.run()).resolves.toEqual({ generated: 0 });
   });
 
   it('starts and stops its timers cleanly', () => {
     const payment = { processRecurringInvoices: jest.fn() };
-    const service = new RecurringInvoiceService(payment as any);
+    const service = new RecurringInvoiceService(payment as any, new JobHealthService());
     service.onModuleInit();
     service.onModuleDestroy();
   });

@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { JobHealthService } from '../observability/job-health.service';
 import { PaymentService } from '../payment/payment.service';
 
 const HOUR_MS = 3_600_000;
@@ -25,7 +26,7 @@ export class RecurringInvoiceService implements OnModuleInit, OnModuleDestroy {
   private kickoff?: NodeJS.Timeout;
   private running = false;
 
-  constructor(private readonly paymentService: PaymentService) {}
+  constructor(private readonly paymentService: PaymentService, private readonly jobHealth: JobHealthService) {}
 
   onModuleInit(): void {
     this.kickoff = setTimeout(() => void this.run(), 90_000);
@@ -42,6 +43,7 @@ export class RecurringInvoiceService implements OnModuleInit, OnModuleDestroy {
   async run(): Promise<{ generated: number }> {
     if (this.running) return { generated: 0 };
     this.running = true;
+    const finish = this.jobHealth.begin('recurring_invoices');
     try {
       const result = await this.paymentService.processRecurringInvoices();
       if (result.generated > 0) {
@@ -49,8 +51,10 @@ export class RecurringInvoiceService implements OnModuleInit, OnModuleDestroy {
           `Recurring invoice sweep generated ${result.generated} invoice(s).`,
         );
       }
+      finish();
       return result;
     } catch (error) {
+      finish(true);
       this.logger.warn(
         `Recurring invoice sweep failed: ${(error as Error)?.message || error}`,
       );

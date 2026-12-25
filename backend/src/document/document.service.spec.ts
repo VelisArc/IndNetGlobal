@@ -126,4 +126,45 @@ describe('DocumentService', () => {
       service.getDocumentById('org-1', 'foreign-doc'),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('preserves original history and restores as a new revision', async () => {
+    const doc = { id: 'doc-1', organization_id: 'org-1', is_active: true,
+      version: 1, url: '/uploads/documents/original.pdf', file_size_mb: 1 };
+    const history: any[] = [];
+    const query = { where: jest.fn().mockReturnThis(), setLock: jest.fn().mockReturnThis(),
+      getOne: jest.fn(async () => doc) };
+    const documents = { createQueryBuilder: () => query, findOne: async () => null,
+      save: async () => doc };
+    const versions = {
+      findOne: async ({ where, order }: any) => {
+        const matches = history.filter((v) => v.document_id === where.document_id &&
+          (where.version === undefined || v.version === where.version) &&
+          (where.url === undefined || v.url === where.url));
+        return (order ? [...matches].sort((a, b) => b.version - a.version) : matches)[0] || null;
+      },
+      create: (value: any) => value,
+      save: async (value: any) => { history.push(value); return value; },
+    };
+    const ocr = { delete: jest.fn(async () => undefined) };
+    const signatures = { update: jest.fn(async () => undefined) };
+    const manager = { connection: { options: { type: 'postgres' } },
+      getRepository: (entity: any) => {
+        if (entity === Document) return documents;
+        if (entity === DocumentVersion) return versions;
+        if (entity === DocumentOcr) return ocr;
+        if (entity === DocumentSignatureRequest) return signatures;
+        throw new Error('Unexpected repository');
+      } };
+    docRepo.manager = { transaction: async (fn: any) => fn(manager) };
+    await service.createNewVersion('doc-1', {
+      url: '/uploads/documents/updated.pdf', uploaded_by: 'user-1', file_size_mb: 2,
+    }, 'user-1', 'org-1');
+    expect(history.map((v) => v.version)).toEqual([1, 2]);
+    await service.restoreVersion('doc-1', 1, 'user-1', 'org-1');
+    expect(doc.version).toBe(3);
+    expect(doc.url).toBe('/uploads/documents/original.pdf');
+    expect(history.map((v) => v.version)).toEqual([1, 2, 3]);
+    expect(query.setLock).toHaveBeenCalledWith('pessimistic_write');
+    expect(signatures.update).toHaveBeenCalledTimes(2);
+  });
 });

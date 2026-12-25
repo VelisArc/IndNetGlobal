@@ -17,6 +17,14 @@ import { QuoteRequest } from './quote-request.entity';
 @Index(['supplier_profile_id'])
 @Index(['organization_id'])
 @Index(['status'])
+@Index('UQ_procurement_quote_awarded_request', ['quote_request_id'], {
+  unique: true,
+  where: '"status" = \'accepted\' AND "quote_request_id" IS NOT NULL',
+})
+@Index('UQ_procurement_quote_awarded_inquiry', ['inquiry_id'], {
+  unique: true,
+  where: '"status" = \'accepted\' AND "inquiry_id" IS NOT NULL',
+})
 export class Quote {
   @PrimaryGeneratedColumn('uuid')
   id: string;

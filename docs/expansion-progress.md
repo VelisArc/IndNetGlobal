@@ -39,3 +39,25 @@ three-way-match machinery; implement controlled supplier returns and receipt
 reversals with lot/reservation safety; extend bulk import/export contracts where
 actual customer workflows justify them. Preserve receiving idempotency and tenant
 boundaries throughout those extensions.
+
+## Scheduled job visibility
+
+Platform monitoring reports per-instance retention, recurring invoice and operations reminder job status, last success, duration and consecutive failures. Status is process-local and resets on restart. A job is stale after twice its normal interval plus two minutes without completion. Disabled reminders are reported separately. Provider and database failures remain in application logs.
+
+### Scheduled maintenance hardening
+
+Recurring invoice generation now locks each due schedule on PostgreSQL and commits
+the invoice and schedule advancement together. Templates are scoped to the
+schedule workspace. Calendar advancement uses UTC and clamps month ends. A failed
+schedule does not block other schedules. Retention sweeps isolate individual
+cleanup failures and prevent overlapping runs within a process.
+
+### Document history and private file recovery
+
+Document revisions now preserve the original file and restore by appending a
+new revision. PostgreSQL serializes revision changes on the document row.
+Changing a revision invalidates cached OCR and cancels pending signatures.
+Signature submission uses a conditional update to prevent duplicate signing.
+The deployment installs a daily checksum-verified file backup service with
+isolated restore and optional separate-filesystem replication. See
+[private runtime file recovery](file-backups.md) for configuration and limits.

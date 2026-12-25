@@ -25,6 +25,9 @@ function buildService(overrides: Record<string, any> = {}) {
               PurchaseOrder: overrides.poRepo,
               Shipment: overrides.shipmentRepo,
               Delivery: overrides.deliveryRepo,
+              Quote: overrides.quoteRepo,
+              QuoteRequest: overrides.quoteReqRepo,
+              Inquiry: overrides.inquiryRepo,
             })[entity.name] || noopRepo,
         }),
     },
@@ -141,21 +144,32 @@ describe('ProcurementService double-award guard', () => {
       inquiry_id: null,
       total_amount: 100,
     };
-    const qb = {
-      leftJoinAndSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue(quote),
-    };
     const quoteRepo = {
-      createQueryBuilder: jest.fn(() => qb),
-      findOne: jest.fn().mockResolvedValue({ id: 'q1', status: 'accepted' }),
+      findOne: jest.fn(async ({ where }) =>
+        where.id === 'q2' ? quote : { id: 'q1', status: 'accepted' }),
       save: jest.fn(),
     };
-    const { service } = buildService({ quoteRepo });
+    const quoteReqRepo = {
+      findOne: jest.fn(async () => ({ id: 'rfq_1', organization_id: 'org_1' })),
+    };
+    const { service } = buildService({ quoteRepo, quoteReqRepo });
 
     await expect(service.acceptQuote('org_1', 'q2')).rejects.toThrow(
       'Another quote was already accepted',
     );
+    expect(quoteRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects decisions from a supplier outside the buyer workspace', async () => {
+    const quoteRepo = {
+      findOne: jest.fn(async () => ({ id: 'q2', quote_request_id: 'rfq_1', organization_id: 'supplier' })),
+      save: jest.fn(),
+    };
+    const quoteReqRepo = {
+      findOne: jest.fn(async () => ({ id: 'rfq_1', organization_id: 'buyer' })),
+    };
+    const { service } = buildService({ quoteRepo, quoteReqRepo });
+    await expect(service.acceptQuote('supplier', 'q2')).rejects.toThrow('Quote not found');
     expect(quoteRepo.save).not.toHaveBeenCalled();
   });
 });

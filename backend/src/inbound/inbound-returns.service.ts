@@ -949,82 +949,175 @@ export class InboundReturnsService {
     id: string,
     dto: CreateReturnCreditNoteDto,
   ) {
-    const record = await this.getReturn(actor, id);
-    this.assertVersion(record, dto.version);
-    if (record.status === 'cancelled') {
-      throw new ConflictException('Cancelled returns cannot claim credit');
-    }
-    if (record.credit_note_invoice_id) {
-      throw new ConflictException(
-        'This return already has a linked credit note',
-      );
-    }
-
-    let creditInvoice: Invoice;
-    if (dto.existing_credit_note_id) {
-      const existing = await this.db.getRepository(Invoice).findOne({
-        where: {
-          id: dto.existing_credit_note_id,
-          organization_id: this.org(actor),
-          type: 'credit_note',
-        },
-      });
-      if (!existing) {
-        throw new NotFoundException('Credit note not found in this workspace');
-      }
-      creditInvoice = existing;
-    } else {
-      if (!dto.original_invoice_id || !dto.amount) {
-        throw new BadRequestException(
-          'Provide original_invoice_id and amount to issue a new credit note, or pass existing_credit_note_id',
-        );
-      }
-      creditInvoice = await this.payments.createCreditNote(
-        this.org(actor),
-        {
-          original_invoice_id: dto.original_invoice_id,
-          amount: dto.amount,
-          reason:
-            dto.reason?.trim() ||
-            `Supplier return ${record.return_number} (${record.returned_quantity} ${record.unit || 'units'} of ${record.sku})`,
-          notes:
-            dto.notes?.trim() ||
-            `Linked to return ${record.return_number} on receipt ${record.receipt_id}`,
-        },
-        actor.id,
-      );
-    }
-
-    await this.db.transaction(async (manager) => {
-      const current = await this.getReturn(actor, id, manager, true);
-      if (current.credit_note_invoice_id) {
-        throw new ConflictException(
-          'This return already has a linked credit note',
-        );
-      }
-      const nextStatus =
-        current.status === 'closed' ? 'closed' : 'credited';
-      const amount = Math.abs(Number(creditInvoice.total_amount || 0));
-      await this.updateReturn(manager, current, {
-        status: nextStatus,
-        credit_status: 'credited',
-        credit_amount: amount,
-        credit_currency: creditInvoice.currency || current.credit_currency || 'INR',
-        credit_note_invoice_id: creditInvoice.id,
-      });
-      await this.addEvent(
-        manager,
-        actor,
-        current.id,
-        'credited',
-        `Linked credit note ${creditInvoice.invoice_number} for ${creditInvoice.currency || ''} ${amount.toFixed(2)}`,
-        {
+    let creditInvoice!: Invoice;
+    try {
+      await this.db.transaction(async (manager) => {
+        const current = await this.getReturn(actor, id, manager, true);
+        this.assertVersion(current, dto.version);
+        if (
+          current.status === 'cancelled' ||
+          current.return_type === 'receipt_reversal'
+        ) {
+          throw new ConflictException(
+            'Cancelled returns and receipt reversals cannot claim credit',
+          );
+        }
+        if (current.credit_note_invoice_id) {
+          throw new ConflictException(
+            'This return already has a linked credit note',
+          );
+        }
+        if (
+          dto.existing_credit_note_id &&
+          (dto.original_invoice_id || dto.amount !== undefined)
+        ) {
+          throw new BadRequestException(
+            'Provide an existing credit note or a new credit request',
+          );
+        }
+        const invoices = manager.getRepository(Invoice);
+        const lock =
+          this.db.options.type === 'postgres'
+            ? { lock: { mode: 'pessimistic_write' as const } }
+            : {};
+        let originalId: string;
+        if (dto.existing_credit_note_id) {
+          const existing = await invoices.findOne({
+            where: {
+              id: dto.existing_credit_note_id,
+              organization_id: this.org(actor),
+              type: 'credit_note',
+            },
+            ...lock,
+          });
+          if (!existing)
+            throw new NotFoundException(
+              'Credit note not found in this workspace',
+            );
+          if (
+            ['draft', 'cancelled', 'refunded'].includes(existing.status) ||
+            !existing.original_invoice_id ||
+            (invoiceCents(existing.total_amount) ?? 0n) >= 0n
+          ) {
+            throw new ConflictException(
+              'Only issued credit notes linked to an original invoice can be used',
+            );
+          }
+          const linked = await manager.getRepository(InboundReturn).findOne({
+            where: {
+              organization_id: this.org(actor),
+              credit_note_invoice_id: existing.id,
+            },
+          });
+          if (linked && linked.id !== current.id) {
+            throw new ConflictException(
+              'This credit note is already linked to another return',
+            );
+          }
+          creditInvoice = existing;
+          originalId = existing.original_invoice_id;
+        } else {
+          if (!dto.original_invoice_id || dto.amount === undefined) {
+            throw new BadRequestException(
+              'Provide original_invoice_id and amount, or existing_credit_note_id',
+            );
+          }
+          originalId = dto.original_invoice_id;
+        }
+        const original = await invoices.findOne({
+          where: { id: originalId, organization_id: this.org(actor) },
+          ...lock,
+        });
+        if (!original || (original.type && original.type !== 'standard')) {
+          throw new NotFoundException(
+            'Original standard invoice not found in this workspace',
+          );
+        }
+        if (
+          current.purchase_order_id
+            ? original.po_id !== current.purchase_order_id
+            : !current.supplier_name?.trim() ||
+              !original.supplier_name?.trim() ||
+              original.supplier_name.trim().toLowerCase() !==
+                current.supplier_name.trim().toLowerCase()
+        ) {
+          throw new ConflictException(
+            'Original invoice does not match the return purchase order or supplier',
+          );
+        }
+        if (
+          current.credit_currency &&
+          current.credit_currency !== (original.currency || 'INR')
+        ) {
+          throw new ConflictException(
+            'Original invoice currency differs from the return claim',
+          );
+        }
+        if (!dto.existing_credit_note_id) {
+          creditInvoice = await this.payments.createCreditNote(
+            this.org(actor),
+            {
+              original_invoice_id: originalId,
+              amount: dto.amount,
+              reason:
+                dto.reason?.trim() ||
+                `Supplier return ${current.return_number} (${current.returned_quantity} ${current.unit || 'units'} of ${current.sku})`,
+              notes:
+                dto.notes?.trim() ||
+                `Linked to return ${current.return_number} on receipt ${current.receipt_id}`,
+            },
+            actor.id,
+            manager,
+          );
+        } else if (
+          (creditInvoice.currency || 'INR') !== (original.currency || 'INR')
+        ) {
+          throw new ConflictException(
+            'Credit note currency differs from the original invoice',
+          );
+        }
+        const nextStatus = current.status === 'closed' ? 'closed' : 'credited';
+        const amount = Math.abs(Number(creditInvoice.total_amount || 0));
+        await this.updateReturn(manager, current, {
+          status: nextStatus,
+          credit_status: 'credited',
+          credit_amount: amount,
+          credit_currency:
+            creditInvoice.currency || current.credit_currency || 'INR',
           credit_note_invoice_id: creditInvoice.id,
-          invoice_number: creditInvoice.invoice_number,
-          amount,
-        },
-      );
-    });
+        });
+        await this.addEvent(
+          manager,
+          actor,
+          current.id,
+          'credited',
+          `Linked credit note ${creditInvoice.invoice_number} for ${creditInvoice.currency || ''} ${amount.toFixed(2)}`,
+          {
+            credit_note_invoice_id: creditInvoice.id,
+            invoice_number: creditInvoice.invoice_number,
+            amount,
+          },
+        );
+        await manager.getRepository(AuditLog).save({
+          organization_id: this.org(actor),
+          actor_user_id: actor.id,
+          action: 'inbound.return_credit_linked',
+          resource_type: 'inbound_return',
+          resource_id: current.id,
+          metadata: {
+            credit_note_invoice_id: creditInvoice.id,
+            original_invoice_id: originalId,
+          },
+        });
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(
+          'This credit note is already linked to another return',
+        );
+      }
+      throw error;
+    }
 
     return {
       return_record: await this.detail(actor, id),
@@ -1154,11 +1247,16 @@ export class InboundReturnsService {
         );
         if (record.lot_id) {
           const lot = await this.lockLot(record.lot_id, item.id, manager);
-          if (lot) {
-            await manager.getRepository(InventoryLot).update(lot.id, {
-              quantity: stockQuantity(stockUnits(lot.quantity) + qtyUnits),
-            });
+          if (!lot) {
+            throw new ConflictException('The original receipt lot is missing; reconcile it before cancelling');
           }
+          const restoredLot = stockUnits(lot.quantity) + qtyUnits;
+          if (restoredLot > stockUnits(MAX_STOCK_QUANTITY)) {
+            throw new ConflictException('Restored lot quantity exceeds supported capacity');
+          }
+          await manager.getRepository(InventoryLot).update(lot.id, {
+            quantity: stockQuantity(restoredLot),
+          });
         }
       }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { StockBalanceDiagnostics } from "@/components/stock-balance-diagnostics";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,6 +15,7 @@ import {
 import { Toaster, toast } from "sonner";
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { exportCsv } from "@/lib/export-csv";
+import { downloadServerCsv } from "@/lib/download-csv";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -360,6 +362,7 @@ export default function StockControlPage() {
   }>({ items: [], total: 0, pages: 0 });
   const [summary, setSummary] = useState<Record<string, number>>({});
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [exportingPlan, setExportingPlan] = useState(false);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [assumptions, setAssumptions] = useState({
@@ -623,6 +626,7 @@ export default function StockControlPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <Toaster position="top-right" />
+      <StockBalanceDiagnostics />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-primary-600">
@@ -893,6 +897,25 @@ export default function StockControlPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+            <Button
+              variant="outline"
+              disabled={loading || exportingPlan || !plan?.items.length}
+              onClick={async () => {
+                setExportingPlan(true);
+                try {
+                  const result = await downloadServerCsv(`${BASE}/plan/export`, "replenishment-plan.csv", {
+                    ...assumptions, warehouse_id: warehouse || undefined, q: query || undefined,
+                  });
+                  toast.success(`Exported ${result.count} rows${result.truncated ? " (10,000 row limit)" : ""}.`);
+                } catch (caught) {
+                  toast.error(apiErrorMessage(caught, "Could not export replenishment plan"));
+                } finally {
+                  setExportingPlan(false);
+                }
+              }}
+            >
+              <Download size={14} /> {exportingPlan ? "Exporting…" : "Export filtered plan"}
+            </Button>
             <Button
               variant="outline"
               disabled={loading || !plan?.items.length}

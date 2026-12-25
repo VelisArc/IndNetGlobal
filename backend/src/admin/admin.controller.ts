@@ -19,6 +19,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { AdminService } from './admin.service';
 import { DataSource } from 'typeorm';
+import { JobHealthService } from '../observability/job-health.service';
 import { MetricsService } from '../observability/metrics.service';
 import { probeBackups, resolveIntegrationStatus } from './monitoring.util';
 import {
@@ -55,6 +56,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly metricsService: MetricsService,
+    private readonly jobHealth: JobHealthService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -232,6 +234,7 @@ export class AdminController {
       ecosystem_connections:
         await this.adminService.getConnectionStatusSummary(),
       metrics: this.metricsService.snapshot(),
+      scheduled_jobs: this.jobHealth.snapshot(),
       monitoring_limits: [
         'Traffic counters and latency are process-local and reset when this instance restarts.',
         'Configured means credentials exist; it does not prove the external provider is reachable.',

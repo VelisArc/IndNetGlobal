@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { JobHealthService } from '../observability/job-health.service';
 import { LessThan, Repository } from 'typeorm';
 import { Session } from '../auth/entities/session.entity';
 import { PasswordReset } from '../auth/entities/password-reset.entity';
@@ -30,8 +31,10 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RetentionService.name);
   private timer?: NodeJS.Timeout;
   private kickoff?: NodeJS.Timeout;
+  private running = false;
 
   constructor(
+    private readonly jobHealth: JobHealthService,
     @InjectRepository(Session)
     private readonly sessionRepo: Repository<Session>,
     @InjectRepository(PasswordReset)
@@ -60,56 +63,28 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     email_verifications: number;
     delivery_logs: number;
   }> {
+    const result = { sessions: 0, password_resets: 0, email_verifications: 0, delivery_logs: 0 };
+    if (this.running) return result;
+    this.running = true;
     const cutoff = (days: number) => new Date(now.getTime() - days * DAY_MS);
-    const result = {
-      sessions: 0,
-      password_resets: 0,
-      email_verifications: 0,
-      delivery_logs: 0,
+    const sweep = async (key: keyof typeof result, remove: () => Promise<{ affected?: number | null }>) => {
+      try {
+        result[key] = (await remove()).affected || 0;
+      } catch (error) {
+        this.logger.warn('Retention sweep failed for ' + key + ': ' + (error instanceof Error ? error.message : 'unknown error'));
+      }
     };
-
     try {
-      result.sessions =
-        (
-          await this.sessionRepo.delete({
-            is_active: false,
-            expires_at: LessThan(cutoff(7)),
-          })
-        ).affected || 0;
-      result.password_resets =
-        (await this.resetRepo.delete({ expires_at: LessThan(cutoff(1)) }))
-          .affected || 0;
-      result.email_verifications =
-        (
-          await this.verificationRepo.delete({
-            expires_at: LessThan(cutoff(1)),
-          })
-        ).affected || 0;
-      result.delivery_logs =
-        (
-          await this.deliveryLogRepo.delete({
-            created_at: LessThan(cutoff(90)),
-          })
-        ).affected || 0;
-    } catch (err) {
-      this.logger.warn(
-        `Retention sweep failed: ${
-          err instanceof Error ? err.message : 'unknown error'
-        }`,
-      );
+      await sweep('sessions', () => this.sessionRepo.delete({ is_active: false, expires_at: LessThan(cutoff(7)) }));
+      await sweep('password_resets', () => this.resetRepo.delete({ expires_at: LessThan(cutoff(1)) }));
+      await sweep('email_verifications', () => this.verificationRepo.delete({ expires_at: LessThan(cutoff(1)) }));
+      await sweep('delivery_logs', () => this.deliveryLogRepo.delete({ created_at: LessThan(cutoff(90)) }));
+      if (Object.values(result).some((count) => count > 0)) {
+        this.logger.log('Retention sweep removed ' + JSON.stringify(result));
+      }
       return result;
+    } finally {
+      this.running = false;
     }
-
-    const removed =
-      result.sessions +
-      result.password_resets +
-      result.email_verifications +
-      result.delivery_logs;
-    if (removed > 0) {
-      this.logger.log(
-        `Retention sweep removed sessions=${result.sessions} resets=${result.password_resets} verifications=${result.email_verifications} delivery_logs=${result.delivery_logs}`,
-      );
-    }
-    return result;
   }
 }

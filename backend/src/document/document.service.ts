@@ -176,8 +176,6 @@ export class DocumentService {
     actorId?: string,
     orgId?: string,
   ): Promise<DocumentVersion> {
-    const doc = await this.requireDocument(docId, orgId);
-
     // A version may only point at a file this platform stored for the tenant.
     // Accepting arbitrary URLs let a tenant reference (and later download)
     // another tenant's upload, or serve an external document under our origin.
@@ -189,43 +187,18 @@ export class DocumentService {
         'Version URL must point to an uploaded document file',
       );
     }
-    const conflicting = await this.docRepo.findOne({
-      where: { url: versionUrl },
-    });
-    if (conflicting && conflicting.id !== docId) {
-      throw new BadRequestException(
-        'This file is already attached to another document',
-      );
+    if (data.file_size_mb !== undefined &&
+        (!Number.isFinite(Number(data.file_size_mb)) || Number(data.file_size_mb) < 0 ||
+         Number(data.file_size_mb) > 99999999.99)) {
+      throw new BadRequestException('Invalid document file size');
     }
-    data.url = versionUrl;
-
-    // A new version replaces the stored file; count only the growth.
-    const growthMb = Math.max(
-      0,
-      Number(data.file_size_mb || 0) - Number(doc.file_size_mb || 0),
+    if (data.notes !== undefined && (typeof data.notes !== 'string' || data.notes.length > 2000)) {
+      throw new BadRequestException('Version notes must be at most 2000 characters');
+    }
+    const { doc, version: savedVersion } = await this.appendVersion(
+      docId, orgId, actorId || data.uploaded_by,
+      { ...data, url: versionUrl },
     );
-    await this.entitlements.assertStorageAvailable(
-      doc.organization_id,
-      growthMb,
-    );
-
-    const newVersionNum = (doc.version || 1) + 1;
-    const version = this.versionRepo.create({
-      document_id: docId,
-      version: newVersionNum,
-      url: data.url,
-      notes: data.notes,
-      file_size_mb: data.file_size_mb || 0,
-      created_by: data.uploaded_by,
-    });
-
-    const savedVersion = await this.versionRepo.save(version);
-
-    doc.version = newVersionNum;
-    doc.url = data.url;
-    if (data.file_size_mb) doc.file_size_mb = data.file_size_mb;
-    await this.docRepo.save(doc);
-
     if (actorId) {
       await this.auditService.log({
         organization_id: doc.organization_id,
@@ -233,11 +206,80 @@ export class DocumentService {
         action: 'document.version_create',
         resource_type: 'document',
         resource_id: docId,
-        metadata: { version: newVersionNum },
+        metadata: { version: savedVersion.version },
       });
     }
 
     return savedVersion;
+  }
+
+  /** Serialize version changes on the document row and keep the original file
+   * in history. A restore is another revision, so version numbers never rewind. */
+  private async appendVersion(
+    docId: string,
+    orgId: string | undefined,
+    actorId: string,
+    change: { url: string; notes?: string; file_size_mb?: number } | { restore: number },
+  ): Promise<{ doc: Document; version: DocumentVersion }> {
+    if (!orgId) throw new BadRequestException('Organization is required');
+    return this.docRepo.manager.transaction(async (manager) => {
+      const query = manager.getRepository(Document).createQueryBuilder('d')
+        .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
+      if (manager.connection.options.type === 'postgres') {
+        query.setLock('pessimistic_write');
+      }
+      const doc = await query.getOne();
+      if (!doc || !doc.is_active) throw new NotFoundException('Document not found');
+      const versions = manager.getRepository(DocumentVersion);
+      const current = doc.version || 1;
+      const latest = await versions.findOne({ where: { document_id: docId }, order: { version: 'DESC' } });
+      const highest = Math.max(current, latest?.version || 0);
+      let url: string;
+      let size: number;
+      let notes: string | undefined;
+      if ('restore' in change) {
+        const previous = await versions.findOne({ where: { document_id: docId, version: change.restore } });
+        if (!previous) throw new NotFoundException('Version not found');
+        url = previous.url;
+        size = Number(previous.file_size_mb || 0);
+        notes = `Restored from version ${change.restore}`;
+      } else {
+        url = change.url;
+        size = Number(change.file_size_mb || 0);
+        notes = change.notes;
+        const conflict = await versions.findOne({ where: { url } });
+        const currentConflict = await manager.getRepository(Document).findOne({ where: { url } });
+        if ((conflict && conflict.document_id !== docId) ||
+            (currentConflict && currentConflict.id !== docId)) {
+          throw new BadRequestException('This file is already attached to another document');
+        }
+      }
+      await this.entitlements.assertStorageAvailable(
+        orgId, Math.max(0, size - Number(doc.file_size_mb || 0)),
+      );
+      const original = await versions.findOne({ where: { document_id: docId, version: current } });
+      if (!original) {
+        await versions.save(versions.create({
+          document_id: docId, version: current, url: doc.url,
+          file_size_mb: Number(doc.file_size_mb || 0), created_by: actorId,
+          notes: 'Original document',
+        }));
+      }
+      const version = await versions.save(versions.create({
+        document_id: docId, version: highest + 1, url,
+        file_size_mb: size, notes, created_by: actorId,
+      }));
+      doc.version = version.version;
+      doc.url = url;
+      doc.file_size_mb = size;
+      await manager.getRepository(Document).save(doc);
+      // OCR belongs to the previous file and pending signatures must be renewed.
+      await manager.getRepository(DocumentOcr).delete({ document_id: docId });
+      await manager.getRepository(DocumentSignatureRequest).update(
+        { document_id: docId, status: 'pending' }, { status: 'cancelled' },
+      );
+      return { doc, version };
+    });
   }
 
   async getVersions(docId: string, orgId?: string): Promise<DocumentVersion[]> {
@@ -267,14 +309,9 @@ export class DocumentService {
     actorId?: string,
     orgId?: string,
   ): Promise<Document> {
-    const doc = await this.requireDocument(docId, orgId);
-
-    const version = await this.getVersion(docId, versionNumber, orgId);
-
-    doc.url = version.url;
-    if (version.file_size_mb) doc.file_size_mb = version.file_size_mb;
-    doc.version = versionNumber;
-    await this.docRepo.save(doc);
+    const { doc } = await this.appendVersion(
+      docId, orgId, actorId || 'system', { restore: versionNumber },
+    );
 
     if (actorId) {
       await this.auditService.log({
@@ -850,19 +887,23 @@ export class DocumentService {
         min: 1,
         max: 365,
       }) ?? 7;
-    const doc = await this.requireDocument(docId, orgId);
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + expiresInDays * 86400000);
-    const signatureRequest = this.signatureRepo.create({
-      document_id: docId,
-      signer_email: signerEmail,
-      signer_name: signerName,
-      token,
-      status: 'pending',
-      expires_at: expiresAt,
-      signing_url: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/sign/${token}`,
+    if (!orgId) throw new BadRequestException('Organization is required');
+    const { doc, saved } = await this.docRepo.manager.transaction(async (manager) => {
+      const query = manager.getRepository(Document).createQueryBuilder('d')
+        .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const doc = await query.getOne();
+      if (!doc || !doc.is_active) throw new NotFoundException('Document not found');
+      const repo = manager.getRepository(DocumentSignatureRequest);
+      const saved = await repo.save(repo.create({
+        document_id: docId, signer_email: signerEmail, signer_name: signerName,
+        token, status: 'pending', expires_at: expiresAt,
+        signing_url: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/sign/${token}`,
+      }));
+      return { doc, saved };
     });
-    const saved = await this.signatureRepo.save(signatureRequest);
     if (actorId) {
       await this.auditService.log({
         organization_id: doc.organization_id,
@@ -895,8 +936,8 @@ export class DocumentService {
       request.expires_at &&
       request.expires_at < new Date()
     ) {
-      request.status = 'expired';
-      await this.signatureRepo.save(request);
+      await this.signatureRepo.update({ id: request.id, status: 'pending' }, { status: 'expired' });
+      request.status = (await this.signatureRepo.findOne({ where: { id: request.id } }))?.status || 'expired';
     }
 
     const document = await this.docRepo.findOne({
@@ -928,18 +969,25 @@ export class DocumentService {
       );
     }
     if (request.expires_at && request.expires_at < new Date()) {
-      request.status = 'expired';
-      await this.signatureRepo.save(request);
+      await this.signatureRepo.update({ id: request.id, status: 'pending' }, { status: 'expired' });
       throw new BadRequestException('Signature request has expired');
     }
-    request.status = 'signed';
-    request.signed_at = new Date();
-    request.signature_hash = crypto
+    const signedAt = new Date();
+    const signatureHash = crypto
       .createHash('sha256')
       .update(data.signature_data)
       .digest('hex');
-    request.ip_address = data.ip_address;
-    request.user_agent = data.user_agent;
-    return this.signatureRepo.save(request);
+    const result = await this.signatureRepo.createQueryBuilder()
+      .update(DocumentSignatureRequest)
+      .set({ status: 'signed', signed_at: signedAt, signature_hash: signatureHash,
+        ip_address: data.ip_address, user_agent: data.user_agent })
+      .where('id = :id AND status = :status', { id: request.id, status: 'pending' })
+      .andWhere('(expires_at IS NULL OR expires_at >= :now)', { now: signedAt })
+      .execute();
+    if (result.affected !== 1) {
+      throw new BadRequestException('Signature request has expired or is no longer pending');
+    }
+    return { ...request, status: 'signed', signed_at: signedAt, signature_hash: signatureHash,
+      ip_address: data.ip_address, user_agent: data.user_agent };
   }
 }

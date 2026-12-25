@@ -84,6 +84,7 @@ type Monitoring = {
       avg_latency_ms: number;
     }>;
   };
+  scheduled_jobs?: Array<{ name: string; status: string; interval_ms: number; duration_ms: number | null; consecutive_failures: number; last_finished_at: string | null; last_success_at: string | null }>;
   monitoring_limits: string[];
 };
 
@@ -350,6 +351,21 @@ export default function SystemMonitoringPage() {
           <span className="text-[10px] opacity-75 font-mono">Probed at {probeResult.timestamp}</span>
         </div>
       )}
+
+      <section className="border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-900">Scheduled jobs</h2>
+        <p className="mt-1 text-xs text-slate-500">Current API instance. Status resets on restart.</p>
+        <div className="mt-3 space-y-2">
+          {(data.scheduled_jobs ?? []).map((job) => (
+            <div key={job.name} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+              <span className="font-medium text-slate-800">{job.name.replace(/_/g, ' ')}</span>
+              <span className={job.status === 'failed' || job.status === 'stale' ? 'font-semibold text-rose-700' : 'text-slate-600'}>{job.status}</span>
+              <span className="text-slate-500">Last success: {job.last_success_at ? new Date(job.last_success_at).toLocaleString() : 'Never'}</span>
+              <span className="text-slate-500">Failures: {job.consecutive_failures}</span>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* High-density KPI Grid matching Verifications page */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

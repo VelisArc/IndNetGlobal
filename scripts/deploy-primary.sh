@@ -183,6 +183,19 @@ if [ "$skip_db_backup" -eq 0 ] && [ -f "$stage/scripts/backup-db.sh" ] && [ -f "
     bash "$SCRIPTS_DIR/backup-db.sh"
 fi
 
+# Install the file backup tooling alongside the database backup tooling.
+# The timer is enabled only after the new application slot is healthy.
+if [ -f "$stage/scripts/backup-files.py" ]; then
+  sudo -n install -d -m 755 "$SCRIPTS_DIR"
+  for file in backup-files.py run-file-backup.sh; do
+    sudo -n install -m 755 "$stage/scripts/$file" "$SCRIPTS_DIR/$file"
+  done
+  for unit in indnet-files-backup.service indnet-files-backup.timer; do
+    sudo -n install -m 644 "$stage/scripts/$unit" "/etc/systemd/system/$unit"
+  done
+  sudo -n systemctl daemon-reload
+fi
+
 # Remove scripts dir from runtime release dir (not needed at runtime).
 rm -rf -- "$stage/scripts"
 
@@ -268,6 +281,11 @@ sudo -n systemctl enable "indnet-backend@$next_slot" >/dev/null 2>&1 || true
 
 # Mark healthy so trap won't roll back the live slot.
 healthy=1
+
+if [ -f /etc/systemd/system/indnet-files-backup.timer ]; then
+  sudo -n systemctl enable --now indnet-files-backup.timer ||
+    log 'file backup timer could not be enabled; check systemd'
+fi
 
 # Drain in-flight HTTP/WS connections on the previous instance before stopping it.
 if [ "$drain_seconds" -gt 0 ]; then

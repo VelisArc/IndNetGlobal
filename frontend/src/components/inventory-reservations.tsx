@@ -9,6 +9,7 @@ type Reservation = { id: string; reference: string; reference_type: string; quan
   released_quantity: number | string; origin: string; created_at: string };
 type Ledger = { reservations: Reservation[]; total: number; unallocated_quantity: number };
 type Release = { id: string; quantity: number | string; created_at: string; request_id: string };
+type Fulfillment = { id: string; quantity: number | string; reference: string; created_at: string; reversed_at: string | null };
 const field = 'w-full rounded-lg border border-border bg-white px-3 py-2 text-sm';
 const base = (id: string) => '/private/inventory/items/' + id;
 
@@ -25,6 +26,7 @@ function ReservationRow({ itemId, row, refresh }: { itemId: string; row: Reserva
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<{ releases: Release[]; total: number } | null>(null);
   const [page, setPage] = useState(1);
+  const [fulfillments, setFulfillments] = useState<{ items: Fulfillment[]; total: number; page: number } | null>(null);
   const pending = useRef<{ id: string; quantity: number } | null>(null);
   const remaining = Math.round((Number(row.quantity) - Number(row.released_quantity)) * 10000) / 10000;
   async function release(e: FormEvent<HTMLFormElement>) {
@@ -48,6 +50,12 @@ function ReservationRow({ itemId, row, refresh }: { itemId: string; row: Reserva
     } catch (err) { setError(apiErrorMessage(err, 'Could not load release history')); }
     finally { setBusy(false); }
   }
+  async function loadFulfillments(next: number) {
+    setError(''); setBusy(true);
+    try { setFulfillments(await apiGet(base(itemId) + '/reservations/' + row.id + '/fulfillments', { page: next })); }
+    catch (err) { setError(apiErrorMessage(err, 'Could not load fulfillment history')); }
+    finally { setBusy(false); }
+  }
   return <article className="space-y-3 rounded-lg border border-border p-3">
     <div><strong>{row.reference}</strong> · {row.reference_type} · {row.origin}
       <p className="text-sm text-text-muted">{remaining} remaining of {Number(row.quantity)}</p></div>
@@ -57,6 +65,16 @@ function ReservationRow({ itemId, row, refresh }: { itemId: string; row: Reserva
       <Button type="submit" size="sm" disabled={busy}>Release</Button>
     </form>}
     <Button variant="outline" size="sm" disabled={busy} onClick={() => void loadHistory(1)}>Release history</Button>
+    <Button variant="outline" size="sm" disabled={busy} onClick={() => void loadFulfillments(1)}>Lot fulfillment history</Button>
+    {fulfillments && <div className="space-y-1 text-sm">
+      {fulfillments.items.length ? fulfillments.items.map(f => <p key={f.id}>{Number(f.quantity)} · {f.reference} ·
+        {f.reversed_at ? ' Reversed' : ' Fulfilled'} · {new Date(f.created_at).toLocaleString()}</p>) : <p>No lot fulfillments recorded.</p>}
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" disabled={busy || fulfillments.page <= 1} onClick={() => void loadFulfillments(fulfillments.page - 1)}>Previous</Button>
+        <span>Page {fulfillments.page}</span>
+        <Button size="sm" variant="outline" disabled={busy || fulfillments.page * 25 >= fulfillments.total} onClick={() => void loadFulfillments(fulfillments.page + 1)}>Next</Button>
+      </div>
+    </div>}
     {history && <div className="space-y-1 text-sm">
       {history.releases.length ? history.releases.map(r => <p key={r.id}>{Number(r.quantity)} · {new Date(r.created_at).toLocaleString()}</p>) : <p>No releases recorded.</p>}
       <div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={busy || page <= 1} onClick={() => void loadHistory(page - 1)}>Previous</Button>

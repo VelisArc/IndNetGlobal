@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { InventoryLotIssues20261227140000 } = require('../dist/migrations/20261227140000-InventoryLotIssues');
+const { LotReservationFulfillment20261227150000 } = require('../dist/migrations/20261227150000-LotReservationFulfillment');
+const { InventoryReservationLedger20261226230000 } = require('../dist/migrations/20261226230000-InventoryReservationLedger');
+const { InventoryReservationsService } = require('../dist/inventory/inventory-reservations.service');
 const { InventoryItem, InventoryLot, InventoryMovement, Warehouse } = require('../dist/inventory/entities');
 const { InventoryConsistencySubscriber } = require('../dist/inventory/inventory-consistency.subscriber');
 const { InventoryLotIssuesService } = require('../dist/inventory/inventory-lot-issues.service');
@@ -12,7 +15,9 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
 const { Organization } = require('../dist/iam/entities/organization.entity');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'lot_issue_test', migrations: [InventoryLotIssues20261227140000] });
+  const { db, close } = await openIsolatedDatabase({ prefix: 'lot_issue_test', migrations: [
+    InventoryReservationLedger20261226230000, InventoryLotIssues20261227140000, LotReservationFulfillment20261227150000,
+  ] });
   new InventoryConsistencySubscriber(db);
   try {
     const organization = await db.getRepository(Organization).save({ name: 'Lot test', type: 'Buyer', status: 'active' });
@@ -57,6 +62,20 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     await assert.rejects(service.trace(randomUUID(), item.id, lot.id));
     assert.equal(await db.getRepository(InventoryMovement).countBy({ reference: 'SHIP-1' }), 2);
     assert.equal(await db.getRepository(AuditLog).countBy({ organization_id: org }), 2);
+    const reservations = new InventoryReservationsService(db);
+    await reservations.reserve(org, item.id, 2, 'ORDER-1', 'sales_order', actor);
+    const reservation = (await reservations.list(org, item.id)).reservations[0];
+    const fulfillmentRequest = { ...request, client_request_id: randomUUID(), reservation_id: reservation.id, quantity: 2 };
+    const fulfillment = await service.issue(org, item.id, actor, fulfillmentRequest);
+    assert.equal((await service.issue(org, item.id, actor, fulfillmentRequest)).id, fulfillment.id);
+    assert.equal(Number((await items.findOneBy({ id: item.id })).quantity_reserved), 3);
+    assert.equal((await service.fulfillments(org, item.id, reservation.id)).total, 1);
+    await assert.rejects(service.issue(org, item.id, actor, { ...fulfillmentRequest, client_request_id: randomUUID() }));
+    await service.reverse(org, item.id, fulfillment.id, actor, 'Returned to original reservation', true);
+    assert.equal(Number((await items.findOneBy({ id: item.id })).quantity_reserved), 5);
+    assert.equal(Number((await reservations.list(org, item.id)).reservations[0].released_quantity), 0);
+    await reservations.release(org, item.id, 2, 'ORDER-1', actor, 'sales_order', randomUUID());
+    assert.equal(Number((await items.findOneBy({ id: item.id })).quantity_reserved), 3);
     console.log('Inventory lot issue integration passed (' + db.options.type + ')');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

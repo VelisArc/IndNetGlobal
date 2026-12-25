@@ -1527,6 +1527,12 @@ export class SubscriptionService implements OnModuleInit {
       throw new BadRequestException('Invalid Razorpay webhook payload');
     }
 
+    // Refunds have their own durable ledger and idempotent final-state handling.
+    if (payload?.event === 'refund.processed' || payload?.event === 'refund.failed') {
+      await this.paymentGatewayService.handleVerifiedRazorpayRefund(payload);
+      return { received: true };
+    }
+
     const payment = payload?.payload?.payment?.entity;
     const orderId = payment?.order_id;
     const orgId = payment?.notes?.org_id;

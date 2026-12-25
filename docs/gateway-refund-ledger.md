@@ -6,6 +6,16 @@ The finance ledger reserves the original payment balance independently. Gateway 
 
 Platform finance users can open Gateway history from Admin → Payments and record a processed or failed outcome with evidence. Reconciliation updates the linked payment ledger. Use the admin reconciliation route for linked transactions. A direct gateway reconciliation can be synchronized through the admin route using the same outcome. An unknown outcome must be checked with the provider before marking it failed, since failure releases the reserved balance.
 
-The migration retains existing refund metadata and counts it against the available balance. It adds a durable gateway refund table and nullable finance-ledger links. Rollback retains the records. Provider settlement webhooks are not used to finalize this ledger, so pending outcomes require reconciliation.
+The migration retains existing refund metadata and counts it against the available balance. It adds a durable gateway refund table and nullable finance-ledger links. Rollback retains the records.
+
+Razorpay `refund.processed` and `refund.failed` notifications on the existing
+`/api/v1/webhooks/razorpay` endpoint finalize matching refunds after raw-body
+signature verification. Configure the endpoint with `RAZORPAY_WEBHOOK_SECRET`
+and subscribe to those events. The ledger checks the order, payment, currency,
+amount and refund identity, records provider evidence and updates linked finance
+entries in one transaction. Duplicate notifications have no additional effect.
+Other providers and unmatched or conflicting outcomes still require finance
+reconciliation. A refund that was never linked to its finance entry can be
+recovered by retrying the original request or reviewing it in the admin console.
 
 During a rolling deployment, drain older refund writers before accepting refunds on the new release. Older versions do not reserve against the new ledger. Legacy pending metadata remains reserved and requires a separate finance review.

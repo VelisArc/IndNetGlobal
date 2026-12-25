@@ -21,7 +21,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
     };
     subRepo = { findOne: jest.fn().mockResolvedValue(null) };
     auditService = { log: jest.fn() };
-    gateway = { verifyWebhookSignature: jest.fn().mockResolvedValue(true) };
+    gateway = { verifyWebhookSignature: jest.fn().mockResolvedValue(true), handleVerifiedRazorpayRefund: jest.fn() };
 
     service = new SubscriptionService(
       subRepo,
@@ -64,6 +64,15 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
       { event_id: 'evt-new' },
       expect.objectContaining({ status: 'processed' }),
     );
+  });
+
+  it('routes refund notifications only after signature verification', async () => {
+    const refund = JSON.stringify({ event: 'refund.processed' });
+    gateway.verifyWebhookSignature.mockResolvedValueOnce(false);
+    await expect(service.handleRazorpayWebhook(refund, 'bad')).rejects.toThrow();
+    expect(gateway.handleVerifiedRazorpayRefund).not.toHaveBeenCalled();
+    await expect(service.handleRazorpayWebhook(refund, 'sig')).resolves.toEqual({ received: true });
+    expect(gateway.handleVerifiedRazorpayRefund).toHaveBeenCalledWith({ event: 'refund.processed' });
   });
 
   it('removes the receipt when processing fails so the provider can retry', async () => {

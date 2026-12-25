@@ -55,7 +55,35 @@ const { GatewayRefundLedger20261227110000 } = require('../dist/migrations/202612
     await coordinator.reconcile(txn.id, result.gateway.refund_id,
       { status: 'processed', evidence: 'Bank transfer confirmed' }, 'finance');
     assert.equal((await txns.findOneByOrFail({ id: txn.id })).status, 'partial');
-    assert.equal(await db.getRepository(GatewayRefund).count(), 3);
+    await create('order_webhook');
+    const webhookTxn = await txns.save(txns.create({ organization_id: org, amount: 100, currency: 'INR',
+      payment_method: 'card', transaction_type: 'payment', transaction_reference: 'order_webhook', status: 'completed' }));
+    service.getRazorpayClient = () => ({ payments: { refund: async () => ({ id: 'rfnd_web', status: 'pending' }) } });
+    const web = await coordinator.process(webhookTxn.id, { amount: 25, reason: 'Return', request_id: randomUUID() }, 'finance');
+    const notification = { event: 'refund.processed', payload: {
+      refund: { entity: { id: 'rfnd_web', entity: 'refund', payment_id: 'pay_order_webhook', amount: 2500,
+        currency: 'INR', status: 'processed', notes: { refund_id: web.gateway.refund_id } } },
+      payment: { entity: { id: 'pay_order_webhook', order_id: 'order_webhook', captured: true } },
+    } };
+    await assert.rejects(service.handleVerifiedRazorpayRefund({ ...notification, payload: {
+      ...notification.payload, refund: { entity: { ...notification.payload.refund.entity, amount: 2501 } },
+    } }));
+    assert.equal((await service.handleVerifiedRazorpayRefund(notification)).changed, true);
+    assert.equal((await service.handleVerifiedRazorpayRefund(notification)).changed, false);
+    assert.equal((await txns.findOneByOrFail({ id: web.refund.id })).status, 'completed');
+    assert.equal((await txns.findOneByOrFail({ id: webhookTxn.id })).status, 'partial');
+    await create('order_race');
+    service.getRazorpayClient = () => ({ payments: { refund: async (_payment, args) => {
+      await service.handleVerifiedRazorpayRefund({ event: 'refund.failed', payload: {
+        refund: { entity: { id: 'rfnd_race', entity: 'refund', payment_id: 'pay_order_race', amount: 1000,
+          currency: 'INR', status: 'failed', notes: { refund_id: args.notes.refund_id } } },
+        payment: { entity: { id: 'pay_order_race', order_id: 'order_race', captured: true } },
+      } });
+      return { id: 'rfnd_race', status: 'pending' };
+    } } });
+    assert.equal((await service.refundViaGateway(org, { original_transaction_id: 'order_race', amount: 10,
+      reason: 'Return', request_id: randomUUID() })).status, 'failed');
+    assert.equal(await db.getRepository(GatewayRefund).count(), 5);
     console.log('Gateway refund integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

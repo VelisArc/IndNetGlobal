@@ -916,6 +916,31 @@ export class PaymentGatewayService {
     return (await this.refundLedger.list(org, orderId)).map(row => this.refundView(row, orderId));
   }
 
+  /** Called only after the Razorpay raw-body signature has been verified. */
+  async handleVerifiedRazorpayRefund(payload: any) {
+    const status = payload?.event === 'refund.processed' ? 'processed' :
+      payload?.event === 'refund.failed' ? 'failed' : null;
+    if (!status) return;
+    const refund = payload?.payload?.refund?.entity;
+    const payment = payload?.payload?.payment?.entity;
+    const identifier = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_]{1,100}$/.test(value);
+    if (!refund || !payment || refund.entity !== 'refund' || refund.status !== status ||
+        !identifier(refund.id) || !identifier(refund.payment_id) || !identifier(payment.order_id) ||
+        payment.id !== refund.payment_id || payment.captured !== true ||
+        !Number.isSafeInteger(refund.amount) || refund.amount <= 0 ||
+        typeof refund.currency !== 'string' || !/^[A-Z]{3}$/.test(refund.currency)) {
+      throw new BadRequestException('Invalid Razorpay refund notification');
+    }
+    const localId = typeof refund.notes?.refund_id === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(refund.notes.refund_id)
+      ? refund.notes.refund_id : undefined;
+    return this.refundLedger.settleRazorpay({ orderId: payment.order_id, paymentId: refund.payment_id,
+      refundId: refund.id, localId, amount: refund.amount, currency: refund.currency, status },
+      (manager, org, id) => this.auditService.log({ organization_id: org, action: 'payment.gateway.refund_settled',
+        resource_type: 'gateway_refund', resource_id: id,
+        metadata: { provider: 'razorpay', provider_refund_id: refund.id, status } }, manager));
+  }
+
   async reconcileGatewayRefund(org: string, orderId: string, refundId: string,
     input: { status: 'processed' | 'failed'; evidence: string; provider_refund_id?: string }, actor: string) {
     const evidence = typeof input.evidence === 'string' ? input.evidence.trim() : '';

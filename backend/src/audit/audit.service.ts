@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, MoreThan, EntityManager } from 'typeorm';
 import * as crypto from 'crypto';
@@ -315,15 +315,8 @@ export class AuditService {
       const checkpoints = manager.getRepository(AuditIntegrityCheckpoint);
       const latest = await checkpoints.findOne({ where: { organization_id: organizationId },
         order: { created_at: 'DESC', id: 'DESC' } });
-      const check = async (checkpoint: AuditIntegrityCheckpoint) => {
-        if (checkpoint.checksum_version === 2) return this.digestRange(manager, organizationId,
-          checkpoint.range_start, checkpoint.range_end);
-        if (checkpoint.checksum_version !== 1) throw new ConflictException('Unknown audit checksum version');
-        const logs = await this.loadAuditRange(organizationId, checkpoint.range_start, checkpoint.range_end);
-        return { checksum: this.auditChecksum(logs), total: logs.length };
-      };
       if (latest) {
-        const current = await check(latest);
+        const current = await this.checkCheckpoint(manager, organizationId, latest);
         const verified = current.total === Number(latest.total_logs) && current.checksum === latest.checksum;
         if (!createNew) return { verified, baseline_created: false, checksum_version: latest.checksum_version,
           full_field_coverage: latest.checksum_version === 2, total_logs: current.total, checksum: current.checksum,
@@ -339,6 +332,41 @@ export class AuditService {
       return { verified: true, baseline_created: true, checksum_version: 2, full_field_coverage: true,
         total_logs: digest.total, checksum: digest.checksum, checkpoint_at: rangeEnd, verified_at: new Date() };
     });
+  }
+
+  async listCheckpoints(organizationId: string, page: number, limit: number) {
+    if (!organizationId) throw new BadRequestException('Workspace required');
+    const [items, total] = await this.checkpointRepository.findAndCount({
+      where: { organization_id: organizationId },
+      order: { created_at: 'DESC', id: 'DESC' }, skip: (page - 1) * limit, take: limit,
+    });
+    return { items, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
+  }
+
+  async verifyCheckpoint(organizationId: string, id: string) {
+    if (!organizationId) throw new BadRequestException('Workspace required');
+    return this.checkpointRepository.manager.transaction(async manager => {
+      const checkpoint = await manager.getRepository(AuditIntegrityCheckpoint).findOne({
+        where: { id, organization_id: organizationId },
+      });
+      if (!checkpoint) throw new NotFoundException('Audit checkpoint not found');
+      const current = await this.checkCheckpoint(manager, organizationId, checkpoint);
+      return {
+        id: checkpoint.id, verified: current.total === Number(checkpoint.total_logs) && current.checksum === checkpoint.checksum,
+        baseline_created: false, checksum_version: checkpoint.checksum_version,
+        full_field_coverage: checkpoint.checksum_version === 2, total_logs: current.total,
+        checksum: current.checksum, checkpoint_checksum: checkpoint.checksum,
+        range_start: checkpoint.range_start, checkpoint_at: checkpoint.range_end, verified_at: new Date(),
+      };
+    });
+  }
+
+  private async checkCheckpoint(manager: EntityManager, organizationId: string, checkpoint: AuditIntegrityCheckpoint) {
+    if (checkpoint.checksum_version === 2)
+      return this.digestRange(manager, organizationId, checkpoint.range_start, checkpoint.range_end);
+    if (checkpoint.checksum_version !== 1) throw new ConflictException('Unknown audit checksum version');
+    const logs = await this.loadAuditRange(organizationId, checkpoint.range_start, checkpoint.range_end);
+    return { checksum: this.auditChecksum(logs), total: logs.length };
   }
 
   private async digestRange(manager: EntityManager, organizationId: string, start: Date | null, end: Date) {

@@ -52,18 +52,18 @@ export const RETURN_CREDIT_STATUSES = [
 ] as const;
 export type ReturnCreditStatus = (typeof RETURN_CREDIT_STATUSES)[number];
 
-@Entity('inventory_inbound_returns')
-@Check('CHK_inbound_return_quantity', 'returned_quantity > 0')
-@Index('UQ_inbound_return_number', ['organization_id', 'return_number'], {
+@Entity('inbound_rma_returns')
+@Check('CHK_inbound_rma_return_quantity', 'returned_quantity > 0')
+@Index('UQ_inbound_rma_return_number', ['organization_id', 'return_number'], {
   unique: true,
 })
-@Index('UQ_inbound_return_request', ['organization_id', 'client_request_id'], {
+@Index('UQ_inbound_rma_return_request', ['organization_id', 'client_request_id'], {
   unique: true,
 })
-@Index('IDX_inbound_return_receipt', ['organization_id', 'receipt_id', 'status'])
-@Index('IDX_inbound_return_plan', ['organization_id', 'plan_id', 'created_at'])
-@Index('IDX_inbound_return_po', ['organization_id', 'purchase_order_id', 'order_line_id'])
-@Index('IDX_inbound_return_status_due', [
+@Index('IDX_inbound_rma_return_receipt', ['organization_id', 'receipt_id', 'status'])
+@Index('IDX_inbound_rma_return_plan', ['organization_id', 'plan_id', 'created_at'])
+@Index('IDX_inbound_rma_return_po', ['organization_id', 'purchase_order_id', 'order_line_id'])
+@Index('IDX_inbound_rma_return_status_due', [
   'organization_id',
   'status',
   'expected_resolution_date',
@@ -120,8 +120,8 @@ export class InboundReturn {
   @UpdateDateColumn() updated_at: Date;
 }
 
-@Entity('inventory_inbound_return_events')
-@Index('IDX_inbound_return_event_timeline', [
+@Entity('inbound_rma_return_events')
+@Index('IDX_inbound_rma_return_event_timeline', [
   'organization_id',
   'return_id',
   'created_at',

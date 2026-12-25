@@ -688,7 +688,7 @@ export class InboundReturnsService {
     } catch (error: any) {
       if (
         isUniqueViolation(error) ||
-        String(error?.message).includes('UQ_inbound_return_request')
+        String(error?.message).includes('UQ_inbound_rma_return_request')
       ) {
         throw new ConflictException(
           'Return request id or number already used. Reload before retrying.',

@@ -6,9 +6,9 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
-@Entity('payment_dunning_logs')
-@Index('IDX_payment_dunning_org_created', ['organization_id', 'created_at'])
-@Index('IDX_payment_dunning_invoice', ['organization_id', 'invoice_id'])
+@Entity('payment_dunning_history')
+@Index('IDX_payment_dunning_hist_org_created', ['organization_id', 'created_at'])
+@Index('IDX_payment_dunning_hist_invoice', ['organization_id', 'invoice_id'])
 export class DunningLog {
   @PrimaryGeneratedColumn('uuid')
   id: string;

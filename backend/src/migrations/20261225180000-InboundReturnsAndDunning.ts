@@ -6,7 +6,7 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
   async up(runner: QueryRunner): Promise<void> {
     if (runner.connection.options.type !== 'postgres') return;
 
-    await runner.query(`CREATE TABLE IF NOT EXISTS inventory_inbound_returns (
+    await runner.query(`CREATE TABLE IF NOT EXISTS inbound_rma_returns (
       id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_id varchar NOT NULL,
       return_number varchar(100) NOT NULL,
@@ -25,7 +25,7 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
       client_request_id uuid NOT NULL,
       request_fingerprint varchar(64) NOT NULL,
       return_type varchar(30) NOT NULL DEFAULT 'supplier_return',
-      returned_quantity numeric(12,4) NOT NULL CHECK (returned_quantity > 0),
+      returned_quantity numeric(12,4) NOT NULL CONSTRAINT "CHK_inbound_rma_return_quantity" CHECK (returned_quantity > 0),
       reopen_commitment boolean NOT NULL DEFAULT false,
       reason_category varchar(40) NOT NULL DEFAULT 'quality_failure',
       reason_notes text NOT NULL,
@@ -54,28 +54,28 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
     )`);
 
     await runner.query(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "UQ_inbound_return_number" ON inventory_inbound_returns (organization_id, return_number)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "UQ_inbound_rma_return_number" ON inbound_rma_returns (organization_id, return_number)`,
     );
     await runner.query(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "UQ_inbound_return_request" ON inventory_inbound_returns (organization_id, client_request_id)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "UQ_inbound_rma_return_request" ON inbound_rma_returns (organization_id, client_request_id)`,
     );
     await runner.query(
-      `CREATE INDEX IF NOT EXISTS "IDX_inbound_return_receipt" ON inventory_inbound_returns (organization_id, receipt_id, status)`,
+      `CREATE INDEX IF NOT EXISTS "IDX_inbound_rma_return_receipt" ON inbound_rma_returns (organization_id, receipt_id, status)`,
     );
     await runner.query(
-      `CREATE INDEX IF NOT EXISTS "IDX_inbound_return_plan" ON inventory_inbound_returns (organization_id, plan_id, created_at)`,
+      `CREATE INDEX IF NOT EXISTS "IDX_inbound_rma_return_plan" ON inbound_rma_returns (organization_id, plan_id, created_at)`,
     );
     await runner.query(
-      `CREATE INDEX IF NOT EXISTS "IDX_inbound_return_po" ON inventory_inbound_returns (organization_id, purchase_order_id, order_line_id)`,
+      `CREATE INDEX IF NOT EXISTS "IDX_inbound_rma_return_po" ON inbound_rma_returns (organization_id, purchase_order_id, order_line_id)`,
     );
     await runner.query(
-      `CREATE INDEX IF NOT EXISTS "IDX_inbound_return_status_due" ON inventory_inbound_returns (organization_id, status, expected_resolution_date)`,
+      `CREATE INDEX IF NOT EXISTS "IDX_inbound_rma_return_status_due" ON inbound_rma_returns (organization_id, status, expected_resolution_date)`,
     );
 
-    await runner.query(`CREATE TABLE IF NOT EXISTS inventory_inbound_return_events (
+    await runner.query(`CREATE TABLE IF NOT EXISTS inbound_rma_return_events (
       id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_id varchar NOT NULL,
-      return_id uuid NOT NULL REFERENCES inventory_inbound_returns(id),
+      return_id uuid NOT NULL REFERENCES inbound_rma_returns(id),
       actor_id uuid NOT NULL,
       actor_name varchar(200) NOT NULL,
       kind varchar(30) NOT NULL,
@@ -84,10 +84,10 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
       created_at timestamp NOT NULL DEFAULT now()
     )`);
     await runner.query(
-      `CREATE INDEX IF NOT EXISTS "IDX_inbound_return_event_timeline" ON inventory_inbound_return_events (organization_id, return_id, created_at)`,
+      `CREATE INDEX IF NOT EXISTS "IDX_inbound_rma_return_event_timeline" ON inbound_rma_return_events (organization_id, return_id, created_at)`,
     );
 
-    await runner.query(`CREATE TABLE IF NOT EXISTS payment_dunning_logs (
+    await runner.query(`CREATE TABLE IF NOT EXISTS payment_dunning_history (
       id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
       organization_id varchar NOT NULL,
       run_id uuid NOT NULL,
@@ -103,10 +103,10 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
       created_at timestamp NOT NULL DEFAULT now()
     )`);
     await runner.query(
-      `CREATE INDEX IF NOT EXISTS "IDX_payment_dunning_org_created" ON payment_dunning_logs (organization_id, created_at)`,
+      `CREATE INDEX IF NOT EXISTS "IDX_payment_dunning_hist_org_created" ON payment_dunning_history (organization_id, created_at)`,
     );
     await runner.query(
-      `CREATE INDEX IF NOT EXISTS "IDX_payment_dunning_invoice" ON payment_dunning_logs (organization_id, invoice_id)`,
+      `CREATE INDEX IF NOT EXISTS "IDX_payment_dunning_hist_invoice" ON payment_dunning_history (organization_id, invoice_id)`,
     );
 
     const [{ schema }] = await runner.query(
@@ -114,7 +114,7 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
     );
     const ns = `"${String(schema).replace(/"/g, '""')}"`;
 
-    await runner.query(`CREATE OR REPLACE FUNCTION ${ns}.guard_inbound_return_quantity() RETURNS trigger LANGUAGE plpgsql SET search_path = ${ns}, pg_catalog AS $$
+    await runner.query(`CREATE OR REPLACE FUNCTION ${ns}.guard_inbound_rma_return_quantity() RETURNS trigger LANGUAGE plpgsql SET search_path = ${ns}, pg_catalog AS $$
       DECLARE receipt_accepted numeric;
       DECLARE other_returned numeric;
       BEGIN
@@ -125,19 +125,29 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
         IF receipt_accepted IS NULL THEN
           RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Referenced receipt does not exist in this workspace';
         END IF;
-        SELECT COALESCE(SUM(returned_quantity), 0) INTO other_returned FROM ${ns}.inventory_inbound_returns WHERE receipt_id = NEW.receipt_id AND organization_id = NEW.organization_id AND status <> 'cancelled' AND id IS DISTINCT FROM NEW.id;
+        SELECT COALESCE(SUM(returned_quantity), 0) INTO other_returned FROM ${ns}.inbound_rma_returns WHERE receipt_id = NEW.receipt_id AND organization_id = NEW.organization_id AND status <> 'cancelled' AND id IS DISTINCT FROM NEW.id;
         IF other_returned + NEW.returned_quantity > receipt_accepted THEN
           RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Cumulative returned quantity cannot exceed accepted receipt quantity';
         END IF;
         RETURN NEW;
       END $$`);
 
-    await runner.query(
-      `DROP TRIGGER IF EXISTS "TRG_inbound_return_quantity" ON ${ns}.inventory_inbound_returns`,
+    // Only attach triggers to tables physically present in the active schema.
+    const tables = await runner.query(
+      "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = $1 AND tablename IN ('inventory_inbound_receipts', 'inbound_rma_returns')",
+      [schema],
     );
-    await runner.query(
-      `CREATE TRIGGER "TRG_inbound_return_quantity" BEFORE INSERT OR UPDATE OF returned_quantity, status ON ${ns}.inventory_inbound_returns FOR EACH ROW EXECUTE FUNCTION ${ns}.guard_inbound_return_quantity()`,
-    );
+    if (
+      tables.some((row) => row.tablename === 'inventory_inbound_receipts') &&
+      tables.some((row) => row.tablename === 'inbound_rma_returns')
+    ) {
+      await runner.query(
+        `DROP TRIGGER IF EXISTS "TRG_inbound_rma_return_quantity" ON ${ns}.inbound_rma_returns`,
+      );
+      await runner.query(
+        `CREATE TRIGGER "TRG_inbound_rma_return_quantity" BEFORE INSERT OR UPDATE OF returned_quantity, status ON ${ns}.inbound_rma_returns FOR EACH ROW EXECUTE FUNCTION ${ns}.guard_inbound_rma_return_quantity()`,
+      );
+    }
   }
 
   async down(runner: QueryRunner): Promise<void> {
@@ -146,14 +156,20 @@ export class InboundReturnsAndDunning20261225180000 implements MigrationInterfac
       'SELECT current_schema() AS schema',
     );
     const ns = `"${String(schema).replace(/"/g, '""')}"`;
-    await runner.query(
-      `DROP TRIGGER IF EXISTS "TRG_inbound_return_quantity" ON ${ns}.inventory_inbound_returns`,
+    const tables = await runner.query(
+      "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = $1 AND tablename = 'inbound_rma_returns'",
+      [schema],
     );
+    if (tables.some((row) => row.tablename === 'inbound_rma_returns')) {
+      await runner.query(
+        `DROP TRIGGER IF EXISTS "TRG_inbound_rma_return_quantity" ON ${ns}.inbound_rma_returns`,
+      );
+    }
     await runner.query(
-      `DROP FUNCTION IF EXISTS ${ns}.guard_inbound_return_quantity()`,
+      `DROP FUNCTION IF EXISTS ${ns}.guard_inbound_rma_return_quantity()`,
     );
-    await runner.query('DROP TABLE IF EXISTS inventory_inbound_return_events');
-    await runner.query('DROP TABLE IF EXISTS inventory_inbound_returns');
-    await runner.query('DROP TABLE IF EXISTS payment_dunning_logs');
+    await runner.query('DROP TABLE IF EXISTS inbound_rma_return_events');
+    await runner.query('DROP TABLE IF EXISTS inbound_rma_returns');
+    await runner.query('DROP TABLE IF EXISTS payment_dunning_history');
   }
 }

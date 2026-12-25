@@ -24,6 +24,7 @@ import { ROLE_PERMISSIONS } from '../constants/permissions.constants';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 import { hashPassword, verifyPassword } from '../utils/hash.util';
 import { withWorkspaceQuotaLock } from '../utils/workspace-quota-lock';
+import { lockLifecycleUser, setUserLifecycleStatus } from './user-lifecycle';
 
 export interface CreateUserDto {
   first_name: string;
@@ -47,6 +48,7 @@ export interface UpdateUserDto {
   language?: string;
   timezone?: string;
   preferences?: Record<string, any>;
+  reason?: string;
 }
 
 @Injectable()
@@ -294,98 +296,60 @@ export class IamService {
   }
 
   async updateUser(
-    id: string,
-    data: UpdateUserDto,
-    actorId?: string,
-    actorOrgId?: string,
-    actorRole: string = 'org_admin',
+    id: string, data: UpdateUserDto, actorId?: string, actorOrgId?: string,
+    actorRole = 'org_admin', action = 'user.update',
   ): Promise<User> {
-    const user = await this.userRepository.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('User not found');
-    this.assertSameTenant(user, actorOrgId, actorRole);
-    this.assertCanManageUser(actorRole, user.role, actorId, id);
-
-    const allowedFields: Array<keyof UpdateUserDto> = [
-      'first_name',
-      'last_name',
-      'phone',
-      'team_id',
-      'status',
-      'language',
-      'timezone',
-      'preferences',
-    ];
-
-    for (const field of allowedFields) {
-      if (data[field] !== undefined) {
-        (user as any)[field] = data[field];
+    return this.userRepository.manager.transaction(async manager => {
+      const initial = await manager.getRepository(User).findOneBy({ id });
+      if (!initial) throw new NotFoundException('User not found');
+      const orgQuery = manager.getRepository(Organization).createQueryBuilder('org')
+        .where('org.id = :id', { id: initial.organization_id });
+      if (manager.connection.options.type === 'postgres') orgQuery.setLock('pessimistic_write');
+      if (!await orgQuery.getOne()) throw new NotFoundException('Workspace not found');
+      const user = await lockLifecycleUser(manager, id);
+      if (!user) throw new NotFoundException('User not found');
+      this.assertSameTenant(user, actorOrgId, actorRole);
+      this.assertCanManageUser(actorRole, user.role, actorId, id);
+      const role = data.role !== undefined ? this.resolveRole(data.role, actorRole) : user.role;
+      const status = data.status !== undefined ? data.status : user.status;
+      if (data.reason !== undefined && (typeof data.reason !== 'string' || data.reason.trim().length > 500)) {
+        throw new BadRequestException('Reason must be a string of at most 500 characters');
       }
-    }
-
-    if (data.role !== undefined) {
-      user.role = this.resolveRole(data.role, actorRole);
-    }
-
-    if (data.status !== undefined) {
-      if (!IamService.ALLOWED_USER_STATUSES.includes(data.status)) {
-        throw new BadRequestException('Invalid user status');
+      if (!IamService.ALLOWED_USER_STATUSES.includes(status)) throw new BadRequestException('Invalid user status');
+      if (actorId === id && (role !== user.role || status !== user.status)) {
+        throw new BadRequestException('You cannot change your own role or account status');
       }
-      user.status = data.status;
-    }
-
-    if (data.team_id) {
-      const team = await this.teamRepository.findOne({
-        where: { id: data.team_id, organization_id: user.organization_id },
-      });
-      if (!team) {
-        throw new BadRequestException(
-          'Team does not belong to this organization',
-        );
+      if (IamService.OWNER_ROLES.includes(user.role) && user.status === 'active' &&
+        (!IamService.OWNER_ROLES.includes(role) || status !== 'active')) {
+        const owners = await manager.getRepository(User).count({
+          where: { organization_id: user.organization_id, status: 'active', role: In(IamService.OWNER_ROLES) },
+        });
+        if (owners <= 1) throw new ConflictException('The last active workspace owner cannot be removed');
       }
-    }
-
-    const saved = await this.userRepository.save(user);
-
-    await this.auditService.log({
-      organization_id: user.organization_id,
-      actor_user_id: actorId,
-      action: 'user.update',
-      resource_type: 'user',
-      resource_id: id,
-      metadata: { updated_fields: Object.keys(data) },
+      if (data.team_id && !await manager.getRepository(Team).findOneBy({ id: data.team_id, organization_id: user.organization_id })) {
+        throw new BadRequestException('Team does not belong to this organization');
+      }
+      const changes: Partial<User> = {};
+      for (const field of ['first_name', 'last_name', 'phone', 'team_id', 'language', 'timezone', 'preferences'] as const) {
+        if (data[field] !== undefined) (changes as any)[field] = data[field];
+      }
+      const lifecycleChanged = status !== user.status || role !== user.role || (data.status !== undefined && status !== 'active');
+      if (Object.keys(changes).length) await manager.getRepository(User).update(id, changes);
+      const revoked = lifecycleChanged ? await setUserLifecycleStatus(manager, id, status, role) : null;
+      await this.auditService.log({ organization_id: user.organization_id, actor_user_id: actorId,
+        action, resource_type: 'user', resource_id: id, metadata: {
+          updated_fields: Object.keys(data), previous_status: user.status, status,
+          previous_role: user.role, role, ...revoked,
+          ...(data.reason?.trim() ? { reason: data.reason.trim() } : {}),
+        } }, manager);
+      return manager.getRepository(User).findOneByOrFail({ id });
     });
-
-    return saved;
   }
 
-  async deleteUser(
-    id: string,
-    actorId?: string,
-    actorOrgId?: string,
-    actorRole: string = 'org_admin',
-  ): Promise<void> {
-    const user = await this.userRepository.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('User not found');
-    this.assertSameTenant(user, actorOrgId, actorRole);
-    this.assertCanManageUser(actorRole, user.role, actorId, id);
-
-    if (actorId && actorId === id) {
-      throw new BadRequestException(
-        'You cannot delete your own account through this endpoint',
-      );
-    }
-
-    const orgId = user.organization_id;
-    // User has no @DeleteDateColumn, so softRemove() throws at runtime.
-    await this.userRepository.remove(user);
-
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: actorId,
-      action: 'user.delete',
-      resource_type: 'user',
-      resource_id: id,
-    });
+  async deleteUser(id: string, actorId?: string, actorOrgId?: string, actorRole = 'org_admin'): Promise<void> {
+    if (actorId === id) throw new BadRequestException('You cannot deactivate your own account through this endpoint');
+    // Preserve historical references and audit evidence when removing a workspace member.
+    await this.updateUser(id, { status: 'deactivated' }, actorId, actorOrgId, actorRole, 'user.deactivate');
   }
 
   async changePassword(

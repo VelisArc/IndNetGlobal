@@ -664,6 +664,7 @@ export class AuthService {
       email: savedUser.email,
       organization_id: savedUser.organization_id,
       role: savedUser.role,
+      credential_version: savedUser.credential_version ?? 1,
       session_id: sessionId,
     });
 
@@ -823,7 +824,13 @@ export class AuthService {
     user.locked_until = null;
     user.last_login_at = new Date();
     if (options.ipAddress) user.last_login_ip = options.ipAddress;
-    const savedUser = await this.userRepository.save(user);
+    const loginUpdate = await this.userRepository.update(
+      { id: user.id, status: 'active', credential_version: user.credential_version ?? 1 },
+      { failed_login_attempts: 0, locked_until: null, last_login_at: user.last_login_at,
+        ...(options.ipAddress ? { last_login_ip: options.ipAddress } : {}) },
+    );
+    if (!loginUpdate.affected) throw new UnauthorizedException('Account credentials changed');
+    const savedUser = user;
 
     // Create new session. "Remember me" extends the refresh/session lifetime
     // without changing the short-lived access token.
@@ -837,6 +844,7 @@ export class AuthService {
         email: savedUser.email,
         organization_id: savedUser.organization_id,
         role: savedUser.role,
+        credential_version: savedUser.credential_version ?? 1,
         session_id: sessionId,
       },
       { session_id: sessionId, refresh_expires_in: refreshExpiresIn },
@@ -901,6 +909,9 @@ export class AuthService {
     if (!user || user.status !== 'active') {
       throw new UnauthorizedException('User not found or inactive');
     }
+    if ((payload.credential_version ?? 1) !== (user.credential_version ?? 1)) {
+      throw new UnauthorizedException('Account credentials have been revoked');
+    }
     const organizationId = user.organization?.id || user.organization_id;
     if (payload.organization_id !== organizationId) {
       throw new UnauthorizedException('Organization membership mismatch');
@@ -960,6 +971,7 @@ export class AuthService {
         email: user.email,
         organization_id: organizationId,
         role: user.role,
+        credential_version: user.credential_version ?? 1,
         session_id: newSessionId,
       },
       { session_id: newSessionId, refresh_expires_in: refreshExpiresIn },
@@ -1641,6 +1653,7 @@ export class AuthService {
       email: savedUser.email,
       organization_id: savedUser.organization_id,
       role: savedUser.role,
+      credential_version: savedUser.credential_version ?? 1,
       session_id: sessionId,
     });
 

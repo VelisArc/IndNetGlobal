@@ -10,6 +10,7 @@ import { User } from '../entities/user.entity';
 import { Organization } from '../entities/organization.entity';
 import { Team } from '../entities/team.entity';
 import { AuditService } from '../../audit/audit.service';
+import { lockLifecycleUser, setUserLifecycleStatus } from '../user-lifecycle';
 
 @Injectable()
 export class UserRepository extends Repository<User> {
@@ -39,12 +40,18 @@ export class UserRepository extends Repository<User> {
   }
 
   async deactivateUser(id: string): Promise<void> {
-    await this.update(id, { status: 'deactivated' });
+    await this.manager.transaction(async manager => {
+      if (!await lockLifecycleUser(manager, id)) throw new NotFoundException('User not found');
+      await setUserLifecycleStatus(manager, id, 'deactivated');
+    });
     this.logger.log(`User deactivated: ${id}`);
   }
 
   async restoreUser(id: string): Promise<void> {
-    await this.update(id, { status: 'active' });
+    await this.manager.transaction(async manager => {
+      if (!await lockLifecycleUser(manager, id)) throw new NotFoundException('User not found');
+      await setUserLifecycleStatus(manager, id, 'active');
+    });
     this.logger.log(`User restored: ${id}`);
   }
 }

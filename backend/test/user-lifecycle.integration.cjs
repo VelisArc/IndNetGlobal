@@ -1,0 +1,55 @@
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
+const { IamService } = require('../dist/iam/iam.service');
+const { User } = require('../dist/iam/entities/user.entity');
+const { Organization } = require('../dist/iam/entities/organization.entity');
+const { Team } = require('../dist/iam/entities/team.entity');
+const { OrganizationConnection } = require('../dist/iam/entities/organization-connection.entity');
+const { ProductConnection } = require('../dist/iam/entities/product-connection.entity');
+const { Product } = require('../dist/catalog/entities/product.entity');
+const { CompanyProfile } = require('../dist/public-profile/entities/company-profile.entity');
+const { Session } = require('../dist/auth/entities/session.entity');
+const { ApiKey } = require('../dist/auth/entities/api-key.entity');
+
+(async () => {
+  const { db, close } = await openIsolatedDatabase({ prefix: 'user_lifecycle' });
+  try {
+    const repo = e => db.getRepository(e);
+    const org = await repo(Organization).save({ name: 'Identity workspace', type: 'Buyer' });
+    const other = await repo(Organization).save({ name: 'Other workspace', type: 'Buyer' });
+    const makeUser = (email, role) => repo(User).save({ email, role, organization_id: org.id,
+      first_name: 'Test', last_name: 'Member', password_hash: 'unused', status: 'active' });
+    const owner = await makeUser('owner@example.test', 'workspace_owner');
+    const member = await makeUser('member@example.test', 'procurement_manager');
+    const stale = await repo(User).findOneBy({ id: member.id });
+    await repo(Session).save({ user_id: member.id, organization_id: org.id, token_hash: 'test' });
+    await repo(ApiKey).save({ owner_user_id: member.id, organization_id: org.id, key_scope: 'workspace',
+      name: 'Test key', template_id: 'test', key_prefix: 'test', secret_hash: randomUUID(), scopes: [] });
+    const events = [];
+    const audit = { log: async (event, manager) => { assert.ok(manager); events.push(event); } };
+    const makeService = auditService => new IamService(repo(User), repo(Organization), repo(Team),
+      repo(OrganizationConnection), repo(ProductConnection), repo(Product), repo(CompanyProfile), auditService, {}, {}, {});
+    const service = makeService(audit);
+    const suspended = await service.updateUser(member.id, { status: 'suspended', reason: 'Access review' }, owner.id, org.id, 'owner');
+    assert.equal(suspended.status, 'suspended'); assert.equal(suspended.credential_version, 2);
+    assert.equal(await repo(Session).countBy({ user_id: member.id, is_active: true }), 0);
+    assert.ok((await repo(ApiKey).findOneBy({ owner_user_id: member.id })).revoked_at);
+    assert.equal(events[0].metadata.reason, 'Access review');
+    stale.first_name = 'Updated'; await repo(User).save(stale);
+    const protectedState = await repo(User).findOneBy({ id: member.id });
+    assert.equal(protectedState.status, 'suspended'); assert.equal(protectedState.credential_version, 2);
+    const active = await service.updateUser(member.id, { status: 'active' }, owner.id, org.id, 'owner');
+    assert.equal(active.credential_version, 3);
+    await assert.rejects(service.updateUser(member.id, { status: 'suspended' }, randomUUID(), other.id, 'org_admin'), /not found/i);
+    await assert.rejects(service.updateUser(owner.id, { status: 'suspended' }, randomUUID(), org.id, 'owner'), /last active/i);
+    await assert.rejects(service.updateUser(owner.id, { role: 'viewer' }, owner.id, org.id, 'owner'), /own role/i);
+    const failing = makeService({ log: async () => { throw new Error('Audit unavailable'); } });
+    await assert.rejects(failing.updateUser(member.id, { status: 'suspended' }, owner.id, org.id, 'owner'), /Audit unavailable/);
+    assert.equal((await repo(User).findOneBy({ id: member.id })).status, 'active');
+    await service.deleteUser(member.id, owner.id, org.id, 'owner');
+    assert.equal((await repo(User).findOneBy({ id: member.id })).status, 'deactivated');
+    console.log('User lifecycle integration passed');
+  } finally { await close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

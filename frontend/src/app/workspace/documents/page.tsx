@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye } from 'lucide-react';
+import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye, History } from 'lucide-react';
 import api, { apiDelete, apiErrorMessage, apiGet } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { DocumentHoldManager, HoldDocument } from '@/components/document-hold-manager';
+import { DocumentVersionManager } from '@/components/document-version-manager';
 import { ComplianceChecklists } from '@/components/compliance-checklists';
+import { DocumentPreview } from '@/components/document-preview';
 
 const tabs = [
   { id: 'all', label: 'All Documents' },
@@ -37,8 +39,11 @@ interface Document {
 
 export default function DocumentsPage() {
   const role = useAuthStore(state => state.user?.role);
-  const canManageHolds = ['owner', 'workspace_owner', 'org_admin'].includes(role || '');
+  const canManageHolds = ['owner', 'super_admin', 'workspace_owner', 'org_admin'].includes(role || '');
+  const canManageVersions = ['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager'].includes(role || '');
+  const canViewVersions = canManageVersions || ['approver', 'finance_viewer'].includes(role || '');
   const [holdDocument, setHoldDocument] = useState<HoldDocument | null>(null);
+  const [versionDocument, setVersionDocument] = useState<HoldDocument | null>(null);
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
@@ -58,21 +63,6 @@ export default function DocumentsPage() {
   const [showOcr, setShowOcr] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
 
-  // Customizer state
-  const [config, setConfig] = useState({
-    watermark: 'CONFIDENTIAL',
-    encryption: 'aes256'
-  });
-
-  const loadConfig = () => {
-    if (typeof window !== 'undefined') {
-      setConfig({
-        watermark: localStorage.getItem('indnet_documents_watermark') || 'CONFIDENTIAL',
-        encryption: localStorage.getItem('indnet_documents_encryption') || 'aes256'
-      });
-    }
-  };
-
   const fetchDocs = async () => {
     setLoading(true);
     try {
@@ -87,16 +77,6 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     fetchDocs();
-    loadConfig();
-
-    const handleUpdate = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (customEvent.detail?.reset || ['documentsWatermark', 'documentsEncryption'].includes(customEvent.detail?.key)) {
-        loadConfig();
-      }
-    };
-    window.addEventListener('indnet-ecosystem-update', handleUpdate);
-    return () => window.removeEventListener('indnet-ecosystem-update', handleUpdate);
   }, []);
 
   const filtered = docs.filter((doc) => {
@@ -205,12 +185,6 @@ export default function DocumentsPage() {
     }
   };
 
-  const getEncryptionLabel = () => {
-    if (config.encryption === 'aes256') return 'AES-256 Bit SCM Vault Secure';
-    if (config.encryption === 'rsa4096') return 'RSA-4096 Dual-Key Sign';
-    return 'SSL Encrypted Storage';
-  };
-
   return (
     <div className="space-y-5">
       <Toaster position="top-right" />
@@ -219,10 +193,7 @@ export default function DocumentsPage() {
           <p className="eyebrow">Compliance Vault</p>
           <h2 className="text-2xl font-bold text-text">Documents & Compliance</h2>
           <p className="text-sm text-text-muted mt-1">
-            Upload and organize business documents &mdash;{' '}
-            <span className="font-semibold text-primary-600">
-              Security: {getEncryptionLabel()}
-            </span>
+            Upload and organize business documents with authenticated access.
           </p>
         </div>
         <Button onClick={() => setShowUpload(true)} leftIcon={<Upload className="w-4 h-4" />}>Upload Document</Button>
@@ -266,9 +237,6 @@ export default function DocumentsPage() {
                       {doc.visibility === 'public'
                         ? <Globe className="w-3.5 h-3.5 text-text-light" />
                         : <Lock className="w-3.5 h-3.5 text-text-light" />}
-                      <Badge variant="info" size="sm" className="text-[9px] py-0">
-                        {config.encryption.toUpperCase()}
-                      </Badge>
                       {doc.status && (
                         <Badge variant={doc.status === 'quarantined' ? 'danger' : 'success'} size="sm" className="text-[9px] py-0 capitalize">
                           {doc.status}
@@ -284,6 +252,10 @@ export default function DocumentsPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center justify-end gap-2">
+                  {canViewVersions && <Button variant="ghost" size="sm" title="Version history"
+                    onClick={() => setVersionDocument({ id: doc.id, name: doc.name })}>
+                    <History className="h-4 w-4" />
+                  </Button>}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -412,48 +384,11 @@ export default function DocumentsPage() {
         )}
       </Modal>
 
-      {/* Secure Document Preview Modal with Watermarking */}
-      <Modal isOpen={!!previewDoc} onClose={() => setPreviewDoc(null)} title={`Secure Preview: ${previewDoc?.name}`} size="lg">
-        {previewDoc && (
-          <div className="space-y-4">
-            <div className="p-3 bg-indigo-50 border border-indigo-200 rounded text-xs text-indigo-800 flex items-center justify-between">
-              <span>🔒 Encrypted using: <strong>{getEncryptionLabel()}</strong></span>
-              <span className="font-bold">Watermarked Preview Active</span>
-            </div>
-            
-            {/* Visual sheet container with diagonal text overlay */}
-            <div className="relative border border-slate-300 bg-white rounded-lg p-8 h-80 overflow-hidden flex flex-col justify-between shadow-inner">
-              {/* Watermark layer */}
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden opacity-8 select-none">
-                <span className="text-5xl font-black uppercase tracking-widest text-slate-800 -rotate-30">
-                  {config.watermark || 'CONFIDENTIAL'}
-                </span>
-              </div>
-
-              {/* Simulated document layout */}
-              <div className="space-y-4 relative z-10">
-                <div className="h-6 w-1/3 bg-slate-200 rounded"></div>
-                <div className="h-4 w-3/4 bg-slate-100 rounded"></div>
-                <div className="h-4 w-5/6 bg-slate-100 rounded flex items-center px-2 text-[10px] text-slate-400">
-                  Sourcing Contract reference file structure...
-                </div>
-                <div className="space-y-2 pt-4">
-                  <div className="h-3 w-full bg-slate-50 rounded"></div>
-                  <div className="h-3 w-11/12 bg-slate-50 rounded"></div>
-                  <div className="h-3 w-5/6 bg-slate-50 rounded"></div>
-                </div>
-              </div>
-              <div className="border-t border-slate-100 pt-3 flex justify-between items-center text-[10px] text-slate-400 relative z-10">
-                <span>File ID: {previewDoc.id}</span>
-                <span>Uploaded: {new Date(previewDoc.created_at).toLocaleDateString()}</span>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <Button variant="outline" onClick={() => setPreviewDoc(null)}>Close Preview</Button>
-              <Button onClick={() => handleDownload(previewDoc)}>Download Original</Button>
-            </div>
-          </div>
-        )}
+      <Modal isOpen={!!previewDoc} onClose={() => setPreviewDoc(null)} title={`Document preview · ${previewDoc?.name || ''}`} size="lg">
+        {previewDoc && <div className="space-y-3">
+          <DocumentPreview id={previewDoc.id} name={previewDoc.name} />
+          <Button variant="outline" onClick={() => void handleDownload(previewDoc)}>Download original</Button>
+        </div>}
       </Modal>
 
       {/* OCR Preview Modal */}

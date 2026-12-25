@@ -23,6 +23,7 @@ import {
 } from './entities';
 import * as crypto from 'crypto';
 import { DocumentHold } from './entities/document-hold.entity';
+import { withWorkspaceQuotaLock } from '../utils/workspace-quota-lock';
 import {
   requireFields,
   requireNumber,
@@ -85,28 +86,23 @@ export class DocumentService {
     dto: UploadDocumentDto,
     actorId?: string,
   ): Promise<Document> {
-    await this.entitlements.assertStorageAvailable(
-      dto.organization_id,
-      Number(dto.file_size_mb || 0),
-    );
-    const doc = this.docRepo.create({
-      ...dto,
-      version: dto.version || 1,
-      status: dto.status || 'active',
-    });
-    const saved = await this.docRepo.save(doc);
-
-    if (actorId) {
-      await this.auditService.log({
+    return withWorkspaceQuotaLock(this.docRepo.manager, dto.organization_id, async manager => {
+      await this.entitlements.assertStorageAvailable(dto.organization_id, Number(dto.file_size_mb || 0), manager);
+      const repo = manager.getRepository(Document);
+      const saved = await repo.save(repo.create({
+        ...dto,
+        version: dto.version || 1,
+        status: dto.status || 'active',
+      }));
+      if (actorId) await this.auditService.log({
         organization_id: dto.organization_id,
         actor_user_id: actorId,
         action: 'document.upload',
         resource_type: 'document',
         resource_id: saved.id,
-      });
-    }
-
-    return saved;
+      }, manager);
+      return saved;
+    });
   }
 
   async getDocuments(orgId: string, type?: string): Promise<Document[]> {
@@ -201,22 +197,39 @@ export class DocumentService {
     if (data.notes !== undefined && (typeof data.notes !== 'string' || data.notes.length > 2000)) {
       throw new BadRequestException('Version notes must be at most 2000 characters');
     }
-    const { doc, version: savedVersion } = await this.appendVersion(
+    const { version: savedVersion } = await this.appendVersion(
       docId, orgId, actorId || data.uploaded_by,
-      { ...data, url: versionUrl },
+      { url: versionUrl, notes: data.notes }, actorId,
     );
-    if (actorId) {
-      await this.auditService.log({
-        organization_id: doc.organization_id,
-        actor_user_id: actorId,
-        action: 'document.version_create',
-        resource_type: 'document',
-        resource_id: docId,
-        metadata: { version: savedVersion.version },
-      });
-    }
-
     return savedVersion;
+  }
+
+  async uploadVersion(
+    docId: string,
+    file: { filename: string; size: number },
+    notes: string | undefined,
+    actorId: string,
+    orgId: string,
+    requestId?: string,
+    fileSha256?: string,
+  ): Promise<DocumentVersion> {
+    if (!/^[a-f0-9-]{36}\.[a-z0-9]+$/i.test(file.filename) ||
+        !Number.isFinite(file.size) || file.size < 0) {
+      throw new BadRequestException('Invalid uploaded document');
+    }
+    if (notes !== undefined && (typeof notes !== 'string' || notes.length > 2000))
+      throw new BadRequestException('Version notes must be at most 2000 characters');
+    if (requestId) requireUuid(requestId, 'client_request_id');
+    if ((requestId || fileSha256) && !/^[a-f0-9]{64}$/.test(fileSha256 || ''))
+      throw new BadRequestException('Invalid file checksum');
+    const { version } = await this.appendVersion(docId, orgId, actorId, {
+      url: `/uploads/documents/${file.filename}`,
+      file_size_mb: Math.ceil(file.size / 1_048_576 * 100) / 100,
+      notes,
+      uploaded: true,
+      client_request_id: requestId, file_sha256: fileSha256,
+    }, actorId);
+    return version;
   }
 
   /** Serialize version changes on the document row and keep the original file
@@ -225,10 +238,11 @@ export class DocumentService {
     docId: string,
     orgId: string | undefined,
     actorId: string,
-    change: { url: string; notes?: string; file_size_mb?: number } | { restore: number },
+    change: { url: string; notes?: string; file_size_mb?: number; uploaded?: boolean; client_request_id?: string; file_sha256?: string } | { restore: number },
+    auditActorId?: string,
   ): Promise<{ doc: Document; version: DocumentVersion }> {
     if (!orgId) throw new BadRequestException('Organization is required');
-    return this.docRepo.manager.transaction(async (manager) => {
+    return withWorkspaceQuotaLock(this.docRepo.manager, orgId, async (manager) => {
       const query = manager.getRepository(Document).createQueryBuilder('d')
         .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
       if (manager.connection.options.type === 'postgres') {
@@ -237,17 +251,27 @@ export class DocumentService {
       const doc = await query.getOne();
       if (!doc || !doc.is_active) throw new NotFoundException('Document not found');
       const versions = manager.getRepository(DocumentVersion);
+      if (!('restore' in change) && change.client_request_id) {
+        const previous = await versions.findOneBy({ document_id: docId, client_request_id: change.client_request_id });
+        if (previous) {
+          if (previous.file_sha256 !== change.file_sha256 || (previous.notes || '') !== (change.notes || '') || previous.created_by !== actorId)
+            throw new ConflictException('Request ID was used for a different revision');
+          return { doc, version: previous };
+        }
+      }
       const current = doc.version || 1;
       const latest = await versions.findOne({ where: { document_id: docId }, order: { version: 'DESC' } });
       const highest = Math.max(current, latest?.version || 0);
       let url: string;
       let size: number;
       let notes: string | undefined;
+      let fileSha256: string | undefined;
       if ('restore' in change) {
         const previous = await versions.findOne({ where: { document_id: docId, version: change.restore } });
         if (!previous) throw new NotFoundException('Version not found');
         url = previous.url;
         size = Number(previous.file_size_mb || 0);
+        fileSha256 = previous.file_sha256 || undefined;
         notes = `Restored from version ${change.restore}`;
       } else {
         url = change.url;
@@ -260,9 +284,12 @@ export class DocumentService {
           throw new BadRequestException('This file is already attached to another document');
         }
       }
-      await this.entitlements.assertStorageAvailable(
-        orgId, Math.max(0, size - Number(doc.file_size_mb || 0)),
-      );
+      const retained = await versions.findOne({ where: { document_id: docId, url } });
+      const alreadyStored = doc.url === url || !!retained;
+      if (!alreadyStored && !('uploaded' in change && change.uploaded))
+        throw new BadRequestException('Upload a new version or restore a version of this document');
+      if (alreadyStored) size = Number(retained?.file_size_mb ?? doc.file_size_mb ?? 0);
+      await this.entitlements.assertStorageAvailable(orgId, alreadyStored ? 0 : size, manager);
       const original = await versions.findOne({ where: { document_id: docId, version: current } });
       if (!original) {
         await versions.save(versions.create({
@@ -274,6 +301,9 @@ export class DocumentService {
       const version = await versions.save(versions.create({
         document_id: docId, version: highest + 1, url,
         file_size_mb: size, notes, created_by: actorId,
+        ...(fileSha256 ? { file_sha256: fileSha256 } : {}),
+        ...(!('restore' in change) && change.client_request_id ? { client_request_id: change.client_request_id } : {}),
+        ...(!('restore' in change) && change.file_sha256 ? { file_sha256: change.file_sha256 } : {}),
       }));
       doc.version = version.version;
       doc.url = url;
@@ -284,11 +314,20 @@ export class DocumentService {
       await manager.getRepository(DocumentSignatureRequest).update(
         { document_id: docId, status: 'pending' }, { status: 'cancelled' },
       );
+      if (auditActorId) await this.auditService.log({
+        organization_id: orgId,
+        actor_user_id: auditActorId,
+        action: 'restore' in change ? 'document.version_restore' : 'document.version_create',
+        resource_type: 'document',
+        resource_id: docId,
+        metadata: { version: 'restore' in change ? change.restore : version.version },
+      }, manager);
       return { doc, version };
     });
   }
 
   async getVersions(docId: string, orgId?: string): Promise<DocumentVersion[]> {
+    if (!orgId) throw new BadRequestException('Organization is required');
     await this.requireDocument(docId, orgId);
     return this.versionRepo.find({
       where: { document_id: docId },
@@ -296,11 +335,21 @@ export class DocumentService {
     });
   }
 
+  /** Preserve a file if a commit succeeded but its acknowledgement was lost. */
+  async isFileReferenced(url: string): Promise<boolean> {
+    const [document, version] = await Promise.all([
+      this.docRepo.findOne({ where: { url }, select: ['id'] }),
+      this.versionRepo.findOne({ where: { url }, select: ['id'] }),
+    ]);
+    return !!(document || version);
+  }
+
   async getVersion(
     docId: string,
     versionNumber: number,
     orgId?: string,
   ): Promise<DocumentVersion> {
+    if (!orgId) throw new BadRequestException('Organization is required');
     await this.requireDocument(docId, orgId);
     const version = await this.versionRepo.findOne({
       where: { document_id: docId, version: versionNumber },
@@ -316,19 +365,8 @@ export class DocumentService {
     orgId?: string,
   ): Promise<Document> {
     const { doc } = await this.appendVersion(
-      docId, orgId, actorId || 'system', { restore: versionNumber },
+      docId, orgId, actorId || 'system', { restore: versionNumber }, actorId,
     );
-
-    if (actorId) {
-      await this.auditService.log({
-        organization_id: doc.organization_id,
-        actor_user_id: actorId,
-        action: 'document.version_restore',
-        resource_type: 'document',
-        resource_id: docId,
-        metadata: { version: versionNumber },
-      });
-    }
 
     return doc;
   }

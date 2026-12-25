@@ -15,6 +15,7 @@ import {
   BadRequestException,
   NotFoundException,
   ParseUUIDPipe,
+  ParseIntPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -23,7 +24,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { basename, extname, isAbsolute, join } from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import { existsSync, mkdirSync } from 'fs';
+import { createReadStream, existsSync, mkdirSync } from 'fs';
+import { createHash } from 'crypto';
 import { DocumentService } from './document.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
@@ -43,21 +45,14 @@ import {
   requireDate,
   requireFields,
   requireString,
+  requireUuid,
 } from '../utils/validation.util';
 
 const UPLOAD_DIR = isAbsolute(appConfig.uploadDir)
   ? join(appConfig.uploadDir, 'documents')
   : join(process.cwd(), appConfig.uploadDir, 'documents');
 
-@Controller('api/v1/private/documents')
-@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
-export class DocumentController {
-  constructor(private readonly docService: DocumentService) {}
-
-  @Post('upload')
-  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
-  @UseInterceptors(
-    FileInterceptor('file', {
+const documentUploadOptions = {
       storage: diskStorage({
         destination: (req: any, file: any, cb: any) => {
           if (!existsSync(UPLOAD_DIR)) {
@@ -90,8 +85,16 @@ export class DocumentController {
         }
         cb(null, true);
       },
-    }),
-  )
+    };
+
+@Controller('api/v1/private/documents')
+@UseGuards(JwtAuthGuard, OrgScopeGuard, RolesGuard)
+export class DocumentController {
+  constructor(private readonly docService: DocumentService) {}
+
+  @Post('upload')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  @UseInterceptors(FileInterceptor('file', documentUploadOptions))
   async upload(@UploadedFile() file: any, @Body() body: any, @Req() req: any) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
@@ -108,20 +111,24 @@ export class DocumentController {
       await removeFileQuietly(file.path);
       throw error;
     }
-    return this.docService.uploadDocument(
-      {
-        name: body.name || decodeUploadFilename(file.originalname),
-        type: body.type || 'other',
-        description: body.description,
-        // Multer writes into uploads/documents and `/uploads` serves the
-        // uploads root, so the stored path must include the sub-directory.
-        url: `/uploads/documents/${file.filename}`,
-        file_size_mb: Math.round((file.size / 1024 / 1024) * 100) / 100,
-        organization_id: req.user.organization_id,
-        uploaded_by: req.user.id,
-      },
-      req.user.id,
-    );
+    try {
+      return await this.docService.uploadDocument(
+        {
+          name: body.name || decodeUploadFilename(file.originalname),
+          type: body.type || 'other',
+          description: body.description,
+          url: `/uploads/documents/${file.filename}`,
+          file_size_mb: Math.ceil((file.size / 1024 / 1024) * 100) / 100,
+          organization_id: req.user.organization_id,
+          uploaded_by: req.user.id,
+        },
+        req.user.id,
+      );
+    } catch (error) {
+      const referenced = await this.docService.isFileReferenced(`/uploads/documents/${file.filename}`).catch(() => true);
+      if (!referenced) await removeFileQuietly(file.path);
+      throw error;
+    }
   }
 
   @Get()
@@ -274,14 +281,38 @@ export class DocumentController {
 
   @Post(':id/versions')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  @UseInterceptors(FileInterceptor('file', documentUploadOptions))
   async createVersion(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { url: string; file_size_mb?: number; notes?: string },
+    @Param('id') id: string,
+    @Body() body: { url: string; file_size_mb?: number; notes?: string; client_request_id?: string },
     @Req() req: any,
+    @UploadedFile() file?: Express.Multer.File,
   ) {
+    if (file) {
+      try {
+        requireUuid(id, 'document id');
+        if (body?.client_request_id) requireUuid(body.client_request_id, 'client_request_id');
+        await validateUploadedFile(file, {
+          allowedExtensions: DOCUMENT_EXTENSIONS,
+          maxBytes: parseInt(appConfig.uploadMaxSize || process.env.MAX_FILE_SIZE || '10485760', 10),
+        });
+        const hash = createHash('sha256');
+        for await (const chunk of createReadStream(file.path)) hash.update(chunk);
+        const checksum = hash.digest('hex');
+        const version = await this.docService.uploadVersion(id, file, body?.notes, req.user.id, req.user.organization_id,
+          body?.client_request_id, checksum);
+        if (version.url !== `/uploads/documents/${file.filename}`) await removeFileQuietly(file.path);
+        return version;
+      } catch (error) {
+        const referenced = await this.docService.isFileReferenced(`/uploads/documents/${file.filename}`).catch(() => true);
+        if (!referenced) await removeFileQuietly(file.path);
+        throw error;
+      }
+    }
+    requireUuid(id, 'document id');
     return this.docService.createNewVersion(
       id,
-      { ...body, uploaded_by: req.user.id },
+      { url: body?.url, file_size_mb: body?.file_size_mb, notes: body?.notes, uploaded_by: req.user.id },
       req.user.id,
       req.user.organization_id,
     );
@@ -315,6 +346,24 @@ export class DocumentController {
       parseInt(version, 10),
       req.user.organization_id,
     );
+  }
+
+  @Get(':id/versions/:version/download')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER)
+  async downloadVersion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('version', ParseIntPipe) version: number,
+    @Req() req: any,
+    @Res() res: any,
+  ) {
+    const record = await this.docService.getVersion(id, version, req.user.organization_id);
+    if (!/^\/uploads\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(record.url))
+      throw new NotFoundException('Document file not found');
+    const physicalPath = join(UPLOAD_DIR, basename(record.url));
+    if (!existsSync(physicalPath)) throw new NotFoundException('Document file not found');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', attachmentContentDisposition(basename(record.url)));
+    res.sendFile(physicalPath);
   }
 
   @Post(':id/versions/:version/restore')

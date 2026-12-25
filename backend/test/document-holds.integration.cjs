@@ -6,9 +6,11 @@ const path = require('node:path');
 const os = require('node:os');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { DocumentLegalHolds20261227091000 } = require('../dist/migrations/20261227091000-DocumentLegalHolds');
+const { DocumentRevisionRequests20261227170000 } = require('../dist/migrations/20261227170000-DocumentRevisionRequests');
 const { Document, DocumentVersion, DocumentSignatureRequest } = require('../dist/document/entities');
 const { DocumentEvidenceService } = require('../dist/document/document-evidence.service');
 const { appConfig } = require('../dist/config/app.config');
+const { Organization } = require('../dist/iam/entities/organization.entity');
 const { DocumentHold } = require('../dist/document/entities/document-hold.entity');
 const { DocumentHoldService } = require('../dist/document/document-hold.service');
 const { DocumentService } = require('../dist/document/document.service');
@@ -18,7 +20,7 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({
-    prefix: 'holds_test', migrations: [DocumentLegalHolds20261227091000],
+    prefix: 'holds_test', migrations: [DocumentLegalHolds20261227091000, DocumentRevisionRequests20261227170000],
   });
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'indnet-evidence-'));
   try {
@@ -26,11 +28,14 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     await fs.mkdir(path.join(temp, 'documents'));
     await fs.writeFile(path.join(temp, 'documents', 'test.pdf'), 'evidence bytes');
     const org = randomUUID(), otherOrg = randomUUID(), actor = randomUUID();
+    await db.getRepository(Organization).save([{ id: org, name: 'Workspace', type: 'buyer' },
+      { id: otherOrg, name: 'Other workspace', type: 'seller' }]);
     const docs = db.getRepository(Document);
     const audit = new AuditService(db.getRepository(AuditLog), db.getRepository(AuditIntegrityCheckpoint));
     const holds = new DocumentHoldService(db, audit);
     const evidence = new DocumentEvidenceService(db, audit);
-    const documents = Object.assign(Object.create(DocumentService.prototype), { docRepo: docs, auditService: audit });
+    const documents = Object.assign(Object.create(DocumentService.prototype), { docRepo: docs,
+      versionRepo: db.getRepository(DocumentVersion), auditService: audit });
     const create = (organization_id, name, age) => docs.save({
       organization_id, name, url: '/uploads/documents/test.pdf', type: 'contract',
       status: 'active', is_active: true, created_at: new Date(Date.now() - age * 86400000),
@@ -79,6 +84,21 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     assert.equal((await holds.list(org, 1)).total, 0);
     assert.equal(await db.getRepository(DocumentHold).count(), 2);
     assert.equal(await db.getRepository(AuditLog).countBy({ organization_id: org }), 7);
+    const revisionDoc = await create(org, 'Revision contract', 0);
+    documents.entitlements = { assertStorageAvailable: async () => {} };
+    const requestId = randomUUID();
+    const change = { url: '/uploads/documents/new.pdf', uploaded_by: actor, notes: 'Updated',
+      client_request_id: requestId, file_sha256: createHash('sha256').update('new file').digest('hex') };
+    const file = { filename: '12345678-1234-1234-1234-123456789abc.pdf', size: 8 };
+    const retryFile = { ...file, filename: '12345678-1234-1234-1234-123456789abd.pdf' };
+    const version = await documents.uploadVersion(revisionDoc.id, file, change.notes, actor, org, requestId, change.file_sha256);
+    const retry = await documents.uploadVersion(revisionDoc.id, retryFile, change.notes, actor, org, requestId, change.file_sha256);
+    assert.equal(retry.id, version.id);
+    await assert.rejects(documents.uploadVersion(revisionDoc.id, file, change.notes, actor, org, requestId, 'a'.repeat(64)), e => e.status === 409);
+    await assert.rejects(documents.createNewVersion(revisionDoc.id, change, actor, org), e => e.status === 400);
+    assert.equal((await documents.restoreVersion(revisionDoc.id, 1, actor, org)).version, 3);
+    assert.equal((await documents.restoreVersion(revisionDoc.id, 2, actor, org)).version, 4);
+    assert.equal((await documents.getVersion(revisionDoc.id, 4, org)).file_sha256, change.file_sha256);
     console.log('Document legal hold integration passed');
   } finally { await close(); await fs.rm(temp, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

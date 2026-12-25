@@ -58,6 +58,7 @@ export class Document {
 
 @Entity('document_versions')
 @Index(['document_id'])
+@Index('UQ_document_version_request', ['document_id', 'client_request_id'], { unique: true })
 export class DocumentVersion {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -82,6 +83,12 @@ export class DocumentVersion {
 
   @Column()
   created_by: string;
+
+  @Column('uuid', { nullable: true })
+  client_request_id: string | null;
+
+  @Column('varchar', { length: 64, nullable: true })
+  file_sha256: string | null;
 
   @CreateDateColumn()
   created_at: Date;

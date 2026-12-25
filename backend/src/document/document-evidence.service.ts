@@ -70,9 +70,12 @@ export class DocumentEvidenceService {
       return files.get(url)!;
     };
     const revisions = [];
-    for (const version of snapshot.versions) revisions.push({ id: version.id, version: version.version,
-      created_at: version.created_at, created_by: version.created_by, notes: version.notes,
-      file: await evidenceFor(version.url) });
+    for (const version of snapshot.versions) {
+      const file = await evidenceFor(version.url);
+      revisions.push({ id: version.id, version: version.version, created_at: version.created_at,
+        created_by: version.created_by, notes: version.notes, recorded_sha256: version.file_sha256 || null,
+        matches_recorded_sha256: version.file_sha256 && file.sha256 ? version.file_sha256 === file.sha256 : null, file });
+    }
     const manifest = {
       format: 'document-hold-evidence-v1', organization_id: org, document_id: id,
       generated_at: new Date().toISOString(),

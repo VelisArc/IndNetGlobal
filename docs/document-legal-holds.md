@@ -46,3 +46,16 @@ revisions and signatures each, 256 MiB per file and 1 GiB of verified files per
 export. File hashes describe bytes
 read at export time. They do not establish historical integrity or authenticity.
 Use the private file backup procedure to preserve file bytes separately.
+
+## Document revisions
+
+The Documents workspace supports authenticated revision upload, download and
+restore. Restoring appends a revision and cancels pending signature requests.
+Upload uses `POST /api/v1/private/documents/:id/versions` with multipart
+`file`, `client_request_id` and optional `notes`. Reuse the UUID and file for an
+unconfirmed retry. A changed file or note with the same UUID returns a conflict.
+The server records the file SHA-256 and includes it in evidence manifests.
+Legacy URL-based revision creation is limited to files already attached to the
+same document and does not deduplicate requests. Apply `DocumentRevisionRequests20261227170000` before
+deploying the updated backend. A failed upload with an uncertain database outcome
+retains the file for reconciliation.

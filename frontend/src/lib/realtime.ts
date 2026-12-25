@@ -2,6 +2,7 @@
 
 import { io, Socket } from 'socket.io-client';
 import { logger } from './logger';
+import { refreshAccessToken } from './api';
 
 /**
  * Realtime client for the backend Socket.IO gateway (`/ws` namespace).
@@ -50,24 +51,50 @@ export function connectRealtime(): Socket | null {
   if (socket) return socket;
 
   try {
+    let handshakeToken = token;
+    let recovering = false;
+    let recoveryAttempted = false;
     socket = io(`${apiOrigin()}/ws`, {
       // A callback (not a static object) so every (re)connection hands the
       // gateway the *current* access token — tokens rotate every 15 minutes.
-      auth: (cb: (auth: { token: string }) => void) =>
-        cb({ token: window.localStorage.getItem('access_token') || '' }),
+      auth: (cb: (auth: { token: string }) => void) => {
+        handshakeToken = window.localStorage.getItem('access_token') || '';
+        cb({ token: handshakeToken });
+      },
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 2000,
       reconnectionDelayMax: 30000,
     });
 
-    socket.on('connect_error', (error: Error) => {
-      // Auth failures will never recover by retrying; keep polling instead of
-      // hammering the gateway every couple of seconds.
-      if (/authentication|invalid|revoked/i.test(error.message)) {
-        logger.warn(`Realtime auth failed; falling back to polling: ${error.message}`);
-        socket?.disconnect();
+    const currentSocket = socket;
+    const recoverAuthentication = async () => {
+      if (recovering || recoveryAttempted) return;
+      recovering = true;
+      recoveryAttempted = true;
+      currentSocket.disconnect();
+      try {
+        const access = window.localStorage.getItem('access_token');
+        if (!access || !window.localStorage.getItem('refresh_token')) return;
+        if (access === handshakeToken) await refreshAccessToken();
+        if (socket === currentSocket && !currentSocket.active) currentSocket.connect();
+      } catch {
+        // A revoked or unavailable session can continue using HTTP polling.
+        logger.warn('Realtime authentication could not be refreshed; using polling');
+      } finally {
+        recovering = false;
       }
+    };
+    currentSocket.on('connect', () => { recoveryAttempted = false; });
+    currentSocket.on('connect_error', (error: Error) => {
+      if (/authentication|invalid|revoked/i.test(error.message)) {
+        void recoverAuthentication();
+      }
+    });
+    currentSocket.on('disconnect', (reason: string) => {
+      // Socket.IO does not automatically reconnect after a server disconnect,
+      // including when the access token expires during an idle workspace tab.
+      if (reason === 'io server disconnect') void recoverAuthentication();
     });
 
     // Fan out server pushes to in-app listeners via a DOM event so components

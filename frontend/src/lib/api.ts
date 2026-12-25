@@ -117,12 +117,38 @@ function clearSession() {
   window.dispatchEvent(new Event('indnet-auth-changed'));
 }
 
+// Refresh tokens are single-use. Tabs share localStorage but each has its own
+// JavaScript state, so a per-tab promise alone cannot serialize rotation.
+function sameTokenIdentity(first: string | null, second: string | null): boolean {
+  const identity = (token: string | null): string | null => {
+    try {
+      const part = token?.split('.')[1];
+      if (!part) return null;
+      const payload = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+      return payload.sub && payload.organization_id
+        ? `${payload.sub}:${payload.organization_id}`
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  const id = identity(first);
+  return !!id && id === identity(second);
+}
+
 export async function refreshAccessToken(): Promise<string> {
   if (refreshPromise) {
     return refreshPromise;
   }
 
-  refreshPromise = (async () => {
+  const observedRefresh = localStorage.getItem('refresh_token');
+  const observedAccess = localStorage.getItem('access_token');
+  const rotate = async () => {
+    if (localStorage.getItem('refresh_token') !== observedRefresh) {
+      const currentAccess = localStorage.getItem('access_token');
+      if (currentAccess && sameTokenIdentity(observedAccess, currentAccess)) return currentAccess;
+      throw new axios.CanceledError('Session changed during refresh');
+    }
     const refreshToken = localStorage.getItem('refresh_token');
     if (!refreshToken) {
       throw new Error('No refresh token available');
@@ -167,7 +193,13 @@ export async function refreshAccessToken(): Promise<string> {
       window.dispatchEvent(new Event('indnet-token-refreshed'));
     }
     return access_token;
-  })().finally(() => {
+  };
+  // Web Locks coordinates same-origin tabs. Older browsers still retain the
+  // per-tab promise and the session-change checks around the request.
+  const operation = typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request('indnet-refresh-token', rotate)
+    : rotate();
+  refreshPromise = operation.finally(() => {
     refreshPromise = null;
   });
 
@@ -345,6 +377,16 @@ api.interceptors.response.use(
         }
 
         try {
+          // A different tab or a realtime reconnect may already have rotated
+          // the session while this request was in flight. Retry with that
+          // token instead of consuming the replacement refresh token again.
+          const sent = originalRequest.headers?.Authorization;
+          const sentToken = typeof sent === 'string' ? sent.replace(/^Bearer\s+/i, '') : null;
+          const currentToken = localStorage.getItem('access_token');
+          if (currentToken && currentToken !== sentToken && sameTokenIdentity(sentToken, currentToken)) {
+            originalRequest.headers.Authorization = `Bearer ${currentToken}`;
+            return api(originalRequest);
+          }
           const accessToken = await refreshAccessToken();
           if (originalRequest.headers) {
             originalRequest.headers.Authorization = `Bearer ${accessToken}`;

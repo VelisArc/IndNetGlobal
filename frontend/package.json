@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test:session": "node scripts/test-api-session.cjs",
+    "test:realtime": "node scripts/test-realtime.cjs",
     "test:proxy": "node scripts/test-api-proxy.cjs",
     "dev": "next dev",
     "build": "node scripts/with-heap.mjs next build",

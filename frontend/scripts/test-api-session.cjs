@@ -4,21 +4,22 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function client(post) {
-  const values = new Map([
+function client(post, options = {}) {
+  const values = options.values || new Map([
     ['access_token', 'a.' + Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url') + '.c'],
     ['refresh_token', 'original-refresh'],
   ]);
-  let request;
-  const api = { interceptors: { request: { use: fn => { request = fn; } }, response: { use: () => {} } } };
+  let request, responseError;
+  const api = config => Promise.resolve(config);
+  api.interceptors = { request: { use: fn => { request = fn; } }, response: { use: (_ok, fail) => { responseError = fail; } } };
   class Cancelled extends Error { code = 'ERR_CANCELED'; }
   const axios = { create: () => api, post, CanceledError: Cancelled, isCancel: e => e?.code === 'ERR_CANCELED', isAxiosError: e => !!e?.isAxiosError };
   const storage = { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
   const source = fs.readFileSync(path.join(__dirname, '../src/lib/api.ts'), 'utf8');
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
-  const context = { exports: {}, require: name => name === 'axios' ? axios : { logger: { error() {} } }, process: { env: {} }, localStorage: storage, window: { location: { pathname: '/workspace', assign() {} }, dispatchEvent() {} }, atob: text => Buffer.from(text, 'base64').toString(), Event: class {} };
+  const context = { exports: {}, require: name => name === 'axios' ? axios : { logger: { error() {} } }, process: { env: {} }, navigator: options.navigator, localStorage: storage, window: { location: { pathname: '/workspace', assign() {} }, dispatchEvent() {} }, atob: text => Buffer.from(text, 'base64').toString(), Event: class {} };
   vm.runInNewContext(output, context);
-  return { values, request: () => request({ method: 'get', url: '/private/example', headers: {} }) };
+  return { values, refresh: context.exports.refreshAccessToken, responseError, request: () => request({ method: 'get', url: '/private/example', headers: {} }) };
 }
 
 (async () => {
@@ -40,5 +41,21 @@ function client(post) {
   const results = await Promise.all([shared.request(), shared.request()]);
   assert.equal(calls, 1);
   assert.ok(results.every(config => config.headers.Authorization === 'Bearer new-access'));
-  console.log('PASS API sessions: outage preserves login, rejected credentials clear, logout race cancels, concurrent refresh shares one request');
+  const jwt = session => 'a.' + Buffer.from(JSON.stringify({ sub: 'user', organization_id: 'org', exp: 1, session })).toString('base64url') + '.c';
+  const values = new Map([['access_token', jwt('old')], ['refresh_token', 'old-refresh']]);
+  let queue = Promise.resolve();
+  const navigator = { locks: { request: (_name, fn) => { const next = queue.then(fn); queue = next.catch(() => {}); return next; } } };
+  let rotations = 0;
+  const post = async () => { rotations++; return { data: { access_token: jwt('new'), refresh_token: 'new-refresh' } }; };
+  const tabA = client(post, { values, navigator });
+  const tabB = client(post, { values, navigator });
+  const tokens = await Promise.all([tabA.refresh(), tabB.refresh()]);
+  assert.equal(rotations, 1);
+  assert.deepEqual(tokens, [jwt('new'), jwt('new')]);
+  const stale = await tabA.responseError({ response: { status: 401 }, config: {
+    url: '/private/example', headers: { Authorization: 'Bearer ' + jwt('old') },
+  } });
+  assert.equal(stale.headers.Authorization, 'Bearer ' + jwt('new'));
+  assert.equal(rotations, 1, 'an already rotated request must not rotate again');
+  console.log('PASS API sessions: outage, rejection, logout race, concurrent requests and cross-tab rotation');
 })().catch(error => { console.error(error); process.exitCode = 1; });

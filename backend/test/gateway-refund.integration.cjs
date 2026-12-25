@@ -7,10 +7,10 @@ const { GatewayRefund } = require('../dist/payment/entities/gateway-refund.entit
 const { PaymentGatewayService } = require('../dist/payment/payment-gateway.service');
 const { AdminRefundCoordinator } = require('../dist/admin/admin-refund-coordinator');
 const { Organization } = require('../dist/iam/entities/organization.entity');
-const { GatewayRefundLedger20261227010000 } = require('../dist/migrations/20261227010000-GatewayRefundLedger');
+const { GatewayRefundLedger20261227110000 } = require('../dist/migrations/20261227110000-GatewayRefundLedger');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'gateway_refunds', migrations: [GatewayRefundLedger20261227010000] });
+  const { db, close } = await openIsolatedDatabase({ prefix: 'gateway_refunds', migrations: [GatewayRefundLedger20261227110000] });
   try {
     const org = randomUUID(), other = randomUUID();
     const orders = db.getRepository(GatewayOrderEntity);

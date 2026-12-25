@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class GatewayRefundLedger20261227010000 implements MigrationInterface {
-  name = 'GatewayRefundLedger20261227010000';
+export class GatewayRefundLedger20261227110000 implements MigrationInterface {
+  name = 'GatewayRefundLedger20261227110000';
   async up(runner: QueryRunner) {
     if (runner.connection.options.type !== 'postgres') return;
     await runner.query(`CREATE TABLE IF NOT EXISTS payment_gateway_refunds (

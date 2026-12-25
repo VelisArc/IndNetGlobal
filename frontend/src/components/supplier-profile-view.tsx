@@ -9,6 +9,7 @@ import {
   Download, User, Info, Building2, Landmark, HelpCircle, Briefcase
 } from 'lucide-react';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
+import { submitInquiry } from '@/lib/submit-inquiry';
 import { useAuthStore } from '@/stores/auth-store';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -135,7 +136,7 @@ export function SupplierProfileView({ organizationId }: { organizationId: string
     }
     setInquirySending(true);
     try {
-      await apiPost('/inquiries', {
+      await submitInquiry({
         supplier_org_id: organizationId,
         subject: inquirySubject,
         message: inquiryMessage,

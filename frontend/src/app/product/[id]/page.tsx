@@ -5,6 +5,7 @@ import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Star, Package, Shield, Building2, Share2, Heart, Send, Globe, MapPin, Mail, Phone, AlertTriangle, UserCircle, ShoppingBag, Hourglass } from 'lucide-react';
 import { apiErrorMessage, apiDelete, apiGet, apiPost } from '@/lib/api';
+import { submitInquiry } from '@/lib/submit-inquiry';
 import { useAuthStore } from '@/stores/auth-store';
 import { Avatar } from '@/components/ui/avatar';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -784,7 +785,7 @@ export default function ProductDetailPage() {
                     const quantityVal = fd.get('quantity') ? Number(fd.get('quantity')) : undefined;
                     const messageVal = fd.get('message') as string;
                     try {
-                      await apiPost('/inquiries', {
+                      await submitInquiry({
                         supplier_org_id: product.organization_id || product.organization?.id,
                         subject: `Quote Request for ${product.name}`,
                         message: messageVal,
@@ -1373,7 +1374,7 @@ export default function ProductDetailPage() {
           }
 
           try {
-            await apiPost('/inquiries', {
+            await submitInquiry({
               supplier_org_id: product.organization_id || product.organization?.id,
               subject: `Quote Request for ${product.name}`,
               message: formattedMessage,

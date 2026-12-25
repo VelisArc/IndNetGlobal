@@ -4,10 +4,12 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThanOrEqual, IsNull, Brackets } from 'typeorm';
+import { Repository, MoreThanOrEqual, IsNull, Brackets, EntityManager } from 'typeorm';
+import { createHash } from 'node:crypto';
 import {
   Subscription,
   Inquiry,
@@ -33,6 +35,17 @@ import {
 } from '../utils/validation.util';
 import { PLAN_FEATURES, PLAN_LIMITS } from './plan-catalog';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
+
+function inquiryRequestHash(value: unknown): string {
+  const canonical = (item: any): any => {
+    if (Array.isArray(item)) return item.map(canonical);
+    if (item && typeof item === 'object') {
+      return Object.fromEntries(Object.keys(item).sort().map(key => [key, canonical(item[key])]));
+    }
+    return item;
+  };
+  return createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+}
 
 @Injectable()
 export class SubscriptionService implements OnModuleInit {
@@ -64,10 +77,11 @@ export class SubscriptionService implements OnModuleInit {
     private readonly notificationService: NotificationService,
   ) {}
 
-  async getSubscription(orgId: string): Promise<Subscription> {
-    let sub = await this.subRepo.findOne({ where: { organization_id: orgId } });
+  async getSubscription(orgId: string, manager?: EntityManager): Promise<Subscription> {
+    const repo = manager ? manager.getRepository(Subscription) : this.subRepo;
+    let sub = await repo.findOne({ where: { organization_id: orgId } });
     if (!sub) {
-      sub = this.subRepo.create({
+      sub = repo.create({
         organization_id: orgId,
         plan: 'free',
         status: 'active',
@@ -77,10 +91,10 @@ export class SubscriptionService implements OnModuleInit {
         limits: PLAN_LIMITS.free,
         billing: this.createFreeBilling(),
       });
-      sub = await this.subRepo.save(sub);
+      sub = await repo.save(sub);
     } else {
       const normalized = this.normalizeSubscriptionEntitlement(sub);
-      if (normalized) sub = await this.subRepo.save(sub);
+      if (normalized) sub = await repo.save(sub);
     }
     return sub;
   }
@@ -207,21 +221,20 @@ export class SubscriptionService implements OnModuleInit {
 
   async checkInquiryLimit(
     orgId: string,
+    manager?: EntityManager,
   ): Promise<{ allowed: boolean; remaining: number }> {
-    const sub = await this.getSubscription(orgId);
-    const limit = sub.limits?.max_inquiries;
+    if (orgId === PLATFORM_ORGANIZATION_ID) return { allowed: true, remaining: -1 };
+    const sub = await this.getSubscription(orgId, manager);
+    const limit = sub.limits?.max_inquiries ?? PLAN_LIMITS.free.max_inquiries;
     if (limit === -1) return { allowed: true, remaining: -1 };
 
     const now = new Date();
-    const monthStart = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      1,
-    ).toISOString();
-    const count = await this.inquiryRepo.count({
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const repo = manager ? manager.getRepository(Inquiry) : this.inquiryRepo;
+    const count = await repo.count({
       where: {
         buyer_org_id: orgId,
-        created_at: MoreThanOrEqual(new Date(monthStart)),
+        created_at: MoreThanOrEqual(monthStart),
       },
     });
     return { allowed: count < limit, remaining: Math.max(0, limit - count) };
@@ -232,6 +245,7 @@ export class SubscriptionService implements OnModuleInit {
   async createInquiry(dto: {
     buyer_org_id: string;
     buyer_user_id: string;
+    client_request_id?: string;
     supplier_org_id?: string | null;
     subject: string;
     message: string;
@@ -267,6 +281,8 @@ export class SubscriptionService implements OnModuleInit {
       throw new BadRequestException('supplier_org_id is required');
     }
     requireUuid(dto.buyer_org_id, 'buyer_org_id');
+    requireUuid(dto.buyer_user_id, 'buyer_user_id');
+    if (dto.client_request_id) requireUuid(dto.client_request_id, 'client_request_id');
     const subject = requireString(dto.subject, 'subject', {
       min: 2,
       max: 300,
@@ -278,17 +294,28 @@ export class SubscriptionService implements OnModuleInit {
     requireNumber(dto.quantity, 'quantity', { min: 1 });
     optionalUuid((dto as any).product_id, 'product_id');
     optionalUuid(dto.metadata?.product_id, 'product_id');
-
-    const limitCheck = await this.checkInquiryLimit(dto.buyer_org_id);
-    if (!limitCheck.allowed) {
-      throw new BadRequestException(
-        'Inquiry limit reached. Upgrade to premium for unlimited inquiries.',
-      );
+    if (dto.metadata && (typeof dto.metadata !== 'object' || Array.isArray(dto.metadata) ||
+        JSON.stringify(dto.metadata).length > 16000)) {
+      throw new BadRequestException('Inquiry metadata must be an object of at most 16000 characters');
     }
-
+    const productName = dto.product_name
+      ? requireString(dto.product_name, 'product_name', { max: 100 }) : undefined;
+    const unit = dto.unit ? requireString(dto.unit, 'unit', { max: 50 }) : undefined;
+    const requestHash = dto.client_request_id ? inquiryRequestHash({
+      buyer_user_id: dto.buyer_user_id, supplier_org_id: dto.supplier_org_id || null,
+      subject, message, product_name: productName || null, quantity: dto.quantity ?? null,
+      unit: unit || null, metadata: dto.metadata || null,
+    }) : null;
     const inquiry = this.inquiryRepo.create({
-      ...dto,
+      buyer_org_id: dto.buyer_org_id,
+      buyer_user_id: dto.buyer_user_id,
       supplier_org_id: dto.supplier_org_id || null,
+      client_request_id: dto.client_request_id || null,
+      request_hash: requestHash,
+      product_name: productName,
+      quantity: dto.quantity,
+      unit,
+      metadata: dto.metadata,
       subject,
       message,
       status: 'pending',
@@ -317,21 +344,51 @@ export class SubscriptionService implements OnModuleInit {
       }
     }
 
-    const saved = await this.inquiryRepo.save(inquiry);
-
-    await this.auditService.log({
-      organization_id: dto.buyer_org_id,
-      actor_user_id: dto.buyer_user_id,
-      action: 'inquiry.create',
-      resource_type: 'inquiry',
-      resource_id: saved.id,
-      metadata: {
-        supplier_org_id: dto.supplier_org_id || null,
-        open_pool: !dto.supplier_org_id,
-      },
+    const { saved, created } = await this.inquiryRepo.manager.transaction(async manager => {
+      // Serialize quota checks and inserts for each buyer across API instances.
+      const buyer = await manager.getRepository(Organization).findOne({
+        where: { id: dto.buyer_org_id }, select: ['id'],
+        ...(manager.connection.options.type === 'postgres'
+          ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!buyer) throw new NotFoundException('Buyer organization not found');
+      const repo = manager.getRepository(Inquiry);
+      if (dto.client_request_id) {
+        const existing = await repo.createQueryBuilder('inquiry')
+          .addSelect('inquiry.request_hash')
+          .where('inquiry.buyer_org_id = :org AND inquiry.client_request_id = :request', {
+            org: dto.buyer_org_id, request: dto.client_request_id,
+          }).getOne();
+        if (existing) {
+          if (existing.request_hash !== requestHash) {
+            throw new ConflictException('This inquiry request ID was already used with different details');
+          }
+          delete existing.request_hash;
+          return { saved: existing, created: false };
+        }
+      }
+      const limitCheck = await this.checkInquiryLimit(dto.buyer_org_id, manager);
+      if (!limitCheck.allowed) throw new BadRequestException(
+        'Inquiry limit reached. Upgrade to premium for unlimited inquiries.',
+      );
+      const saved = await repo.save(inquiry);
+      await this.auditService.log({
+        organization_id: dto.buyer_org_id,
+        actor_user_id: dto.buyer_user_id,
+        action: 'inquiry.create',
+        resource_type: 'inquiry',
+        resource_id: saved.id,
+        metadata: {
+          supplier_org_id: dto.supplier_org_id || null,
+          open_pool: !dto.supplier_org_id,
+        },
+      }, manager);
+      delete saved.request_hash;
+      return { saved, created: true };
     });
-    if (dto.supplier_org_id) {
-      await this.notificationService.broadcast(dto.supplier_org_id, {
+    if (created && dto.supplier_org_id) {
+      try {
+        await this.notificationService.broadcast(dto.supplier_org_id, {
         type: 'inquiry_received',
         title: 'New product request received',
         body: `${dto.subject} is waiting for supplier response.`,
@@ -341,7 +398,11 @@ export class SubscriptionService implements OnModuleInit {
           buyer_org_id: dto.buyer_org_id,
           action: `/workspace/inquiries?as=supplier&id=${saved.id}`,
         },
-      });
+        });
+      } catch (error) {
+        this.logger.warn('Inquiry saved but supplier notification failed: ' +
+          (error instanceof Error ? error.message : 'unknown error'));
+      }
     }
 
     return saved;
@@ -2233,9 +2294,8 @@ export class SubscriptionService implements OnModuleInit {
     orgId: string,
   ): Promise<{ usage: any; limits: any; utilization: Record<string, number> }> {
     const sub = await this.getSubscription(orgId);
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const [products, teamMembers, inquiries, documents, images] =
       await Promise.all([
         this.productRepo.count({
@@ -2347,16 +2407,12 @@ export class SubscriptionService implements OnModuleInit {
     limit: number;
     remaining: number;
   }> {
-    const sub = await this.getSubscription(orgId);
-    const usage = sub.usage || {
-      products: 0,
-      inquiries: 0,
-      team_members: 0,
-      storage_mb: 0,
-      last_reset: new Date(),
-    };
-    const limit = (sub.limits as any)[`max_${resource}`] || 0;
-    const current = (usage as any)[resource] || 0;
+    if (!['products', 'inquiries', 'team_members', 'storage_mb'].includes(resource)) {
+      throw new BadRequestException('Unknown usage resource');
+    }
+    const { usage, limits } = await this.getUsage(orgId);
+    const limit = limits?.[`max_${resource}`] ?? 0;
+    const current = usage[resource] || 0;
     return {
       allowed: limit === -1 || current < limit,
       current,

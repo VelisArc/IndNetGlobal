@@ -21,6 +21,7 @@ import {
 import { DisputeService } from './dispute.service';
 import {
   AdminDisputeUpdateDto,
+  AcceptResolutionDto,
   CreateDisputeDto,
   DisputeMessageDto,
   ProposeResolutionDto,
@@ -79,8 +80,8 @@ export class DisputeController {
 
   @Post('private/disputes/:id/accept')
   @Roles(...WORKSPACE_DISPUTE_ROLES)
-  accept(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return this.disputes.acceptResolution(req.user, id);
+  accept(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: AcceptResolutionDto) {
+    return this.disputes.acceptResolution(req.user, id, body?.proposal_id);
   }
 
   @Post('private/disputes/:id/escalate')

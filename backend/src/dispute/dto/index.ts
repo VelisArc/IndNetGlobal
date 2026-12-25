@@ -48,6 +48,10 @@ export class DisputeMessageDto {
 }
 
 export class ProposeResolutionDto {
+  @IsOptional()
+  @IsUUID()
+  expected_proposal_id?: string | null;
+
   @IsIn(DISPUTE_RESOLUTIONS)
   resolution: string;
 
@@ -55,6 +59,11 @@ export class ProposeResolutionDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+}
+
+export class AcceptResolutionDto {
+  @IsUUID()
+  proposal_id: string;
 }
 
 export class AdminDisputeUpdateDto {

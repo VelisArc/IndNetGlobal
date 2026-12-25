@@ -15,6 +15,7 @@ import { MarketplaceOrder } from '../marketplace/entities/marketplace-order.enti
 import { User } from '../iam/entities/user.entity';
 import { PLATFORM_OPERATIONS_ROLES } from '../admin/platform-team.constants';
 import { Dispute, DisputeMessage } from './entities/dispute.entity';
+import { coordinatedTransaction } from '../utils/database-transaction';
 import {
   AdminDisputeUpdateDto,
   CreateDisputeDto,
@@ -104,9 +105,9 @@ export class DisputeService {
 
     let saved: Dispute;
     try {
-      saved = await this.disputeRepo.save(dispute);
+      saved = await this.disputeRepo.save(dispute, { transaction: false });
     } catch (error) {
-      if ((error as { code?: string })?.code === '23505') {
+      if (['23505', 'SQLITE_CONSTRAINT_UNIQUE'].includes((error as { code?: string })?.code || '')) {
         throw new ConflictException(
           'An active dispute already exists for this order',
         );
@@ -173,14 +174,12 @@ export class DisputeService {
   }
 
   async addMessage(user: any, id: string, message: string): Promise<any> {
-    const dispute = await this.partyDispute(user, id);
-    this.assertOpen(dispute);
-    const role = this.roleFor(dispute, user.organization_id);
-    dispute.messages = [
-      ...this.messages(dispute),
-      this.message(user, role, message.trim()),
-    ];
-    const saved = await this.disputeRepo.save(dispute);
+    const saved = await this.mutate(id, user, dispute => {
+      this.assertOpen(dispute);
+      const role = this.roleFor(dispute, user.organization_id);
+      dispute.messages = [...this.messages(dispute), this.message(user, role, message.trim())];
+    });
+    const role = this.roleFor(saved, user.organization_id);
     await this.audit('dispute.message', saved, user);
     const counterparty =
       role === 'buyer' ? saved.seller_org_id : saved.buyer_org_id;
@@ -198,25 +197,26 @@ export class DisputeService {
     id: string,
     dto: ProposeResolutionDto,
   ): Promise<any> {
-    const dispute = await this.partyDispute(user, id);
-    if (this.roleFor(dispute, user.organization_id) !== 'seller') {
-      throw new ForbiddenException('Only the seller can propose a resolution');
-    }
-    this.assertOpen(dispute);
-    dispute.proposed_resolution = dto.resolution as any;
-    dispute.resolution_notes = dto.notes?.trim() || null;
-    dispute.status = 'seller_responded';
-    dispute.messages = [
-      ...this.messages(dispute),
-      this.systemMessage(
-        'Seller proposed a resolution: ' +
-          this.resolutionLabel(dto.resolution) +
-          (dto.notes ? ` — ${dto.notes.trim()}` : ''),
-        dispute.seller_org_id,
-        'seller',
-      ),
-    ];
-    const saved = await this.disputeRepo.save(dispute);
+    const saved = await this.mutate(id, user, dispute => {
+      if (this.roleFor(dispute, user.organization_id) !== 'seller')
+        throw new ForbiddenException('Only the seller can propose a resolution');
+      if (!['open', 'seller_responded'].includes(dispute.status))
+        throw new ConflictException('This case cannot receive a seller proposal');
+      if ((dispute.proposal_id || null) !== (dto.expected_proposal_id || null))
+        throw new ConflictException('The proposal changed. Refresh the case before submitting a revision.');
+      dispute.proposed_resolution = dto.resolution as any;
+      dispute.resolution_notes = dto.notes?.trim() || null;
+      dispute.proposal_id = randomUUID();
+      dispute.proposal_revision = (dispute.proposal_revision || 0) + 1;
+      dispute.proposal_history = [...(dispute.proposal_history || []), {
+        id: dispute.proposal_id, revision: dispute.proposal_revision, resolution: dispute.proposed_resolution,
+        notes: dispute.resolution_notes, proposed_by: user.id, created_at: new Date().toISOString(),
+      }];
+      dispute.status = 'seller_responded';
+      dispute.messages = [...this.messages(dispute), this.systemMessage(
+        'Seller proposed resolution revision ' + dispute.proposal_revision + ': ' + this.resolutionLabel(dto.resolution) +
+          (dto.notes ? ' — ' + dto.notes.trim() : ''), dispute.seller_org_id, 'seller')];
+    });
     await this.audit('dispute.propose_resolution', saved, user);
     await this.notifyOrg(
       saved.buyer_org_id,
@@ -227,29 +227,20 @@ export class DisputeService {
     return this.toWorkspaceDto(saved, user.organization_id);
   }
 
-  async acceptResolution(user: any, id: string): Promise<any> {
-    const dispute = await this.partyDispute(user, id);
-    if (this.roleFor(dispute, user.organization_id) !== 'buyer') {
-      throw new ForbiddenException('Only the buyer can accept a resolution');
-    }
-    if (dispute.status !== 'seller_responded' || !dispute.proposed_resolution) {
-      throw new BadRequestException(
-        'There is no seller resolution to accept yet',
-      );
-    }
-    dispute.status = 'resolved';
-    dispute.resolution = dispute.proposed_resolution;
-    dispute.resolved_at = new Date();
-    dispute.resolved_by = user.id;
-    dispute.messages = [
-      ...this.messages(dispute),
-      this.systemMessage(
-        'Buyer accepted the proposed resolution.',
-        user.organization_id,
-        'buyer',
-      ),
-    ];
-    const saved = await this.disputeRepo.save(dispute);
+  async acceptResolution(user: any, id: string, proposalId?: string): Promise<any> {
+    const saved = await this.mutate(id, user, dispute => {
+      if (this.roleFor(dispute, user.organization_id) !== 'buyer')
+        throw new ForbiddenException('Only the buyer can accept a resolution');
+      if (dispute.status !== 'seller_responded' || !dispute.proposed_resolution || !proposalId || dispute.proposal_id !== proposalId)
+        throw new ConflictException('The proposal changed or is no longer available. Refresh the case before accepting.');
+      dispute.status = 'resolved';
+      dispute.resolution = dispute.proposed_resolution;
+      dispute.accepted_proposal_id = proposalId;
+      dispute.resolved_at = new Date();
+      dispute.resolved_by = user.id;
+      dispute.messages = [...this.messages(dispute), this.systemMessage(
+        'Buyer accepted resolution revision ' + dispute.proposal_revision + '.', user.organization_id, 'buyer')];
+    });
     await this.audit('dispute.accept_resolution', saved, user);
     await this.notifyOrg(
       saved.seller_org_id,
@@ -261,23 +252,16 @@ export class DisputeService {
   }
 
   async escalate(user: any, id: string): Promise<any> {
-    const dispute = await this.partyDispute(user, id);
-    this.assertOpen(dispute);
-    dispute.status = 'under_review';
-    dispute.messages = [
-      ...this.messages(dispute),
-      this.systemMessage(
-        'Escalated to the platform mediation team.',
-        user.organization_id,
-      ),
-    ];
-    const saved = await this.disputeRepo.save(dispute);
+    const saved = await this.mutate(id, user, dispute => {
+      this.assertOpen(dispute);
+      if (dispute.status === 'under_review') throw new ConflictException('Case is already under review');
+      dispute.status = 'under_review';
+      dispute.messages = [...this.messages(dispute), this.systemMessage('Escalated to the platform mediation team.', user.organization_id)];
+    });
     await this.audit('dispute.escalate', saved, user);
     await this.notifyPlatformTeam(saved);
     const counterparty =
-      dispute.buyer_org_id === user.organization_id
-        ? dispute.seller_org_id
-        : dispute.buyer_org_id;
+      saved.buyer_org_id === user.organization_id ? saved.seller_org_id : saved.buyer_org_id;
     await this.notifyOrg(
       counterparty,
       'Dispute escalated',
@@ -330,14 +314,18 @@ export class DisputeService {
     id: string,
     dto: AdminDisputeUpdateDto,
   ): Promise<any> {
-    const dispute = await this.disputeRepo.findOne({ where: { id } });
-    if (!dispute) throw new NotFoundException('Dispute not found');
+    const saved = await this.mutate(id, null, dispute => {
+    if (CLOSED_STATUSES.includes(dispute.status) && !(dto.status === 'closed' && ['resolved', 'rejected'].includes(dispute.status)))
+      throw new ConflictException('A final dispute cannot be reopened or changed');
+    const alreadyFinal = CLOSED_STATUSES.includes(dispute.status);
+    if (alreadyFinal && dto.resolution && dto.resolution !== dispute.resolution)
+      throw new ConflictException('A final resolution cannot be changed');
     dispute.status = dto.status as any;
-    if (dto.resolution) dispute.resolution = dto.resolution as any;
-    if (dto.notes !== undefined) {
+    if (!alreadyFinal && dto.resolution) dispute.resolution = dto.resolution as any;
+    if (!alreadyFinal && dto.notes !== undefined) {
       dispute.resolution_notes = dto.notes?.trim() || null;
     }
-    if (['resolved', 'rejected', 'closed'].includes(dto.status)) {
+    if (!alreadyFinal && ['resolved', 'rejected', 'closed'].includes(dto.status)) {
       if (dto.status === 'resolved' && !dispute.resolution) {
         dispute.resolution = 'other';
       }
@@ -354,7 +342,7 @@ export class DisputeService {
         'platform',
       ),
     ];
-    const saved = await this.disputeRepo.save(dispute);
+    });
     await this.audit('dispute.admin_update', saved, user, {
       status: dto.status,
       resolution: dto.resolution || null,
@@ -376,16 +364,20 @@ export class DisputeService {
     return this.toAdminDto(saved);
   }
 
-  private async partyDispute(user: any, id: string): Promise<Dispute> {
-    const dispute = await this.disputeRepo.findOne({ where: { id } });
-    if (!dispute) throw new NotFoundException('Dispute not found');
-    if (
-      dispute.buyer_org_id !== user?.organization_id &&
-      dispute.seller_org_id !== user?.organization_id
-    ) {
-      throw new ForbiddenException('You are not a party to this dispute');
-    }
-    return dispute;
+  /** Lock the case before reading its messages, proposal and state. */
+  private mutate(id: string, user: any | null, change: (dispute: Dispute) => void): Promise<Dispute> {
+    return coordinatedTransaction(this.disputeRepo.manager, async manager => {
+      const repo = manager.getRepository(Dispute);
+      const locked = await repo.createQueryBuilder().update().set({ status: () => '"status"' })
+        .where('id = :id', { id }).execute();
+      if (!locked.affected) throw new NotFoundException('Dispute not found');
+      const dispute = await repo.findOneBy({ id });
+      if (!dispute) throw new NotFoundException('Dispute not found');
+      if (user && (!user.organization_id || ![dispute.buyer_org_id, dispute.seller_org_id].includes(user.organization_id)))
+        throw new ForbiddenException('You are not a party to this dispute');
+      change(dispute);
+      return repo.save(dispute);
+    });
   }
 
   private assertOpen(dispute: Dispute): void {
@@ -550,6 +542,7 @@ export class DisputeService {
     return {
       ...row,
       messages: undefined,
+      proposal_history: undefined,
       viewer_role: row.buyer_org_id === viewerOrgId ? 'buyer' : 'seller',
       message_count: messages.length,
       last_message: messages[messages.length - 1] || null,

@@ -25,9 +25,15 @@ describe('DisputeService', () => {
   beforeEach(() => {
     disputeRepo = {
       findOne: jest.fn().mockResolvedValue(null),
+      findOneBy: jest.fn(async (where) => disputeRepo.findOne({ where })),
       create: jest.fn((value) => value),
       save: jest.fn(async (value) => ({ ...value, id: 'dispute-1' })),
+      createQueryBuilder: jest.fn(() => ({ update() { return this; }, set() { return this; },
+        where() { return this; }, async execute() { return { affected: 1 }; } })),
     };
+    const manager = { connection: { options: { type: 'postgres' } },
+      getRepository: () => disputeRepo, transaction: (work) => work(manager) };
+    disputeRepo.manager = manager;
     orderRepo = { findOne: jest.fn().mockResolvedValue(order) };
     userRepo = { find: jest.fn().mockResolvedValue([]) };
     auditService = { log: jest.fn() };
@@ -58,7 +64,7 @@ describe('DisputeService', () => {
         seller_org_id: 'seller-org',
         raised_by_role: 'buyer',
         status: 'open',
-      }),
+      }), { transaction: false },
     );
     expect(result.viewer_role).toBe('buyer');
     expect(result.messages).toHaveLength(1);
@@ -106,7 +112,7 @@ describe('DisputeService', () => {
     };
     disputeRepo.findOne.mockResolvedValue(dispute);
 
-    await service.proposeResolution(
+    const proposal = await service.proposeResolution(
       { id: 'seller-user', organization_id: 'seller-org' },
       'dispute-1',
       { resolution: 'refund', notes: 'Full refund approved' },
@@ -121,6 +127,7 @@ describe('DisputeService', () => {
     await service.acceptResolution(
       { id: 'buyer-user', organization_id: 'buyer-org' },
       'dispute-1',
+      proposal.proposal_id,
     );
     expect(disputeRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'resolved', resolution: 'refund' }),

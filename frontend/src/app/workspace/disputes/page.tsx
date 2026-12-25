@@ -52,6 +52,8 @@ interface Dispute {
   description: string;
   status: DisputeStatus;
   proposed_resolution?: string | null;
+  proposal_id?: string | null;
+  proposal_revision?: number;
   resolution?: string | null;
   resolution_notes?: string | null;
   viewer_role: 'buyer' | 'seller';
@@ -265,11 +267,12 @@ export default function DisputesPage() {
     if (!selected) return;
     setProposing(true);
     try {
-      await apiPost(`/private/disputes/${selected.id}/propose`, proposal);
+      await apiPost(`/private/disputes/${selected.id}/propose`, { ...proposal, expected_proposal_id: selected.proposal_id || null });
       toast.success('Resolution proposed to the buyer');
       await refreshDetail(selected.id);
     } catch (caught) {
       toast.error(apiErrorMessage(caught, 'Could not send the proposal'));
+      void refreshDetail(selected.id).catch(() => {});
     } finally {
       setProposing(false);
     }
@@ -279,11 +282,12 @@ export default function DisputesPage() {
     if (!selected) return;
     setActionBusy('accept');
     try {
-      await apiPost(`/private/disputes/${selected.id}/accept`, {});
+      await apiPost(`/private/disputes/${selected.id}/accept`, { proposal_id: selected.proposal_id });
       toast.success('Resolution accepted; dispute resolved');
       await refreshDetail(selected.id);
     } catch (caught) {
       toast.error(apiErrorMessage(caught, 'Could not accept the resolution'));
+      void refreshDetail(selected.id).catch(() => {});
     } finally {
       setActionBusy('');
     }
@@ -517,7 +521,7 @@ export default function DisputesPage() {
 
             {selected.proposed_resolution ? (
               <div className="border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-                <p className="font-medium">Seller proposed: {label(selected.proposed_resolution)}</p>
+                <p className="font-medium">Seller proposed: {label(selected.proposed_resolution)}{selected.proposal_revision ? ` · Revision ${selected.proposal_revision}` : ''}</p>
                 {selected.resolution_notes ? (
                   <p className="mt-1 whitespace-pre-wrap">{selected.resolution_notes}</p>
                 ) : null}
@@ -577,7 +581,7 @@ export default function DisputesPage() {
             ) : null}
 
             {selected.viewer_role === 'seller' &&
-            ['open', 'under_review', 'seller_responded'].includes(selected.status) ? (
+            ['open', 'seller_responded'].includes(selected.status) ? (
               <div className="border border-slate-200 p-3">
                 <p className="text-xs font-medium text-slate-700">Propose a resolution</p>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -613,7 +617,7 @@ export default function DisputesPage() {
                 <Button
                   size="sm"
                   onClick={() => void accept()}
-                  disabled={actionBusy === 'accept'}
+                  disabled={actionBusy === 'accept' || detailLoading || !selected.proposal_id}
                   leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                 >
                   {actionBusy === 'accept' ? 'Accepting…' : 'Accept resolution'}

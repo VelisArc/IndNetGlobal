@@ -32,6 +32,11 @@ export interface DisputeMessage {
   created_at: string;
 }
 
+export interface DisputeProposal {
+  id: string; revision: number; resolution: DisputeResolution; notes: string | null;
+  proposed_by: string | null; created_at: string;
+}
+
 /**
  * Order-linked dispute raised by a buyer or seller. The order snapshot is kept
  * so later catalogue or profile edits cannot rewrite the case history.
@@ -41,6 +46,7 @@ export interface DisputeMessage {
 @Index(['buyer_org_id', 'created_at'])
 @Index(['seller_org_id', 'created_at'])
 @Index(['status'])
+@Index('UQ_disputes_active_order', ['order_id'], { unique: true, where: `"status" IN ('open', 'seller_responded', 'under_review')` })
 export class Dispute {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -92,6 +98,18 @@ export class Dispute {
 
   @Column({ length: 30, nullable: true })
   proposed_resolution: DisputeResolution;
+
+  @Column('uuid', { nullable: true })
+  proposal_id: string | null;
+
+  @Column({ type: 'integer', default: 0 })
+  proposal_revision: number;
+
+  @Column('uuid', { nullable: true })
+  accepted_proposal_id: string | null;
+
+  @Column({ type: 'simple-json', default: '[]' })
+  proposal_history: DisputeProposal[];
 
   @Column({ length: 30, nullable: true })
   resolution: DisputeResolution;

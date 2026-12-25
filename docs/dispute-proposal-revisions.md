@@ -1,0 +1,7 @@
+# Dispute proposal revisions
+
+Case mutations lock the dispute row before reading or changing its state. Concurrent messages are preserved. A seller submits the current `expected_proposal_id` when revising a proposal. A buyer accepts a specific `proposal_id`. Stale requests receive a conflict and must be refreshed.
+
+Each revision retains its terms, author and timestamp in `proposal_history`. Acceptance records the exact revision ID. Escalated cases are managed by platform review. Final cases cannot be reopened, and a resolved or rejected case can be closed without changing its resolution.
+
+The migration backfills an identifier and initial history entry for existing proposals. Drain older dispute writers during deployment because they do not enforce proposal IDs or row locking. Resolution labels record the agreement; they do not initiate a refund or replacement automatically.

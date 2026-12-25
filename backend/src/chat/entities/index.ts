@@ -86,6 +86,7 @@ export class Conversation {
 @Entity('chat_messages')
 @Index(['conversation_id'])
 @Index(['created_at'])
+@Index('UQ_chat_message_client_request', ['conversation_id', 'sender_id', 'client_request_id'], { unique: true })
 export class Message {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -95,6 +96,12 @@ export class Message {
 
   @Column()
   sender_id: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  client_request_id?: string | null;
+
+  @Column({ length: 64, nullable: true, select: false })
+  request_hash?: string | null;
 
   @Column({ type: 'text' })
   content: string;

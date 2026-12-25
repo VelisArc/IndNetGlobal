@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Brackets } from 'typeorm';
+import { Repository, Brackets, IsNull } from 'typeorm';
 import { SearchSynonym, SearchHistory } from './entities/search.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
@@ -12,6 +12,12 @@ export interface SearchResult {
   description?: string;
   score: number;
   metadata?: Record<string, any>;
+}
+
+// LIKE patterns are supplied as parameters, with ! as the explicit escape.
+// Treat user-entered percent and underscore characters as literal text.
+export function escapeSearchLike(value: string): string {
+  return value.replace(/[!%_]/g, '!$&');
 }
 
 @Injectable()
@@ -83,7 +89,7 @@ export class GlobalSearchService {
     limit: number = 20,
     userId?: string,
   ): Promise<SearchResult[]> {
-    const normalizedQuery = (query || '').trim();
+    const normalizedQuery = typeof query === 'string' ? query.trim().slice(0, 500) : '';
     if (!normalizedQuery) return [];
 
     const safeLimit = Math.min(
@@ -133,7 +139,7 @@ export class GlobalSearchService {
     orgId?: string | null,
   ): Promise<string[]> {
     const terms = new Set<string>([query]);
-    const words = query.split(/\s+/).filter(Boolean);
+    const words = query.split(/\s+/).filter(Boolean).slice(0, 12);
     for (const word of words) {
       const synonyms = await this.getSynonyms(word, orgId);
       for (const synonym of synonyms) {
@@ -181,15 +187,25 @@ export class GlobalSearchService {
         new Brackets((where) => {
           searchTerms.forEach((term, index) => {
             const key = `productTerm${index}`;
-            parameters[key] = `%${term}%`;
+            parameters[key] = `%${escapeSearchLike(term.toLowerCase())}%`;
             where.orWhere(
-              `(p.name LIKE :${key} OR p.description LIKE :${key} OR p.sku LIKE :${key} OR p.tags LIKE :${key})`,
+              `(LOWER(p.name) LIKE :${key} ESCAPE '!' OR LOWER(p.description) LIKE :${key} ESCAPE '!' OR LOWER(p.sku) LIKE :${key} ESCAPE '!' OR LOWER(p.tags) LIKE :${key} ESCAPE '!')`,
             );
           });
         }),
       );
       qb.setParameters(parameters);
-      const products = await qb.take(limit).getMany();
+      // Rank the candidate set before applying the limit. Sorting only the
+      // returned rows can exclude exact matches in larger catalogues.
+      const exact = originalQuery.toLowerCase();
+      const prefix = `${escapeSearchLike(exact)}%`;
+      const products = await qb
+        .orderBy(`CASE WHEN LOWER(p.sku) = :rankExact OR LOWER(p.name) = :rankExact THEN 0
+          WHEN LOWER(p.name) LIKE :rankPrefix ESCAPE '!' OR LOWER(p.sku) LIKE :rankPrefix ESCAPE '!' THEN 1
+          WHEN LOWER(p.name) LIKE :rankContains ESCAPE '!' THEN 2 ELSE 3 END`, 'ASC')
+        .addOrderBy('p.name', 'ASC').addOrderBy('p.id', 'ASC')
+        .setParameters({ rankExact: exact, rankPrefix: prefix, rankContains: `%${escapeSearchLike(exact)}%` })
+        .take(limit).getMany();
       return products.map((p) => ({
         type: 'product' as const,
         id: p.id,
@@ -240,15 +256,21 @@ export class GlobalSearchService {
         new Brackets((where) => {
           searchTerms.forEach((term, index) => {
             const key = `supplierTerm${index}`;
-            parameters[key] = `%${term}%`;
+            parameters[key] = `%${escapeSearchLike(term.toLowerCase())}%`;
             where.orWhere(
-              `(s.company_name LIKE :${key} OR s.main_products LIKE :${key} OR s.region LIKE :${key})`,
+              `(LOWER(s.company_name) LIKE :${key} ESCAPE '!' OR LOWER(s.main_products) LIKE :${key} ESCAPE '!' OR LOWER(s.region) LIKE :${key} ESCAPE '!')`,
             );
           });
         }),
       );
       supplierQuery.setParameters(parameters);
-      const suppliers = await supplierQuery.take(limit).getMany();
+      const exact = originalQuery.toLowerCase();
+      const suppliers = await supplierQuery
+        .orderBy(`CASE WHEN LOWER(s.company_name) = :rankExact THEN 0
+          WHEN LOWER(s.company_name) LIKE :rankPrefix ESCAPE '!' THEN 1 ELSE 2 END`, 'ASC')
+        .addOrderBy('s.company_name', 'ASC').addOrderBy('s.id', 'ASC')
+        .setParameters({ rankExact: exact, rankPrefix: `${escapeSearchLike(exact)}%` })
+        .take(limit).getMany();
       return suppliers.map((s) => ({
         type: 'supplier' as const,
         id: s.id,
@@ -304,13 +326,15 @@ export class GlobalSearchService {
     prefix: string,
     limit: number = 10,
   ): Promise<string[]> {
-    const trimmed = typeof prefix === 'string' ? prefix.trim() : '';
+    const trimmed = typeof prefix === 'string' ? prefix.trim().slice(0, 200) : '';
     if (trimmed.length < 2) return [];
     const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 25);
     const productQuery = this.productRepo
       .createQueryBuilder('p')
       .select('DISTINCT p.name', 'name')
-      .where('p.name LIKE :prefix', { prefix: `${trimmed}%` });
+      .where("LOWER(p.name) LIKE :prefix ESCAPE '!'", {
+        prefix: `${escapeSearchLike(trimmed.toLowerCase())}%`,
+      });
     if (orgId) {
       productQuery.andWhere('p.organization_id = :orgId', { orgId });
     } else {
@@ -326,13 +350,13 @@ export class GlobalSearchService {
         : GlobalSearchService.EXCLUDE_INCOMPLETE_SELLERS,
       orgId ? { orgId } : undefined,
     );
-    const products = await productQuery.limit(safeLimit).getRawMany();
+    const products = await productQuery.orderBy('name', 'ASC').limit(safeLimit).getRawMany();
     const suggestions = products.map((p: any) => p.name);
     const synonymQuery = this.synonymRepo.createQueryBuilder('s').where(
       new Brackets((where) => {
-        where.where('s.term LIKE :prefix').orWhere('s.synonyms LIKE :prefix');
+        where.where("LOWER(s.term) LIKE :prefix ESCAPE '!'");
       }),
-      { prefix: `${trimmed}%` },
+      { prefix: `${escapeSearchLike(trimmed.toLowerCase())}%` },
     );
     if (!orgId) {
       synonymQuery.andWhere('s.scope != :orgScope', { orgScope: 'org' });
@@ -365,12 +389,18 @@ export class GlobalSearchService {
     industry?: string,
     orgId?: string,
   ): Promise<SearchSynonym> {
-    if (!term?.trim()) {
+    if (typeof term !== 'string' || !term.trim() || term.trim().length > 200) {
       throw new BadRequestException('Synonym term is required');
     }
-    if (!Array.isArray(synonyms) || synonyms.length === 0) {
+    if (!['global', 'industry', 'org'].includes(scope)) {
+      throw new BadRequestException('Invalid synonym scope');
+    }
+    if (!Array.isArray(synonyms) || synonyms.length === 0 || synonyms.length > 50 ||
+        synonyms.some((s) => typeof s !== 'string' || !s.trim() || s.trim().length > 200)) {
       throw new BadRequestException('At least one synonym is required');
     }
+    term = term.trim().toLowerCase();
+    synonyms = Array.from(new Set(synonyms.map((s) => s.trim().toLowerCase())));
     if (scope === 'org' && !orgId) {
       throw new BadRequestException(
         'Organisation scope requires an authenticated organisation',
@@ -380,7 +410,7 @@ export class GlobalSearchService {
       where:
         scope === 'org'
           ? { term, scope, organization_id: orgId }
-          : { term, scope },
+          : { term, scope, industry: industry || IsNull() },
     });
     if (existing) {
       const existingSynonyms = existing.synonyms || [];
@@ -394,15 +424,26 @@ export class GlobalSearchService {
       synonyms,
       scope,
       industry,
-      organization_id: orgId,
+      organization_id: scope === 'org' ? orgId : null,
     });
     return this.synonymRepo.save(syn);
   }
 
   async getSynonyms(term: string, orgId?: string | null): Promise<string[]> {
-    const normalizedTerm = typeof term === 'string' ? term.trim() : '';
+    const normalizedTerm = typeof term === 'string' ? term.trim().toLowerCase() : '';
     if (!normalizedTerm) return [];
-    const allRows = await this.synonymRepo.find();
+    // Narrow the database candidates before checking exact array members.
+    // JSON is stored as text on both supported database drivers.
+    const rows = this.synonymRepo.createQueryBuilder('s')
+      .where("(LOWER(s.term) = :term OR LOWER(s.synonyms) LIKE :candidate ESCAPE '!')", {
+        term: normalizedTerm, candidate: `%${escapeSearchLike(normalizedTerm)}%`,
+      });
+    if (orgId) {
+      rows.andWhere("(s.scope IN ('global', 'industry') OR (s.scope = 'org' AND s.organization_id = :org))", { org: orgId });
+    } else {
+      rows.andWhere("s.scope IN ('global', 'industry')");
+    }
+    const allRows = await rows.getMany();
     // Global/industry synonyms are shared. Organisation-scoped synonyms must
     // never leak into another tenant's query expansion.
     const visible = allRows.filter(
@@ -410,8 +451,8 @@ export class GlobalSearchService {
     );
     const matching = visible.filter(
       (s) =>
-        s.term === normalizedTerm ||
-        (Array.isArray(s.synonyms) && s.synonyms.includes(normalizedTerm)),
+        s.term.toLowerCase() === normalizedTerm ||
+        (Array.isArray(s.synonyms) && s.synonyms.some((s) => s.toLowerCase() === normalizedTerm)),
     );
     const result = new Set<string>([normalizedTerm]);
     for (const s of matching) {
@@ -500,6 +541,7 @@ export class GlobalSearchService {
     userId: string,
     limit: number = 10,
   ): Promise<SearchHistory[]> {
+    if (!orgId || !userId) throw new BadRequestException('Workspace and user are required');
     return this.historyRepo.find({
       where: { organization_id: orgId, user_id: userId },
       order: { created_at: 'DESC' },

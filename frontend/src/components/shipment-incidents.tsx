@@ -23,6 +23,7 @@ type Incident = {
   description: string;
   version: number;
   assignee_id?: string | null;
+  due_at?: string | null;
   resolution?: string;
 };
 type Event = { id: string; kind: string; note: string; created_at: string };
@@ -41,6 +42,12 @@ const managers = [
 const types = ["delay", "customs", "damage", "loss", "other"];
 const label = (s: string) =>
   s.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+const localDeadline = (value?: string | null) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 
 export function ShipmentIncidents({
   shipment,
@@ -69,6 +76,7 @@ export function ShipmentIncidents({
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("open");
   const [assignee, setAssignee] = useState("");
+  const [due, setDue] = useState("");
   const [note, setNote] = useState("");
   const [estimate, setEstimate] = useState("");
   const [reason, setReason] = useState("");
@@ -87,6 +95,7 @@ export function ShipmentIncidents({
     setNote("");
     setReason("");
     setAssignee("");
+    setDue("");
     setReceivingPage(1);
     if (canManage)
       void apiGet<Member[]>("/private/operations/members")
@@ -148,6 +157,7 @@ export function ShipmentIncidents({
       setEvents(result.events);
       setStatus(result.incident.status);
       setAssignee(result.incident.assignee_id || "");
+      setDue(localDeadline(result.incident.due_at));
       setNote("");
       setMode("detail");
     } catch (err) {
@@ -164,6 +174,7 @@ export function ShipmentIncidents({
           type,
           description,
           assignee_id: assignee || null,
+          due_at: due ? new Date(due).toISOString() : null,
         });
         setDescription("");
         setAssignee("");
@@ -175,6 +186,8 @@ export function ShipmentIncidents({
           version: selected.version,
           status,
           assignee_id: assignee || null,
+          ...(due !== localDeadline(selected.due_at)
+            ? { due_at: due ? new Date(due).toISOString() : null } : {}),
           note,
         });
         await openIncident(selected.id);
@@ -210,6 +223,10 @@ export function ShipmentIncidents({
       ]}
     />
   );
+  const deadline = (
+    <Input label="Incident deadline (optional)" type="datetime-local" value={due}
+      onChange={(e) => setDue(e.target.value)} />
+  );
   return (
     <Modal
       isOpen={!!shipment}
@@ -224,6 +241,7 @@ export function ShipmentIncidents({
               <Button
                 onClick={() => {
                   setAssignee("");
+                  setDue("");
                   setMode("create");
                 }}
               >
@@ -262,6 +280,7 @@ export function ShipmentIncidents({
                   {label(i.type)} · {label(i.status)}
                 </span>
                 <p className="text-sm text-text-muted">{i.description}</p>
+                {i.due_at && <p className="text-sm text-text-muted">Due {new Date(i.due_at).toLocaleString()}</p>}
               </button>
             ))
           )}
@@ -322,6 +341,7 @@ export function ShipmentIncidents({
                 />
               </label>
               {assignment}
+              {deadline}
             </>
           )}
           {mode === "estimate" && (
@@ -368,6 +388,7 @@ export function ShipmentIncidents({
                         .map((s) => ({ value: s, label: label(s) }))}
                     />
                     {assignment}
+                    {deadline}
                     <label className="block text-sm">
                       Update note
                       <textarea
@@ -380,6 +401,8 @@ export function ShipmentIncidents({
                     </label>
                   </>
                 )}
+              {(!canManage || ["resolved", "cancelled"].includes(selected.status)) && selected.due_at &&
+                <p className="text-sm">Due {new Date(selected.due_at).toLocaleString()}</p>}
               <h4 className="font-semibold">History</h4>
               {events.map((e) => (
                 <div key={e.id} className="border-l pl-3 text-sm">

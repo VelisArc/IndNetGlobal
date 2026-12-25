@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { OperationTask } from './entities/operation-task.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { User } from '../iam/entities/user.entity';
+import { ShipmentIncident } from '../shipment/entities/shipment-incident.entity';
 
 /** Persist overdue reminders and their deduplication marker in one transaction.
  * PostgreSQL workers share the queue using SKIP LOCKED across overlapping instances.
@@ -74,7 +75,31 @@ export class OperationsReminderService
             .getRepository(OperationTask)
             .update(task.id, { overdue_notified_at: new Date() });
         }
-        return tasks.length;
+        const incidentsQb = manager.getRepository(ShipmentIncident)
+          .createQueryBuilder('incident')
+          .where('incident.due_at < :now AND incident.overdue_notified_at IS NULL', { now: new Date() })
+          .andWhere('incident.status IN (:...active) AND incident.assignee_id IS NOT NULL', {
+            active: ['open', 'investigating'],
+          })
+          .andWhere((q) => `EXISTS ${q.subQuery().select('1').from(User, 'member')
+            .where('CAST(member.id AS text) = incident.assignee_id AND CAST(member.organization_id AS text) = incident.organization_id AND member.status = :activeMember')
+            .getQuery()}`, { activeMember: 'active' })
+          .orderBy('incident.due_at', 'ASC').addOrderBy('incident.id', 'ASC').take(100);
+        if (this.db.options.type === 'postgres')
+          incidentsQb.setLock('pessimistic_write').setOnLocked('skip_locked');
+        const incidents = await incidentsQb.getMany();
+        for (const incident of incidents) {
+          await manager.getRepository(Notification).save({
+            user_id: incident.assignee_id,
+            type: 'shipment_incident_overdue',
+            title: 'Shipment incident overdue',
+            body: `Resolve shipment ${incident.type} incident`,
+            priority: 'high',
+            action_data: { action: `/workspace/shipments?incident=${incident.id}`, incident_id: incident.id },
+          });
+          await manager.getRepository(ShipmentIncident).update(incident.id, { overdue_notified_at: new Date() });
+        }
+        return tasks.length + incidents.length;
       });
       finish();
       return { reminded };

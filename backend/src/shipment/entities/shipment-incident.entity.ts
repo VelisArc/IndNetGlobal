@@ -30,6 +30,7 @@ export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
   'created_at',
 ])
 @Index('IDX_shipment_incidents_shipment', ['shipment_id', 'created_at'])
+@Index('IDX_shipment_incidents_due', ['status', 'due_at', 'overdue_notified_at'])
 @Index('UQ_shipment_incidents_active', ['shipment_id', 'type'], {
   unique: true,
   where: "\"status\" IN ('open', 'investigating')",
@@ -42,6 +43,8 @@ export class ShipmentIncident {
   @Column('varchar', { length: 20, default: 'open' }) status: IncidentStatus;
   @Column('text') description: string;
   @Column('varchar', { length: 36, nullable: true }) assignee_id: string;
+  @Column({ nullable: true }) due_at: Date;
+  @Column({ nullable: true }) overdue_notified_at: Date;
   @Column('varchar', { length: 36 }) created_by: string;
   @Column('text', { nullable: true }) resolution: string;
   @Column({ nullable: true }) resolved_at: Date;

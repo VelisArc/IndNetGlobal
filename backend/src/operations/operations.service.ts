@@ -757,8 +757,9 @@ export class OperationsService {
       resource_type: 'shipment_incident', resource_id: incident.id,
       title: `Resolve shipment ${incident.type} incident`,
       description: incident.description,
-      priority: ['loss', 'damage'].includes(incident.type) ? 'high' : 'normal',
-      due_at: new Date(incident.created_at),
+      priority: ['loss', 'damage'].includes(incident.type) ||
+        (incident.due_at && new Date(incident.due_at).getTime() < Date.now()) ? 'high' : 'normal',
+      due_at: new Date(incident.due_at || incident.created_at),
       href: `/workspace/shipments?incident=${incident.id}`,
     };
   }

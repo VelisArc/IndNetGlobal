@@ -25,7 +25,7 @@ export class AssistantController {
     Role.VIEWER,
   )
   async overview(@Req() req: any) {
-    return this.assistantService.getOverview(req.user.organization_id);
+    return this.assistantService.getOverview(req.user.organization_id, req.user.role);
   }
 
   @Get('recommendations')
@@ -41,6 +41,7 @@ export class AssistantController {
   async recommendations(@Req() req: any, @Query('limit') limit?: string) {
     const overview = await this.assistantService.getOverview(
       req.user.organization_id,
+      req.user.role,
     );
     const n = Math.min(20, Math.max(1, Number(limit) || 8));
     return {
@@ -62,6 +63,7 @@ export class AssistantController {
   async risk(@Req() req: any) {
     const overview = await this.assistantService.getOverview(
       req.user.organization_id,
+      req.user.role,
     );
     return {
       generated_at: overview.generated_at,

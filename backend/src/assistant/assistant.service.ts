@@ -13,6 +13,9 @@ import { InboundPlan } from '../inbound/entities/inbound.entity';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
 import { OperationTask } from '../operations/entities/operation-task.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
+import { Dispute } from '../dispute/entities/dispute.entity';
+
+const DISPUTE_ROLES = new Set(['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager']);
 
 type Severity = 'high' | 'medium' | 'low';
 
@@ -89,7 +92,7 @@ export class AssistantService {
     return Number.isFinite(n) ? n : 0;
   }
 
-  async getOverview(organizationId: string): Promise<AssistantOverview> {
+  async getOverview(organizationId: string, role?: string): Promise<AssistantOverview> {
     if (!organizationId) throw new BadRequestException('Workspace required');
     const now = new Date();
     const in7 = new Date(now.getTime() + 7 * 86400000);
@@ -222,7 +225,7 @@ export class AssistantService {
         .where('po.organization_id = :org AND po.created_at >= :since AND po.created_at <= :now', { org: organizationId, since: in30, now })
         .groupBy('po.currency').getRawMany(),
       this.supplierSignals(organizationId),
-      this.operationalSignals(organizationId, now),
+      this.operationalSignals(organizationId, now, DISPUTE_ROLES.has(role || '')),
     ]);
 
     const spendByCurrency: Record<string, string> = Object.create(null);
@@ -254,6 +257,8 @@ export class AssistantService {
       { count: operational.overdueTasks, type: 'overdue_operations', severity: 'high', title: 'overdue operations task(s)', source: 'Operations tasks', condition: 'Due before now, status todo, in progress or blocked', action: 'Review operations tasks', route: '/workspace/operations' },
       { count: operational.blockedTasks, type: 'blocked_operations', severity: 'medium', title: 'blocked operations task(s)', source: 'Operations tasks', condition: 'Status blocked', action: 'Review blocked tasks', route: '/workspace/operations' },
       { count: operational.shipmentExceptions, type: 'shipment_exceptions', severity: 'high', title: 'lost or returned shipment(s) updated in 30 days', source: 'Shipments', condition: 'Status lost or returned, updated in the last 30 days', action: 'Review shipments', route: '/workspace/shipments' },
+      { count: operational.disputeActions, type: 'dispute_actions', severity: 'high', title: 'dispute case(s) awaiting your workspace', source: 'Disputes', condition: 'Seller proposal or buyer decision is pending', action: 'Review dispute cases', route: '/workspace/disputes' },
+      { count: operational.settlementActions, type: 'settlement_actions', severity: 'high', title: 'dispute fulfillment action(s) pending', source: 'Dispute settlements', condition: 'Seller evidence or buyer fulfillment review is pending', action: 'Review dispute fulfillment', route: '/workspace/disputes' },
     ];
     for (const item of operationalItems) if (item.count > 0) attention.push({ type: item.type, severity: item.severity,
       count: item.count, title: item.count + ' ' + item.title, detail: item.condition, action: item.action, route: item.route,
@@ -298,6 +303,7 @@ export class AssistantService {
         overdue_inbound: operational.overdueInbound, submitted_stocktakes: operational.submittedStocktakes,
         overdue_operations: operational.overdueTasks, blocked_operations: operational.blockedTasks,
         shipment_exceptions: operational.shipmentExceptions,
+        ...(DISPUTE_ROLES.has(role || '') ? { dispute_actions: operational.disputeActions, settlement_actions: operational.settlementActions } : {}),
       },
       spend_by_currency: spendByCurrency,
       methodology: { version: '2', risk_has_data: risk.factors.length > 0,
@@ -310,20 +316,32 @@ export class AssistantService {
     };
   }
 
-  private async operationalSignals(org: string, now: Date) {
+  private async operationalSignals(org: string, now: Date, canReadDisputes: boolean) {
     const today = now.toISOString().slice(0, 10);
     const since = new Date(now.getTime() - 30 * 86400000);
-    const [overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions] = await Promise.all([
+    const tasks = () => {
+      const query = this.ds.getRepository(OperationTask).createQueryBuilder('t').where('t.organization_id = :org', { org });
+      if (!canReadDisputes) query.andWhere('(t.resource_type IS NULL OR t.resource_type NOT IN (:...restricted))',
+        { restricted: ['dispute_case', 'dispute_settlement'] });
+      return query;
+    };
+    const [overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions, disputeActions, settlementActions] = await Promise.all([
       this.ds.getRepository(InboundPlan).createQueryBuilder('p').where('p.organization_id = :org', { org })
         .andWhere('p.status IN (:...open) AND p.expected_date < :today', { open: ['expected', 'partial'], today }).getCount(),
       this.ds.getRepository(Stocktake).countBy({ organization_id: org, status: 'submitted' }),
-      this.ds.getRepository(OperationTask).createQueryBuilder('t').where('t.organization_id = :org', { org })
+      tasks()
         .andWhere('t.status IN (:...open) AND t.due_at < :now', { open: ['todo', 'in_progress', 'blocked'], now }).getCount(),
-      this.ds.getRepository(OperationTask).countBy({ organization_id: org, status: 'blocked' }),
+      tasks().andWhere('t.status = :status', { status: 'blocked' }).getCount(),
       this.ds.getRepository(Shipment).createQueryBuilder('s').where('s.organization_id = :org', { org })
         .andWhere('s.status IN (:...status) AND s.updated_at >= :since AND s.updated_at <= :now', { status: ['lost', 'returned'], since, now }).getCount(),
+      canReadDisputes ? this.ds.getRepository(Dispute).createQueryBuilder('d')
+        .where('(d.seller_org_id = :org AND d.status = :open) OR (d.buyer_org_id = :org AND d.status = :proposed)',
+          { org, open: 'open', proposed: 'seller_responded' }).getCount() : 0,
+      canReadDisputes ? this.ds.getRepository(Dispute).createQueryBuilder('d')
+        .where('(d.seller_org_id = :org AND d.settlement_status = :pending) OR (d.buyer_org_id = :org AND d.settlement_status = :submitted)',
+          { org, pending: 'pending', submitted: 'submitted' }).getCount() : 0,
     ]);
-    return { overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions };
+    return { overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions, disputeActions, settlementActions };
   }
 
   private async supplierSignals(org: string): Promise<SupplierSignal[]> {

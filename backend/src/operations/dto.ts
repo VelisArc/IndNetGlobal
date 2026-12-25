@@ -106,6 +106,7 @@ export class SignalDto {
     'inbound_return',
     'invoice',
     'stocktake',
+    'geo_lead',
   ])
   resource_type: ResourceType;
   @IsUUID() resource_id: string;

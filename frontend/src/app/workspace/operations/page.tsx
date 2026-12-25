@@ -46,6 +46,7 @@ type Task = {
   resource_type: string | null;
   resource_id: string | null;
   source_key: string | null;
+  linked_href?: string | null;
   can_edit?: boolean;
   dependency?: { id: string; title: string; status: Status } | null;
 };
@@ -1183,17 +1184,15 @@ export default function OperationsPage() {
                   <Link
                     className="mb-4 inline-flex text-sm text-primary-600 underline"
                     href={
-                      detail.resource_type === "compliance_checklist"
+                      detail.linked_href || (detail.resource_type === "compliance_checklist"
                         ? `/workspace/documents?checklist=${detail.resource_id}`
-                        : detail.resource_type === "geo_lead"
-                        ? `/workspace/geo?lead=${detail.resource_id}`
                         : detail.resource_type === "stocktake"
                         ? `/workspace/stock-control?count=${detail.resource_id}`
                         : detail.resource_type === "inbound_plan"
                           ? `/workspace/inbound?plan=${detail.resource_id}`
                           : detail.resource_type === "inbound_return"
                             ? `/workspace/inbound?tab=returns&return=${detail.resource_id}`
-                            : resourceHref[detail.resource_type] || "/workspace"
+                            : resourceHref[detail.resource_type] || "/workspace")
                     }
                   >
                     Open linked {label(detail.resource_type)}

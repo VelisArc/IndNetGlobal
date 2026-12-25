@@ -19,6 +19,17 @@ describe('ShipmentService ordered status transitions', () => {
       findOne: jest.fn(),
       save: jest.fn(async (x: any) => x),
     };
+    const query = {
+      where: jest.fn().mockReturnThis(),
+      setLock: jest.fn().mockReturnThis(),
+      getOne: jest.fn(() => repo.findOne()),
+    };
+    repo.createQueryBuilder = jest.fn(() => query);
+    const manager = {
+      connection: { options: { type: 'postgres' } },
+      getRepository: () => repo,
+    };
+    repo.manager = { transaction: (work: any) => work(manager) };
     service = new ShipmentService(repo, {} as any, { log: jest.fn() } as any);
   });
 

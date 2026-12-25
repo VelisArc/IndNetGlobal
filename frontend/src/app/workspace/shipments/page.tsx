@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Truck,
   PackageCheck,
@@ -10,7 +10,7 @@ import {
   MapPin,
   ExternalLink,
 } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -21,6 +21,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { COUNTRY_ISO_OPTIONS } from '@/lib/country-codes';
 import { Toaster, toast } from 'sonner';
+import { ShipmentIncidents } from '@/components/shipment-incidents';
 
 const money = (value: number | string | undefined | null, currency = 'INR') => {
   const amount = Number(value || 0);
@@ -38,7 +39,7 @@ const money = (value: number | string | undefined | null, currency = 'INR') => {
 const dateLabel = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
-const CARRIERS = ['DHL', 'FedEx', 'BlueDart', 'Delhivery', 'DTDC', 'India Post', 'Maersk', 'Other'];
+const CARRIERS = ['DHL', 'FedEx', 'BlueDart', 'Delhivery', 'DTDC', 'Maersk', 'MSC', 'Air India Cargo'];
 
 const statusOptions = [
   'pending',
@@ -69,16 +70,26 @@ const transportModes = [
 
 export default function ShipmentsPage() {
   const [shipments, setShipments] = useState<any[]>([]);
+  const [summary, setSummary] = useState<Array<{ status: string; currency: string; count: string; cost: string }>>([]);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [draftSearch, setDraftSearch] = useState('');
+  const [search, setSearch] = useState('');
+  const requestVersion = useRef(0);
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [createModal, setCreateModal] = useState(false);
   const [statusShipment, setStatusShipment] = useState<any | null>(null);
   const [trackShipment, setTrackShipment] = useState<any | null>(null);
+  const [incidentShipment, setIncidentShipment] = useState<any | null>(null);
+  const [initialIncidentId, setInitialIncidentId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
     po_id: '',
     carrier: 'Delhivery',
+    tracking_number: '',
+    estimated_delivery: '',
     service_level: 'standard',
     transport_mode: 'road',
     origin_country: 'IN',
@@ -93,27 +104,50 @@ export default function ShipmentsPage() {
   const [statusForm, setStatusForm] = useState({ status: 'in_transit', location: '', description: '' });
 
   const fetchAll = async () => {
+    const version = ++requestVersion.current;
     const [ship, po] = await Promise.allSettled([
-      apiGet<any[]>('/private/shipments'),
+      apiGet<{ items: any[]; pages: number; summary: typeof summary }>(
+        `/private/shipments?page=${page}&limit=25&q=${encodeURIComponent(search)}`,
+      ),
       apiGet<any[]>('/private/procurement/purchase-orders'),
     ]);
-    if (ship.status === 'fulfilled' && Array.isArray(ship.value)) setShipments(ship.value);
+    if (version !== requestVersion.current) return;
+    if (ship.status === 'fulfilled') {
+      setShipments(ship.value.items); setSummary(ship.value.summary); setPages(Math.max(1, ship.value.pages));
+    }
     if (po.status === 'fulfilled' && Array.isArray(po.value)) setOrders(po.value);
     if (ship.status === 'rejected') toast.error('Failed to load shipments');
     setLoading(false);
   };
 
   useEffect(() => {
-    fetchAll();
+    void fetchAll();
+    return () => { requestVersion.current++; };
+    // Search is applied only on submission.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, search]);
+
+  useEffect(() => {
+    const incidentId = new URLSearchParams(window.location.search).get('incident');
+    if (!incidentId) return;
+    let cancelled = false;
+    void apiGet<{ incident: { shipment_id: string } }>(`/private/shipment-incidents/${encodeURIComponent(incidentId)}`)
+      .then(result => apiGet<any>(`/private/shipments/${result.incident.shipment_id}`))
+      .then(shipment => { if (!cancelled) { setInitialIncidentId(incidentId); setIncidentShipment(shipment); } })
+      .catch(err => { if (!cancelled) toast.error(apiErrorMessage(err, 'Could not open shipment incident')); });
+    return () => { cancelled = true; };
   }, []);
 
   const stats = useMemo(() => {
-    const active = shipments.filter((s) => !['delivered', 'returned', 'lost'].includes(s.status)).length;
-    const delivered = shipments.filter((s) => s.status === 'delivered').length;
-    const exceptions = shipments.filter((s) => ['returned', 'lost'].includes(s.status)).length;
-    const spend = shipments.reduce((sum, s) => sum + Number(s.shipping_cost || 0), 0);
+    const count = (statuses: string[]) => summary.filter(s => statuses.includes(s.status)).reduce((n, s) => n + Number(s.count), 0);
+    const active = summary.filter(s => !['delivered', 'returned', 'lost'].includes(s.status)).reduce((n, s) => n + Number(s.count), 0);
+    const delivered = count(['delivered']);
+    const exceptions = count(['returned', 'lost']);
+    const currencies = new Map<string, number>();
+    summary.forEach(s => currencies.set(s.currency, (currencies.get(s.currency) || 0) + Number(s.cost || 0)));
+    const spend = [...currencies].map(([currency, amount]) => money(amount, currency)).join(' · ') || money(0);
     return { active, delivered, exceptions, spend };
-  }, [shipments]);
+  }, [summary]);
 
   const createShipment = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -125,6 +159,7 @@ export default function ShipmentsPage() {
     try {
       await apiPost('/private/shipments', {
         ...form,
+        estimated_delivery: form.estimated_delivery ? new Date(form.estimated_delivery).toISOString() : undefined,
         weight_kg: Number(form.weight_kg) || 0,
         shipping_cost: Number(form.shipping_cost) || 0,
       });
@@ -133,6 +168,8 @@ export default function ShipmentsPage() {
       setForm({
         po_id: '',
         carrier: 'Delhivery',
+        tracking_number: '',
+        estimated_delivery: '',
         service_level: 'standard',
         transport_mode: 'road',
         origin_country: 'IN',
@@ -212,7 +249,7 @@ export default function ShipmentsPage() {
           { label: 'Active shipments', value: stats.active, icon: Truck },
           { label: 'Delivered', value: stats.delivered, icon: PackageCheck },
           { label: 'Exceptions', value: stats.exceptions, icon: AlertTriangle },
-          { label: 'Freight spend', value: money(stats.spend), icon: Clock },
+          { label: 'Freight spend', value: stats.spend, icon: Clock },
         ].map((stat) => (
           <Card key={stat.label} className="p-5">
             <div className="flex items-center justify-between">
@@ -228,6 +265,11 @@ export default function ShipmentsPage() {
         ))}
       </div>
 
+      <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setPage(1); setSearch(draftSearch.trim()); }}>
+        <input aria-label="Search tracking number or carrier" className="min-w-0 flex-1 rounded border px-3 py-2"
+          placeholder="Search tracking number or carrier" maxLength={200} value={draftSearch} onChange={e => setDraftSearch(e.target.value)} />
+        <Button type="submit">Search</Button>
+      </form>
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
@@ -271,6 +313,9 @@ export default function ShipmentsPage() {
                     )}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={() => { setInitialIncidentId(null); setIncidentShipment(shipment); }}>
+                      Incidents &amp; ETA
+                    </Button>
                     <Button variant="ghost" size="sm" onClick={() => openTrack(shipment)} leftIcon={<ExternalLink className="h-3 w-3" />}>
                       Track
                     </Button>
@@ -284,7 +329,14 @@ export default function ShipmentsPage() {
           })}
         </div>
       )}
+      {pages > 1 && <div className="flex items-center gap-3">
+        <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+        <span className="text-sm">Page {page} of {pages}</span>
+        <Button variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+      </div>}
 
+      <ShipmentIncidents shipment={incidentShipment} initialIncidentId={initialIncidentId}
+        onClose={() => { setIncidentShipment(null); setInitialIncidentId(null); }} onChanged={() => void fetchAll()} />
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} title="Create shipment" size="lg">
         <form onSubmit={createShipment} className="space-y-4">
           <Select
@@ -296,12 +348,11 @@ export default function ShipmentsPage() {
             onChange={(e) => setForm({ ...form, po_id: e.target.value })}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select
-              label="Carrier"
-              value={form.carrier}
-              options={CARRIERS.map((c) => ({ value: c, label: c }))}
-              onChange={(e) => setForm({ ...form, carrier: e.target.value })}
-            />
+            <label className="block text-sm font-medium">Carrier
+              <input className="mt-1 w-full rounded border px-3 py-2" list="shipment-carriers" required maxLength={100}
+                value={form.carrier} onChange={e => setForm({ ...form, carrier: e.target.value })} />
+              <datalist id="shipment-carriers">{CARRIERS.map(c => <option key={c} value={c} />)}</datalist>
+            </label>
             <Select
               label="Service level"
               value={form.service_level}
@@ -309,6 +360,10 @@ export default function ShipmentsPage() {
               onChange={(e) => setForm({ ...form, service_level: e.target.value })}
             />
           </div>
+          <Input label="Carrier tracking number (optional)" value={form.tracking_number} maxLength={200}
+            onChange={e => setForm({ ...form, tracking_number: e.target.value })} />
+          <Input label="Estimated delivery (required for unlisted carriers)" type="datetime-local"
+            value={form.estimated_delivery} onChange={e => setForm({ ...form, estimated_delivery: e.target.value })} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Select
               label="Transport mode"

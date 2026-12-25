@@ -99,15 +99,7 @@ export class CommentDto {
 }
 export class SignalDto {
   @IsIn([
-    'purchase_order',
-    'shipment',
-    'inventory',
-    'inbound_plan',
-    'inbound_return',
-    'invoice',
-    'stocktake',
-    'geo_lead',
-    'compliance_checklist',
+    ...RESOURCE_TYPES,
   ])
   resource_type: ResourceType;
   @IsUUID() resource_id: string;

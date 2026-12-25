@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as nodemailer from 'nodemailer';
+import { createHash } from 'crypto';
 import { Notification } from '../entities/notification.entity';
 import { NotificationDeliveryLog } from '../entities/notification-delivery-log.entity';
 import { User } from '../../iam/entities/user.entity';
@@ -759,30 +760,12 @@ export class NotificationService {
   // Notification Preferences
   // ============================================================
 
-  // Persisted user preferences are mirrored in memory during the process lifetime.
-  private readonly userPreferences: Map<
-    string,
-    {
-      email_enabled: boolean;
-      sms_enabled: boolean;
-      push_enabled: boolean;
-      in_app_enabled: boolean;
-      digest_frequency: 'realtime' | 'hourly' | 'daily' | 'weekly' | 'off';
-      digest_time?: string;
-      quiet_hours?: { start: string; end: string };
-      per_type: Record<
-        string,
-        { email: boolean; sms: boolean; push: boolean; in_app: boolean }
-      >;
-    }
-  > = new Map();
-
   async getUserPreferences(userId: string): Promise<any> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     const persisted = user?.preferences?.notifications;
     return (
       persisted ||
-      this.userPreferences.get(userId) || {
+      {
         email_enabled: true,
         sms_enabled: false,
         push_enabled: true,
@@ -791,6 +774,17 @@ export class NotificationService {
         per_type: this.getDefaultPerTypePrefs(),
       }
     );
+  }
+
+  publicPreferences(prefs: any) {
+    return {
+      ...prefs,
+      push_devices: (Array.isArray(prefs.push_devices) ? prefs.push_devices : [])
+        .filter((device: any) => device && typeof device === 'object')
+        .map(({ device_id, platform, device_name, registered_at }: any) => ({
+          device_id, platform, device_name, registered_at,
+        })),
+    };
   }
 
   private getDefaultPerTypePrefs(): Record<
@@ -808,18 +802,25 @@ export class NotificationService {
   }
 
   async updateUserPreferences(userId: string, prefs: any): Promise<any> {
-    const current = await this.getUserPreferences(userId);
-    const updated = this.normalizePreferences(prefs, current);
-    this.userPreferences.set(userId, updated);
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (user) {
-      user.preferences = {
-        ...(user.preferences || {}),
-        notifications: updated,
+    return this.mutatePreferences(userId, (current) => this.normalizePreferences(prefs, current));
+  }
+
+  private async mutatePreferences(userId: string, change: (current: any) => any): Promise<any> {
+    return this.userRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(User);
+      const query = repo.createQueryBuilder('u').where('u.id = :id', { id: userId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const user = await query.getOne();
+      if (!user) throw new NotFoundException('User not found');
+      const current = user.preferences?.notifications || {
+        email_enabled: true, sms_enabled: false, push_enabled: true, in_app_enabled: true,
+        digest_frequency: 'realtime', per_type: this.getDefaultPerTypePrefs(),
       };
-      await this.userRepo.save(user);
-    }
-    return updated;
+      const updated = change(current);
+      user.preferences = { ...(user.preferences || {}), notifications: updated };
+      await repo.save(user);
+      return updated;
+    });
   }
 
   private static readonly DIGEST_FREQUENCIES = [
@@ -827,6 +828,7 @@ export class NotificationService {
     'hourly',
     'daily',
     'weekly',
+    'off',
   ];
 
   private static readonly PREFERENCE_FLAGS = [
@@ -855,7 +857,10 @@ export class NotificationService {
     const updated: any = { ...current };
 
     for (const flag of NotificationService.PREFERENCE_FLAGS) {
-      if (flag in incoming) updated[flag] = incoming[flag] === true;
+      if (flag in incoming) {
+        if (typeof incoming[flag] !== 'boolean') throw new BadRequestException(`${flag} must be boolean`);
+        updated[flag] = incoming[flag];
+      }
     }
 
     if ('digest_frequency' in incoming) {
@@ -875,26 +880,20 @@ export class NotificationService {
       }
       const merged: any = { ...(current.per_type || {}) };
       for (const [type, channels] of Object.entries<any>(perType)) {
-        if (!channels || typeof channels !== 'object') {
+        if (!/^[a-z][a-z0-9_]{0,99}$/.test(type) || type === 'constructor' || type === 'prototype' ||
+            !channels || typeof channels !== 'object' || Array.isArray(channels)) {
           throw new BadRequestException(`per_type.${type} must be an object`);
         }
-        merged[type] = {
-          email: channels.email === true,
-          sms: channels.sms === true,
-          push: channels.push === true,
-          in_app: channels.in_app === true,
-        };
+        const next = { email: true, sms: false, push: true, in_app: true, ...(merged[type] || {}) };
+        for (const channel of ['email', 'sms', 'push', 'in_app']) {
+          if (channel in channels) {
+            if (typeof channels[channel] !== 'boolean') throw new BadRequestException(`${type}.${channel} must be boolean`);
+            next[channel] = channels[channel];
+          }
+        }
+        merged[type] = next;
       }
       updated.per_type = merged;
-    }
-
-    if ('push_devices' in incoming) {
-      if (!Array.isArray(incoming.push_devices)) {
-        throw new BadRequestException('push_devices must be a list of devices');
-      }
-      updated.push_devices = incoming.push_devices
-        .filter((device: any) => device && typeof device === 'object')
-        .slice(0, 100);
     }
 
     return updated;
@@ -1036,25 +1035,27 @@ export class NotificationService {
       device_name?: string;
     },
   ): Promise<{ registered: boolean; device_id: string }> {
-    const prefs = await this.getUserPreferences(userId);
-    const deviceId = `${deviceData.platform}-${Buffer.from(deviceData.token)
-      .toString('base64url')
-      .slice(0, 16)}`;
-    // Legacy rows may hold a non-array value written before preferences were
-    // validated, so read defensively instead of throwing a TypeError.
-    const devices = (
-      Array.isArray(prefs.push_devices) ? prefs.push_devices : []
-    ).filter((device: any) => device && device.device_id !== deviceId);
-    devices.push({
-      device_id: deviceId,
-      ...deviceData,
-      registered_at: new Date().toISOString(),
-    });
-    await this.updateUserPreferences(userId, {
-      ...prefs,
-      push_devices: devices,
+    const deviceId = `${deviceData.platform}-${createHash('sha256')
+      .update(deviceData.token).digest('hex').slice(0, 32)}`;
+    await this.mutatePreferences(userId, (prefs) => {
+      const devices = (Array.isArray(prefs.push_devices) ? prefs.push_devices : [])
+        .filter((device: any) => device && device.device_id !== deviceId &&
+          !(device.platform === deviceData.platform && device.token === deviceData.token));
+      if (devices.length >= 100) throw new BadRequestException('Remove an unused push device before registering another');
+      devices.push({ device_id: deviceId, ...deviceData, registered_at: new Date().toISOString() });
+      return { ...prefs, push_devices: devices };
     });
     return { registered: true, device_id: deviceId };
+  }
+
+  async removePushDevice(userId: string, deviceId: string) {
+    await this.mutatePreferences(userId, (prefs) => {
+      const devices = Array.isArray(prefs.push_devices) ? prefs.push_devices : [];
+      const remaining = devices.filter((device: any) => device?.device_id !== deviceId);
+      if (remaining.length === devices.length) throw new NotFoundException('Push device not found');
+      return { ...prefs, push_devices: remaining };
+    });
+    return { removed: true };
   }
 
   // ============================================================
@@ -1105,8 +1106,9 @@ export class NotificationService {
     targetUserId: string,
   ): Promise<void> {
     if (targetUserId === actor.id) return;
+    // The platform owner and legacy super admin have global access in RolesGuard.
     if (actor.role === 'super_admin' || actor.role === 'owner') return;
-    if (!['org_admin', 'workspace_owner'].includes(actor.role)) {
+    if (!actor.organization_id || !['org_admin', 'workspace_owner'].includes(actor.role)) {
       throw new ForbiddenException(
         'You can only dispatch notifications to your own account',
       );

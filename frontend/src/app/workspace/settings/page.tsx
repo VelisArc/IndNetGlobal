@@ -1,5 +1,7 @@
 'use client';
 
+import { NotificationDevices } from '@/components/notification-devices';
+
 import React, { useEffect, useState } from 'react';
 import { Bell, Shield, Sliders, Eye, Volume2, RotateCcw, Compass, Map, ShieldAlert, Globe, Activity, Truck, Coins, LayoutGrid, Users } from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '@/lib/api';
@@ -300,8 +302,6 @@ export default function SettingsPage() {
                       in_app_enabled: notificationInAppAll,
                       per_type: Object.fromEntries(notificationTypeKeys.map((key) => [key, {
                         email: notificationEmail[key] !== false,
-                        sms: false,
-                        push: true,
                         in_app: notificationInApp[key] !== false,
                       }])),
                     });
@@ -338,6 +338,7 @@ export default function SettingsPage() {
             </label>
             <Button type="submit">Save Preferences</Button>
           </form>
+          <NotificationDevices />
         </Card>
       )}
 

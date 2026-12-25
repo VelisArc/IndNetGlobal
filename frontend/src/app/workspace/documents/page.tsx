@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
+import { ComplianceChecklists } from '@/components/compliance-checklists';
 
 const tabs = [
   { id: 'all', label: 'All Documents' },
@@ -221,6 +222,8 @@ export default function DocumentsPage() {
         </div>
         <Button onClick={() => setShowUpload(true)} leftIcon={<Upload className="w-4 h-4" />}>Upload Document</Button>
       </div>
+
+      <ComplianceChecklists />
 
       <Card variant="premium" className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

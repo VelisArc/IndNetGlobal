@@ -146,7 +146,9 @@ export class NotificationController {
 
   @Get('preferences')
   async getPreferences(@Req() req: any) {
-    return this.notificationService.getUserPreferences(req.user.id);
+    return this.notificationService.publicPreferences(
+      await this.notificationService.getUserPreferences(req.user.id),
+    );
   }
 
   @Put('preferences')
@@ -156,7 +158,9 @@ export class NotificationController {
         'At least one preference field is required',
       );
     }
-    return this.notificationService.updateUserPreferences(req.user.id, body);
+    return this.notificationService.publicPreferences(
+      await this.notificationService.updateUserPreferences(req.user.id, body),
+    );
   }
 
   // ============================================================
@@ -200,8 +204,13 @@ export class NotificationController {
     return this.notificationService.registerPushDevice(req.user.id, {
       token,
       platform: platform as 'ios' | 'android' | 'web',
-      device_name: body.device_name,
+      device_name: requireString(body.device_name, 'device_name', { max: 100 }),
     });
+  }
+
+  @Delete('push/devices/:id')
+  async removePushDevice(@Param('id') id: string, @Req() req: any) {
+    return this.notificationService.removePushDevice(req.user.id, id);
   }
 
   @Post('push/send')

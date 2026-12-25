@@ -25,6 +25,8 @@ import {
   requireFields,
   requireNumber,
   requireString,
+  requireUuid,
+  optionalDate,
 } from '../utils/validation.util';
 
 export interface UploadDocumentDto {
@@ -405,12 +407,47 @@ export class DocumentService {
     items: any[];
     assigned_to?: string;
     due_date?: Date;
-  }): Promise<ComplianceChecklist> {
-    const checklist = this.checklistRepo.create({
-      ...data,
-      status: 'in_progress',
+  }, actorId?: string): Promise<ComplianceChecklist> {
+    if (!data.organization_id) throw new BadRequestException('Workspace required');
+    const name = requireString(data.name, 'name', { required: true, min: 1, max: 300 });
+    if (!Array.isArray(data.items) || !data.items.length || data.items.length > 100) {
+      throw new BadRequestException('A checklist must contain between 1 and 100 items');
+    }
+    const items = data.items.map((item) => {
+      const input = typeof item === 'string' ? { text: item } : item;
+      if (!input || typeof input !== 'object' || Array.isArray(input) ||
+          (input.required !== undefined && typeof input.required !== 'boolean')) {
+        throw new BadRequestException('Each checklist item must have text and an optional required flag');
+      }
+      return {
+        id: crypto.randomUUID(),
+        text: requireString(input.text ?? input.label ?? input.name, 'item text', { required: true, min: 1, max: 500 }),
+        required: input.required !== false,
+      };
     });
-    return this.checklistRepo.save(checklist);
+    if (!items.some((item) => item.required)) {
+      throw new BadRequestException('At least one checklist item must be required');
+    }
+    if (data.assigned_to) {
+      requireUuid(data.assigned_to, 'assigned_to');
+      const assignee = await this.userRepo.findOne({
+        where: { id: data.assigned_to, organization_id: data.organization_id, status: 'active' },
+      });
+      if (!assignee) throw new BadRequestException('Assignee must be an active workspace member');
+    }
+    const due = optionalDate(data.due_date, 'due_date');
+    return this.checklistRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(ComplianceChecklist);
+      const saved = await repo.save(repo.create({
+        organization_id: data.organization_id, name, items,
+        assigned_to: data.assigned_to || null, due_date: due || null, status: 'in_progress',
+      }));
+      if (actorId) await this.auditService.log({
+        organization_id: data.organization_id, actor_user_id: actorId,
+        action: 'compliance.create', resource_type: 'compliance_checklist', resource_id: saved.id,
+      }, manager);
+      return saved;
+    });
   }
 
   async getComplianceChecklists(orgId: string): Promise<ComplianceChecklist[]> {
@@ -426,32 +463,94 @@ export class DocumentService {
       reviewed_by: string;
       review_data: any[];
       notes?: string;
-      result: string;
+      result?: string;
+      next_review_date?: Date;
     },
     orgId?: string,
   ): Promise<ComplianceReview> {
-    const checklist = await this.checklistRepo.findOne({
-      where: orgId
-        ? { id: checklistId, organization_id: orgId }
-        : { id: checklistId },
+    if (!orgId) throw new BadRequestException('Workspace required');
+    return this.checklistRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(ComplianceChecklist);
+      const query = repo.createQueryBuilder('c')
+        .where('c.id = :id AND c.organization_id = :org', { id: checklistId, org: orgId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const checklist = await query.getOne();
+      if (!checklist) throw new NotFoundException('Checklist not found');
+      if (checklist.status === 'completed') {
+        throw new BadRequestException('Reopen the completed checklist before reviewing it');
+      }
+      if (!Array.isArray(data.review_data) || !data.review_data.length) {
+        throw new BadRequestException('Provide item review results');
+      }
+      // Older checklists may contain plain strings or objects without IDs.
+      const ids = new Set(checklist.items.map((item, index) => item?.id || `legacy-${index}`));
+      const seen = new Set<string>();
+      const reviewData = data.review_data.map((item) => {
+        if (!item || !ids.has(item.item_id) || seen.has(item.item_id) ||
+            !['passed', 'failed', 'pending'].includes(item.outcome)) {
+          throw new BadRequestException('Invalid or duplicate item review');
+        }
+        seen.add(item.item_id);
+        return {
+          item_id: item.item_id, outcome: item.outcome,
+          notes: item.notes ? requireString(item.notes, 'item notes', { max: 2000 }) : undefined,
+        };
+      });
+      const required = checklist.items.flatMap((item, index) =>
+        item?.required === false ? [] : [item?.id || `legacy-${index}`]);
+      const result = reviewData.some((item) => item.outcome === 'failed') ? 'failed'
+        : required.length > 0 && required.every((id) => reviewData.some((item) => item.item_id === id && item.outcome === 'passed'))
+          ? 'passed' : 'partial';
+      if (data.result && data.result !== result) {
+        throw new BadRequestException('Result does not match the item reviews');
+      }
+      const reviews = manager.getRepository(ComplianceReview);
+      const saved = await reviews.save(reviews.create({
+        checklist_id: checklistId, reviewed_by: data.reviewed_by, review_data: reviewData,
+        notes: data.notes ? requireString(data.notes, 'notes', { max: 4000 }) : null,
+        result, next_review_date: optionalDate(data.next_review_date, 'next_review_date') || null,
+      }));
+      checklist.status = result === 'passed' ? 'completed' : result === 'failed' ? 'failed' : 'in_progress';
+      checklist.completed_at = result === 'passed' ? new Date() : null;
+      await repo.save(checklist);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: data.reviewed_by, action: 'compliance.review',
+        resource_type: 'compliance_checklist', resource_id: checklistId,
+        metadata: { review_id: saved.id, result },
+      }, manager);
+      return saved;
     });
-    if (!checklist) throw new NotFoundException('Checklist not found');
+  }
 
-    const review = this.reviewRepo.create({
-      checklist_id: checklistId,
-      reviewed_by: data.reviewed_by,
-      review_data: data.review_data,
-      notes: data.notes,
-      result: data.result,
+  async complianceReviews(checklistId: string, orgId: string) {
+    if (!orgId || !await this.checklistRepo.findOneBy({ id: checklistId, organization_id: orgId })) {
+      throw new NotFoundException('Checklist not found');
+    }
+    return this.reviewRepo.find({
+      where: { checklist_id: checklistId }, order: { created_at: 'DESC', id: 'DESC' },
     });
+  }
 
-    const savedReview = await this.reviewRepo.save(review);
-
-    checklist.status = data.result === 'passed' ? 'completed' : 'failed';
-    checklist.completed_at = new Date();
-    await this.checklistRepo.save(checklist);
-
-    return savedReview;
+  async reopenCompliance(id: string, orgId: string, actorId: string, reason: string) {
+    const note = requireString(reason, 'reason', { required: true, min: 1, max: 2000 });
+    if (!orgId) throw new BadRequestException('Workspace required');
+    return this.checklistRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(ComplianceChecklist);
+      const query = repo.createQueryBuilder('c')
+        .where('c.id = :id AND c.organization_id = :org', { id, org: orgId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const checklist = await query.getOne();
+      if (!checklist) throw new NotFoundException('Checklist not found');
+      if (checklist.status !== 'completed') throw new BadRequestException('Only completed checklists can be reopened');
+      checklist.status = 'in_progress';
+      checklist.completed_at = null;
+      const saved = await repo.save(checklist);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId, action: 'compliance.reopen',
+        resource_type: 'compliance_checklist', resource_id: id, metadata: { reason: note },
+      }, manager);
+      return saved;
+    });
   }
 
   // ============================================================

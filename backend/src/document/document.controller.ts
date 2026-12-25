@@ -225,10 +225,12 @@ export class DocumentController {
       throw new BadRequestException('items must be an array');
     }
     return this.docService.createComplianceChecklist({
-      ...body,
+      items: body.items,
+      assigned_to: body.assigned_to,
+      due_date: body.due_date,
       name: requireString(body.name, 'name', { max: 300 }),
       organization_id: req.user.organization_id,
-    });
+    }, req.user.id);
   }
 
   @Get('compliance/checklists')
@@ -252,6 +254,18 @@ export class DocumentController {
       },
       req.user.organization_id,
     );
+  }
+
+  @Get('compliance/checklists/:id/reviews')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER)
+  async getChecklistReviews(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.docService.complianceReviews(id, req.user.organization_id);
+  }
+
+  @Post('compliance/checklists/:id/reopen')
+  @Roles(Role.ORG_ADMIN, Role.APPROVER)
+  async reopenChecklist(@Param('id', ParseUUIDPipe) id: string, @Body() body: any, @Req() req: any) {
+    return this.docService.reopenCompliance(id, req.user.organization_id, req.user.id, body?.reason);
   }
 
   // ============================================================

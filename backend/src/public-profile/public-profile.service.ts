@@ -2355,7 +2355,7 @@ export class PublicProfileService {
       .leftJoin(
         'catalog_products',
         'prod',
-        "prod.organization_id = org.id AND prod.status = 'active'",
+        "prod.organization_id = org.id AND prod.status = 'active' AND prod.is_active = true AND prod.visibility = 'public'",
       )
       .where('p.is_active = true AND org.is_active = true')
       .andWhere("(org.type IS NULL OR LOWER(org.type) != 'personal')")
@@ -2416,6 +2416,7 @@ export class PublicProfileService {
       String(sort_order || 'DESC').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
     query
       .orderBy(sortColumn, sortDirection)
+      .addOrderBy('p.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
 

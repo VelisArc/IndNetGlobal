@@ -1,7 +1,7 @@
 import { Building2, Compass, Factory, LandPlot, Map, MapPin, Route, Users } from 'lucide-react';
 import type { Metadata } from 'next';
-import { OpenLayersMap } from '@/components/openlayers-map';
 import { SolutionPage } from '@/components/solution-page';
+import { PublicGeoDirectory } from '@/components/geo-listing-directory';
 
 export const metadata: Metadata = {
   title: 'Geo Commerce - Industrial Clusters & Supplier Locations',
@@ -15,12 +15,6 @@ export const metadata: Metadata = {
     type: 'website',
   },
 };
-
-const geoPreviewLocations = [
-  { id: 'pune-belt', title: 'Pune Industrial Belt', type: 'Supplier Cluster', region: 'Maharashtra', size: '84 suppliers', leads: 12, status: 'Hot', coordinates: [73.8567, 18.5204] as [number, number] },
-  { id: 'bhiwandi-warehouse', title: 'Bhiwandi Warehouse Lead', type: 'Warehouse', region: 'Maharashtra', size: '25,000 sq ft', leads: 18, status: 'New', coordinates: [73.0667, 19.2813] as [number, number] },
-  { id: 'rajkot-tools', title: 'Rajkot Machine Tools', type: 'Supplier Cluster', region: 'Gujarat', size: '42 suppliers', leads: 32, status: 'Mapped', coordinates: [70.8022, 22.3039] as [number, number] },
-];
 
 export default function GeoCommercePage() {
   return (
@@ -52,19 +46,14 @@ export default function GeoCommercePage() {
         { label: '03', title: 'Capture Lead', description: 'Send direct inquiry for property, supplier, distributor or area support.' },
         { label: '04', title: 'Move to Workspace', description: 'Track location leads, follow-ups and related documents privately.' },
       ]}
-      previewTitle="Geo expansion board"
+      previewTitle="Location discovery"
       previewRows={[
-        { label: 'Pune Industrial Belt', value: '84 suppliers, 12 listings', status: 'Hot' },
-        { label: 'Warehouse lead', value: 'Bhiwandi, 25k sq ft', status: 'New' },
-        { label: 'Supplier cluster', value: 'Rajkot machine tools', status: 'Mapped' },
+        { label: 'Location listings', value: 'Browse active properties', status: 'Search' },
+        { label: 'Direct enquiries', value: 'Contact listing owners', status: 'Enquire' },
+        { label: 'Workspace review', value: 'Qualify and assign leads', status: 'Manage' },
       ]}
-      previewSlot={(
-        <OpenLayersMap
-          locations={geoPreviewLocations}
-          heightClassName="h-[24rem]"
-          showCorridor
-        />
-      )}
-    />
+    >
+      <PublicGeoDirectory />
+    </SolutionPage>
   );
 }

@@ -574,6 +574,7 @@ export class CatalogService {
     const [products, total] = await qb
       .orderBy(sortColumn, sortDirection)
       .addOrderBy('product.created_at', 'DESC')
+      .addOrderBy('product.id', 'DESC')
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();

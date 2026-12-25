@@ -1,12 +1,15 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, IsNull, Not, Repository } from 'typeorm';
+import { normalizeGeoFilters } from './geo-search-filters';
 import { AuditService } from '../audit/audit.service';
+import { User } from '../iam/entities/user.entity';
 import { GeoEntity, GeoListing, GeoLead, GeoSavedSearch } from './entities';
 import {
   requireFields,
@@ -52,12 +55,12 @@ export class GeoService {
     type?: string,
     parentId?: string,
   ): Promise<GeoEntity[]> {
-    const where: any = {};
+    const where: any = { is_active: true };
     if (type) where.type = type;
     if (parentId) {
       where.parent_id = parentId;
     } else {
-      where.parent_id = null;
+      where.parent_id = IsNull();
     }
     return this.geoRepo.find({ where, order: { name: 'ASC' } });
   }
@@ -67,17 +70,17 @@ export class GeoService {
       this.geoRepo.metadata.connection.options.type === 'postgres';
     const query = isPostgres
       ? `WITH RECURSIVE geo_path AS (
-          SELECT * FROM geo_entities WHERE id = $1
-          UNION ALL
+          SELECT * FROM geo_entities WHERE id = $1 AND is_active = true
+          UNION
           SELECT g.* FROM geo_entities g
-          INNER JOIN geo_path gp ON g.id = gp.parent_id
+          INNER JOIN geo_path gp ON g.id = gp.parent_id WHERE g.is_active = true
         )
         SELECT * FROM geo_path`
       : `WITH RECURSIVE geo_path AS (
-          SELECT * FROM geo_entities WHERE id = ?
-          UNION ALL
+          SELECT * FROM geo_entities WHERE id = ? AND is_active = true
+          UNION
           SELECT g.* FROM geo_entities g
-          INNER JOIN geo_path gp ON g.id = gp.parent_id
+          INNER JOIN geo_path gp ON g.id = gp.parent_id WHERE g.is_active = true
         )
         SELECT * FROM geo_path`;
 
@@ -106,7 +109,44 @@ export class GeoService {
   }
 
   async getGeoEntity(id: string): Promise<GeoEntity | undefined> {
-    return this.geoRepo.findOne({ where: { id }, relations: ['children'] });
+    return this.geoRepo
+      .createQueryBuilder('g')
+      .leftJoinAndSelect(
+        'g.children',
+        'children',
+        'children.is_active = :active',
+        { active: true },
+      )
+      .where('g.id = :id AND g.is_active = :active', { id, active: true })
+      .getOne();
+  }
+
+  async myListings(orgId: string, page = 1, limit = 25) {
+    if (!orgId) throw new BadRequestException('Workspace required');
+    const safePage = Math.min(Math.max(Math.trunc(page) || 1, 1), 100000);
+    const safeLimit = Math.min(Math.max(Math.trunc(limit) || 25, 1), 100);
+    const [listings, total] = await this.listingRepo.findAndCount({
+      where: { organization_id: orgId, status: Not('deleted') },
+      relations: ['geo_entity'],
+      order: { created_at: 'DESC', id: 'DESC' },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
+    });
+    return {
+      listings,
+      total,
+      page: safePage,
+      totalPages: Math.ceil(total / safeLimit),
+    };
+  }
+
+  async workspaceMembers(orgId: string) {
+    if (!orgId) throw new BadRequestException('Workspace required');
+    return this.listingRepo.manager.getRepository(User).find({
+      where: { organization_id: orgId, status: 'active' },
+      select: ['id', 'first_name', 'last_name'],
+      order: { first_name: 'ASC', id: 'ASC' },
+    });
   }
 
   private static readonly GEO_TYPES = [
@@ -280,7 +320,9 @@ export class GeoService {
 
   async searchListings(
     options: GeoSearchOptions,
-  ): Promise<{ listings: GeoListing[]; total: number }> {
+    manager?: EntityManager,
+    changed?: { since: Date; until: Date },
+  ) {
     const {
       type,
       parentId,
@@ -293,16 +335,42 @@ export class GeoService {
       page = 1,
       limit = 20,
     } = options;
-    const safePage = Math.max(Number(page) || 1, 1);
-    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+    const safePage = Math.min(
+      Math.max(Math.trunc(Number(page)) || 1, 1),
+      100000,
+    );
+    const safeLimit = Math.min(
+      Math.max(Math.trunc(Number(limit)) || 20, 1),
+      100,
+    );
+    if (
+      (minPrice !== undefined &&
+        (!Number.isFinite(minPrice) || minPrice < 0)) ||
+      (maxPrice !== undefined &&
+        (!Number.isFinite(maxPrice) || maxPrice < 0)) ||
+      (minPrice !== undefined && maxPrice !== undefined && maxPrice < minPrice)
+    ) {
+      throw new BadRequestException(
+        'Price range must contain finite non-negative values in ascending order',
+      );
+    }
 
-    const query = this.listingRepo
+    const listingRepo = manager
+      ? manager.getRepository(GeoListing)
+      : this.listingRepo;
+    const geoRepo = manager ? manager.getRepository(GeoEntity) : this.geoRepo;
+    const query = listingRepo
       .createQueryBuilder('l')
       .leftJoinAndSelect('l.geo_entity', 'geo')
-      .where('l.status = :status', { status: 'active' });
+      .where('l.status = :status AND geo.is_active = :active', {
+        status: 'active',
+        active: true,
+      });
 
     if (type || parentId) {
-      const geoQuery = this.geoRepo.createQueryBuilder('g');
+      const geoQuery = geoRepo
+        .createQueryBuilder('g')
+        .where('g.is_active = :active', { active: true });
       if (type) geoQuery.andWhere('g.type = :type', { type });
       if (parentId) geoQuery.andWhere('g.parent_id = :parentId', { parentId });
 
@@ -331,21 +399,87 @@ export class GeoService {
       query.andWhere('l.price <= :max', { max: maxPrice });
     if (zoningType) query.andWhere('l.zoning_type = :zt', { zt: zoningType });
 
+    if (changed)
+      query.andWhere(
+        'l.updated_at > :since AND l.updated_at <= :until',
+        changed,
+      );
     const total = await query.getCount();
     query
       .orderBy('l.created_at', 'DESC')
+      .addOrderBy('l.id', 'DESC')
       .skip((safePage - 1) * safeLimit)
       .take(safeLimit);
     const listings = await query.getMany();
 
-    return { listings, total };
+    return {
+      listings: listings.map((listing) => this.publicListing(listing)),
+      total,
+    };
   }
 
-  async getListing(id: string): Promise<GeoListing | undefined> {
-    return this.listingRepo.findOne({
-      where: { id, status: 'active' },
-      relations: ['geo_entity'],
-    });
+  private publicListing(listing: GeoListing) {
+    const {
+      id,
+      geo_entity_id,
+      geo_entity,
+      title,
+      description,
+      listing_type,
+      purpose,
+      price,
+      currency,
+      area_sqft,
+      area_unit,
+      zoning_type,
+      images,
+      listed_by_name,
+      listed_by_email,
+      listed_by_phone,
+      is_verified,
+      amenities,
+      additional_details,
+      status,
+      created_at,
+      updated_at,
+    } = listing;
+    return {
+      id,
+      geo_entity_id,
+      geo_entity,
+      title,
+      description,
+      listing_type,
+      purpose,
+      price,
+      currency,
+      area_sqft,
+      area_unit,
+      zoning_type,
+      images,
+      listed_by_name,
+      listed_by_email,
+      listed_by_phone,
+      is_verified,
+      amenities,
+      additional_details,
+      status,
+      created_at,
+      updated_at,
+    };
+  }
+
+  async getListing(id: string) {
+    const listing = await this.listingRepo
+      .createQueryBuilder('l')
+      .leftJoinAndSelect('l.geo_entity', 'geo')
+      .where('l.id = :id AND l.status = :status AND geo.is_active = :active', {
+        id,
+        status: 'active',
+        active: true,
+      })
+      .getOne();
+    return listing ? this.publicListing(listing) : undefined;
   }
 
   private assertListingAccess(
@@ -353,7 +487,7 @@ export class GeoService {
     organizationId?: string,
     role?: string,
   ): void {
-    if (!organizationId) return;
+    if (!organizationId) throw new BadRequestException('Workspace required');
     if (role === 'super_admin' || role === 'owner') return;
     if (listing.organization_id !== organizationId) {
       throw new NotFoundException('Listing not found');
@@ -385,6 +519,44 @@ export class GeoService {
       if (data[key] !== undefined) picked[key] = data[key];
     }
     return picked as Partial<GeoListing>;
+  }
+
+  private validateListingFields(data: Partial<GeoListing>) {
+    if (data.title !== undefined) {
+      data.title = requireString(data.title, 'title', { min: 1, max: 200 });
+    }
+    if (
+      data.status !== undefined &&
+      !['draft', 'active', 'paused', 'archived'].includes(data.status)
+    ) {
+      throw new BadRequestException('Invalid listing status');
+    }
+    if (
+      data.price != null &&
+      (!Number.isFinite(Number(data.price)) || Number(data.price) < 0)
+    ) {
+      throw new BadRequestException(
+        'Listing price must be a finite non-negative number',
+      );
+    }
+    if (data.currency && !/^[A-Z]{3}$/.test(data.currency)) {
+      throw new BadRequestException(
+        'Currency must be a three-letter uppercase code',
+      );
+    }
+    for (const [key, max] of [
+      ['description', 5000],
+      ['listed_by_name', 50],
+      ['listed_by_email', 255],
+      ['listed_by_phone', 30],
+    ] as const) {
+      if (
+        data[key] != null &&
+        (typeof data[key] !== 'string' || data[key].length > max)
+      ) {
+        throw new BadRequestException(`${key} exceeds the supported length`);
+      }
+    }
   }
 
   async createListing(
@@ -427,7 +599,7 @@ export class GeoService {
     const geoEntity = await this.geoRepo.findOne({
       where: { id: data.geo_entity_id },
     });
-    if (!geoEntity) {
+    if (!geoEntity || !geoEntity.is_active) {
       throw new BadRequestException('Invalid geo_entity_id');
     }
     const ownerOrgId = organizationId || data.organization_id;
@@ -443,9 +615,11 @@ export class GeoService {
     ) {
       throw new BadRequestException('Listing price cannot be negative');
     }
+    const fields = this.pickListingFields(data as Record<string, any>);
+    this.validateListingFields(fields);
     const listing = this.listingRepo.create({
       // Whitelist client fields so ids/timestamps/ownership cannot be injected.
-      ...this.pickListingFields(data as Record<string, any>),
+      ...fields,
       geo_entity_id: data.geo_entity_id,
       title,
       // Never trust a client supplied organisation id: always bind the listing
@@ -476,6 +650,7 @@ export class GeoService {
     orgId?: string,
     role?: string,
   ): Promise<GeoListing> {
+    if (!orgId) throw new BadRequestException('Workspace required');
     const listing = await this.listingRepo.findOne({
       where:
         orgId && role !== 'super_admin' && role !== 'owner'
@@ -491,6 +666,7 @@ export class GeoService {
     orgId?: string,
     role?: string,
   ): Promise<GeoLead> {
+    if (!orgId) throw new BadRequestException('Workspace required');
     const lead = await this.leadRepo.findOne({
       where: { id: leadId },
     });
@@ -517,6 +693,8 @@ export class GeoService {
     role?: string,
   ): Promise<GeoListing> {
     const listing = await this.requireListing(id, orgId, role);
+    if (listing.status === 'deleted') throw new NotFoundException('Listing not found');
+    this.validateListingFields(data);
 
     // Whitelist mutable fields; organisation ownership must never move.
     const allowed: Array<keyof GeoListing> = [
@@ -585,6 +763,7 @@ export class GeoService {
 
   async submitLead(data: {
     geo_listing_id: string;
+    client_request_id?: string;
     name: string;
     email: string;
     phone?: string;
@@ -593,6 +772,8 @@ export class GeoService {
   }): Promise<GeoLead> {
     requireFields(data, ['geo_listing_id', 'name', 'email']);
     requireUuid(data.geo_listing_id, 'geo_listing_id');
+    if (data.client_request_id)
+      requireUuid(data.client_request_id, 'client_request_id');
     const name = requireString(data.name, 'name', { min: 2, max: 200 });
     const email = requireString(data.email, 'email', { max: 255 });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
@@ -601,29 +782,67 @@ export class GeoService {
     const message = data.message
       ? requireString(data.message, 'message', { max: 5000 })
       : undefined;
-    const listing = await this.listingRepo.findOne({
-      where: { id: data.geo_listing_id },
-    });
-    if (!listing) throw new NotFoundException('Listing not found');
-    if (listing.status !== 'active') {
-      throw new BadRequestException('This listing is not accepting enquiries');
-    }
-
-    // Anonymous submissions must never control workflow fields such as
-    // status, score, assignment or qualification metadata.
-    const lead = this.leadRepo.create({
-      geo_listing_id: data.geo_listing_id,
-      name,
-      email,
-      phone: data.phone,
-      message,
-      source: data.source || 'website',
-    });
-    const saved = await this.leadRepo.save(lead);
-
-    await this.listingRepo.update(data.geo_listing_id, {
-      lead_count: () => 'lead_count + 1',
-    });
+    const phone = data.phone
+      ? requireString(data.phone, 'phone', { max: 30 })
+      : undefined;
+    const source = data.source
+      ? requireString(data.source, 'source', { max: 100 })
+      : 'website';
+    const saved = await this.listingRepo.manager.transaction(
+      async (manager) => {
+        const listings = manager.getRepository(GeoListing);
+        const listing = await listings.findOne({
+          where: { id: data.geo_listing_id },
+          ...(manager.connection.options.type === 'postgres'
+            ? { lock: { mode: 'pessimistic_write' as const } }
+            : {}),
+        });
+        if (!listing) throw new NotFoundException('Listing not found');
+        if (listing.status !== 'active') {
+          throw new BadRequestException(
+            'This listing is not accepting enquiries',
+          );
+        }
+        const leads = manager.getRepository(GeoLead);
+        if (data.client_request_id) {
+          const existing = await leads.findOne({
+            where: {
+              geo_listing_id: listing.id,
+              client_request_id: data.client_request_id,
+            },
+          });
+          if (existing) {
+            if (
+              existing.name !== name ||
+              existing.email !== email ||
+              (existing.phone || '') !== (phone || '') ||
+              (existing.message || '') !== (message || '') ||
+              existing.source !== source
+            ) {
+              throw new ConflictException(
+                'This enquiry request ID was already used with different details',
+              );
+            }
+            return existing;
+          }
+        }
+        const lead = await leads.save(
+          leads.create({
+            geo_listing_id: listing.id,
+            client_request_id: data.client_request_id || null,
+            name,
+            email,
+            phone,
+            message,
+            source,
+          }),
+        );
+        await listings.update(listing.id, {
+          lead_count: () => 'lead_count + 1',
+        });
+        return lead;
+      },
+    );
 
     this.logger.log(`New lead submitted for listing ${data.geo_listing_id}`);
     return saved;
@@ -668,32 +887,37 @@ export class GeoService {
       required: true,
     });
     const { type, listing_type } = data;
+    const cosine = `cos(radians(:lat)) * cos(radians(g.center_lat)) *
+      cos(radians(g.center_lng) - radians(:lng)) +
+      sin(radians(:lat)) * sin(radians(g.center_lat))`;
+    const distance = `6371 * acos(CASE WHEN (${cosine}) > 1 THEN 1
+      WHEN (${cosine}) < -1 THEN -1 ELSE (${cosine}) END)`;
     const query = this.listingRepo
       .createQueryBuilder('l')
       .leftJoin(GeoEntity, 'g', 'g.id = l.geo_entity_id')
       .addSelect('g.center_lat', 'g_center_lat')
       .addSelect('g.center_lng', 'g_center_lng')
       .addSelect('g.name', 'g_name')
-      .where('l.status = :status', { status: 'active' })
-      .andWhere(
-        `(
-        6371 * acos(
-          cos(radians(:lat)) * cos(radians(g.center_lat)) *
-          cos(radians(g.center_lng) - radians(:lng)) +
-          sin(radians(:lat)) * sin(radians(g.center_lat))
-        )
-      ) <= :radius`,
-        { lat: center_lat, lng: center_lng, radius: radius_km },
-      );
+      .addSelect(distance, 'distance_km')
+      .where('l.status = :status AND g.is_active = :active', {
+        status: 'active',
+        active: true,
+      })
+      .andWhere('g.center_lat IS NOT NULL AND g.center_lng IS NOT NULL')
+      .andWhere(`${distance} <= :radius`, {
+        lat: center_lat,
+        lng: center_lng,
+        radius: radius_km,
+      });
     if (type) query.andWhere('g.type = :type', { type });
     if (listing_type)
       query.andWhere('l.listing_type = :lt', { lt: listing_type });
-    query.orderBy('l.created_at', 'DESC').limit(100);
+    query.orderBy('distance_km', 'ASC').addOrderBy('l.id', 'ASC').limit(100);
     const results = await query.getRawAndEntities();
     return results.entities.map((l, i) => {
       const rawRow = (results.raw && results.raw[i]) || ({} as any);
       return {
-        ...l,
+        ...this.publicListing(l),
         distance_km: this.haversineDistance(
           center_lat,
           center_lng,
@@ -721,7 +945,8 @@ export class GeoService {
         Math.cos(toRad(lat2)) *
         Math.sin(dLng / 2) *
         Math.sin(dLng / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const bounded = Math.min(1, Math.max(0, a));
+    const c = 2 * Math.atan2(Math.sqrt(bounded), Math.sqrt(1 - bounded));
     return Math.round(R * c * 100) / 100;
   }
 
@@ -1017,12 +1242,32 @@ export class GeoService {
     role?: string,
   ): Promise<GeoLead> {
     const lead = await this.requireLead(leadId, orgId, role);
-    (lead as any).score = data.score;
-    (lead as any).qualification_status = data.status;
-    (lead as any).qualification_notes = data.notes;
-    (lead as any).qualified_at = new Date();
-    (lead as any).qualified_by = actorId;
-    return this.leadRepo.save(lead);
+    if (
+      !Number.isInteger(data.score) ||
+      data.score < 0 ||
+      data.score > 100 ||
+      !['qualified', 'unqualified', 'follow_up'].includes(data.status)
+    ) {
+      throw new BadRequestException(
+        'Provide a valid qualification status and score from 0 to 100',
+      );
+    }
+    const notes = data.notes
+      ? requireString(data.notes, 'notes', { max: 2000 })
+      : undefined;
+    return this.updateLead(
+      lead,
+      {
+        score: data.score,
+        qualification_status: data.status,
+        qualification_notes: notes,
+        qualified_at: new Date(),
+        qualified_by: actorId,
+      },
+      actorId,
+      orgId,
+      'geo_lead.qualify',
+    );
   }
 
   async assignLead(
@@ -1033,9 +1278,65 @@ export class GeoService {
     role?: string,
   ): Promise<GeoLead> {
     const lead = await this.requireLead(leadId, orgId, role);
-    (lead as any).assigned_to = assigneeUserId;
-    (lead as any).assigned_at = new Date();
-    return this.leadRepo.save(lead);
+    requireUuid(assigneeUserId, 'assignee_user_id');
+    const listing = await this.listingRepo.findOne({
+      where: { id: lead.geo_listing_id },
+    });
+    const assignee =
+      listing &&
+      (await this.listingRepo.manager.getRepository(User).findOne({
+        where: {
+          id: assigneeUserId,
+          organization_id: listing.organization_id,
+          status: 'active',
+        },
+      }));
+    if (!assignee)
+      throw new BadRequestException(
+        'Assignee must be an active member of the listing workspace',
+      );
+    return this.updateLead(
+      lead,
+      {
+        assigned_to: assigneeUserId,
+        assigned_at: new Date(),
+      },
+      actorId,
+      orgId,
+      'geo_lead.assign',
+    );
+  }
+
+  private async updateLead(
+    lead: GeoLead,
+    fields: Partial<GeoLead>,
+    actorId: string | undefined,
+    orgId: string | undefined,
+    action: string,
+  ): Promise<GeoLead> {
+    return this.leadRepo.manager.transaction(async (manager) => {
+      const listing = await manager.getRepository(GeoListing).findOne({
+        where: { id: lead.geo_listing_id },
+      });
+      if (!listing) throw new NotFoundException('Lead not found');
+      const repo = manager.getRepository(GeoLead);
+      await repo.update(lead.id, fields);
+      if (actorId)
+        await this.auditService.log(
+          {
+            organization_id: listing.organization_id || orgId,
+            actor_user_id: actorId,
+            action,
+            resource_type: 'geo_lead',
+            resource_id: lead.id,
+            metadata: { listing_id: listing.id, ...fields },
+          },
+          manager,
+        );
+      const updated = await repo.findOneBy({ id: lead.id });
+      if (!updated) throw new NotFoundException('Lead not found');
+      return updated;
+    });
   }
 
   async getLeadsByStatus(orgId: string, status: string): Promise<GeoLead[]> {
@@ -1059,9 +1360,32 @@ export class GeoService {
     const search = this.savedSearchRepo.create({
       user_id: userId,
       name: name.trim(),
-      filters,
+      filters: { ...normalizeGeoFilters(filters) },
+      alert_enabled: false,
+      last_checked_at: null,
     });
     return this.savedSearchRepo.save(search);
+  }
+
+  async updateSavedSearch(userId: string, id: string, input: { name?: string; filters?: GeoSearchOptions; alert_enabled?: boolean }) {
+    return this.savedSearchRepo.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(GeoSavedSearch);
+      const qb = repo.createQueryBuilder('s').where('s.id = :id AND s.user_id = :userId', { id, userId });
+      if (manager.connection.options.type === 'postgres') qb.setLock('pessimistic_write');
+      const search = await qb.getOne();
+      if (!search) throw new NotFoundException('Saved search not found');
+      if (input.name !== undefined) search.name = requireString(input.name, 'name', { min: 1, max: 200, required: true })!;
+      if (input.filters !== undefined) {
+        search.filters = { ...normalizeGeoFilters(input.filters) };
+        search.last_checked_at = new Date();
+      }
+      if (input.alert_enabled !== undefined) {
+        if (typeof input.alert_enabled !== 'boolean') throw new BadRequestException('alert_enabled must be boolean');
+        if (input.alert_enabled && !search.alert_enabled) search.last_checked_at = new Date();
+        search.alert_enabled = input.alert_enabled;
+      }
+      return repo.save(search);
+    });
   }
 
   listSavedSearches(userId: string): Promise<GeoSavedSearch[]> {

@@ -19,6 +19,14 @@ All paths are relative to `/api/v1`.
 | POST, PUT, DELETE | `/geo/listings`, `/geo/listings/:id` | Authorized listing management |
 | GET | `/geo/listings/:id/leads` | Authorized workspace or platform moderation |
 | POST | `/geo/leads/:id/qualify`, `/geo/leads/:id/assign` | Authorized review and assignment |
+| GET | `/geo/my/leads` | Workspace inbox with status, mine and due filters |
+| GET, PUT | `/geo/leads/:id/workflow` | Workspace activity history and versioned status updates |
+
+The inbox supports new, contacted, follow-up and closed enquiries. A follow-up
+requires a timestamp with a timezone. Due follow-ups appear in Operations
+Center for triage. Updates require the current workflow version and append an
+activity record in the same transaction. Closed enquiries can be reopened to
+new. History currently returns the latest 100 events.
 
 Public responses include the contact details explicitly entered on a listing.
 Internal moderation notes, workspace IDs and enquiry counts are excluded.
@@ -28,7 +36,8 @@ conflict. The browser retains the ID across retries.
 
 ## Deployment
 
-Apply the additive `GeoLeadRequestId20261226130000` migration before serving
+Apply the additive `GeoLeadRequestId20261226130000` and
+`GeoLeadWorkflow20261226150000` migrations before serving
 the new API. Existing enquiries may have a null request ID. The unique index
 allows multiple nulls. Verify public listing visibility, enquiry submission,
 and workspace assignment after deployment. The focused geo integration check

@@ -28,6 +28,7 @@ import { InventoryItem } from '../inventory/entities';
 import { Invoice } from '../payment/entities';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
+import { GeoLead, GeoListing } from '../geo/entities';
 import { stockQuantity, stockUnits } from '../utils/quantity.util';
 import { csvFilename, serializeCsv } from '../utils/csv.util';
 import {
@@ -212,6 +213,7 @@ export class OperationsService {
       : null;
     return {
       ...task,
+      linked_href: task.resource_type === 'geo_lead' && task.resource_id ? `/workspace/geo?lead=${task.resource_id}` : null,
       dependency: dependency
         ? {
             id: dependency.id,
@@ -302,6 +304,16 @@ export class OperationsService {
     id: string,
     manager = this.db.manager,
   ) {
+    if (type === 'geo_lead') {
+      const lead = await manager.getRepository(GeoLead)
+        .createQueryBuilder('lead')
+        .innerJoin(GeoListing, 'listing', 'CAST(listing.id AS TEXT) = lead.geo_listing_id')
+        .where('lead.id = :id AND listing.organization_id = :org', {
+          id, org: this.org(actor),
+        }).getOne();
+      if (!lead) throw new NotFoundException('Geo enquiry not found');
+      return lead;
+    }
     if (type === 'inventory') {
       const item = await manager
         .getRepository(InventoryItem)
@@ -711,6 +723,23 @@ export class OperationsService {
       href: `/workspace/stock-control`,
     };
   }
+  private geoLeadSignal(lead: GeoLead): Signal | null {
+    const dueFollowUp = lead.status === 'follow_up' && lead.follow_up_at &&
+      new Date(lead.follow_up_at).getTime() <= Date.now();
+    const needsReview = lead.status === 'new' &&
+      (!lead.qualification_status || lead.qualification_status === 'follow_up');
+    if (!dueFollowUp && !needsReview) return null;
+    return {
+      resource_type: 'geo_lead',
+      resource_id: lead.id,
+      title: dueFollowUp ? 'Follow up Geo listing enquiry' : 'Review Geo listing enquiry',
+      description: dueFollowUp ? 'A scheduled enquiry follow-up is due.' :
+        `An enquiry received ${new Date(lead.created_at).toISOString().slice(0, 10)} awaits qualification.`,
+      priority: dueFollowUp ? 'high' : 'normal',
+      due_at: new Date(dueFollowUp ? lead.follow_up_at : lead.created_at),
+      href: `/workspace/geo?lead=${lead.id}`,
+    };
+  }
   async signals(actor: Actor) {
     const org = this.org(actor);
     const now = new Date();
@@ -796,6 +825,18 @@ export class OperationsService {
       })
       .orderBy('st.updated_at', 'ASC')
       .take(50);
+    const geoLeadsQb = this.db.getRepository(GeoLead)
+      .createQueryBuilder('lead')
+      .innerJoin(GeoListing, 'listing', 'CAST(listing.id AS TEXT) = lead.geo_listing_id')
+      .where('listing.organization_id = :org', { org })
+      .andWhere(`((lead.status = :newStatus AND
+        (lead.qualification_status IS NULL OR lead.qualification_status = :followUp)) OR
+        (lead.status = :followUp AND lead.follow_up_at <= :now))`, {
+        newStatus: 'new', followUp: 'follow_up', now,
+      })
+      .orderBy('lead.created_at', 'ASC')
+      .addOrderBy('lead.id', 'ASC')
+      .take(50);
     const [
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
@@ -804,6 +845,7 @@ export class OperationsService {
       [returnItems, returnTotal],
       [invoiceItems, invoiceTotal],
       [stocktakeItems, stocktakeTotal],
+      [geoLeadItems, geoLeadTotal],
     ] = await Promise.all([
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
@@ -812,6 +854,7 @@ export class OperationsService {
       returnsQb.getManyAndCount(),
       invoicesQb.getManyAndCount(),
       stocktakesQb.getManyAndCount(),
+      geoLeadsQb.getManyAndCount(),
     ]);
     const items = [
       ...inventoryItems.map((item) => this.inventorySignal(item)),
@@ -821,6 +864,7 @@ export class OperationsService {
       ...returnItems.map((item) => this.returnSignal(item)),
       ...invoiceItems.map((item) => this.invoiceSignal(item)),
       ...stocktakeItems.map((item) => this.stocktakeSignal(item)),
+      ...geoLeadItems.map((item) => this.geoLeadSignal(item)),
     ].filter((s): s is Signal => !!s);
     if (items.length) {
       const tasks = await this.base(actor)
@@ -847,6 +891,7 @@ export class OperationsService {
         inbound_return: returnTotal,
         invoice: invoiceTotal,
         stocktake: stocktakeTotal,
+        geo_lead: geoLeadTotal,
       },
       limit_per_category: 50,
       evaluated_at: now.toISOString(),
@@ -855,7 +900,9 @@ export class OperationsService {
   async triage(actor: Actor, dto: SignalDto) {
     const item = await this.resource(actor, dto.resource_type, dto.resource_id);
     const signal =
-      dto.resource_type === 'inventory'
+      dto.resource_type === 'geo_lead'
+        ? this.geoLeadSignal(item as GeoLead)
+        : dto.resource_type === 'inventory'
         ? this.inventorySignal(item as InventoryItem)
         : dto.resource_type === 'shipment'
           ? this.shipmentSignal(item as Shipment)

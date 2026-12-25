@@ -18,6 +18,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { getAvatarGradient } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { WorkspaceGeoListings } from '@/components/geo-listing-directory';
+import { GeoLeadInbox } from '@/components/geo-lead-inbox';
 
 // ============================================================
 // Types
@@ -573,6 +574,7 @@ export default function WorkspaceGeoPage() {
         </div>
       </section>
 
+      {mode !== 'pick-coordinate' && <GeoLeadInbox />}
       {mode !== 'pick-coordinate' && <WorkspaceGeoListings />}
 
       {/* Controls Bar */}

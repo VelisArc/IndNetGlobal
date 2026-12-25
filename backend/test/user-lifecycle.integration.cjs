@@ -12,6 +12,12 @@ const { Product } = require('../dist/catalog/entities/product.entity');
 const { CompanyProfile } = require('../dist/public-profile/entities/company-profile.entity');
 const { Session } = require('../dist/auth/entities/session.entity');
 const { ApiKey } = require('../dist/auth/entities/api-key.entity');
+const { AuthService } = require('../dist/auth/services/auth.service');
+const { JwtUtil } = require('../dist/utils/jwt.util');
+const { JwtService } = require('@nestjs/jwt');
+const { hashPassword } = require('../dist/utils/hash.util');
+const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
+const { RecentLoginAttemptEntity } = require('../dist/auth/entities/security.entity');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'user_lifecycle' });
@@ -20,9 +26,15 @@ const { ApiKey } = require('../dist/auth/entities/api-key.entity');
     const org = await repo(Organization).save({ name: 'Identity workspace', type: 'Buyer' });
     const other = await repo(Organization).save({ name: 'Other workspace', type: 'Buyer' });
     const makeUser = (email, role) => repo(User).save({ email, role, organization_id: org.id,
-      first_name: 'Test', last_name: 'Member', password_hash: 'unused', status: 'active' });
+      first_name: 'Test', last_name: 'Member', password_hash: 'unused', status: 'active', email_verified: true });
     const owner = await makeUser('owner@example.test', 'workspace_owner');
     const member = await makeUser('member@example.test', 'procurement_manager');
+    await repo(User).update(member.id, { password_hash: await hashPassword('Test-password-123!') });
+    const jwt = new JwtUtil(new JwtService());
+    const auth = new AuthService(repo(User), repo(Organization), repo(Session), {}, {}, {}, {}, {},
+      repo(AuditLog), repo(RecentLoginAttemptEntity), jwt, {}, { isEnabled: async () => false }, {});
+    const firstLogin = await auth.login(member.email, 'Test-password-123!');
+    assert.equal(jwt.verifyAccessToken(firstLogin.tokens.access_token).credential_version, 1);
     const stale = await repo(User).findOneBy({ id: member.id });
     await repo(Session).save({ user_id: member.id, organization_id: org.id, token_hash: 'test' });
     await repo(ApiKey).save({ owner_user_id: member.id, organization_id: org.id, key_scope: 'workspace',
@@ -42,6 +54,11 @@ const { ApiKey } = require('../dist/auth/entities/api-key.entity');
     assert.equal(protectedState.status, 'suspended'); assert.equal(protectedState.credential_version, 2);
     const active = await service.updateUser(member.id, { status: 'active' }, owner.id, org.id, 'owner');
     assert.equal(active.credential_version, 3);
+    await assert.rejects(auth.refreshToken(firstLogin.tokens.refresh_token), /revoked/i);
+    const newLogin = await auth.login(member.email, 'Test-password-123!');
+    assert.equal(jwt.verifyAccessToken(newLogin.tokens.access_token).credential_version, 3);
+    const refreshed = await auth.refreshToken(newLogin.tokens.refresh_token);
+    assert.equal(jwt.verifyAccessToken(refreshed.access_token).credential_version, 3);
     await assert.rejects(service.updateUser(member.id, { status: 'suspended' }, randomUUID(), other.id, 'org_admin'), /not found/i);
     await assert.rejects(service.updateUser(owner.id, { status: 'suspended' }, randomUUID(), org.id, 'owner'), /last active/i);
     await assert.rejects(service.updateUser(owner.id, { role: 'viewer' }, owner.id, org.id, 'owner'), /own role/i);

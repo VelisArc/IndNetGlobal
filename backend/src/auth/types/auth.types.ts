@@ -16,4 +16,5 @@ export interface JwtPayload {
   role: string;
   permissions?: string[];
   session_id?: string;
+  credential_version?: number;
 }

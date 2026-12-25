@@ -36,7 +36,7 @@ export class User {
   @Column({ nullable: true, length: 10 })
   country_code: string;
 
-  @Column({ length: 50, default: 'procurement_manager' })
+  @Column({ length: 50, default: 'procurement_manager', update: false })
   role: string;
 
   @Index()
@@ -56,8 +56,11 @@ export class User {
   @Column({ default: false })
   phone_verified: boolean;
 
-  @Column({ default: 'active', length: 20 })
+  @Column({ default: 'active', length: 20, update: false })
   status: string;
+
+  @Column({ default: 1, update: false })
+  credential_version: number;
 
   @Column({ default: 0 })
   failed_login_attempts: number;

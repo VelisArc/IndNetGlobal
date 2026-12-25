@@ -225,7 +225,7 @@ export class IamController {
       req.user.organization_id,
       req.user.role,
     );
-    return { message: 'User deleted' };
+    return { message: 'User deactivated' };
   }
 
   // ============================================================

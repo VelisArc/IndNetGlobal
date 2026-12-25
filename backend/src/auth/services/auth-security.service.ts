@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan, In } from 'typeorm';
 import { User } from '../../iam/entities/user.entity';
+import { setUserLifecycleStatus } from '../../iam/user-lifecycle';
 import { Organization } from '../../iam/entities/organization.entity';
 import { Session } from '../entities/session.entity';
 import { AuditService } from '../../audit/audit.service';
@@ -1178,10 +1179,10 @@ export class AuthSecurityService {
       'phone',
       'password_hash',
     );
-    await this.userRepo.save(user);
-
-    // Revoke every session/refresh token so outstanding credentials die now.
-    await this.sessionRepo.update({ user_id: userId }, { is_active: false });
+    await this.userRepo.manager.transaction(async manager => {
+      await manager.getRepository(User).save(user);
+      await setUserLifecycleStatus(manager, userId, 'deactivated');
+    });
 
     await this.deviceRepo.delete({ user_id: userId });
     await this.backupCodeRepo.delete({ user_id: userId });

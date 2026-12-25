@@ -12,7 +12,9 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiPut, apiErrorMessage } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth-store';
+import { Modal } from '@/components/ui/modal';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -142,6 +144,13 @@ const initials = (member: Member) =>
 const PAGE_SIZE = 25;
 
 export default function TeamActivityPage() {
+  const actor = useAuthStore(s => s.user);
+  const canManage = !!actor && ['org_admin', 'workspace_owner', 'owner', 'super_admin'].includes(actor.role);
+  const [lifecycleMember, setLifecycleMember] = useState<Member | null>(null);
+  const [lifecycleStatus, setLifecycleStatus] = useState('suspended');
+  const [lifecycleReason, setLifecycleReason] = useState('');
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState('');
   const [tab, setTab] = useState<'members' | 'activity'>('members');
   const [members, setMembers] = useState<Member[]>([]);
   const [summaries, setSummaries] = useState<MemberSummary[]>([]);
@@ -240,6 +249,22 @@ export default function TeamActivityPage() {
     setPage(1);
   };
 
+  const manageMember = (member: Member) => {
+    setLifecycleMember(member);
+    setLifecycleStatus(member.status === 'active' ? 'suspended' : 'active');
+    setLifecycleReason(''); setLifecycleError('');
+  };
+  const saveLifecycle = async () => {
+    if (!lifecycleMember) return;
+    setLifecycleBusy(true); setLifecycleError('');
+    try {
+      await apiPut('/private/iam/users/' + lifecycleMember.id, { status: lifecycleStatus, reason: lifecycleReason.trim() });
+      setLifecycleMember(null); setRefreshKey(k => k + 1);
+      toast.success('Account status updated. Previous credentials were revoked.');
+    } catch (e) { setLifecycleError(apiErrorMessage(e, 'Could not update account status')); }
+    finally { setLifecycleBusy(false); }
+  };
+
   const openMemberActivity = (member: Member) => {
     setSelectedMember(member.id);
     setTab('activity');
@@ -252,6 +277,26 @@ export default function TeamActivityPage() {
   return (
     <div className="w-full space-y-3">
       <Toaster position="top-right" />
+      <Modal isOpen={!!lifecycleMember} onClose={() => !lifecycleBusy && setLifecycleMember(null)} title="Manage member access">
+        <div className="space-y-3 text-sm">
+          <p>{lifecycleMember && memberName(lifecycleMember)} · {lifecycleMember?.email}</p>
+          <label className="block">Account status
+            <select className="mt-1 block w-full border border-slate-300 p-2" value={lifecycleStatus}
+              onChange={e => setLifecycleStatus(e.target.value)}>
+              <option value="active">Active</option><option value="suspended">Suspended</option>
+              <option value="deactivated">Deactivated</option>
+            </select>
+          </label>
+          <p className="text-slate-600">Changing access revokes existing sessions and API keys. Reactivated members must sign in again and create new keys. Historical records remain available.</p>
+          <label className="block">Reason
+            <textarea className="mt-1 block w-full border border-slate-300 p-2" maxLength={500}
+              value={lifecycleReason} onChange={e => setLifecycleReason(e.target.value)} />
+          </label>
+          {lifecycleError && <p role="alert" className="text-red-700">{lifecycleError}</p>}
+          <Button disabled={lifecycleBusy || !lifecycleReason.trim() || lifecycleStatus === lifecycleMember?.status}
+            onClick={() => void saveLifecycle()}>Confirm access change</Button>
+        </div>
+      </Modal>
 
       <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-3 md:flex-row md:items-start md:justify-between">
         <div>
@@ -351,7 +396,7 @@ export default function TeamActivityPage() {
                         <p className="truncate text-[10px] text-slate-500">{member.email}</p>
                       </div>
                     </div>
-                    <div className="text-[11px] text-slate-700">{roleLabel(member.role)}</div>
+                    <div className="text-[11px] text-slate-700">{roleLabel(member.role)} · {roleLabel(member.status || 'active')}</div>
                     <div className="text-[11px] text-slate-500">
                       {member.team?.name || 'Unassigned'}
                     </div>
@@ -366,7 +411,11 @@ export default function TeamActivityPage() {
                     <div className="text-[10px] text-slate-500">
                       {formatWhen(summary?.last_active_at || member.last_login_at)}
                     </div>
-                    <div className="md:text-right">
+                    <div className="flex flex-wrap gap-1 md:justify-end">
+                      {canManage && member.id !== actor?.id &&
+                        (!['owner', 'super_admin', 'workspace_owner'].includes(member.role) || ['owner', 'super_admin'].includes(actor?.role || '')) &&
+                        <button type="button" onClick={() => manageMember(member)}
+                          className="border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600">Manage access</button>}
                       <button
                         type="button"
                         onClick={() => openMemberActivity(member)}

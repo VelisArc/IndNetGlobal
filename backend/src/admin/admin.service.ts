@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, Not, Repository } from 'typeorm';
 import { parsePagination as parsePaginationWindow } from '../utils/validation.util';
 import { User } from '../iam/entities/user.entity';
+import { lockLifecycleUser, setUserLifecycleStatus } from '../iam/user-lifecycle';
 import { Organization } from '../iam/entities/organization.entity';
 import { Team } from '../iam/entities/team.entity';
 import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
@@ -760,21 +761,19 @@ export class AdminService {
       throw new BadRequestException('No updatable fields supplied');
     }
 
-    const before = { role: user.role, status: user.status };
-    Object.assign(user, changes);
-    const saved = await this.userRepo.save(user);
-
-    await this.auditService.log({
-      organization_id: saved.organization_id,
-      actor_user_id: actor.id,
-      action: 'user.admin_update',
-      resource_type: 'user',
-      resource_id: saved.id,
-      metadata: {
-        before,
-        changes,
-        actor_organization_id: actor.organization_id,
-      },
+    const saved = await this.userRepo.manager.transaction(async manager => {
+      const current = await lockLifecycleUser(manager, id);
+      if (!current) throw new NotFoundException('User not found');
+      if ([UserRole.OWNER, UserRole.SUPER_ADMIN, ...PLATFORM_STAFF_ROLES].includes(current.role as any)) {
+        throw new BadRequestException('Platform accounts must be managed from Platform Team');
+      }
+      const before = { role: current.role, status: current.status };
+      const revoked = changes.status !== current.status || changes.status !== 'active'
+        ? await setUserLifecycleStatus(manager, id, changes.status) : null;
+      await this.auditService.log({ organization_id: current.organization_id, actor_user_id: actor.id,
+        action: 'user.admin_update', resource_type: 'user', resource_id: id,
+        metadata: { before, changes, ...revoked, actor_organization_id: actor.organization_id } }, manager);
+      return manager.getRepository(User).findOneByOrFail({ id });
     });
 
     const orgNames = await this.orgNamesFor([saved.organization_id]);
@@ -972,22 +971,15 @@ export class AdminService {
     if (Object.keys(changes).length === 0) {
       throw new BadRequestException('No changes supplied');
     }
-    const before = { role: member.role, status: member.status };
-    Object.assign(member, changes);
-    const saved = await this.userRepo.save(member);
-    if (changes.role !== undefined || changes.status !== undefined) {
-      await this.sessionRepo.update(
-        { user_id: saved.id, is_active: true },
-        { is_active: false },
-      );
-    }
-    await this.auditService.log({
-      organization_id: PLATFORM_ORGANIZATION_ID,
-      actor_user_id: actorId,
-      action: 'platform_team.member_update',
-      resource_type: 'user',
-      resource_id: saved.id,
-      metadata: { before, changes },
+    const saved = await this.userRepo.manager.transaction(async manager => {
+      const current = await lockLifecycleUser(manager, userId);
+      if (!current) throw new NotFoundException('Platform team member not found');
+      const before = { role: current.role, status: current.status };
+      const revoked = await setUserLifecycleStatus(manager, userId, changes.status ?? current.status, changes.role);
+      await this.auditService.log({ organization_id: PLATFORM_ORGANIZATION_ID, actor_user_id: actorId,
+        action: 'platform_team.member_update', resource_type: 'user', resource_id: userId,
+        metadata: { before, changes, ...revoked } }, manager);
+      return manager.getRepository(User).findOneByOrFail({ id: userId });
     });
     return {
       id: saved.id,

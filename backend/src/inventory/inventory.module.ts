@@ -13,6 +13,8 @@ import { AuditModule } from '../audit/audit.module';
 import { InventoryConsistencySubscriber } from './inventory-consistency.subscriber';
 import { InventoryReservationsService } from './inventory-reservations.service';
 import { InventoryReservation, InventoryReservationRelease, InventoryTransfer } from './entities/reservation.entity';
+import { InventoryLotIssue } from './entities/lot-issue.entity';
+import { InventoryLotIssuesService } from './inventory-lot-issues.service';
 
 @Module({
   imports: [
@@ -26,10 +28,11 @@ import { InventoryReservation, InventoryReservationRelease, InventoryTransfer } 
       InventoryReservation,
       InventoryReservationRelease,
       InventoryTransfer,
+      InventoryLotIssue,
     ]),
   ],
   controllers: [InventoryController],
-  providers: [InventoryService, InventoryConsistencySubscriber, InventoryReservationsService],
+  providers: [InventoryService, InventoryConsistencySubscriber, InventoryReservationsService, InventoryLotIssuesService],
   exports: [InventoryService],
 })
 export class InventoryModule {}

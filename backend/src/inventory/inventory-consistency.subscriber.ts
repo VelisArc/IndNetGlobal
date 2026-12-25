@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { DataSource, EntitySubscriberInterface, UpdateEvent } from 'typeorm';
-import { InventoryItem, InventoryMovement } from './entities';
+import { InventoryItem, InventoryLot, InventoryMovement } from './entities';
 import { stockUnits } from '../utils/quantity.util';
 import {
   InboundPlan,
@@ -44,6 +44,14 @@ export class InventoryConsistencySubscriber implements EntitySubscriberInterface
       throw new ConflictException(
         'Stock changed concurrently. Refresh the item and retry.',
       );
+    if (event.entity.quantity_on_hand !== undefined &&
+        stockUnits(event.entity.quantity_on_hand) < stockUnits(current.quantity_on_hand)) {
+      const row = await event.manager.getRepository(InventoryLot).createQueryBuilder('lot')
+        .select('COALESCE(SUM(lot.quantity), 0)', 'quantity').where('lot.item_id = :id', { id: current.id }).getRawOne();
+      if (stockUnits(row.quantity) > stockUnits(event.entity.quantity_on_hand)) {
+        throw new ConflictException('Stock reduction would consume tracked lots. Issue stock from its lot first.');
+      }
+    }
     if (
       event.entity.is_active === false &&
       current.is_active

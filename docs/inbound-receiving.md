@@ -46,10 +46,9 @@ only deliveries can retain supplier lot metadata without creating owned inventor
 Expired stock and future manufacturing dates cannot be accepted. Receipt-specific
 lot rows remain separate even when supplier lot references repeat.
 
-Receipt rows are immutable. This release does not provide retroactive lot
-allocation. Supplier-return recovery is available under the conditions described
-below. Do not use the existing standalone
-lot-create stock-in API merely to annotate stock that was already received.
+Receipt rows are immutable. Retroactive lot allocation is available through the
+receipt workflow described below. Do not use the standalone lot-create stock-in
+API merely to annotate stock that was already received.
 
 Quality rejections can create one linked Operations investigation per incoming
 plan. Overdue incoming plans appear in live Operations exceptions. Supplier
@@ -121,7 +120,7 @@ indexes purchase-order receipt lookups. Existing balances retain their values.
 From an incoming plan's receipt history, a purchasing administrator can assign
 the full accepted quantity of an originally untracked receipt to a new lot.
 The operator must confirm the goods are physically present and record a reason.
-The service checks that enough untracked on-hand stock exists and creates a
+The service checks that enough untracked, unreserved on-hand stock exists and creates a
 separate allocation record without changing aggregate stock or the immutable
 receipt. Receipts with active returns or an original lot cannot be allocated.
 Subsequent returns use the allocated lot and enforce its remaining quantity.
@@ -139,6 +138,11 @@ a UUID `client_request_id`, `lot_number`, `reason` and
 `physical_stock_confirmed: true`, with optional batch and date fields.
 Revocation requires `allocation_id` and `reason`. Reuse the same request UUID
 and payload when retrying placement.
+
+Apply `ReceiptLotEvidenceSafety20261227130000` after the allocation migration.
+PostgreSQL protects allocated receipt evidence and lot identity from changes and
+checks unreserved stock for direct writers. The balance check cannot establish
+physical identity, which the operator must verify.
 
 ### Recovery of dispatched supplier returns
 

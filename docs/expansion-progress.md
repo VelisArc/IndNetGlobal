@@ -75,3 +75,8 @@ Untracked receipts can be assigned to a lot without changing aggregate stock.
 Allocation history, controlled revocation, return-lot enforcement and
 PostgreSQL safeguards preserve receipt provenance. See
 [inbound receiving](inbound-receiving.md).
+
+### Outbound lot issues
+
+Inventory supports audited lot-specific issues and confirmed reversals.
+Stock reductions protect tracked lots. See [inventory lot issues](inventory-lot-issues.md).

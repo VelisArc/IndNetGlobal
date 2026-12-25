@@ -7,6 +7,7 @@ const { OperationSchedule, OperationScheduleEvent } = require('../dist/operation
 const { OperationTask, OperationTaskEvent } = require('../dist/operations/entities/operation-task.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
 const { User } = require('../dist/iam/entities/user.entity');
+const { setUserLifecycleStatus } = require('../dist/iam/user-lifecycle');
 const { Notification } = require('../dist/notifications/entities/notification.entity');
 const { dueScheduleWindow } = require('../dist/operations/schedule-calendar');
 
@@ -47,7 +48,7 @@ const { dueScheduleWindow } = require('../dist/operations/schedule-calendar');
     const current = await repo(OperationSchedule).findOneBy({ id: schedule.id });
     assert.equal(new Date(current.next_due_at).toISOString(), '2026-04-30T09:00:00.000Z');
     await assert.rejects(service.update(actor, schedule.id, { ...dto, version: schedule.version, enabled: false }), /changed/);
-    await repo(User).update(assignee.id, { status: 'inactive' });
+    await db.transaction(manager => setUserLifecycleStatus(manager, assignee.id, 'suspended'));
     assert.equal(await service.generate(schedule.id, org.id, new Date('2026-04-30T10:00:00Z')), false);
     const paused = await repo(OperationSchedule).findOneBy({ id: schedule.id });
     assert.equal(paused.enabled, false); assert.equal(paused.last_error, 'assignee_inactive');

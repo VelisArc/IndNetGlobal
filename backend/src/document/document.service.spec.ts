@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
 import { DocumentService } from './document.service';
+import { DocumentHold } from './entities/document-hold.entity';
 import {
   Document,
   DocumentVersion,
@@ -93,6 +94,15 @@ describe('DocumentService', () => {
       status: 'active',
     };
     docRepo.findOne.mockResolvedValueOnce(existing);
+    const documentQuery = { where: jest.fn().mockReturnThis(), getOne: docRepo.findOne };
+    docRepo.createQueryBuilder = jest.fn(() => documentQuery);
+    const holdQuery = { where: jest.fn().mockReturnThis(), getCount: jest.fn(async () => 0) };
+    const manager = {
+      connection: { options: { type: 'sqlite' } },
+      getRepository: (entity: any) => entity === DocumentHold
+        ? { createQueryBuilder: () => holdQuery } : docRepo,
+    };
+    docRepo.manager = { transaction: async (fn: any) => fn(manager) };
 
     const res = await service.deleteDocument('org-1', 'doc-1', 'user-1');
 

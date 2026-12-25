@@ -47,7 +47,8 @@ Expired stock and future manufacturing dates cannot be accepted. Receipt-specifi
 lot rows remain separate even when supplier lot references repeat.
 
 Receipt rows are immutable. This release does not provide retroactive lot
-allocation or supplier-return stock reversals. Do not use the existing standalone
+allocation. Supplier-return recovery is available under the conditions described
+below. Do not use the existing standalone
 lot-create stock-in API merely to annotate stock that was already received.
 
 Quality rejections can create one linked Operations investigation per incoming
@@ -115,4 +116,17 @@ them. Legacy invoices without order line references require manual review.
 
 The PostgreSQL migration widens invoice balances to two decimal places and
 indexes purchase-order receipt lookups. Existing balances retain their values.
-Supplier return reversals and retrospective stock reconciliation remain separate workflows.
+### Recovery of dispatched supplier returns
+
+When a supplier sends the full quantity back in usable condition, an authorized
+workspace member can record recovery from the return detail panel. The member
+must confirm physical receipt and that no credit was issued, and provide a
+reason. `POST /private/inbound/returns/:id/recover` accepts the current version
+and both confirmations. Recovery records a compensating stock movement and
+history, restores the original lot and any reopened commitment and PO line,
+and waives an unissued credit claim. Retries do not restore stock twice.
+
+Recovery is limited to dispatched or acknowledged supplier returns. Linked
+credit notes, expired or missing lots, closed purchase orders, cancelled plans,
+and replacement quantities already consumed require reconciliation first.
+Partial physical recoveries are not supported by this operation.

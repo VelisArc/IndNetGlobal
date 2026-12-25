@@ -234,6 +234,13 @@ export class CancelReturnDto {
   @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
 }
 
+export class RecoverReturnDto {
+  @IsInt() @Min(1) version: number;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
+  @IsBoolean() physical_return_confirmed: boolean;
+  @IsBoolean() no_credit_confirmed: boolean;
+}
+
 export class ReturnQueryDto {
   @IsOptional() @IsIn(RETURN_STATUSES) status?: InboundReturnStatus;
   @IsOptional() @IsIn(RETURN_CREDIT_STATUSES) credit_status?: ReturnCreditStatus;

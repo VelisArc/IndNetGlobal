@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -21,6 +22,7 @@ import {
   DocumentSignatureRequest,
 } from './entities';
 import * as crypto from 'crypto';
+import { DocumentHold } from './entities/document-hold.entity';
 import {
   requireFields,
   requireNumber,
@@ -118,23 +120,25 @@ export class DocumentService {
     docId: string,
     actorId?: string,
   ): Promise<{ message: string }> {
-    const doc = await this.docRepo.findOne({
-      where: { id: docId, organization_id: orgId },
+    if (!orgId) throw new BadRequestException('Workspace required');
+    await this.docRepo.manager.transaction(async manager => {
+      const query = manager.getRepository(Document).createQueryBuilder('d')
+        .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
+      if (manager.connection.options.type === 'postgres') query.setLock('pessimistic_write');
+      const doc = await query.getOne();
+      if (!doc) throw new NotFoundException('Document not found');
+      const held = await manager.getRepository(DocumentHold).createQueryBuilder('h')
+        .where('h.document_id = :docId AND h.organization_id = :orgId AND h.released_at IS NULL', { docId, orgId })
+        .getCount();
+      if (held) throw new ConflictException('Document has active legal holds');
+      doc.is_active = false;
+      doc.status = 'deleted';
+      await manager.getRepository(Document).save(doc);
+      if (actorId) await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId, action: 'document.delete',
+        resource_type: 'document', resource_id: docId,
+      }, manager);
     });
-    if (!doc) throw new NotFoundException('Document not found');
-    doc.is_active = false;
-    doc.status = 'deleted';
-    await this.docRepo.save(doc);
-
-    if (actorId) {
-      await this.auditService.log({
-        organization_id: orgId,
-        actor_user_id: actorId,
-        action: 'document.delete',
-        resource_type: 'document',
-        resource_id: docId,
-      });
-    }
 
     return { message: 'Document deleted' };
   }
@@ -907,7 +911,7 @@ export class DocumentService {
     retentionDays: number,
   ): Promise<{ deleted: number; archived: number }> {
     const days = Number(retentionDays);
-    if (!Number.isFinite(days) || days < 1 || days > 3650) {
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
       throw new BadRequestException(
         'retention_days must be a whole number between 1 and 3650',
       );
@@ -925,6 +929,7 @@ export class DocumentService {
       .where('organization_id = :orgId', { orgId })
       .andWhere('created_at < :cutoff', { cutoff: deleteCutoff })
       .andWhere("status <> 'deleted'")
+      .andWhere('NOT EXISTS (SELECT 1 FROM document_holds h WHERE h.document_id = documents.id AND h.released_at IS NULL)')
       .execute();
 
     const archivedResult = await this.docRepo
@@ -935,6 +940,7 @@ export class DocumentService {
       .andWhere('created_at >= :deleteCutoff', { deleteCutoff })
       .andWhere('created_at < :archiveCutoff', { archiveCutoff })
       .andWhere("status NOT IN ('deleted', 'archived')")
+      .andWhere('NOT EXISTS (SELECT 1 FROM document_holds h WHERE h.document_id = documents.id AND h.released_at IS NULL)')
       .execute();
 
     return {

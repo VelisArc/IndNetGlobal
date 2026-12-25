@@ -64,6 +64,8 @@ jobs:
       - run: node test/compliance-notifications.integration.cjs
       - run: node test/stock-control.integration.cjs
       - run: node test/inbound.integration.cjs
+      - run: node test/inbound-returns.integration.cjs
+      - run: node test/document-holds.integration.cjs
       - run: node test/purchase-match.integration.cjs
       - name: PostgreSQL receiving, discovery and invoice reconciliation
         run: |
@@ -78,6 +80,8 @@ jobs:
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/assistant-signals.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-delivery-history.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound-returns.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/document-holds.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/discovery.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo-workflow.integration.cjs

@@ -31,6 +31,7 @@ import {
   InboundQueryDto,
   ItemQueryDto,
   ReceiveInboundDto,
+  RecoverReturnDto,
   ReturnQueryDto,
   SourceQueryDto,
   UpdateInboundDto,
@@ -257,6 +258,14 @@ export class InboundController {
     @Body() dto: CancelReturnDto,
   ) {
     return this.returns.cancel(req.user, id, dto);
+  }
+
+  @Post('returns/:id/recover') @Roles(...WRITE) recoverReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RecoverReturnDto,
+  ) {
+    return this.returns.recover(req.user, id, dto);
   }
   @Post('returns/:id/task') @Roles(...WRITE) returnTask(
     @Req() req: any,

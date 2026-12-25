@@ -13,6 +13,8 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
+import { useAuthStore } from '@/stores/auth-store';
+import { DocumentHoldManager, HoldDocument } from '@/components/document-hold-manager';
 import { ComplianceChecklists } from '@/components/compliance-checklists';
 
 const tabs = [
@@ -34,6 +36,9 @@ interface Document {
 }
 
 export default function DocumentsPage() {
+  const role = useAuthStore(state => state.user?.role);
+  const canManageHolds = ['owner', 'workspace_owner', 'org_admin'].includes(role || '');
+  const [holdDocument, setHoldDocument] = useState<HoldDocument | null>(null);
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
@@ -225,6 +230,7 @@ export default function DocumentsPage() {
 
       <ComplianceChecklists />
 
+      {canManageHolds && <DocumentHoldManager selected={holdDocument} onSelect={setHoldDocument} />}
       <Card variant="premium" className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
@@ -329,14 +335,23 @@ export default function DocumentsPage() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    title="Legal holds"
+                    onClick={() => setHoldDocument({ id: doc.id, name: doc.name })}
+                    className={canManageHolds ? '' : 'hidden'}
+                  >
+                    <Shield className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     title="Delete"
                     onClick={async () => {
                       try {
                         await apiDelete(`/private/documents/${doc.id}`);
                         toast.success('Deleted');
                         fetchDocs();
-                      } catch {
-                        toast.error('Failed to delete document');
+                      } catch (error) {
+                        toast.error(apiErrorMessage(error, 'Failed to delete document'));
                       }
                     }}
                   >

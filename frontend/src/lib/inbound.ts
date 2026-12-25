@@ -52,7 +52,8 @@ export type InboundReturnStatus =
   | "acknowledged"
   | "credited"
   | "closed"
-  | "cancelled";
+  | "cancelled"
+  | "recovered";
 export type InboundReturnType = "supplier_return" | "receipt_reversal";
 export type ReturnReasonCategory =
   | "damaged"

@@ -24,7 +24,9 @@ associations and invalid-state attributes; no formal accessibility audit is clai
 Known boundaries: direct adjustments retain their documented existing behavior;
 incoming plans are explicitly created, not inferred from all historical orders.
 Supplier names without a PO/profile link are not guessed. Lot tracking is optional
-at receipt time; retroactive lot allocation and return reversals are not implemented.
+at receipt time; retroactive lot allocation is not implemented. Dispatched or
+acknowledged supplier returns can be recovered before credit is issued, with
+physical-return confirmation and stock, lot and commitment checks.
 No certification, load-test coverage or signed-in browser QA is claimed.
 
 Current production contract: [release and recovery procedures](production-release.md).
@@ -34,11 +36,9 @@ uploaded file bytes need a separate backup policy. CI/CD runs in
 zero-downtime deployment to the OCI VM and Cloudflare Worker. No full-project
 certification is claimed.
 
-Next valuable frontier: connect immutable inbound receipts to the existing invoice/
-three-way-match machinery; implement controlled supplier returns and receipt
-reversals with lot/reservation safety; extend bulk import/export contracts where
-actual customer workflows justify them. Preserve receiving idempotency and tenant
-boundaries throughout those extensions.
+Next valuable frontier: support controlled retroactive lot allocation while
+preserving inventory and receipt provenance, and extend bulk contracts where
+actual customer workflows justify them.
 
 ## Scheduled job visibility
 
@@ -61,3 +61,11 @@ Signature submission uses a conditional update to prevent duplicate signing.
 The deployment installs a daily checksum-verified file backup service with
 isolated restore and optional separate-filesystem replication. See
 [private runtime file recovery](file-backups.md) for configuration and limits.
+
+### Document legal holds and supplier return recovery
+
+Independent document holds protect against manual and retention deletion, with
+audited placement and release, workspace management and PostgreSQL safeguards.
+See [document legal holds](document-legal-holds.md). Supplier return recovery
+restores confirmed physical stock and eligible purchase commitments before
+credit issuance, with an immutable movement and return history.

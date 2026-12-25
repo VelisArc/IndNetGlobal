@@ -15,6 +15,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { NotificationService } from './services/notification.service';
+import { NotificationDeliveryWorker } from './services/notification-delivery-worker.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -30,7 +31,25 @@ import {
 @Controller('api/v1/private/notifications')
 @UseGuards(JwtAuthGuard)
 export class NotificationController {
-  constructor(private readonly notificationService: NotificationService) {}
+  constructor(
+    private readonly notificationService: NotificationService,
+    private readonly deliveryWorker: NotificationDeliveryWorker,
+  ) {}
+
+  @Get('delivery-queue')
+  @UseGuards(OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.WORKSPACE_OWNER)
+  async getDeliveryQueue(@Req() req: any, @Query('page') page?: string, @Query('limit') limit?: string) {
+    const paging = parsePagination({ page, limit }, { defaultLimit: 20, maxLimit: 100 });
+    return this.deliveryWorker.listForWorkspace(req.user.organization_id, paging.page, paging.limit);
+  }
+
+  @Post('delivery-queue/:id/retry')
+  @UseGuards(OrgScopeGuard, RolesGuard)
+  @Roles(Role.ORG_ADMIN, Role.WORKSPACE_OWNER)
+  async retryDelivery(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.deliveryWorker.retryFailed(req.user.organization_id, id, req.user.id);
+  }
 
   @Get()
   async getNotifications(@Query() query: any, @Req() req: any) {

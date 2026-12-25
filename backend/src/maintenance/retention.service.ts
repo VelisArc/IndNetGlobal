@@ -6,11 +6,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JobHealthService } from '../observability/job-health.service';
-import { LessThan, Repository } from 'typeorm';
+import { In, LessThan, Repository } from 'typeorm';
 import { Session } from '../auth/entities/session.entity';
 import { PasswordReset } from '../auth/entities/password-reset.entity';
 import { EmailVerification } from '../auth/entities/email-verification.entity';
 import { NotificationDeliveryLog } from '../notifications/entities/notification-delivery-log.entity';
+import { NotificationDeliveryJob } from '../notifications/entities/notification-delivery-job.entity';
 
 const DAY_MS = 86_400_000;
 
@@ -21,7 +22,7 @@ const DAY_MS = 86_400_000;
  *  - sessions: inactive *and* expired for more than 7 days,
  *  - password resets: expired for more than 1 day,
  *  - email verifications: expired for more than 1 day,
- *  - delivery logs: older than 90 days (audit_logs are never pruned).
+ *  - delivery logs and completed jobs: older than 90 days (audit_logs are never pruned).
  *
  * The sweep runs once shortly after boot and then once a day. Timers are
  * unref'd so tests and one-off CLI runs are not kept alive by them.
@@ -43,6 +44,8 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     private readonly verificationRepo: Repository<EmailVerification>,
     @InjectRepository(NotificationDeliveryLog)
     private readonly deliveryLogRepo: Repository<NotificationDeliveryLog>,
+    @InjectRepository(NotificationDeliveryJob)
+    private readonly deliveryJobRepo: Repository<NotificationDeliveryJob>,
   ) {}
 
   onModuleInit(): void {
@@ -62,8 +65,9 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
     password_resets: number;
     email_verifications: number;
     delivery_logs: number;
+    delivery_jobs: number;
   }> {
-    const result = { sessions: 0, password_resets: 0, email_verifications: 0, delivery_logs: 0 };
+    const result = { sessions: 0, password_resets: 0, email_verifications: 0, delivery_logs: 0, delivery_jobs: 0 };
     if (this.running) return result;
     this.running = true;
     const cutoff = (days: number) => new Date(now.getTime() - days * DAY_MS);
@@ -79,6 +83,9 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
       await sweep('password_resets', () => this.resetRepo.delete({ expires_at: LessThan(cutoff(1)) }));
       await sweep('email_verifications', () => this.verificationRepo.delete({ expires_at: LessThan(cutoff(1)) }));
       await sweep('delivery_logs', () => this.deliveryLogRepo.delete({ created_at: LessThan(cutoff(90)) }));
+      await sweep('delivery_jobs', () => this.deliveryJobRepo.delete({
+        status: In(['sent', 'skipped', 'failed']), completed_at: LessThan(cutoff(90)),
+      }));
       if (Object.values(result).some((count) => count > 0)) {
         this.logger.log('Retention sweep removed ' + JSON.stringify(result));
       }

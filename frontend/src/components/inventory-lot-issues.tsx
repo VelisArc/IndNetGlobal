@@ -8,8 +8,10 @@ import { inventoryRequestId } from "@/components/inventory-reservations";
 
 type Lot = { id: string; lot_number: string; batch_number: string | null; quantity: number | string; expiry_date: string | null };
 type Issue = { id: string; lot_number: string; quantity: number | string; reference: string; reason: string;
-  created_at: string; reversed_at: string | null; reversal_reason: string | null };
+  created_at: string; reversed_at: string | null; reversal_reason: string | null; reservation_reference: string | null };
 type History = { items: Issue[]; total: number; page: number };
+type Reservation = { id: string; reference: string; reference_type: string; quantity: number | string; released_quantity: number | string };
+type Reservations = { reservations: Reservation[]; total: number };
 type Trace = {
   lot: Lot; receipts: { id: string; delivery_reference: string; quantity: number | string }[]; receipt_count: number;
   allocations: { id: string; receipt_id: string; delivery_reference: string; revoked_at: string | null }[]; allocation_count: number;
@@ -24,7 +26,10 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
   const [lots, setLots] = useState<Lot[]>([]);
   const [history, setHistory] = useState<History | null>(null);
   const [page, setPage] = useState(1);
-  const [form, setForm] = useState({ lot_id: "", quantity: "", reference: "", reason: "" });
+  const [form, setForm] = useState({ lot_id: "", reservation_id: "", quantity: "", reference: "", reason: "" });
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [reservationPage, setReservationPage] = useState(1);
+  const [reservationTotal, setReservationTotal] = useState(0);
   const [reverseId, setReverseId] = useState<string | null>(null);
   const [reverseReason, setReverseReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -34,21 +39,32 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
   const [trace, setTrace] = useState<Trace | null>(null);
   const request = useRef("");
   const load = useCallback(async () => {
-    const [available, rows] = await Promise.all([
+    const [available, rows, ledger] = await Promise.all([
       apiGet<Lot[]>(base + "/lots"), apiGet<History>(base + "/lot-issues", { page }),
+      apiGet<Reservations>(base + "/reservations", { page: 1 }),
     ]);
-    setLots(available); setHistory(rows);
+    setLots(available); setHistory(rows); setReservations(ledger.reservations);
+    setReservationPage(1); setReservationTotal(ledger.total);
   }, [base, page]);
   useEffect(() => { void load().catch(e => setError(apiErrorMessage(e, "Could not load lot records"))); }, [load]);
   function change(field: keyof typeof form, value: string) {
     setForm(f => ({ ...f, [field]: value })); request.current = "";
   }
+  async function moreReservations() {
+    setBusy(true); setError("");
+    try {
+      const next = await apiGet<Reservations>(base + "/reservations", { page: reservationPage + 1 });
+      setReservations(rows => [...rows, ...next.reservations]); setReservationPage(p => p + 1); setReservationTotal(next.total);
+    } catch (e) { setError(apiErrorMessage(e, "Could not load reservations")); }
+    finally { setBusy(false); }
+  }
   async function issue(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
       request.current ||= inventoryRequestId();
-      await apiPost(base + "/lot-issues", { ...form, quantity: Number(form.quantity), client_request_id: request.current });
-      request.current = ""; setForm({ lot_id: "", quantity: "", reference: "", reason: "" });
+      await apiPost(base + "/lot-issues", { ...form, reservation_id: form.reservation_id || undefined,
+        quantity: Number(form.quantity), client_request_id: request.current });
+      request.current = ""; setForm({ lot_id: "", reservation_id: "", quantity: "", reference: "", reason: "" });
       await load(); onChange();
     } catch (err) { setError(apiErrorMessage(err, "Could not issue lot stock")); }
     finally { setBusy(false); }
@@ -72,7 +88,7 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
     .sort((a, b) => (a.expiry_date || "9999").localeCompare(b.expiry_date || "9999"));
   return <Modal isOpen onClose={() => !busy && onClose()} title={"Lot issues · " + item.name} size="lg">
     <div className="space-y-5">
-      <p className="text-sm text-text-muted">Issue unreserved stock from a specific lot. Lots are listed by earliest expiry first.</p>
+      <p className="text-sm text-text-muted">Issue stock from a specific lot, optionally fulfilling a reservation. Lots are listed by earliest expiry first.</p>
       <form onSubmit={issue} className="space-y-3">
         <label className="block text-sm font-medium">Lot
           <select className="mt-1 block w-full border border-border p-2" required value={form.lot_id}
@@ -81,6 +97,16 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
             {eligible.map(l => <option key={l.id} value={l.id}>{l.lot_number} · {Number(l.quantity)} units{l.expiry_date ? " · " + l.expiry_date.slice(0, 10) : ""}</option>)}
           </select>
         </label>
+        <label className="block text-sm font-medium">Reservation
+          <select className="mt-1 block w-full border border-border p-2" value={form.reservation_id}
+            onChange={e => change("reservation_id", e.target.value)}>
+            <option value="">Use unreserved stock</option>
+            {reservations.filter(r => Number(r.quantity) > Number(r.released_quantity)).map(r =>
+              <option key={r.id} value={r.id}>{r.reference} · {r.reference_type} · {Math.round((Number(r.quantity) - Number(r.released_quantity)) * 10000) / 10000} remaining</option>)}
+          </select>
+        </label>
+        {reservationPage * 25 < reservationTotal && <Button type="button" size="sm" variant="outline" disabled={busy}
+          onClick={() => void moreReservations()}>Load more reservations</Button>}
         <Input label="Quantity" type="number" min="0.0001" step="0.0001" required value={form.quantity} onChange={e => change("quantity", e.target.value)} />
         <Input label="Dispatch or issue reference" maxLength={200} required value={form.reference} onChange={e => change("reference", e.target.value)} />
         <Input label="Issue reason" minLength={3} maxLength={2000} required value={form.reason} onChange={e => change("reason", e.target.value)} />
@@ -116,6 +142,7 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
         {history?.items.map(i => <article key={i.id} className="border border-border p-3 text-sm">
           <p className="font-semibold">{i.lot_number} · {Number(i.quantity)} units · {i.reference}</p>
           <p>{new Date(i.created_at).toLocaleString()} · {i.reason}</p>
+          {i.reservation_reference && <p>Reservation · {i.reservation_reference}</p>}
           {i.reversed_at ? <p>Reversed · {i.reversal_reason}</p> : reverseId === i.id ?
             <form className="mt-3 space-y-2" onSubmit={reverse}>
               <Input label="Reversal reason" minLength={3} maxLength={2000} required value={reverseReason} onChange={e => setReverseReason(e.target.value)} />

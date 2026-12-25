@@ -80,3 +80,5 @@ PostgreSQL safeguards preserve receipt provenance. See
 
 Inventory supports audited lot-specific issues and confirmed reversals.
 Stock reductions protect tracked lots. See [inventory lot issues](inventory-lot-issues.md).
+Lot issues can fulfill a specific reservation and restore that reservation on
+reversal. Reservation history includes the corresponding fulfillment records.

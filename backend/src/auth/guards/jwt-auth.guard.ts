@@ -189,6 +189,9 @@ export class JwtAuthGuard implements CanActivate {
       if (user.status !== 'active') {
         throw new UnauthorizedException('User account is not active');
       }
+      if ((payload.credential_version ?? 1) !== (user.credential_version ?? 1)) {
+        throw new UnauthorizedException('Account credentials have been revoked');
+      }
 
       if (
         user.organization &&

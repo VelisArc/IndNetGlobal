@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { EntityManager } from 'typeorm';
-import { GatewayOrderEntity } from './entities';
+import { GatewayOrderEntity, PaymentTransaction } from './entities';
 import { GatewayRefund, GatewayRefundStatus } from './entities/gateway-refund.entity';
 import { invoiceCents } from './invoice-money';
 import { coordinatedTransaction } from '../utils/database-transaction';
@@ -84,6 +84,13 @@ export class GatewayRefundLedger {
       const repo = manager.getRepository(GatewayRefund);
       const refund = await repo.findOneBy({ id: refundId, organization_id: org, gateway_order_id: order.id });
       if (!refund) throw new NotFoundException('Refund not found');
+      // A signed provider notification may arrive before the initiating HTTP call returns.
+      if (!change.evidence && refund.reconciled_by === 'provider:razorpay' &&
+          ['processed', 'failed'].includes(refund.status)) {
+        if (change.providerId && refund.provider_refund_id !== change.providerId)
+          throw new ConflictException('Provider refund identity changed');
+        return refund;
+      }
       const manual = Boolean(change.evidence);
       if (manual) {
         if (!['processed', 'failed'].includes(change.status) || !change.actor)
@@ -110,6 +117,66 @@ export class GatewayRefundLedger {
         await manager.getRepository(GatewayOrderEntity).update(order.id, { status: 'refunded' });
       }
       return refund;
+    });
+  }
+
+  /** Apply a verified Razorpay refund notification using provider and local identities. */
+  async settleRazorpay(input: { orderId: string; paymentId: string; refundId: string; localId?: string;
+    amount: number; currency: string; status: 'processed' | 'failed' },
+    audit?: (manager: EntityManager, org: string, refundId: string) => Promise<unknown>) {
+    return this.transaction(async manager => {
+      const orders = await manager.getRepository(GatewayOrderEntity).find({
+        where: { order_id: input.orderId, provider: 'razorpay' }, take: 2,
+      });
+      if (!orders.length) return { matched: false, changed: false };
+      if (orders.length !== 1) throw new ConflictException('Ambiguous gateway order');
+      const order = await this.lockOrder(manager, orders[0].organization_id, input.orderId);
+      const repo = manager.getRepository(GatewayRefund);
+      const byProvider = await repo.findOneBy({ gateway_order_id: order.id, provider_refund_id: input.refundId });
+      const byLocal = input.localId ? await repo.findOneBy({ id: input.localId, gateway_order_id: order.id }) : null;
+      if (byProvider && byLocal && byProvider.id !== byLocal.id) throw new ConflictException('Conflicting refund identities');
+      const refund = byProvider || byLocal;
+      if (!refund) return { matched: false, changed: false };
+      const cents = invoiceCents(refund.amount);
+      if (refund.provider !== 'razorpay' || order.metadata?.captured_payment_id !== input.paymentId ||
+          refund.currency.toUpperCase() !== input.currency.toUpperCase() || cents === undefined ||
+          cents !== BigInt(input.amount) || (refund.provider_refund_id && refund.provider_refund_id !== input.refundId))
+        throw new ConflictException('Provider refund details do not match the ledger');
+      if (['processed', 'failed'].includes(refund.status)) {
+        if (refund.status !== input.status) throw new ConflictException('Conflicting final refund outcome');
+        return { matched: true, changed: false };
+      }
+      refund.status = input.status; refund.provider_refund_id = input.refundId;
+      refund.reconciled_by = 'provider:razorpay'; refund.reconciled_at = new Date();
+      refund.reconciliation_evidence = 'Razorpay signed refund.' + input.status + ' ' + input.refundId;
+      await repo.save(refund);
+      const entries = await repo.findBy({ gateway_order_id: order.id });
+      const processed = entries.filter(row => row.status === 'processed')
+        .reduce((sum, row) => sum + (invoiceCents(row.amount) ?? 0n), this.legacyCents(order, true));
+      const total = invoiceCents(order.amount);
+      if (total !== undefined && processed >= total)
+        await manager.getRepository(GatewayOrderEntity).update(order.id, { status: 'refunded' });
+      // Synchronize an already-linked finance refund and its original payment.
+      const finance = manager.getRepository(PaymentTransaction);
+      const linked = await finance.findOneBy({ organization_id: order.organization_id, gateway_refund_id: refund.id });
+      if (linked && linked.reference_transaction_id) {
+        const lock = await finance.createQueryBuilder().update().set({ status: () => '"status"' })
+          .where('id = :id AND organization_id = :org', { id: linked.reference_transaction_id, org: order.organization_id }).execute();
+        if (!lock.affected) throw new ConflictException('Original finance payment is missing');
+        linked.status = input.status === 'processed' ? 'completed' : 'failed';
+        await finance.save(linked);
+        const original = await finance.findOneByOrFail({ id: linked.reference_transaction_id, organization_id: order.organization_id });
+        const rows = await finance.findBy({ reference_transaction_id: original.id, transaction_type: 'refund' });
+        const completed = rows.filter(row => row.status === 'completed')
+          .reduce((sum, row) => sum + (invoiceCents(Math.abs(Number(row.amount))) ?? 0n), 0n);
+        const paid = invoiceCents(original.amount);
+        if (paid !== undefined && completed > 0n) {
+          original.status = completed >= paid ? 'refunded' : 'partial';
+          await finance.save(original);
+        }
+      }
+      if (audit) await audit(manager, order.organization_id, refund.id);
+      return { matched: true, changed: true, org: order.organization_id, refundId: refund.id };
     });
   }
 

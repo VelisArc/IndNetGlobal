@@ -704,7 +704,7 @@ export class ChatService {
         'p.conversation_id = m.conversation_id AND p.user_id = :userId AND p.is_active = :active',
         { userId, active: true })
       .select('m.conversation_id', 'conversation_id').addSelect('COUNT(*)', 'unread_count')
-      .where('m.sender_id != :userId', { userId })
+      .where('m.sender_id != :senderId', { senderId: userId })
       .andWhere('m.is_deleted = :deleted', { deleted: false })
       .andWhere('(p.last_read_at IS NULL OR m.created_at > p.last_read_at OR ' +
         '(m.created_at = p.last_read_at AND p.last_read_message_id IS NOT NULL AND m.id > p.last_read_message_id))')

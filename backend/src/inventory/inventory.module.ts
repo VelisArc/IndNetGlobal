@@ -15,6 +15,7 @@ import { InventoryReservationsService } from './inventory-reservations.service';
 import { InventoryReservation, InventoryReservationRelease, InventoryTransfer } from './entities/reservation.entity';
 import { InventoryLotIssue } from './entities/lot-issue.entity';
 import { InventoryLotIssuesService } from './inventory-lot-issues.service';
+import { InventoryTransferLot } from './entities/transfer-lot.entity';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { InventoryLotIssuesService } from './inventory-lot-issues.service';
       InventoryReservationRelease,
       InventoryTransfer,
       InventoryLotIssue,
+      InventoryTransferLot,
     ]),
   ],
   controllers: [InventoryController],

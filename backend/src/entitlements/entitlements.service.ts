@@ -9,6 +9,7 @@ import { Document } from '../document/entities';
 import { ProductImage } from '../catalog/entities/product-image.entity';
 import { Invitation } from '../auth/entities/invitation.entity';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
+import { workspaceStorageMb } from './workspace-storage';
 
 interface PlanLimits {
   max_products: number;
@@ -150,29 +151,14 @@ export class EntitlementsService {
   async assertStorageAvailable(
     orgId: string,
     additionalMb: number,
+    manager?: EntityManager,
   ): Promise<void> {
-    const { plan, limits } = await this.resolve(orgId);
+    if (!Number.isFinite(additionalMb) || additionalMb < 0)
+      throw new ForbiddenException('Invalid storage amount');
+    const { plan, limits } = await this.resolve(orgId, manager);
     const limitMb = limits.max_storage_mb;
     if (limitMb === -1 || !additionalMb || additionalMb <= 0) return;
-    const [documents, images] = await Promise.all([
-      this.documentRepo
-        .createQueryBuilder('doc')
-        .select('COALESCE(SUM(doc.file_size_mb), 0)', 'used')
-        .where('doc.organization_id = :orgId', { orgId })
-        .andWhere('doc.is_active = true')
-        .getRawOne<{ used: string }>(),
-      this.productImageRepo
-        .createQueryBuilder('image')
-        .innerJoin('image.product', 'product')
-        .select('COALESCE(SUM(image.size_bytes), 0)', 'bytes')
-        .where('product.organization_id = :orgId', { orgId })
-        .andWhere('product.is_active = true')
-        .andWhere('image.is_active = true')
-        .getRawOne<{ bytes: string }>(),
-    ]);
-    // Storage is documents plus listing images, matching subscription usage.
-    const usedMb =
-      Number(documents?.used || 0) + Number(images?.bytes || 0) / 1_048_576;
+    const usedMb = await workspaceStorageMb(manager || this.documentRepo.manager, orgId);
     if (usedMb + additionalMb > limitMb) {
       throw new ForbiddenException(
         `The ${plan} plan includes ${limitMb} MB of document storage (${usedMb.toFixed(1)} MB used). Delete files or upgrade your plan.`,

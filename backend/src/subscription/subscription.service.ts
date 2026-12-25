@@ -35,6 +35,7 @@ import {
 } from '../utils/validation.util';
 import { PLAN_FEATURES, PLAN_LIMITS } from './plan-catalog';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
+import { workspaceStorageMb } from '../entitlements/workspace-storage';
 
 function inquiryRequestHash(value: unknown): string {
   const canonical = (item: any): any => {
@@ -1526,6 +1527,12 @@ export class SubscriptionService implements OnModuleInit {
       throw new BadRequestException('Invalid Razorpay webhook payload');
     }
 
+    // Refunds have their own durable ledger and idempotent final-state handling.
+    if (payload?.event === 'refund.processed' || payload?.event === 'refund.failed') {
+      await this.paymentGatewayService.handleVerifiedRazorpayRefund(payload);
+      return { received: true };
+    }
+
     const payment = payload?.payload?.payment?.entity;
     const orderId = payment?.order_id;
     const orgId = payment?.notes?.org_id;
@@ -2300,7 +2307,7 @@ export class SubscriptionService implements OnModuleInit {
     const sub = await this.getSubscription(orgId);
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const [products, teamMembers, inquiries, documents, images] =
+    const [products, teamMembers, inquiries, storageMb] =
       await Promise.all([
         this.productRepo.count({
           where: { organization_id: orgId, is_active: true },
@@ -2313,24 +2320,8 @@ export class SubscriptionService implements OnModuleInit {
           .where('inquiry.buyer_org_id = :orgId', { orgId })
           .andWhere('inquiry.created_at >= :monthStart', { monthStart })
           .getCount(),
-        this.documentRepo
-          .createQueryBuilder('doc')
-          .select('COALESCE(SUM(doc.file_size_mb), 0)', 'used')
-          .where('doc.organization_id = :orgId', { orgId })
-          .andWhere('doc.is_active = true')
-          .getRawOne<{ used: string }>(),
-        this.productImageRepo
-          .createQueryBuilder('image')
-          .innerJoin('image.product', 'product')
-          .select('COALESCE(SUM(image.size_bytes), 0)', 'bytes')
-          .where('product.organization_id = :orgId', { orgId })
-          .andWhere('product.is_active = :active', { active: true })
-          .andWhere('image.is_active = :imageActive', { imageActive: true })
-          .getRawOne<{ bytes: string }>(),
+        workspaceStorageMb(this.documentRepo.manager, orgId),
       ]);
-    // Storage matches entitlement enforcement: documents plus listing images.
-    const storageMb =
-      Number(documents?.used || 0) + Number(images?.bytes || 0) / 1_048_576;
     const usage = {
       ...(sub.usage || {}),
       products,

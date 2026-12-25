@@ -17,6 +17,7 @@ type Trace = {
   allocations: { id: string; receipt_id: string; delivery_reference: string; revoked_at: string | null }[]; allocation_count: number;
   returns: { id: string; return_number: string; status: string; quantity: number | string }[]; return_count: number;
   issues: { id: string; reference: string; quantity: number | string; reversed_at: string | null }[]; issue_count: number;
+  transfers: { movement_id: string; reference: string; quantity: number | string; destination_lot_id: string | null }[]; transfer_count: number;
 };
 
 export function InventoryLotIssues({ item, onClose, onChange }: {
@@ -132,7 +133,9 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
           {trace.returns.map(r => <p key={r.id}>{r.return_number} · {Number(r.quantity)} units · {r.status}</p>)}
           <p>Outbound issues ({trace.issue_count})</p>
           {trace.issues.map(i => <p key={i.id}>{i.reference} · {Number(i.quantity)} units · {i.reversed_at ? "Reversed" : "Issued"}</p>)}
-          {[trace.receipt_count, trace.allocation_count, trace.return_count, trace.issue_count].some(n => n > 100) &&
+          <p>Warehouse transfers ({trace.transfer_count})</p>
+          {trace.transfers.map(t => <p key={t.movement_id}>{t.reference || t.movement_id} · {Number(t.quantity)} units · {t.destination_lot_id ? "Received" : "In transit"}</p>)}
+          {[trace.receipt_count, trace.allocation_count, trace.return_count, trace.issue_count, trace.transfer_count].some(n => n > 100) &&
             <p>Only the most recent 100 records per category are shown.</p>}
         </div>}
       </section>

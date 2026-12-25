@@ -31,6 +31,8 @@ Start here for the current, production-accurate documentation.
 | [chat-message-requests.md](chat-message-requests.md) | Chat message retries and delivery semantics |
 | [geo-search-alerts.md](geo-search-alerts.md) | saved Geo searches and alerts |
 | [feedback-triage.md](feedback-triage.md) | feedback ownership, triage history and support replies |
+| [workspace-storage.md](workspace-storage.md) | storage allowance accounting and concurrent uploads |
+| [document-version-uploads.md](document-version-uploads.md) | document revision uploads, downloads and restores |
 
 ## Historical planning documents
 

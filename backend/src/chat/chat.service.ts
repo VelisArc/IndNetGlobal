@@ -4,9 +4,11 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
+import { createHash } from 'node:crypto';
 import {
   Conversation,
   Message,
@@ -20,7 +22,7 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { User } from '../iam/entities/user.entity';
 import { OrganizationConnection } from '../iam/entities/organization-connection.entity';
 import { Inquiry } from '../subscription/entities/subscription.entity';
-import { requireEnum, requireString } from '../utils/validation.util';
+import { requireEnum, requireString, requireUuid } from '../utils/validation.util';
 import { decodeUploadFilename } from '../utils/upload-validation.util';
 
 export interface SendMessageDto {
@@ -29,6 +31,7 @@ export interface SendMessageDto {
   content: string;
   messageType?: string;
   attachments?: any[];
+  clientRequestId?: string;
 }
 
 export interface CreateConversationDto {
@@ -442,8 +445,22 @@ export class ChatService {
   // Message Operations
   // ============================================================
 
+  private async findMessageRequest(repo: Repository<Message>, dto: SendMessageDto, hash: string) {
+    const existing = await repo.createQueryBuilder('m').addSelect('m.request_hash')
+      .where('m.conversation_id = :conversation AND m.sender_id = :sender AND m.client_request_id = :request', {
+        conversation: dto.conversationId, sender: dto.senderId, request: dto.clientRequestId,
+      }).getOne();
+    if (!existing) return null;
+    if (existing.request_hash !== hash) throw new ConflictException('Message request ID was used with different content');
+    delete existing.request_hash;
+    return this.serializeMessage(existing);
+  }
+
   async sendMessage(dto: SendMessageDto): Promise<Message> {
     await this.assertParticipant(dto.conversationId, dto.senderId);
+    if (dto.clientRequestId !== undefined && dto.clientRequestId !== null) {
+      requireUuid(dto.clientRequestId, 'client_request_id');
+    }
     const rawAttachments = Array.isArray(dto.attachments)
       ? dto.attachments
       : [];
@@ -459,23 +476,47 @@ export class ChatService {
         'A message needs text content or at least one attachment',
       );
     }
-    const msg = this.messageRepo.create({
-      conversation_id: dto.conversationId,
-      sender_id: dto.senderId,
-      content: content || '',
-      message_type: dto.messageType || 'text',
-      attachments,
-    });
-    const saved = await this.messageRepo.save(msg);
-
-    await this.conversationRepo.update(dto.conversationId, {
-      updated_at: new Date(),
-    });
+    const messageType = requireEnum(dto.messageType || 'text', 'message_type', ['text', 'image', 'file', 'voice'] as const);
+    const hash = dto.clientRequestId ? createHash('sha256')
+      .update(JSON.stringify({ content: content || '', messageType, attachments })).digest('hex') : null;
+    let saved: Message;
+    try {
+      const result = await this.messageRepo.manager.transaction(async manager => {
+        // Serialize against membership removal before writing or returning a retry.
+        const participant = await manager.getRepository(ConversationParticipant).findOne({
+          where: { conversation_id: dto.conversationId, user_id: dto.senderId, is_active: true },
+          ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+        });
+        if (!participant) throw new NotFoundException('Conversation not found');
+        const repo = manager.getRepository(Message);
+        if (dto.clientRequestId && hash) {
+          const existing = await this.findMessageRequest(repo, dto, hash);
+          if (existing) return { message: existing, created: false };
+        }
+        const message = await repo.save(repo.create({
+          conversation_id: dto.conversationId, sender_id: dto.senderId,
+          content: content || '', message_type: messageType, attachments,
+          client_request_id: dto.clientRequestId || null, request_hash: hash,
+        }));
+        await manager.getRepository(Conversation).update(dto.conversationId, { updated_at: new Date() });
+        delete message.request_hash;
+        return { message, created: true };
+      });
+      if (!result.created) return result.message;
+      saved = result.message;
+    } catch (error: any) {
+      const code = String(error?.driverError?.code || error?.code || '');
+      if (!dto.clientRequestId || !hash || (code !== '23505' && !code.includes('CONSTRAINT'))) throw error;
+      await this.assertParticipant(dto.conversationId, dto.senderId);
+      const existing = await this.findMessageRequest(this.messageRepo, dto, hash);
+      if (!existing) throw error;
+      return existing;
+    }
 
     // Notify other participants
     try {
       const participants = await this.participantRepo.find({
-        where: { conversation_id: dto.conversationId },
+        where: { conversation_id: dto.conversationId, is_active: true },
       });
 
       const recipients = participants.filter((p) => {
@@ -515,10 +556,14 @@ export class ChatService {
         }
       }
 
-      // Stream the message itself to everyone joined on the conversation room.
+    } catch (err) {
+      this.logger.warn(`Failed to send notifications: ${err.message}`);
+    }
+
+    // Stream the message itself to everyone joined on the conversation room.
       // The sender name/avatar is denormalised so the UI can render the event
       // without an extra round-trip.
-      try {
+    try {
         const sender = await this.userRepo.findOne({
           where: { id: dto.senderId },
           select: ['id', 'first_name', 'last_name', 'avatar_url'],
@@ -530,11 +575,8 @@ export class ChatService {
             : null,
           sender_avatar_url: sender?.avatar_url ?? null,
         });
-      } catch {
-        /* realtime is best-effort; HTTP polling still covers it */
-      }
-    } catch (err) {
-      this.logger.warn(`Failed to send notifications: ${err.message}`);
+    } catch {
+      /* realtime is best-effort; HTTP polling still covers it */
     }
 
     return saved;
@@ -561,7 +603,7 @@ export class ChatService {
     return (
       await this.messageRepo.find({
         where: { conversation_id: conversationId },
-        order: { created_at: 'DESC' },
+        order: { created_at: 'DESC', id: 'DESC' },
         skip: (safePage - 1) * safeLimit,
         take: safeLimit,
       })

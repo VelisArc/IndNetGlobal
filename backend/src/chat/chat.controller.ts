@@ -150,6 +150,7 @@ export class ChatController {
       content: body.content,
       messageType: body.message_type,
       attachments: body.attachments,
+      clientRequestId: body.client_request_id,
     });
   }
 

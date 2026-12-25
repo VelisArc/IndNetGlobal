@@ -28,6 +28,7 @@ Start here for the current, production-accurate documentation.
 | [api-key-rotation.md](api-key-rotation.md) | API key rotation overlap and deployment |
 | [notification-delivery-history.md](notification-delivery-history.md) | Private, paginated channel delivery history |
 | [notification-delivery-queue.md](notification-delivery-queue.md) | Workspace alert preferences, delivery retries and operations |
+| [chat-message-requests.md](chat-message-requests.md) | Chat message retries and delivery semantics |
 | [geo-search-alerts.md](geo-search-alerts.md) | saved Geo searches and alerts |
 
 ## Historical planning documents

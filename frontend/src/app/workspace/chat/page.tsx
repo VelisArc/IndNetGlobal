@@ -289,6 +289,21 @@ function MessageAttachments({
   );
 }
 
+type PendingChatAttachment = {
+  conversationId: string;
+  content: string;
+  requestId: string;
+  file: { file_name: string; file_url: string; file_size: number; mime_type: string };
+};
+
+function newChatRequestId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 export default function ChatPage() {
   const { user } = useAuthStore();
   const [conversations, setConversations] = useState<any[]>([]);
@@ -345,6 +360,20 @@ export default function ChatPage() {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sendingRef = useRef(false);
+  const selectedIdRef = useRef<string | undefined>(undefined);
+  selectedIdRef.current = selected?.id;
+  const pendingTextIds = useRef(new Map<string, string>());
+  const failedDrafts = useRef(new Map<string, string>());
+  useEffect(() => {
+    const id = selected?.id;
+    if (!id) return;
+    const draft = failedDrafts.current.get(id);
+    if (draft) {
+      setMessageText(current => current || draft);
+
+    }
+  }, [selected?.id]);
+  const [pendingAttachment, setPendingAttachment] = useState<PendingChatAttachment | null>(null);
   const [uploading, setUploading] = useState(false);
 
   // Redesigned messenger UI state
@@ -893,28 +922,63 @@ export default function ChatPage() {
     sendingRef.current = true;
 
     const content = messageText.trim();
+    const conversationId = selected.id;
+    const key = JSON.stringify([conversationId, content]);
+    let requestId = pendingTextIds.current.get(key);
+    if (!requestId) {
+      if (pendingTextIds.current.size >= 50) pendingTextIds.current.delete(pendingTextIds.current.keys().next().value!);
+      requestId = newChatRequestId();
+      pendingTextIds.current.set(key, requestId);
+    }
     setMessageText(''); // Clear input box instantly
 
     try {
-      const newMsg = await apiPost<any>(`/private/chat/conversations/${selected.id}/messages`, {
+      const newMsg = await apiPost<any>(`/private/chat/conversations/${conversationId}/messages`, {
         content,
-        message_type: 'text'
+        message_type: 'text',
+        client_request_id: requestId,
       });
-
-      appendMessage(newMsg);
+      pendingTextIds.current.delete(key);
+      failedDrafts.current.delete(conversationId);
+      if (selectedIdRef.current === conversationId) appendMessage(newMsg);
 
       // Stop the peer's typing indicator: the answer has arrived.
-      getRealtimeSocket()?.emit('typing:stop', { conversation_id: selected.id });
+      getRealtimeSocket()?.emit('typing:stop', { conversation_id: conversationId });
       window.clearTimeout(typingStopTimerRef.current);
       lastTypingSentRef.current = 0;
 
       loadConversationsSilent();
     } catch {
       // Restore the draft so a failed send never loses the user's message.
-      setMessageText(content);
-      toast.error('Failed to send message');
+      if (selectedIdRef.current === conversationId) setMessageText(current => current || content);
+      else {
+        if (failedDrafts.current.size >= 50) failedDrafts.current.delete(failedDrafts.current.keys().next().value!);
+        failedDrafts.current.set(conversationId, content);
+      }
+      toast.error('Message delivery is unconfirmed. Retry the draft to check it safely.');
     } finally {
       sendingRef.current = false;
+    }
+  };
+
+  const sendPendingAttachment = async (pending: PendingChatAttachment) => {
+    try {
+      const newMsg = await apiPost<any>(`/private/chat/conversations/${pending.conversationId}/messages`, {
+        content: pending.content,
+        message_type: pending.file.mime_type.startsWith('image/') ? 'image' : 'file',
+        attachments: [pending.file],
+        client_request_id: pending.requestId,
+      });
+      if (selectedIdRef.current === pending.conversationId) {
+        appendMessage(newMsg);
+        setMessageText(current => current.trim() === pending.content ? '' : current);
+      }
+      setPendingAttachment(null);
+      getRealtimeSocket()?.emit('typing:stop', { conversation_id: pending.conversationId });
+      loadConversationsSilent();
+      toast.success('File sent');
+    } catch {
+      toast.error('Attachment delivery is unconfirmed. Use Retry to check it safely.');
     }
   };
 
@@ -922,7 +986,7 @@ export default function ChatPage() {
   const handleFilePicked = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || !selected || uploading) return;
+    if (!file || !selected || uploading || pendingAttachment) return;
 
     if (file.size > 10 * 1024 * 1024) {
       toast.error('File is larger than 10 MB');
@@ -940,23 +1004,9 @@ export default function ChatPage() {
         mime_type: string;
       }>('/private/chat/upload', formData);
 
-      const caption = messageText.trim();
-      const newMsg = await apiPost<any>(
-        `/private/chat/conversations/${selected.id}/messages`,
-        {
-          content: caption,
-          message_type: String(uploaded.mime_type || '').startsWith('image/')
-            ? 'image'
-            : 'file',
-          attachments: [uploaded],
-        },
-      );
-
-      appendMessage(newMsg);
-      setMessageText('');
-      getRealtimeSocket()?.emit('typing:stop', { conversation_id: selected.id });
-      loadConversationsSilent();
-      toast.success('File sent');
+      const pending = { conversationId: selected.id, content: messageText.trim(), requestId: newChatRequestId(), file: uploaded };
+      setPendingAttachment(pending);
+      await sendPendingAttachment(pending);
     } catch (err) {
       toast.error(apiErrorMessage(err, 'File upload failed'));
     } finally {
@@ -1601,6 +1651,15 @@ export default function ChatPage() {
               onSubmit={handleSendMessage}
               className="shrink-0 border-t border-slate-200 bg-white px-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-3 sm:py-3 lg:px-4"
             >
+              {pendingAttachment && <div className="mb-2 flex flex-wrap items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span className="min-w-0 flex-1">Unconfirmed attachment · {pendingAttachment.file.file_name}
+                  {pendingAttachment.conversationId !== selected.id ? ' · another conversation' : ''}</span>
+                <button type="button" disabled={uploading} className="font-semibold underline" onClick={() => {
+                  setUploading(true);
+                  void sendPendingAttachment(pendingAttachment).finally(() => setUploading(false));
+                }}>Retry</button>
+                <button type="button" disabled={uploading} className="font-semibold underline" onClick={() => setPendingAttachment(null)}>Dismiss</button>
+              </div>}
               <div className="flex items-end gap-2 rounded-lg border border-slate-200 bg-white p-1.5 pl-2 transition-colors focus-within:border-slate-400">
                 <input
                   ref={fileInputRef}
@@ -1613,7 +1672,7 @@ export default function ChatPage() {
                   type="button"
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading}
+                  disabled={uploading || Boolean(pendingAttachment)}
                   aria-label="Attach a file"
                   title="Attach a file (max 10 MB)"
                 >

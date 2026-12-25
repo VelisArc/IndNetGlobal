@@ -153,6 +153,7 @@ describe('PublicProfileService supplier discovery filters', () => {
       andWhere: jest.fn().mockReturnThis(),
       distinct: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
       skip: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
       getCount: jest.fn().mockResolvedValue(1),

@@ -74,6 +74,23 @@ export class NotificationController {
     );
   }
 
+  @Get('deliveries')
+  async getDeliveryHistory(
+    @Req() req: any,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const paging = parsePagination(
+      { page, limit },
+      { defaultLimit: 20, maxLimit: 100 },
+    );
+    return this.notificationService.getUserDeliveryHistory(
+      req.user.id,
+      paging.page,
+      paging.limit,
+    );
+  }
+
   @Post()
   async createNotification(
     @Body()

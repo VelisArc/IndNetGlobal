@@ -23,8 +23,10 @@ Start here for the current, production-accurate documentation.
 | [BACKUP.md](BACKUP.md) | database and upload backup procedure |
 | [ADMIN_FEATURE_GAP.md](ADMIN_FEATURE_GAP.md) | admin console gap list |
 | [private_procurement_examples.md](private_procurement_examples.md) | procurement flow examples |
+| [assistant-signals.md](assistant-signals.md) | explainable operational signals and scoring |
 | [audit-evidence.md](audit-evidence.md) | audit exports, reporting and checksum checkpoints |
 | [api-key-rotation.md](api-key-rotation.md) | API key rotation overlap and deployment |
+| [notification-delivery-history.md](notification-delivery-history.md) | Private, paginated channel delivery history |
 | [geo-search-alerts.md](geo-search-alerts.md) | saved Geo searches and alerts |
 
 ## Historical planning documents

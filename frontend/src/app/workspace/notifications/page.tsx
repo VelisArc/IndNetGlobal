@@ -50,6 +50,16 @@ interface NotificationPage {
   announcement_unread: number;
 }
 
+interface DeliveryItem {
+  id: string;
+  channel: string;
+  status: string;
+  notification_type: string | null;
+  subject: string | null;
+  created_at: string;
+  summary: string;
+}
+
 const PAGE_SIZE = 20;
 
 const humanize = (value?: string | null) =>
@@ -97,7 +107,8 @@ export default function NotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [announcementUnread, setAnnouncementUnread] = useState(0);
   const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState<'all' | 'unread' | 'announcements'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'announcements' | 'deliveries'>('all');
+  const [deliveries, setDeliveries] = useState<DeliveryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState<NotificationItem | null>(null);
@@ -105,6 +116,16 @@ export default function NotificationsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      if (filter === 'deliveries') {
+        const data = await apiGet<{ items: DeliveryItem[]; total: number; total_pages: number }>(
+          '/private/notifications/deliveries', { page, limit: PAGE_SIZE },
+        );
+        setDeliveries(data.items || []);
+        setItems([]);
+        setTotal(data.total || 0);
+        setTotalPages(data.total_pages || 1);
+        return;
+      }
       const data = await apiGet<NotificationPage>('/private/notifications/page', {
         page,
         limit: PAGE_SIZE,
@@ -118,6 +139,7 @@ export default function NotificationsPage() {
       setAnnouncementUnread(data.announcement_unread || 0);
     } catch {
       setItems([]);
+      setDeliveries([]);
       setTotal(0);
       setTotalPages(1);
       toast.error('Failed to load notifications');
@@ -134,7 +156,7 @@ export default function NotificationsPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'announcements') setFilter('announcements');
+    if (tab === 'announcements' || tab === 'deliveries') setFilter(tab);
   }, []);
 
   // Refresh when a realtime notification lands. Read receipts dispatched from
@@ -239,7 +261,9 @@ export default function NotificationsPage() {
         <div>
           <h1 className="text-base font-bold tracking-tight text-text">Notifications</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {filter === 'announcements'
+            {filter === 'deliveries'
+              ? `${total} recent delivery attempt${total === 1 ? '' : 's'}`
+              : filter === 'announcements'
               ? `${total} platform announcement${total === 1 ? '' : 's'}${
                   announcementUnread > 0 ? ` · ${announcementUnread} unread` : ''
                 }`
@@ -251,7 +275,7 @@ export default function NotificationsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
+          {filter !== 'deliveries' && <Button
             size="sm"
             variant="outline"
             className="h-8 !rounded-none text-[11px] font-bold"
@@ -260,7 +284,7 @@ export default function NotificationsPage() {
             leftIcon={<CheckCheck className="h-3.5 w-3.5" />}
           >
             Mark all read
-          </Button>
+          </Button>}
           <Link href="/workspace/settings">
             <Button
               size="sm"
@@ -284,6 +308,7 @@ export default function NotificationsPage() {
               announcementUnread > 0 ? ` (${announcementUnread})` : ''
             }`,
           },
+          { id: 'deliveries' as const, label: 'Delivery history' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -318,6 +343,43 @@ export default function NotificationsPage() {
             </div>
           ))}
         </div>
+      ) : filter === 'deliveries' ? (
+        deliveries.length === 0 ? (
+          <div className="border border-dashed border-slate-200 bg-white/75 p-10 text-center">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center border border-slate-200 bg-slate-50 text-slate-400">
+              <Bell className="h-5 w-5" />
+            </div>
+            <h2 className="mt-3 text-sm font-bold text-slate-900">No delivery attempts yet</h2>
+            <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-slate-500">
+              Channel attempts made for your account will appear here. Recipient addresses and provider diagnostics stay private.
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-2">
+            {deliveries.map((delivery) => (
+              <li key={delivery.id} className="flex items-start gap-3 border border-slate-200 bg-white p-3">
+                <span className={`mt-0.5 border px-2 py-1 text-[9px] font-bold uppercase tracking-wider ${
+                  delivery.status === 'sent'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : delivery.status === 'skipped'
+                      ? 'border-slate-200 bg-slate-50 text-slate-600'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                }`}>
+                  {humanize(delivery.status)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-900">{humanize(delivery.channel)}</span>
+                    {delivery.notification_type && <span className="text-[10px] text-slate-500">{humanize(delivery.notification_type)}</span>}
+                    <span className="ml-auto whitespace-nowrap text-[10px] text-slate-400">{formatTimestamp(delivery.created_at)}</span>
+                  </div>
+                  {delivery.subject && <p className="mt-1 text-[11px] font-medium text-slate-700">{delivery.subject}</p>}
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{delivery.summary}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
       ) : items.length === 0 ? (
         <div className="border border-dashed border-slate-200 bg-white/75 p-10 text-center">
           <div className="mx-auto flex h-10 w-10 items-center justify-center border border-slate-200 bg-slate-50 text-slate-400">
@@ -473,7 +535,7 @@ export default function NotificationsPage() {
         </ul>
       )}
 
-      {!loading && items.length > 0 && (
+      {!loading && (filter === 'deliveries' ? deliveries.length > 0 : items.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-500">
           <span>
             Showing {(page - 1) * PAGE_SIZE + 1}–

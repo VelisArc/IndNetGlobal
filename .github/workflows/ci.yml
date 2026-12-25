@@ -51,6 +51,8 @@ jobs:
       - run: npm run build
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+      - run: node test/assistant-signals.integration.cjs
+      - run: node test/notification-delivery-history.integration.cjs
       - run: node test/discovery.integration.cjs
       - run: node test/geo.integration.cjs
       - run: node test/geo-workflow.integration.cjs
@@ -73,6 +75,8 @@ jobs:
           ENV
           chmod 600 .ci-pg.env
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inbound.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/assistant-signals.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/notification-delivery-history.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/discovery.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo-workflow.integration.cjs

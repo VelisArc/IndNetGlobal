@@ -17,11 +17,28 @@ import { RealtimeGateway } from '../../realtime/realtime.gateway';
 export interface SendOptions {
   to: string | string[];
   subject: string;
+  /** Internal attribution used to show this attempt to the signed-in recipient. */
+  recipient_user_id?: string;
+  notification_type?: string;
   template?: string;
   context?: Record<string, any>;
   html?: string;
   text?: string;
 }
+
+type DeliveryEntry = {
+  channel: 'in_app' | 'email' | 'sms' | 'push';
+  status: 'sent' | 'failed' | 'skipped';
+  recipient_user_id?: string | null;
+  recipient_org_id?: string | null;
+  recipient?: string | null;
+  notification_type?: string | null;
+  subject?: string | null;
+  provider?: string | null;
+  provider_message_id?: string | null;
+  error?: string | null;
+  metadata?: Record<string, any> | null;
+};
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -61,21 +78,14 @@ export class NotificationService {
    * Persist one delivery attempt. Logging must never break the delivery path,
    * so every failure here is swallowed after being reported.
    */
-  private async recordDelivery(entry: {
-    channel: 'in_app' | 'email' | 'sms' | 'push';
-    status: 'sent' | 'failed' | 'skipped';
-    recipient_user_id?: string | null;
-    recipient_org_id?: string | null;
-    recipient?: string | null;
-    notification_type?: string | null;
-    subject?: string | null;
-    provider?: string | null;
-    provider_message_id?: string | null;
-    error?: string | null;
-    metadata?: Record<string, any> | null;
-  }): Promise<void> {
+  private async recordDelivery(entry: DeliveryEntry): Promise<void> {
+    await this.recordDeliveries([entry]);
+  }
+
+  private async recordDeliveries(entries: DeliveryEntry[]): Promise<void> {
+    if (entries.length === 0) return;
     try {
-      await this.deliveryLogRepo.save(
+      await this.deliveryLogRepo.save(entries.map((entry) =>
         this.deliveryLogRepo.create({
           channel: entry.channel,
           status: entry.status,
@@ -91,10 +101,10 @@ export class NotificationService {
           error: entry.error ? String(entry.error).slice(0, 2000) : null,
           metadata: entry.metadata || null,
         }),
-      );
+      ));
     } catch (error) {
       this.logger.warn(
-        `Could not persist ${entry.channel} delivery log: ${
+        `Could not persist ${entries.length} notification delivery log(s): ${
           error instanceof Error ? error.message : 'unknown error'
         }`,
       );
@@ -253,7 +263,9 @@ export class NotificationService {
         await this.recordDelivery({
           channel: 'email',
           status: 'sent',
+          recipient_user_id: options.recipient_user_id,
           recipient,
+          notification_type: options.notification_type,
           subject: options.subject,
           provider: 'resend',
           provider_message_id: messageId,
@@ -266,7 +278,9 @@ export class NotificationService {
         await this.recordDelivery({
           channel: 'email',
           status: 'failed',
+          recipient_user_id: options.recipient_user_id,
           recipient,
+          notification_type: options.notification_type,
           subject: options.subject,
           provider: 'resend',
           error: message,
@@ -284,7 +298,9 @@ export class NotificationService {
         await this.recordDelivery({
           channel: 'email',
           status: 'skipped',
+          recipient_user_id: options.recipient_user_id,
           recipient,
+          notification_type: options.notification_type,
           subject: options.subject,
           provider: 'smtp',
           error: 'No email provider configured',
@@ -303,7 +319,9 @@ export class NotificationService {
       await this.recordDelivery({
         channel: 'email',
         status: 'sent',
+        recipient_user_id: options.recipient_user_id,
         recipient,
+        notification_type: options.notification_type,
         subject: options.subject,
         provider: 'smtp',
         provider_message_id: info?.messageId,
@@ -313,7 +331,9 @@ export class NotificationService {
       await this.recordDelivery({
         channel: 'email',
         status: 'failed',
+        recipient_user_id: options.recipient_user_id,
         recipient,
+        notification_type: options.notification_type,
         subject: options.subject,
         provider: 'smtp',
         error: error instanceof Error ? error.message : String(error),
@@ -367,7 +387,12 @@ export class NotificationService {
     return { sent, failed };
   }
 
-  async sendSms(phone: string, message: string): Promise<boolean> {
+  async sendSms(
+    phone: string,
+    message: string,
+    recipientUserId?: string,
+    notificationType?: string,
+  ): Promise<boolean> {
     if (!process.env.SMS_WEBHOOK_URL) {
       this.logger.warn(
         `SMS notification skipped for ${phone}: provider not configured`,
@@ -375,7 +400,9 @@ export class NotificationService {
       await this.recordDelivery({
         channel: 'sms',
         status: 'skipped',
+        recipient_user_id: recipientUserId,
         recipient: phone,
+        notification_type: notificationType,
         provider: 'sms_webhook',
         error: 'SMS_WEBHOOK_URL is not configured',
       });
@@ -390,7 +417,9 @@ export class NotificationService {
       await this.recordDelivery({
         channel: 'sms',
         status: response.ok ? 'sent' : 'failed',
+        recipient_user_id: recipientUserId,
         recipient: phone,
+        notification_type: notificationType,
         provider: 'sms_webhook',
         error: response.ok ? null : `SMS provider returned ${response.status}`,
         metadata: { status_code: response.status },
@@ -400,7 +429,9 @@ export class NotificationService {
       await this.recordDelivery({
         channel: 'sms',
         status: 'failed',
+        recipient_user_id: recipientUserId,
         recipient: phone,
+        notification_type: notificationType,
         provider: 'sms_webhook',
         error: error instanceof Error ? error.message : String(error),
       });
@@ -520,6 +551,64 @@ export class NotificationService {
     };
   }
 
+  /** A privacy-limited view of the current user's own channel attempts. */
+  async getUserDeliveryHistory(
+    userId: string,
+    page = 1,
+    limit = 20,
+  ): Promise<{
+    items: Array<{
+      id: string;
+      channel: string;
+      status: string;
+      notification_type: string | null;
+      subject: string | null;
+      created_at: Date;
+      summary: string;
+    }>;
+    total: number;
+    page: number;
+    limit: number;
+    total_pages: number;
+  }> {
+    const safePage = Math.max(1, Math.min(10000, Math.trunc(Number(page)) || 1));
+    const safeLimit = Math.max(1, Math.min(100, Math.trunc(Number(limit)) || 20));
+    const [rows, total] = await this.deliveryLogRepo.findAndCount({
+      where: { recipient_user_id: userId },
+      select: {
+        id: true,
+        channel: true,
+        status: true,
+        notification_type: true,
+        subject: true,
+        created_at: true,
+      },
+      order: { created_at: 'DESC', id: 'DESC' },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
+    });
+    const items = rows.map((row) => ({
+      id: row.id,
+      channel: row.channel,
+      status: row.status,
+      notification_type: row.notification_type || null,
+      subject: row.subject || null,
+      created_at: row.created_at,
+      summary: row.status === 'sent'
+        ? 'Accepted by the delivery channel'
+        : row.status === 'skipped'
+          ? 'Skipped because the channel or destination was unavailable'
+          : 'Delivery attempt failed. Review your channel settings and try again.',
+    }));
+    return {
+      items,
+      total,
+      page: safePage,
+      limit: safeLimit,
+      total_pages: Math.max(1, Math.ceil(total / safeLimit)),
+    };
+  }
+
   async createNotification(data: {
     user_id: string;
     type: string;
@@ -534,6 +623,14 @@ export class NotificationService {
     });
     const saved = await this.notificationRepo.save(notification);
     this.emitToRecipient(saved);
+    await this.recordDelivery({
+      channel: 'in_app',
+      status: 'sent',
+      recipient_user_id: saved.user_id,
+      notification_type: saved.type,
+      subject: saved.title,
+      provider: 'in_app',
+    });
     return saved;
   }
 
@@ -945,6 +1042,7 @@ export class NotificationService {
       icon?: string;
       click_action?: string;
       data?: any;
+      notification_type?: string;
     },
   ): Promise<{ sent: boolean; device_count: number; message_id: string }> {
     const prefs = await this.getUserPreferences(userId);
@@ -954,6 +1052,7 @@ export class NotificationService {
         channel: 'push',
         status: 'skipped',
         recipient_user_id: userId,
+        notification_type: payload.notification_type,
         subject: payload.title,
         provider: 'push_webhook',
         error: 'No registered push devices',
@@ -969,6 +1068,7 @@ export class NotificationService {
         channel: 'push',
         status: 'skipped',
         recipient_user_id: userId,
+        notification_type: payload.notification_type,
         subject: payload.title,
         provider: 'push_webhook',
         error: 'PUSH_WEBHOOK_URL is not configured',
@@ -998,6 +1098,7 @@ export class NotificationService {
         channel: 'push',
         status: 'sent',
         recipient_user_id: userId,
+        notification_type: payload.notification_type,
         subject: payload.title,
         provider: 'push_webhook',
         provider_message_id: messageId,
@@ -1018,6 +1119,7 @@ export class NotificationService {
         channel: 'push',
         status: 'failed',
         recipient_user_id: userId,
+        notification_type: payload.notification_type,
         subject: payload.title,
         provider: 'push_webhook',
         error: error instanceof Error ? error.message : String(error),
@@ -1089,6 +1191,15 @@ export class NotificationService {
     );
     const saved = await this.notificationRepo.save(rows);
     saved.forEach((row) => this.emitToRecipient(row));
+    await this.recordDeliveries(saved.map((row) => ({
+      channel: 'in_app' as const,
+      status: 'sent' as const,
+      recipient_user_id: row.user_id,
+      recipient_org_id: orgId,
+      notification_type: row.type,
+      subject: row.title,
+      provider: 'in_app',
+    })));
     return { sent: saved.length };
   }
 
@@ -1154,6 +1265,8 @@ export class NotificationService {
           const sent = await this.sendEmail({
             to: emailTo,
             subject: rendered.title,
+            recipient_user_id: userId,
+            notification_type: type,
             text: rendered.body,
             // Context values are user-controlled: escape them for HTML.
             html: `<p>${this.escapeHtml(rendered.body)}</p>`,
@@ -1166,7 +1279,7 @@ export class NotificationService {
     }
     if (perType.sms && prefs.sms_enabled && user?.phone) {
       try {
-        if (await this.sendSms(user.phone, rendered.body)) channelsDispatched.push('sms');
+        if (await this.sendSms(user.phone, rendered.body, userId, type)) channelsDispatched.push('sms');
       } catch {
         this.logger.warn('SMS dispatch failed; continuing other channels');
       }
@@ -1177,6 +1290,7 @@ export class NotificationService {
         body: rendered.body,
         click_action: context.action,
         data: context,
+        notification_type: type,
       });
       if (pushResult.sent) {
         channelsDispatched.push('push');

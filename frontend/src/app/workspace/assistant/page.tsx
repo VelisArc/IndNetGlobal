@@ -36,7 +36,7 @@ const safeWorkspaceRoute = (route?: string | null): string => {
   if (value === '/workspace/procurement') {
     return '/workspace/products?tab=blueprints';
   }
-  return value.startsWith('/') ? value : '/workspace';
+  return value === '/workspace' || value.startsWith('/workspace/') || value.startsWith('/workspace?') ? value : '/workspace';
 };
 
 interface AttentionItem {
@@ -47,6 +47,7 @@ interface AttentionItem {
   detail: string;
   action: string;
   route: string;
+  evidence?: { source: string; condition: string; as_of: string };
 }
 
 interface SupplierSignal {
@@ -74,6 +75,8 @@ interface RiskFactor {
 interface Overview {
   generated_at: string;
   metrics: Record<string, number>;
+  spend_by_currency?: Record<string, string>;
+  methodology?: { version: string; risk_has_data: boolean; recommendation_score: string };
   attention: AttentionItem[];
   top_suppliers: SupplierSignal[];
   watchlist: SupplierSignal[];
@@ -95,6 +98,16 @@ const SEV_TEXT: Record<Severity, string> = {
   high: 'text-red-600',
   medium: 'text-amber-600',
   low: 'text-slate-500',
+};
+
+const currencyTotal = (values?: Record<string, string>) => {
+  if (!values) return '';
+  const entries = Object.entries(values);
+  if (!entries.length) return 'No orders';
+  return entries.map(([currency, amount]) => {
+    try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(amount)); }
+    catch { return currency + ' ' + amount; }
+  }).join(' · ');
 };
 
 const inr = (n: number) =>
@@ -209,15 +222,15 @@ export default function AssistantPage() {
               </CardHeader>
               <div className="px-5 pb-5">
                 <div className="flex items-end gap-3">
-                  <div className="text-4xl font-black text-slate-900">{data.risk.health_score}</div>
+                  <div className="text-4xl font-black text-slate-900">{data.methodology?.risk_has_data === false ? "—" : data.risk.health_score}</div>
                   <div className={`pb-1 text-sm font-bold capitalize ${bandTone}`}>
-                    {data.risk.band} risk
+                    {data.methodology?.risk_has_data === false ? "Insufficient history" : data.risk.band + " risk"}
                   </div>
                 </div>
                 <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
                     className={`h-full rounded-full ${data.risk.health_score >= 70 ? 'bg-emerald-500' : data.risk.health_score >= 40 ? 'bg-amber-500' : 'bg-red-500'}`}
-                    style={{ width: `${data.risk.health_score}%` }}
+                    style={{ width: `${(data.methodology?.risk_has_data === false ? 0 : data.risk.health_score)}%` }}
                   />
                 </div>
                 {data.risk.factors.length > 0 && (
@@ -243,7 +256,11 @@ export default function AssistantPage() {
               <MetricTile icon={Inbox} label="Pending inquiries" value={String(m.pending_inquiries)} tone={m.pending_inquiries > 0 ? 'warn' : 'default'} />
               <MetricTile icon={Warehouse} label="Low stock" value={String(m.low_stock_items)} tone={m.low_stock_items > 0 ? 'warn' : 'default'} />
               <MetricTile icon={Package} label="Unmatched BOM" value={String(m.unmatched_bom_items)} tone={m.unmatched_bom_items > 0 ? 'warn' : 'default'} />
-              <MetricTile icon={CircleDollarSign} label="30d PO value" value={inr(m.po_value_30d)} tone="default" />
+              <MetricTile icon={CircleDollarSign} label="30d PO value" value={data.spend_by_currency ? currencyTotal(data.spend_by_currency) : inr(m.po_value_30d)} tone="default" />
+              <MetricTile icon={Warehouse} label="Overdue inbound" value={String(m.overdue_inbound ?? 0)} tone={m.overdue_inbound > 0 ? "warn" : "default"} />
+              <MetricTile icon={Package} label="Stocktakes to review" value={String(m.submitted_stocktakes ?? 0)} tone={m.submitted_stocktakes > 0 ? "warn" : "default"} />
+              <MetricTile icon={AlertTriangle} label="Overdue tasks" value={String(m.overdue_operations ?? 0)} tone={m.overdue_operations > 0 ? "warn" : "default"} />
+              <MetricTile icon={AlertTriangle} label="Shipment exceptions" value={String(m.shipment_exceptions ?? 0)} tone={m.shipment_exceptions > 0 ? "warn" : "default"} />
             </div>
           </div>
 
@@ -268,7 +285,7 @@ export default function AssistantPage() {
                       <span className="block text-xs text-slate-500">{r.why}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-slate-400">
-                      {Math.round(r.confidence * 100)}%
+                      Rule score {Math.round(r.confidence * 100)}
                       <ArrowRight className="h-3.5 w-3.5" />
                     </span>
                   </Link>
@@ -295,6 +312,7 @@ export default function AssistantPage() {
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-slate-500">{a.detail}</p>
+                      {a.evidence && <p className="mt-1 text-xs text-slate-500">Source: {a.evidence.source} · {new Date(a.evidence.as_of).toLocaleString()}</p>}
                       <Link href={safeWorkspaceRoute(a.route)} className={`mt-1.5 inline-flex items-center gap-1 text-xs font-bold ${SEV_TEXT[a.severity]} hover:underline`}>
                         {a.action} <ArrowRight className="h-3 w-3" />
                       </Link>
@@ -304,6 +322,8 @@ export default function AssistantPage() {
               </div>
             </Card>
           </div>
+
+          {data.methodology && <p className="text-xs text-slate-500">Methodology v{data.methodology.version} · {data.methodology.recommendation_score}</p>}
 
           {/* Suppliers */}
           <div className="grid gap-3 lg:grid-cols-2">

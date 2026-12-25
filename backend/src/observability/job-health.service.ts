@@ -4,6 +4,7 @@ const JOBS = {
   retention: 86_400_000,
   recurring_invoices: 3_600_000,
   operations_reminders: 60_000,
+  operations_schedules: 60_000,
   geo_search_alerts: 300_000,
   notification_deliveries: 30_000,
 } as const;
@@ -57,6 +58,7 @@ export class JobHealthService {
     const iso = (time: number | null) => time === null ? null : new Date(time).toISOString();
     return [...this.jobs.entries()].map(([name, job]) => {
       const disabled = (name === 'operations_reminders' && process.env.OPERATIONS_REMINDERS_ENABLED === 'false') ||
+        (name === 'operations_schedules' && process.env.OPERATIONS_SCHEDULES_ENABLED === 'false') ||
         (name === 'notification_deliveries' && process.env.NOTIFICATION_DELIVERIES_ENABLED === 'false') ||
         (name === 'geo_search_alerts' && process.env.GEO_SEARCH_ALERTS_ENABLED === 'false');
       const stale = now - (job.last_finished_at ?? this.startedAt) > JOBS[name] * 2 + 120_000;

@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getStatusBadge } from '@/components/ui/badge';
 import { useAuthStore } from '@/stores/auth-store';
+import { DisputeSettlementPanel, SettlementEvent } from '@/components/dispute-settlement-panel';
 
 interface DisputeMessage {
   id: string;
@@ -34,6 +35,9 @@ interface Dispute {
   proposed_resolution?: string | null;
   resolution?: string | null;
   resolution_notes?: string | null;
+  settlement_status?: string;
+  settlement_revision?: number;
+  settlement_history?: SettlementEvent[];
   message_count: number;
   messages?: DisputeMessage[];
   created_at: string;
@@ -71,6 +75,7 @@ export default function AdminDisputesPage() {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('under_review');
   const [query, setQuery] = useState('');
+  const [challenged, setChallenged] = useState(false);
   const [selected, setSelected] = useState<Dispute | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [form, setForm] = useState({
@@ -92,7 +97,8 @@ export default function AdminDisputesPage() {
     try {
       const result = await apiGet<{ items: Dispute[]; counts: Record<string, number> }>(
         '/private/admin/disputes',
-        { status: status || undefined, q: query || undefined, limit: 100 },
+        { status: challenged ? undefined : status || undefined, settlement_status: challenged ? 'challenged' : undefined,
+          q: query || undefined, limit: 100 },
       );
       setItems(result.items || []);
       setCounts(result.counts || {});
@@ -101,7 +107,7 @@ export default function AdminDisputesPage() {
     } finally {
       setLoading(false);
     }
-  }, [status, query]);
+  }, [status, query, challenged]);
 
   useEffect(() => {
     void load();
@@ -130,7 +136,7 @@ export default function AdminDisputesPage() {
     try {
       const updated = await apiPatch<Dispute>(
         `/private/admin/disputes/${selected.id}`,
-        form,
+        { ...form, resolution: ['resolved', 'closed'].includes(form.status) ? form.resolution : undefined },
       );
       setSelected(updated);
       toast.success('Dispute updated');
@@ -173,8 +179,11 @@ export default function AdminDisputesPage() {
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={challenged}
+          onChange={event => setChallenged(event.target.checked)} /> Challenged fulfillment only</label>
         <Select
           value={status}
+          disabled={challenged}
           onChange={(event) => setStatus(event.target.value)}
           options={[
             { value: '', label: 'All statuses' },
@@ -274,6 +283,10 @@ export default function AdminDisputesPage() {
                 ))
               )}
             </div>
+
+            <DisputeSettlementPanel id={selected.id} viewer="platform" canReview={canDecide}
+              status={selected.settlement_status} revision={selected.settlement_revision} history={selected.settlement_history}
+              onUpdated={(value: Dispute) => { setSelected(value); void load(); }} />
 
             <div className="border border-slate-200 p-3">
               <p className="text-xs font-medium text-slate-700">Platform decision</p>

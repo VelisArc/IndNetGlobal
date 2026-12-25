@@ -25,6 +25,7 @@ import {
   CreateDisputeDto,
   DisputeMessageDto,
   ProposeResolutionDto,
+  SettlementSubmissionDto, SettlementReviewDto, PlatformSettlementReviewDto,
 } from './dto';
 
 const WORKSPACE_DISPUTE_ROLES = [
@@ -90,6 +91,18 @@ export class DisputeController {
     return this.disputes.escalate(req.user, id);
   }
 
+  @Post('private/disputes/:id/settlement/submit')
+  @Roles(...WORKSPACE_DISPUTE_ROLES)
+  submitSettlement(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: SettlementSubmissionDto) {
+    return this.disputes.submitSettlement(req.user, id, body);
+  }
+
+  @Post('private/disputes/:id/settlement/review')
+  @Roles(...WORKSPACE_DISPUTE_ROLES)
+  reviewSettlement(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: SettlementReviewDto) {
+    return this.disputes.reviewSettlement(req.user, id, body);
+  }
+
   @Get('private/admin/disputes')
   @Roles(...PLATFORM_READ_ROLES)
   adminList(@Query() query: any) {
@@ -110,5 +123,11 @@ export class DisputeController {
     @Body() body: AdminDisputeUpdateDto,
   ) {
     return this.disputes.adminUpdate(req.user, id, body);
+  }
+
+  @Post('private/admin/disputes/:id/settlement/review')
+  @Roles(...PLATFORM_OPERATIONS_ROLES)
+  platformReviewSettlement(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: PlatformSettlementReviewDto) {
+    return this.disputes.platformReviewSettlement(req.user, id, body);
   }
 }

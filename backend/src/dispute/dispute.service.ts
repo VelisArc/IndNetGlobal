@@ -14,12 +14,13 @@ import { NotificationService } from '../notifications/services/notification.serv
 import { MarketplaceOrder } from '../marketplace/entities/marketplace-order.entity';
 import { User } from '../iam/entities/user.entity';
 import { PLATFORM_OPERATIONS_ROLES } from '../admin/platform-team.constants';
-import { Dispute, DisputeMessage } from './entities/dispute.entity';
+import { Dispute, DisputeMessage, SettlementStatus, SettlementEvent } from './entities/dispute.entity';
 import { coordinatedTransaction } from '../utils/database-transaction';
 import {
   AdminDisputeUpdateDto,
   CreateDisputeDto,
   ProposeResolutionDto,
+  SettlementSubmissionDto, SettlementReviewDto, PlatformSettlementReviewDto,
 } from './dto';
 
 const ACTIVE_STATUSES = ['open', 'seller_responded', 'under_review'];
@@ -75,7 +76,10 @@ export class DisputeService {
     }
 
     const existing = await this.disputeRepo.findOne({
-      where: { order_id: order.id, status: In(ACTIVE_STATUSES as any) },
+      where: [
+        { order_id: order.id, status: In(ACTIVE_STATUSES as any) },
+        { order_id: order.id, settlement_status: In(['pending', 'submitted', 'challenged'] as SettlementStatus[]) },
+      ],
     });
     if (existing) {
       throw new ConflictException(
@@ -236,6 +240,7 @@ export class DisputeService {
       dispute.status = 'resolved';
       dispute.resolution = dispute.proposed_resolution;
       dispute.accepted_proposal_id = proposalId;
+      dispute.settlement_status = dispute.resolution === 'rejected' ? 'not_required' : 'pending';
       dispute.resolved_at = new Date();
       dispute.resolved_by = user.id;
       dispute.messages = [...this.messages(dispute), this.systemMessage(
@@ -281,6 +286,8 @@ export class DisputeService {
     if (query?.status) {
       qb.andWhere('dispute.status = :status', { status: query.status });
     }
+    if (['not_required', 'pending', 'submitted', 'confirmed', 'challenged'].includes(query?.settlement_status))
+      qb.andWhere('dispute.settlement_status = :settlement', { settlement: query.settlement_status });
     const search = String(query?.q || '').trim();
     if (search) {
       qb.andWhere(
@@ -331,6 +338,8 @@ export class DisputeService {
       }
       dispute.resolved_at = new Date();
       dispute.resolved_by = user.id;
+      dispute.settlement_status = ['resolved', 'closed'].includes(dto.status) && dispute.resolution && dispute.resolution !== 'rejected'
+        ? 'pending' : 'not_required';
     }
     dispute.messages = [
       ...this.messages(dispute),
@@ -361,6 +370,60 @@ export class DisputeService {
         saved.id,
       ),
     ]);
+    return this.toAdminDto(saved);
+  }
+
+  private settlementChange(dispute: Dispute, user: any, revision: number, action: SettlementEvent['action'],
+    status: SettlementStatus, notes: string, reference: string | null = null) {
+    if (!['resolved', 'closed'].includes(dispute.status) || dispute.settlement_revision !== revision)
+      throw new ConflictException('Settlement changed. Refresh the case before continuing.');
+    const clean = typeof notes === 'string' ? notes.trim() : '';
+    if (clean.length < 5 || clean.length > 2000 || (reference !== null && (reference.trim().length < 3 || reference.length > 200)))
+      throw new BadRequestException('Valid settlement evidence and notes are required');
+    dispute.settlement_status = status;
+    dispute.settlement_revision = revision + 1;
+    dispute.settlement_history = [...(dispute.settlement_history || []), {
+      revision: revision + 1, action, actor_id: user.id, organization_id: user.organization_id,
+      reference: reference?.trim() || null, notes: clean, created_at: new Date().toISOString(),
+    }];
+  }
+
+  async submitSettlement(user: any, id: string, dto: SettlementSubmissionDto) {
+    if (!dto || typeof dto.reference !== 'string') throw new BadRequestException('Settlement reference is required');
+    const saved = await this.mutate(id, user, dispute => {
+      if (this.roleFor(dispute, user.organization_id) !== 'seller') throw new ForbiddenException('Only the seller can submit fulfillment');
+      if (dispute.settlement_status !== 'pending') throw new ConflictException('Settlement is not awaiting fulfillment');
+      this.settlementChange(dispute, user, dto.revision, 'submitted', 'submitted', dto.notes, dto.reference);
+    });
+    await this.audit('dispute.settlement_submitted', saved, user);
+    await this.notifyOrg(saved.buyer_org_id, 'Dispute fulfillment submitted', saved.dispute_number + ' needs your review', saved.id);
+    return this.toWorkspaceDto(saved, user.organization_id);
+  }
+
+  async reviewSettlement(user: any, id: string, dto: SettlementReviewDto) {
+    if (!dto || !['confirm', 'challenge'].includes(dto.decision)) throw new BadRequestException('Invalid settlement decision');
+    const saved = await this.mutate(id, user, dispute => {
+      if (this.roleFor(dispute, user.organization_id) !== 'buyer') throw new ForbiddenException('Only the buyer can review fulfillment');
+      if (dispute.settlement_status !== 'submitted') throw new ConflictException('Settlement is not awaiting buyer review');
+      this.settlementChange(dispute, user, dto.revision, dto.decision === 'confirm' ? 'confirmed' : 'challenged',
+        dto.decision === 'confirm' ? 'confirmed' : 'challenged', dto.notes);
+    });
+    await this.audit('dispute.settlement_reviewed', saved, user, { decision: dto.decision });
+    if (saved.settlement_status === 'challenged') await this.notifyPlatformTeam(saved);
+    await this.notifyOrg(saved.seller_org_id, 'Dispute fulfillment reviewed', saved.dispute_number + ': ' + saved.settlement_status, saved.id);
+    return this.toWorkspaceDto(saved, user.organization_id);
+  }
+
+  async platformReviewSettlement(user: any, id: string, dto: PlatformSettlementReviewDto) {
+    if (!dto || !['confirm', 'request_changes'].includes(dto.decision)) throw new BadRequestException('Invalid platform decision');
+    const saved = await this.mutate(id, null, dispute => {
+      if (dispute.settlement_status !== 'challenged') throw new ConflictException('Settlement is not under platform review');
+      this.settlementChange(dispute, user, dto.revision, dto.decision === 'confirm' ? 'confirmed' : 'changes_requested',
+        dto.decision === 'confirm' ? 'confirmed' : 'pending', dto.notes);
+    });
+    await this.audit('dispute.settlement_platform_review', saved, user, { decision: dto.decision });
+    await Promise.all([saved.buyer_org_id, saved.seller_org_id].map(org => this.notifyOrg(org,
+      'Dispute fulfillment decision', saved.dispute_number + ': ' + saved.settlement_status, saved.id)));
     return this.toAdminDto(saved);
   }
 
@@ -543,6 +606,7 @@ export class DisputeService {
       ...row,
       messages: undefined,
       proposal_history: undefined,
+      settlement_history: undefined,
       viewer_role: row.buyer_org_id === viewerOrgId ? 'buyer' : 'seller',
       message_count: messages.length,
       last_message: messages[messages.length - 1] || null,

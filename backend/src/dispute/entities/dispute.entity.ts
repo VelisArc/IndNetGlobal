@@ -37,6 +37,12 @@ export interface DisputeProposal {
   proposed_by: string | null; created_at: string;
 }
 
+export type SettlementStatus = 'not_required' | 'pending' | 'submitted' | 'confirmed' | 'challenged';
+export interface SettlementEvent {
+  revision: number; action: 'submitted' | 'confirmed' | 'challenged' | 'changes_requested';
+  actor_id: string; organization_id: string; reference: string | null; notes: string; created_at: string;
+}
+
 /**
  * Order-linked dispute raised by a buyer or seller. The order snapshot is kept
  * so later catalogue or profile edits cannot rewrite the case history.
@@ -46,6 +52,7 @@ export interface DisputeProposal {
 @Index(['buyer_org_id', 'created_at'])
 @Index(['seller_org_id', 'created_at'])
 @Index(['status'])
+@Index('IDX_dispute_settlement_status', ['settlement_status', 'updated_at'])
 @Index('UQ_disputes_active_order', ['order_id'], { unique: true, where: `"status" IN ('open', 'seller_responded', 'under_review')` })
 export class Dispute {
   @PrimaryGeneratedColumn('uuid')
@@ -110,6 +117,15 @@ export class Dispute {
 
   @Column({ type: 'simple-json', default: '[]' })
   proposal_history: DisputeProposal[];
+
+  @Column({ length: 30, default: 'not_required' })
+  settlement_status: SettlementStatus;
+
+  @Column({ type: 'integer', default: 0 })
+  settlement_revision: number;
+
+  @Column({ type: 'simple-json', default: '[]' })
+  settlement_history: SettlementEvent[];
 
   @Column({ length: 30, nullable: true })
   resolution: DisputeResolution;

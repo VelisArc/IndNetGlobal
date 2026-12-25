@@ -4,6 +4,8 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  IsInt,
+  Min,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -64,6 +66,24 @@ export class ProposeResolutionDto {
 export class AcceptResolutionDto {
   @IsUUID()
   proposal_id: string;
+}
+
+export class SettlementSubmissionDto {
+  @IsInt() @Min(0) revision: number;
+  @IsString() @IsNotEmpty() @MinLength(3) @MaxLength(200) reference: string;
+  @IsString() @IsNotEmpty() @MinLength(5) @MaxLength(2000) notes: string;
+}
+
+export class SettlementReviewDto {
+  @IsInt() @Min(0) revision: number;
+  @IsIn(['confirm', 'challenge']) decision: 'confirm' | 'challenge';
+  @IsString() @IsNotEmpty() @MinLength(5) @MaxLength(2000) notes: string;
+}
+
+export class PlatformSettlementReviewDto {
+  @IsInt() @Min(0) revision: number;
+  @IsIn(['confirm', 'request_changes']) decision: 'confirm' | 'request_changes';
+  @IsString() @IsNotEmpty() @MinLength(5) @MaxLength(2000) notes: string;
 }
 
 export class AdminDisputeUpdateDto {

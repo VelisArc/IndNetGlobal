@@ -18,6 +18,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getStatusBadge } from '@/components/ui/badge';
+import { DisputeSettlementPanel, SettlementEvent } from '@/components/dispute-settlement-panel';
 
 type DisputeStatus =
   | 'open'
@@ -54,6 +55,9 @@ interface Dispute {
   proposed_resolution?: string | null;
   proposal_id?: string | null;
   proposal_revision?: number;
+  settlement_status?: string;
+  settlement_revision?: number;
+  settlement_history?: SettlementEvent[];
   resolution?: string | null;
   resolution_notes?: string | null;
   viewer_role: 'buyer' | 'seller';
@@ -527,6 +531,10 @@ export default function DisputesPage() {
                 ) : null}
               </div>
             ) : null}
+
+            <DisputeSettlementPanel id={selected.id} viewer={selected.viewer_role} status={selected.settlement_status}
+              revision={selected.settlement_revision} history={selected.settlement_history}
+              onUpdated={(value: Dispute) => { setSelected(value); void load(); }} />
 
             <div className="max-h-72 space-y-2 overflow-y-auto border border-slate-200 bg-white p-3">
               {detailLoading ? (

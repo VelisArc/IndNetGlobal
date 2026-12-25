@@ -222,7 +222,14 @@ for ((attempt=1; attempt<=health_retries; attempt++)); do
   fi
   sleep 2
 done
-[ "$slot_ok" -eq 1 ] || fail "slot '$next_slot' did not become healthy with commit $short after $health_retries probes"
+if [ "$slot_ok" -ne 1 ]; then
+  log "diagnostic snapshot for failed slot indnet-backend@$next_slot:"
+  curl -sS --max-time 4 -i "$ready_url" 2>&1 | sed -E 's/(Bearer |TOKEN=|SECRET=|PASSWORD=|API_KEY=)[^[:space:]"]+/\1[REDACTED]/gi' | head -n 20 || true
+  curl -sS --max-time 4 -i "$health_url" 2>&1 | sed -E 's/(Bearer |TOKEN=|SECRET=|PASSWORD=|API_KEY=)[^[:space:]"]+/\1[REDACTED]/gi' | head -n 20 || true
+  sudo -n systemctl status "indnet-backend@$next_slot" --no-pager -l 2>&1 | sed -E 's/(Bearer |TOKEN=|SECRET=|PASSWORD=|API_KEY=)[^[:space:]"]+/\1[REDACTED]/gi' | tail -n 25 || true
+  sudo -n journalctl -u "indnet-backend@$next_slot" -n 80 --no-pager 2>&1 | sed -E 's/(Bearer |TOKEN=|SECRET=|PASSWORD=|API_KEY=)[^[:space:]"]+/\1[REDACTED]/gi' || true
+  fail "slot '$next_slot' did not become healthy with commit $short after $health_retries probes"
+fi
 
 # Extra stability check (confirm slot stays healthy before cutting traffic).
 sleep 1

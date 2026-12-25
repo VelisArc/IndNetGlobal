@@ -24,6 +24,7 @@ export const RESOURCE_TYPES = [
   'inbound_return',
   'invoice',
   'geo_lead',
+  'compliance_checklist',
 ] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];

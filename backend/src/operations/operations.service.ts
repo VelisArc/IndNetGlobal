@@ -29,6 +29,7 @@ import { Invoice } from '../payment/entities';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
 import { GeoLead, GeoListing } from '../geo/entities';
+import { ComplianceChecklist } from '../document/entities';
 import { stockQuantity, stockUnits } from '../utils/quantity.util';
 import { csvFilename, serializeCsv } from '../utils/csv.util';
 import {
@@ -304,6 +305,12 @@ export class OperationsService {
     id: string,
     manager = this.db.manager,
   ) {
+    if (type === 'compliance_checklist') {
+      const checklist = await manager.getRepository(ComplianceChecklist)
+        .findOne({ where: { id, organization_id: this.org(actor) } });
+      if (!checklist) throw new NotFoundException('Compliance checklist not found');
+      return checklist;
+    }
     if (type === 'geo_lead') {
       const lead = await manager.getRepository(GeoLead)
         .createQueryBuilder('lead')
@@ -723,6 +730,19 @@ export class OperationsService {
       href: `/workspace/stock-control`,
     };
   }
+  private complianceSignal(checklist: ComplianceChecklist): Signal | null {
+    if (checklist.status === 'completed' || !checklist.due_date) return null;
+    const due = new Date(checklist.due_date);
+    if (!Number.isFinite(due.getTime()) || due.getTime() > Date.now() + 14 * 86400000) return null;
+    return {
+      resource_type: 'compliance_checklist', resource_id: checklist.id,
+      title: `Review compliance checklist: ${checklist.name}`.slice(0, 200),
+      description: `Checklist is ${checklist.status.replaceAll('_', ' ')} and due ${due.toISOString().slice(0, 10)}.`,
+      priority: checklist.status === 'failed' || due.getTime() < Date.now() ? 'high' : 'normal',
+      due_at: due, href: `/workspace/documents?checklist=${checklist.id}`,
+    };
+  }
+
   private geoLeadSignal(lead: GeoLead): Signal | null {
     const dueFollowUp = lead.status === 'follow_up' && lead.follow_up_at &&
       new Date(lead.follow_up_at).getTime() <= Date.now();
@@ -837,6 +857,12 @@ export class OperationsService {
       .orderBy('lead.created_at', 'ASC')
       .addOrderBy('lead.id', 'ASC')
       .take(50);
+    const complianceQb = this.db.getRepository(ComplianceChecklist)
+      .createQueryBuilder('c')
+      .where('c.organization_id = :org AND c.status <> :completed AND c.due_date <= :horizon', {
+        org, completed: 'completed', horizon: new Date(now.getTime() + 14 * 86400000),
+      })
+      .orderBy('c.due_date', 'ASC').addOrderBy('c.id', 'ASC').take(50);
     const [
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
@@ -846,6 +872,7 @@ export class OperationsService {
       [invoiceItems, invoiceTotal],
       [stocktakeItems, stocktakeTotal],
       [geoLeadItems, geoLeadTotal],
+      [complianceItems, complianceTotal],
     ] = await Promise.all([
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
@@ -855,6 +882,7 @@ export class OperationsService {
       invoicesQb.getManyAndCount(),
       stocktakesQb.getManyAndCount(),
       geoLeadsQb.getManyAndCount(),
+      complianceQb.getManyAndCount(),
     ]);
     const items = [
       ...inventoryItems.map((item) => this.inventorySignal(item)),
@@ -865,6 +893,7 @@ export class OperationsService {
       ...invoiceItems.map((item) => this.invoiceSignal(item)),
       ...stocktakeItems.map((item) => this.stocktakeSignal(item)),
       ...geoLeadItems.map((item) => this.geoLeadSignal(item)),
+      ...complianceItems.map((item) => this.complianceSignal(item)),
     ].filter((s): s is Signal => !!s);
     if (items.length) {
       const tasks = await this.base(actor)
@@ -892,6 +921,7 @@ export class OperationsService {
         invoice: invoiceTotal,
         stocktake: stocktakeTotal,
         geo_lead: geoLeadTotal,
+        compliance_checklist: complianceTotal,
       },
       limit_per_category: 50,
       evaluated_at: now.toISOString(),
@@ -900,7 +930,9 @@ export class OperationsService {
   async triage(actor: Actor, dto: SignalDto) {
     const item = await this.resource(actor, dto.resource_type, dto.resource_id);
     const signal =
-      dto.resource_type === 'geo_lead'
+      dto.resource_type === 'compliance_checklist'
+        ? this.complianceSignal(item as ComplianceChecklist)
+        : dto.resource_type === 'geo_lead'
         ? this.geoLeadSignal(item as GeoLead)
         : dto.resource_type === 'inventory'
         ? this.inventorySignal(item as InventoryItem)

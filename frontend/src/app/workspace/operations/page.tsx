@@ -1183,7 +1183,9 @@ export default function OperationsPage() {
                   <Link
                     className="mb-4 inline-flex text-sm text-primary-600 underline"
                     href={
-                      detail.resource_type === "geo_lead"
+                      detail.resource_type === "compliance_checklist"
+                        ? `/workspace/documents?checklist=${detail.resource_id}`
+                        : detail.resource_type === "geo_lead"
                         ? `/workspace/geo?lead=${detail.resource_id}`
                         : detail.resource_type === "stocktake"
                         ? `/workspace/stock-control?count=${detail.resource_id}`

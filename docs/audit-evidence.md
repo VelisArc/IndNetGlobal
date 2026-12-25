@@ -17,3 +17,9 @@ Checksums are stored in the same database and do not protect against an attacker
 to rewrite both logs and checkpoints. Export evidence to separately controlled storage.
 
 Apply AuditChecksumVersion20261226210000 before deployment.
+
+GET /api/v1/private/audit/checkpoints lists the workspace checkpoint history.
+GET /api/v1/private/audit/checkpoints/:id/verify recomputes the selected checkpoint,
+including older ranges after a narrower checkpoint has been created. Only workspace
+administrators can access these endpoints. Verification preserves the checksum version
+and coverage limitations of the original checkpoint.

@@ -125,6 +125,19 @@ export class AuditController {
       optionalDate(query.start_date, 'start_date'), optionalDate(query.end_date, 'end_date'), req.user.id, true);
   }
 
+  @Get('checkpoints')
+  @Roles(Role.ORG_ADMIN)
+  listCheckpoints(@Req() req: any, @Query() query: any) {
+    const { page, limit } = parsePagination(query, { defaultLimit: 20, maxLimit: 100 });
+    return this.auditService.listCheckpoints(req.user.organization_id, page, limit);
+  }
+
+  @Get('checkpoints/:id/verify')
+  @Roles(Role.ORG_ADMIN)
+  verifyCheckpoint(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.auditService.verifyCheckpoint(req.user.organization_id, id);
+  }
+
   @Get('login-history')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async loginHistory(

@@ -33,7 +33,15 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     await assert.rejects(service.verifyImmutability(org, undefined, undefined, undefined, true));
     await logs.update(first.id, { ip_address: '127.0.0.1' });
     assert.equal((await service.verifyImmutability(org)).verified, true);
-    await logs.softDelete(first.id); assert.equal((await service.verifyImmutability(org)).verified, false);
+    const history = await service.listCheckpoints(org, 1, 10);
+    assert.equal(history.total, 1);
+    const checkpointId = history.items[0].id;
+    assert.equal((await service.verifyCheckpoint(org, checkpointId)).verified, true);
+    await assert.rejects(service.verifyCheckpoint(other, checkpointId));
+    await service.verifyImmutability(org, undefined, new Date(time.getTime() - 1), undefined, true);
+    await logs.softDelete(first.id);
+    assert.equal((await service.verifyCheckpoint(org, checkpointId)).verified, false);
+    assert.equal((await service.listCheckpoints(other, 1, 10)).total, 0);
     console.log('Audit lifecycle integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

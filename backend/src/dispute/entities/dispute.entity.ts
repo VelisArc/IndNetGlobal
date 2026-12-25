@@ -54,6 +54,8 @@ export interface SettlementEvent {
 @Index(['status'])
 @Index('IDX_dispute_settlement_status', ['settlement_status', 'updated_at'])
 @Index('UQ_disputes_active_order', ['order_id'], { unique: true, where: `"status" IN ('open', 'seller_responded', 'under_review')` })
+@Index('UQ_disputes_unfinished_order', ['order_id'], { unique: true,
+  where: `"status" IN ('open', 'seller_responded', 'under_review') OR "settlement_status" IN ('pending', 'submitted', 'challenged')` })
 export class Dispute {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -59,57 +59,67 @@ export class DisputeService {
     const orgId = user?.organization_id;
     if (!orgId) throw new ForbiddenException('Workspace required');
 
-    const order = await this.orderRepo.findOne({
-      where: { id: dto.order_id },
-    });
-    if (!order) throw new NotFoundException('Order not found');
-
-    const isBuyer = order.buyer_org_id === orgId;
-    const isSeller = order.seller_org_id === orgId;
-    if (!isBuyer && !isSeller) {
-      throw new ForbiddenException('You are not a party to this order');
-    }
-    if (!DISPUTABLE_ORDER_STATUSES.includes(order.status)) {
-      throw new BadRequestException(
-        'A dispute can be raised after the order is confirmed',
-      );
-    }
-
-    const existing = await this.disputeRepo.findOne({
-      where: [
-        { order_id: order.id, status: In(ACTIVE_STATUSES as any) },
-        { order_id: order.id, settlement_status: In(['pending', 'submitted', 'challenged'] as SettlementStatus[]) },
-      ],
-    });
-    if (existing) {
-      throw new ConflictException(
-        `An active dispute already exists for this order (${existing.dispute_number})`,
-      );
-    }
-
-    const role: 'buyer' | 'seller' = isBuyer ? 'buyer' : 'seller';
-    const dispute = this.disputeRepo.create({
-      dispute_number: this.nextNumber(),
-      order_id: order.id,
-      order_number: order.order_number,
-      product_name: order.product_name,
-      order_total: order.total_amount,
-      order_currency: order.currency,
-      buyer_org_id: order.buyer_org_id,
-      buyer_name: order.buyer_name,
-      seller_org_id: order.seller_org_id,
-      seller_name: order.seller_name,
-      raised_by_user_id: user.id,
-      raised_by_role: role,
-      reason: dto.reason,
-      description: dto.description.trim(),
-      status: 'open',
-      messages: [this.message(user, role, dto.description.trim())],
-    });
-
     let saved: Dispute;
     try {
-      saved = await this.disputeRepo.save(dispute, { transaction: false });
+      saved = await coordinatedTransaction(this.disputeRepo.manager, async manager => {
+        const orders = manager.getRepository(this.orderRepo.target);
+        const orderQuery = orders.createQueryBuilder('o').where('o.id = :id', { id: dto.order_id });
+        if (manager.connection.options.type === 'postgres') orderQuery.setLock('pessimistic_write');
+        const order = await orderQuery.getOne();
+        if (!order) throw new NotFoundException('Order not found');
+
+        const isBuyer = order.buyer_org_id === orgId;
+        const isSeller = order.seller_org_id === orgId;
+        if (!isBuyer && !isSeller) {
+          throw new ForbiddenException('You are not a party to this order');
+        }
+        if (!DISPUTABLE_ORDER_STATUSES.includes(order.status)) {
+          throw new BadRequestException(
+            'A dispute can be raised after the order is confirmed',
+          );
+        }
+
+        const disputes = manager.getRepository(Dispute);
+        const existing = await disputes.findOne({
+          where: [
+            { order_id: order.id, status: In(ACTIVE_STATUSES as any) },
+            { order_id: order.id, settlement_status: In(['pending', 'submitted', 'challenged'] as SettlementStatus[]) },
+          ],
+        });
+        if (existing) {
+          throw new ConflictException(
+            `An active dispute already exists for this order (${existing.dispute_number})`,
+          );
+        }
+
+        const role: 'buyer' | 'seller' = isBuyer ? 'buyer' : 'seller';
+        const dispute = disputes.create({
+          dispute_number: this.nextNumber(),
+          order_id: order.id,
+          order_number: order.order_number,
+          product_name: order.product_name,
+          order_total: order.total_amount,
+          order_currency: order.currency,
+          buyer_org_id: order.buyer_org_id,
+          buyer_name: order.buyer_name,
+          seller_org_id: order.seller_org_id,
+          seller_name: order.seller_name,
+          raised_by_user_id: user.id,
+          raised_by_role: role,
+          reason: dto.reason,
+          description: dto.description.trim(),
+          status: 'open',
+          messages: [this.message(user, role, dto.description.trim())],
+        });
+
+        const created = await disputes.save(dispute);
+        await this.auditService.log({
+          organization_id: created.buyer_org_id, actor_user_id: user.id,
+          action: 'dispute.create', resource_type: 'dispute', resource_id: created.id,
+          metadata: { dispute_number: created.dispute_number, order_id: created.order_id },
+        }, manager);
+        return created;
+      });
     } catch (error) {
       if (['23505', 'SQLITE_CONSTRAINT_UNIQUE'].includes((error as { code?: string })?.code || '')) {
         throw new ConflictException(
@@ -119,9 +129,8 @@ export class DisputeService {
       throw error;
     }
 
-    await this.audit('dispute.create', saved, user);
     const counterparty =
-      role === 'buyer' ? saved.seller_org_id : saved.buyer_org_id;
+      saved.raised_by_role === 'buyer' ? saved.seller_org_id : saved.buyer_org_id;
     await this.notifyOrg(
       counterparty,
       'New order dispute',

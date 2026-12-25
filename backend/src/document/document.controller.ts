@@ -108,7 +108,8 @@ export class DocumentController {
       await removeFileQuietly(file.path);
       throw error;
     }
-    return this.docService.uploadDocument(
+    try {
+      return await this.docService.uploadDocument(
       {
         name: body.name || decodeUploadFilename(file.originalname),
         type: body.type || 'other',
@@ -116,12 +117,16 @@ export class DocumentController {
         // Multer writes into uploads/documents and `/uploads` serves the
         // uploads root, so the stored path must include the sub-directory.
         url: `/uploads/documents/${file.filename}`,
-        file_size_mb: Math.round((file.size / 1024 / 1024) * 100) / 100,
+        file_size_mb: Math.ceil((file.size / 1024 / 1024) * 100) / 100,
         organization_id: req.user.organization_id,
         uploaded_by: req.user.id,
       },
-      req.user.id,
-    );
+        req.user.id,
+      );
+    } catch (error) {
+      await removeFileQuietly(file.path);
+      throw error;
+    }
   }
 
   @Get()

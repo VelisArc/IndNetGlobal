@@ -30,6 +30,10 @@ function makeService(options: {
     count: jest.fn().mockResolvedValue(options.invites ?? 0),
   };
   const documentRepo = {
+    manager: {
+      connection: { options: { type: 'sqlite' } },
+      query: async () => [{ documents_mb: String(options.storageMb ?? 0), images_bytes: '0' }],
+    },
     createQueryBuilder: () => ({
       select: () => ({
         where: () => ({

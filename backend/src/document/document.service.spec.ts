@@ -14,6 +14,7 @@ import {
   DocumentSignatureRequest,
 } from './entities';
 import { User } from '../iam/entities/user.entity';
+import { Organization } from '../iam/entities/organization.entity';
 import { AuditService } from '../audit/audit.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 
@@ -30,6 +31,12 @@ describe('DocumentService', () => {
       find: jest.fn(async () => []),
       findOne: jest.fn(async () => null),
     };
+    const manager = {
+      connection: { options: { type: 'sqlite' } },
+      getRepository: (entity: any) => entity === Organization
+        ? { findOne: async () => ({ id: 'org-1' }) } : docRepo,
+    };
+    docRepo.manager = { transaction: async (fn: any) => fn(manager) };
 
     auditService = {
       log: jest.fn(async () => undefined),
@@ -74,6 +81,7 @@ describe('DocumentService', () => {
     expect(entitlements.assertStorageAvailable).toHaveBeenCalledWith(
       'org-1',
       2,
+      expect.anything(),
     );
     expect(docRepo.create).toHaveBeenCalled();
     expect(docRepo.save).toHaveBeenCalled();
@@ -82,6 +90,7 @@ describe('DocumentService', () => {
         organization_id: 'org-1',
         action: 'document.upload',
       }),
+      expect.anything(),
     );
     expect(doc.name).toBe('Spec.pdf');
   });
@@ -159,6 +168,7 @@ describe('DocumentService', () => {
     const signatures = { update: jest.fn(async () => undefined) };
     const manager = { connection: { options: { type: 'postgres' } },
       getRepository: (entity: any) => {
+        if (entity === Organization) return { findOne: async () => ({ id: 'org-1' }) };
         if (entity === Document) return documents;
         if (entity === DocumentVersion) return versions;
         if (entity === DocumentOcr) return ocr;

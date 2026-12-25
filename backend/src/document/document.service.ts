@@ -23,6 +23,7 @@ import {
 } from './entities';
 import * as crypto from 'crypto';
 import { DocumentHold } from './entities/document-hold.entity';
+import { withWorkspaceQuotaLock } from '../utils/workspace-quota-lock';
 import {
   requireFields,
   requireNumber,
@@ -85,28 +86,23 @@ export class DocumentService {
     dto: UploadDocumentDto,
     actorId?: string,
   ): Promise<Document> {
-    await this.entitlements.assertStorageAvailable(
-      dto.organization_id,
-      Number(dto.file_size_mb || 0),
-    );
-    const doc = this.docRepo.create({
-      ...dto,
-      version: dto.version || 1,
-      status: dto.status || 'active',
-    });
-    const saved = await this.docRepo.save(doc);
-
-    if (actorId) {
-      await this.auditService.log({
+    return withWorkspaceQuotaLock(this.docRepo.manager, dto.organization_id, async manager => {
+      await this.entitlements.assertStorageAvailable(dto.organization_id, Number(dto.file_size_mb || 0), manager);
+      const repo = manager.getRepository(Document);
+      const saved = await repo.save(repo.create({
+        ...dto,
+        version: dto.version || 1,
+        status: dto.status || 'active',
+      }));
+      if (actorId) await this.auditService.log({
         organization_id: dto.organization_id,
         actor_user_id: actorId,
         action: 'document.upload',
         resource_type: 'document',
         resource_id: saved.id,
-      });
-    }
-
-    return saved;
+      }, manager);
+      return saved;
+    });
   }
 
   async getDocuments(orgId: string, type?: string): Promise<Document[]> {
@@ -228,7 +224,7 @@ export class DocumentService {
     change: { url: string; notes?: string; file_size_mb?: number } | { restore: number },
   ): Promise<{ doc: Document; version: DocumentVersion }> {
     if (!orgId) throw new BadRequestException('Organization is required');
-    return this.docRepo.manager.transaction(async (manager) => {
+    return withWorkspaceQuotaLock(this.docRepo.manager, orgId, async (manager) => {
       const query = manager.getRepository(Document).createQueryBuilder('d')
         .where('d.id = :docId AND d.organization_id = :orgId', { docId, orgId });
       if (manager.connection.options.type === 'postgres') {
@@ -260,9 +256,10 @@ export class DocumentService {
           throw new BadRequestException('This file is already attached to another document');
         }
       }
-      await this.entitlements.assertStorageAvailable(
-        orgId, Math.max(0, size - Number(doc.file_size_mb || 0)),
-      );
+      const retained = await versions.findOne({ where: { document_id: docId, url } });
+      const alreadyStored = doc.url === url || !!retained;
+      if (alreadyStored) size = Number(retained?.file_size_mb ?? doc.file_size_mb ?? 0);
+      await this.entitlements.assertStorageAvailable(orgId, alreadyStored ? 0 : size, manager);
       const original = await versions.findOne({ where: { document_id: docId, version: current } });
       if (!original) {
         await versions.save(versions.create({

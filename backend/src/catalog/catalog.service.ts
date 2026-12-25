@@ -987,20 +987,20 @@ export class CatalogService {
       );
     }
     const product = await this.getOwnedProduct(productId, organizationId);
-    // Listing images count toward the plan storage allowance.
-    await this.entitlements.assertStorageAvailable(
-      organizationId,
-      file.size / 1_048_576,
-    );
     const imageId = randomUUID();
     const apiBase = (
       process.env.API_PUBLIC_URL || 'http://localhost:3001'
     ).replace(/\/$/, '');
-    const existingCount = await this.imageRepo.count({
-      where: { product_id: productId, is_active: true },
-    });
-    const image = await this.imageRepo.save(
-      this.imageRepo.create({
+    const image = await withWorkspaceQuotaLock(this.productRepo.manager, organizationId, async manager => {
+      // Recheck ownership and storage while holding the workspace quota lock.
+      const owned = await manager.getRepository(Product).findOne({
+        where: { id: productId, organization_id: organizationId, is_active: true },
+      });
+      if (!owned) throw new NotFoundException('Product not found');
+      await this.entitlements.assertStorageAvailable(organizationId, file.size / 1_048_576, manager);
+      const images = manager.getRepository(ProductImage);
+      const existingCount = await images.count({ where: { product_id: productId, is_active: true } });
+      return images.save(images.create({
         id: imageId,
         product_id: productId,
         url: `${apiBase}/api/v1/public/catalog/products/${productId}/images/${imageId}/content`,
@@ -1012,8 +1012,8 @@ export class CatalogService {
         sort_order: existingCount,
         is_primary: existingCount === 0,
         is_active: true,
-      }),
-    );
+      }));
+    });
     await this.audit(
       product.organization_id,
       actorId,

@@ -30,6 +30,7 @@ import { User } from '../../iam/entities/user.entity';
 import { Organization } from '../../iam/entities/organization.entity';
 import { Session } from '../entities/session.entity';
 import { Invitation } from '../entities/invitation.entity';
+import { withWorkspaceQuotaLock } from '../../utils/workspace-quota-lock';
 import { EmailVerification } from '../entities/email-verification.entity';
 import { PasswordReset } from '../entities/password-reset.entity';
 import { RegistrationOtp } from '../entities/registration-otp.entity';
@@ -652,13 +653,9 @@ export class AuthService {
       status: 'active',
       last_login_at: new Date(),
     });
-    const savedUser = await this.userRepository.save(user);
-
-    if (acceptedInvitation) {
-      acceptedInvitation.status = 'accepted';
-      acceptedInvitation.accepted_at = new Date();
-      await this.invitationRepository.save(acceptedInvitation);
-    }
+    const savedUser = acceptedInvitation
+      ? await this.saveInvitedUser(user, acceptedInvitation)
+      : await this.userRepository.save(user);
 
     // Create session and tokens
     const sessionId = uuidv4();
@@ -1430,6 +1427,28 @@ export class AuthService {
   // Invitations
   // ------------------------------------------------------
 
+  private async saveInvitedUser(user: User, invitation: Invitation): Promise<User> {
+    return withWorkspaceQuotaLock(this.userRepository.manager, invitation.organization_id, async manager => {
+      const invites = manager.getRepository(Invitation);
+      const current = await invites.findOne({
+        where: { id: invitation.id, organization_id: invitation.organization_id, status: 'pending' },
+      });
+      if (!current || current.token !== invitation.token ||
+          current.email.toLowerCase() !== user.email.toLowerCase() ||
+          new Date(current.expires_at).getTime() <= Date.now()) {
+        throw new BadRequestException('Invalid or expired invitation');
+      }
+      // The invite already reserves a seat. Recheck the current plan before consuming it.
+      await this.entitlements.assertCanAddTeamMember(invitation.organization_id, 1, manager);
+      const saved = await manager.getRepository(User).save(user);
+      current.status = 'accepted';
+      current.accepted_at = new Date();
+      current.accepted_by_user_id = saved.id;
+      await invites.save(current);
+      return saved;
+    });
+  }
+
   async inviteMember(
     organizationId: string,
     invitedByUserId: string,
@@ -1465,6 +1484,7 @@ export class AuthService {
         organization_id: organizationId,
         email: dto.email.toLowerCase(),
         status: 'pending',
+        expires_at: MoreThan(new Date()),
       },
     });
     if (existingInvite) {
@@ -1472,10 +1492,6 @@ export class AuthService {
         'An invitation already exists for this email',
       );
     }
-
-    // Pending invitations consume a seat so a free plan cannot queue more
-    // people than it can ever accept.
-    await this.entitlements.assertCanInvite(organizationId);
 
     const token = uuidv4();
     const expiresAt = new Date();
@@ -1494,38 +1510,41 @@ export class AuthService {
       expires_at: expiresAt,
     });
 
-    return this.invitationRepository.save(invitation).then(async (saved) => {
-      // Send invitation email
-      const org = await this.organizationRepository.findOne({
-        where: { id: organizationId },
+    const saved = await withWorkspaceQuotaLock(this.invitationRepository.manager, organizationId, async manager => {
+      const invites = manager.getRepository(Invitation);
+      const duplicate = await invites.findOne({
+        where: { organization_id: organizationId, email: dto.email.toLowerCase(),
+          status: 'pending', expires_at: MoreThan(new Date()) },
       });
-      const orgName = org?.name || 'Organization';
-      await this.emailService
-        .sendInvitationEmail(dto.email, token, orgName)
-        .catch((err) => {
-          this.logger.error(`Failed to send invitation email: ${err.message}`);
-        });
-      return saved;
+      if (duplicate) throw new ConflictException('An invitation already exists for this email');
+      await this.entitlements.assertCanInvite(organizationId, 1, manager);
+      return invites.save(invitation);
     });
+    // Send invitation email after reserving the seat in the database.
+    const org = await this.organizationRepository.findOne({
+      where: { id: organizationId },
+    });
+    const orgName = org?.name || 'Organization';
+    await this.emailService
+      .sendInvitationEmail(dto.email, token, orgName)
+      .catch((err) => {
+        this.logger.error(`Failed to send invitation email: ${err.message}`);
+      });
+    return saved;
   }
 
   async revokeInvitation(
     invitationId: string,
     organizationId: string,
   ): Promise<void> {
-    const invitation = await this.invitationRepository.findOne({
-      where: {
-        id: invitationId,
-        organization_id: organizationId,
-        status: 'pending',
-      },
+    await withWorkspaceQuotaLock(this.invitationRepository.manager, organizationId, async manager => {
+      const invites = manager.getRepository(Invitation);
+      const invitation = await invites.findOne({
+        where: { id: invitationId, organization_id: organizationId, status: 'pending' },
+      });
+      if (!invitation) throw new NotFoundException('Invitation not found');
+      await invites.delete(invitationId);
     });
-
-    if (!invitation) {
-      throw new NotFoundException('Invitation not found');
-    }
-
-    await this.invitationRepository.delete(invitationId);
   }
 
   async getPendingInvitations(organizationId: string): Promise<Invitation[]> {
@@ -1613,11 +1632,7 @@ export class AuthService {
       status: 'active',
       last_login_at: new Date(),
     });
-    const savedUser = await this.userRepository.save(user);
-
-    invitation.status = 'accepted';
-    invitation.accepted_at = new Date();
-    await this.invitationRepository.save(invitation);
+    const savedUser = await this.saveInvitedUser(user, invitation);
 
     // Create session and tokens
     const sessionId = uuidv4();

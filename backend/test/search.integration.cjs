@@ -7,9 +7,12 @@ const { SearchSynonym, SearchHistory } = require('../dist/search/entities/search
 const { Product } = require('../dist/catalog/entities/product.entity');
 const { SupplierProfile } = require('../dist/public-profile/entities/supplier-profile.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
+const { WorkspaceSavedSearch } = require('../dist/search/entities/saved-search.entity');
+const { SavedSearchService } = require('../dist/search/saved-search.service');
+const { WorkspaceSavedSearches20261226210000 } = require('../dist/migrations/20261226210000-WorkspaceSavedSearches');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'search_test' });
+  const { db, close } = await openIsolatedDatabase({ prefix: 'search_test', migrations: [WorkspaceSavedSearches20261226210000] });
   try {
     const products = db.getRepository(Product);
     const synonyms = db.getRepository(SearchSynonym);
@@ -39,6 +42,16 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     await service.globalSearch(tenantA, 'steel', ['product'], 2, user);
     assert.equal((await service.getRecentSearches(tenantA, user)).length, 1);
     assert.equal((await service.getRecentSearches(tenantB, user)).length, 0);
+    const saved = new SavedSearchService(db.getRepository(WorkspaceSavedSearch));
+    const first = await saved.save(tenantA, user, { name: 'Steel suppliers', query: 'steel', types: ['supplier'] });
+    const retry = await saved.save(tenantA, user, { name: 'Retry', query: 'STEEL', types: ['supplier'] });
+    assert.equal(first.id, retry.id);
+    assert.equal((await saved.list(tenantA, user)).length, 1);
+    assert.equal((await saved.list(tenantB, user)).length, 0);
+    await assert.rejects(() => saved.remove(tenantB, user, first.id));
+    await assert.rejects(() => saved.save(tenantA, user, { name: 'Invalid', query: 'steel', types: ['invalid'] }));
+    await saved.remove(tenantA, user, first.id);
+    assert.equal((await saved.list(tenantA, user)).length, 0);
     console.log('PASS search: ranking, literal matching, visibility and tenant isolation');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

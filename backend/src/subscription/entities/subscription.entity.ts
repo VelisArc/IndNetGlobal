@@ -116,6 +116,7 @@ export class Subscription {
 @Index(['buyer_org_id'])
 @Index(['supplier_org_id'])
 @Index(['status'])
+@Index('UQ_inquiry_buyer_request', ['buyer_org_id', 'client_request_id'], { unique: true })
 export class Inquiry {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -132,6 +133,12 @@ export class Inquiry {
 
   @Column()
   buyer_user_id: string;
+
+  @Column('uuid', { nullable: true })
+  client_request_id: string;
+
+  @Column({ length: 64, nullable: true, select: false })
+  request_hash: string;
 
   @Column({ length: 300 })
   subject: string;

@@ -426,6 +426,7 @@ export class SubscriptionController {
     @Body()
     body: {
       supplier_org_id?: string | null;
+      client_request_id?: string;
       subject: string;
       message: string;
       product_name?: string;

@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, MoreThan, Repository } from 'typeorm';
 import { Subscription } from '../subscription/entities/subscription.entity';
 import { PLAN_LIMITS } from '../subscription/plan-catalog';
 import { Product } from '../catalog/entities/product.entity';
@@ -69,14 +69,17 @@ export class EntitlementsService {
 
   private async resolve(
     orgId: string,
+    manager?: EntityManager,
   ): Promise<{ plan: string; limits: PlanLimits }> {
     // The internal platform tenant is managed through Platform Team and must
     // never be limited by a customer plan.
     if (orgId === PLATFORM_ORGANIZATION_ID) {
       return { plan: 'enterprise', limits: PLAN_LIMITS.enterprise };
     }
-    const sub = await this.subRepo.findOne({
+    const sub = await (manager ? manager.getRepository(Subscription) : this.subRepo).findOne({
       where: { organization_id: orgId },
+      ...(manager?.connection.options.type === 'postgres'
+        ? { lock: { mode: 'pessimistic_read' as const } } : {}),
     });
     if (!sub || sub.plan === 'free' || !this.isActive(sub)) {
       return { plan: 'free', limits: FREE_LIMITS };
@@ -96,13 +99,13 @@ export class EntitlementsService {
     return (await this.resolve(orgId)).limits;
   }
 
-  async assertCanAddProduct(orgId: string, additional = 1): Promise<void> {
-    const { plan, limits } = await this.resolve(orgId);
+  async assertCanAddProduct(orgId: string, additional = 1, manager?: EntityManager): Promise<void> {
+    const { plan, limits } = await this.resolve(orgId, manager);
     const limit = limits.max_products;
     if (limit === -1) return;
     // Archived products do not consume the listing allowance; only live
     // listings count.
-    const count = await this.productRepo.count({
+    const count = await (manager ? manager.getRepository(Product) : this.productRepo).count({
       where: { organization_id: orgId, is_active: true },
     });
     if (count + additional > limit) {
@@ -112,11 +115,11 @@ export class EntitlementsService {
     }
   }
 
-  async assertCanAddTeamMember(orgId: string, additional = 1): Promise<void> {
-    const { plan, limits } = await this.resolve(orgId);
+  async assertCanAddTeamMember(orgId: string, additional = 1, manager?: EntityManager): Promise<void> {
+    const { plan, limits } = await this.resolve(orgId, manager);
     const limit = limits.max_team_members;
     if (limit === -1) return;
-    const count = await this.userRepo.count({
+    const count = await (manager ? manager.getRepository(User) : this.userRepo).count({
       where: { organization_id: orgId },
     });
     if (count + additional > limit) {
@@ -127,14 +130,14 @@ export class EntitlementsService {
   }
 
   /** Seats include people who already accepted plus invites still pending. */
-  async assertCanInvite(orgId: string, additional = 1): Promise<void> {
-    const { plan, limits } = await this.resolve(orgId);
+  async assertCanInvite(orgId: string, additional = 1, manager?: EntityManager): Promise<void> {
+    const { plan, limits } = await this.resolve(orgId, manager);
     const limit = limits.max_team_members;
     if (limit === -1) return;
     const [members, pending] = await Promise.all([
-      this.userRepo.count({ where: { organization_id: orgId } }),
-      this.invitationRepo.count({
-        where: { organization_id: orgId, status: 'pending' },
+      (manager ? manager.getRepository(User) : this.userRepo).count({ where: { organization_id: orgId } }),
+      (manager ? manager.getRepository(Invitation) : this.invitationRepo).count({
+        where: { organization_id: orgId, status: 'pending', expires_at: MoreThan(new Date()) },
       }),
     ]);
     if (members + pending + additional > limit) {

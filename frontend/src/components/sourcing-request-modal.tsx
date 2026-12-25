@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiGet, apiPost } from '@/lib/api';
+import { submitInquiry } from '@/lib/submit-inquiry';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { getFullImageUrl } from '@/lib/utils';
@@ -369,7 +370,7 @@ export function SourcingRequestModal({
 
     setSending(true);
     try {
-      await apiPost('/inquiries', {
+      await submitInquiry({
         supplier_org_id: supplierId,
         subject: subject.trim() || `Sourcing request — ${productName.trim()}`,
         product_name: productName.trim(),

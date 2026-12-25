@@ -1,5 +1,7 @@
 'use client';
 
+import { submitInquiry } from '@/lib/submit-inquiry';
+
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -257,7 +259,7 @@ export default function InquiriesPage() {
         unit: newInquiryUnit || undefined
       };
       
-      const newInq = await apiPost<any>('/inquiries', payload);
+      const newInq = await submitInquiry<any>(payload);
       toast.success('Sourcing inquiry sent successfully!');
       
       setNewInquirySupplierId('');

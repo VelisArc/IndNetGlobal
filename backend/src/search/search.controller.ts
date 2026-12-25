@@ -3,12 +3,16 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
+  Param,
+  ParseUUIDPipe,
   Query,
   Body,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { GlobalSearchService } from './global-search.service';
+import { SavedSearchService, DiscoveryType } from './saved-search.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Public } from '../auth/decorators/public.decorator';
 import {
@@ -20,7 +24,22 @@ import {
 @Controller('api/v1')
 @UseGuards(JwtAuthGuard)
 export class SearchController {
-  constructor(private readonly searchService: GlobalSearchService) {}
+  constructor(private readonly searchService: GlobalSearchService, private readonly savedSearches: SavedSearchService) {}
+
+  @Get('private/search/saved')
+  async listSaved(@Req() req: any) {
+    return { searches: await this.savedSearches.list(req.user.organization_id, req.user.id) };
+  }
+
+  @Post('private/search/saved')
+  async saveSearch(@Req() req: any, @Body() body: { name: string; query: string; types?: DiscoveryType[] }) {
+    return this.savedSearches.save(req.user.organization_id, req.user.id, body);
+  }
+
+  @Delete('private/search/saved/:id')
+  async deleteSaved(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.savedSearches.remove(req.user.organization_id, req.user.id, id);
+  }
 
   @Get('private/search')
   async search(

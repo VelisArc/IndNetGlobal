@@ -4,6 +4,9 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { resolve } from 'node:path';
+import { appConfig } from '../config/app.config';
+import { probeUploadDirectory } from './upload-readiness';
 
 type DatabaseProbe = { ok: boolean; latency: number };
 
@@ -15,7 +18,47 @@ export class RuntimeReadinessService
   draining = false;
   private pending?: Promise<DatabaseProbe>;
   private cached?: DatabaseProbe & { at: number };
+  private uploadPending?: Promise<DatabaseProbe>;
+  private uploadCached?: DatabaseProbe & { at: number };
   constructor(private readonly db: DataSource) {}
+
+  uploadsRequired(): boolean {
+    const setting = process.env.UPLOAD_READINESS_REQUIRED?.trim().toLowerCase();
+    if (setting === 'true') return true;
+    if (setting === 'false') return false;
+    return process.env.NODE_ENV === 'production';
+  }
+
+  /** Share probes and retain a timed-out operation until it actually settles. */
+  async uploads(): Promise<DatabaseProbe> {
+    if (this.draining) return { ok: false, latency: 0 };
+    if (this.uploadPending) return this.uploadPending;
+    if (this.uploadCached && Date.now() - this.uploadCached.at < (this.uploadCached.ok ? 15000 : 2000)) {
+      return this.uploadCached;
+    }
+    const started = Date.now();
+    let timer: NodeJS.Timeout;
+    const operation = Promise.allSettled([
+      probeUploadDirectory(appConfig.uploadDir),
+      probeUploadDirectory(resolve(process.env.PRIVATE_STORAGE_PATH || 'private-storage', 'products')),
+    ]).then(results => {
+      if (results.some(result => result.status === 'rejected')) throw new Error('Storage probe failed');
+    });
+    this.uploadPending = Promise.race([
+      operation.then(() => true, () => false),
+      new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 3000); }),
+    ]).then(ok => {
+      const result = { ok, latency: Date.now() - started, at: Date.now() };
+      this.uploadCached = result;
+      return result;
+    });
+    const result = this.uploadPending;
+    void operation.then(() => undefined, () => undefined).then(() => {
+      clearTimeout(timer);
+      void result.then(() => { this.uploadPending = undefined; });
+    });
+    return result;
+  }
 
   onModuleDestroy() {
     this.draining = true;

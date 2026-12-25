@@ -15,6 +15,7 @@ import { Toaster, toast } from "sonner";
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { downloadServerCsv } from "@/lib/download-csv";
 import { useAuthStore } from "@/stores/auth-store";
+import { OperationsSchedulesPanel } from "@/components/operations-schedules-panel";
 import { exportCsv } from "@/lib/export-csv";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
@@ -438,6 +439,7 @@ export default function OperationsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
   const [events, setEvents] = useState<Event[]>([]);
   const [eventPage, setEventPage] = useState(1);
   const [eventPages, setEventPages] = useState(1);
@@ -655,6 +657,7 @@ export default function OperationsPage() {
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />{" "}
             Refresh
           </Button>
+          {manager && <Button variant="outline" onClick={() => setSchedulesOpen(v => !v)}>Recurring schedules</Button>}
           {writable && (
             <Button onClick={() => setCreateOpen(true)}>
               <Plus size={16} /> New task
@@ -662,6 +665,7 @@ export default function OperationsPage() {
           )}
         </div>
       </div>
+      {manager && schedulesOpen && <OperationsSchedulesPanel members={members} onClose={() => setSchedulesOpen(false)} />}
       {summary && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           {[

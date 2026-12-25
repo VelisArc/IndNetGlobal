@@ -7,6 +7,7 @@ import { apiGet, apiPost } from '@/lib/api';
 import { downloadAdminCsv, fetchAdminPage } from '@/lib/admin-csv';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { GatewayRefundHistory } from '@/components/admin/gateway-refund-history';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -71,11 +72,18 @@ export default function AdminPaymentsPage() {
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [refunding, setRefunding] = useState(false);
+  const [refundRequestId, setRefundRequestId] = useState('');
+  const [hasRefundDraft, setHasRefundDraft] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<AdminPayment | null>(null);
 
   const openRefund = (row: AdminPayment) => {
+    let pending: { request_id: string; amount: string; reason: string } | null = null;
+    try { pending = JSON.parse(sessionStorage.getItem(`refund-draft:${row.id}`) || 'null'); } catch { /* Ignore invalid drafts. */ }
+    setRefundRequestId(pending?.request_id || crypto.randomUUID());
+    setHasRefundDraft(!!pending?.request_id);
     setRefundTarget(row);
-    setRefundAmount(String(row.amount));
-    setRefundReason('');
+    setRefundAmount(pending?.amount || String(row.amount));
+    setRefundReason(pending?.reason || '');
   };
 
   const submitRefund = async () => {
@@ -91,9 +99,12 @@ export default function AdminPaymentsPage() {
     }
     setRefunding(true);
     try {
+      try { sessionStorage.setItem(`refund-draft:${refundTarget.id}`, JSON.stringify({ request_id: refundRequestId,
+        amount: refundAmount, reason: refundReason.trim() })); } catch { /* Storage can be unavailable. */ }
       const result = await apiPost<any>(`/private/admin/payments/${refundTarget.id}/refund`, {
         amount,
         reason: refundReason.trim(),
+        request_id: refundRequestId,
       });
       if (result?.gateway?.manual_required) {
         toast.success('Refund accepted. Complete the provider payout manually.');
@@ -102,6 +113,7 @@ export default function AdminPaymentsPage() {
       } else {
         toast.success('Refund recorded in the payment ledger');
       }
+      try { sessionStorage.removeItem(`refund-draft:${refundTarget.id}`); } catch { /* Storage can be unavailable. */ }
       setRefundTarget(null);
       setRefreshKey((key) => key + 1);
     } catch (error) {
@@ -304,6 +316,8 @@ export default function AdminPaymentsPage() {
                     </td>
                     <td className="p-3 text-slate-500">{formatDate(t.payment_date || t.created_at)}</td>
                     <td className="p-3 pr-4 text-right">
+                      {t.transaction_type !== 'refund' && <Button size="sm" variant="outline" className="mr-2 !rounded-none h-7 px-2"
+                        onClick={() => setHistoryTarget(t)}>Gateway history</Button>}
                       {canRefund && ['completed', 'partial'].includes(String(t.status).toLowerCase()) ? (
                         <Button
                           size="sm"
@@ -338,6 +352,14 @@ export default function AdminPaymentsPage() {
         size="md"
       >
         <div className="space-y-3">
+          {hasRefundDraft && <div className="text-xs text-amber-800">
+            An earlier request is available for retry. Check gateway history before starting a new one.{' '}
+            <button className="underline" onClick={() => {
+              if (!refundTarget || !window.confirm('Start a new refund request? Verify the earlier request has been resolved first.')) return;
+              try { sessionStorage.removeItem(`refund-draft:${refundTarget.id}`); } catch { /* Storage can be unavailable. */ }
+              setRefundRequestId(crypto.randomUUID()); setHasRefundDraft(false); setRefundReason('');
+            }}>Start a new request</button>
+          </div>}
           <p className="text-xs text-slate-600">
             Refunding <strong>{refundTarget ? formatMoney(refundTarget.amount, refundTarget.currency) : ''}</strong>
             {refundTarget ? ` · ${refundTarget.organization_name}` : ''}. If the payment was captured through a
@@ -374,6 +396,8 @@ export default function AdminPaymentsPage() {
           </div>
         </div>
       </Modal>
+      <GatewayRefundHistory paymentId={historyTarget?.id || null} canReconcile={canRefund}
+        onClose={() => setHistoryTarget(null)} onChanged={() => setRefreshKey(key => key + 1)} />
     </div>
   );
 }

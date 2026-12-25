@@ -47,6 +47,7 @@ import {
   SUBSCRIPTION_STATUSES,
 } from '../subscription/plan-catalog';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
+import { AdminRefundCoordinator } from './admin-refund-coordinator';
 import { UserRole } from '../types';
 import {
   isPlatformStaffRole,
@@ -3350,188 +3351,18 @@ export class AdminService {
     }));
   }
 
-  async processAdminRefund(
-    transactionId: string,
-    data: { reason: string; amount?: number },
-    actorId: string,
-  ) {
-    const txn = await this.transactionRepo.findOne({
-      where: { id: transactionId },
-    });
-    if (!txn) throw new NotFoundException('Transaction not found');
-    if (String(txn.transaction_type || '').toLowerCase() === 'refund') {
-      throw new BadRequestException('A refund transaction cannot be refunded');
-    }
-    if (!['completed', 'partial'].includes(String(txn.status))) {
-      throw new BadRequestException(
-        `Only completed payments can be refunded (current status: ${txn.status})`,
-      );
-    }
-    const paidAmount = Number(txn.amount || 0);
-    const previousRefunds = await this.transactionRepo.find({
-      where: {
-        reference_transaction_id: txn.id,
-        transaction_type: 'refund',
-      },
-    });
-    const alreadyRefunded = previousRefunds
-      .filter((row) => String(row.status) !== 'failed')
-      // Refund rows are stored as negative amounts by the payment service.
-      // Sum the absolute value so a prior refund reduces the refundable
-      // balance instead of inflating it.
-      .reduce((sum, row) => sum + Math.abs(Number(row.amount || 0)), 0);
-    const refundable = Math.round((paidAmount - alreadyRefunded) * 100) / 100;
-    if (refundable <= 0) {
-      throw new BadRequestException(
-        'This payment has already been fully refunded',
-      );
-    }
-    const refundAmount =
-      data?.amount === undefined || data?.amount === null
-        ? refundable
-        : Number(data.amount);
-    if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
-      throw new BadRequestException('Refund amount must be a positive number');
-    }
-    if (refundAmount > refundable + 1e-9) {
-      throw new BadRequestException(
-        `Refund amount exceeds the remaining refundable amount (${refundable} ${txn.currency})`,
-      );
-    }
-    const reason = String(data?.reason || '').trim();
-    if (!reason) {
-      throw new BadRequestException('A refund reason is required');
-    }
-
-    // If the payment was captured through a gateway, refund it at the
-    // provider first. A provider rejection aborts before any ledger row is
-    // written, so finance never sees a refund that did not happen.
-    let gatewayRefund: any = null;
-    try {
-      gatewayRefund = await this.paymentGateway.refundForLedgerTransaction(
-        txn.organization_id,
-        {
-          transaction_reference: txn.transaction_reference,
-          reference: txn.reference,
-        },
-        { amount: refundAmount, reason },
-        actorId,
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      await this.auditService.log({
-        organization_id: txn.organization_id,
-        actor_user_id: actorId,
-        action: 'payment.admin_refund_failed',
-        resource_type: 'payment_transaction',
-        resource_id: transactionId,
-        metadata: { reason, amount: refundAmount, error: message },
-      });
-      throw error;
-    }
-
-    const refundStatus = gatewayRefund
-      ? this.mapGatewayRefundStatus(gatewayRefund.status)
-      : 'completed';
-    const notes = [
-      `Admin refund: ${reason}`,
-      gatewayRefund
-        ? `Gateway ${gatewayRefund.provider} refund ${gatewayRefund.refund_id}${
-            gatewayRefund.provider_refund_id
-              ? ` (${gatewayRefund.provider_refund_id})`
-              : ''
-          } → ${gatewayRefund.status}`
-        : 'Manual ledger entry (no captured gateway order matched).',
-      gatewayRefund?.manual_required
-        ? 'Provider payout must be completed manually by finance.'
-        : null,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-
-    // Keep an auditable ledger: a refund is its own transaction row linked to
-    // the original payment instead of silently relabelling history.
-    const refund = this.transactionRepo.create({
-      organization_id: txn.organization_id,
-      invoice_id: txn.invoice_id,
-      po_id: txn.po_id,
-      // Match the payment service's ledger convention: a refund is a negative
-      // movement so revenue totals and refundable-balance queries stay correct.
-      amount: -Math.abs(refundAmount),
-      currency: txn.currency,
-      payment_method: txn.payment_method,
-      transaction_type: 'refund',
-      transaction_reference: (gatewayRefund?.provider_refund_id
-        ? `REF-${gatewayRefund.provider_refund_id}`
-        : `REF-${txn.transaction_reference || txn.id}`
-      ).slice(0, 100),
-      reference: gatewayRefund?.order_id || txn.reference,
-      reference_transaction_id: txn.id,
-      status: refundStatus,
-      notes,
-      payment_date: new Date(),
-    });
-    const savedRefund = await this.transactionRepo.save(refund);
-
-    if (refundStatus === 'completed') {
-      txn.status =
-        alreadyRefunded + refundAmount >= paidAmount - 1e-9
-          ? 'refunded'
-          : 'partial';
-      await this.transactionRepo.save(txn);
-    }
-
-    await this.auditService.log({
-      organization_id: txn.organization_id,
-      actor_user_id: actorId,
-      action: 'payment.admin_refund',
-      resource_type: 'payment_transaction',
-      resource_id: transactionId,
-      metadata: {
-        reason,
-        amount: refundAmount,
-        refund_transaction_id: savedRefund.id,
-        manual: !gatewayRefund,
-        gateway_provider: gatewayRefund?.provider,
-        gateway_refund_id: gatewayRefund?.refund_id,
-        gateway_provider_refund_id: gatewayRefund?.provider_refund_id,
-        gateway_status: gatewayRefund?.status,
-        gateway_order_id: gatewayRefund?.order_id,
-      },
-    });
-
-    return {
-      success: true,
-      transaction: txn,
-      refund: savedRefund,
-      manual: !gatewayRefund,
-      gateway: gatewayRefund
-        ? {
-            provider: gatewayRefund.provider,
-            order_id: gatewayRefund.order_id,
-            refund_id: gatewayRefund.refund_id,
-            provider_refund_id: gatewayRefund.provider_refund_id,
-            status: gatewayRefund.status,
-            manual_required: Boolean(gatewayRefund.manual_required),
-          }
-        : null,
-    };
+  private refundCoordinator() {
+    return new AdminRefundCoordinator(this.transactionRepo, this.paymentGateway, this.auditService);
   }
 
-  private mapGatewayRefundStatus(
-    status?: string,
-  ): 'completed' | 'pending' | 'failed' {
-    const value = String(status || '').toLowerCase();
-    if (
-      ['processed', 'captured', 'completed', 'succeeded', 'success'].includes(
-        value,
-      )
-    ) {
-      return 'completed';
-    }
-    if (['failed', 'cancelled', 'canceled', 'rejected'].includes(value)) {
-      return 'failed';
-    }
-    return 'pending';
+  processAdminRefund(id: string, data: { reason: string; amount?: number; request_id?: string }, actor: string) {
+    return this.refundCoordinator().process(id, data, actor);
+  }
+
+  listAdminGatewayRefunds(id: string) { return this.refundCoordinator().list(id); }
+
+  reconcileAdminGatewayRefund(id: string, refundId: string,
+    data: { status: 'processed' | 'failed'; evidence: string; provider_refund_id?: string }, actor: string) {
+    return this.refundCoordinator().reconcile(id, refundId, data, actor);
   }
 }

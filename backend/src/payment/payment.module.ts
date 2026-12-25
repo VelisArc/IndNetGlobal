@@ -4,6 +4,7 @@ import { PaymentController } from './payment.controller';
 import { PaymentGatewayController } from './payment-gateway.controller';
 import { PaymentService } from './payment.service';
 import { PaymentGatewayService } from './payment-gateway.service';
+import { GatewayRefund } from './entities/gateway-refund.entity';
 import {
   Invoice,
   PaymentTransaction,
@@ -30,6 +31,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
       Organization,
       User,
       GatewayOrderEntity,
+      GatewayRefund,
       CurrencyExchangeRate,
       RecurringInvoiceSchedule,
       DunningLog,

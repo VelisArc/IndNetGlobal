@@ -694,9 +694,23 @@ export class AdminController {
   @Roles(...PLATFORM_REFUND_ROLES)
   async processRefund(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { reason: string; amount?: number },
+    @Body() body: { reason: string; amount?: number; request_id?: string },
     @Req() req: any,
   ) {
     return this.adminService.processAdminRefund(id, body, req.user.id);
+  }
+
+  @Get('payments/:id/gateway-refunds')
+  @Roles(...PLATFORM_PAYMENT_ROLES)
+  listGatewayRefunds(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.listAdminGatewayRefunds(id);
+  }
+
+  @Post('payments/:id/gateway-refunds/:refundId/reconcile')
+  @Roles(...PLATFORM_REFUND_ROLES)
+  reconcileGatewayRefund(@Param('id', ParseUUIDPipe) id: string, @Param('refundId', ParseUUIDPipe) refundId: string,
+    @Body() body: { status: 'processed' | 'failed'; evidence: string; provider_refund_id?: string }, @Req() req: any) {
+    if (!body) throw new BadRequestException('Reconciliation details required');
+    return this.adminService.reconcileAdminGatewayRefund(id, refundId, body, req.user.id);
   }
 }

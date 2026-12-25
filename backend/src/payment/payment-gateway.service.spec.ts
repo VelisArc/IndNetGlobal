@@ -84,7 +84,8 @@ describe('PaymentGatewayService PayU webhook hardening', () => {
     });
     expect(order.status).toBe('captured');
     expect(order.metadata.captured_payment_id).toBe('m_1');
-    expect(repo.save).toHaveBeenCalledWith(order);
+    expect(qb.set).toHaveBeenCalledWith({ status: 'captured', metadata: order.metadata });
+    expect(qb.execute).toHaveBeenCalled();
   });
 
   it('verifies the documented PayU reverse hash and rejects tampering', () => {

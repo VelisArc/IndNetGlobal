@@ -9,6 +9,7 @@ import {
   UseGuards,
   NotFoundException,
   ForbiddenException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { PaymentGatewayService } from './payment-gateway.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -129,14 +130,33 @@ export class PaymentGatewayController {
   @Roles(...PLATFORM_REFUND_ROLES)
   async refund(
     @Body()
-    body: { original_transaction_id: string; amount: number; reason: string },
+    body: { original_transaction_id: string; amount: number; reason: string; request_id?: string },
     @Req() req: any,
   ) {
+    this.assertPlatformKey(req);
     return this.gatewayService.refundViaGateway(
       req.user.organization_id,
       body,
       req.user.id,
     );
+  }
+
+  @Get('orders/:orderId/refunds')
+  @Roles(...PLATFORM_PAYMENT_ROLES)
+  listRefunds(@Param('orderId') orderId: string, @Req() req: any) {
+    this.assertPlatformKey(req);
+    return this.gatewayService.listGatewayRefunds(req.user.organization_id,
+      requireString(orderId, 'orderId', { max: 100, required: true }));
+  }
+
+  @Post('orders/:orderId/refunds/:refundId/reconcile')
+  @Roles(...PLATFORM_REFUND_ROLES)
+  reconcileRefund(@Param('orderId') orderId: string, @Param('refundId', ParseUUIDPipe) refundId: string,
+    @Body() body: { status: 'processed' | 'failed'; evidence: string; provider_refund_id?: string }, @Req() req: any) {
+    this.assertPlatformKey(req);
+    if (!body) throw new ForbiddenException('Reconciliation details required');
+    return this.gatewayService.reconcileGatewayRefund(req.user.organization_id,
+      requireString(orderId, 'orderId', { max: 100, required: true }), refundId, body, req.user.id);
   }
 
   @Get('fees')

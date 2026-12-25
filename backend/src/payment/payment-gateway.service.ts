@@ -3,13 +3,16 @@ import {
   Logger,
   BadRequestException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Brackets, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import Razorpay from 'razorpay';
 import { AuditService } from '../audit/audit.service';
 import { GatewayOrderEntity } from './entities';
+import { GatewayRefund } from './entities/gateway-refund.entity';
+import { GatewayRefundLedger } from './gateway-refund-ledger';
 import { resolvePayUCallbackUrl } from '../utils/frontend-url.util';
 
 export interface PaymentProvider {
@@ -53,6 +56,7 @@ export interface RefundRequest {
   original_transaction_id: string;
   amount: number;
   reason: string;
+  request_id?: string;
 }
 
 @Injectable()
@@ -60,12 +64,14 @@ export class PaymentGatewayService {
   private readonly logger = new Logger(PaymentGatewayService.name);
   private readonly providers: Map<string, PaymentProvider> = new Map();
   private razorpayClient?: Razorpay;
+  private readonly refundLedger: GatewayRefundLedger;
 
   constructor(
     @InjectRepository(GatewayOrderEntity)
     private readonly gatewayOrderRepo: Repository<GatewayOrderEntity>,
     private readonly auditService: AuditService,
   ) {
+    this.refundLedger = new GatewayRefundLedger(this.gatewayOrderRepo.manager);
     if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
       this.razorpayClient = new Razorpay({
         key_id: process.env.RAZORPAY_KEY_ID,
@@ -861,144 +867,66 @@ export class PaymentGatewayService {
     return order || null;
   }
 
-  async refundViaGateway(
-    orgId: string,
-    data: RefundRequest,
-    actorId?: string,
-  ): Promise<any> {
-    const order = await this.gatewayOrderRepo.findOne({
-      where: {
-        order_id: data.original_transaction_id,
-        organization_id: orgId,
-      },
-    });
-    if (!order)
-      throw new NotFoundException(
-        `Original transaction ${data.original_transaction_id} not found`,
-      );
-    const refundAmount = Number(data.amount);
-    if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
-      throw new BadRequestException('Refund amount must be a positive number');
-    }
-    if (!['captured', 'refunded'].includes(order.status)) {
-      throw new BadRequestException(
-        `Order ${order.order_id} is in status ${order.status} and cannot be refunded`,
-      );
-    }
-
-    const orderAmount = Number(order.amount);
-    const existingRefunds = Array.isArray(order.metadata?.refunds)
-      ? order.metadata?.refunds
-      : [];
-    const alreadyRefunded = existingRefunds
-      .filter((refund) => refund?.status !== 'failed')
-      .reduce((sum, refund) => sum + Number(refund?.amount || 0), 0);
-    const refundable = Math.max(
-      0,
-      Math.round((orderAmount - alreadyRefunded) * 100) / 100,
-    );
-    if (refundable <= 0) {
-      throw new BadRequestException(
-        `Order ${order.order_id} has already been fully refunded`,
-      );
-    }
-    if (refundAmount > refundable + 1e-9) {
-      throw new BadRequestException(
-        `Refund amount exceeds the remaining refundable amount (${refundable} ${order.currency})`,
-      );
-    }
-
-    const refundId = `RFD-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
-    let status = 'pending';
-    const refundMetadata: Record<string, any> = {};
-
-    if (order.provider === 'razorpay') {
-      const paymentId = order.metadata?.captured_payment_id;
-      if (!paymentId) {
-        throw new BadRequestException(
-          'Captured Razorpay payment ID is required before refund',
-        );
-      }
-      const refund = await (this.getRazorpayClient().payments as any).refund(
-        paymentId,
-        {
-          amount: this.toCurrencySubunits(refundAmount),
-          notes: { reason: data.reason },
-        },
-      );
-      status = refund?.status || 'processed';
-      refundMetadata.razorpay_refund_id = refund?.id;
-    } else if (order.provider === 'payu') {
-      const paymentId =
-        order.metadata?.captured_payment_id ||
-        order.metadata?.mihpayid ||
-        order.metadata?.payu_payment_id;
-      if (!paymentId) {
-        throw new BadRequestException(
-          'Captured PayU payment ID is required before refund',
-        );
-      }
-      const refund = await this.refundPayU(
-        String(paymentId),
-        refundAmount,
-        refundId,
-      );
-      status = refund.status;
-      refundMetadata.payu_refund_id = refund.request_id;
-    } else if (!['bank_transfer', 'upi', 'manual'].includes(order.provider)) {
-      throw new BadRequestException(
-        `Refund is not supported for provider ${order.provider}`,
-      );
-    } else {
-      refundMetadata.manual_refund_required = true;
-    }
-
-    const refund = {
-      refund_id: refundId,
-      order_id: order.order_id,
-      provider: order.provider,
-      amount: refundAmount,
-      currency: order.currency,
-      reason: data.reason,
-      status,
-      provider_refund_id:
-        refundMetadata.razorpay_refund_id ||
-        refundMetadata.payu_refund_id ||
-        null,
-      manual_required: Boolean(refundMetadata.manual_refund_required),
-      created_at: new Date().toISOString(),
+  private refundView(refund: GatewayRefund, orderId: string) {
+    return {
+      refund_id: refund.id, request_id: refund.request_id, order_id: orderId,
+      provider: refund.provider, amount: Number(refund.amount), currency: refund.currency,
+      reason: refund.reason, status: refund.status, provider_refund_id: refund.provider_refund_id,
+      manual_required: ['bank_transfer', 'upi', 'manual'].includes(refund.provider) && refund.status === 'pending',
+      created_at: refund.created_at,
     };
-    order.metadata = {
-      ...(order.metadata || {}),
-      refunds: [
-        ...((order.metadata?.refunds as any[]) || []),
-        {
-          refund_id: refundId,
-          amount: refundAmount,
-          reason: data.reason,
-          status,
-          ...refundMetadata,
-        },
-      ],
-    };
-    const totalRefunded =
-      Math.round((alreadyRefunded + refundAmount) * 100) / 100;
-    order.status =
-      totalRefunded >= orderAmount - 1e-9 ? 'refunded' : 'captured';
-    await this.gatewayOrderRepo.save(order);
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: actorId,
-      action: 'payment.gateway.refund',
-      resource_type: 'gateway_refund',
-      resource_id: refundId,
-      metadata: {
-        order_id: order.order_id,
-        amount: data.amount,
-        reason: data.reason,
-      },
-    });
-    return refund;
+  }
+
+  async refundViaGateway(orgId: string, data: RefundRequest, actorId?: string): Promise<any> {
+    if (!data || typeof data.original_transaction_id !== 'string' || data.original_transaction_id.length > 100)
+      throw new BadRequestException('Original gateway order ID is required');
+    const { order, refund, fresh } = await this.refundLedger.reserve(orgId, data.original_transaction_id, data, actorId);
+    if (!fresh) return this.refundView(refund, order.order_id);
+    let status: 'pending' | 'processed' = 'pending';
+    let providerId: string | null = null;
+    try {
+      if (order.provider === 'razorpay') {
+        const result = await (this.getRazorpayClient().payments as any).refund(
+          order.metadata.captured_payment_id,
+          { amount: this.toCurrencySubunits(Number(refund.amount)), notes: { reason: refund.reason, refund_id: refund.id } },
+        );
+        providerId = result?.id || null;
+        status = result?.status === 'processed' ? 'processed' : 'pending';
+      } else if (order.provider === 'payu') {
+        const paymentId = order.metadata.captured_payment_id || order.metadata.mihpayid || order.metadata.payu_payment_id;
+        const result = await this.refundPayU(String(paymentId), Number(refund.amount), refund.id);
+        providerId = result.request_id;
+        status = 'pending'; // PayU acceptance requires later settlement confirmation.
+      }
+    } catch (error) {
+      // A timeout or transport failure may occur after the provider accepted the refund.
+      // Retain the reservation until an operator verifies the provider's records.
+      await this.refundLedger.update(orgId, order.order_id, refund.id, { status: 'review_required' });
+      this.logger.warn(`Gateway refund ${refund.id} requires provider reconciliation`);
+      throw new ServiceUnavailableException({ message: 'Refund outcome requires reconciliation', refund_id: refund.id, request_id: refund.request_id });
+    }
+    const saved = await this.refundLedger.update(orgId, order.order_id, refund.id, { status, providerId });
+    await this.auditService.log({ organization_id: orgId, actor_user_id: actorId,
+      action: 'payment.gateway.refund', resource_type: 'gateway_refund', resource_id: refund.id,
+      metadata: { order_id: order.order_id, amount: Number(refund.amount), reason: refund.reason, status } });
+    return this.refundView(saved, order.order_id);
+  }
+
+  async listGatewayRefunds(org: string, orderId: string) {
+    return (await this.refundLedger.list(org, orderId)).map(row => this.refundView(row, orderId));
+  }
+
+  async reconcileGatewayRefund(org: string, orderId: string, refundId: string,
+    input: { status: 'processed' | 'failed'; evidence: string; provider_refund_id?: string }, actor: string) {
+    const evidence = typeof input.evidence === 'string' ? input.evidence.trim() : '';
+    if (!['processed', 'failed'].includes(input.status) || evidence.length < 5 || evidence.length > 2000 ||
+      (input.provider_refund_id != null && (typeof input.provider_refund_id !== 'string' || input.provider_refund_id.length > 200)))
+      throw new BadRequestException('Final status and provider reconciliation evidence are required');
+    const row = await this.refundLedger.update(org, orderId, refundId, { status: input.status,
+      providerId: input.provider_refund_id, actor, evidence });
+    await this.auditService.log({ organization_id: org, actor_user_id: actor, action: 'payment.gateway.refund_reconciled',
+      resource_type: 'gateway_refund', resource_id: refundId, metadata: { order_id: orderId, status: input.status, evidence } });
+    return this.refundView(row, orderId);
   }
 
   /**
@@ -1104,15 +1032,13 @@ export class PaymentGatewayService {
    * it through the provider. Returns null when the payment never went through
    * a gateway (so callers fall back to a manual ledger entry).
    */
-  async refundForLedgerTransaction(
+  async findOrderForLedgerTransaction(
     orgId: string,
     transaction: {
       transaction_reference?: string | null;
       reference?: string | null;
     },
-    data: { amount: number; reason: string },
-    actorId?: string,
-  ): Promise<any> {
+  ): Promise<GatewayOrderEntity | null> {
     const candidates = [
       transaction.transaction_reference,
       transaction.reference,
@@ -1121,12 +1047,16 @@ export class PaymentGatewayService {
       .map((value) => String(value));
     if (!candidates.length) return null;
 
-    const orders = await this.gatewayOrderRepo.find({
-      where: { organization_id: orgId },
-      order: { created_at: 'DESC' },
-      take: 100,
-    });
-    const order = orders.find((candidate) => {
+    const orders = await this.gatewayOrderRepo.createQueryBuilder('o')
+      .where('o.organization_id = :org', { org: orgId })
+      .andWhere(new Brackets(q => {
+        q.where('o.order_id IN (:...candidates)', { candidates });
+        candidates.forEach((value, i) => {
+          const escaped = JSON.stringify(value).replace(/[!%_]/g, c => '!' + c);
+          q.orWhere(`o.metadata LIKE :pattern${i} ESCAPE '!'`, { [`pattern${i}`]: `%${escaped}%` });
+        });
+      })).getMany();
+    const matches = orders.filter((candidate) => {
       if (candidates.includes(candidate.order_id)) return true;
       const metadata = candidate.metadata || {};
       return (
@@ -1134,10 +1064,15 @@ export class PaymentGatewayService {
         candidates.includes(String(metadata.razorpay_order_id || ''))
       );
     });
+    if (matches.length > 1) throw new BadRequestException('Payment reference matches multiple gateway orders');
+    return matches[0] || null;
+  }
+
+  async refundForLedgerTransaction(orgId: string,
+    transaction: { transaction_reference?: string | null; reference?: string | null },
+    data: { amount: number; reason: string; request_id?: string }, actorId?: string): Promise<any> {
+    const order = await this.findOrderForLedgerTransaction(orgId, transaction);
     if (!order) return null;
-    // An order that was never captured cannot be refunded at the provider;
-    // the admin ledger remains the source of truth for manual settlements.
-    if (!['captured', 'refunded'].includes(order.status)) return null;
 
     return this.refundViaGateway(
       orgId,
@@ -1145,6 +1080,7 @@ export class PaymentGatewayService {
         original_transaction_id: order.order_id,
         amount: data.amount,
         reason: data.reason,
+        request_id: data.request_id,
       },
       actorId,
     );
@@ -1269,8 +1205,11 @@ export class PaymentGatewayService {
     // Terminal-state guard: the webhook idempotency key includes the status,
     // so a late/duplicate `failure` event is NOT deduped against an earlier
     // `success`. It must never overwrite a captured or refunded order.
-    if (order.status === 'refunded') return;
-    if (order.status === 'captured' && status !== 'success') return;
+    if (['captured', 'refunded', 'cancelled', 'expired'].includes(order.status)) return;
+    const saveIfOpen = () => this.gatewayOrderRepo.createQueryBuilder().update()
+      .set({ status: order.status, metadata: order.metadata })
+      .where('id = :id AND status IN (:...open)', { id: order.id, open: ['created', 'pending', 'authorized', 'failed'] })
+      .execute();
 
     if (status === 'success') {
       // The signed payload amount must match the order the server created.
@@ -1289,7 +1228,7 @@ export class PaymentGatewayService {
           payu_amount_mismatch: { paid: paidAmount, expected: expectedAmount },
           payu_response: rawPayload,
         };
-        await this.gatewayOrderRepo.save(order);
+        await saveIfOpen();
         return;
       }
       order.status = 'captured';
@@ -1301,7 +1240,7 @@ export class PaymentGatewayService {
         mode: rawPayload.mode,
         payu_response: rawPayload,
       };
-      await this.gatewayOrderRepo.save(order);
+      await saveIfOpen();
     } else if (status === 'failure' || status === 'failed') {
       order.status = 'failed';
       order.metadata = {
@@ -1310,7 +1249,7 @@ export class PaymentGatewayService {
         error_message: rawPayload.error_Message || rawPayload.error,
         payu_response: rawPayload,
       };
-      await this.gatewayOrderRepo.save(order);
+      await saveIfOpen();
     }
   }
 

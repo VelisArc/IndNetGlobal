@@ -143,6 +143,8 @@ export class Invoice {
 @Entity('payment_transactions')
 @Index(['invoice_id'])
 @Index(['organization_id'])
+@Index('UQ_payment_refund_request', ['reference_transaction_id', 'refund_request_id'], { unique: true })
+@Index('UQ_payment_gateway_refund', ['gateway_refund_id'], { unique: true })
 export class PaymentTransaction {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -176,6 +178,12 @@ export class PaymentTransaction {
 
   @Column({ nullable: true })
   reference_transaction_id: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  refund_request_id: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  gateway_refund_id: string | null;
 
   @Column({ length: 50, default: 'pending' })
   status: string; // pending, completed, failed, refunded, partial

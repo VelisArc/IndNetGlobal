@@ -27,3 +27,22 @@ by older writers. The migration refuses to remove recorded hold evidence on
 rollback. Operators should retain database and uploaded-file backups according to
 their own legal and recovery requirements. This capability does not provide a
 legal determination of retention periods or an external e-discovery export.
+
+## Evidence manifest
+
+An interactive workspace owner or administrator can download a JSON manifest
+from the legal hold history. The API is
+`GET /api/v1/private/document-holds/documents/:id/evidence`. It requires existing
+hold history and records the export and manifest checksum in the audit log.
+The response contains the manifest and its SHA-256 over the compact UTF-8 JSON
+serialization of the `manifest` object. Preserve the original response and
+checksum in a controlled evidence store if independent verification is needed.
+
+The manifest lists hold history, document revisions and signature status, with
+SHA-256 and byte counts for readable local document files. Signing tokens,
+network addresses and file contents are excluded. Missing, changed, unsupported
+or oversized files are explicitly marked. The export is limited to 500 holds,
+revisions and signatures each, 256 MiB per file and 1 GiB of verified files per
+export. File hashes describe bytes
+read at export time. They do not establish historical integrity or authenticity.
+Use the private file backup procedure to preserve file bytes separately.

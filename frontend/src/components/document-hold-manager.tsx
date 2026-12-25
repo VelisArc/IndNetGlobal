@@ -58,6 +58,20 @@ export function DocumentHoldManager({ selected, onSelect }: {
     } catch (e) { setMessage(apiErrorMessage(e, 'Could not update legal hold')); }
     finally { setBusy(false); }
   }
+
+  async function downloadEvidence() {
+    if (!selectedId) return;
+    setBusy(true); setMessage('');
+    try {
+      const { data } = await api.get(`/private/document-holds/documents/${selectedId}/evidence`);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = `document-${selectedId}-hold-evidence.json`; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage('Evidence manifest downloaded. Check file statuses in the manifest.');
+    } catch (e) { setMessage(apiErrorMessage(e, 'Could not export evidence')); }
+    finally { setBusy(false); }
+  }
   return <section className="space-y-3 border border-slate-200 bg-white p-4">
     <h2 className="text-lg font-semibold">Active legal holds</h2>
     {!active.length && <p className="text-sm text-slate-600">No active holds on this page.</p>}
@@ -73,6 +87,8 @@ export function DocumentHoldManager({ selected, onSelect }: {
     {message && <p role="status" className="text-sm">{message}</p>}
     <Modal isOpen={!!selected} onClose={() => !busy && onSelect(null)} title={`Legal holds · ${selected?.name || ''}`}>
       <div className="space-y-3">
+        {!!history.length && <button className="text-sm underline" disabled={busy}
+          onClick={() => void downloadEvidence()}>Download evidence manifest</button>}
         {history.map(h => <div key={h.id} className="border border-slate-200 p-3 text-sm">
           <p className="font-semibold">{h.released_at ? 'Released' : 'Active'} · {new Date(h.created_at).toLocaleDateString()}</p>
           <p>{h.reason}</p>

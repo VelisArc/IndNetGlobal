@@ -5,6 +5,7 @@ import { PublicSignatureController } from './public-signature.controller';
 import { DocumentService } from './document.service';
 import { DocumentHold } from './entities/document-hold.entity';
 import { DocumentHoldService } from './document-hold.service';
+import { DocumentEvidenceService } from './document-evidence.service';
 import { DocumentHoldController } from './document-hold.controller';
 import {
   Document,
@@ -38,7 +39,7 @@ import { User } from '../iam/entities/user.entity';
     ]),
   ],
   controllers: [DocumentController, PublicSignatureController, DocumentHoldController],
-  providers: [DocumentService, DocumentHoldService],
+  providers: [DocumentService, DocumentHoldService, DocumentEvidenceService],
   exports: [DocumentService],
 })
 export class DocumentModule {}

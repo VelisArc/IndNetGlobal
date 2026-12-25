@@ -1,9 +1,14 @@
 require('reflect-metadata');
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
 const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { DocumentLegalHolds20261227091000 } = require('../dist/migrations/20261227091000-DocumentLegalHolds');
-const { Document } = require('../dist/document/entities');
+const { Document, DocumentVersion, DocumentSignatureRequest } = require('../dist/document/entities');
+const { DocumentEvidenceService } = require('../dist/document/document-evidence.service');
+const { appConfig } = require('../dist/config/app.config');
 const { DocumentHold } = require('../dist/document/entities/document-hold.entity');
 const { DocumentHoldService } = require('../dist/document/document-hold.service');
 const { DocumentService } = require('../dist/document/document.service');
@@ -15,11 +20,16 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
   const { db, close } = await openIsolatedDatabase({
     prefix: 'holds_test', migrations: [DocumentLegalHolds20261227091000],
   });
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'indnet-evidence-'));
   try {
+    appConfig.uploadDir = temp;
+    await fs.mkdir(path.join(temp, 'documents'));
+    await fs.writeFile(path.join(temp, 'documents', 'test.pdf'), 'evidence bytes');
     const org = randomUUID(), otherOrg = randomUUID(), actor = randomUUID();
     const docs = db.getRepository(Document);
     const audit = new AuditService(db.getRepository(AuditLog), db.getRepository(AuditIntegrityCheckpoint));
     const holds = new DocumentHoldService(db, audit);
+    const evidence = new DocumentEvidenceService(db, audit);
     const documents = Object.assign(Object.create(DocumentService.prototype), { docRepo: docs, auditService: audit });
     const create = (organization_id, name, age) => docs.save({
       organization_id, name, url: '/uploads/documents/test.pdf', type: 'contract',
@@ -35,6 +45,19 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     await assert.rejects(holds.place(org, actor, foreign.id, randomUUID(), 'Tenant isolation'), e => e.status === 404);
     await assert.rejects(holds.history(otherOrg, held.id), e => e.status === 404);
     const second = await holds.place(org, actor, held.id, randomUUID(), 'Independent review');
+    await db.getRepository(DocumentVersion).save({ document_id: held.id, version: 1,
+      url: '/uploads/documents/test.pdf', created_by: actor });
+    await db.getRepository(DocumentSignatureRequest).save({ document_id: held.id, signer_email: 'a@example.com',
+      signer_name: 'Signer', token: 'secret-signing-token', status: 'pending' });
+    await assert.rejects(evidence.export(otherOrg, actor, held.id), e => e.status === 404);
+    await assert.rejects(evidence.export(org, actor, unheld.id), e => e.status === 404);
+    const exported = await evidence.export(org, actor, held.id);
+    assert.equal(exported.manifest.holds.length, 2);
+    assert.equal(exported.manifest.revisions[0].file.sha256, createHash('sha256').update('evidence bytes').digest('hex'));
+    assert.equal(exported.sha256, createHash('sha256').update(JSON.stringify(exported.manifest)).digest('hex'));
+    assert.ok(!JSON.stringify(exported).includes('secret-signing-token'));
+    await fs.unlink(path.join(temp, 'documents', 'test.pdf'));
+    assert.equal((await evidence.export(org, actor, held.id)).manifest.document.file.status, 'unavailable');
     assert.equal((await holds.list(org, 1)).total, 2);
     await assert.rejects(documents.deleteDocument(org, held.id, actor), e => e.status === 409);
     const retention = await documents.applyRetentionPolicy(org, 30);
@@ -55,7 +78,7 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     assert.equal((await holds.history(org, held.id)).length, 2);
     assert.equal((await holds.list(org, 1)).total, 0);
     assert.equal(await db.getRepository(DocumentHold).count(), 2);
-    assert.equal(await db.getRepository(AuditLog).countBy({ organization_id: org }), 5);
+    assert.equal(await db.getRepository(AuditLog).countBy({ organization_id: org }), 7);
     console.log('Document legal hold integration passed');
-  } finally { await close(); }
+  } finally { await close(); await fs.rm(temp, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

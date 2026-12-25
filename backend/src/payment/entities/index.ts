@@ -263,6 +263,8 @@ export class CurrencyExchangeRate {
   updated_at: Date;
 }
 
+export { DunningLog } from './dunning-log.entity';
+
 @Entity('payment_recurring_schedules')
 @Index(['organization_id'])
 export class RecurringInvoiceSchedule {

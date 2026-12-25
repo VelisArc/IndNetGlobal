@@ -11,8 +11,12 @@ import {
   ArrowLeftRight,
   Trash2,
   Boxes,
+  Download,
+  Upload,
 } from 'lucide-react';
-import { apiDelete, apiGet, apiPost } from '@/lib/api';
+import { apiDelete, apiErrorMessage, apiGet, apiPost } from '@/lib/api';
+import { downloadServerCsv } from '@/lib/download-csv';
+import { BulkImportModal } from '@/components/bulk-import-modal';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -73,6 +77,8 @@ export default function InventoryPage() {
 
   const [warehouseModal, setWarehouseModal] = useState(false);
   const [itemModal, setItemModal] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importWarehouseId, setImportWarehouseId] = useState('');
   const [movementItem, setMovementItem] = useState<any | null>(null);
   const [warehouseForm, setWarehouseForm] = useState({ ...emptyWarehouse });
   const [itemForm, setItemForm] = useState({ ...emptyItem });
@@ -259,6 +265,32 @@ export default function InventoryPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            leftIcon={<Download className="h-4 w-4" />}
+            onClick={async () => {
+              try {
+                const url = tab === 'movements' ? '/private/inventory/movements/export' : '/private/inventory/items/export';
+                const res = await downloadServerCsv(url, tab === 'movements' ? 'inventory-movements.csv' : 'inventory-items.csv');
+                toast.success(`Exported ${res.count} row(s)`);
+              } catch (err) {
+                toast.error(apiErrorMessage(err, 'Export failed'));
+              }
+            }}
+          >
+            Export {tab === 'movements' ? 'Movements' : 'Items'} CSV
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!warehouses.length}
+            leftIcon={<Upload className="h-4 w-4" />}
+            onClick={() => {
+              setImportWarehouseId(warehouses[0]?.id || '');
+              setImportOpen(true);
+            }}
+          >
+            Bulk import
+          </Button>
           <Button variant="outline" onClick={() => setWarehouseModal(true)} leftIcon={<WarehouseIcon className="h-4 w-4" />}>
             Add warehouse
           </Button>
@@ -545,6 +577,18 @@ export default function InventoryPage() {
           </div>
         </form>
       </Modal>
+      <BulkImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Bulk import inventory items"
+        description="Create or update up to 500 SKUs in the selected warehouse. Existing live stock balances are preserved on update."
+        templateFilename="inventory-items-template.csv"
+        templateCsv={"sku,name,unit_of_measure,quantity_on_hand,unit_cost,selling_price,reorder_point,reorder_quantity,location_zone,location_bin\nSKU-100,Steel Bolt M8,pcs,100,2.50,4.00,25,100,A,BIN-01"}
+        validateUrl="/private/inventory/items/import/validate"
+        commitUrl="/private/inventory/items/import/commit"
+        extraPayload={{ warehouse_id: importWarehouseId, update_existing: true }}
+        onCommitted={() => void fetchAll()}
+      />
     </div>
   );
 }

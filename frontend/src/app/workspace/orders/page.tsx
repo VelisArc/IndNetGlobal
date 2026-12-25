@@ -2,8 +2,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ShoppingCart, XCircle, Eye, FileText, Truck } from 'lucide-react';
+import { ShoppingCart, XCircle, Eye, FileText, Truck, Download } from 'lucide-react';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
+import { downloadServerCsv } from '@/lib/download-csv';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -24,8 +25,11 @@ type MatchResult = {
   status: 'matched' | 'pending' | 'variance';
   discrepancies: { type: string; message: string; order_item_id?: string }[];
   discrepancy_count: number;
-  lines: { order_item_id: string; component_name: string; ordered: number; accepted: number; rejected: number; invoiced: number }[];
+  lines: { order_item_id: string; component_name: string; ordered: number; gross_accepted?: number; returned?: number; accepted: number; rejected: number; invoiced: number }[];
   invoices: { id: string; invoice_number: string; status: string; currency: string; total_amount: number }[];
+  credit_notes?: { id: string; invoice_number: string; status: string; currency: string; total_amount: number }[];
+  credit_notes_total?: number;
+  net_invoiced_amount?: number;
 };
 
 const formatMoney = (amount: number | string | undefined | null, currency = 'INR') => {
@@ -177,6 +181,21 @@ export default function OrdersPage() {
           <h2 className="text-2xl font-bold text-text">Purchase Orders</h2>
           <p className="mt-1 text-sm text-text-muted">Track supplier acknowledgement, fulfilment, delivery and 3-way match readiness.</p>
         </div>
+        <Button
+          variant="outline"
+          disabled={!orders.length}
+          leftIcon={<Download className="h-4 w-4" />}
+          onClick={async () => {
+            try {
+              const res = await downloadServerCsv('/private/procurement/purchase-orders/export', 'purchase-orders.csv');
+              toast.success(`Exported ${res.count} purchase order(s)`);
+            } catch (err) {
+              toast.error(apiErrorMessage(err, 'Export failed'));
+            }
+          }}
+        >
+          Export CSV
+        </Button>
       </div>
 
       {loading ? (
@@ -398,7 +417,9 @@ export default function OrdersPage() {
                       <thead><tr>
                         <th scope="col" className="pr-3">Order line</th>
                         <th scope="col" className="px-2 text-right">Ordered</th>
-                        <th scope="col" className="px-2 text-right">Accepted</th>
+                        <th scope="col" className="px-2 text-right">Gross Acc.</th>
+                        <th scope="col" className="px-2 text-right">Returned</th>
+                        <th scope="col" className="px-2 text-right">Net Acc.</th>
                         <th scope="col" className="px-2 text-right">Rejected</th>
                         <th scope="col" className="pl-2 text-right">Billed</th>
                       </tr></thead>
@@ -406,7 +427,9 @@ export default function OrdersPage() {
                         <tr key={line.order_item_id} className="border-t border-current/10">
                           <th scope="row" className="py-1 pr-3 font-medium">{line.component_name}</th>
                           <td className="px-2 text-right">{line.ordered}</td>
-                          <td className="px-2 text-right">{line.accepted}</td>
+                          <td className="px-2 text-right">{line.gross_accepted ?? line.accepted}</td>
+                          <td className="px-2 text-right">{line.returned ?? 0}</td>
+                          <td className="px-2 text-right font-semibold">{line.accepted}</td>
                           <td className="px-2 text-right">{line.rejected}</td>
                           <td className="pl-2 text-right">{line.invoiced}</td>
                         </tr>
@@ -420,6 +443,14 @@ export default function OrdersPage() {
                     <ul className="mt-1 space-y-1">{threeWayMatch.invoices.map((invoice) => (
                       <li key={invoice.id}>{invoice.invoice_number} · {formatMoney(invoice.total_amount, invoice.currency)} · {invoice.status}</li>
                     ))}</ul>
+                    {!!threeWayMatch.credit_notes?.length && (
+                      <div className="mt-2 border-t border-current/10 pt-2">
+                        <p className="font-semibold">Credit notes applied: {formatMoney(threeWayMatch.credit_notes_total, selectedPO.currency)} · Net billed: {formatMoney(threeWayMatch.net_invoiced_amount, selectedPO.currency)}</p>
+                        <ul className="mt-1 space-y-0.5">{threeWayMatch.credit_notes.map((cn) => (
+                          <li key={cn.id}>{cn.invoice_number} · {formatMoney(cn.total_amount, cn.currency)} · {cn.status}</li>
+                        ))}</ul>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

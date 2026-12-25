@@ -98,9 +98,27 @@ export class CommentDto {
   message: string;
 }
 export class SignalDto {
-  @IsIn(['purchase_order', 'shipment', 'inventory', 'inbound_plan'])
-  resource_type: Exclude<ResourceType, 'stocktake'>;
+  @IsIn([
+    'purchase_order',
+    'shipment',
+    'inventory',
+    'inbound_plan',
+    'inbound_return',
+    'invoice',
+    'stocktake',
+  ])
+  resource_type: ResourceType;
   @IsUUID() resource_id: string;
+}
+export class BulkUpdateTasksDto {
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  task_ids: string[];
+  @IsOptional() @IsIn(TASK_STATUSES) status?: TaskStatus;
+  @IsOptional() @IsIn(TASK_PRIORITIES) priority?: TaskPriority;
+  @IsOptional() @IsUUID() assignee_id?: string | null;
 }
 export class EventQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page = 1;

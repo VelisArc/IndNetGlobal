@@ -13,6 +13,11 @@ import {
   OPEN_INBOUND_STATUSES,
 } from './entities/inbound.entity';
 import {
+  ACTIVE_RETURN_STATUSES,
+  InboundReturn,
+} from './entities/inbound-return.entity';
+import {
+  BulkImportPayloadDto,
   CancelInboundDto,
   CreateInboundDto,
   InboundQueryDto,
@@ -21,6 +26,7 @@ import {
   SourceQueryDto,
   UpdateInboundDto,
 } from './dto';
+import { csvFilename, parseCsv, serializeCsv } from '../utils/csv.util';
 import {
   InventoryItem,
   InventoryLot,
@@ -960,7 +966,308 @@ export class InboundService {
         take: 25,
         skip: (page - 1) * 25,
       });
-    return { items, total, page, pages: Math.ceil(total / 25) };
+    const returnedByReceipt = new Map<string, number>();
+    if (items.length) {
+      const returnRows = await this.db
+        .getRepository(InboundReturn)
+        .createQueryBuilder('ret')
+        .select('ret.receipt_id', 'receipt_id')
+        .addSelect('COALESCE(SUM(ret.returned_quantity), 0)', 'returned')
+        .where(
+          'ret.organization_id = :org AND ret.receipt_id IN (:...ids) AND ret.status IN (:...statuses)',
+          {
+            org: this.org(actor),
+            ids: items.map((r) => r.id),
+            statuses: ACTIVE_RETURN_STATUSES,
+          },
+        )
+        .groupBy('ret.receipt_id')
+        .getRawMany();
+      for (const row of returnRows) {
+        returnedByReceipt.set(String(row.receipt_id), stockUnits(row.returned));
+      }
+    }
+    return {
+      items: items.map((receipt) => {
+        const returnedUnits = returnedByReceipt.get(receipt.id) || 0;
+        const acceptedUnits = stockUnits(receipt.accepted_quantity);
+        return {
+          ...receipt,
+          returned_quantity: stockQuantity(returnedUnits),
+          net_accepted_quantity: stockQuantity(
+            Math.max(0, acceptedUnits - returnedUnits),
+          ),
+          returnable_quantity: stockQuantity(
+            Math.max(0, acceptedUnits - returnedUnits),
+          ),
+        };
+      }),
+      total,
+      page,
+      pages: Math.ceil(total / 25),
+    };
+  }
+  async exportPlansCsv(actor: Actor, q: InboundQueryDto) {
+    const query = this.db
+      .getRepository(InboundPlan)
+      .createQueryBuilder('plan')
+      .where('plan.organization_id = :org', { org: this.org(actor) });
+    if (q.status) query.andWhere('plan.status = :status', { status: q.status });
+    if (q.warehouse_id)
+      query.andWhere('plan.warehouse_id = :warehouse', {
+        warehouse: q.warehouse_id,
+      });
+    if (q.item_id) query.andWhere('plan.item_id = :item', { item: q.item_id });
+    if (q.overdue === 'true')
+      query.andWhere(
+        'plan.status IN (:...open) AND plan.expected_date < :today',
+        {
+          open: OPEN_INBOUND_STATUSES,
+          today: new Date().toISOString().slice(0, 10),
+        },
+      );
+    if (q.q?.trim())
+      query.andWhere(
+        new Brackets((b) =>
+          b
+            .where('LOWER(plan.reference) LIKE :search')
+            .orWhere('LOWER(plan.sku) LIKE :search')
+            .orWhere('LOWER(plan.supplier_name) LIKE :search'),
+        ),
+        { search: `%${q.q.trim().toLowerCase()}%` },
+      );
+    const limit = 10_000;
+    const rows = await query
+      .orderBy('plan.created_at', 'DESC')
+      .addOrderBy('plan.id', 'DESC')
+      .take(limit + 1)
+      .getMany();
+    const truncated = rows.length > limit;
+    const today = new Date().toISOString().slice(0, 10);
+    const data = rows.slice(0, limit).map((plan) => ({
+      ...plan,
+      remaining_quantity: OPEN_INBOUND_STATUSES.includes(plan.status)
+        ? stockQuantity(this.remaining(plan))
+        : 0,
+      overdue:
+        OPEN_INBOUND_STATUSES.includes(plan.status) &&
+        plan.expected_date < today,
+    }));
+    const content = serializeCsv(
+      [
+        { header: 'Reference', key: 'reference' },
+        { header: 'Status', key: 'status' },
+        { header: 'Warehouse', key: 'warehouse_name' },
+        { header: 'SKU', key: 'sku' },
+        { header: 'Item', key: 'item_name' },
+        { header: 'Supplier', key: 'supplier_name' },
+        { header: 'PO Number', key: 'po_number' },
+        { header: 'Expected Qty', key: 'expected_quantity' },
+        { header: 'Accepted Qty', key: 'accepted_quantity' },
+        { header: 'Rejected Qty', key: 'rejected_quantity' },
+        { header: 'Remaining Qty', key: 'remaining_quantity' },
+        { header: 'Unit', key: 'unit' },
+        { header: 'Expected Date', key: 'expected_date' },
+        { header: 'Overdue', key: (r) => (r.overdue ? 'Yes' : 'No') },
+        { header: 'Notes', key: 'notes' },
+        { header: 'Created At', key: 'created_at' },
+      ],
+      data as unknown as Record<string, unknown>[],
+    );
+    await this.db.getRepository(AuditLog).save({
+      organization_id: this.org(actor),
+      actor_user_id: actor.id,
+      action: 'inbound.plans_exported',
+      resource_type: 'inbound_plan',
+      resource_id: 'export',
+      metadata: { count: data.length, truncated },
+    });
+    return { filename: csvFilename('inbound-plans'), content, count: data.length, truncated };
+  }
+  private parseImportRows(dto: BulkImportPayloadDto): Record<string, string>[] {
+    if (dto.csv && dto.rows) {
+      throw new BadRequestException('Provide either csv or rows, not both');
+    }
+    if (dto.csv) {
+      try {
+        return parseCsv(dto.csv, { maxRows: 500 }).rows;
+      } catch (err) {
+        throw new BadRequestException(
+          err instanceof Error ? err.message : 'Invalid CSV content',
+        );
+      }
+    }
+    if (Array.isArray(dto.rows) && dto.rows.length > 0) {
+      return dto.rows.map((row) => {
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(row || {})) {
+          out[k.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')] =
+            v === null || v === undefined ? '' : String(v).trim();
+        }
+        return out;
+      });
+    }
+    throw new BadRequestException('Provide CSV text or a non-empty rows array');
+  }
+  async validatePlansImport(actor: Actor, dto: BulkImportPayloadDto) {
+    if (!dto.warehouse_id) {
+      throw new BadRequestException('warehouse_id is required for inbound plan import');
+    }
+    const warehouse = await this.warehouse(actor, dto.warehouse_id);
+    const rawRows = this.parseImportRows(dto);
+    const items = await this.db.getRepository(InventoryItem).find({
+      where: { warehouse_id: warehouse.id, is_active: true },
+    });
+    const bySku = new Map(items.map((item) => [item.sku.trim().toLowerCase(), item]));
+    const results: Array<{
+      row: number;
+      valid: boolean;
+      errors: string[];
+      parsed?: CreateInboundDto;
+      sku?: string;
+    }> = [];
+    for (let i = 0; i < rawRows.length; i++) {
+      const r = rawRows[i];
+      const errors: string[] = [];
+      const sku = r.sku || '';
+      const matched = sku ? bySku.get(sku.toLowerCase()) : undefined;
+      if (!sku) errors.push('sku is required');
+      else if (!matched) errors.push(`Active SKU "${sku}" not found in ${warehouse.name}`);
+      const reference = r.reference || r.ref || '';
+      if (!reference) errors.push('reference is required');
+      else if (reference.length > 200) errors.push('reference exceeds 200 characters');
+      const qty = Number(r.expected_quantity || r.quantity || r.qty);
+      if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_STOCK_QUANTITY) {
+        errors.push('expected_quantity must be a positive number');
+      }
+      const dateStr = r.expected_date || r.eta || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || Number.isNaN(Date.parse(`${dateStr}T00:00:00Z`))) {
+        errors.push('expected_date must be YYYY-MM-DD');
+      }
+      const supplierName = (r.supplier_name || r.supplier || '').slice(0, 300);
+      const notes = (r.notes || '').slice(0, 4000);
+      results.push({
+        row: i + 1,
+        valid: errors.length === 0,
+        errors,
+        sku,
+        ...(errors.length === 0 && matched
+          ? {
+              parsed: {
+                warehouse_id: warehouse.id,
+                item_id: matched.id,
+                reference,
+                supplier_name: supplierName,
+                expected_quantity: Number(qty.toFixed(4)),
+                expected_date: dateStr,
+                notes,
+              },
+            }
+          : {}),
+      });
+    }
+    const validCount = results.filter((r) => r.valid).length;
+    return {
+      warehouse: { id: warehouse.id, name: warehouse.name, code: warehouse.code },
+      total: results.length,
+      valid_count: validCount,
+      invalid_count: results.length - validCount,
+      rows: results,
+    };
+  }
+  async commitPlansImport(actor: Actor, dto: BulkImportPayloadDto) {
+    const preview = await this.validatePlansImport(actor, dto);
+    const atomic = dto.atomic !== false;
+    if (atomic && preview.invalid_count > 0) {
+      throw new BadRequestException({
+        message: `Import aborted: ${preview.invalid_count} invalid row(s) found`,
+        preview,
+      });
+    }
+    const created: Array<{ row: number; id: string; reference: string; sku: string }> = [];
+    const failed: Array<{ row: number; errors: string[] }> = [];
+    if (atomic) {
+      await this.db.transaction(async (manager) => {
+        for (const row of preview.rows) {
+          if (!row.parsed) continue;
+          const item = await this.item(
+            actor,
+            row.parsed.item_id,
+            row.parsed.warehouse_id,
+            manager,
+            true,
+          );
+          await this.onOrder(manager, item, stockUnits(row.parsed.expected_quantity));
+          const repo = manager.getRepository(InboundPlan);
+          const plan = await repo.save(
+            repo.create({
+              organization_id: this.org(actor),
+              warehouse_id: preview.warehouse.id,
+              warehouse_name: preview.warehouse.name,
+              item_id: item.id,
+              sku: item.sku,
+              item_name: item.name,
+              unit: item.unit_of_measure,
+              reference: row.parsed.reference,
+              supplier_name: row.parsed.supplier_name || '',
+              expected_quantity: row.parsed.expected_quantity,
+              expected_date: row.parsed.expected_date,
+              notes: row.parsed.notes || '',
+              created_by: actor.id,
+            }),
+          );
+          await this.event(
+            manager,
+            actor,
+            plan,
+            'created',
+            'Created via bulk inbound plan import',
+            { expected_quantity: row.parsed.expected_quantity },
+          );
+          created.push({
+            row: row.row,
+            id: plan.id,
+            reference: plan.reference,
+            sku: plan.sku,
+          });
+        }
+        await manager.getRepository(AuditLog).save({
+          organization_id: this.org(actor),
+          actor_user_id: actor.id,
+          action: 'inbound.plans_imported',
+          resource_type: 'inbound_plan',
+          resource_id: 'bulk',
+          metadata: { warehouse_id: preview.warehouse.id, created: created.length },
+        });
+      });
+    } else {
+      for (const row of preview.rows) {
+        if (!row.valid || !row.parsed) {
+          failed.push({ row: row.row, errors: row.errors });
+          continue;
+        }
+        try {
+          const plan = await this.create(actor, row.parsed);
+          created.push({
+            row: row.row,
+            id: plan.id,
+            reference: plan.reference,
+            sku: plan.sku,
+          });
+        } catch (err) {
+          failed.push({
+            row: row.row,
+            errors: [err instanceof Error ? err.message : 'Failed to create plan'],
+          });
+        }
+      }
+    }
+    return {
+      created_count: created.length,
+      failed_count: failed.length,
+      created,
+      failed,
+    };
   }
   async events(actor: Actor, id: string, page = 1) {
     const plan = await this.plan(actor, id);

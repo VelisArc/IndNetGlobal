@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -12,9 +13,25 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
+  IsArray,
+  ArrayMaxSize,
+  ArrayMinSize,
 } from 'class-validator';
 import { INBOUND_STATUSES } from './entities/inbound.entity';
 import type { InboundStatus } from './entities/inbound.entity';
+import {
+  RETURN_CREDIT_STATUSES,
+  RETURN_REASON_CATEGORIES,
+  RETURN_STATUSES,
+  RETURN_TYPES,
+} from './entities/inbound-return.entity';
+import type {
+  InboundReturnStatus,
+  InboundReturnType,
+  ReturnCreditStatus,
+  ReturnReasonCategory,
+} from './entities/inbound-return.entity';
 import { MAX_STOCK_QUANTITY } from '../utils/quantity.util';
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -120,4 +137,126 @@ export class ItemQueryDto {
 export class SourceQueryDto {
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page = 1;
+}
+
+export class CreateReturnDto {
+  @IsUUID() receipt_id: string;
+  @IsUUID() client_request_id: string;
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0.0001)
+  @Max(MAX_STOCK_QUANTITY)
+  returned_quantity: number;
+  @IsOptional() @IsIn(RETURN_TYPES) return_type?: InboundReturnType;
+  @IsOptional() @IsBoolean() reopen_commitment?: boolean;
+  @IsIn(RETURN_REASON_CATEGORIES) reason_category: ReturnReasonCategory;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason_notes: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  expected_resolution_date?: string;
+  @IsOptional() @IsBoolean() expect_credit?: boolean;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) credit_amount?: number;
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  @Matches(/^[A-Z]{3}$/)
+  credit_currency?: string;
+}
+
+export class UpdateReturnDto {
+  @IsInt() @Min(1) version: number;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(150) carrier?: string;
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(200)
+  tracking_reference?: string;
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(200)
+  supplier_rma_reference?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  expected_resolution_date?: string;
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(3)
+  @MaxLength(2000)
+  reason_notes?: string;
+}
+
+export class DispatchReturnDto {
+  @IsInt() @Min(1) version: number;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(150) carrier?: string;
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(200)
+  tracking_reference?: string;
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(200)
+  supplier_rma_reference?: string;
+}
+
+export class AcknowledgeReturnDto {
+  @IsInt() @Min(1) version: number;
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(200)
+  supplier_rma_reference?: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(1000) notes?: string;
+}
+
+export class CreateReturnCreditNoteDto {
+  @IsInt() @Min(1) version: number;
+  @IsOptional() @IsUUID() existing_credit_note_id?: string;
+  @IsOptional() @IsUUID() original_invoice_id?: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) amount?: number;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(500) reason?: string;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) notes?: string;
+}
+
+export class CloseReturnDto {
+  @IsInt() @Min(1) version: number;
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(1000) notes?: string;
+  @IsOptional() @IsBoolean() force_close?: boolean;
+}
+
+export class CancelReturnDto {
+  @IsInt() @Min(1) version: number;
+  @Transform(trim) @IsString() @MinLength(3) @MaxLength(2000) reason: string;
+}
+
+export class ReturnQueryDto {
+  @IsOptional() @IsIn(RETURN_STATUSES) status?: InboundReturnStatus;
+  @IsOptional() @IsIn(RETURN_CREDIT_STATUSES) credit_status?: ReturnCreditStatus;
+  @IsOptional() @IsIn(RETURN_TYPES) return_type?: InboundReturnType;
+  @IsOptional()
+  @IsIn(RETURN_REASON_CATEGORIES)
+  reason_category?: ReturnReasonCategory;
+  @IsOptional() @IsUUID() warehouse_id?: string;
+  @IsOptional() @IsUUID() plan_id?: string;
+  @IsOptional() @IsUUID() receipt_id?: string;
+  @IsOptional() @IsIn(['true', 'false']) overdue?: string;
+  @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page = 1;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit = 25;
+}
+
+export class BulkImportPayloadDto {
+  @IsOptional() @IsString() @MaxLength(5_242_880) csv?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  rows?: Record<string, unknown>[];
+  @IsOptional() @IsUUID() warehouse_id?: string;
+  @IsOptional() @IsBoolean() atomic?: boolean;
 }

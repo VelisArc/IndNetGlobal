@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { downloadServerCsv } from "@/lib/download-csv";
 import { useAuthStore } from "@/stores/auth-store";
 import { exportCsv } from "@/lib/export-csv";
 import { Modal } from "@/components/ui/modal";
@@ -92,6 +93,8 @@ type Scorecard = {
   on_time_percent: number | null;
   receipt_samples: number;
   rejected_deliveries: number;
+  return_count?: number;
+  pending_return_claims?: number;
   overdue: number;
 };
 const STATUSES: Status[] = [
@@ -120,6 +123,10 @@ const resourceHref: Record<string, string> = {
   inventory: "/workspace/inventory",
   shipment: "/workspace/shipments",
   purchase_order: "/workspace/orders",
+  inbound_plan: "/workspace/inbound",
+  inbound_return: "/workspace/inbound?tab=returns",
+  invoice: "/workspace/payments",
+  stocktake: "/workspace/stock-control",
 };
 function localDate(value: string | null) {
   if (!value) return "";
@@ -865,6 +872,29 @@ export default function OperationsPage() {
                     </Button>
                     <Button
                       variant="outline"
+                      onClick={async () => {
+                        try {
+                          const res = await downloadServerCsv(
+                            "/private/operations/tasks/export",
+                            "operations-tasks.csv",
+                            {
+                              status: filters.status || undefined,
+                              priority: filters.priority || undefined,
+                              overdue: String(filters.overdue),
+                              mine: String(filters.mine),
+                              q: filters.q || undefined,
+                            },
+                          );
+                          toast.success(`Exported ${res.count} task(s)`);
+                        } catch (err) {
+                          toast.error(apiErrorMessage(err, "Export failed"));
+                        }
+                      }}
+                    >
+                      <Download size={14} /> Export all CSV
+                    </Button>
+                    <Button
+                      variant="outline"
                       disabled={filters.page <= 1}
                       onClick={() =>
                         setFilters({ ...filters, page: filters.page - 1 })
@@ -1012,6 +1042,8 @@ export default function OperationsPage() {
                     "On-time %",
                     "Linked receipt count",
                     "Deliveries with rejections",
+                    "Supplier returns (RMAs)",
+                    "Pending return claims",
                   ],
                   ...scorecards.map((s) => [
                     s.supplier_name || s.supplier_id,
@@ -1025,6 +1057,8 @@ export default function OperationsPage() {
                     s.on_time_percent,
                     s.receipt_samples,
                     s.rejected_deliveries,
+                    s.return_count ?? 0,
+                    s.pending_return_claims ?? 0,
                   ]),
                 ])
               }
@@ -1055,6 +1089,7 @@ export default function OperationsPage() {
                       "Overdue",
                       "On-time delivery",
                       "Receipt quality",
+                      "Returns (RMAs)",
                     ].map((h) => (
                       <th key={h} className="p-4 font-medium">
                         {h}
@@ -1090,6 +1125,11 @@ export default function OperationsPage() {
                         {s.receipt_samples
                           ? `${s.rejected_deliveries}/${s.receipt_samples} deliveries had rejections`
                           : "No linked receipts"}
+                      </td>
+                      <td className="p-4">
+                        {s.return_count
+                          ? `${s.return_count} return(s)${s.pending_return_claims ? ` · ${s.pending_return_claims} pending claim` : ""}`
+                          : "None"}
                       </td>
                     </tr>
                   ))}
@@ -1147,7 +1187,9 @@ export default function OperationsPage() {
                         ? `/workspace/stock-control?count=${detail.resource_id}`
                         : detail.resource_type === "inbound_plan"
                           ? `/workspace/inbound?plan=${detail.resource_id}`
-                          : resourceHref[detail.resource_type] || "/workspace"
+                          : detail.resource_type === "inbound_return"
+                            ? `/workspace/inbound?tab=returns&return=${detail.resource_id}`
+                            : resourceHref[detail.resource_type] || "/workspace"
                     }
                   >
                     Open linked {label(detail.resource_type)}

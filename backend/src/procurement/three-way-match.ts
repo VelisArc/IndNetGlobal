@@ -13,6 +13,13 @@ export interface InboundLineEvidence {
   receipt_count: number | string;
 }
 
+export interface InboundLineReturnEvidence {
+  order_item_id: string;
+  returned: number | string;
+  return_count: number | string;
+  pending_claims?: number | string;
+}
+
 export interface MatchDiscrepancy {
   type: string;
   level: 'pending' | 'variance';
@@ -33,6 +40,7 @@ export function reconcilePurchaseOrder(
   inbound: InboundLineEvidence[],
   invoices: Invoice[],
   evidenceTruncated = false,
+  returns: InboundLineReturnEvidence[] = [],
 ) {
   const discrepancies: MatchDiscrepancy[] = [];
   let discrepancyCount = 0;
@@ -53,10 +61,14 @@ export function reconcilePurchaseOrder(
     component_name: item.component_name,
     ordered: item.quantity,
     unit_price: Number(item.unit_price),
+    gross_accepted: 0,
+    returned: 0,
     accepted: 0,
     rejected: 0,
     invoiced: 0,
     inbound_receipts: 0,
+    return_count: 0,
+    pending_return_claims: 0,
     legacy_deliveries: 0,
   }));
   const lineById = new Map(lines.map((line) => [line.order_item_id, line]));
@@ -71,9 +83,19 @@ export function reconcilePurchaseOrder(
   for (const row of inbound) {
     const line = lineById.get(row.order_item_id);
     if (!line) continue;
+    line.gross_accepted += Number(row.accepted);
     line.accepted += Number(row.accepted);
     line.rejected += Number(row.rejected);
     line.inbound_receipts += Number(row.receipt_count);
+  }
+  for (const row of returns) {
+    const line = lineById.get(row.order_item_id);
+    if (!line) continue;
+    const returned = Number(row.returned) || 0;
+    line.returned += returned;
+    line.return_count += Number(row.return_count) || 0;
+    line.pending_return_claims += Number(row.pending_claims) || 0;
+    line.accepted = Math.max(0, Number((line.gross_accepted - line.returned).toFixed(4)));
   }
   for (const delivery of deliveries) {
     if (delivery.status !== 'received' || !Array.isArray(delivery.items_received)) continue;
@@ -86,7 +108,8 @@ export function reconcilePurchaseOrder(
         continue;
       }
       deliveriesByLine.add(line.order_item_id);
-      line.accepted += received;
+      line.gross_accepted += received;
+      line.accepted = Math.max(0, Number((line.gross_accepted - line.returned).toFixed(4)));
       line.legacy_deliveries += 1;
     }
   }
@@ -94,6 +117,13 @@ export function reconcilePurchaseOrder(
   const supplierInvoices = invoices.filter(
     (invoice) => (!invoice.type || invoice.type === 'standard') &&
       !ineligibleInvoiceStatuses.has(invoice.status),
+  );
+  const creditNotes = invoices.filter(
+    (invoice) => invoice.type === 'credit_note' && !ineligibleInvoiceStatuses.has(invoice.status),
+  );
+  const creditNotesTotal = creditNotes.reduce(
+    (sum, note) => sum + (invoiceCents(Math.abs(Number(note.total_amount || 0))) ?? 0n),
+    0n,
   );
   if (supplierInvoices.length === 0) {
     issues('INVOICE_MISSING', 'Record a supplier invoice linked to this purchase order.', {}, 'pending');
@@ -160,9 +190,23 @@ export function reconcilePurchaseOrder(
       issues('OVER_RECEIPT', line.component_name + ' has more accepted units than ordered.', ids);
     }
     if (line.invoiced > line.accepted) {
-      issues('OVER_BILLING', line.component_name + ' has more billed units than accepted receipts.', ids);
+      issues(
+        line.returned > 0 ? 'OVER_BILLING_AFTER_RETURN' : 'OVER_BILLING',
+        line.returned > 0
+          ? `${line.component_name} has ${line.invoiced} billed units vs ${line.accepted} net accepted (${line.returned} returned). Issue a supplier credit note or adjust billing.`
+          : line.component_name + ' has more billed units than accepted receipts.',
+        { ...ids, ordered: line.ordered, received: line.accepted, variance: line.invoiced - line.accepted },
+      );
     } else if (supplierInvoices.length > 0 && line.invoiced < line.ordered) {
       issues('UNDER_BILLING', line.component_name + ' still has units to invoice.', ids, 'pending');
+    }
+    if (line.pending_return_claims > 0) {
+      issues(
+        'RETURN_CREDIT_PENDING',
+        `${line.component_name} has ${line.pending_return_claims} supplier return claim(s) awaiting credit settlement.`,
+        ids,
+        'pending',
+      );
     }
   }
   const allLinesInvoiced = lines.length > 0 && lines.every((line) => line.invoiced === line.ordered);
@@ -170,6 +214,7 @@ export function reconcilePurchaseOrder(
     issues('ORDER_TOTAL_MISMATCH', 'Supplier invoice totals differ from the purchase order total.');
   }
 
+  const netInvoicedTotal = invoiceTotal > creditNotesTotal ? invoiceTotal - creditNotesTotal : 0n;
   const matched = discrepancyCount === 0;
   const status = matched ? 'matched' : hasVariance ? 'variance' : 'pending';
   return {
@@ -181,5 +226,10 @@ export function reconcilePurchaseOrder(
     invoices: supplierInvoices.map(({ id, invoice_number, status, currency, total_amount }) => ({
       id, invoice_number, status, currency, total_amount,
     })),
+    credit_notes: creditNotes.map(({ id, invoice_number, status, currency, total_amount, original_invoice_id }) => ({
+      id, invoice_number, status, currency, total_amount, original_invoice_id,
+    })),
+    credit_notes_total: Number(creditNotesTotal) / 100,
+    net_invoiced_amount: Number(netInvoicedTotal) / 100,
   };
 }

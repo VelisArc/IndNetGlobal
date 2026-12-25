@@ -15,8 +15,17 @@ import {
   InboundReceipt,
   OPEN_INBOUND_STATUSES,
 } from '../inbound/entities/inbound.entity';
+import {
+  ACTIVE_RETURN_STATUSES,
+  InboundReturn,
+} from '../inbound/entities/inbound-return.entity';
 import { Invoice } from '../payment/entities';
-import { InboundLineEvidence, reconcilePurchaseOrder } from './three-way-match';
+import {
+  InboundLineEvidence,
+  InboundLineReturnEvidence,
+  reconcilePurchaseOrder,
+} from './three-way-match';
+import { csvFilename, serializeCsv } from '../utils/csv.util';
 import { Blueprint } from './entities/blueprint.entity';
 import { BlueprintItem } from './entities/blueprint-item.entity';
 import { SupplierProductMatch } from './entities/supplier-product-match.entity';
@@ -2641,7 +2650,7 @@ export class ProcurementService {
         where: {
           organization_id: orgId,
           po_id: po.id,
-          type: 'standard',
+          type: In(['standard', 'credit_note']),
           status: Not(In(['cancelled', 'void', 'refunded'])),
         },
         order: { created_at: 'ASC', id: 'ASC' },
@@ -2658,16 +2667,70 @@ export class ProcurementService {
         .addSelect('COUNT(*)', 'receipt_count')
         .groupBy('plan.order_line_id')
         .getRawMany<InboundLineEvidence>();
+      const returns = await manager
+        .getRepository(InboundReturn)
+        .createQueryBuilder('ret')
+        .where(
+          'ret.organization_id = :orgId AND ret.purchase_order_id = :poId AND ret.status IN (:...activeStatuses)',
+          { orgId, poId, activeStatuses: ACTIVE_RETURN_STATUSES },
+        )
+        .select('ret.order_line_id', 'order_item_id')
+        .addSelect('SUM(ret.returned_quantity)', 'returned')
+        .addSelect('COUNT(*)', 'return_count')
+        .addSelect(
+          "SUM(CASE WHEN ret.credit_status = 'pending_claim' THEN 1 ELSE 0 END)",
+          'pending_claims',
+        )
+        .groupBy('ret.order_line_id')
+        .getRawMany<InboundLineReturnEvidence>();
       const evidence = deliveries.slice(0, limit);
       return {
         ...reconcilePurchaseOrder(
-          po, evidence, inbound, invoices.slice(0, limit),
+          po,
+          evidence,
+          inbound,
+          invoices.slice(0, limit),
           deliveries.length > limit || invoices.length > limit,
+          returns,
         ),
         po,
         receipt: evidence,
       };
     });
+  }
+
+  async exportPurchaseOrdersCsv(orgId: string, actorId?: string) {
+    const limit = 10_000;
+    const rows = await this.poRepo.find({
+      where: { organization_id: orgId },
+      relations: ['order_items'],
+      order: { created_at: 'DESC', id: 'DESC' },
+      take: limit + 1,
+    });
+    const truncated = rows.length > limit;
+    const data = rows.slice(0, limit);
+    const content = serializeCsv(
+      [
+        { header: 'PO Number', key: 'po_number' },
+        { header: 'Type', key: (r) => r.po_type || 'standard' },
+        { header: 'Status', key: 'status' },
+        { header: 'Supplier', key: 'supplier_name' },
+        { header: 'Currency', key: 'currency' },
+        { header: 'Total Amount', key: 'total_amount' },
+        { header: 'Line Count', key: (r) => (Array.isArray(r.order_items) ? r.order_items.length : 0) },
+        { header: 'Expected Delivery', key: 'expected_delivery_date' },
+        { header: 'Actual Delivery', key: 'actual_delivery_date' },
+        { header: 'Payment Terms', key: 'payment_terms' },
+        { header: 'Incoterms', key: 'incoterms' },
+        { header: 'Created At', key: 'created_at' },
+      ],
+      data as unknown as Record<string, unknown>[],
+    );
+    await this.audit(orgId, actorId, 'po.exported', 'purchase_order', 'export', {
+      count: data.length,
+      truncated,
+    });
+    return { filename: csvFilename('purchase-orders'), content, count: data.length, truncated };
   }
 
   // ============================================================

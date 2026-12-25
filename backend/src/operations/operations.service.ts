@@ -19,20 +19,27 @@ import {
   TaskPriority,
   TaskStatus,
 } from './entities/operation-task.entity';
-import { CreateTaskDto, SignalDto, TaskQueryDto, UpdateTaskDto } from './dto';
+import { CreateTaskDto, BulkUpdateTasksDto, SignalDto, TaskQueryDto, UpdateTaskDto } from './dto';
 import { User } from '../iam/entities/user.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { InventoryItem } from '../inventory/entities';
+import { Invoice } from '../payment/entities';
 import { NotificationService } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
 import { stockQuantity, stockUnits } from '../utils/quantity.util';
+import { csvFilename, serializeCsv } from '../utils/csv.util';
 import {
   InboundPlan,
   InboundReceipt,
   OPEN_INBOUND_STATUSES,
 } from '../inbound/entities/inbound.entity';
+import {
+  ACTIVE_RETURN_STATUSES,
+  InboundReturn,
+  OPEN_RETURN_STATUSES,
+} from '../inbound/entities/inbound-return.entity';
 
 interface Actor {
   id: string;
@@ -321,6 +328,20 @@ export class OperationsService {
         .findOne({ where: { id, organization_id: this.org(actor) } });
       if (!plan) throw new NotFoundException('Incoming stock plan not found');
       return plan;
+    }
+    if (type === 'inbound_return') {
+      const ret = await manager
+        .getRepository(InboundReturn)
+        .findOne({ where: { id, organization_id: this.org(actor) } });
+      if (!ret) throw new NotFoundException('Supplier return not found');
+      return ret;
+    }
+    if (type === 'invoice') {
+      const inv = await manager
+        .getRepository(Invoice)
+        .findOne({ where: { id, organization_id: this.org(actor) } });
+      if (!inv) throw new NotFoundException('Invoice not found');
+      return inv;
     }
     if (type === 'stocktake') {
       const count = await manager
@@ -635,9 +656,65 @@ export class OperationsService {
       href: `/workspace/inbound?plan=${plan.id}`,
     };
   }
+  private returnSignal(ret: InboundReturn): Signal | null {
+    const today = new Date().toISOString().slice(0, 10);
+    const overdue =
+      Boolean(ret.expected_resolution_date) &&
+      ret.expected_resolution_date < today;
+    const isOpen = (OPEN_RETURN_STATUSES as readonly string[]).includes(
+      ret.status,
+    );
+    const pendingClaim =
+      ret.credit_status === 'pending_claim' && ret.status !== 'cancelled';
+    if (!isOpen && !pendingClaim) return null;
+    return {
+      resource_type: 'inbound_return',
+      resource_id: ret.id,
+      title: `Resolve return ${ret.return_number} (${ret.sku})`,
+      description: `${ret.returned_quantity} ${ret.unit || 'units'} — ${ret.reason_category}. Status: ${ret.status}; credit: ${ret.credit_status}${ret.expected_resolution_date ? `; target ${ret.expected_resolution_date}` : ''}.`,
+      priority: overdue || pendingClaim ? 'high' : 'normal',
+      due_at: ret.expected_resolution_date
+        ? new Date(`${ret.expected_resolution_date}T17:00:00Z`)
+        : new Date(),
+      href: `/workspace/inbound?tab=returns&return=${ret.id}`,
+    };
+  }
+  private invoiceSignal(inv: Invoice): Signal | null {
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      !['issued', 'sent', 'partial', 'overdue'].includes(inv.status) ||
+      !inv.due_date ||
+      inv.due_date >= today ||
+      Number(inv.amount_remaining || 0) <= 0
+    ) {
+      return null;
+    }
+    return {
+      resource_type: 'invoice',
+      resource_id: inv.id,
+      title: `Follow up overdue invoice ${inv.invoice_number}`,
+      description: `${inv.supplier_name || 'Supplier'}: ${inv.currency || 'INR'} ${Number(inv.amount_remaining).toFixed(2)} remaining; due ${inv.due_date}.`,
+      priority: 'high',
+      due_at: new Date(`${inv.due_date}T17:00:00Z`),
+      href: '/workspace/payments',
+    };
+  }
+  private stocktakeSignal(count: Stocktake): Signal | null {
+    if (count.status !== 'submitted') return null;
+    return {
+      resource_type: 'stocktake',
+      resource_id: count.id,
+      title: `Review submitted stocktake: ${count.title || count.id.slice(0, 8)}`,
+      description: `Warehouse: ${count.warehouse_name || count.warehouse_id}. Awaiting independent review and approval.`,
+      priority: 'normal',
+      due_at: new Date(),
+      href: `/workspace/stock-control`,
+    };
+  }
   async signals(actor: Actor) {
     const org = this.org(actor);
     const now = new Date();
+    const today = now.toISOString().slice(0, 10);
     const stock = this.db
       .getRepository(InventoryItem)
       .createQueryBuilder('item')
@@ -668,7 +745,7 @@ export class OperationsService {
       .andWhere('po.status IN (:...active)', { active: ACTIVE_ORDERS })
       .andWhere(
         'COALESCE(po.expected_delivery_date, po.delivery_date) < :today',
-        { today: now.toISOString().slice(0, 10) },
+        { today },
       )
       .orderBy('po.delivery_date', 'ASC')
       .addOrderBy('po.id', 'ASC')
@@ -678,31 +755,72 @@ export class OperationsService {
       .createQueryBuilder('plan')
       .where(
         'plan.organization_id = :org AND plan.status IN (:...open) AND plan.expected_date < :today',
-        {
-          org,
-          open: OPEN_INBOUND_STATUSES,
-          today: now.toISOString().slice(0, 10),
-        },
+        { org, open: OPEN_INBOUND_STATUSES, today },
       )
       .orderBy('plan.expected_date', 'ASC')
       .addOrderBy('plan.id', 'ASC')
+      .take(50);
+    const returnsQb = this.db
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .where(
+        'ret.organization_id = :org AND (ret.status IN (:...openRet) OR (ret.credit_status = :pendingClaim AND ret.status <> :cancelled))',
+        {
+          org,
+          openRet: OPEN_RETURN_STATUSES,
+          pendingClaim: 'pending_claim',
+          cancelled: 'cancelled',
+        },
+      )
+      .orderBy('ret.created_at', 'ASC')
+      .take(50);
+    const invoicesQb = this.db
+      .getRepository(Invoice)
+      .createQueryBuilder('inv')
+      .where(
+        'inv.organization_id = :org AND inv.status IN (:...invStatuses) AND inv.due_date < :today AND inv.amount_remaining > 0',
+        {
+          org,
+          invStatuses: ['issued', 'sent', 'partial', 'overdue'],
+          today,
+        },
+      )
+      .orderBy('inv.due_date', 'ASC')
+      .take(50);
+    const stocktakesQb = this.db
+      .getRepository(Stocktake)
+      .createQueryBuilder('st')
+      .where('st.organization_id = :org AND st.status = :submitted', {
+        org,
+        submitted: 'submitted',
+      })
+      .orderBy('st.updated_at', 'ASC')
       .take(50);
     const [
       [inventoryItems, stockTotal],
       [shipmentItems, shipmentTotal],
       [orderItems, orderTotal],
       [incomingItems, incomingTotal],
+      [returnItems, returnTotal],
+      [invoiceItems, invoiceTotal],
+      [stocktakeItems, stocktakeTotal],
     ] = await Promise.all([
       stock.getManyAndCount(),
       shipments.getManyAndCount(),
       orders.getManyAndCount(),
       inbound.getManyAndCount(),
+      returnsQb.getManyAndCount(),
+      invoicesQb.getManyAndCount(),
+      stocktakesQb.getManyAndCount(),
     ]);
     const items = [
       ...inventoryItems.map((item) => this.inventorySignal(item)),
       ...shipmentItems.map((item) => this.shipmentSignal(item)),
       ...orderItems.map((item) => this.orderSignal(item)),
       ...incomingItems.map((item) => this.inboundSignal(item)),
+      ...returnItems.map((item) => this.returnSignal(item)),
+      ...invoiceItems.map((item) => this.invoiceSignal(item)),
+      ...stocktakeItems.map((item) => this.stocktakeSignal(item)),
     ].filter((s): s is Signal => !!s);
     if (items.length) {
       const tasks = await this.base(actor)
@@ -726,6 +844,9 @@ export class OperationsService {
         shipment: shipmentTotal,
         purchase_order: orderTotal,
         inbound_plan: incomingTotal,
+        inbound_return: returnTotal,
+        invoice: invoiceTotal,
+        stocktake: stocktakeTotal,
       },
       limit_per_category: 50,
       evaluated_at: now.toISOString(),
@@ -740,7 +861,13 @@ export class OperationsService {
           ? this.shipmentSignal(item as Shipment)
           : dto.resource_type === 'inbound_plan'
             ? this.inboundSignal(item as InboundPlan)
-            : this.orderSignal(item as PurchaseOrder);
+            : dto.resource_type === 'inbound_return'
+              ? this.returnSignal(item as InboundReturn)
+              : dto.resource_type === 'invoice'
+                ? this.invoiceSignal(item as Invoice)
+                : dto.resource_type === 'stocktake'
+                  ? this.stocktakeSignal(item as Stocktake)
+                  : this.orderSignal(item as PurchaseOrder);
     if (!signal)
       throw new ConflictException(
         'This record no longer has an active exception. Refresh the exceptions list.',
@@ -839,6 +966,41 @@ export class OperationsService {
         },
       ]),
     );
+    const returnRows = await this.db
+      .getRepository(InboundReturn)
+      .createQueryBuilder('ret')
+      .innerJoin(
+        PurchaseOrder,
+        'ret_po',
+        'ret_po.id = ret.purchase_order_id',
+      )
+      .select('ret_po.supplier_id', 'supplier_id')
+      .addSelect('ret_po.currency', 'currency')
+      .addSelect('COUNT(ret.id)', 'return_count')
+      .addSelect(
+        "SUM(CASE WHEN ret.credit_status = 'pending_claim' THEN 1 ELSE 0 END)",
+        'pending_return_claims',
+      )
+      .where(
+        'CAST(ret_po.organization_id AS text) = :retOrg AND CAST(ret.organization_id AS text) = :retOrg AND ret_po.created_at >= :retFrom AND ret_po.supplier_id IS NOT NULL AND ret.status IN (:...activeRet)',
+        {
+          retOrg: this.org(actor),
+          retFrom: from,
+          activeRet: ACTIVE_RETURN_STATUSES,
+        },
+      )
+      .groupBy('ret_po.supplier_id')
+      .addGroupBy('ret_po.currency')
+      .getRawMany();
+    const returnsMap = new Map(
+      returnRows.map((row) => [
+        JSON.stringify([row.supplier_id, row.currency]),
+        {
+          return_count: Number(row.return_count),
+          pending_return_claims: Number(row.pending_return_claims),
+        },
+      ]),
+    );
     return {
       since: from,
       evaluated_at: new Date().toISOString(),
@@ -847,6 +1009,10 @@ export class OperationsService {
         ...(quality.get(JSON.stringify([row.supplier_id, row.currency])) || {
           receipt_samples: 0,
           rejected_deliveries: 0,
+        }),
+        ...(returnsMap.get(JSON.stringify([row.supplier_id, row.currency])) || {
+          return_count: 0,
+          pending_return_claims: 0,
         }),
         orders: Number(row.orders),
         received: Number(row.received),
@@ -860,6 +1026,167 @@ export class OperationsService {
             )
           : null,
       })),
+    };
+  }
+
+  async bulkUpdate(actor: Actor, dto: BulkUpdateTasksDto) {
+    if (!MANAGERS.has(actor.role)) {
+      throw new ForbiddenException(
+        'Only workspace operations managers may run bulk task updates',
+      );
+    }
+    if (!dto.task_ids?.length) {
+      throw new BadRequestException('Select at least one task');
+    }
+    if (
+      dto.status === undefined &&
+      dto.priority === undefined &&
+      dto.assignee_id === undefined
+    ) {
+      throw new BadRequestException(
+        'Provide status, priority or assignee_id to update',
+      );
+    }
+    const updated: string[] = [];
+    const skipped: Array<{ id: string; reason: string }> = [];
+    await this.db.transaction(async (manager) => {
+      await this.lockWorkspace(actor, manager);
+      if (dto.assignee_id !== undefined) {
+        await this.validateAssignee(actor, dto.assignee_id, manager);
+      }
+      for (const taskId of dto.task_ids) {
+        const current = await this.base(actor, manager)
+          .andWhere('task.id = :id', { id: taskId })
+          .getOne();
+        if (!current) {
+          skipped.push({ id: taskId, reason: 'Not found in workspace' });
+          continue;
+        }
+        if (
+          TERMINAL.includes(current.status) &&
+          dto.status !== 'todo'
+        ) {
+          skipped.push({ id: taskId, reason: `Task is already ${current.status}` });
+          continue;
+        }
+        if (
+          dto.status &&
+          dto.status !== current.status &&
+          !TRANSITIONS[current.status].includes(dto.status)
+        ) {
+          skipped.push({
+            id: taskId,
+            reason: `Cannot transition from ${current.status} to ${dto.status}`,
+          });
+          continue;
+        }
+        if (dto.status === 'done') {
+          if (current.checklist?.some((item) => !item.done)) {
+            skipped.push({
+              id: taskId,
+              reason: 'Checklist items remain incomplete',
+            });
+            continue;
+          }
+          if (current.blocked_by_id) {
+            const dep = await this.base(actor, manager)
+              .andWhere('task.id = :depId', { depId: current.blocked_by_id })
+              .getOne();
+            if (dep && dep.status !== 'done') {
+              skipped.push({ id: taskId, reason: 'Prerequisite task incomplete' });
+              continue;
+            }
+          }
+        }
+        const changes: Record<string, unknown> = {};
+        if (dto.status !== undefined && dto.status !== current.status) {
+          changes.status = { before: current.status, after: dto.status };
+        }
+        if (dto.priority !== undefined && dto.priority !== current.priority) {
+          changes.priority = { before: current.priority, after: dto.priority };
+        }
+        if (
+          dto.assignee_id !== undefined &&
+          dto.assignee_id !== current.assignee_id
+        ) {
+          changes.assignee_id = {
+            before: current.assignee_id,
+            after: dto.assignee_id,
+          };
+        }
+        if (!Object.keys(changes).length) {
+          skipped.push({ id: taskId, reason: 'No changes needed' });
+          continue;
+        }
+        await manager.getRepository(OperationTask).update(
+          { id: current.id, organization_id: this.org(actor), version: current.version },
+          {
+            ...(dto.status !== undefined ? { status: dto.status } : {}),
+            ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
+            ...(dto.assignee_id !== undefined
+              ? { assignee_id: dto.assignee_id, overdue_notified_at: null }
+              : {}),
+            ...(dto.status === 'done'
+              ? { completed_at: new Date() }
+              : dto.status !== undefined
+                ? { completed_at: null }
+                : {}),
+            version: current.version + 1,
+          },
+        );
+        await manager
+          .getRepository(OperationTaskEvent)
+          .save(
+            this.event(
+              actor,
+              current.id,
+              'updated',
+              `Bulk updated ${Object.keys(changes).join(', ')}`,
+              changes,
+            ),
+          );
+        updated.push(current.id);
+      }
+    });
+    return { updated_count: updated.length, updated, skipped };
+  }
+
+  async exportTasksCsv(actor: Actor, query: TaskQueryDto) {
+    const limit = 10_000;
+    const rows = await this.filtered(actor, query)
+      .orderBy('task.created_at', 'DESC')
+      .addOrderBy('task.id', 'DESC')
+      .take(limit + 1)
+      .getMany();
+    const truncated = rows.length > limit;
+    const data = rows.slice(0, limit);
+    const content = serializeCsv(
+      [
+        { header: 'Title', key: 'title' },
+        { header: 'Status', key: 'status' },
+        { header: 'Priority', key: 'priority' },
+        { header: 'Assignee ID', key: 'assignee_id' },
+        { header: 'Resource Type', key: 'resource_type' },
+        { header: 'Resource ID', key: 'resource_id' },
+        { header: 'Due At', key: 'due_at' },
+        { header: 'Completed At', key: 'completed_at' },
+        {
+          header: 'Checklist Done',
+          key: (t) => {
+            const list = Array.isArray(t.checklist) ? t.checklist : [];
+            return `${list.filter((c: any) => c?.done).length}/${list.length}`;
+          },
+        },
+        { header: 'Description', key: 'description' },
+        { header: 'Created At', key: 'created_at' },
+      ],
+      data as unknown as Record<string, unknown>[],
+    );
+    return {
+      filename: csvFilename('operations-tasks'),
+      content,
+      count: data.length,
+      truncated,
     };
   }
 }

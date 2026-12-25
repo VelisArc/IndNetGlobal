@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -16,6 +17,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { OperationsService } from './operations.service';
 import {
+  BulkUpdateTasksDto,
   CommentDto,
   CreateTaskDto,
   EventQueryDto,
@@ -52,6 +54,27 @@ const MANAGE = [
 @Roles(...READ)
 export class OperationsController {
   constructor(private readonly operations: OperationsService) {}
+  @Get('tasks/export') async exportTasks(
+    @Req() req: any,
+    @Query() query: TaskQueryDto,
+    @Res() res: any,
+  ) {
+    const result = await this.operations.exportTasksCsv(req.user, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`,
+    );
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
+  }
+  @Post('tasks/bulk-update') @Roles(...MANAGE) bulkUpdate(
+    @Req() req: any,
+    @Body() dto: BulkUpdateTasksDto,
+  ) {
+    return this.operations.bulkUpdate(req.user, dto);
+  }
   @Get('tasks') list(@Req() req: any, @Query() query: TaskQueryDto) {
     return this.operations.list(req.user, query);
   }

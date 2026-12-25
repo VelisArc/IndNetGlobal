@@ -9,8 +9,23 @@ import {
   Plus,
   CheckCircle2,
   Send,
+  Download,
+  CalendarClock,
+  Coins,
+  Scale,
+  Clock,
+  FileMinus,
+  FilePlus,
 } from 'lucide-react';
-import { apiGet, apiPost, apiPut } from '@/lib/api';
+import { apiErrorMessage, apiGet, apiPost, apiPut } from '@/lib/api';
+import { downloadServerCsv } from '@/lib/download-csv';
+import {
+  DunningPanel,
+  ExchangeRatesPanel,
+  PaymentTermsPanel,
+  ReconcilePanel,
+  RecurringSchedulesPanel,
+} from '@/components/payments-ap-panels';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -52,10 +67,18 @@ export default function PaymentsPage() {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [aging, setAging] = useState<any>(null);
+  const [currencySummary, setCurrencySummary] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'invoices' | 'payments' | 'aging'>('invoices');
+  const [tab, setTab] = useState<
+    'invoices' | 'payments' | 'aging' | 'terms' | 'recurring' | 'fx' | 'reconcile'
+  >('invoices');
   const [invoiceModal, setInvoiceModal] = useState(false);
   const [paymentInvoice, setPaymentInvoice] = useState<any | null>(null);
+  const [noteModal, setNoteModal] = useState<{
+    kind: 'credit' | 'debit';
+    invoice: any;
+  } | null>(null);
+  const [noteForm, setNoteForm] = useState({ amount: '', reason: '', notes: '' });
   const [saving, setSaving] = useState(false);
 
   const [invoiceForm, setInvoiceForm] = useState({
@@ -77,14 +100,18 @@ export default function PaymentsPage() {
   });
 
   const fetchAll = async () => {
-    const [inv, pay, age] = await Promise.allSettled([
+    const [inv, pay, age, cur] = await Promise.allSettled([
       apiGet<any[]>('/private/payment/invoices'),
       apiGet<any[]>('/private/payment/payments'),
       apiGet<any>('/private/payment/aging-report'),
+      apiGet<{ currencies: any[] }>('/private/payment/summary'),
     ]);
     if (inv.status === 'fulfilled' && Array.isArray(inv.value)) setInvoices(inv.value);
     if (pay.status === 'fulfilled' && Array.isArray(pay.value)) setPayments(pay.value);
     if (age.status === 'fulfilled' && age.value) setAging(age.value);
+    if (cur.status === 'fulfilled' && Array.isArray(cur.value?.currencies)) {
+      setCurrencySummary(cur.value.currencies);
+    }
     if ([inv, pay].every((r) => r.status === 'rejected')) {
       toast.error('Failed to load payments');
     }
@@ -206,7 +233,11 @@ export default function PaymentsPage() {
   const tabs = [
     { id: 'invoices' as const, label: 'Invoices', icon: Receipt },
     { id: 'payments' as const, label: 'Payments', icon: CreditCard },
-    { id: 'aging' as const, label: 'Aging', icon: AlertCircle },
+    { id: 'aging' as const, label: 'Aging & Dunning', icon: AlertCircle },
+    { id: 'terms' as const, label: 'Terms', icon: Clock },
+    { id: 'recurring' as const, label: 'Recurring', icon: CalendarClock },
+    { id: 'fx' as const, label: 'FX Rates', icon: Coins },
+    { id: 'reconcile' as const, label: 'Reconcile', icon: Scale },
   ];
 
   return (
@@ -214,15 +245,67 @@ export default function PaymentsPage() {
       <Toaster position="top-right" />
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-text">Payments</h2>
+          <h2 className="text-2xl font-bold text-text">Payments &amp; AP Operations</h2>
           <p className="mt-1 text-sm text-text-muted">
-            Invoices, collections and receivables aging for your organisation.
+            Invoices, credit/debit notes, recurring billing, aging, dunning, FX rates and reconciliation.
           </p>
         </div>
-        <Button onClick={() => setInvoiceModal(true)} leftIcon={<Plus className="h-4 w-4" />}>
-          New invoice
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            leftIcon={<Download className="h-4 w-4" />}
+            onClick={async () => {
+              try {
+                const res = await downloadServerCsv('/private/payment/invoices/export', 'invoices.csv');
+                toast.success(`Exported ${res.count} invoice(s)`);
+              } catch (err) {
+                toast.error(apiErrorMessage(err, 'Export failed'));
+              }
+            }}
+          >
+            Export CSV
+          </Button>
+          <Button onClick={() => setInvoiceModal(true)} leftIcon={<Plus className="h-4 w-4" />}>
+            New invoice
+          </Button>
+        </div>
       </div>
+
+      {currencySummary.length > 0 && (
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {currencySummary.map((bucket) => (
+            <Card key={bucket.currency} className="space-y-2 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-text-muted">
+                  {bucket.currency} Ledger
+                </span>
+                <span className="text-xs text-text-muted">{bucket.invoice_count} invoice(s)</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <p className="text-text-muted">Billed</p>
+                  <p className="font-semibold text-text">{money(bucket.billed, bucket.currency)}</p>
+                </div>
+                <div>
+                  <p className="text-text-muted">Paid</p>
+                  <p className="font-semibold text-success-700">{money(bucket.collected, bucket.currency)}</p>
+                </div>
+                <div>
+                  <p className="text-text-muted">Open</p>
+                  <p className="font-semibold text-text">{money(bucket.outstanding, bucket.currency)}</p>
+                </div>
+              </div>
+              {(bucket.overdue_count > 0 || bucket.credit_notes > 0) && (
+                <p className="text-[11px] text-text-muted">
+                  {bucket.overdue_count > 0 ? `${bucket.overdue_count} overdue (${money(bucket.overdue, bucket.currency)})` : ''}
+                  {bucket.overdue_count > 0 && bucket.credit_notes > 0 ? ' · ' : ''}
+                  {bucket.credit_notes > 0 ? `Credits: ${money(bucket.credit_notes, bucket.currency)}` : ''}
+                </p>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -326,12 +409,42 @@ export default function PaymentsPage() {
                               Send
                             </Button>
                           )}
-                          {balance > 0 && !['cancelled', 'refunded'].includes(invoice.status) && (
+                          {balance > 0 && !['draft', 'cancelled', 'refunded'].includes(invoice.status) && (
                             <Button variant="ghost" size="sm" onClick={() => openPayment(invoice)} leftIcon={<CreditCard className="h-3 w-3" />}>
                               Pay
                             </Button>
                           )}
-                          {balance <= 0 && invoice.status !== 'paid' && (
+                          {(!invoice.type || invoice.type === 'standard') && !['draft', 'cancelled', 'refunded'].includes(invoice.status) && (
+                            <>
+                              {balance > 0 && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  title="Issue credit note"
+                                  onClick={() => {
+                                    setNoteForm({ amount: String(balance), reason: '', notes: '' });
+                                    setNoteModal({ kind: 'credit', invoice });
+                                  }}
+                                  leftIcon={<FileMinus className="h-3 w-3" />}
+                                >
+                                  CN
+                                </Button>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="Issue debit note"
+                                onClick={() => {
+                                  setNoteForm({ amount: '', reason: '', notes: '' });
+                                  setNoteModal({ kind: 'debit', invoice });
+                                }}
+                                leftIcon={<FilePlus className="h-3 w-3" />}
+                              >
+                                DN
+                              </Button>
+                            </>
+                          )}
+                          {balance <= 0 && invoice.status !== 'paid' && !['cancelled', 'refunded', 'draft'].includes(invoice.status) && (
                             <Button variant="ghost" size="sm" onClick={() => setStatus(invoice, 'paid')} leftIcon={<CheckCircle2 className="h-3 w-3 text-success-600" />}>
                               Close
                             </Button>
@@ -378,6 +491,14 @@ export default function PaymentsPage() {
             </table>
           </Card>
         )
+      ) : tab === 'terms' ? (
+        <PaymentTermsPanel />
+      ) : tab === 'recurring' ? (
+        <RecurringSchedulesPanel invoices={invoices} />
+      ) : tab === 'fx' ? (
+        <ExchangeRatesPanel />
+      ) : tab === 'reconcile' ? (
+        <ReconcilePanel />
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -405,6 +526,7 @@ export default function PaymentsPage() {
               Aging is calculated from open invoice due dates. Payments automatically reduce the outstanding balance.
             </p>
           </Card>
+          <DunningPanel />
         </div>
       )}
 
@@ -469,6 +591,68 @@ export default function PaymentsPage() {
             <Button type="button" variant="outline" onClick={() => setPaymentInvoice(null)}>Cancel</Button>
             <Button type="submit" isLoading={saving}>Record payment</Button>
           </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!noteModal}
+        onClose={() => setNoteModal(null)}
+        title={noteModal?.kind === 'credit' ? `Issue credit note — ${noteModal.invoice.invoice_number}` : `Issue debit note — ${noteModal?.invoice.invoice_number || ''}`}
+        size="sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!noteModal) return;
+            setSaving(true);
+            try {
+              const endpoint =
+                noteModal.kind === 'credit'
+                  ? '/private/payment/invoices/credit-note'
+                  : '/private/payment/invoices/debit-note';
+              await apiPost(endpoint, {
+                original_invoice_id: noteModal.invoice.id,
+                amount: Number(noteForm.amount),
+                reason: noteForm.reason,
+                notes: noteForm.notes || undefined,
+              });
+              toast.success(
+                noteModal.kind === 'credit' ? 'Credit note issued' : 'Debit note issued',
+              );
+              setNoteModal(null);
+              await fetchAll();
+            } catch (err) {
+              toast.error(apiErrorMessage(err, 'Failed to issue adjustment note'));
+            } finally {
+              setSaving(false);
+            }
+          }}
+          className="space-y-3"
+        >
+          <Input
+            label="Amount"
+            type="number"
+            min={0.01}
+            step="0.01"
+            required
+            value={noteForm.amount}
+            onChange={(e) => setNoteForm({ ...noteForm, amount: e.target.value })}
+          />
+          <Input
+            label="Reason"
+            required
+            value={noteForm.reason}
+            onChange={(e) => setNoteForm({ ...noteForm, reason: e.target.value })}
+            placeholder={noteModal?.kind === 'credit' ? 'Returned goods / price adjustment' : 'Additional freight / tax charge'}
+          />
+          <Input
+            label="Notes (optional)"
+            value={noteForm.notes}
+            onChange={(e) => setNoteForm({ ...noteForm, notes: e.target.value })}
+          />
+          <Button type="submit" className="w-full" isLoading={saving}>
+            Issue {noteModal?.kind === 'credit' ? 'credit' : 'debit'} note
+          </Button>
         </form>
       </Modal>
     </div>

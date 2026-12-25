@@ -8,6 +8,7 @@ import {
   Body,
   Query,
   Req,
+  Res,
   UseGuards,
   UsePipes,
   ValidationPipe,
@@ -460,6 +461,28 @@ export class ProcurementController {
   )
   async listPos(@Req() req: any) {
     return this.procurementService.listPos(this.getOrgId(req));
+  }
+
+  @Get('purchase-orders/export')
+  @Roles(
+    Role.ORG_ADMIN,
+    Role.PROCUREMENT_MANAGER,
+    Role.APPROVER,
+    Role.FINANCE_VIEWER,
+  )
+  async exportPos(@Req() req: any, @Res() res: any) {
+    const result = await this.procurementService.exportPurchaseOrdersCsv(
+      this.getOrgId(req),
+      this.getActorId(req),
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`,
+    );
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
   }
 
   @Get('purchase-orders/:id')

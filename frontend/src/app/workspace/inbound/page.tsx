@@ -8,15 +8,19 @@ import {
   Download,
   Plus,
   RefreshCw,
+  RotateCcw,
   Truck,
+  Upload,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
 import { apiErrorMessage, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { downloadServerCsv } from "@/lib/download-csv";
 import { exportCsv } from "@/lib/export-csv";
 import {
   INBOUND_API as BASE,
   InboundPlan,
   InboundReceipt,
+  InboundReturn,
   InboundPrefill,
   InboundItem,
   InboundWarehouse,
@@ -28,6 +32,9 @@ import type { WorkflowEntry } from "@/lib/workflow";
 import { useAuthStore } from "@/stores/auth-store";
 import { InboundPlanForm } from "@/components/inbound-plan-form";
 import { InboundReceiptForm } from "@/components/inbound-receipt-form";
+import { InboundReturnForm } from "@/components/inbound-return-form";
+import { InboundReturnsPanel } from "@/components/inbound-returns-panel";
+import { BulkImportModal } from "@/components/bulk-import-modal";
 import { WorkflowTimeline } from "@/components/workflow-timeline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,6 +109,13 @@ export default function InboundPage() {
   const [cancelReason, setCancelReason] = useState("");
   const [prefill, setPrefill] = useState<InboundPrefill | null>(null);
   const [busy, setBusy] = useState("");
+  const [activeTab, setActiveTab] = useState<"plans" | "returns">("plans");
+  const [initialReturnId, setInitialReturnId] = useState<string | null>(null);
+  const [returnTarget, setReturnTarget] = useState<InboundReceipt | null>(null);
+  const [planReturns, setPlanReturns] = useState<InboundReturn[]>([]);
+  const [returnsRefreshKey, setReturnsRefreshKey] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importWarehouseId, setImportWarehouseId] = useState("");
   const requestId = useRef(0);
   const detailRequest = useRef(0);
   const prefillHandled = useRef(false);
@@ -167,15 +181,17 @@ export default function InboundPage() {
     setDetailLoading(true);
     setDetail(null);
     try {
-      const [plan, deliveries, timeline] = await Promise.all([
+      const [plan, deliveries, timeline, rets] = await Promise.all([
         apiGet<InboundPlan>(`${BASE}/plans/${id}`),
         apiGet<Page<InboundReceipt>>(`${BASE}/plans/${id}/receipts`),
         apiGet<Page<WorkflowEntry>>(`${BASE}/plans/${id}/events`),
+        apiGet<InboundReturn[]>(`${BASE}/plans/${id}/returns`).catch(() => []),
       ]);
       if (current === detailRequest.current) {
         setDetail(plan);
         setReceipts(deliveries);
         setEvents(timeline);
+        setPlanReturns(Array.isArray(rets) ? rets : []);
       }
     } catch (caught) {
       if (current === detailRequest.current) {
@@ -187,7 +203,13 @@ export default function InboundPage() {
     }
   }, []);
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("plan");
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "returns") {
+      setActiveTab("returns");
+      const retId = params.get("return");
+      if (retId && /^[\da-f-]{36}$/i.test(retId)) setInitialReturnId(retId);
+    }
+    const id = params.get("plan");
     if (id && /^[\da-f-]{36}$/i.test(id)) void open(id);
   }, [open]);
   useEffect(() => {
@@ -322,7 +344,7 @@ export default function InboundPage() {
             accepted goods from quality rejections.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             disabled={loading}
@@ -330,18 +352,85 @@ export default function InboundPage() {
           >
             <RefreshCw size={15} /> Refresh
           </Button>
-          {writable && (
-            <Button
-              onClick={() => {
-                setPrefill(null);
-                setCreateOpen(true);
-              }}
-            >
-              <Plus size={15} /> Plan incoming stock
-            </Button>
+          {activeTab === "plans" && (
+            <>
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    const res = await downloadServerCsv(
+                      `${BASE}/plans/export`,
+                      "inbound-plans.csv",
+                      {
+                        status: filters.status || undefined,
+                        warehouse_id: filters.warehouse_id || undefined,
+                        overdue: String(filters.overdue),
+                        q: filters.q || undefined,
+                      },
+                    );
+                    toast.success(`Exported ${res.count} plan(s)`);
+                  } catch (err) {
+                    toast.error(apiErrorMessage(err, "Export failed"));
+                  }
+                }}
+              >
+                <Download size={15} /> Export all CSV
+              </Button>
+              {writable && (
+                <>
+                  <Button
+                    variant="outline"
+                    disabled={!warehouses.length}
+                    onClick={() => {
+                      setImportWarehouseId(
+                        filters.warehouse_id || warehouses[0]?.id || "",
+                      );
+                      setImportOpen(true);
+                    }}
+                  >
+                    <Upload size={15} /> Bulk import
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setPrefill(null);
+                      setCreateOpen(true);
+                    }}
+                  >
+                    <Plus size={15} /> Plan incoming stock
+                  </Button>
+                </>
+              )}
+            </>
           )}
         </div>
       </header>
+      <div className="flex flex-wrap gap-2 border-b border-border">
+        {[
+          { id: "plans" as const, label: "Incoming Plans", icon: Truck },
+          { id: "returns" as const, label: "Returns & RMA", icon: RotateCcw },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
+            className={`flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${
+              activeTab === t.id
+                ? "border-primary-600 text-primary-700"
+                : "border-transparent text-text-muted hover:text-text"
+            }`}
+          >
+            <t.icon size={15} />
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {activeTab === "returns" ? (
+        <InboundReturnsPanel
+          writable={writable}
+          initialReturnId={initialReturnId}
+          refreshKey={returnsRefreshKey}
+        />
+      ) : (
+        <>
       {summary && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           {[
@@ -584,6 +673,8 @@ export default function InboundPage() {
           </>
         )
       )}
+        </>
+      )}
       <Modal
         isOpen={createOpen}
         onClose={() => {
@@ -788,6 +879,7 @@ export default function InboundPage() {
                             "Accepted",
                             "Rejected",
                             "Reference / notes",
+                            "Returns",
                           ].map((title) => (
                             <th key={title} className="p-3 font-medium">
                               {title}
@@ -796,42 +888,71 @@ export default function InboundPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {receipts.items.map((receipt) => (
-                          <tr
-                            key={receipt.id}
-                            className="border-t border-border"
-                          >
-                            <td className="p-3">
-                              {date(receipt.created_at)}
-                              <p className="mt-1 text-xs text-text-muted">
-                                {receipt.receiver_name}
-                              </p>
-                            </td>
-                            <td className="p-3">
-                              {stockNumber(receipt.accepted_quantity)}
-                            </td>
-                            <td className="p-3">
-                              {stockNumber(receipt.rejected_quantity)}
-                            </td>
-                            <td className="p-3">
-                              <p>{receipt.delivery_reference || "—"}</p>
-                              <p className="mt-1 whitespace-pre-wrap text-xs text-text-muted">
-                                {receipt.notes}
-                              </p>
-                              {receipt.lot_details && (
-                                <p className="mt-2 text-xs font-medium text-primary-700">
-                                  Lot {receipt.lot_details.lot_number}
-                                  {receipt.lot_details.batch_number
-                                    ? ` · Batch ${receipt.lot_details.batch_number}`
-                                    : ""}
-                                  {receipt.lot_details.expiry_date
-                                    ? ` · Expires ${receipt.lot_details.expiry_date}`
-                                    : ""}
+                        {receipts.items.map((receipt) => {
+                          const returnable = Number(
+                            receipt.returnable_quantity ??
+                              receipt.accepted_quantity ??
+                              0,
+                          );
+                          const returned = Number(receipt.returned_quantity ?? 0);
+                          return (
+                            <tr
+                              key={receipt.id}
+                              className="border-t border-border"
+                            >
+                              <td className="p-3">
+                                {date(receipt.created_at)}
+                                <p className="mt-1 text-xs text-text-muted">
+                                  {receipt.receiver_name}
                                 </p>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className="p-3">
+                                {stockNumber(receipt.accepted_quantity)}
+                              </td>
+                              <td className="p-3">
+                                {stockNumber(receipt.rejected_quantity)}
+                              </td>
+                              <td className="p-3">
+                                <p>{receipt.delivery_reference || "—"}</p>
+                                <p className="mt-1 whitespace-pre-wrap text-xs text-text-muted">
+                                  {receipt.notes}
+                                </p>
+                                {receipt.lot_details && (
+                                  <p className="mt-2 text-xs font-medium text-primary-700">
+                                    Lot {receipt.lot_details.lot_number}
+                                    {receipt.lot_details.batch_number
+                                      ? ` · Batch ${receipt.lot_details.batch_number}`
+                                      : ""}
+                                    {receipt.lot_details.expiry_date
+                                      ? ` · Expires ${receipt.lot_details.expiry_date}`
+                                      : ""}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="p-3">
+                                {returned > 0 && (
+                                  <p className="mb-1 text-xs font-medium text-amber-700">
+                                    {stockNumber(returned)} returned
+                                  </p>
+                                )}
+                                {writable && returnable > 0 ? (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={!!busy}
+                                    onClick={() => setReturnTarget(receipt)}
+                                  >
+                                    <RotateCcw size={12} /> Return / Reverse
+                                  </Button>
+                                ) : (
+                                  <span className="text-xs text-text-muted">
+                                    {returnable <= 0 ? "None left" : "Read-only"}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -854,6 +975,36 @@ export default function InboundPage() {
                 loading={!!moreLoading}
                 onMore={() => void more("events")}
               />
+              {planReturns.length > 0 && (
+                <section className="space-y-2 border-t border-border pt-4">
+                  <h2 className="font-semibold">
+                    Linked returns &amp; reversals ({planReturns.length})
+                  </h2>
+                  <div className="space-y-2">
+                    {planReturns.map((ret) => (
+                      <button
+                        key={ret.id}
+                        type="button"
+                        onClick={() => {
+                          setDetailOpen(false);
+                          setInitialReturnId(ret.id);
+                          setActiveTab("returns");
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg border border-border p-3 text-left text-xs hover:bg-slate-50"
+                      >
+                        <span>
+                          <strong>{ret.return_number}</strong> ·{" "}
+                          {stockNumber(ret.returned_quantity)} {ret.unit || "units"}{" "}
+                          ({ret.reason_category.replace(/_/g, " ")})
+                        </span>
+                        <span className="capitalize text-text-muted">
+                          {ret.status} · Credit: {ret.credit_status.replace(/_/g, " ")}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           )
         )}
@@ -922,6 +1073,58 @@ export default function InboundPage() {
           </Button>
         </div>
       </Modal>
+      <Modal
+        isOpen={!!returnTarget && !!detail}
+        onClose={() => {
+          if (!busy) setReturnTarget(null);
+        }}
+        title="Initiate supplier return / receipt reversal"
+        size="lg"
+      >
+        {returnTarget && detail && (
+          <InboundReturnForm
+            plan={detail}
+            receipt={returnTarget}
+            saving={!!busy}
+            onSave={async (body) => {
+              setBusy("return");
+              try {
+                const res = await apiPost<{
+                  return_record: InboundReturn;
+                  idempotent_replay: boolean;
+                }>(`${BASE}/returns`, body);
+                setReturnTarget(null);
+                toast.success(
+                  res.idempotent_replay
+                    ? "Return was already recorded; stock was not deducted twice"
+                    : `${res.return_record.return_number} created and stock updated`,
+                );
+                setReturnsRefreshKey((k) => k + 1);
+                await open(detail.id);
+                await reload();
+              } catch (err) {
+                toast.error(
+                  apiErrorMessage(err, "Could not record return or reversal"),
+                );
+              } finally {
+                setBusy("");
+              }
+            }}
+          />
+        )}
+      </Modal>
+      <BulkImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Bulk import incoming stock plans"
+        description="Validate and commit up to 500 expected delivery plans for the selected warehouse."
+        templateFilename="inbound-plans-template.csv"
+        templateCsv={"sku,reference,expected_quantity,expected_date,supplier_name,notes\nSKU-001,ASN-2026-001,50,2026-12-31,Acme Supply,Initial lot"}
+        validateUrl={`${BASE}/plans/import/validate`}
+        commitUrl={`${BASE}/plans/import/commit`}
+        extraPayload={{ warehouse_id: importWarehouseId }}
+        onCommitted={() => void reload()}
+      />
     </div>
   );
 }

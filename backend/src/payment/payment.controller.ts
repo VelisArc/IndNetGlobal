@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Patch,
   Post,
   Put,
   Delete,
@@ -8,6 +9,7 @@ import {
   Body,
   Query,
   Req,
+  Res,
   UseGuards,
   ParseUUIDPipe,
 } from '@nestjs/common';
@@ -100,6 +102,78 @@ export class PaymentController {
       status,
       poId,
     });
+  }
+
+  @Get('summary')
+  async getSummary(@Req() req: any) {
+    return this.paymentService.getSummaryByCurrency(req.user.organization_id);
+  }
+
+  @Get('invoices/export')
+  async exportInvoices(
+    @Query('status') status: string,
+    @Query('poId') poId: string,
+    @Req() req: any,
+    @Res() res: any,
+  ) {
+    const result = await this.paymentService.exportInvoicesCsv(
+      req.user.organization_id,
+      { status, poId },
+      req.user.id,
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`,
+    );
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
+  }
+
+  @Get('invoices/recurring')
+  async listRecurringInvoices(@Req() req: any) {
+    return this.paymentService.listRecurringInvoices(req.user.organization_id);
+  }
+
+  @Get('invoices/recurring/:id')
+  async getRecurringInvoice(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    return this.paymentService.getRecurringInvoice(
+      req.user.organization_id,
+      id,
+    );
+  }
+
+  @Patch('invoices/recurring/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async updateRecurringInvoice(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.paymentService.updateRecurringInvoice(
+      req.user.organization_id,
+      id,
+      body || {},
+      req.user.id,
+    );
+  }
+
+  @Delete('invoices/recurring/:id')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async deleteRecurringInvoice(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
+    await this.paymentService.deleteRecurringInvoice(
+      req.user.organization_id,
+      id,
+      req.user.id,
+    );
+    return { message: 'Recurring schedule deleted' };
   }
 
   @Get('invoices/:id')
@@ -277,16 +351,62 @@ export class PaymentController {
 
   @Post('dunning/run')
   @Roles(Role.ORG_ADMIN)
-  async runDunning(@Req() req: any) {
+  async runDunning(
+    @Req() req: any,
+    @Body() body?: { notify?: boolean },
+  ) {
     return this.paymentService.runDunning(
       req.user.organization_id,
       req.user.id,
+      { notify: body?.notify },
+    );
+  }
+
+  @Get('dunning/history')
+  async dunningHistory(
+    @Req() req: any,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.paymentService.getDunningHistory(
+      req.user.organization_id,
+      Number(page) || 1,
+      Number(limit) || 30,
     );
   }
 
   // ============================================================
-  // Currency Conversion
+  // Currency Conversion & Exchange Rates
   // ============================================================
+
+  @Get('currency/rates')
+  async listRates() {
+    return this.paymentService.listExchangeRates();
+  }
+
+  @Put('currency/rates')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async upsertRate(
+    @Body() body: { from_currency: string; to_currency: string; rate: number },
+    @Req() req: any,
+  ) {
+    return this.paymentService.upsertExchangeRate(
+      req.user.organization_id,
+      body,
+      req.user.id,
+    );
+  }
+
+  @Delete('currency/rates/:id')
+  @Roles(Role.ORG_ADMIN)
+  async deleteRate(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    await this.paymentService.deleteExchangeRate(
+      req.user.organization_id,
+      id,
+      req.user.id,
+    );
+    return { message: 'Exchange rate deleted' };
+  }
 
   @Post('currency/convert')
   async convertCurrency(

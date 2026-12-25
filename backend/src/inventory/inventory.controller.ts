@@ -8,6 +8,7 @@ import {
   Query,
   Body,
   Req,
+  Res,
   UseGuards,
   ParseUUIDPipe,
   BadRequestException,
@@ -140,12 +141,58 @@ export class InventoryController {
     );
   }
 
-  // Static route MUST be registered before `items/:id`.
+  // Static routes MUST be registered before `items/:id`.
   @Get('items/low-stock')
   async getLowStock(@Req() req: any) {
     return this.inventoryService.getLowStockItems(
       undefined,
       this.getOrgId(req),
+    );
+  }
+
+  @Get('items/export')
+  async exportItems(
+    @Query('warehouseId') warehouseId: string,
+    @Query() query: any,
+    @Req() req: any,
+    @Res() res: any,
+  ) {
+    const result = await this.inventoryService.exportItemsCsv(
+      this.getOrgId(req),
+      warehouseId,
+      {
+        sku: query.sku,
+        status: query.status,
+        low_stock: query.lowStock === 'true',
+      },
+      this.getActorId(req),
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`,
+    );
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
+  }
+
+  @Post('items/import/validate')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async validateItemsImport(@Body() body: any, @Req() req: any) {
+    return this.inventoryService.validateItemsImport(
+      this.getOrgId(req),
+      body || {},
+    );
+  }
+
+  @Post('items/import/commit')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async commitItemsImport(@Body() body: any, @Req() req: any) {
+    return this.inventoryService.commitItemsImport(
+      this.getOrgId(req),
+      body || {},
+      this.getActorId(req),
     );
   }
 
@@ -213,6 +260,33 @@ export class InventoryController {
       },
       this.getOrgId(req),
     );
+  }
+
+  @Get('movements/export')
+  async exportMovements(
+    @Query() query: any,
+    @Req() req: any,
+    @Res() res: any,
+  ) {
+    const result = await this.inventoryService.exportMovementsCsv(
+      this.getOrgId(req),
+      {
+        warehouse_id: query.warehouseId,
+        item_id: query.itemId,
+        movement_type: query.type,
+        start_date: optionalDate(query.startDate, 'startDate'),
+        end_date: optionalDate(query.endDate, 'endDate'),
+      },
+      this.getActorId(req),
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`,
+    );
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
   }
 
   // ============================================================

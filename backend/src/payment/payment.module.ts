@@ -11,22 +11,28 @@ import {
   GatewayOrderEntity,
   CurrencyExchangeRate,
   RecurringInvoiceSchedule,
+  DunningLog,
 } from './entities';
 import { Organization } from '../iam/entities/organization.entity';
+import { User } from '../iam/entities/user.entity';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Global()
 @Module({
   imports: [
     AuditModule,
+    NotificationsModule,
     TypeOrmModule.forFeature([
       Invoice,
       PaymentTransaction,
       PaymentTerm,
       Organization,
+      User,
       GatewayOrderEntity,
       CurrencyExchangeRate,
       RecurringInvoiceSchedule,
+      DunningLog,
     ]),
   ],
   controllers: [PaymentController, PaymentGatewayController],

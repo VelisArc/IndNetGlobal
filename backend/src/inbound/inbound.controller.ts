@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -16,14 +17,24 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
 import { PageDto } from '../stock-control/dto';
 import { InboundService } from './inbound.service';
+import { InboundReturnsService } from './inbound-returns.service';
 import {
+  AcknowledgeReturnDto,
+  BulkImportPayloadDto,
   CancelInboundDto,
+  CancelReturnDto,
+  CloseReturnDto,
   CreateInboundDto,
+  CreateReturnCreditNoteDto,
+  CreateReturnDto,
+  DispatchReturnDto,
   InboundQueryDto,
   ItemQueryDto,
   ReceiveInboundDto,
+  ReturnQueryDto,
   SourceQueryDto,
   UpdateInboundDto,
+  UpdateReturnDto,
 } from './dto';
 const READ = [
   Role.OWNER,
@@ -47,7 +58,10 @@ const WRITE = [
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...READ)
 export class InboundController {
-  constructor(private readonly inbound: InboundService) {}
+  constructor(
+    private readonly inbound: InboundService,
+    private readonly returns: InboundReturnsService,
+  ) {}
   @Get('warehouses') warehouses(@Req() req: any) {
     return this.inbound.warehouses(req.user);
   }
@@ -74,6 +88,33 @@ export class InboundController {
   }
   @Get('summary') summary(@Req() req: any) {
     return this.inbound.summary(req.user);
+  }
+  @Get('plans/export') async exportPlans(
+    @Req() req: any,
+    @Query() q: InboundQueryDto,
+    @Res() res: any,
+  ) {
+    const result = await this.inbound.exportPlansCsv(req.user, q);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`,
+    );
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
+  }
+  @Post('plans/import/validate') @Roles(...WRITE) validatePlansImport(
+    @Req() req: any,
+    @Body() dto: BulkImportPayloadDto,
+  ) {
+    return this.inbound.validatePlansImport(req.user, dto);
+  }
+  @Post('plans/import/commit') @Roles(...WRITE) commitPlansImport(
+    @Req() req: any,
+    @Body() dto: BulkImportPayloadDto,
+  ) {
+    return this.inbound.commitPlansImport(req.user, dto);
   }
   @Get('plans') list(@Req() req: any, @Query() q: InboundQueryDto) {
     return this.inbound.list(req.user, q);
@@ -124,11 +165,110 @@ export class InboundController {
   ) {
     return this.inbound.receipts(req.user, id, q.page);
   }
+  @Get('plans/:id/returns') planReturns(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.returns.listForPlan(req.user, id);
+  }
   @Get('plans/:id/events') events(
     @Req() req: any,
     @Param('id', ParseUUIDPipe) id: string,
     @Query() q: PageDto,
   ) {
     return this.inbound.events(req.user, id, q.page);
+  }
+
+  // ============================================================
+  // Supplier Returns & Receipt Reversals (RMA)
+  // ============================================================
+
+  @Get('returns/summary') returnsSummary(@Req() req: any) {
+    return this.returns.summary(req.user);
+  }
+  @Get('returns/export') async exportReturns(
+    @Req() req: any,
+    @Query() q: ReturnQueryDto,
+    @Res() res: any,
+  ) {
+    const result = await this.returns.exportCsv(req.user, q);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.filename}"`,
+    );
+    res.setHeader('X-Export-Count', String(result.count));
+    res.setHeader('X-Export-Truncated', String(result.truncated));
+    return res.send(result.content);
+  }
+  @Get('returns') listReturns(@Req() req: any, @Query() q: ReturnQueryDto) {
+    return this.returns.list(req.user, q);
+  }
+  @Post('returns') @Roles(...WRITE) createReturn(
+    @Req() req: any,
+    @Body() dto: CreateReturnDto,
+  ) {
+    return this.returns.create(req.user, dto);
+  }
+  @Get('returns/:id') returnDetail(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.returns.detail(req.user, id);
+  }
+  @Patch('returns/:id') @Roles(...WRITE) updateReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateReturnDto,
+  ) {
+    return this.returns.update(req.user, id, dto);
+  }
+  @Post('returns/:id/dispatch') @Roles(...WRITE) dispatchReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DispatchReturnDto,
+  ) {
+    return this.returns.dispatch(req.user, id, dto);
+  }
+  @Post('returns/:id/acknowledge') @Roles(...WRITE) acknowledgeReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AcknowledgeReturnDto,
+  ) {
+    return this.returns.acknowledge(req.user, id, dto);
+  }
+  @Post('returns/:id/credit-note') @Roles(...WRITE) returnCreditNote(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateReturnCreditNoteDto,
+  ) {
+    return this.returns.linkOrCreateCreditNote(req.user, id, dto);
+  }
+  @Post('returns/:id/close') @Roles(...WRITE) closeReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CloseReturnDto,
+  ) {
+    return this.returns.close(req.user, id, dto);
+  }
+  @Post('returns/:id/cancel') @Roles(...WRITE) cancelReturn(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelReturnDto,
+  ) {
+    return this.returns.cancel(req.user, id, dto);
+  }
+  @Post('returns/:id/task') @Roles(...WRITE) returnTask(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.returns.followUpTask(req.user, id);
+  }
+  @Get('returns/:id/events') returnEvents(
+    @Req() req: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() q: PageDto,
+  ) {
+    return this.returns.events(req.user, id, q.page);
   }
 }

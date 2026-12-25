@@ -22,6 +22,8 @@ import {
   requireString,
   requireUuid,
 } from '../utils/validation.util';
+import { csvFilename, parseCsv, serializeCsv } from '../utils/csv.util';
+import { MAX_STOCK_QUANTITY } from '../utils/quantity.util';
 
 export interface CreateWarehouseDto {
   organization_id: string;
@@ -1518,5 +1520,429 @@ export class InventoryService {
       this.getExpiringLots(orgId, 30),
     ]);
     return { low_stock: lowStock, overstock, expiring_lots: expiringLots };
+  }
+
+  // ============================================================
+  // Validated Bulk Import & Safe Server-Side CSV Exports
+  // ============================================================
+
+  async exportItemsCsv(
+    orgId: string,
+    warehouseId: string | undefined,
+    filters: { sku?: string; status?: string; low_stock?: boolean },
+    actorId?: string,
+  ) {
+    let warehouseIds: string[];
+    if (warehouseId) {
+      await this.requireWarehouse(warehouseId, orgId);
+      warehouseIds = [warehouseId];
+    } else {
+      warehouseIds = await this.orgWarehouseIds(orgId);
+      if (warehouseIds.length === 0) {
+        return {
+          filename: csvFilename('inventory-items'),
+          content: serializeCsv(
+            [
+              { header: 'SKU', key: 'sku' },
+              { header: 'Name', key: 'name' },
+            ],
+            [],
+          ),
+          count: 0,
+          truncated: false,
+        };
+      }
+    }
+    const warehouses = await this.warehouseRepo.find({
+      where: { id: In(warehouseIds) },
+    });
+    const whMap = new Map(warehouses.map((w) => [w.id, w.name]));
+    const qb = this.itemRepo
+      .createQueryBuilder('item')
+      .where('item.warehouse_id IN (:...warehouseIds) AND item.is_active = :active', {
+        warehouseIds,
+        active: true,
+      });
+    if (filters.sku) qb.andWhere('item.sku = :sku', { sku: filters.sku });
+    if (filters.status) qb.andWhere('item.status = :status', { status: filters.status });
+    if (filters.low_stock) {
+      qb.andWhere('item.quantity_available <= item.reorder_point');
+    }
+    const limit = 10_000;
+    const rows = await qb
+      .orderBy('item.sku', 'ASC')
+      .addOrderBy('item.id', 'ASC')
+      .take(limit + 1)
+      .getMany();
+    const truncated = rows.length > limit;
+    const data = rows.slice(0, limit);
+    const content = serializeCsv(
+      [
+        { header: 'Warehouse', key: (r) => whMap.get(String(r.warehouse_id)) || '' },
+        { header: 'SKU', key: 'sku' },
+        { header: 'Name', key: 'name' },
+        { header: 'Status', key: 'status' },
+        { header: 'Unit of Measure', key: 'unit_of_measure' },
+        { header: 'On Hand', key: 'quantity_on_hand' },
+        { header: 'Reserved', key: 'quantity_reserved' },
+        { header: 'Available', key: 'quantity_available' },
+        { header: 'On Order', key: 'quantity_on_order' },
+        { header: 'Damaged', key: 'quantity_damaged' },
+        { header: 'Unit Cost', key: 'unit_cost' },
+        { header: 'Selling Price', key: 'selling_price' },
+        { header: 'Reorder Point', key: 'reorder_point' },
+        { header: 'Reorder Quantity', key: 'reorder_quantity' },
+        { header: 'Zone', key: 'location_zone' },
+        { header: 'Aisle', key: 'location_aisle' },
+        { header: 'Shelf', key: 'location_shelf' },
+        { header: 'Bin', key: 'location_bin' },
+      ],
+      data as unknown as Record<string, unknown>[],
+    );
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'inventory.items_exported',
+      resource_type: 'inventory_item',
+      resource_id: warehouseId || 'all',
+      metadata: { count: data.length, truncated },
+    });
+    return {
+      filename: csvFilename('inventory-items'),
+      content,
+      count: data.length,
+      truncated,
+    };
+  }
+
+  async exportMovementsCsv(
+    orgId: string,
+    filters: {
+      warehouse_id?: string;
+      item_id?: string;
+      movement_type?: string;
+      start_date?: Date;
+      end_date?: Date;
+    },
+    actorId?: string,
+  ) {
+    let warehouseIds: string[];
+    if (filters.warehouse_id) {
+      await this.requireWarehouse(filters.warehouse_id, orgId);
+      warehouseIds = [filters.warehouse_id];
+    } else {
+      warehouseIds = await this.orgWarehouseIds(orgId);
+      if (warehouseIds.length === 0) {
+        return {
+          filename: csvFilename('inventory-movements'),
+          content: serializeCsv([{ header: 'Date', key: 'created_at' }], []),
+          count: 0,
+          truncated: false,
+        };
+      }
+    }
+    const qb = this.movementRepo
+      .createQueryBuilder('m')
+      .where('m.warehouse_id IN (:...warehouseIds)', { warehouseIds });
+    if (filters.item_id) qb.andWhere('m.item_id = :itemId', { itemId: filters.item_id });
+    if (filters.movement_type) {
+      qb.andWhere('m.movement_type = :type', { type: filters.movement_type });
+    }
+    if (filters.start_date && filters.end_date) {
+      qb.andWhere('m.created_at BETWEEN :start AND :end', {
+        start: filters.start_date,
+        end: filters.end_date,
+      });
+    }
+    const limit = 10_000;
+    const rows = await qb
+      .orderBy('m.created_at', 'DESC')
+      .addOrderBy('m.id', 'DESC')
+      .take(limit + 1)
+      .getMany();
+    const truncated = rows.length > limit;
+    const data = rows.slice(0, limit);
+    const itemIds = [...new Set(data.map((m) => m.item_id).filter(Boolean))];
+    const items = itemIds.length
+      ? await this.itemRepo.find({ where: { id: In(itemIds) } })
+      : [];
+    const itemMap = new Map(items.map((i) => [i.id, i]));
+    const warehouses = await this.warehouseRepo.find({
+      where: { id: In(warehouseIds) },
+    });
+    const whMap = new Map(warehouses.map((w) => [w.id, w.name]));
+
+    const content = serializeCsv(
+      [
+        { header: 'Date', key: 'created_at' },
+        { header: 'Warehouse', key: (r) => whMap.get(String(r.warehouse_id)) || '' },
+        { header: 'SKU', key: (r) => itemMap.get(String(r.item_id))?.sku || '' },
+        { header: 'Item', key: (r) => itemMap.get(String(r.item_id))?.name || '' },
+        { header: 'Type', key: 'movement_type' },
+        { header: 'Quantity', key: 'quantity' },
+        { header: 'Reference', key: 'reference' },
+        { header: 'Reference Type', key: 'reference_type' },
+        { header: 'Status', key: 'status' },
+        { header: 'Notes', key: 'notes' },
+      ],
+      data as unknown as Record<string, unknown>[],
+    );
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'inventory.movements_exported',
+      resource_type: 'inventory_movement',
+      resource_id: filters.warehouse_id || 'all',
+      metadata: { count: data.length, truncated },
+    });
+    return {
+      filename: csvFilename('inventory-movements'),
+      content,
+      count: data.length,
+      truncated,
+    };
+  }
+
+  private parseInventoryImportRows(payload: {
+    csv?: string;
+    rows?: Record<string, unknown>[];
+  }): Record<string, string>[] {
+    if (payload.csv && payload.rows) {
+      throw new BadRequestException('Provide either csv or rows, not both');
+    }
+    if (payload.csv) {
+      try {
+        return parseCsv(payload.csv, { maxRows: 500 }).rows;
+      } catch (err) {
+        throw new BadRequestException(
+          err instanceof Error ? err.message : 'Invalid CSV content',
+        );
+      }
+    }
+    if (Array.isArray(payload.rows) && payload.rows.length > 0) {
+      if (payload.rows.length > 500) {
+        throw new BadRequestException('A maximum of 500 rows is allowed per import');
+      }
+      return payload.rows.map((row) => {
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(row || {})) {
+          out[k.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')] =
+            v === null || v === undefined ? '' : String(v).trim();
+        }
+        return out;
+      });
+    }
+    throw new BadRequestException('Provide CSV text or a non-empty rows array');
+  }
+
+  async validateItemsImport(
+    orgId: string,
+    payload: {
+      warehouse_id: string;
+      csv?: string;
+      rows?: Record<string, unknown>[];
+      update_existing?: boolean;
+    },
+  ) {
+    requireUuid(payload.warehouse_id, 'warehouse_id');
+    const warehouse = await this.requireWarehouse(payload.warehouse_id, orgId);
+    const rawRows = this.parseInventoryImportRows(payload);
+    const existing = await this.itemRepo.find({
+      where: { warehouse_id: warehouse.id, is_active: true },
+    });
+    const bySku = new Map(existing.map((item) => [item.sku.trim().toLowerCase(), item]));
+    const seenSkus = new Set<string>();
+    const updateExisting = payload.update_existing !== false;
+
+    const results: Array<{
+      row: number;
+      sku: string;
+      action: 'create' | 'update' | 'skip';
+      valid: boolean;
+      errors: string[];
+      warnings: string[];
+      parsed?: {
+        sku: string;
+        name: string;
+        unit_of_measure: string | null;
+        quantity_on_hand: number;
+        unit_cost: number | null;
+        selling_price: number | null;
+        reorder_point: number;
+        reorder_quantity: number;
+        location_zone: string | null;
+        location_aisle: string | null;
+        location_shelf: string | null;
+        location_bin: string | null;
+      };
+    }> = [];
+
+    for (let i = 0; i < rawRows.length; i++) {
+      const r = rawRows[i];
+      const errors: string[] = [];
+      const warnings: string[] = [];
+      const sku = r.sku || '';
+      const skuKey = sku.toLowerCase();
+      if (!sku) errors.push('sku is required');
+      else if (sku.length > 100) errors.push('sku exceeds 100 characters');
+      else if (seenSkus.has(skuKey)) errors.push(`Duplicate SKU "${sku}" inside import payload`);
+      else seenSkus.add(skuKey);
+
+      const match = sku ? bySku.get(skuKey) : undefined;
+      const action: 'create' | 'update' | 'skip' = match
+        ? updateExisting
+          ? 'update'
+          : 'skip'
+        : 'create';
+
+      const name = r.name || r.item_name || (match ? match.name : '');
+      if (!name) errors.push('name is required');
+      else if (name.length > 300) errors.push('name exceeds 300 characters');
+
+      const parseNum = (val: string, field: string, fallback: number | null, max?: number) => {
+        if (!val) return fallback;
+        const n = Number(val);
+        if (!Number.isFinite(n) || n < 0 || (max !== undefined && n > max)) {
+          errors.push(`${field} must be a non-negative number${max ? ` <= ${max}` : ''}`);
+          return fallback;
+        }
+        return n;
+      };
+
+      const qty = parseNum(r.quantity_on_hand || r.on_hand || r.opening_stock || '', 'quantity_on_hand', 0, MAX_STOCK_QUANTITY) ?? 0;
+      const unitCost = parseNum(r.unit_cost || r.cost || '', 'unit_cost', null);
+      const sellingPrice = parseNum(r.selling_price || r.price || '', 'selling_price', null);
+      const reorderPoint = Math.round(parseNum(r.reorder_point || '', 'reorder_point', match ? match.reorder_point : 0) ?? 0);
+      const reorderQuantity = Math.round(parseNum(r.reorder_quantity || '', 'reorder_quantity', match ? match.reorder_quantity : 0) ?? 0);
+
+      if (match && (r.quantity_on_hand || r.on_hand || r.opening_stock)) {
+        warnings.push('Existing item live stock balance is preserved; use Stock Control or Movements to adjust quantities.');
+      }
+
+      results.push({
+        row: i + 1,
+        sku,
+        action,
+        valid: errors.length === 0,
+        errors,
+        warnings,
+        ...(errors.length === 0
+          ? {
+              parsed: {
+                sku,
+                name,
+                unit_of_measure: (r.unit_of_measure || r.unit || '').slice(0, 50) || null,
+                quantity_on_hand: Number(qty.toFixed(4)),
+                unit_cost: unitCost !== null ? Number(unitCost.toFixed(2)) : null,
+                selling_price: sellingPrice !== null ? Number(sellingPrice.toFixed(2)) : null,
+                reorder_point: reorderPoint,
+                reorder_quantity: reorderQuantity,
+                location_zone: (r.location_zone || r.zone || '').slice(0, 100) || null,
+                location_aisle: (r.location_aisle || r.aisle || '').slice(0, 100) || null,
+                location_shelf: (r.location_shelf || r.shelf || '').slice(0, 100) || null,
+                location_bin: (r.location_bin || r.bin || '').slice(0, 100) || null,
+              },
+            }
+          : {}),
+      });
+    }
+
+    const validCount = results.filter((r) => r.valid).length;
+    return {
+      warehouse: { id: warehouse.id, name: warehouse.name, code: warehouse.code },
+      total: results.length,
+      valid_count: validCount,
+      invalid_count: results.length - validCount,
+      create_count: results.filter((r) => r.valid && r.action === 'create').length,
+      update_count: results.filter((r) => r.valid && r.action === 'update').length,
+      skip_count: results.filter((r) => r.valid && r.action === 'skip').length,
+      rows: results,
+    };
+  }
+
+  async commitItemsImport(
+    orgId: string,
+    payload: {
+      warehouse_id: string;
+      csv?: string;
+      rows?: Record<string, unknown>[];
+      update_existing?: boolean;
+      atomic?: boolean;
+    },
+    actorId?: string,
+  ) {
+    const preview = await this.validateItemsImport(orgId, payload);
+    const atomic = payload.atomic !== false;
+    if (atomic && preview.invalid_count > 0) {
+      throw new BadRequestException({
+        message: `Import aborted: ${preview.invalid_count} invalid row(s) found`,
+        preview,
+      });
+    }
+
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(InventoryItem);
+      for (const row of preview.rows) {
+        if (!row.valid || !row.parsed || row.action === 'skip') {
+          skipped++;
+          continue;
+        }
+        const existing = await repo.findOne({
+          where: { warehouse_id: preview.warehouse.id, sku: row.parsed.sku, is_active: true },
+        });
+        if (existing) {
+          existing.name = row.parsed.name;
+          if (row.parsed.unit_of_measure !== null) existing.unit_of_measure = row.parsed.unit_of_measure;
+          if (row.parsed.unit_cost !== null) existing.unit_cost = row.parsed.unit_cost;
+          if (row.parsed.selling_price !== null) existing.selling_price = row.parsed.selling_price;
+          existing.reorder_point = row.parsed.reorder_point;
+          existing.reorder_quantity = row.parsed.reorder_quantity;
+          if (row.parsed.location_zone !== null) existing.location_zone = row.parsed.location_zone;
+          if (row.parsed.location_aisle !== null) existing.location_aisle = row.parsed.location_aisle;
+          if (row.parsed.location_shelf !== null) existing.location_shelf = row.parsed.location_shelf;
+          if (row.parsed.location_bin !== null) existing.location_bin = row.parsed.location_bin;
+          await repo.save(existing);
+          updated++;
+        } else {
+          const item = repo.create({
+            warehouse_id: preview.warehouse.id,
+            sku: row.parsed.sku,
+            name: row.parsed.name,
+            unit_of_measure: row.parsed.unit_of_measure,
+            quantity_on_hand: row.parsed.quantity_on_hand,
+            quantity_reserved: 0,
+            quantity_available: row.parsed.quantity_on_hand,
+            quantity_on_order: 0,
+            quantity_damaged: 0,
+            unit_cost: row.parsed.unit_cost,
+            selling_price: row.parsed.selling_price,
+            reorder_point: row.parsed.reorder_point,
+            reorder_quantity: row.parsed.reorder_quantity,
+            location_zone: row.parsed.location_zone,
+            location_aisle: row.parsed.location_aisle,
+            location_shelf: row.parsed.location_shelf,
+            location_bin: row.parsed.location_bin,
+            status: row.parsed.quantity_on_hand <= 0 ? 'out_of_stock' : row.parsed.quantity_on_hand <= row.parsed.reorder_point ? 'low_stock' : 'in_stock',
+            is_active: true,
+          });
+          await repo.save(item);
+          created++;
+        }
+      }
+    });
+
+    await this.auditService.log({
+      organization_id: orgId,
+      actor_user_id: actorId,
+      action: 'inventory.items_imported',
+      resource_type: 'inventory_item',
+      resource_id: preview.warehouse.id,
+      metadata: { created, updated, skipped, invalid: preview.invalid_count },
+    });
+    return { created, updated, skipped, invalid_count: preview.invalid_count };
   }
 }

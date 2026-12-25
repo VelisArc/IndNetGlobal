@@ -368,7 +368,7 @@ function LeadReview({
     }
   }
   return (
-    <article id={'geo-lead-' + lead.id} className="space-y-2 rounded-lg border border-border p-3">
+    <article className="space-y-2 rounded-lg border border-border p-3">
       <h4 className="font-semibold">
         {lead.name} · {lead.email}
       </h4>
@@ -464,7 +464,7 @@ export function WorkspaceGeoListings() {
   const [total, setTotal] = useState(0);
   const [editing, setEditing] = useState<Listing | 'new' | null>(null);
   const [place, setPlace] = useState('');
-  const [selected, setSelected] = useState<Pick<Listing, 'id' | 'title'> | null>(null);
+  const [selected, setSelected] = useState<Listing | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [busy, setBusy] = useState(false);
@@ -472,20 +472,6 @@ export function WorkspaceGeoListings() {
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision((n) => n + 1), []);
-  useEffect(() => {
-    if (!canManage) return;
-    const id = new URLSearchParams(window.location.search).get('listing');
-    if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-      setSelected({ id, title: 'selected listing' });
-    }
-  }, [canManage]);
-  useEffect(() => {
-    if (!leads.length) return;
-    const id = new URLSearchParams(window.location.search).get('lead');
-    if (id && leads.some((lead) => lead.id === id)) {
-      document.getElementById('geo-lead-' + id)?.scrollIntoView({ block: 'center' });
-    }
-  }, [leads]);
   useEffect(() => {
     if (!canManage) return;
     let live = true;

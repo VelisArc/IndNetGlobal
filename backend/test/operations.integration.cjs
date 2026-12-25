@@ -8,6 +8,7 @@ const { OperationsService } = require('../dist/operations/operations.service');
 const {
   OperationsReminderService,
 } = require('../dist/operations/operations-reminder.service');
+const { JobHealthService } = require('../dist/observability/job-health.service');
 const {
   OperationTask,
 } = require('../dist/operations/entities/operation-task.entity');
@@ -20,6 +21,7 @@ const { Warehouse, InventoryItem } = require('../dist/inventory/entities');
 const {
   PurchaseOrder,
 } = require('../dist/procurement/entities/purchase-order.entity');
+const { GeoEntity, GeoListing, GeoLead } = require('../dist/geo/entities');
 
 (async () => {
   const db = new DataSource({
@@ -72,6 +74,43 @@ const {
       createNotification: (data) => db.getRepository(Notification).save(data),
     };
     const operations = new OperationsService(db, notifications);
+    {
+    const place = await db.getRepository(GeoEntity).save({ name: 'Pune', type: 'city' });
+    const listing = await db.getRepository(GeoListing).save({
+      geo_entity_id: place.id, organization_id: org.id, title: 'Warehouse', status: 'active',
+    });
+    const enquiry = await db.getRepository(GeoLead).save({
+      geo_listing_id: listing.id, name: 'Buyer', email: 'buyer@example.test', source: 'website',
+    });
+    const signals = await operations.signals(actor);
+    const geoSignal = signals.items.find((item) => item.resource_id === enquiry.id);
+    assert.equal(geoSignal.resource_type, 'geo_lead');
+    assert.equal(geoSignal.href, `/workspace/geo?lead=${enquiry.id}`);
+    assert.equal((await operations.signals(outsider)).totals.geo_lead, 0);
+    await assert.rejects(
+      operations.triage(outsider, { resource_type: 'geo_lead', resource_id: enquiry.id }),
+      /Geo enquiry not found/,
+    );
+    const geoTask = await operations.triage(actor, { resource_type: 'geo_lead', resource_id: enquiry.id });
+    assert.equal((await operations.triage(actor, { resource_type: 'geo_lead', resource_id: enquiry.id })).id, geoTask.id);
+    assert.equal((await operations.detail(actor, geoTask.id)).linked_href, geoSignal.href);
+    await db.getRepository(GeoLead).update(enquiry.id, { qualification_status: 'qualified' });
+    assert.equal((await operations.signals(actor)).totals.geo_lead, 0);
+    await assert.rejects(
+      operations.triage(actor, { resource_type: 'geo_lead', resource_id: enquiry.id }),
+      /no longer has an active exception/,
+    );
+    await db.getRepository(GeoLead).update(enquiry.id, {
+      status: 'follow_up', follow_up_at: new Date(Date.now() + 60000),
+    });
+    assert.equal((await operations.signals(actor)).totals.geo_lead, 0);
+    await db.getRepository(GeoLead).update(enquiry.id, {
+      follow_up_at: new Date(Date.now() - 60000),
+    });
+    const due = (await operations.signals(actor)).items.find((item) => item.resource_id === enquiry.id);
+    assert.equal(due.priority, 'high');
+    assert.equal((await operations.triage(actor, { resource_type: 'geo_lead', resource_id: enquiry.id })).id, geoTask.id);
+    }
     const first = await operations.create(actor, {
       title: 'Approve replenishment',
     });
@@ -154,7 +193,7 @@ const {
       assignee_id: member.id,
       due_at: new Date(Date.now() - 10000).toISOString(),
     });
-    const reminders = new OperationsReminderService(db);
+    const reminders = new OperationsReminderService(db, new JobHealthService());
     assert.equal((await reminders.run()).reminded, 1);
     assert.equal((await reminders.run()).reminded, 0);
     assert.ok(

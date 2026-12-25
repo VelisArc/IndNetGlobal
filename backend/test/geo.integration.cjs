@@ -22,7 +22,13 @@ const { GeoCoordinatePrecision20261227000000 } = require('../dist/migrations/202
       const runner = db.createQueryRunner();
       try {
         await runner.query('ALTER TABLE geo_entities ALTER COLUMN center_lat TYPE integer, ALTER COLUMN center_lng TYPE integer');
+        const repo = db.getRepository(GeoEntity);
+        const legacy = await repo.save({ name: 'Legacy coordinate', type: 'city', center_lat: 18, center_lng: 73 });
         await new GeoCoordinatePrecision20261227000000().up(runner);
+        const preserved = await repo.findOneByOrFail({ id: legacy.id });
+        assert.equal(preserved.center_lat, 18);
+        assert.equal(preserved.center_lng, 73);
+        await repo.delete(legacy.id);
         const columns = await runner.query(`SELECT data_type FROM information_schema.columns
           WHERE table_schema = current_schema() AND table_name = 'geo_entities'
           AND column_name IN ('center_lat', 'center_lng')`);
@@ -70,6 +76,19 @@ const { GeoCoordinatePrecision20261227000000 } = require('../dist/migrations/202
       center_lng: 73.85,
       is_active: true,
     });
+    const storedCity = await geo.findOneByOrFail({ id: city.id });
+    assert.equal(storedCity.center_lat, 18.52);
+    assert.equal(storedCity.center_lng, 73.85);
+    if (db.options.type === 'postgres') {
+      const runner = db.createQueryRunner();
+      try {
+        await runner.startTransaction();
+        await assert.rejects(new GeoCoordinatePrecision20261227000000().down(runner), /precision/);
+      } finally {
+        if (runner.isTransactionActive) await runner.rollbackTransaction();
+        await runner.release();
+      }
+    }
     assert.deepEqual(
       (await service.getGeoHierarchy()).map((x) => x.id),
       [root.id],

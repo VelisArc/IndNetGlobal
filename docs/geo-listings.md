@@ -42,3 +42,7 @@ the new API. Existing enquiries may have a null request ID. The unique index
 allows multiple nulls. Verify public listing visibility, enquiry submission,
 and workspace assignment after deployment. The focused geo integration check
 supports disposable SQLite and the CI PostgreSQL schema.
+
+Apply `GeoCoordinatePrecision20261227000000` to PostgreSQL before accepting
+fractional coordinates. It widens the legacy integer columns without changing
+existing values. Its rollback refuses to discard fractional coordinates.

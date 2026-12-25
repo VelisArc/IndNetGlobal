@@ -1,0 +1,169 @@
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
+const { GeoService } = require('../dist/geo/geo.service');
+const { GeoSearchAlertsService } = require('../dist/geo/geo-search-alerts.service');
+const { Notification } = require('../dist/notifications/entities/notification.entity');
+const {
+  GeoEntity,
+  GeoListing,
+  GeoLead,
+  GeoSavedSearch,
+} = require('../dist/geo/entities');
+const { Organization } = require('../dist/iam/entities/organization.entity');
+const { User } = require('../dist/iam/entities/user.entity');
+
+(async () => {
+  const { db, close } = await openIsolatedDatabase({ prefix: 'geo_test' });
+  try {
+    const geo = db.getRepository(GeoEntity);
+    const listings = db.getRepository(GeoListing);
+    const service = new GeoService(
+      geo,
+      listings,
+      db.getRepository(GeoLead),
+      db.getRepository(GeoSavedSearch),
+      { log: async () => {} },
+    );
+    const org = (
+      await db.getRepository(Organization).save({
+        name: 'Geo workspace',
+        type: 'Buyer',
+        status: 'active',
+      })
+    ).id;
+    const member = await db.getRepository(User).save({
+      organization_id: org,
+      email: 'geo@example.test',
+      first_name: 'Geo',
+      last_name: 'Member',
+      password_hash: 'test-only',
+      role: 'org_admin',
+      status: 'active',
+    });
+    const root = await geo.save({
+      name: 'India',
+      type: 'country',
+      is_active: true,
+    });
+    const city = await geo.save({
+      name: 'Pune',
+      type: 'city',
+      parent_id: root.id,
+      center_lat: 18.52,
+      center_lng: 73.85,
+      is_active: true,
+    });
+    assert.deepEqual(
+      (await service.getGeoHierarchy()).map((x) => x.id),
+      [root.id],
+    );
+    assert.deepEqual(
+      (await service.getGeoPath(city.id)).map((x) => x.id),
+      [root.id, city.id],
+    );
+    const listing = await service.createListing(
+      {
+        title: 'Warehouse',
+        geo_entity_id: city.id,
+        status: 'active',
+        organization_id: org,
+      },
+      undefined,
+      org,
+    );
+    await listings.update(listing.id, {
+      verification_notes: 'Internal review',
+    });
+    const publicResult = await service.getListing(listing.id);
+    assert.equal(publicResult.title, 'Warehouse');
+    assert.equal('verification_notes' in publicResult, false);
+    assert.equal('organization_id' in publicResult, false);
+    assert.equal(
+      (await service.searchListings({ parentId: root.id })).total,
+      1,
+    );
+    assert.equal(
+      (
+        await service.radiusSearch({
+          center_lat: 18.52,
+          center_lng: 73.85,
+          radius_km: 2,
+        })
+      ).length,
+      1,
+    );
+    const enquiry = {
+      geo_listing_id: listing.id,
+      client_request_id: randomUUID(),
+      name: 'Buyer',
+      email: 'buyer@example.test',
+    };
+    const lead = await service.submitLead(enquiry);
+    assert.equal((await service.submitLead(enquiry)).id, lead.id);
+    await assert.rejects(
+      service.submitLead({ ...enquiry, name: 'Different buyer' }),
+      /different details/,
+    );
+    assert.equal((await listings.findOneBy({ id: listing.id })).lead_count, 1);
+    assert.equal((await service.myListings(randomUUID())).total, 0);
+    await assert.rejects(
+      service.qualifyLead(
+        lead.id,
+        { score: 50, status: 'qualified' },
+        undefined,
+        randomUUID(),
+        'org_admin',
+      ),
+      /not found/i,
+    );
+    await service.qualifyLead(
+      lead.id,
+      { score: 75, status: 'qualified' },
+      undefined,
+      org,
+      'org_admin',
+    );
+    assert.equal((await service.workspaceMembers(org))[0].id, member.id);
+    assert.equal(
+      (
+        await service.assignLead(
+          lead.id,
+          member.id,
+          undefined,
+          org,
+          'org_admin',
+        )
+      ).assigned_to,
+      member.id,
+    );
+    await assert.rejects(
+      service.assignLead(lead.id, randomUUID(), undefined, org, 'org_admin'),
+      /active member/,
+    );
+    const saved = await service.saveSearch(member.id, 'Warehouses', { search: 'Warehouse' });
+    await assert.rejects(service.updateSavedSearch(randomUUID(), saved.id, { alert_enabled: true }), /not found/i);
+    await service.updateSavedSearch(member.id, saved.id, { alert_enabled: true });
+    await db.getRepository(GeoSavedSearch).update(saved.id, { last_checked_at: new Date(Date.now() - 60000) });
+    const alerts = new GeoSearchAlertsService(db, service, { begin: () => () => {} });
+    assert.equal((await alerts.run()).notified, 1);
+    assert.equal((await alerts.run()).notified, 0);
+    assert.equal(await db.getRepository(Notification).countBy({ user_id: member.id, type: 'geo_search_alert' }), 1);
+    await service.deleteListing(listing.id, undefined, org, 'org_admin');
+    assert.equal(await service.getListing(listing.id), undefined);
+    await assert.rejects(
+      service.submitLead({
+        geo_listing_id: listing.id,
+        name: 'Buyer',
+        email: 'buyer@example.test',
+      }),
+    );
+    console.log('Geo listing integration passed');
+  } finally {
+    await close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

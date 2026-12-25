@@ -145,12 +145,17 @@ export class GeoListing {
 
 @Entity('geo_leads')
 @Index(['geo_listing_id'])
+@Index('IDX_geo_leads_follow_up', ['status', 'follow_up_at'])
+@Index('UQ_geo_lead_request', ['geo_listing_id', 'client_request_id'], { unique: true })
 export class GeoLead {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column()
   geo_listing_id: string;
+
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  client_request_id: string;
 
   @Column()
   name: string;
@@ -169,6 +174,12 @@ export class GeoLead {
 
   @Column({ default: 'new', length: 50 })
   status: string;
+
+  @Column({ nullable: true })
+  follow_up_at: Date;
+
+  @Column({ default: 1 })
+  workflow_version: number;
 
   @Column({ default: 0 })
   score: number;
@@ -195,8 +206,21 @@ export class GeoLead {
   created_at: Date;
 }
 
+@Entity('geo_lead_events')
+@Index('IDX_geo_lead_events_history', ['lead_id', 'created_at'])
+export class GeoLeadEvent {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column('uuid') lead_id: string;
+  @Column('uuid') actor_id: string;
+  @Column({ length: 30 }) kind: string;
+  @Column({ type: 'text', nullable: true }) note: string;
+  @Column({ type: 'simple-json' }) changes: Record<string, unknown>;
+  @CreateDateColumn() created_at: Date;
+}
+
 @Entity('geo_saved_searches')
 @Index('IDX_geo_saved_searches_user_created', ['user_id', 'created_at'])
+@Index('IDX_geo_search_alert_due', ['alert_enabled', 'last_checked_at'])
 export class GeoSavedSearch {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -209,6 +233,12 @@ export class GeoSavedSearch {
 
   @Column({ type: 'simple-json' })
   filters: Record<string, any>;
+
+  @Column({ default: false })
+  alert_enabled: boolean;
+
+  @Column({ type: Date, nullable: true })
+  last_checked_at: Date | null;
 
   @CreateDateColumn()
   created_at: Date;

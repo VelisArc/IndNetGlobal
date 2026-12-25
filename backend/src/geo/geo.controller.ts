@@ -14,6 +14,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { GeoService } from './geo.service';
+import { normalizeGeoFilters } from './geo-search-filters';
+import { GeoLeadWorkflowService } from './geo-lead-workflow.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -30,7 +32,10 @@ import { RequiresFeatureFlag } from '../platform-flags/feature-flag.decorator';
 
 @Controller('api/v1/geo')
 export class GeoController {
-  constructor(private readonly geoService: GeoService) {}
+  constructor(
+    private readonly geoService: GeoService,
+    private readonly leadWorkflow: GeoLeadWorkflowService,
+  ) {}
 
   // ============================================================
   // Public Geo Endpoints
@@ -64,16 +69,10 @@ export class GeoController {
   async searchListings(@Query() query: any) {
     const paging = parsePagination(query);
     return this.geoService.searchListings({
-      type: query.type,
-      parentId: query.parentId,
-      search: query.q,
-      listingType: query.listingType,
-      purpose: query.purpose,
-      minPrice: query.minPrice ? parseFloat(query.minPrice) : undefined,
-      maxPrice: query.maxPrice ? parseFloat(query.maxPrice) : undefined,
-      zoningType: query.zoningType,
-      page: paging.page,
-      limit: paging.limit,
+      ...normalizeGeoFilters({ type: query.type, parentId: query.parentId, search: query.q,
+        listingType: query.listingType, purpose: query.purpose, minPrice: query.minPrice,
+        maxPrice: query.maxPrice, zoningType: query.zoningType }),
+      page: paging.page, limit: paging.limit,
     });
   }
 
@@ -118,9 +117,28 @@ export class GeoController {
   // Authenticated Listing CRUD
   // ============================================================
 
+  @Get('my/listings')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  async myListings(@Req() req: any, @Query() query: any) {
+    const { page, limit } = parsePagination(query);
+    return this.geoService.myListings(req.user.organization_id, page, limit);
+  }
+
+  @Get('my/members')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  async myMembers(@Req() req: any) {
+    return this.geoService.workspaceMembers(req.user.organization_id);
+  }
+
   @Post('listings')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
     Role.ORG_ADMIN,
     Role.PROCUREMENT_MANAGER,
     Role.PLATFORM_ADMIN,
@@ -137,6 +155,8 @@ export class GeoController {
   @Put('listings/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
     Role.ORG_ADMIN,
     Role.PROCUREMENT_MANAGER,
     Role.PLATFORM_ADMIN,
@@ -159,6 +179,8 @@ export class GeoController {
   @Delete('listings/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
     Role.ORG_ADMIN,
     Role.PROCUREMENT_MANAGER,
     Role.PLATFORM_ADMIN,
@@ -184,7 +206,8 @@ export class GeoController {
     @Param('id', ParseUUIDPipe) listingId: string,
     @Body() body: any,
   ) {
-    return this.geoService.submitLead({ ...body, geo_listing_id: listingId });
+    const lead = await this.geoService.submitLead({ ...body, geo_listing_id: listingId });
+    return { id: lead.id, status: lead.status, created_at: lead.created_at };
   }
 
   @Get('listings/:id/leads')
@@ -241,9 +264,40 @@ export class GeoController {
   // Lead Workflow
   // ============================================================
 
+  @Get('my/leads')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  async leadInbox(@Req() req: any, @Query() query: any) {
+    const { page, limit } = parsePagination(query);
+    return this.leadWorkflow.inbox(req.user.organization_id, req.user.id, {
+      page, limit, status: query.status, mine: query.mine === 'true', due: query.due === 'true',
+    });
+  }
+
+  @Get('leads/:id/workflow')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  async leadWorkflowDetail(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.leadWorkflow.detail(req.user.organization_id, id);
+  }
+
+  @Put('leads/:id/workflow')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER,
+    Role.PLATFORM_ADMIN, Role.SUPER_ADMIN)
+  async updateLeadWorkflow(
+    @Param('id', ParseUUIDPipe) id: string, @Body() body: any, @Req() req: any,
+  ) {
+    return this.leadWorkflow.update(req.user.organization_id, req.user.id, id, body);
+  }
+
   @Post('leads/:id/qualify')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
     Role.ORG_ADMIN,
     Role.PROCUREMENT_MANAGER,
     Role.PLATFORM_ADMIN,
@@ -271,6 +325,8 @@ export class GeoController {
   @Post('leads/:id/assign')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(
+    Role.OWNER,
+    Role.WORKSPACE_OWNER,
     Role.ORG_ADMIN,
     Role.PROCUREMENT_MANAGER,
     Role.PLATFORM_ADMIN,
@@ -327,6 +383,17 @@ export class GeoController {
   @UseGuards(JwtAuthGuard)
   async listSavedSearches(@Req() req: any) {
     return this.geoService.listSavedSearches(req.user.id);
+  }
+
+  @Put('saved-searches/:id')
+  @UseGuards(JwtAuthGuard)
+  async updateSavedSearch(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        !['name', 'filters', 'alert_enabled'].some((key) => body[key] !== undefined))
+      throw new BadRequestException('Provide name, filters or alert_enabled');
+    return this.geoService.updateSavedSearch(req.user.id, id, {
+      name: body.name, filters: body.filters, alert_enabled: body.alert_enabled,
+    });
   }
 
   @Delete('saved-searches/:id')

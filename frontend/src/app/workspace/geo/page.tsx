@@ -17,6 +17,7 @@ import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { getAvatarGradient } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { WorkspaceGeoListings } from '@/components/geo-listing-directory';
 
 // ============================================================
 // Types
@@ -571,6 +572,8 @@ export default function WorkspaceGeoPage() {
           </p>
         </div>
       </section>
+
+      {mode !== 'pick-coordinate' && <WorkspaceGeoListings />}
 
       {/* Controls Bar */}
       <Card variant="premium" className="relative z-20">

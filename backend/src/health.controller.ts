@@ -95,10 +95,14 @@ export class HealthController {
     const probe = await this.runtime.database();
     if (!probe.ok)
       throw new ServiceUnavailableException('Database is unavailable');
+    const uploadsRequired = this.runtime.uploadsRequired();
+    if (uploadsRequired && !(await this.runtime.uploads()).ok)
+      throw new ServiceUnavailableException('Upload storage is unavailable');
     return {
       status: 'ready',
       database: 'ok',
       database_latency_ms: probe.latency,
+      uploads: uploadsRequired ? 'ok' : 'not_checked',
       email_configured: Boolean(
         process.env.RESEND_API_KEY ||
         (process.env.SMTP_HOST &&

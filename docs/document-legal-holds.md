@@ -41,7 +41,8 @@ checksum in a controlled evidence store if independent verification is needed.
 The manifest lists hold history, document revisions and signature status, with
 SHA-256 and byte counts for readable local document files. Signing tokens,
 network addresses and file contents are excluded. Missing, changed, unsupported
-or oversized files are explicitly marked. The export is limited to 500 holds,
+or oversized files are explicitly marked. Quarantined and ambiguously linked
+files are restricted from hashing. The export is limited to 500 holds,
 revisions and signatures each, 256 MiB per file and 1 GiB of verified files per
 export. File hashes describe bytes
 read at export time. They do not establish historical integrity or authenticity.

@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan, In } from 'typeorm';
+import { Repository, MoreThan, In, Not } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { User } from '../iam/entities/user.entity';
@@ -140,11 +140,26 @@ export class DocumentService {
   }
 
   async getDocumentById(orgId: string, docId: string): Promise<Document> {
+    if (!orgId) throw new BadRequestException('Organization is required');
     const doc = await this.docRepo.findOne({
       where: { id: docId, organization_id: orgId, is_active: true },
     });
     if (!doc) throw new NotFoundException('Document not found');
     return doc;
+  }
+
+  async getDownloadRecord(orgId: string, docId: string, version?: number) {
+    const doc = await this.getDocumentById(orgId, docId);
+    if (doc.status === 'quarantined') throw new NotFoundException('Document file not found');
+    const url = version === undefined ? doc.url : (await this.getVersion(docId, version, orgId)).url;
+    if (!/^\/uploads\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(url))
+      throw new NotFoundException('Document file not found');
+    const [otherDocument, otherVersion] = await Promise.all([
+      this.docRepo.findOne({ where: { url, id: Not(docId) }, select: ['id'] }),
+      this.versionRepo.findOne({ where: { url, document_id: Not(docId) }, select: ['id'] }),
+    ]);
+    if (otherDocument || otherVersion) throw new NotFoundException('Document file not found');
+    return { url, name: doc.name };
   }
 
   /**
@@ -639,6 +654,7 @@ export class DocumentService {
           throw new Error(`scanner responded ${response.status}`);
         }
         const payload: any = await response.json();
+        if (typeof payload?.clean !== 'boolean') throw new Error('Invalid antivirus response');
         scanner = 'clamav';
         scanned = true;
         threatDetected = payload?.clean === false;

@@ -8,7 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { Document, DocumentVersion, DocumentSignatureRequest } from './entities';
 import { DocumentHold } from './entities/document-hold.entity';
 
-type FileEvidence = { status: 'verified' | 'unavailable' | 'changed' | 'unsupported' | 'limit_exceeded'; sha256?: string; bytes?: number };
+type FileEvidence = { status: 'verified' | 'unavailable' | 'changed' | 'unsupported' | 'limit_exceeded' | 'restricted'; sha256?: string; bytes?: number };
 
 /** Produces a bounded metadata manifest. File contents and signing tokens never leave storage. */
 @Injectable()
@@ -57,11 +57,19 @@ export class DocumentEvidenceService {
       const versions = await manager.getRepository(DocumentVersion).find({ where: { document_id: id }, order: { version: 'ASC', id: 'ASC' }, take: 501 });
       const signatures = await manager.getRepository(DocumentSignatureRequest).find({ where: { document_id: id }, order: { created_at: 'ASC', id: 'ASC' }, take: 501 });
       if ([holds, versions, signatures].some(rows => rows.length > 500)) throw new PayloadTooLargeException('Document evidence exceeds the 500-record export limit');
-      return { doc, holds, versions, signatures };
+      const urls = [...new Set([doc.url, ...versions.map(v => v.url)].filter(Boolean))];
+      const [otherDocs, otherVersions] = urls.length ? await Promise.all([
+        manager.getRepository(Document).createQueryBuilder('d').select('d.url', 'url').distinct(true)
+          .where('d.url IN (:...urls) AND d.id <> :id', { urls, id }).getRawMany<{ url: string }>(),
+        manager.getRepository(DocumentVersion).createQueryBuilder('v').select('v.url', 'url').distinct(true)
+          .where('v.url IN (:...urls) AND v.document_id <> :id', { urls, id }).getRawMany<{ url: string }>(),
+      ]) : [[], []];
+      return { doc, holds, versions, signatures, restricted: new Set([...otherDocs, ...otherVersions].map(row => row.url)) };
     });
     const files = new Map<string, FileEvidence>();
     let remaining = 1024 * 1024 * 1024;
     const evidenceFor = async (url: string) => {
+      if (snapshot.doc.status === 'quarantined' || snapshot.restricted.has(url)) return { status: 'restricted' } as FileEvidence;
       if (!files.has(url)) {
         const result = await this.fileEvidence(url, remaining);
         remaining -= result.bytes || 0;

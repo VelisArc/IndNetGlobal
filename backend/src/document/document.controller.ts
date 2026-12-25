@@ -189,7 +189,7 @@ export class DocumentController {
     @Req() req: any,
     @Res() res: any,
   ) {
-    const doc = await this.docService.getDocumentById(
+    const doc = await this.docService.getDownloadRecord(
       req.user.organization_id,
       id,
     );
@@ -356,13 +356,11 @@ export class DocumentController {
     @Req() req: any,
     @Res() res: any,
   ) {
-    const record = await this.docService.getVersion(id, version, req.user.organization_id);
-    if (!/^\/uploads\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(record.url))
-      throw new NotFoundException('Document file not found');
+    const record = await this.docService.getDownloadRecord(req.user.organization_id, id, version);
     const physicalPath = join(UPLOAD_DIR, basename(record.url));
     if (!existsSync(physicalPath)) throw new NotFoundException('Document file not found');
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Disposition', attachmentContentDisposition(basename(record.url)));
+    res.setHeader('Content-Disposition', attachmentContentDisposition(record.name));
     res.sendFile(physicalPath);
   }
 

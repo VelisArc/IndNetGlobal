@@ -37,7 +37,7 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     const documents = Object.assign(Object.create(DocumentService.prototype), { docRepo: docs,
       versionRepo: db.getRepository(DocumentVersion), auditService: audit });
     const create = (organization_id, name, age) => docs.save({
-      organization_id, name, url: '/uploads/documents/test.pdf', type: 'contract',
+      organization_id, name, url: `/uploads/documents/${name === 'Held contract' ? 'test.pdf' : randomUUID() + '.pdf'}`, type: 'contract',
       status: 'active', is_active: true, created_at: new Date(Date.now() - age * 86400000),
     });
     const held = await create(org, 'Held contract', 90);
@@ -84,6 +84,8 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
     assert.equal((await holds.list(org, 1)).total, 0);
     assert.equal(await db.getRepository(DocumentHold).count(), 2);
     assert.equal(await db.getRepository(AuditLog).countBy({ organization_id: org }), 7);
+    await docs.update(unheld.id, { url: '/uploads/documents/test.pdf' });
+    assert.equal((await evidence.export(org, actor, held.id)).manifest.document.file.status, 'restricted');
     const revisionDoc = await create(org, 'Revision contract', 0);
     documents.entitlements = { assertStorageAvailable: async () => {} };
     const requestId = randomUUID();

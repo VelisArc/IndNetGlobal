@@ -1,0 +1,136 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
+import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { inventoryRequestId } from "@/components/inventory-reservations";
+
+type Lot = { id: string; lot_number: string; batch_number: string | null; quantity: number | string; expiry_date: string | null };
+type Issue = { id: string; lot_number: string; quantity: number | string; reference: string; reason: string;
+  created_at: string; reversed_at: string | null; reversal_reason: string | null };
+type History = { items: Issue[]; total: number; page: number };
+type Trace = {
+  lot: Lot; receipts: { id: string; delivery_reference: string; quantity: number | string }[]; receipt_count: number;
+  allocations: { id: string; receipt_id: string; delivery_reference: string; revoked_at: string | null }[]; allocation_count: number;
+  returns: { id: string; return_number: string; status: string; quantity: number | string }[]; return_count: number;
+  issues: { id: string; reference: string; quantity: number | string; reversed_at: string | null }[]; issue_count: number;
+};
+
+export function InventoryLotIssues({ item, onClose, onChange }: {
+  item: { id: string; name: string }; onClose: () => void; onChange: () => void;
+}) {
+  const base = "/private/inventory/items/" + item.id;
+  const [lots, setLots] = useState<Lot[]>([]);
+  const [history, setHistory] = useState<History | null>(null);
+  const [page, setPage] = useState(1);
+  const [form, setForm] = useState({ lot_id: "", quantity: "", reference: "", reason: "" });
+  const [reverseId, setReverseId] = useState<string | null>(null);
+  const [reverseReason, setReverseReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [traceId, setTraceId] = useState("");
+  const [trace, setTrace] = useState<Trace | null>(null);
+  const request = useRef("");
+  const load = useCallback(async () => {
+    const [available, rows] = await Promise.all([
+      apiGet<Lot[]>(base + "/lots"), apiGet<History>(base + "/lot-issues", { page }),
+    ]);
+    setLots(available); setHistory(rows);
+  }, [base, page]);
+  useEffect(() => { void load().catch(e => setError(apiErrorMessage(e, "Could not load lot records"))); }, [load]);
+  function change(field: keyof typeof form, value: string) {
+    setForm(f => ({ ...f, [field]: value })); request.current = "";
+  }
+  async function issue(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      request.current ||= inventoryRequestId();
+      await apiPost(base + "/lot-issues", { ...form, quantity: Number(form.quantity), client_request_id: request.current });
+      request.current = ""; setForm({ lot_id: "", quantity: "", reference: "", reason: "" });
+      await load(); onChange();
+    } catch (err) { setError(apiErrorMessage(err, "Could not issue lot stock")); }
+    finally { setBusy(false); }
+  }
+  async function reverse(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      await apiPost(base + "/lot-issues/" + reverseId + "/reverse", { reason: reverseReason, physical_stock_confirmed: confirmed });
+      setReverseId(null); setReverseReason(""); setConfirmed(false); await load(); onChange();
+    } catch (err) { setError(apiErrorMessage(err, "Could not reverse lot issue")); }
+    finally { setBusy(false); }
+  }
+  async function loadTrace() {
+    setBusy(true); setError(""); setTrace(null);
+    try { setTrace(await apiGet<Trace>(base + "/lots/" + traceId + "/trace")); }
+    catch (err) { setError(apiErrorMessage(err, "Could not load lot trace")); }
+    finally { setBusy(false); }
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const eligible = lots.filter(l => Number(l.quantity) > 0 && (!l.expiry_date || l.expiry_date.slice(0, 10) >= today))
+    .sort((a, b) => (a.expiry_date || "9999").localeCompare(b.expiry_date || "9999"));
+  return <Modal isOpen onClose={() => !busy && onClose()} title={"Lot issues · " + item.name} size="lg">
+    <div className="space-y-5">
+      <p className="text-sm text-text-muted">Issue unreserved stock from a specific lot. Lots are listed by earliest expiry first.</p>
+      <form onSubmit={issue} className="space-y-3">
+        <label className="block text-sm font-medium">Lot
+          <select className="mt-1 block w-full border border-border p-2" required value={form.lot_id}
+            onChange={e => change("lot_id", e.target.value)}>
+            <option value="">Select an available lot</option>
+            {eligible.map(l => <option key={l.id} value={l.id}>{l.lot_number} · {Number(l.quantity)} units{l.expiry_date ? " · " + l.expiry_date.slice(0, 10) : ""}</option>)}
+          </select>
+        </label>
+        <Input label="Quantity" type="number" min="0.0001" step="0.0001" required value={form.quantity} onChange={e => change("quantity", e.target.value)} />
+        <Input label="Dispatch or issue reference" maxLength={200} required value={form.reference} onChange={e => change("reference", e.target.value)} />
+        <Input label="Issue reason" minLength={3} maxLength={2000} required value={form.reason} onChange={e => change("reason", e.target.value)} />
+        <Button type="submit" disabled={busy || !form.lot_id || !form.reference.trim() || form.reason.trim().length < 3}>Issue stock</Button>
+      </form>
+      <section className="space-y-2">
+        <h3 className="font-semibold">Lot trace</h3>
+        <div className="flex gap-2">
+          <select className="min-w-0 flex-1 border border-border p-2 text-sm" value={traceId}
+            onChange={e => { setTraceId(e.target.value); setTrace(null); }}>
+            <option value="">Select any lot</option>
+            {lots.map(l => <option key={l.id} value={l.id}>{l.lot_number}</option>)}
+          </select>
+          <Button variant="outline" disabled={!traceId || busy} onClick={() => void loadTrace()}>Trace</Button>
+        </div>
+        {trace && <div className="space-y-2 border border-border p-3 text-sm">
+          <p className="font-semibold">{trace.lot.lot_number} · {Number(trace.lot.quantity)} units on lot</p>
+          <p>Original receipts ({trace.receipt_count})</p>
+          {trace.receipts.map(r => <p key={r.id}>{r.delivery_reference || r.id} · {Number(r.quantity)} units</p>)}
+          <p>Receipt allocations ({trace.allocation_count})</p>
+          {trace.allocations.map(a => <p key={a.id}>{a.delivery_reference || a.receipt_id} · {a.revoked_at ? "Revoked" : "Active"}</p>)}
+          <p>Supplier returns ({trace.return_count})</p>
+          {trace.returns.map(r => <p key={r.id}>{r.return_number} · {Number(r.quantity)} units · {r.status}</p>)}
+          <p>Outbound issues ({trace.issue_count})</p>
+          {trace.issues.map(i => <p key={i.id}>{i.reference} · {Number(i.quantity)} units · {i.reversed_at ? "Reversed" : "Issued"}</p>)}
+          {[trace.receipt_count, trace.allocation_count, trace.return_count, trace.issue_count].some(n => n > 100) &&
+            <p>Only the most recent 100 records per category are shown.</p>}
+        </div>}
+      </section>
+      <section className="space-y-3">
+        <h3 className="font-semibold">Issue history</h3>
+        {history && !history.items.length && <p className="text-sm">No lot issues recorded.</p>}
+        {history?.items.map(i => <article key={i.id} className="border border-border p-3 text-sm">
+          <p className="font-semibold">{i.lot_number} · {Number(i.quantity)} units · {i.reference}</p>
+          <p>{new Date(i.created_at).toLocaleString()} · {i.reason}</p>
+          {i.reversed_at ? <p>Reversed · {i.reversal_reason}</p> : reverseId === i.id ?
+            <form className="mt-3 space-y-2" onSubmit={reverse}>
+              <Input label="Reversal reason" minLength={3} maxLength={2000} required value={reverseReason} onChange={e => setReverseReason(e.target.value)} />
+              <label className="flex gap-2"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Physical stock returned to this lot</label>
+              <div className="flex gap-2"><Button type="submit" disabled={busy || !confirmed || reverseReason.trim().length < 3}>Confirm reversal</Button>
+                <Button type="button" variant="outline" onClick={() => setReverseId(null)}>Cancel</Button></div>
+            </form> : <Button size="sm" variant="outline" onClick={() => { setReverseId(i.id); setReverseReason(""); setConfirmed(false); }}>Reverse issue</Button>}
+        </article>)}
+        {history && history.total > 25 && <div className="flex gap-3">
+          <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
+          <span>Page {page}</span>
+          <Button size="sm" variant="outline" disabled={page * 25 >= history.total} onClick={() => setPage(p => p + 1)}>Next</Button>
+        </div>}
+      </section>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </div>
+  </Modal>;
+}

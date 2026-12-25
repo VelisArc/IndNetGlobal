@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
 import { InventoryReservationsService } from './inventory-reservations.service';
+import { InventoryLotIssuesService } from './inventory-lot-issues.service';
 import { ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -31,7 +32,8 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService,
-    private readonly reservations: InventoryReservationsService) {}
+    private readonly reservations: InventoryReservationsService,
+    private readonly lotIssues: InventoryLotIssuesService) {}
 
   private getOrgId(@Req() req: any): string {
     return req.user.organization_id;
@@ -333,6 +335,24 @@ export class InventoryController {
     @Req() req: any,
   ) {
     return this.inventoryService.getLots(this.getOrgId(req), itemId);
+  }
+
+  @Get('items/:itemId/lot-issues') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  listLotIssues(@Param('itemId', ParseUUIDPipe) itemId: string, @Req() req: any, @Query('page') page?: string) {
+    return this.lotIssues.list(this.getOrgId(req), itemId, parseBoundedInt(page, 1, 1, 100000));
+  }
+  @Get('items/:itemId/lots/:lotId/trace') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  traceLot(@Param('itemId', ParseUUIDPipe) itemId: string, @Param('lotId', ParseUUIDPipe) lotId: string, @Req() req: any) {
+    return this.lotIssues.trace(this.getOrgId(req), itemId, lotId);
+  }
+  @Post('items/:itemId/lot-issues') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  issueLot(@Param('itemId', ParseUUIDPipe) itemId: string, @Req() req: any, @Body() body: any) {
+    return this.lotIssues.issue(this.getOrgId(req), itemId, this.getActorId(req), body);
+  }
+  @Post('items/:itemId/lot-issues/:issueId/reverse') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  reverseLotIssue(@Param('itemId', ParseUUIDPipe) itemId: string, @Param('issueId', ParseUUIDPipe) issueId: string,
+    @Req() req: any, @Body() body: any) {
+    return this.lotIssues.reverse(this.getOrgId(req), itemId, issueId, this.getActorId(req), body.reason, body.physical_stock_confirmed);
   }
 
   // ============================================================

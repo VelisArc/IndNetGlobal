@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { COUNTRY_NAME_OPTIONS } from '@/lib/country-codes';
 import { Toaster, toast } from 'sonner';
 import { InventoryReservations } from '@/components/inventory-reservations';
+import { InventoryLotIssues } from '@/components/inventory-lot-issues';
 import { InventoryTransfers } from '@/components/inventory-transfers';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -74,6 +75,7 @@ export default function InventoryPage() {
   const { user } = useAuthStore();
   const canReserve = Boolean(user && ['org_admin', 'procurement_manager', 'owner', 'workspace_owner', 'super_admin'].includes(user.role));
   const [reservationItem, setReservationItem] = useState<{ id: string; name: string } | null>(null);
+  const [lotItem, setLotItem] = useState<{ id: string; name: string } | null>(null);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
   const [lowStock, setLowStock] = useState<any[]>([]);
@@ -409,6 +411,7 @@ export default function InventoryPage() {
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
                           {canReserve && <Button variant="ghost" size="sm" onClick={() => setReservationItem(item)}>Reservations</Button>}
+                          {canReserve && <Button variant="ghost" size="sm" onClick={() => setLotItem(item)}>Lot issues</Button>}
                           <Button variant="ghost" size="sm" onClick={() => setMovementItem(item)} leftIcon={<ArrowLeftRight className="h-3 w-3" />}>
                             Move
                           </Button>
@@ -589,6 +592,8 @@ export default function InventoryPage() {
       </Modal>
       {reservationItem && <InventoryReservations key={reservationItem.id} item={reservationItem}
         onClose={() => setReservationItem(null)} onChange={() => void fetchAll()} />}
+      {lotItem && <InventoryLotIssues key={lotItem.id} item={lotItem}
+        onClose={() => setLotItem(null)} onChange={() => void fetchAll()} />}
       <BulkImportModal
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}

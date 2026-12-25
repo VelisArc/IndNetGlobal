@@ -13,10 +13,25 @@ const {
 } = require('../dist/geo/entities');
 const { Organization } = require('../dist/iam/entities/organization.entity');
 const { User } = require('../dist/iam/entities/user.entity');
+const { GeoCoordinatePrecision20261227000000 } = require('../dist/migrations/20261227000000-GeoCoordinatePrecision');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'geo_test' });
   try {
+    if (db.options.type === 'postgres') {
+      const runner = db.createQueryRunner();
+      try {
+        await runner.query('ALTER TABLE geo_entities ALTER COLUMN center_lat TYPE integer, ALTER COLUMN center_lng TYPE integer');
+        await new GeoCoordinatePrecision20261227000000().up(runner);
+        const columns = await runner.query(`SELECT data_type FROM information_schema.columns
+          WHERE table_schema = current_schema() AND table_name = 'geo_entities'
+          AND column_name IN ('center_lat', 'center_lng')`);
+        assert.equal(columns.length, 2);
+        assert.ok(columns.every(column => column.data_type === 'double precision'));
+      } finally {
+        await runner.release();
+      }
+    }
     const geo = db.getRepository(GeoEntity);
     const listings = db.getRepository(GeoListing);
     const service = new GeoService(

@@ -10,6 +10,8 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { AuditService } from './audit.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
@@ -39,6 +41,7 @@ export class AuditController {
       q: query.q,
       actorUserId: query.actor_user_id,
       action: query.action,
+      actionKind: query.action_kind,
       resourceType: query.resource_type,
       resourceId: query.resource_id,
       startDate: optionalDate(query.start_date, 'start_date'),
@@ -86,21 +89,13 @@ export class AuditController {
   @Get('export')
   @Roles(Role.ORG_ADMIN)
   async exportCSV(@Query() query: any, @Req() req: any, @Res() res: Response) {
-    const result = await this.auditService.exportToCSV({
-      organizationId: req.user.organization_id,
-      actorUserId: query.actor_user_id,
-      action: query.action,
-      resourceType: query.resource_type,
-      resourceId: query.resource_id,
-      startDate: optionalDate(query.start_date, 'start_date'),
-      endDate: optionalDate(query.end_date, 'end_date'),
-    });
-    res.setHeader('Content-Type', result.mime_type);
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${result.filename}"`,
-    );
-    res.send(result.content);
+    const params = { organizationId: req.user.organization_id, q: query.q,
+      actorUserId: query.actor_user_id, action: query.action, actionKind: query.action_kind, resourceType: query.resource_type,
+      resourceId: query.resource_id, startDate: optionalDate(query.start_date, 'start_date'),
+      endDate: optionalDate(query.end_date, 'end_date') };
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="audit-logs-' + new Date().toISOString().slice(0, 10) + '.csv"');
+    await pipeline(Readable.from(this.auditService.exportCSV(params)), res);
   }
 
   @Get('anomalies')
@@ -121,6 +116,13 @@ export class AuditController {
       optionalDate(query.end_date, 'end_date'),
       req.user.id,
     );
+  }
+
+  @Post('checkpoints')
+  @Roles(Role.ORG_ADMIN)
+  async createCheckpoint(@Req() req: any, @Query() query: any) {
+    return this.auditService.verifyImmutability(req.user.organization_id,
+      optionalDate(query.start_date, 'start_date'), optionalDate(query.end_date, 'end_date'), req.user.id, true);
   }
 
   @Get('login-history')

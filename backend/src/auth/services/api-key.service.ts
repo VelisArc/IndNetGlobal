@@ -670,6 +670,8 @@ export class ApiKeyService {
     }
     if (!key.revoked_at) {
       key.revoked_at = new Date();
+      key.previous_secret_hash = null;
+      key.previous_valid_until = null;
       await this.keyRepo.save(key);
       await this.auditService.log({
         organization_id: actor.organization_id || PLATFORM_ORGANIZATION_ID,
@@ -755,6 +757,7 @@ export class ApiKeyService {
     if (key.revoked_at)
       throw new BadRequestException('A revoked API key cannot be re-enabled');
     key.disabled_at = enabled ? null : key.disabled_at || new Date();
+    if (!enabled) { key.previous_secret_hash = null; key.previous_valid_until = null; }
     const saved = await this.keyRepo.save(key);
     await this.auditService.log({
       organization_id: actor.organization_id || PLATFORM_ORGANIZATION_ID,
@@ -771,30 +774,33 @@ export class ApiKeyService {
     return this.safeKey(saved);
   }
 
-  async rotate(scope: 'workspace' | 'platform', id: string, actor: any) {
-    if (scope === 'workspace') {
-      await this.assertCompanyAccount(actor.organization_id);
-    }
+  async rotate(scope: 'workspace' | 'platform', id: string, actor: any, overlapSeconds = 0) {
+    if (!Number.isInteger(overlapSeconds) || overlapSeconds < 0 || overlapSeconds > 3600)
+      throw new BadRequestException('Rotation overlap must be between 0 and 3600 seconds');
+    if (scope === 'workspace') await this.assertCompanyAccount(actor.organization_id);
     const key = await this.getManageableKey(scope, id, actor);
-    if (key.revoked_at)
-      throw new BadRequestException('A revoked API key cannot be rotated');
+    if (key.revoked_at || key.disabled_at || (key.expires_at && new Date(key.expires_at).getTime() <= Date.now()))
+      throw new BadRequestException('Only active API keys can be rotated');
+    const current = await this.keyRepo.createQueryBuilder('key').addSelect('key.secret_hash')
+      .where('key.id = :id', { id }).getOne();
+    if (!current) throw new NotFoundException('API key not found');
     const secret = this.generateSecret(scope);
-    key.secret_hash = this.hash(secret);
-    key.key_prefix = secret.slice(0, 24);
-    key.last_used_at = null;
-    const saved = await this.keyRepo.save(key);
+    const until = overlapSeconds ? new Date(Math.min(Date.now() + overlapSeconds * 1000,
+      key.expires_at ? new Date(key.expires_at).getTime() : Infinity)) : null;
+    // Compare the previous hash so two simultaneous rotations cannot both succeed.
+    const result = await this.keyRepo.createQueryBuilder().update(ApiKey).set({
+      secret_hash: this.hash(secret), key_prefix: secret.slice(0, 24),
+      previous_secret_hash: overlapSeconds ? current.secret_hash : null,
+      previous_valid_until: until, last_used_at: null,
+    }).where('id = :id AND secret_hash = :hash AND revoked_at IS NULL AND disabled_at IS NULL AND (expires_at IS NULL OR expires_at > :now)',
+      { id, hash: current.secret_hash, now: new Date() }).execute();
+    if (result.affected !== 1) throw new BadRequestException('API key changed; refresh before rotating');
     await this.auditService.log({
-      organization_id: actor.organization_id || PLATFORM_ORGANIZATION_ID,
-      actor_user_id: actor.id,
-      action: 'api_key.rotate',
-      resource_type: 'api_key',
-      resource_id: key.id,
-      metadata: {
-        key_scope: scope,
-        name: key.name,
-        key_prefix: key.key_prefix,
-      },
+      organization_id: actor.organization_id || PLATFORM_ORGANIZATION_ID, actor_user_id: actor.id,
+      action: 'api_key.rotate', resource_type: 'api_key', resource_id: id,
+      metadata: { key_scope: scope, name: key.name, overlap_seconds: overlapSeconds, previous_valid_until: until },
     });
+    const saved = await this.keyRepo.findOneByOrFail({ id });
     return { ...this.safeKey(saved), api_key: secret };
   }
 
@@ -803,7 +809,7 @@ export class ApiKeyService {
     const key = await this.keyRepo
       .createQueryBuilder('key')
       .addSelect('key.secret_hash')
-      .where('key.secret_hash = :hash', { hash })
+      .where('(key.secret_hash = :hash OR (key.previous_secret_hash = :hash AND key.previous_valid_until > :now))', { hash, now: new Date() })
       .andWhere('key.revoked_at IS NULL')
       .getOne();
     if (
@@ -914,6 +920,7 @@ export class ApiKeyService {
       revoked_at: key.revoked_at,
       disabled_at: key.disabled_at,
       last_used_at: key.last_used_at,
+      previous_valid_until: key.previous_valid_until,
       created_at: key.created_at,
       is_expired:
         !!key.expires_at && new Date(key.expires_at).getTime() <= Date.now(),

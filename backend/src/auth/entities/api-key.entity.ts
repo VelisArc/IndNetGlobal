@@ -20,6 +20,9 @@ export class ApiKey {
   @Column({ length: 60 }) template_id: string;
   @Column({ length: 32 }) key_prefix: string;
   @Column({ type: 'varchar', length: 64, select: false }) secret_hash: string;
+  @Index('UQ_api_keys_previous_secret_hash', { unique: true })
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false }) previous_secret_hash: string | null;
+  @Column({ type: Date, nullable: true }) previous_valid_until: Date | null;
   @Column({ type: 'simple-json' }) scopes: string[];
   @Column({ nullable: true }) expires_at: Date | null;
   @Column({ nullable: true }) revoked_at: Date | null;

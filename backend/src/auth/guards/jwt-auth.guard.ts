@@ -72,7 +72,7 @@ export class JwtAuthGuard implements CanActivate {
       const key = await this.apiKeyRepo
         .createQueryBuilder('key')
         .addSelect('key.secret_hash')
-        .where('key.secret_hash = :hash', { hash })
+        .where('(key.secret_hash = :hash OR (key.previous_secret_hash = :hash AND key.previous_valid_until > :now))', { hash, now: new Date() })
         .getOne();
       if (!key) {
         throw new UnauthorizedException('API key is invalid or expired');

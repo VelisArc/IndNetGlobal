@@ -28,6 +28,10 @@ export class AuditIntegrityCheckpoint {
   @Column({ length: 64 })
   checksum: string;
 
+  // Existing checkpoints use the original, limited checksum format.
+  @Column({ default: 1 })
+  checksum_version: number;
+
   @Column({ nullable: true })
   created_by: string;
 

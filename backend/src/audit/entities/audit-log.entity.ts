@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 
 @Entity('audit_logs')
+@Index('IDX_audit_org_time_id', ['organization_id', 'created_at', 'id'])
 @Index(['organization_id', 'action'])
 @Index(['organization_id', 'resource_type', 'resource_id'])
 export class AuditLog {

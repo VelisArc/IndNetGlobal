@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Clock, Search, Filter } from "lucide-react";
 import { apiGet } from "@/lib/api";
+import { AuditEvidence } from "@/components/audit-evidence";
 import { Card } from "@/components/ui/card";
 import { Badge, getStatusBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -47,7 +48,7 @@ export default function AuditLogPage() {
     setLoading(true);
     try {
       const params: any = { page, limit: 20 };
-      if (activeTab !== "all") params.action = activeTab;
+      if (activeTab !== "all") params.action_kind = activeTab;
       if (search) params.q = search;
       const data = await apiGet<{ logs: any[]; totalPages: number }>(
         "/private/audit/logs",
@@ -138,6 +139,8 @@ export default function AuditLogPage() {
         </div>
       </div>
 
+      <AuditEvidence />
+
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
       <Input
@@ -203,16 +206,16 @@ export default function AuditLogPage() {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
-                    {log.actor_id && (
-                      <span> • by {log.actor_id.slice(0, 8)}</span>
+                    {log.actor_user_id && (
+                      <span> • by {log.actor_user_id.slice(0, 8)}</span>
                     )}
                   </p>
                 </div>
-                {log.details && (
+                {log.metadata && (
                   <div className="text-xs text-text-muted bg-surface-muted rounded-lg px-3 py-1.5 max-w-[250px] truncate hidden sm:block">
-                    {typeof log.details === "object"
-                      ? JSON.stringify(log.details).slice(0, 70)
-                      : String(log.details).slice(0, 70)}
+                    {typeof log.metadata === "object"
+                      ? JSON.stringify(log.metadata).slice(0, 70)
+                      : String(log.metadata).slice(0, 70)}
                   </div>
                 )}
               </div>

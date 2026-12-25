@@ -97,8 +97,8 @@ export class WorkspaceApiKeysController {
   @Post(':id/rotate')
   @Roles(...workspaceKeyRoles)
   @HttpCode(HttpStatus.OK)
-  rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return this.apiKeys.rotate('workspace', id, req.user);
+  rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+    return this.apiKeys.rotate('workspace', id, req.user, body?.overlap_seconds ?? 0);
   }
 }
 
@@ -160,7 +160,7 @@ export class PlatformApiKeysController {
   @Post(':id/rotate')
   @Roles(...PLATFORM_READ_ROLES)
   @HttpCode(HttpStatus.OK)
-  rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return this.apiKeys.rotate('platform', id, req.user);
+  rotate(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() body: any) {
+    return this.apiKeys.rotate('platform', id, req.user, body?.overlap_seconds ?? 0);
   }
 }

@@ -1,0 +1,44 @@
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
+const { GlobalSearchService, escapeSearchLike } = require('../dist/search/global-search.service');
+const { SearchSynonym, SearchHistory } = require('../dist/search/entities/search.entity');
+const { Product } = require('../dist/catalog/entities/product.entity');
+const { SupplierProfile } = require('../dist/public-profile/entities/supplier-profile.entity');
+const { Organization } = require('../dist/iam/entities/organization.entity');
+
+(async () => {
+  const { db, close } = await openIsolatedDatabase({ prefix: 'search_test' });
+  try {
+    const products = db.getRepository(Product);
+    const synonyms = db.getRepository(SearchSynonym);
+    const history = db.getRepository(SearchHistory);
+    const service = new GlobalSearchService(synonyms, history, products, db.getRepository(SupplierProfile));
+    const tenantA = randomUUID(), tenantB = randomUUID(), user = randomUUID();
+    const seller = await db.getRepository(Organization).save({ name: 'Search seller', type: 'Supplier' });
+    const base = { status: 'active', is_active: true, visibility: 'public', organization_id: seller.id };
+    await products.save([
+      { ...base, name: 'Steel fastener', sku: 'S1' },
+      { ...base, name: 'STEEL', sku: 'S2' },
+      { ...base, name: '100% steel', sku: 'S3' },
+      { ...base, name: 'Private steel', sku: 'S4', visibility: 'private' },
+      { ...base, name: 'Draft steel', sku: 'S5', status: 'draft' },
+    ]);
+    assert.equal(escapeSearchLike('!%_'), '!!!%!_');
+    const exact = await service.globalSearch(null, 'steel', ['product'], 1);
+    assert.equal(exact[0]?.title, 'STEEL');
+    const literal = await service.globalSearch(null, '100%', ['product']);
+    assert.deepEqual(literal.map(x => x.title), ['100% steel']);
+    assert.equal((await service.globalSearch(null, 'steel', ['product'])).length, 3);
+    await service.addSynonym('bolt', ['Fastener'], 'org', undefined, tenantA);
+    assert.deepEqual(await service.getSynonyms('FASTENER', tenantA), ['fastener', 'bolt']);
+    assert.deepEqual(await service.getSynonyms('fastener', tenantB), ['fastener']);
+    assert.deepEqual(await service.getSynonyms('fastener', null), ['fastener']);
+    assert.deepEqual(await service.autocomplete(null, 'stE'), ['STEEL', 'Steel fastener']);
+    await service.globalSearch(tenantA, 'steel', ['product'], 2, user);
+    assert.equal((await service.getRecentSearches(tenantA, user)).length, 1);
+    assert.equal((await service.getRecentSearches(tenantB, user)).length, 0);
+    console.log('PASS search: ranking, literal matching, visibility and tenant isolation');
+  } finally { await close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

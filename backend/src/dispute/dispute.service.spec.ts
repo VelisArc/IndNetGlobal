@@ -32,9 +32,11 @@ describe('DisputeService', () => {
         where() { return this; }, async execute() { return { affected: 1 }; } })),
     };
     const manager = { connection: { options: { type: 'postgres' } },
-      getRepository: () => disputeRepo, transaction: (work) => work(manager) };
+      getRepository: (target) => target === 'orders' ? orderRepo : disputeRepo, transaction: (work) => work(manager) };
     disputeRepo.manager = manager;
-    orderRepo = { findOne: jest.fn().mockResolvedValue(order) };
+    orderRepo = { target: 'orders', createQueryBuilder: () => ({
+      where() { return this; }, setLock() { return this; }, async getOne() { return order; },
+    }) };
     userRepo = { find: jest.fn().mockResolvedValue([]) };
     auditService = { log: jest.fn() };
     notifications = { createNotification: jest.fn() };
@@ -64,7 +66,7 @@ describe('DisputeService', () => {
         seller_org_id: 'seller-org',
         raised_by_role: 'buyer',
         status: 'open',
-      }), { transaction: false },
+      }),
     );
     expect(result.viewer_role).toBe('buyer');
     expect(result.messages).toHaveLength(1);

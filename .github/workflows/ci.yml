@@ -55,6 +55,7 @@ jobs:
       - run: node test/geo.integration.cjs
       - run: node test/geo-workflow.integration.cjs
       - run: node test/inquiry-quota.integration.cjs
+      - run: node test/workspace-quota.integration.cjs
       - run: node test/shipment-incidents.integration.cjs
       - run: node test/operations.integration.cjs
       - run: node test/compliance-notifications.integration.cjs
@@ -76,6 +77,7 @@ jobs:
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/geo-workflow.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/inquiry-quota.integration.cjs
+          INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/workspace-quota.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/shipment-incidents.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/compliance-notifications.integration.cjs
           INTEGRATION_POSTGRES=true INTEGRATION_ENV_FILE="$PWD/.ci-pg.env" node test/purchase-match.integration.cjs

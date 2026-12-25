@@ -79,7 +79,11 @@ export class SubscriptionService implements OnModuleInit {
 
   async getSubscription(orgId: string, manager?: EntityManager): Promise<Subscription> {
     const repo = manager ? manager.getRepository(Subscription) : this.subRepo;
-    let sub = await repo.findOne({ where: { organization_id: orgId } });
+    let sub = await repo.findOne({
+      where: { organization_id: orgId },
+      ...(manager?.connection.options.type === 'postgres'
+        ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+    });
     if (!sub) {
       sub = repo.create({
         organization_id: orgId,

@@ -11,6 +11,7 @@ import { join, resolve, sep } from 'path';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
+import { withWorkspaceQuotaLock } from '../utils/workspace-quota-lock';
 import { parsePagination, requireUuid } from '../utils/validation.util';
 import { decodeUploadFilename } from '../utils/upload-validation.util';
 import { Category } from './entities/category.entity';
@@ -739,7 +740,6 @@ export class CatalogService {
   ): Promise<Product> {
     if (typeof data?.name !== 'string' || !data.name.trim())
       throw new BadRequestException('Product name is required');
-    await this.entitlements.assertCanAddProduct(organizationId);
     await this.assertCategoryOwnership(data.category_id, organizationId);
     const sanitized: Record<string, any> = {};
     for (const key of this.allowedProductFields) {
@@ -756,16 +756,18 @@ export class CatalogService {
     }
     let product: Product;
     try {
-      product = await this.productRepo.save(
-        this.productRepo.create({
+      product = await withWorkspaceQuotaLock(this.productRepo.manager, organizationId, async manager => {
+        await this.entitlements.assertCanAddProduct(organizationId, 1, manager);
+        const repo = manager.getRepository(Product);
+        return repo.save(repo.create({
           ...sanitized,
           name: data.name.trim(),
           organization_id: organizationId,
           status: data.status || 'draft',
           visibility: data.visibility || 'public',
           is_active: true,
-        }),
-      );
+        }));
+      });
     } catch (err) {
       // The pre-check above covers the common case; this also protects against
       // two concurrent requests that pass the check at the same time.
@@ -917,7 +919,6 @@ export class CatalogService {
   ): Promise<Product> {
     const source = await this.getAdminProduct(id, organizationId);
     // A copy is a new live listing, so it consumes a product allowance slot.
-    await this.entitlements.assertCanAddProduct(organizationId);
     const copy = this.productRepo.create({
       ...source,
       id: undefined,
@@ -929,8 +930,12 @@ export class CatalogService {
       specifications: [],
       price_tiers: [],
       organization_id: organizationId,
+      is_active: true,
     });
-    const saved = await this.productRepo.save(copy);
+    const saved = await withWorkspaceQuotaLock(this.productRepo.manager, organizationId, async manager => {
+      await this.entitlements.assertCanAddProduct(organizationId, 1, manager);
+      return manager.getRepository(Product).save(copy);
+    });
     await this.audit(
       organizationId,
       actorId,

@@ -23,6 +23,7 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ROLE_PERMISSIONS } from '../constants/permissions.constants';
 import { PLATFORM_ORGANIZATION_ID } from '../admin/platform-team.constants';
 import { hashPassword, verifyPassword } from '../utils/hash.util';
+import { withWorkspaceQuotaLock } from '../utils/workspace-quota-lock';
 
 export interface CreateUserDto {
   first_name: string;
@@ -183,8 +184,6 @@ export class IamService {
       throw new BadRequestException('organization_id is required');
     }
 
-    await this.entitlements.assertCanAddTeamMember(data.organization_id);
-
     if (data.team_id) {
       const team = await this.teamRepository.findOne({
         where: { id: data.team_id, organization_id: data.organization_id },
@@ -214,7 +213,11 @@ export class IamService {
       organization_id: data.organization_id,
       password_hash: await hashPassword(rawPassword),
     });
-    const saved = await this.userRepository.save(user);
+    const saved = await withWorkspaceQuotaLock(this.userRepository.manager, data.organization_id, async manager => {
+      // Direct creation must leave room for already reserved invitation seats.
+      await this.entitlements.assertCanInvite(data.organization_id, 1, manager);
+      return manager.getRepository(User).save(user);
+    });
 
     await this.auditService.log({
       organization_id: data.organization_id,

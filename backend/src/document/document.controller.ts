@@ -208,6 +208,8 @@ export class DocumentController {
       'Content-Disposition',
       attachmentContentDisposition(doc.name),
     );
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.sendFile(physicalPath);
   }
 
@@ -360,6 +362,7 @@ export class DocumentController {
     const physicalPath = join(UPLOAD_DIR, basename(record.url));
     if (!existsSync(physicalPath)) throw new NotFoundException('Document file not found');
     res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', attachmentContentDisposition(record.name));
     res.sendFile(physicalPath);
   }

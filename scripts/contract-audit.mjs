@@ -25,39 +25,9 @@ const stripCommentLines = (src) =>
     .join('\n');
 
 // ---------- backend routes ----------
-const routes = [];
-for (const file of walk(SRC('backend/src'), (p) => p.endsWith('.controller.ts'))) {
-  const src = stripCommentLines(fs.readFileSync(file, 'utf8'));
-  const lines = src.split(/\r?\n/);
-  // One file may declare several controllers (e.g. orders + shipping desk),
-  // so track the controller currently in scope instead of the first one only.
-  let base = '';
-  for (let i = 0; i < lines.length; i++) {
-    const baseMatch = lines[i].match(/@Controller\(\s*['"`]([^'"`]*)['"`]\s*\)/);
-    if (baseMatch) {
-      base = baseMatch[1];
-      continue;
-    }
-    const m = lines[i].match(/@(Get|Post|Put|Patch|Delete|All|Head|Options)\(\s*([^)]*)\)/);
-    if (!m) continue;
-    const verb = m[1].toUpperCase();
-    const raw = m[2].trim();
-    const subs = raw.startsWith('[')
-      ? [...raw.matchAll(/['"`]([^'"`]*)['"`]/g)].map((x) => x[1])
-      : [raw.replace(/^['"`]|['"`]$/g, '')];
-    let pub = false;
-    let roles = '';
-    for (let j = Math.max(0, i - 10); j < i; j++) {
-      if (/@Public\(/.test(lines[j])) pub = true;
-      const r = lines[j].match(/@Roles\(([^)]*)\)/);
-      if (r) roles = r[1].replace(/['"`]/g, '');
-    }
-    for (const sub of subs) {
-      const full = `/${[base, sub].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
-      routes.push({ verb, full, segments: full.split('/').filter(Boolean), pub, roles, file, handler: (lines[i + 1] || '').trim().slice(0, 80) });
-    }
-  }
-}
+// The inventory is generated from TypeScript decorators and checked for drift in CI.
+const routes = JSON.parse(fs.readFileSync(SRC('scripts/backend-routes.json'), 'utf8'))
+  .map(({ method, path: full }) => ({ verb: method, full, segments: full.split('/').filter(Boolean) }));
 
 const matches = (callSegs, route) => {
   if (callSegs.length !== route.segments.length) return false;

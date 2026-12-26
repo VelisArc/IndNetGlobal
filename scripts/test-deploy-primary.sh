@@ -60,9 +60,11 @@ JS
 printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/artifact/scripts/backup-db.sh"
 tar -czf "$scratch/release.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts
 sha="$(sha256sum "$scratch/release.tgz" | cut -d' ' -f1)"
+tar -czf "$scratch/no-backup.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts/check-production-config.cjs
+tar -czf "$scratch/no-config.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts/backup-db.sh
 commit="1111111111111111111111111111111111111111"
 
-for SCENARIO in legacy_migration blue_to_green green_to_blue bad_checksum wrong_commit config_fail npm_fail nginx_fail; do
+for SCENARIO in legacy_migration blue_to_green green_to_blue bad_checksum wrong_commit config_fail npm_fail nginx_fail backup_fail missing_backup missing_config; do
   export SCENARIO
   export OPT_DIR="$scratch/$SCENARIO/opt"
   export RELEASES_DIR="$OPT_DIR/releases"
@@ -97,6 +99,10 @@ for SCENARIO in legacy_migration blue_to_green green_to_blue bad_checksum wrong_
   fi
 
   artifact_hash="$sha"
+  release="$scratch/release.tgz"
+  if [ "$SCENARIO" = missing_backup ]; then release="$scratch/no-backup.tgz"; fi
+  if [ "$SCENARIO" = missing_config ]; then release="$scratch/no-config.tgz"; fi
+  if [ "$release" != "$scratch/release.tgz" ]; then artifact_hash="$(sha256sum "$release" | cut -d' ' -f1)"; fi
   if [ "$SCENARIO" = "bad_checksum" ]; then printf -v artifact_hash '%064d' 0; fi
   if [ "$SCENARIO" = "wrong_commit" ]; then PROBE_COMMIT="2222222222222222222222222222222222222222"; fi
 
@@ -104,11 +110,10 @@ for SCENARIO in legacy_migration blue_to_green green_to_blue bad_checksum wrong_
   bash "$deploy" \
     --ref "$commit" \
     --version "2.0.0" \
-    --artifact "$scratch/release.tgz" \
+    --artifact "$release" \
     --artifact-sha256 "$artifact_hash" \
     --health-retries 1 \
-    --drain-seconds 0 \
-    --skip-db-backup >"$scratch/$SCENARIO/output" 2>&1 || status=$?
+    --drain-seconds 0 >"$scratch/$SCENARIO/output" 2>&1 || status=$?
   cat "$scratch/$SCENARIO/output"
 
   case "$SCENARIO" in

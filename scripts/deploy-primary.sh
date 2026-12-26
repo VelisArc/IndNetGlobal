@@ -24,7 +24,6 @@ artifact=
 artifact_sha=
 health_retries=80
 drain_seconds=8
-skip_db_backup=0
 
 log() { printf '[deploy] %s\n' "$*"; }
 fail() { printf '[deploy] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -37,7 +36,6 @@ while [ "$#" -gt 0 ]; do
     --artifact-sha256) artifact_sha="${2:?--artifact-sha256 needs a checksum}"; shift 2 ;;
     --health-retries) health_retries="${2:?--health-retries needs a positive integer}"; shift 2 ;;
     --drain-seconds) drain_seconds="${2:?--drain-seconds needs a non-negative integer}"; shift 2 ;;
-    --skip-db-backup) skip_db_backup=1; shift ;;
     *) fail "unknown argument: $1" ;;
   esac
 done
@@ -168,20 +166,18 @@ log 'installing locked Linux production dependencies'
 (cd "$stage" && npm ci --omit=dev --no-audit --no-fund --cache "$stage/.npm-cache")
 rm -rf -- "$stage/.npm-cache"
 
-# Validate production configuration BEFORE starting the new slot.
-if [ -f "$stage/scripts/check-production-config.cjs" ]; then
-  node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env"
-fi
+# Require release gates even when an artifact is missing its scripts.
+[ -f "$stage/scripts/check-production-config.cjs" ] || fail 'production configuration validator missing'
+[ -f "$stage/scripts/backup-db.sh" ] || fail 'database backup script missing'
+node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env"
 
-# Optional safety DB snapshot (stored in /var/backups/indnet with rotation).
-if [ "$skip_db_backup" -eq 0 ] && [ -f "$stage/scripts/backup-db.sh" ] && [ -f "$stage/scripts/check-production-config.cjs" ]; then
-  backup_database="$(node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env" --local-backup-target)"
-  log 'taking verified pre-deploy database snapshot'
-  sudo -n install -d -m 755 "$SCRIPTS_DIR"
-  sudo -n install -m 755 "$stage/scripts/backup-db.sh" "$SCRIPTS_DIR/backup-db.sh"
-  sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
-    bash "$SCRIPTS_DIR/backup-db.sh"
-fi
+# A verified snapshot is required before the new slot can start.
+backup_database="$(node "$stage/scripts/check-production-config.cjs" "$SHARED_DIR/.env" --local-backup-target)"
+log 'taking verified pre-deploy database snapshot'
+sudo -n install -d -m 755 "$SCRIPTS_DIR"
+sudo -n install -m 755 "$stage/scripts/backup-db.sh" "$SCRIPTS_DIR/backup-db.sh"
+sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
+  bash "$SCRIPTS_DIR/backup-db.sh"
 
 # Install the file backup tooling alongside the database backup tooling.
 # The timer is enabled only after the new application slot is healthy.

@@ -63,6 +63,10 @@ Every release artifact must contain the production configuration validator and
 database backup script. Deployment stops before starting the new slot if either
 is missing, validation fails, or the verified backup fails. The deploy command
 does not provide a backup bypass.
+Cutover failures restore the previous upstream and release pointers. If nginx
+rollback cannot be confirmed, the new slot is preserved for operator recovery.
+The current release path must be a symlink or absent, and the active slot must
+be blue or green.
 Database backups remain managed by the nightly `indnet-backup.timer` (14-day
 retention). [Backup procedures](BACKUP.md)
 

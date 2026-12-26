@@ -103,6 +103,12 @@ is_legacy=0
 if [ -f "$SHARED_DIR/active-slot" ]; then
   prev_slot="$(tr -d '[:space:]' < "$SHARED_DIR/active-slot")"
 fi
+if [ -n "$prev_slot" ] && [ "$prev_slot" != blue ] && [ "$prev_slot" != green ]; then
+  fail 'active-slot must be blue or green'
+fi
+[ ! -e "$CURRENT_LINK" ] || [ -L "$CURRENT_LINK" ] || fail 'current release path must be a symlink'
+previous_current=""
+if [ -L "$CURRENT_LINK" ]; then previous_current="$(readlink "$CURRENT_LINK")"; fi
 
 if [ "$prev_slot" = "blue" ]; then
   next_slot="green"
@@ -129,23 +135,43 @@ upstream_bak=""
 started_new=0
 switched_nginx=0
 healthy=0
+state_touched=0
 
 cleanup() {
   status=$?
   trap - EXIT INT TERM
   set +e
   if [ "$healthy" -eq 0 ]; then
-    if [ "$switched_nginx" -eq 1 ] && [ -n "$upstream_bak" ] && [ -s "$upstream_bak" ]; then
-      log 'restoring previous nginx upstream configuration'
-      sudo -n cp -f "$upstream_bak" "$UPSTREAM_CONF"
-      sudo -n nginx -t >/dev/null 2>&1 && sudo -n systemctl reload nginx
+    rollback_ok=1
+    if [ "$switched_nginx" -eq 1 ]; then
+      if [ -n "$upstream_bak" ] && [ -s "$upstream_bak" ] &&
+         sudo -n cp -f "$upstream_bak" "$UPSTREAM_CONF" &&
+         sudo -n nginx -t >/dev/null 2>&1 && sudo -n systemctl reload nginx; then
+        log 'restored previous nginx upstream configuration'
+      else
+        rollback_ok=0
+        log 'nginx rollback failed; preserving the new slot for operator recovery'
+      fi
     fi
-    if [ "$started_new" -eq 1 ]; then
+    if [ "$rollback_ok" -eq 1 ] && [ "$started_new" -eq 1 ]; then
       log "stopping failed slot indnet-backend@$next_slot"
       sudo -n systemctl stop "indnet-backend@$next_slot" >/dev/null 2>&1 || true
       sudo -n systemctl disable "indnet-backend@$next_slot" >/dev/null 2>&1 || true
     fi
-    rm -rf -- "$next_dir"
+    if [ "$rollback_ok" -eq 1 ] && [ "$state_touched" -eq 1 ]; then
+      log 'restoring previous release pointers'
+      if [ -n "$previous_current" ]; then
+        ln -sfn "$previous_current" "$CURRENT_LINK.tmp" && mv -Tf "$CURRENT_LINK.tmp" "$CURRENT_LINK"
+      elif [ -L "$CURRENT_LINK" ]; then
+        rm -f -- "$CURRENT_LINK"
+      fi
+      if [ -n "$prev_slot" ]; then
+        printf '%s\n' "$prev_slot" > "$SHARED_DIR/active-slot.tmp" && mv -f "$SHARED_DIR/active-slot.tmp" "$SHARED_DIR/active-slot"
+      else
+        rm -f -- "$SHARED_DIR/active-slot"
+      fi
+    fi
+    if [ "$rollback_ok" -eq 1 ]; then rm -rf -- "$next_dir"; fi
   fi
   rm -rf -- "$stage"
   [ -n "$upstream_bak" ] && rm -f -- "$upstream_bak"
@@ -264,13 +290,9 @@ sudo -n nginx -t || fail 'nginx configuration test failed after upstream update'
 sudo -n systemctl reload nginx || fail 'nginx reload failed'
 
 # Update current symlink and active-slot state atomically.
-if [ -L "$CURRENT_LINK" ] || [ ! -e "$CURRENT_LINK" ]; then
-  ln -sfn "$next_dir" "$CURRENT_LINK.tmp"
-  mv -Tf "$CURRENT_LINK.tmp" "$CURRENT_LINK"
-else
-  rm -rf -- "$CURRENT_LINK"
-  ln -sfn "$next_dir" "$CURRENT_LINK"
-fi
+state_touched=1
+ln -sfn "$next_dir" "$CURRENT_LINK.tmp"
+mv -Tf "$CURRENT_LINK.tmp" "$CURRENT_LINK"
 printf '%s\n' "$next_slot" > "$SHARED_DIR/active-slot.tmp"
 mv -f "$SHARED_DIR/active-slot.tmp" "$SHARED_DIR/active-slot"
 sudo -n systemctl enable "indnet-backend@$next_slot" >/dev/null 2>&1 || true

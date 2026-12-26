@@ -5,6 +5,7 @@ scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 
 mkdir -p "$scratch/bin" "$scratch/artifact/dist" "$scratch/artifact/scripts"
+export REAL_MV="$(command -v mv)"
 export PATH="$scratch/bin:$PATH"
 
 cat > "$scratch/bin/npm" <<'SH'
@@ -31,7 +32,11 @@ printf '%s\n' "$*" >> "$DEPLOY_LOG"
 if [[ "$1" = "-n" ]]; then shift; fi
 case "$1" in
   nginx)
-    [ "$SCENARIO" != nginx_fail ] || exit 1
+    [ "$SCENARIO" != rollback_fail ] || exit 1
+    if [ "$SCENARIO" = nginx_fail ] && [ ! -f "$OPT_DIR/nginx-failed" ]; then
+      touch "$OPT_DIR/nginx-failed"
+      exit 1
+    fi
     ;;
   mv|cp|rm|install|test)
     "$@"
@@ -42,6 +47,14 @@ case "$1" in
     if [ "$SCENARIO" = backup_fail ]; then exit 1; fi
     ;;
 esac
+SH
+cat > "$scratch/bin/mv" <<'SH'
+#!/usr/bin/env bash
+if [ "$SCENARIO" = state_fail ] && [[ "$*" == *active-slot.tmp* ]] && [ ! -f "$OPT_DIR/state-failed" ]; then
+  touch "$OPT_DIR/state-failed"
+  exit 1
+fi
+exec "$REAL_MV" "$@"
 SH
 printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/bin/sleep"
 if ! command -v flock >/dev/null; then
@@ -64,7 +77,7 @@ tar -czf "$scratch/no-backup.tgz" -C "$scratch/artifact" dist package.json packa
 tar -czf "$scratch/no-config.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts/backup-db.sh
 commit="1111111111111111111111111111111111111111"
 
-for SCENARIO in legacy_migration blue_to_green green_to_blue bad_checksum wrong_commit config_fail npm_fail nginx_fail backup_fail missing_backup missing_config; do
+for SCENARIO in ${DEPLOY_TEST_SCENARIOS:-legacy_migration blue_to_green green_to_blue bad_checksum wrong_commit config_fail npm_fail nginx_fail backup_fail missing_backup missing_config state_fail rollback_fail}; do
   export SCENARIO
   export OPT_DIR="$scratch/$SCENARIO/opt"
   export RELEASES_DIR="$OPT_DIR/releases"
@@ -147,13 +160,19 @@ for SCENARIO in legacy_migration blue_to_green green_to_blue bad_checksum wrong_
       [ -d "$RELEASES_DIR/blue" ]
       grep -q 'new code' "$CURRENT_LINK/dist/main.js"
       ;;
-    wrong_commit|nginx_fail)
+    wrong_commit|nginx_fail|state_fail)
       [ "$status" -ne 0 ]
       [ "$(cat "$SHARED_DIR/active-slot")" = "blue" ]
       grep -q '127.0.0.1:3001' "$UPSTREAM_CONF"
       grep -q 'old code' "$CURRENT_LINK/dist/main.js"
       [ ! -d "$RELEASES_DIR/green" ]
       grep -q 'systemctl stop indnet-backend@green' "$DEPLOY_LOG"
+      ;;
+    rollback_fail)
+      [ "$status" -ne 0 ]
+      [ "$(cat "$SHARED_DIR/active-slot")" = "blue" ]
+      [ -d "$RELEASES_DIR/green" ]
+      ! grep -q 'systemctl stop indnet-backend@green' "$DEPLOY_LOG"
       ;;
     *)
       [ "$status" -ne 0 ]

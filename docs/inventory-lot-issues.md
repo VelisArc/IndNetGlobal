@@ -29,7 +29,12 @@ Reversals require `reason` and
 The lot trace endpoint
 `/private/inventory/items/:itemId/lots/:lotId/trace` connects original receipts,
 retroactive allocations, supplier returns, outbound issues and warehouse transfers. Each category
-shows its total and the most recent 100 records.
+shows its total and the most recent 100 records. To retrieve additional records,
+use `/private/inventory/items/:itemId/lots/:lotId/trace/:section` with a
+`page` query parameter. Sections are `receipts`, `allocations`, `returns`,
+`issues` and `transfers`. The optional `limit` parameter accepts 1–100 and
+defaults to 100. The response contains `items`, `total`, `page` and `limit`.
+The lot trace view can load each category independently.
 
 Ordinary stock reductions cannot consume tracked lot quantities. PostgreSQL
 enforces this for older writers as well, and preserves issue evidence on

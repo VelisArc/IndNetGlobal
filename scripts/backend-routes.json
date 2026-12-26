@@ -3152,6 +3152,13 @@
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "GET",
+  "path": "/api/v1/private/inventory/items/:itemId/lots/:lotId/trace/:section",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\inventory\\inventory.controller.ts",
+  "method": "GET",
   "path": "/api/v1/private/inventory/items/:itemId/reservations/:reservationId/fulfillments",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"

@@ -49,7 +49,9 @@ sudo -u postgres sh -c 'cd /var/backups/indnet && sha256sum -c indnetglobal-<sta
 ## Restore drill (safe on the same host)
 
 Verify the checksum, restore into a uniquely named new database, count tables,
-then drop only the database created by this invocation:
+check the presence of core tables across the application, then drop only the
+database created by this invocation. Older snapshots predating these tables
+may fail the current schema check:
 
 ```bash
 sudo -u postgres bash /opt/indnetglobal/scripts/restore-drill.sh

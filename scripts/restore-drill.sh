@@ -39,4 +39,24 @@ pgcmd pg_restore --exit-on-error --no-owner --no-privileges -d "$CHECK_DB" "$DIR
 TABLES="$(pgcmd psql -X -v ON_ERROR_STOP=1 -d "$CHECK_DB" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
 [ "$TABLES" -ge "$MIN_TABLES" ] || { echo "Restore rejected: $TABLES tables" >&2; exit 1; }
 pgcmd psql -X -v ON_ERROR_STOP=1 -d "$CHECK_DB" -tAc 'SELECT 1' >/dev/null
+# A table count alone can pass with critical application data missing.
+# Check the stable core schema across the application’s main workflows.
+pgcmd psql -X -v ON_ERROR_STOP=1 -d "$CHECK_DB" >/dev/null <<'SQL'
+DO $$
+DECLARE
+  missing text[];
+BEGIN
+  SELECT array_agg(name ORDER BY name) INTO missing
+  FROM unnest(ARRAY[
+    'iam_organizations', 'iam_users', 'catalog_products',
+    'procurement_purchase_orders', 'inventory_items', 'inventory_movements',
+    'marketplace_orders', 'payment_invoices', 'documents', 'geo_listings',
+    'notifications'
+  ]) AS required(name)
+  WHERE to_regclass(format('public.%I', name)) IS NULL;
+  IF missing IS NOT NULL THEN
+    RAISE EXCEPTION 'Restore missing core tables: %', array_to_string(missing, ', ');
+  END IF;
+END $$;
+SQL
 echo "Restore drill passed: $BASE ($TABLES tables, checksum verified, isolated database)"

@@ -166,7 +166,7 @@ export class AdminService {
   // Overview
   // ============================================================
 
-  async getOverview(): Promise<Record<string, any>> {
+  async getOverview(includeAudit = true): Promise<Record<string, any>> {
     const now = Date.now();
     const last24h = new Date(now - 24 * 60 * 60 * 1000);
     const last7d = new Date(now - 7 * 24 * 60 * 60 * 1000);
@@ -210,10 +210,10 @@ export class AdminService {
       this.geoListingRepo.count({ where: { status: 'active' } }),
       this.subscriptionRepo.count({ where: { status: 'active' } }),
       this.planRepo.count(),
-      this.auditRepo
+      includeAudit ? this.auditRepo
         .createQueryBuilder('a')
         .where('a.created_at >= :cutoff', { cutoff: last24h })
-        .getCount(),
+        .getCount() : Promise.resolve(null),
       this.connectionRepo.count(),
       this.connectionRepo.count({ where: { status: 'accepted' } }),
       this.connectionRepo.count({ where: { status: 'pending' } }),
@@ -242,7 +242,7 @@ export class AdminService {
         order: { created_at: 'DESC' },
         take: 6,
       }),
-      this.auditRepo.find({ order: { created_at: 'DESC' }, take: 10 }),
+      includeAudit ? this.auditRepo.find({ order: { created_at: 'DESC' }, take: 10 }) : Promise.resolve([]),
     ]);
 
     const memberCounts = await this.memberCountsFor(

@@ -19,6 +19,8 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { OwnerActionCenter, type OwnerQueue } from '@/components/admin/owner-action-center';
+import { useAuthStore } from '@/stores/auth-store';
+import { canAccessAdminPath } from '@/lib/admin-access';
 import { Toaster, toast } from 'sonner';
 import {
   AdminPageHeader,
@@ -41,7 +43,7 @@ interface Overview {
     purchase_orders: { total: number };
     geo_listings: { total: number; active: number };
     subscriptions: { active: number; custom_plans: number };
-    audit_events_24h: number;
+    audit_events_24h: number | null;
   };
   organizations_by_type: Array<{ type: string; count: number }>;
   recent_organizations: Array<{
@@ -77,6 +79,8 @@ function uptimeLabel(seconds: number) {
 }
 
 export default function AdminOverviewPage() {
+  const role = useAuthStore(state => state.user?.role);
+  const canReadAudit = canAccessAdminPath(role, '/admin/audit');
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -197,13 +201,13 @@ export default function AdminOverviewPage() {
           icon={<ShoppingCart className="h-4 w-4" />}
           accent="bg-teal-700"
         />
-        <StatCard
-          label="Audit events (24h)"
-          value={stats.audit_events_24h}
-          hint={`${stats.geo_listings.active}/${stats.geo_listings.total} geo listings active`}
-          icon={<MapPin className="h-4 w-4" />}
-          accent="bg-slate-700"
-        />
+        <StatCard label="Geo listings" value={stats.geo_listings.total}
+          hint={`${stats.geo_listings.active} active`} icon={<MapPin className="h-4 w-4" />}
+          accent="bg-slate-700" />
+        {canReadAudit && stats.audit_events_24h !== null && <StatCard
+          label="Audit events (24h)" value={stats.audit_events_24h}
+          hint="Recorded platform activity" icon={<Activity className="h-4 w-4" />}
+          accent="bg-slate-700" />}
       </div>
 
       <OwnerActionCenter queues={data.action_center} refreshing={refreshing} onRefresh={() => void load(true)} />
@@ -301,7 +305,7 @@ export default function AdminOverviewPage() {
           </AdminTableShell>
         </Card>
 
-        <Card className="!rounded-none border-slate-200 shadow-none" padding={false}>
+        {canReadAudit && <Card className="!rounded-none border-slate-200 shadow-none" padding={false}>
           <div className="flex items-center justify-between border-b border-slate-100 p-4">
             <CardTitle className="text-sm">Recent platform activity</CardTitle>
             <Link href="/admin/audit" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900">
@@ -324,7 +328,7 @@ export default function AdminOverviewPage() {
               <li className="p-6 text-center text-xs text-slate-400">No activity recorded yet.</li>
             )}
           </ul>
-        </Card>
+        </Card>}
       </div>
     </div>
   );

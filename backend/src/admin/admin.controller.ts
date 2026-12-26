@@ -249,7 +249,7 @@ export class AdminController {
   @Roles(...PLATFORM_READ_ROLES)
   async overview(@Req() req: any) {
     const [overview, actionCenter] = await Promise.all([
-      this.adminService.getOverview(),
+      this.adminService.getOverview(PLATFORM_AUDIT_ROLES.includes(req.user.role)),
       this.actionCenter.getQueues(req.user.role),
     ]);
     return { ...overview, action_center: actionCenter };

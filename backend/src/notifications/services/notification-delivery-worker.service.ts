@@ -1,11 +1,11 @@
 import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
-import { MoreThan, Repository } from 'typeorm';
+import { In, MoreThan, Repository } from 'typeorm';
 import { AuditService } from '../../audit/audit.service';
 import { User } from '../../iam/entities/user.entity';
 import { JobHealthService } from '../../observability/job-health.service';
-import { NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
+import { DeliveryJobStatus, NotificationDeliveryJob } from '../entities/notification-delivery-job.entity';
 import { workspaceNotificationChannels } from '../notification-channel-policy';
 import { deliverWorkspaceWebhook, webhookAdminEnabled, webhookFingerprint, workspaceWebhook } from '../workspace-webhook';
 import { NotificationService } from './notification.service';
@@ -77,13 +77,17 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
       await this.finish(job, { status: 'failed', completed_at: now, last_error: 'attempt_limit_reached' });
       return 'failed';
     }
-    const user = await this.users.findOne({
-      where: { id: job.recipient_user_id, organization_id: job.recipient_org_id, status: 'active' },
-      select: ['id', 'email', 'email_verified', 'preferences', 'role'],
-    });
     if (job.channel === 'webhook') {
       const url = this.webhookConfig ? await this.webhookConfig.resolve(job.recipient_org_id) : workspaceWebhook(job.recipient_org_id);
-      if (!user || !webhookAdminEnabled(user) || !url || webhookFingerprint(url) !== job.recipient_fingerprint) {
+      // Consent belongs to the workspace. The administrator selected when the
+      // event was queued may have opted out while another remains opted in.
+      const admins = url && webhookFingerprint(url) === job.recipient_fingerprint
+        ? await this.users.find({
+          where: { organization_id: job.recipient_org_id, status: 'active',
+            role: In(['org_admin', 'workspace_owner']) },
+          select: ['id', 'role', 'preferences'],
+        }) : [];
+      if (!url || !admins.some(webhookAdminEnabled)) {
         await this.finish(job, { status: 'skipped', completed_at: now, last_error: 'webhook_unavailable_or_opted_out' });
         await this.notifications.recordWebhookDelivery(job, 'skipped');
         return 'skipped';
@@ -105,6 +109,10 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
         available_at: new Date(now.getTime() + RETRY_DELAYS[Math.min(job.attempts - 1, RETRY_DELAYS.length - 1)]) });
       return 'retried';
     }
+    const user = await this.users.findOne({
+      where: { id: job.recipient_user_id, organization_id: job.recipient_org_id, status: 'active' },
+      select: ['id', 'email', 'email_verified', 'preferences', 'role'],
+    });
     const fingerprint = user?.email ? createHash('sha256').update(user.email.trim().toLowerCase()).digest('hex') : '';
     if (!user || !user.email_verified || !user.email || fingerprint !== job.recipient_fingerprint ||
         !workspaceNotificationChannels(user.preferences, job.notification_type).email) {
@@ -174,21 +182,32 @@ export class NotificationDeliveryWorker implements OnModuleInit, OnModuleDestroy
     }
   }
 
-  async listForWorkspace(orgId: string, page: number, limit: number) {
+  async listForWorkspace(orgId: string, page: number, limit: number,
+    filters: { status?: DeliveryJobStatus; channel?: 'email' | 'webhook' } = {}) {
     if (!orgId) throw new NotFoundException('Workspace not found');
     const [items, total] = await this.jobs.findAndCount({
-      where: { recipient_org_id: orgId },
+      where: { recipient_org_id: orgId, ...filters },
       select: ['id', 'recipient_user_id', 'channel', 'status', 'notification_type', 'subject',
         'attempts', 'available_at', 'last_error', 'created_at', 'completed_at'],
       order: { created_at: 'DESC', id: 'DESC' }, skip: (page - 1) * limit, take: limit,
     });
+    const counts = await this.jobs.createQueryBuilder('job')
+      .select('job.status', 'status').addSelect('COUNT(*)', 'count')
+      .where('job.recipient_org_id = :orgId', { orgId })
+      .groupBy('job.status').getRawMany<{ status: DeliveryJobStatus; count: string }>();
+    const summary = { pending: 0, processing: 0, sent: 0, skipped: 0, failed: 0 };
+    for (const row of counts) {
+      if (Object.prototype.hasOwnProperty.call(summary, row.status)) summary[row.status] = Number(row.count);
+    }
+    const retryCutoff = Date.now() - MAX_AGE_MS;
     return {
       items: items.map(({ id, recipient_user_id, channel, status, notification_type, subject,
         attempts, available_at, last_error, created_at, completed_at }) => ({
         id, recipient_user_id, channel, status, notification_type, subject,
         attempts, available_at, last_error, created_at, completed_at,
+        retryable: status === 'failed' && new Date(created_at).getTime() > retryCutoff,
       })),
-      total, page, limit, total_pages: Math.max(1, Math.ceil(total / limit)),
+      summary, total, page, limit, total_pages: Math.max(1, Math.ceil(total / limit)),
     };
   }
 

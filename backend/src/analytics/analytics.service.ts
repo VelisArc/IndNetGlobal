@@ -115,11 +115,36 @@ export class AnalyticsService {
     const definition = await this.getReport(id, orgId);
     if (definition.status !== 'saved') throw new BadRequestException('Only saved definitions can be generated');
     const data = await this.generateReport(orgId, definition.type, definition.parameters || {});
-    return this.reportRepo.save(this.reportRepo.create({
-      organization_id: orgId, name: definition.name, type: definition.type,
-      parameters: definition.parameters || {}, data, format: 'json',
-      status: 'generated', generated_by: actorId,
-    }));
+    return this.reportRepo.manager.transaction(async manager => {
+      const repo = manager.getRepository(Report);
+      const current = await repo.findOne({
+        where: { id, organization_id: orgId },
+        ...(manager.connection.options.type === 'postgres'
+          ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+      });
+      if (!current || current.status !== 'saved') throw new NotFoundException('Report definition not found');
+      const snapshot = await repo.save(repo.create({
+        organization_id: orgId, definition_id: id, name: definition.name, type: definition.type,
+        parameters: definition.parameters || {}, data, format: 'json',
+        status: 'generated', generated_by: actorId,
+      }));
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId, action: 'report.generated',
+        resource_type: 'analytics_report', resource_id: snapshot.id, metadata: { definition_id: id },
+      }, manager);
+      return snapshot;
+    });
+  }
+
+  async getReportHistory(orgId: string, id: string, page: number, limit: number) {
+    const definition = await this.getReport(id, orgId);
+    if (definition.status !== 'saved') throw new BadRequestException('Report definition required');
+    const [items, total] = await this.reportRepo.findAndCount({
+      where: { organization_id: orgId, definition_id: id, status: 'generated' },
+      select: ['id', 'definition_id', 'name', 'type', 'status', 'parameters', 'created_at', 'generated_by', 'format'],
+      order: { created_at: 'DESC', id: 'DESC' }, skip: (page - 1) * limit, take: limit,
+    });
+    return { items, total, page, limit, total_pages: Math.ceil(total / limit) };
   }
 
   private validateReportParameters(type: string, parameters: Record<string, any>) {

@@ -160,7 +160,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
         catch (error) { failed = true; this.logger.error('Unable to release retention lock', error); }
       }
       try { await runner.release(); } catch (error) { failed = true; this.logger.error('Unable to release retention connection', error); }
-      finish(failed);
+      await finish(failed);
       this.running = false;
     }
   }

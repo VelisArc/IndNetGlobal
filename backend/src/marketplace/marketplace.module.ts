@@ -12,6 +12,11 @@ import { MarketplaceService } from './marketplace.service';
 import { MarketplaceOrder } from './entities/marketplace-order.entity';
 import { MarketplaceShippingRequest } from './entities/marketplace-shipping-request.entity';
 import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
+import { ProductVariant } from '../catalog/entities/product-variant.entity';
+import { VariantStockEvent } from '../catalog/entities/variant-stock-event.entity';
+import { MarketplaceVariantReturn } from './entities/marketplace-variant-return.entity';
+import { MarketplaceVariantReturnsService } from './marketplace-variant-returns.service';
+import { MarketplaceVariantReturnsController } from './marketplace-variant-returns.controller';
 
 @Module({
   imports: [
@@ -19,13 +24,16 @@ import { ProfileCompleteGuard } from '../auth/guards/profile-complete.guard';
       MarketplaceOrder,
       MarketplaceShippingRequest,
       Product,
+      ProductVariant,
+      VariantStockEvent,
+      MarketplaceVariantReturn,
       CompanyProfile,
       Organization,
       User,
     ]),
   ],
-  controllers: [MarketplaceController, MarketplaceShippingController],
-  providers: [MarketplaceService, ProfileCompleteGuard],
+  controllers: [MarketplaceController, MarketplaceShippingController, MarketplaceVariantReturnsController],
+  providers: [MarketplaceService, ProfileCompleteGuard, MarketplaceVariantReturnsService],
   exports: [MarketplaceService],
 })
 export class MarketplaceModule {}

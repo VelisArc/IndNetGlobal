@@ -22,7 +22,7 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     const service = new SubscriptionService(
       repo(Subscription), repo(SubscriptionPlan), repo(RazorpayWebhookEvent), repo(Inquiry),
       repo(InquiryReply), repo(Product), repo(ProductImage), repo(Document), repo(User), repo(Organization),
-      { log: async () => {} }, {}, { broadcast: async () => { throw Error('offline'); } },
+      { log: async () => {} }, {}, { stageWorkspaceNotification: async () => ({}), publishStaged: async () => {} },
     );
     const request = {
       buyer_org_id: buyer.id, buyer_user_id: actor, supplier_org_id: supplier.id,

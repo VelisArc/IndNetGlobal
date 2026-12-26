@@ -30,3 +30,8 @@ Existing tasks remain available as evidence of the review.
 
 After building the backend, run `node test/catalog-variants.integration.cjs`
 from `backend` to exercise stock history, tenant isolation and order transitions.
+
+The combined stock history also records physical marketplace returns. Apply
+`VariantStockEventTypes20261230100000` when upgrading a database that already
+applied the marketplace returns migration. It preserves both return and
+reconciliation event types. Rollback refuses to discard reconciliation history.

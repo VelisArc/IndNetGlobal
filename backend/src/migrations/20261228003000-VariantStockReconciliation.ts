@@ -7,7 +7,7 @@ export class VariantStockReconciliation20261228003000 implements MigrationInterf
     await runner.query('ALTER TABLE catalog_variant_stock_events ADD COLUMN IF NOT EXISTS reason varchar(500)');
     await runner.query('ALTER TABLE catalog_variant_stock_events DROP CONSTRAINT IF EXISTS "CK_variant_stock_event_type"');
     await runner.query(`ALTER TABLE catalog_variant_stock_events ADD CONSTRAINT "CK_variant_stock_event_type"
-      CHECK (type IN ('opening','adjustment','reservation','release','reconciliation'))`);
+      CHECK (type IN ('opening','adjustment','reservation','release','reconciliation','return'))`);
   }
   async down(runner: QueryRunner) {
     if (runner.connection.options.type !== 'postgres') return;
@@ -16,7 +16,7 @@ export class VariantStockReconciliation20261228003000 implements MigrationInterf
     if (Number(count)) throw new Error('Preserve stock reconciliation history before rollback');
     await runner.query('ALTER TABLE catalog_variant_stock_events DROP CONSTRAINT IF EXISTS "CK_variant_stock_event_type"');
     await runner.query(`ALTER TABLE catalog_variant_stock_events ADD CONSTRAINT "CK_variant_stock_event_type"
-      CHECK (type IN ('opening','adjustment','reservation','release'))`);
+      CHECK (type IN ('opening','adjustment','reservation','release','return'))`);
     await runner.query('ALTER TABLE catalog_variant_stock_events DROP COLUMN IF EXISTS reason');
   }
 }

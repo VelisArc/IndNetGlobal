@@ -19,9 +19,23 @@ tiers. Listings without variants continue to use product quantity tiers.
 
 Order creation locks the product and deducts available variant stock in the
 same transaction as the order and audit record. Cancellation and refunds before
-shipment restore stock once. Refunds after shipment require the seller to update
-stock after physical returns are received. Product-level orders do not track
+shipment restore stock once. Refunds after shipment leave stock unchanged until
+physical returns are recorded. Product-level orders do not track
 variant stock. Order records retain the selected variant name, SKU and price.
+
+For tracked variant orders, sellers can record physically received, resale-ready
+units from **Purchases → Seller → Physical returns**. The receipt, stock balance,
+variant history and audit entry commit together. Partial receipts are supported
+up to the ordered quantity. A request UUID makes retries safe, including after
+an uncertain response. Orders without a matching reservation history or with
+already released stock require manual reconciliation. A return receipt does not
+issue a refund or restock damaged goods.
+
+The seller-only API is `GET/POST
+/api/v1/private/marketplace/orders/:id/variant-returns`. GET accepts `page`.
+POST requires `request_id` (UUID), positive integer `quantity` and `reason`.
+Deploy `MarketplaceVariantReturns20261229100000` before enabling the API.
+Receipts and stock events are append-only on PostgreSQL.
 
 Deploy the `MarketplaceOrderVariants20261227233000` migration before serving
 traffic on an existing database. Its rollback refuses to discard variant order

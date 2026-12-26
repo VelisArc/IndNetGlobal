@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { NotificationService } from '../notifications/services/notification.service';
 import { User } from '../iam/entities/user.entity';
 import { Shipment } from './entities/shipment.entity';
 import { InboundPlan } from '../inbound/entities/inbound.entity';
@@ -29,7 +30,19 @@ export class ShipmentIncidentService {
   constructor(
     private readonly db: DataSource,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
+
+  private async stageAssignment(manager: EntityManager, incident: ShipmentIncident, actor: string) {
+    if (!incident.assignee_id || incident.assignee_id === actor ||
+        ['resolved', 'cancelled'].includes(incident.status)) return null;
+    return this.notifications.stageWorkspaceNotification(manager, incident.organization_id, {
+      type: 'shipment_incident_assigned',
+      title: 'Shipment incident assigned',
+      body: `A ${incident.type} shipment incident has been assigned to you.`,
+      metadata: { action: `/workspace/shipments?incident=${incident.id}`, incident_id: incident.id },
+    }, { userId: incident.assignee_id });
+  }
 
   private workspace(org: string) {
     if (!org) throw new BadRequestException('Workspace required');
@@ -196,7 +209,7 @@ export class ShipmentIncidentService {
     });
     const dueAt = input.due_at == null ? null : requireDate(input.due_at, 'due_at');
     try {
-      return await this.db.transaction(async (manager) => {
+      const result = await this.db.transaction(async (manager) => {
         const shipment = await this.lock(manager, Shipment, {
           id: shipmentId,
           organization_id: org,
@@ -249,8 +262,11 @@ export class ShipmentIncidentService {
             due_at: incident.due_at,
           },
         );
-        return incident;
+        const notification = await this.stageAssignment(manager, incident, actor);
+        return { incident, notification };
       });
+      if (result.notification) await this.notifications.publishStaged([result.notification]);
+      return result.incident;
     } catch (error) {
       const code = (error as { code?: string })?.code;
       if (code === '23505' || code === 'SQLITE_CONSTRAINT_UNIQUE')
@@ -285,7 +301,7 @@ export class ShipmentIncidentService {
       required: true,
       max: 4000,
     });
-    return this.db.transaction(async (manager) => {
+    const result = await this.db.transaction(async (manager) => {
       const incident = await this.lock(manager, ShipmentIncident, {
         id,
         organization_id: org,
@@ -322,8 +338,12 @@ export class ShipmentIncidentService {
         before,
         after: { status: incident.status, assignee_id: incident.assignee_id, due_at: incident.due_at },
       });
-      return incident;
+      const notification = before.assignee_id !== incident.assignee_id
+        ? await this.stageAssignment(manager, incident, actor) : null;
+      return { incident, notification };
     });
+    if (result.notification) await this.notifications.publishStaged([result.notification]);
+    return result.incident;
   }
 
   async reforecast(

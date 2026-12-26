@@ -47,7 +47,6 @@ const { Notification } = require('../dist/notifications/entities/notification.en
       productRepo, orderRepo: db.getRepository(MarketplaceOrder), userRepo: db.getRepository(User),
       profileRepo: db.getRepository(CompanyProfile), auditService, notifyOrderEvent: async () => {},
       notifications: require('./support/test-notifications.cjs').testNotifications(db),
-      closeOpenShippingRequests: async () => {},
     });
     const user = { id: actor, organization_id: buyer };
     const order = { product_id: product.id, shipping_address: { name: 'Buyer', phone: '1234567890',
@@ -142,6 +141,13 @@ const { Notification } = require('../dist/notifications/entities/notification.en
         await runner.connect();
         await new VariantStockHistory20261228001000().up(runner);
         await new VariantStockReconciliation20261228003000().up(runner);
+        const { MarketplaceVariantReturns20261229100000 } = require('../dist/migrations/20261229100000-MarketplaceVariantReturns');
+        const { VariantStockEventTypes20261230100000 } = require('../dist/migrations/20261230100000-VariantStockEventTypes');
+        await new MarketplaceVariantReturns20261229100000().up(runner);
+        await new VariantStockEventTypes20261230100000().up(runner);
+        const [constraint] = await runner.query("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conname = 'CK_variant_stock_event_type' AND conrelid = 'catalog_variant_stock_events'::regclass");
+        assert.match(constraint.definition, /reconciliation/);
+        assert.match(constraint.definition, /return/);
         await assert.rejects(runner.query('UPDATE catalog_variant_stock_events SET quantity_after = quantity_after WHERE variant_id = $1', [variant.id]), /append-only/);
       } finally { await runner.release(); }
     }

@@ -101,10 +101,10 @@ export class OperationsReminderService
         }
         return tasks.length + incidents.length;
       });
-      finish();
+      await finish();
       return { reminded };
     } catch (error) {
-      finish(true);
+      await finish(true);
       this.logger.warn(
         `Overdue task sweep failed: ${error instanceof Error ? error.message : 'unknown error'}`,
       );

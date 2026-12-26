@@ -1,5 +1,12 @@
 # Expansion continuity
 
+### Document access and scanning
+
+Workspace members can receive, preview, download and revise shared documents
+according to explicit grants. Managers can revoke access. Revision-bound scan
+results quarantine affected files and invalidate pending signatures and OCR.
+See [document sharing](document-sharing.md) and [document scanning](document-scanning.md).
+
 ## Signing, receiving and discovery recovery
 
 The current cycle adds private document signing request management and review

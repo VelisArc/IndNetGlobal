@@ -97,6 +97,7 @@ jobs:
             test/document-holds.integration.cjs
             test/document-signing-lifecycle.integration.cjs
             test/document-ocr-revision.integration.cjs
+            test/document-scanning.integration.cjs
             test/account-data-export.integration.cjs
             test/subscription-payments.integration.cjs
             test/document-sharing.integration.cjs

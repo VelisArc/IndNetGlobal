@@ -11,6 +11,9 @@ export default {
   title: 'platform admin reads, moderation and key scopes',
   requires: 'platform',
   async run(ctx) {
+    const platformAdmin = ctx.config.platformToken ? new ApiClient({
+      baseUrl: ctx.config.apiBase, token: ctx.config.platformToken, timeoutMs: ctx.config.timeoutMs,
+    }) : null;
     let keyId = null;
     let readKey = null;
     let productId = null;
@@ -21,7 +24,7 @@ export default {
     let descriptionBefore;
 
     ctx.cleanup('revoke platform QA key', async () => {
-      if (keyId) await ctx.platform.del(`/private/admin/api-keys/${keyId}`);
+      if (keyId && platformAdmin) await platformAdmin.del(`/private/admin/api-keys/${keyId}`);
     });
     ctx.cleanup('delete platform QA product', async () => {
       if (productId) await ctx.ws.del(`/public/catalog/admin/products/${productId}`);
@@ -53,7 +56,11 @@ export default {
     const orgId = ctx.config.orgId;
 
     await ctx.test('platform API key templates', async () => {
-      const res = await ctx.platform.get('/private/admin/api-keys/templates');
+      if (!platformAdmin) {
+        ctx.skip('platform API key templates', 'QA_PLATFORM_TOKEN is required for human-only key management');
+        return;
+      }
+      const res = await platformAdmin.get('/private/admin/api-keys/templates');
       const body = ctx.data(res, 'platform templates');
       const templates = Array.isArray(body) ? body : body?.templates;
       ctx.expect(Array.isArray(templates) && templates.length > 0, 'no platform templates', res);
@@ -72,7 +79,7 @@ export default {
       let ok = 0;
       // Internal platform-team management is deliberately owner/super-admin
       // only (Role.OWNER, Role.SUPER_ADMIN), not a scope-mapping gap.
-      const ownerOnly = ['/private/admin/platform-team'];
+      const ownerOnly = ['/private/admin/platform-team', '/private/admin/api-keys'];
       for (const route of routes) {
         let target = route.path.replace('/api/v1', '');
         if (target.includes('organizations/:id')) target = target.replace(':id', orgId);
@@ -398,10 +405,13 @@ export default {
       ctx.expectStatus(audience, 200, 'broadcast audience count');
     });
 
+    if (!platformAdmin) {
+      ctx.skip('platform key lifecycle', 'QA_PLATFORM_TOKEN is required for human-only key management');
+    } else {
     await ctx.test('create read-only platform key', async () => {
       // Naming a template without explicit scopes must produce exactly the
       // template's permissions, so key provisioning can be fully automated.
-      const res = await ctx.platform.post('/private/admin/api-keys', {
+      const res = await platformAdmin.post('/private/admin/api-keys', {
         name: `${ctx.marker}-platform-read`,
         template_id: 'platform-read-only',
         expires_in_days: 1,
@@ -440,9 +450,10 @@ export default {
     });
 
     await ctx.test('revoke platform key', async () => {
-      const res = await ctx.platform.del(`/private/admin/api-keys/${keyId}`);
+      const res = await platformAdmin.del(`/private/admin/api-keys/${keyId}`);
       ctx.expectStatus(res, [200, 204], 'revoke platform key');
       keyId = null;
     });
+    }
   },
 };

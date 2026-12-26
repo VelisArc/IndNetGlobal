@@ -36,6 +36,11 @@ QA_SUPPLIER_EMAIL=<supplier owner email>
 # Optional: unlocks the platform/admin suite
 QA_PLATFORM_API_KEY=indnet_platform_...
 
+# Optional short-lived bearer sessions for human-only API key management
+QA_WORKSPACE_TOKEN=
+QA_SUPPLIER_TOKEN=
+QA_PLATFORM_TOKEN=
+
 # Optional: database access so the runner applies cleanup.sql automatically
 QA_SSH_HOST=ubuntu@<vm-ip>
 QA_SSH_KEY=/absolute/path/to/oci_a1   # absolute path; `~` is not expanded
@@ -46,6 +51,10 @@ QA_SKIP_SLOW=true
 ```
 
 Environment variables override `.qa.env`, so CI can inject them instead.
+Key management requires a bearer session. Without the corresponding token,
+the QA runner skips key lifecycle operations and still checks that integration
+keys cannot manage credentials. Supply tokens only through the ignored local
+configuration or a secret environment variable.
 
 ## Run
 

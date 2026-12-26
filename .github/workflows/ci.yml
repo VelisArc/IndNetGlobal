@@ -50,6 +50,7 @@ jobs:
           node scripts/audit-panel-routes.cjs
           node scripts/audit-admin-role-access.cjs
           node scripts/audit-owner-panel.cjs
+          node --test qa/lib/client.test.mjs
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm test
       - run: npm run test:e2e -- --runInBand

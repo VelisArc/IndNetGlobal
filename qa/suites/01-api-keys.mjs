@@ -8,7 +8,17 @@ export default {
   async run(ctx) {
     // API key management is a company capability. Use the company key when it
     // is configured; the personal QA workspace is expected to be refused.
-    const keyAdmin = ctx.supplier || ctx.ws;
+    const sessionToken = ctx.config.supplierToken || ctx.config.workspaceToken;
+    if (!sessionToken) {
+      await ctx.test('integration keys cannot manage credentials', async () => {
+        ctx.expectStatus(await ctx.ws.get('/private/api-keys'), 403, 'key management with API key');
+      });
+      ctx.skip('key lifecycle', 'QA_WORKSPACE_TOKEN or QA_SUPPLIER_TOKEN is required for human-only key management');
+      return;
+    }
+    const keyAdmin = new ApiClient({
+      baseUrl: ctx.config.apiBase, token: sessionToken, timeoutMs: ctx.config.timeoutMs,
+    });
     let readKey = null;
     let readKeyId = null;
 
@@ -249,16 +259,20 @@ export default {
     });
 
     await ctx.test('workspace key creation follows the account kind', async () => {
-      if (!ctx.supplier) {
-        return 'skipped: QA_SUPPLIER_API_KEY is not configured';
+      if (!ctx.config.workspaceToken) {
+        ctx.skip('workspace key creation follows the account kind', 'QA_WORKSPACE_TOKEN is not configured');
+        return;
       }
+      const workspaceAdmin = new ApiClient({
+        baseUrl: ctx.config.apiBase, token: ctx.config.workspaceToken, timeoutMs: ctx.config.timeoutMs,
+      });
       // The configured QA workspace may itself be a company account (its
       // organisation type/status is not guaranteed to stay "personal"). Mirror
       // the API rule: only a workspace without a published company profile is
       // refused, and a company may create a key.
       const setup = await ctx.ws.get('/me/profile/setup-status');
       const isCompany = setup.status === 200 && Boolean(setup.body?.exists);
-      const res = await ctx.ws.post('/private/api-keys', {
+      const res = await workspaceAdmin.post('/private/api-keys', {
         name: `${ctx.marker}-account-kind`,
         scopes: ['products:read'],
       });
@@ -270,7 +284,7 @@ export default {
       const createdId = res.body?.id;
       if (createdId) {
         ctx.dbRow('api_keys', createdId);
-        await ctx.ws.del(`/private/api-keys/${createdId}`);
+        await workspaceAdmin.del(`/private/api-keys/${createdId}`);
       }
       return 'company workspace allowed and key cleaned up';
     });

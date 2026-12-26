@@ -49,6 +49,7 @@ const SKIP_PREFIXES = [
 // and contact details are readable only for organisations the workspace is
 // actually connected to (the sweep uses a placeholder id).
 const EXPECTED_FORBIDDEN = [
+  /^\/api\/v1\/private\/api-keys(\/.*)?$/,
   /^\/api\/v1\/verifications(\/.*)?$/,
   /^\/api\/v1\/private\/payment\/gateway\/providers(\/.*)?$/,
   /^\/api\/v1\/private\/iam\/connections\/[^/]+\/contacts$/,

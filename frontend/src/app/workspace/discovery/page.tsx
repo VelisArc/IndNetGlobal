@@ -9,7 +9,8 @@ import { useFavorites } from '@/stores/favorites-store';
 import { DiscoverySearchInsights } from '@/components/discovery-search-insights';
 
 type Kind = 'product' | 'supplier';
-type Saved = { id: string; name: string; query: string; types: Kind[]; created_at: string; alert_enabled: boolean };
+type Saved = { id: string; name: string; query: string; types: Kind[]; created_at: string; alert_enabled: boolean;
+  last_checked_at: string | null; last_attempt_at: string | null; consecutive_failures: number };
 type Result = { id: string; type: Kind; title: string; description?: string; metadata?: { publicly_visible?: boolean } };
 const kinds: Kind[] = ['product', 'supplier'];
 const field = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-3 focus:ring-blue-100';
@@ -104,6 +105,14 @@ export default function DiscoveryPage() {
       await api.patch('/private/search/saved/' + item.id + '/alert', { alert_enabled: !item.alert_enabled });
       await loadSaved(); setMessage(item.alert_enabled ? 'Alert disabled.' : 'Alert enabled. The first check establishes a baseline.');
     } catch (e) { setError(apiErrorMessage(e, 'Could not update alert')); }
+  }
+
+  async function retryAlert(item: Saved) {
+    try {
+      await api.post('/private/search/saved/' + item.id + '/retry');
+      await loadSaved();
+      setMessage('Alert prioritized for the next worker check.');
+    } catch { setMessage('Could not prioritize the alert.'); }
   }
   function openSaved(item: Saved) {
     setQuery(item.query); setTypes(item.types); void search(item.query, item.types);
@@ -258,6 +267,10 @@ export default function DiscoveryPage() {
               <button className={action + ' border border-slate-200 text-slate-700 hover:bg-slate-50'} aria-pressed={item.alert_enabled} onClick={() => void toggleAlert(item)}>
                 {item.alert_enabled ? <Bell className="h-4 w-4 text-blue-600" /> : <BellOff className="h-4 w-4" />} {item.alert_enabled ? 'Alert on' : 'Enable alert'}
               </button>
+              {item.alert_enabled && item.consecutive_failures > 0 && <span className="text-xs text-amber-700">
+                Alert check failed ({item.consecutive_failures}){' '}
+                <button type="button" className="underline" onClick={() => void retryAlert(item)}>Retry</button>
+              </span>}
               <button className={action + ' border border-slate-200 text-red-700 hover:bg-red-50'} onClick={() => void remove(item.id)} aria-label={'Remove ' + item.name}><Trash2 className="h-4 w-4" /> Remove</button>
             </div>
           </article>)}

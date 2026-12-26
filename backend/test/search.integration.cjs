@@ -11,13 +11,14 @@ const { WorkspaceSavedSearch } = require('../dist/search/entities/saved-search.e
 const { SavedSearchService } = require('../dist/search/saved-search.service');
 const { WorkspaceSavedSearches20261226210000 } = require('../dist/migrations/20261226210000-WorkspaceSavedSearches');
 const { SavedSearchAlerts20261227200000 } = require('../dist/migrations/20261227200000-SavedSearchAlerts');
+const { SavedSearchAlertRecovery20261229220000 } = require('../dist/migrations/20261229220000-SavedSearchAlertRecovery');
 const { SavedSearchAlertsService } = require('../dist/search/saved-search-alerts.service');
 const { JobHealthService } = require('../dist/observability/job-health.service');
 const { User } = require('../dist/iam/entities/user.entity');
 const { Notification } = require('../dist/notifications/entities/notification.entity');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'search_test', migrations: [WorkspaceSavedSearches20261226210000, SavedSearchAlerts20261227200000] });
+  const { db, close } = await openIsolatedDatabase({ prefix: 'search_test', migrations: [WorkspaceSavedSearches20261226210000, SavedSearchAlerts20261227200000, SavedSearchAlertRecovery20261229220000] });
   try {
     const products = db.getRepository(Product);
     const synonyms = db.getRepository(SearchSynonym);
@@ -69,6 +70,17 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     assert.deepEqual(await worker.run(), { notified: 1, failures: 0 });
     assert.deepEqual(await worker.run(), { notified: 0, failures: 0 });
     assert.equal(await db.getRepository(Notification).countBy({ user_id: user, type: 'saved_search_alert' }), 1);
+    const beforeFailure = await saved.get(tenantA, user, alert.id);
+    const brokenWorker = new SavedSearchAlertsService(db, { globalSearch: async () => { throw new Error('unavailable'); } }, new JobHealthService());
+    assert.deepEqual(await brokenWorker.run(), { notified: 0, failures: 1 });
+    const failed = await saved.get(tenantA, user, alert.id);
+    assert.equal(failed.consecutive_failures, 1);
+    assert.deepEqual(failed.last_checked_at, beforeFailure.last_checked_at);
+    await assert.rejects(() => saved.retryAlert(tenantB, user, alert.id));
+    await saved.retryAlert(tenantA, user, alert.id);
+    assert.equal((await saved.get(tenantA, user, alert.id)).last_attempt_at.getTime(), 0);
+    assert.deepEqual(await worker.run(), { notified: 0, failures: 0 });
+    assert.equal((await saved.get(tenantA, user, alert.id)).consecutive_failures, 0);
     assert.equal((await service.getRecentSearches(tenantA, user)).length, 1);
     await saved.setAlert(tenantA, user, alert.id, false);
     assert.equal((await saved.get(tenantA, user, alert.id)).alert_enabled, false);

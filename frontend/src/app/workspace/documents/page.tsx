@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye, History } from 'lucide-react';
+import { Download, FileText, Globe, Image as ImageIcon, Lock, Search, Trash2, Upload, Shield, Eye, History, FileSignature } from 'lucide-react';
 import api, { apiDelete, apiErrorMessage, apiGet } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
 import { DocumentHoldManager, HoldDocument } from '@/components/document-hold-manager';
+import { DocumentSignatureManager } from '@/components/document-signature-manager';
 import { DocumentVersionManager } from '@/components/document-version-manager';
 import { ComplianceChecklists } from '@/components/compliance-checklists';
 import { DocumentPreview } from '@/components/document-preview';
@@ -43,6 +44,7 @@ export default function DocumentsPage() {
   const canManageVersions = ['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager'].includes(role || '');
   const canViewVersions = canManageVersions || ['approver', 'finance_viewer'].includes(role || '');
   const [holdDocument, setHoldDocument] = useState<HoldDocument | null>(null);
+  const [signatureDocument, setSignatureDocument] = useState<HoldDocument | null>(null);
   const [versionDocument, setVersionDocument] = useState<HoldDocument | null>(null);
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
@@ -252,6 +254,10 @@ export default function DocumentsPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center justify-end gap-2">
+                  {canManageVersions && <Button variant="ghost" size="sm" title="Manage signing requests"
+                    onClick={() => setSignatureDocument({ id: doc.id, name: doc.name })}>
+                    <FileSignature className="h-4 w-4" />
+                  </Button>}
                   {canViewVersions && <Button variant="ghost" size="sm" title="Version history"
                     onClick={() => setVersionDocument({ id: doc.id, name: doc.name })}>
                     <History className="h-4 w-4" />
@@ -390,6 +396,8 @@ export default function DocumentsPage() {
           <Button variant="outline" onClick={() => void handleDownload(previewDoc)}>Download original</Button>
         </div>}
       </Modal>
+
+      <DocumentSignatureManager selected={signatureDocument} onClose={() => setSignatureDocument(null)} />
 
       {/* OCR Preview Modal */}
       <Modal isOpen={showOcr} onClose={() => setShowOcr(false)} title="OCR Extracted Text" size="lg">

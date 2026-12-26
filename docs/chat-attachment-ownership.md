@@ -11,3 +11,8 @@ message attachments remain readable under the existing access checks. An
 upload that was not sent before deployment must be uploaded again before it
 can be attached. Upload files and ownership records are included in the private
 file and database recovery procedures respectively.
+
+Message creation and recipient notifications commit together. Muted
+participants and the sender are excluded. Replayed message requests do not
+create another notification. Socket delivery follows commit and remains
+best-effort.

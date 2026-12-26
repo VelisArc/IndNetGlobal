@@ -4670,6 +4670,13 @@
  },
  {
   "file": "backend\\src\\search\\search.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/search/saved/:id/retry",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\search\\search.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/search/saved/:id",
   "pub": false,

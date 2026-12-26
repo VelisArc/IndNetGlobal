@@ -84,3 +84,7 @@ read-only migration checks are documented in
 ### Sourcing and shipping consistency
 
 RFQ dispatch, quote submission and marketplace shipping transitions share transactional audit and notification handling. See [sourcing and shipping consistency](sourcing-shipping-atomicity.md).
+
+### Signing, discovery and return recovery
+
+Document managers can reissue or cancel signing links and signers can review the authorized file. Saved-search alerts retain successful baselines and expose retry state. Supplier returns support idempotent partial physical recovery with stock, lot, commitment and credit reconciliation. See the corresponding lifecycle, discovery and receiving guides for limits and migration requirements.

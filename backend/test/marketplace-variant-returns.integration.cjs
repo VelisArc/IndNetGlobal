@@ -10,9 +10,12 @@ const { recordVariantStockEvent } = require('../dist/catalog/variant-stock-histo
 const { MarketplaceOrder } = require('../dist/marketplace/entities/marketplace-order.entity');
 const { MarketplaceVariantReturn } = require('../dist/marketplace/entities/marketplace-variant-return.entity');
 const { MarketplaceVariantReturnsService } = require('../dist/marketplace/marketplace-variant-returns.service');
+const { MarketplaceVariantReturns20261229100000 } = require('../dist/migrations/20261229100000-MarketplaceVariantReturns');
 
 (async () => {
-  const { db, close } = await openIsolatedDatabase({ prefix: 'variant_returns' });
+  const { db, close } = await openIsolatedDatabase({
+    prefix: 'variant_returns', migrations: [MarketplaceVariantReturns20261229100000],
+  });
   try {
     const seller = randomUUID(), buyer = randomUUID(), actor = randomUUID();
     await db.getRepository(Organization).save([
@@ -47,6 +50,13 @@ const { MarketplaceVariantReturnsService } = require('../dist/marketplace/market
     assert.equal((await db.getRepository(ProductVariant).findOneByOrFail({ id: variant.id })).stock_quantity, 4);
     assert.equal(await db.getRepository(MarketplaceVariantReturn).count(), 1);
     assert.equal(await db.getRepository(VariantStockEvent).countBy({ type: 'return' }), 1);
+    if (db.options.type === 'postgres') {
+      const runner = db.createQueryRunner();
+      try {
+        await runner.connect();
+        await assert.rejects(new MarketplaceVariantReturns20261229100000().down(runner), /Preserve marketplace return receipts/);
+      } finally { await runner.release(); }
+    }
     const failing = new MarketplaceVariantReturnsService(db, { log: async () => { throw new Error('audit failed'); } });
     await assert.rejects(failing.receive(seller, actor, order.id, { ...request, request_id: randomUUID(), quantity: 1 }));
     assert.equal((await db.getRepository(ProductVariant).findOneByOrFail({ id: variant.id })).stock_quantity, 4);

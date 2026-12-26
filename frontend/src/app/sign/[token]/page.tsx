@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle, FileSignature, Loader2, ShieldCheck, XCircle } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import api, { apiGet, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Toaster, toast } from 'sonner';
 
@@ -53,6 +53,17 @@ export default function PublicSignaturePage() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  const download = async () => {
+    if (!token) return;
+    try {
+      const { data } = await api.get('/public/signatures/' + token + '/document', { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url; link.download = request?.document_name || 'document'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { toast.error('The document is unavailable. Ask the sender for a new link.'); }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -156,6 +167,7 @@ export default function PublicSignaturePage() {
                 </div>
               ) : (
                 <form onSubmit={submit} className="space-y-4">
+                  <Button type="button" variant="outline" onClick={() => void download()}>Download document for review</Button>
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
                       Type your full legal name
@@ -178,8 +190,7 @@ export default function PublicSignaturePage() {
                       className="mt-0.5 h-4 w-4"
                     />
                     <span>
-                      I agree that typing my name constitutes my electronic signature,
-                      and that this signature is legally binding for this document.
+                      I have reviewed this document and agree to sign it electronically by typing my name.
                     </span>
                   </label>
 

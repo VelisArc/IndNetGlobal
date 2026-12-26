@@ -16,17 +16,21 @@ export class SavedSearchService {
     return { organization_id: orgId, user_id: userId };
   }
 
+  private present(row: WorkspaceSavedSearch) {
+    const { id, name, query, types, created_at, alert_enabled, last_checked_at, last_attempt_at, consecutive_failures } = row;
+    return { id, name, query, types, created_at, alert_enabled, last_checked_at, last_attempt_at, consecutive_failures };
+  }
+
   async list(orgId: string, userId: string) {
     const rows = await this.repo.find({ where: this.owner(orgId, userId),
       order: { created_at: 'DESC', id: 'DESC' }, take: 100 });
-    return rows.map(({ id, name, query, types, created_at, alert_enabled }) => ({ id, name, query, types, created_at, alert_enabled }));
+    return rows.map(row => this.present(row));
   }
 
   async get(orgId: string, userId: string, id: string) {
     const row = await this.repo.findOneBy({ ...this.owner(orgId, userId), id });
     if (!row) throw new NotFoundException('Saved search not found');
-    const { name, query, types, created_at, alert_enabled } = row;
-    return { id, name, query, types, created_at, alert_enabled };
+    return this.present(row);
   }
 
   async setAlert(orgId: string, userId: string, id: string, enabled: boolean) {
@@ -39,9 +43,25 @@ export class SavedSearchService {
       if (!row) throw new NotFoundException('Saved search not found');
       if (row.alert_enabled !== enabled) {
         row.alert_enabled = enabled; row.last_checked_at = null; row.last_result_keys = null;
+        row.last_attempt_at = null; row.consecutive_failures = 0; row.alert_generation++;
         await repo.save(row);
       }
       return { id, alert_enabled: row.alert_enabled };
+    });
+  }
+
+  async retryAlert(orgId: string, userId: string, id: string) {
+    const owner = this.owner(orgId, userId);
+    return this.repo.manager.transaction(async manager => {
+      const repo = manager.getRepository(WorkspaceSavedSearch);
+      const row = await repo.findOne({ where: { ...owner, id },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!row) throw new NotFoundException('Saved search not found');
+      if (!row.alert_enabled || !row.consecutive_failures) throw new BadRequestException('Only failed enabled alerts can be retried');
+      row.last_attempt_at = new Date(0);
+      row.alert_generation++;
+      await repo.save(row);
+      return this.present(row);
     });
   }
 
@@ -59,8 +79,7 @@ export class SavedSearchService {
     await this.repo.createQueryBuilder().insert().values({ ...owner, name, query, types, fingerprint }).orIgnore().execute();
     const row = await this.repo.findOneBy({ ...owner, fingerprint });
     if (!row) throw new NotFoundException('Saved search not found');
-    const { id, created_at } = row;
-    return { id, name: row.name, query: row.query, types: row.types, created_at, alert_enabled: row.alert_enabled };
+    return this.present(row);
   }
 
   async remove(orgId: string, userId: string, id: string) {

@@ -72,6 +72,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      { source: '/icon.png', destination: '/icon-192.png', permanent: true },
       // The admin console is a separate surface at /admin that reuses the
       // workspace UI. Keep old nested links working.
       { source: '/workspace/admin', destination: '/admin', permanent: true },

@@ -504,7 +504,13 @@ export class ChatService {
     let saved: Message;
     try {
       const result = await this.messageRepo.manager.transaction(async manager => {
-        // Serialize against membership removal before writing or returning a retry.
+        // Membership changes lock the conversation first. Use the same lock
+        // order before locking participant rows and updating the conversation.
+        const conversation = await manager.getRepository(Conversation).findOne({
+          where: { id: dto.conversationId },
+          ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+        });
+        if (!conversation) throw new NotFoundException('Conversation not found');
         const participant = await manager.getRepository(ConversationParticipant).findOne({
           where: { conversation_id: dto.conversationId, user_id: dto.senderId, is_active: true },
           ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_read' as const } } : {}),
@@ -513,7 +519,7 @@ export class ChatService {
         const repo = manager.getRepository(Message);
         if (dto.clientRequestId && hash) {
           const existing = await this.findMessageRequest(repo, dto, hash);
-          if (existing) return { message: existing, created: false };
+          if (existing) return { message: existing, created: false, notifications: [] as ChatNotification[] };
         }
         const message = await repo.save(repo.create({
           conversation_id: dto.conversationId, sender_id: dto.senderId,
@@ -521,11 +527,30 @@ export class ChatService {
           client_request_id: dto.clientRequestId || null, request_hash: hash,
         }));
         await manager.getRepository(Conversation).update(dto.conversationId, { updated_at: new Date() });
+        const participants = await manager.getRepository(ConversationParticipant).find({
+          where: { conversation_id: dto.conversationId, is_active: true },
+          order: { id: 'ASC' },
+          ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+        });
+        const recipients = participants.filter(p => p.user_id !== dto.senderId &&
+          !(p.is_muted && (!p.mute_until || new Date(p.mute_until).getTime() > Date.now())));
+        const notificationRepo = manager.getRepository(ChatNotification);
+        const notifications = recipients.length ? await notificationRepo.save(recipients.map(p =>
+          notificationRepo.create({
+            user_id: p.user_id, type: 'new_message', title: 'New Message',
+            body: 'You have a new message in a conversation', priority: 'normal',
+            action_data: { conversation_id: dto.conversationId, message_id: message.id },
+          }),
+        )) : [];
         delete message.request_hash;
-        return { message, created: true };
+        return { message, created: true, notifications };
       });
       if (!result.created) return result.message;
       saved = result.message;
+      for (const notification of result.notifications) {
+        try { this.realtime.emitNotification(notification.user_id, notification); }
+        catch { /* Persisted notifications remain available through polling. */ }
+      }
     } catch (error: any) {
       const code = String(error?.driverError?.code || error?.code || '');
       if (!dto.clientRequestId || !hash || (code !== '23505' && !code.includes('CONSTRAINT'))) throw error;
@@ -533,53 +558,6 @@ export class ChatService {
       const existing = await this.findMessageRequest(this.messageRepo, dto, hash);
       if (!existing) throw error;
       return existing;
-    }
-
-    // Notify other participants
-    try {
-      const participants = await this.participantRepo.find({
-        where: { conversation_id: dto.conversationId, is_active: true },
-      });
-
-      const recipients = participants.filter((p) => {
-        const muted =
-          p.is_muted &&
-          (!p.mute_until || new Date(p.mute_until).getTime() > Date.now());
-        return p.user_id !== dto.senderId && !muted;
-      });
-
-      // One insert for every recipient instead of N sequential round-trips.
-      // On a busy conversation the per-row await chain held the request open
-      // for seconds.
-      if (recipients.length > 0) {
-        const notifications = await this.notificationRepo.save(
-          recipients.map((p) =>
-            this.notificationRepo.create({
-              user_id: p.user_id,
-              type: 'new_message',
-              title: 'New Message',
-              body: `You have a new message in a conversation`,
-              priority: 'normal',
-              action_data: {
-                conversation_id: dto.conversationId,
-                message_id: saved.id,
-              },
-            }),
-          ),
-        );
-        for (const notification of notifications) {
-          // Push the notification to live sockets so the badge updates without
-          // waiting for the next poll.
-          try {
-            this.realtime.emitNotification(notification.user_id, notification);
-          } catch {
-            /* realtime is best-effort; HTTP polling still covers it */
-          }
-        }
-      }
-
-    } catch (err) {
-      this.logger.warn(`Failed to send notifications: ${err.message}`);
     }
 
     // Stream the message itself to everyone joined on the conversation room.

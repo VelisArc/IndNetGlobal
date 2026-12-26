@@ -57,6 +57,7 @@ const NOTIFICATION_TYPE_KEYS = [
   'marketplace_order',
   'operations_task_assigned',
   'saved_search_alert',
+  'report_generated',
 ] as const;
 
 const NOTIFICATION_ITEMS: Array<{
@@ -73,6 +74,7 @@ const NOTIFICATION_ITEMS: Array<{
   { key: 'marketplace_order', label: 'Marketplace Orders', desc: 'When a marketplace order is placed' },
   { key: 'operations_task_assigned', label: 'Task Assignments', desc: 'When a task is assigned to you' },
   { key: 'saved_search_alert', label: 'Discovery Alerts', desc: 'When new results enter your saved searches' },
+  { key: 'report_generated', label: 'Scheduled Reports', desc: 'When a scheduled report snapshot is ready' },
 ];
 
 function SettingsContent() {
@@ -492,7 +494,7 @@ function SettingsContent() {
         const inApp: Record<string, boolean> = {};
         for (const key of NOTIFICATION_TYPE_KEYS) {
           email[key] = prefs?.email_enabled === true &&
-            (key === 'saved_search_alert' ? perType[key]?.email === true : perType[key]?.email !== false);
+            (['saved_search_alert', 'report_generated'].includes(key) ? perType[key]?.email === true : perType[key]?.email !== false);
           inApp[key] = perType[key]?.in_app !== false;
         }
         setNotificationEmail(email);

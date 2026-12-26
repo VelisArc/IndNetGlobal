@@ -108,7 +108,7 @@ export function ReportSchedulePanel({ definitions, openSnapshot }: {
 
   return <section className="space-y-3 border-t border-slate-200 p-5">
     <h3 className="text-sm font-bold text-slate-900">Scheduled snapshots</h3>
-    <p className="text-xs text-slate-600">Generate recurring snapshots and notify the schedule owner in the workspace.</p>
+    <p className="text-xs text-slate-600">Generate recurring snapshots and notify the schedule owner according to their preferences.</p>
     <label className="block text-xs font-semibold">Report definition
       <select className="mt-1 block w-full rounded border border-slate-300 p-2" value={validDefinition ? definition : ''}
         disabled={busy} onChange={e => { reset(); setPage(1); setDefinition(e.target.value); }}>

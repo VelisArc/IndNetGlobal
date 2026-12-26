@@ -350,7 +350,7 @@ export class SubscriptionService implements OnModuleInit {
       }
     }
 
-    const { saved, created } = await this.inquiryRepo.manager.transaction(async manager => {
+    const { saved, staged } = await this.inquiryRepo.manager.transaction(async manager => {
       // Serialize quota checks and inserts for each buyer across API instances.
       const buyer = await manager.getRepository(Organization).findOne({
         where: { id: dto.buyer_org_id }, select: ['id'],
@@ -370,7 +370,7 @@ export class SubscriptionService implements OnModuleInit {
             throw new ConflictException('This inquiry request ID was already used with different details');
           }
           delete existing.request_hash;
-          return { saved: existing, created: false };
+          return { saved: existing, staged: null };
         }
       }
       const limitCheck = await this.checkInquiryLimit(dto.buyer_org_id, manager);
@@ -389,28 +389,17 @@ export class SubscriptionService implements OnModuleInit {
           open_pool: !dto.supplier_org_id,
         },
       }, manager);
+      const staged = dto.supplier_org_id
+        ? await this.notificationService.stageWorkspaceNotification(manager, dto.supplier_org_id, {
+          type: 'inquiry_received', title: 'New product request received',
+          body: `${subject} is waiting for supplier response.`, priority: 'normal',
+          metadata: { inquiry_id: saved.id, buyer_org_id: dto.buyer_org_id,
+            action: `/workspace/inquiries?as=supplier&id=${saved.id}` },
+        }) : null;
       delete saved.request_hash;
-      return { saved, created: true };
+      return { saved, staged };
     });
-    if (created && dto.supplier_org_id) {
-      try {
-        await this.notificationService.broadcast(dto.supplier_org_id, {
-        type: 'inquiry_received',
-        title: 'New product request received',
-        body: `${dto.subject} is waiting for supplier response.`,
-        priority: 'normal',
-        metadata: {
-          inquiry_id: saved.id,
-          buyer_org_id: dto.buyer_org_id,
-          action: `/workspace/inquiries?as=supplier&id=${saved.id}`,
-        },
-        });
-      } catch (error) {
-        this.logger.warn('Inquiry saved but supplier notification failed: ' +
-          (error instanceof Error ? error.message : 'unknown error'));
-      }
-    }
-
+    if (staged) await this.notificationService.publishStaged([staged]);
     return saved;
   }
 
@@ -517,7 +506,7 @@ export class SubscriptionService implements OnModuleInit {
       throw new NotFoundException('Inquiry not accessible');
     }
 
-    if (inquiry.product_name) {
+    if (inquiry.product_name && inquiry.supplier_org_id) {
       try {
         const product = await this.productRepo.findOne({
           where: {
@@ -547,27 +536,38 @@ export class SubscriptionService implements OnModuleInit {
   }
 
   async replyToInquiry(
-    orgId: string,
-    userId: string,
-    inquiryId: string,
-    message: string,
+    orgId: string, userId: string, inquiryId: string, message: string,
   ): Promise<InquiryReply> {
-    const inquiry = await this.getInquiryDetails(orgId, inquiryId);
-
-    const reply = this.replyRepo.create({
-      inquiry_id: inquiryId,
-      sender_user_id: userId,
-      sender_org_id: orgId,
-      message,
+    const result = await this.inquiryRepo.manager.transaction(async manager => {
+      const inquiry = await this.lockedInquiry(manager, inquiryId);
+      if (!orgId || (inquiry.buyer_org_id !== orgId && inquiry.supplier_org_id !== orgId)) {
+        throw new NotFoundException('Inquiry not accessible');
+      }
+      if (inquiry.status === 'closed' || inquiry.metadata?.cancelled) {
+        throw new ConflictException('Closed inquiries cannot receive replies');
+      }
+      const replies = manager.getRepository(InquiryReply);
+      const saved = await replies.save(replies.create({
+        inquiry_id: inquiryId, sender_user_id: userId, sender_org_id: orgId, message,
+      }));
+      if (inquiry.status === 'pending' && orgId !== inquiry.buyer_org_id) {
+        inquiry.status = 'responded';
+        await manager.getRepository(Inquiry).save(inquiry);
+      }
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: userId, action: 'inquiry.reply',
+        resource_type: 'inquiry', resource_id: inquiryId,
+      }, manager);
+      const recipient = orgId === inquiry.buyer_org_id ? inquiry.supplier_org_id : inquiry.buyer_org_id;
+      const staged = recipient ? await this.notificationService.stageWorkspaceNotification(manager, recipient, {
+        type: 'inquiry_reply', title: 'New inquiry reply',
+        body: `A reply was added to ${inquiry.subject}.`, priority: 'normal',
+        metadata: { inquiry_id: inquiryId, action: `/workspace/inquiries?id=${inquiryId}` },
+      }) : null;
+      return { saved, staged };
     });
-    const saved = await this.replyRepo.save(reply);
-
-    if (inquiry.status === 'pending' && orgId !== inquiry.buyer_org_id) {
-      inquiry.status = 'responded';
-      await this.inquiryRepo.save(inquiry);
-    }
-
-    return saved;
+    if (result.staged) await this.notificationService.publishStaged([result.staged]);
+    return result.saved;
   }
 
   async getInquiryReplies(orgId: string, inquiryId: string): Promise<any[]> {
@@ -602,19 +602,29 @@ export class SubscriptionService implements OnModuleInit {
   }
 
   async updateInquiryStatus(
-    orgId: string,
-    inquiryId: string,
-    status: string,
+    orgId: string, inquiryId: string, status: string,
   ): Promise<Inquiry> {
     const allowedStatuses = ['pending', 'viewed', 'responded', 'closed'];
     if (!allowedStatuses.includes(status)) {
-      throw new BadRequestException(
-        `Invalid status: ${status}. Allowed: ${allowedStatuses.join(', ')}`,
-      );
+      throw new BadRequestException(`Invalid status: ${status}. Allowed: ${allowedStatuses.join(', ')}`);
     }
-    const inquiry = await this.getInquiryDetails(orgId, inquiryId);
-    inquiry.status = status;
-    return this.inquiryRepo.save(inquiry);
+    await this.inquiryRepo.manager.transaction(async manager => {
+      const inquiry = await this.lockedInquiry(manager, inquiryId);
+      if (!orgId || (inquiry.buyer_org_id !== orgId && inquiry.supplier_org_id !== orgId)) {
+        throw new NotFoundException('Inquiry not accessible');
+      }
+      if (inquiry.status === status) return;
+      if (inquiry.status === 'closed' || inquiry.metadata?.cancelled ||
+          allowedStatuses.indexOf(status) < allowedStatuses.indexOf(inquiry.status)) {
+        throw new ConflictException('Inquiry status cannot move backwards or reopen');
+      }
+      if (this.isProductSourcingRequest(inquiry) && status === 'closed') {
+        throw new ConflictException('Use the sourcing decision or cancellation workflow to close this request');
+      }
+      inquiry.status = status;
+      await manager.getRepository(Inquiry).save(inquiry);
+    });
+    return this.getInquiryDetails(orgId, inquiryId);
   }
 
   // ==================== PRODUCT SOURCING ECOSYSTEM ====================
@@ -718,315 +728,149 @@ export class SubscriptionService implements OnModuleInit {
       .map((inquiry) => this.sanitizeInquiryPartners(inquiry));
   }
 
-  async claimSourcingRequest(
-    orgId: string,
-    userId: string,
-    inquiryId: string,
-  ): Promise<Inquiry> {
-    if (!(await this.canClaimOpenPool(orgId))) {
-      throw new BadRequestException(
-        'Only active supplier accounts can claim open sourcing requests',
-      );
-    }
-    const inquiry = await this.inquiryRepo.findOne({
-      where: { id: inquiryId },
-      relations: ['buyer_organization'],
+  /** Serialize all sourcing transitions on the same inquiry row. */
+  private async lockedInquiry(manager: EntityManager, id: string): Promise<Inquiry> {
+    const inquiry = await manager.getRepository(Inquiry).findOne({
+      where: { id },
+      ...(manager.connection.options.type === 'postgres'
+        ? { lock: { mode: 'pessimistic_write' as const } } : {}),
     });
     if (!inquiry) throw new NotFoundException('Sourcing request not found');
+    return inquiry;
+  }
+
+  private requireSourcing(inquiry: Inquiry) {
     if (!this.isProductSourcingRequest(inquiry)) {
-      throw new BadRequestException(
-        'Only product sourcing requests can be claimed',
-      );
+      throw new BadRequestException('Only product sourcing requests are supported');
     }
-    if (inquiry.buyer_org_id === orgId) {
-      throw new BadRequestException('You cannot claim your own request');
-    }
-    if (inquiry.supplier_org_id) {
-      throw new BadRequestException(
-        'This sourcing request has already been assigned to a supplier',
-      );
-    }
-    if (
-      inquiry.status !== 'pending' ||
-      (inquiry.metadata && inquiry.metadata.cancelled)
-    ) {
-      throw new BadRequestException(
-        'This sourcing request is no longer open for claims',
-      );
-    }
+  }
 
-    const result = await this.inquiryRepo
-      .createQueryBuilder()
-      .update(Inquiry)
-      .set({ supplier_org_id: orgId })
-      .where('id = :inquiryId', { inquiryId })
-      .andWhere('supplier_org_id IS NULL')
-      .execute();
-    if (!result.affected) {
-      throw new BadRequestException(
-        'This sourcing request was claimed by another supplier',
-      );
+  async claimSourcingRequest(orgId: string, userId: string, inquiryId: string): Promise<Inquiry> {
+    if (!(await this.canClaimOpenPool(orgId))) {
+      throw new BadRequestException('Only active supplier accounts can claim open sourcing requests');
     }
-
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: userId,
-      action: 'inquiry.claimed',
-      resource_type: 'inquiry',
-      resource_id: inquiryId,
-      metadata: { buyer_org_id: inquiry.buyer_org_id, mode: 'open_pool' },
+    const staged = await this.inquiryRepo.manager.transaction(async manager => {
+      const inquiry = await this.lockedInquiry(manager, inquiryId);
+      this.requireSourcing(inquiry);
+      if (inquiry.buyer_org_id === orgId) throw new BadRequestException('You cannot claim your own request');
+      if (inquiry.supplier_org_id || inquiry.status !== 'pending' || inquiry.metadata?.cancelled) {
+        throw new ConflictException('This sourcing request is no longer open for claims');
+      }
+      inquiry.supplier_org_id = orgId;
+      await manager.getRepository(Inquiry).save(inquiry);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: userId, action: 'inquiry.claimed',
+        resource_type: 'inquiry', resource_id: inquiryId,
+        metadata: { buyer_org_id: inquiry.buyer_org_id, mode: 'open_pool' },
+      }, manager);
+      return this.notificationService.stageWorkspaceNotification(manager, inquiry.buyer_org_id, {
+        type: 'inquiry_claimed', title: 'A supplier picked up your sourcing request',
+        body: `${inquiry.subject} is now being reviewed by a supplier.`, priority: 'normal',
+        metadata: { inquiry_id: inquiryId, supplier_org_id: orgId, action: '/workspace/connections?tab=products' },
+      });
     });
-    await this.notificationService.broadcast(inquiry.buyer_org_id, {
-      type: 'inquiry_claimed',
-      title: 'A supplier picked up your sourcing request',
-      body: `${inquiry.subject} is now being reviewed by a verified supplier.`,
-      priority: 'normal',
-      metadata: {
-        inquiry_id: inquiryId,
-        supplier_org_id: orgId,
-        action: '/workspace/connections?tab=products',
-      },
-    });
-
+    await this.notificationService.publishStaged([staged]);
     return this.getInquiryDetails(orgId, inquiryId);
   }
-  /**
-   * A buyer who published an open request can still choose a supplier later.
-   * Assignment is only possible while nobody has claimed the request.
-   */
+
+  /** Buyers can assign only requests that remain open and unclaimed. */
   async assignSourcingRequest(
-    orgId: string,
-    userId: string,
-    inquiryId: string,
-    supplierOrgId: string,
+    orgId: string, userId: string, inquiryId: string, supplierOrgId: string,
   ): Promise<Inquiry> {
-    if (!orgId) {
-      throw new ForbiddenException('Missing organization context');
-    }
+    if (!orgId) throw new ForbiddenException('Missing organization context');
     requireUuid(supplierOrgId, 'supplier_org_id');
-    if (supplierOrgId === orgId) {
-      throw new BadRequestException('You cannot assign your own organisation');
-    }
-    const supplierOrg = await this.orgRepo.findOne({
-      where: { id: supplierOrgId },
+    if (supplierOrgId === orgId) throw new BadRequestException('You cannot assign your own organisation');
+    const staged = await this.inquiryRepo.manager.transaction(async manager => {
+      const supplier = await manager.getRepository(Organization).findOne({ where: { id: supplierOrgId } });
+      if (!supplier || supplier.is_active === false) throw new NotFoundException('Supplier organization not found');
+      if (String(supplier.type || '').toLowerCase() === 'personal') {
+        throw new BadRequestException('Selected account cannot be a supplier');
+      }
+      const inquiry = await this.lockedInquiry(manager, inquiryId);
+      this.requireSourcing(inquiry);
+      if (inquiry.buyer_org_id !== orgId) throw new BadRequestException('Only the buyer can assign a supplier');
+      if (inquiry.status === 'closed' || inquiry.metadata?.cancelled || inquiry.supplier_org_id) {
+        throw new ConflictException('This sourcing request is no longer open for assignment');
+      }
+      inquiry.supplier_org_id = supplierOrgId;
+      await manager.getRepository(Inquiry).save(inquiry);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: userId, action: 'inquiry.supplier_assigned',
+        resource_type: 'inquiry', resource_id: inquiryId,
+        metadata: { supplier_org_id: supplierOrgId, mode: 'buyer_assignment' },
+      }, manager);
+      return this.notificationService.stageWorkspaceNotification(manager, supplierOrgId, {
+        type: 'inquiry_received', title: 'New sourcing request received',
+        body: `${inquiry.subject} is waiting for your response.`, priority: 'normal',
+        metadata: { inquiry_id: inquiryId, buyer_org_id: orgId, action: '/workspace/connections?tab=products' },
+      });
     });
-    if (!supplierOrg || supplierOrg.is_active === false) {
-      throw new NotFoundException('Supplier organization not found');
-    }
-    if (String(supplierOrg.type || '').toLowerCase() === 'personal') {
-      throw new BadRequestException('Selected account cannot be a supplier');
-    }
-    const inquiry = await this.inquiryRepo.findOne({
-      where: { id: inquiryId },
-    });
-    if (!inquiry) throw new NotFoundException('Sourcing request not found');
-    if (inquiry.buyer_org_id !== orgId) {
-      throw new BadRequestException(
-        'Only the buyer can assign a supplier to this request',
-      );
-    }
-    if (
-      inquiry.status === 'closed' ||
-      (inquiry.metadata && inquiry.metadata.cancelled)
-    ) {
-      throw new BadRequestException(
-        'This sourcing request is no longer open for assignment',
-      );
-    }
-    if (inquiry.supplier_org_id) {
-      throw new BadRequestException(
-        'This request already has a supplier assigned',
-      );
-    }
-
-    const result = await this.inquiryRepo
-      .createQueryBuilder()
-      .update(Inquiry)
-      .set({ supplier_org_id: supplierOrgId })
-      .where('id = :inquiryId', { inquiryId })
-      .andWhere('supplier_org_id IS NULL')
-      .execute();
-    if (!result.affected) {
-      throw new BadRequestException(
-        'This request was just claimed by another supplier',
-      );
-    }
-
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: userId,
-      action: 'inquiry.supplier_assigned',
-      resource_type: 'inquiry',
-      resource_id: inquiryId,
-      metadata: { supplier_org_id: supplierOrgId, mode: 'buyer_assignment' },
-    });
-    await this.notificationService.broadcast(supplierOrgId, {
-      type: 'inquiry_received',
-      title: 'New sourcing request received',
-      body: `${inquiry.subject} is waiting for your response.`,
-      priority: 'normal',
-      metadata: {
-        inquiry_id: inquiryId,
-        buyer_org_id: orgId,
-        action: '/workspace/connections?tab=products',
-      },
-    });
-
+    await this.notificationService.publishStaged([staged]);
     return this.getInquiryDetails(orgId, inquiryId);
   }
 
   async decideSourcingRequest(
-    orgId: string,
-    userId: string,
-    inquiryId: string,
-    decision: 'approved' | 'rejected',
-    feedback?: string,
+    orgId: string, userId: string, inquiryId: string,
+    decision: 'approved' | 'rejected', feedback?: string,
   ): Promise<Inquiry> {
-    if (!['approved', 'rejected'].includes(decision)) {
-      throw new BadRequestException('decision must be approved or rejected');
-    }
-    const inquiry = await this.inquiryRepo.findOne({
-      where: { id: inquiryId },
-      relations: ['supplier_organization'],
-    });
-    if (!inquiry) throw new NotFoundException('Sourcing request not found');
-    if (!this.isProductSourcingRequest(inquiry)) {
-      throw new BadRequestException(
-        'Only product sourcing requests can be decided',
-      );
-    }
-    if (inquiry.buyer_org_id !== orgId) {
-      throw new BadRequestException(
-        'Only the buyer can approve or reject a sourcing request',
-      );
-    }
-    if (inquiry.metadata?.cancelled) {
-      throw new BadRequestException(
-        'This sourcing request was cancelled and can no longer be decided',
-      );
-    }
-    if (inquiry.metadata?.decision === 'approved') {
-      throw new BadRequestException(
-        'This sourcing request has already been approved',
-      );
-    }
-    if (!inquiry.supplier_org_id) {
-      throw new BadRequestException(
-        'Assign a supplier before approving or requesting changes',
-      );
-    }
-    const feedbackText = (feedback || '').trim().slice(0, 2000);
-    inquiry.metadata = {
-      ...(inquiry.metadata || {}),
-      decision,
-      feedback: feedbackText || null,
-      decided_by: userId,
-      decided_at: new Date().toISOString(),
-    };
-    // Approval closes the request. "Request changes" keeps it actionable so
-    // the supplier can revise the quote and the buyer can decide again.
-    inquiry.status = decision === 'approved' ? 'closed' : 'responded';
-    const saved = await this.inquiryRepo.save(inquiry);
-
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: userId,
-      action: `inquiry.${decision}`,
-      resource_type: 'inquiry',
-      resource_id: inquiryId,
-      metadata: {
-        supplier_org_id: inquiry.supplier_org_id || null,
-        feedback: feedbackText || null,
-      },
-    });
-    if (inquiry.supplier_org_id) {
-      await this.notificationService.broadcast(inquiry.supplier_org_id, {
-        type: `inquiry_${decision}`,
-        title:
-          decision === 'approved'
-            ? 'Sourcing request approved'
-            : 'Sourcing request needs changes',
-        body: feedbackText
-          ? feedbackText.slice(0, 160)
-          : `${inquiry.subject} was ${decision} by the buyer.`,
-        priority: 'normal',
-        metadata: {
-          inquiry_id: inquiryId,
-          buyer_org_id: orgId,
-          action: '/workspace/connections?tab=products',
-        },
+    if (!['approved', 'rejected'].includes(decision)) throw new BadRequestException('decision must be approved or rejected');
+    const result = await this.inquiryRepo.manager.transaction(async manager => {
+      const inquiry = await this.lockedInquiry(manager, inquiryId);
+      this.requireSourcing(inquiry);
+      if (inquiry.buyer_org_id !== orgId) throw new BadRequestException('Only the buyer can decide a sourcing request');
+      if (inquiry.metadata?.cancelled || inquiry.metadata?.decision === 'approved') {
+        throw new ConflictException('This sourcing request can no longer be decided');
+      }
+      if (!inquiry.supplier_org_id) throw new BadRequestException('Assign a supplier before deciding');
+      const feedbackText = (feedback || '').trim().slice(0, 2000);
+      inquiry.metadata = { ...(inquiry.metadata || {}), decision, feedback: feedbackText || null,
+        decided_by: userId, decided_at: new Date().toISOString() };
+      inquiry.status = decision === 'approved' ? 'closed' : 'responded';
+      await manager.getRepository(Inquiry).save(inquiry);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: userId, action: `inquiry.${decision}`,
+        resource_type: 'inquiry', resource_id: inquiryId,
+        metadata: { supplier_org_id: inquiry.supplier_org_id, feedback: feedbackText || null },
+      }, manager);
+      const staged = await this.notificationService.stageWorkspaceNotification(manager, inquiry.supplier_org_id, {
+        type: `inquiry_${decision}`, title: decision === 'approved' ? 'Sourcing request approved' : 'Sourcing request needs changes',
+        body: feedbackText ? feedbackText.slice(0, 160) : `${inquiry.subject} was ${decision} by the buyer.`,
+        priority: 'normal', metadata: { inquiry_id: inquiryId, buyer_org_id: orgId, action: '/workspace/connections?tab=products' },
       });
-    }
-    return this.sanitizeInquiryPartners(saved);
+      return { staged };
+    });
+    await this.notificationService.publishStaged([result.staged]);
+    return this.getInquiryDetails(orgId, inquiryId);
   }
 
   async cancelSourcingRequest(
-    orgId: string,
-    userId: string,
-    inquiryId: string,
-    reason?: string,
+    orgId: string, userId: string, inquiryId: string, reason?: string,
   ): Promise<Inquiry> {
-    const inquiry = await this.inquiryRepo.findOne({
-      where: { id: inquiryId },
-    });
-    if (!inquiry) throw new NotFoundException('Sourcing request not found');
-    if (!this.isProductSourcingRequest(inquiry)) {
-      throw new BadRequestException(
-        'Only product sourcing requests can be cancelled here',
-      );
-    }
-    if (inquiry.buyer_org_id !== orgId) {
-      throw new BadRequestException(
-        'Only the buyer can cancel this sourcing request',
-      );
-    }
-    if (inquiry.metadata?.cancelled) {
-      return inquiry;
-    }
-    if (
-      inquiry.status === 'closed' &&
-      inquiry.metadata?.decision === 'approved'
-    ) {
-      throw new BadRequestException('An approved request cannot be cancelled');
-    }
-    const note = (reason || '').trim().slice(0, 500);
-    inquiry.metadata = {
-      ...(inquiry.metadata || {}),
-      cancelled: true,
-      cancel_reason: note || null,
-      cancelled_by: userId,
-      cancelled_at: new Date().toISOString(),
-    };
-    inquiry.status = 'closed';
-    const saved = await this.inquiryRepo.save(inquiry);
-
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: userId,
-      action: 'inquiry.cancelled',
-      resource_type: 'inquiry',
-      resource_id: inquiryId,
-      metadata: {
-        supplier_org_id: inquiry.supplier_org_id || null,
-        reason: note || null,
-      },
-    });
-    if (inquiry.supplier_org_id) {
-      await this.notificationService.broadcast(inquiry.supplier_org_id, {
-        type: 'inquiry_cancelled',
-        title: 'Sourcing request cancelled',
-        body: note
-          ? note.slice(0, 160)
-          : `${inquiry.subject} was cancelled by the buyer.`,
-        priority: 'normal',
-        metadata: {
-          inquiry_id: inquiryId,
-          buyer_org_id: orgId,
-          action: '/workspace/connections?tab=products',
-        },
+    const staged = await this.inquiryRepo.manager.transaction(async manager => {
+      const inquiry = await this.lockedInquiry(manager, inquiryId);
+      this.requireSourcing(inquiry);
+      if (inquiry.buyer_org_id !== orgId) throw new BadRequestException('Only the buyer can cancel a sourcing request');
+      if (inquiry.metadata?.cancelled) return null;
+      if (inquiry.metadata?.decision === 'approved') throw new ConflictException('An approved request cannot be cancelled');
+      const note = (reason || '').trim().slice(0, 500);
+      inquiry.metadata = { ...(inquiry.metadata || {}), cancelled: true, cancel_reason: note || null,
+        cancelled_by: userId, cancelled_at: new Date().toISOString() };
+      inquiry.status = 'closed';
+      await manager.getRepository(Inquiry).save(inquiry);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: userId, action: 'inquiry.cancelled',
+        resource_type: 'inquiry', resource_id: inquiryId,
+        metadata: { supplier_org_id: inquiry.supplier_org_id || null, reason: note || null },
+      }, manager);
+      if (!inquiry.supplier_org_id) return null;
+      return this.notificationService.stageWorkspaceNotification(manager, inquiry.supplier_org_id, {
+        type: 'inquiry_cancelled', title: 'Sourcing request cancelled',
+        body: note ? note.slice(0, 160) : `${inquiry.subject} was cancelled by the buyer.`,
+        priority: 'normal', metadata: { inquiry_id: inquiryId, buyer_org_id: orgId, action: '/workspace/connections?tab=products' },
       });
-    }
-    return saved;
+    });
+    if (staged) await this.notificationService.publishStaged([staged]);
+    return this.getInquiryDetails(orgId, inquiryId);
   }
 
   // ============================================================

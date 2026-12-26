@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { inventoryRequestId } from "@/components/inventory-reservations";
 
 type Lot = { id: string; lot_number: string; batch_number: string | null; quantity: number | string; expiry_date: string | null };
-type Issue = { id: string; lot_number: string; quantity: number | string; reference: string; reason: string;
+type Issue = { id: string; disposition?: "issue" | "disposal"; disposal_category?: string | null; lot_number: string; quantity: number | string; reference: string; reason: string;
   created_at: string; reversed_at: string | null; reversal_reason: string | null; reservation_reference: string | null };
 type History = { items: Issue[]; total: number; page: number };
 type Reservation = { id: string; reference: string; reference_type: string; quantity: number | string; released_quantity: number | string };
@@ -16,18 +16,21 @@ type Trace = {
   lot: Lot; receipts: { id: string; delivery_reference: string; quantity: number | string }[]; receipt_count: number;
   allocations: { id: string; receipt_id: string; delivery_reference: string; revoked_at: string | null }[]; allocation_count: number;
   returns: { id: string; return_number: string; status: string; quantity: number | string }[]; return_count: number;
-  issues: { id: string; reference: string; quantity: number | string; reversed_at: string | null }[]; issue_count: number;
+  issues: { id: string; disposition?: "issue" | "disposal"; disposal_category?: string | null; reference: string; quantity: number | string; reversed_at: string | null }[]; issue_count: number;
   transfers: { movement_id: string; reference: string; quantity: number | string; destination_lot_id: string | null }[]; transfer_count: number;
 };
 
-export function InventoryLotIssues({ item, onClose, onChange }: {
-  item: { id: string; name: string }; onClose: () => void; onChange: () => void;
+export function InventoryLotIssues({ item, initialLotId, onClose, onChange }: {
+  item: { id: string; name: string }; initialLotId?: string; onClose: () => void; onChange: () => void;
 }) {
   const base = "/private/inventory/items/" + item.id;
   const [lots, setLots] = useState<Lot[]>([]);
   const [history, setHistory] = useState<History | null>(null);
   const [page, setPage] = useState(1);
   const [form, setForm] = useState({ lot_id: "", reservation_id: "", quantity: "", reference: "", reason: "" });
+  const [disposal, setDisposal] = useState(false);
+  const [disposed, setDisposed] = useState(false);
+  const [category, setCategory] = useState("");
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [reservationPage, setReservationPage] = useState(1);
   const [reservationTotal, setReservationTotal] = useState(0);
@@ -36,7 +39,7 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [traceId, setTraceId] = useState("");
+  const [traceId, setTraceId] = useState(initialLotId || "");
   const [trace, setTrace] = useState<Trace | null>(null);
   const request = useRef("");
   const load = useCallback(async () => {
@@ -63,9 +66,10 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
     e.preventDefault(); setBusy(true); setError("");
     try {
       request.current ||= inventoryRequestId();
-      await apiPost(base + "/lot-issues", { ...form, reservation_id: form.reservation_id || undefined,
+      await apiPost(base + (disposal ? "/lot-disposals" : "/lot-issues"), { ...form, reservation_id: disposal ? undefined : form.reservation_id || undefined,
+        ...(disposal ? { physical_disposal_confirmed: disposed, disposal_category: category } : {}),
         quantity: Number(form.quantity), client_request_id: request.current });
-      request.current = ""; setForm({ lot_id: "", reservation_id: "", quantity: "", reference: "", reason: "" });
+      request.current = ""; setDisposed(false); setCategory(""); setForm({ lot_id: "", reservation_id: "", quantity: "", reference: "", reason: "" });
       await load(); onChange();
     } catch (err) { setError(apiErrorMessage(err, "Could not issue lot stock")); }
     finally { setBusy(false); }
@@ -85,12 +89,18 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
     finally { setBusy(false); }
   }
   const today = new Date().toISOString().slice(0, 10);
-  const eligible = lots.filter(l => Number(l.quantity) > 0 && (!l.expiry_date || l.expiry_date.slice(0, 10) >= today))
+  const eligible = lots.filter(l => Number(l.quantity) > 0 && (disposal || !l.expiry_date || l.expiry_date.slice(0, 10) >= today))
     .sort((a, b) => (a.expiry_date || "9999").localeCompare(b.expiry_date || "9999"));
   return <Modal isOpen onClose={() => !busy && onClose()} title={"Lot issues · " + item.name} size="lg">
     <div className="space-y-5">
-      <p className="text-sm text-text-muted">Issue stock from a specific lot, optionally fulfilling a reservation. Lots are listed by earliest expiry first.</p>
+      <p className="text-sm text-text-muted">Issue stock or record physical disposal of unreserved stock. Lots are listed by earliest expiry first.</p>
       <form onSubmit={issue} className="space-y-3">
+        <label className="block text-sm font-medium">Disposition
+          <select className="mt-1 block w-full border border-border p-2" value={disposal ? "disposal" : "issue"}
+            onChange={e => { setDisposal(e.target.value === "disposal"); setDisposed(false); setCategory(""); setForm(f => ({ ...f, lot_id: "", reservation_id: "" })); request.current = ""; }}>
+            <option value="issue">Issue stock</option><option value="disposal">Physical disposal</option>
+          </select>
+        </label>
         <label className="block text-sm font-medium">Lot
           <select className="mt-1 block w-full border border-border p-2" required value={form.lot_id}
             onChange={e => change("lot_id", e.target.value)}>
@@ -98,20 +108,28 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
             {eligible.map(l => <option key={l.id} value={l.id}>{l.lot_number} · {Number(l.quantity)} units{l.expiry_date ? " · " + l.expiry_date.slice(0, 10) : ""}</option>)}
           </select>
         </label>
-        <label className="block text-sm font-medium">Reservation
+        {!disposal && <label className="block text-sm font-medium">Reservation
           <select className="mt-1 block w-full border border-border p-2" value={form.reservation_id}
             onChange={e => change("reservation_id", e.target.value)}>
             <option value="">Use unreserved stock</option>
             {reservations.filter(r => Number(r.quantity) > Number(r.released_quantity)).map(r =>
               <option key={r.id} value={r.id}>{r.reference} · {r.reference_type} · {Math.round((Number(r.quantity) - Number(r.released_quantity)) * 10000) / 10000} remaining</option>)}
           </select>
-        </label>
-        {reservationPage * 25 < reservationTotal && <Button type="button" size="sm" variant="outline" disabled={busy}
+        </label>}
+        {!disposal && reservationPage * 25 < reservationTotal && <Button type="button" size="sm" variant="outline" disabled={busy}
           onClick={() => void moreReservations()}>Load more reservations</Button>}
         <Input label="Quantity" type="number" min="0.0001" step="0.0001" required value={form.quantity} onChange={e => change("quantity", e.target.value)} />
-        <Input label="Dispatch or issue reference" maxLength={200} required value={form.reference} onChange={e => change("reference", e.target.value)} />
-        <Input label="Issue reason" minLength={3} maxLength={2000} required value={form.reason} onChange={e => change("reason", e.target.value)} />
-        <Button type="submit" disabled={busy || !form.lot_id || !form.reference.trim() || form.reason.trim().length < 3}>Issue stock</Button>
+        <Input label={disposal ? "Disposal reference" : "Dispatch or issue reference"} maxLength={200} required value={form.reference} onChange={e => change("reference", e.target.value)} />
+        <Input label={disposal ? "Disposal reason" : "Issue reason"} minLength={3} maxLength={2000} required value={form.reason} onChange={e => change("reason", e.target.value)} />
+        {disposal && <label className="block text-sm font-medium">Disposal category
+          <select required className="mt-1 block w-full border border-border p-2" value={category}
+            onChange={e => { setCategory(e.target.value); request.current = ""; }}>
+            <option value="">Select a category</option>
+            {["expired", "damaged", "contaminated", "recalled", "other"].map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>}
+        {disposal && <label className="flex gap-2 text-sm"><input type="checkbox" required checked={disposed} onChange={e => setDisposed(e.target.checked)} />Physical disposal confirmed</label>}
+        <Button type="submit" disabled={busy || !form.lot_id || !form.reference.trim() || form.reason.trim().length < 3 || (disposal && (!disposed || !category))}>{disposal ? "Record disposal" : "Issue stock"}</Button>
       </form>
       <section className="space-y-2">
         <h3 className="font-semibold">Lot trace</h3>
@@ -132,7 +150,7 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
           <p>Supplier returns ({trace.return_count})</p>
           {trace.returns.map(r => <p key={r.id}>{r.return_number} · {Number(r.quantity)} units · {r.status}</p>)}
           <p>Outbound issues ({trace.issue_count})</p>
-          {trace.issues.map(i => <p key={i.id}>{i.reference} · {Number(i.quantity)} units · {i.reversed_at ? "Reversed" : "Issued"}</p>)}
+          {trace.issues.map(i => <p key={i.id}>{i.reference} · {Number(i.quantity)} units · {i.disposition === "disposal" ? "Disposed" : i.reversed_at ? "Reversed" : "Issued"}</p>)}
           <p>Warehouse transfers ({trace.transfer_count})</p>
           {trace.transfers.map(t => <p key={t.movement_id}>{t.reference || t.movement_id} · {Number(t.quantity)} units · {t.destination_lot_id ? "Received" : "In transit"}</p>)}
           {[trace.receipt_count, trace.allocation_count, trace.return_count, trace.issue_count, trace.transfer_count].some(n => n > 100) &&
@@ -143,10 +161,10 @@ export function InventoryLotIssues({ item, onClose, onChange }: {
         <h3 className="font-semibold">Issue history</h3>
         {history && !history.items.length && <p className="text-sm">No lot issues recorded.</p>}
         {history?.items.map(i => <article key={i.id} className="border border-border p-3 text-sm">
-          <p className="font-semibold">{i.lot_number} · {Number(i.quantity)} units · {i.reference}</p>
+          <p className="font-semibold">{i.disposition === "disposal" ? `Disposal (${i.disposal_category}) · ` : ""}{i.lot_number} · {Number(i.quantity)} units · {i.reference}</p>
           <p>{new Date(i.created_at).toLocaleString()} · {i.reason}</p>
           {i.reservation_reference && <p>Reservation · {i.reservation_reference}</p>}
-          {i.reversed_at ? <p>Reversed · {i.reversal_reason}</p> : reverseId === i.id ?
+          {i.disposition === "disposal" ? <p>Physical disposal recorded</p> : i.reversed_at ? <p>Reversed · {i.reversal_reason}</p> : reverseId === i.id ?
             <form className="mt-3 space-y-2" onSubmit={reverse}>
               <Input label="Reversal reason" minLength={3} maxLength={2000} required value={reverseReason} onChange={e => setReverseReason(e.target.value)} />
               <label className="flex gap-2"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Physical stock returned to this lot</label>

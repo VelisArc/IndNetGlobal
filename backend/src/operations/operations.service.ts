@@ -28,7 +28,7 @@ import { ShipmentIncident } from '../shipment/entities/shipment-incident.entity'
 import { Dispute } from '../dispute/entities/dispute.entity';
 import { InventoryItem, InventoryLot } from '../inventory/entities';
 import { Invoice } from '../payment/entities';
-import { NotificationService } from '../notifications/services/notification.service';
+import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
 import { Stocktake } from '../stock-control/entities/stocktake.entity';
 import { GeoLead, GeoListing } from '../geo/entities';
 import { ComplianceChecklist } from '../document/entities';
@@ -219,7 +219,7 @@ export class OperationsService {
     const task = await this.get(actor, id);
     const lotLink = task.resource_type === 'inventory_lot' && task.resource_id
       ? await this.resource(actor, 'inventory_lot', task.resource_id)
-          .then((lot) => `/workspace/inventory?lotItem=${(lot as InventoryLot).item_id}`)
+          .then((lot) => `/workspace/inventory?lotItem=${(lot as InventoryLot).item_id}&lot=${task.resource_id}`)
           .catch((error) => { if (error instanceof NotFoundException) return null; throw error; })
       : null;
     const dependency = task.blocked_by_id
@@ -430,33 +430,27 @@ export class OperationsService {
     return order;
   }
   private async notifyAssignment(
+    manager: EntityManager,
     actor: Actor,
     task: OperationTask,
     previous?: string,
-  ) {
+  ): Promise<StagedNotifications | undefined> {
     if (
       !task.assignee_id ||
       task.assignee_id === actor.id ||
       task.assignee_id === previous
     )
       return;
-    try {
-      await this.notifications.createNotification({
-        user_id: task.assignee_id,
+    return this.notifications.stageWorkspaceNotification(manager, this.org(actor), {
         type: 'operations_task_assigned',
         title: 'New operations task',
         body: task.title,
         priority: task.priority === 'critical' ? 'high' : 'normal',
-        action_data: {
+        metadata: {
           action: `/workspace/operations?task=${task.id}`,
           task_id: task.id,
         },
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Assignment notification failed for task ${task.id}: ${error instanceof Error ? error.message : 'unknown error'}`,
-      );
-    }
+      }, { userId: task.assignee_id });
   }
   async create(actor: Actor, dto: CreateTaskDto, sourceKey?: string) {
     if (!dto.title?.trim())
@@ -465,6 +459,7 @@ export class OperationsService {
       throw new BadRequestException(
         'Resource type and id must be provided together',
       );
+    const staged: StagedNotifications[] = [];
     const task = await this.db.transaction(async (manager) => {
       await this.lockWorkspace(actor, manager);
       if (sourceKey) {
@@ -510,12 +505,15 @@ export class OperationsService {
               : 'Task created',
           ),
         );
+      const notification = await this.notifyAssignment(manager, actor, saved);
+      if (notification) staged.push(notification);
       return saved;
     });
-    await this.notifyAssignment(actor, task);
+    await this.notifications.publishStaged(staged);
     return task;
   }
   async update(actor: Actor, id: string, dto: UpdateTaskDto) {
+    const staged: StagedNotifications[] = [];
     let previousAssignee: string;
     let assignmentChanged = false;
     const task = await this.db.transaction(async (manager) => {
@@ -632,10 +630,13 @@ export class OperationsService {
             changes,
           ),
         );
+      if (assignmentChanged) {
+        const notification = await this.notifyAssignment(manager, actor, next, previousAssignee);
+        if (notification) staged.push(notification);
+      }
       return this.get(actor, id, manager);
     });
-    if (assignmentChanged)
-      await this.notifyAssignment(actor, task, previousAssignee);
+    await this.notifications.publishStaged(staged);
     return task;
   }
   async events(actor: Actor, id: string, page = 1) {
@@ -672,7 +673,7 @@ export class OperationsService {
       title: `${expired ? 'Review expired' : 'Review expiring'} lot ${lot.lot_number}`.slice(0, 200),
       description: `${lot.item.sku} · ${Number(lot.quantity)} ${lot.item.unit_of_measure || 'units'} remaining; expiry ${expiry}. Review disposition and reservations.`,
       priority: expired ? 'critical' : 'high', due_at: new Date(`${expiry}T00:00:00.000Z`),
-      href: `/workspace/inventory?lotItem=${lot.item_id}`,
+      href: `/workspace/inventory?lotItem=${lot.item_id}&lot=${lot.id}`,
       source_key: `inventory_lot:${lot.id}:${expiry}:${expired ? 'expired' : 'expiring'}`,
     };
   }

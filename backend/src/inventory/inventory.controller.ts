@@ -354,6 +354,10 @@ export class InventoryController {
   issueLot(@Param('itemId', ParseUUIDPipe) itemId: string, @Req() req: any, @Body() body: any) {
     return this.lotIssues.issue(this.getOrgId(req), itemId, this.getActorId(req), body);
   }
+  @Post('items/:itemId/lot-disposals') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  disposeLot(@Param('itemId', ParseUUIDPipe) itemId: string, @Req() req: any, @Body() body: any) {
+    return this.lotIssues.dispose(this.getOrgId(req), itemId, this.getActorId(req), body);
+  }
   @Post('items/:itemId/lot-issues/:issueId/reverse') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   reverseLotIssue(@Param('itemId', ParseUUIDPipe) itemId: string, @Param('issueId', ParseUUIDPipe) issueId: string,
     @Req() req: any, @Body() body: any) {

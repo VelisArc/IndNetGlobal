@@ -12,7 +12,20 @@ expiry date and stage, so an upcoming task and a later expired escalation can
 be tracked independently. Repeated triage of the same stage reuses the task.
 Workspace ownership is checked when viewing or triaging a lot.
 
-Signals are advisory. Creating or completing a task does not change stock,
-reservations or lot disposition. Use the existing inventory workflows to review
-the physical stock and record any permitted movement. The lot issues dialog is
-available to inventory managers.
+Signals are advisory. Creating or completing a task does not change stock or
+reservations. The linked lot issues dialog opens the relevant item and selects
+the lot for trace review. Inventory managers can record physical disposal of
+unreserved stock, including expired lots, with a category, reference, reason,
+request UUID and explicit confirmation. Expiry disposal requires an expired lot.
+Stock, movement, audit and disposition evidence commit together. Disposal is
+irreversible through the issue reversal endpoint. Partial disposal leaves the
+remaining lot visible to expiry monitoring.
+
+Apply `LotDisposals20261227235000` before deploying. `POST
+/private/inventory/items/:itemId/lot-disposals` accepts `lot_id`, `quantity`,
+`reference`, `reason`, `client_request_id`, `disposal_category` and
+`physical_disposal_confirmed: true`. Categories are `expired`, `damaged`,
+`contaminated`, `recalled` and `other`. Reservations cannot be fulfilled by a
+disposal. Reuse the same UUID for an identical retry. Lot trace and issue history
+include the disposition. Movement records retain the existing lot-issue
+reference type and link to the categorized evidence.

@@ -76,6 +76,7 @@ export default function InventoryPage() {
   const canReserve = Boolean(user && ['org_admin', 'procurement_manager', 'owner', 'workspace_owner', 'super_admin'].includes(user.role));
   const [reservationItem, setReservationItem] = useState<{ id: string; name: string } | null>(null);
   const [lotItem, setLotItem] = useState<{ id: string; name: string } | null>(null);
+  const [linkedLot, setLinkedLot] = useState<string | undefined>();
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
   const openedLotLink = useRef(false);
@@ -122,10 +123,12 @@ export default function InventoryPage() {
 
   useEffect(() => {
     if (!canReserve || openedLotLink.current || !items.length) return;
-    const id = new URLSearchParams(window.location.search).get('lotItem');
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('lotItem');
     const item = items.find((entry) => entry.id === id);
     if (item) {
       openedLotLink.current = true;
+      setLinkedLot(params.get('lot') || undefined);
       setTab('items');
       setLotItem(item);
     }
@@ -604,8 +607,8 @@ export default function InventoryPage() {
       </Modal>
       {reservationItem && <InventoryReservations key={reservationItem.id} item={reservationItem}
         onClose={() => setReservationItem(null)} onChange={() => void fetchAll()} />}
-      {lotItem && <InventoryLotIssues key={lotItem.id} item={lotItem}
-        onClose={() => setLotItem(null)} onChange={() => void fetchAll()} />}
+      {lotItem && <InventoryLotIssues key={lotItem.id} item={lotItem} initialLotId={linkedLot}
+        onClose={() => { setLotItem(null); setLinkedLot(undefined); }} onChange={() => void fetchAll()} />}
       <BulkImportModal
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}

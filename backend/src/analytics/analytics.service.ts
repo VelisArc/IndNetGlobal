@@ -19,6 +19,7 @@ import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { Quote } from '../procurement/entities/quote.entity';
 import { QuoteRequest } from '../procurement/entities/quote-request.entity';
 import { Approval } from '../procurement/entities/approval.entity';
+import { serializeCsv } from '../utils/csv.util';
 
 @Injectable()
 export class AnalyticsService {
@@ -935,13 +936,15 @@ export class AnalyticsService {
     startDate?: Date,
     endDate?: Date,
   ): Promise<any> {
-    try {
+    if (!orgId) throw new BadRequestException('Workspace required');
       const start = startDate || new Date(Date.now() - 365 * 86400000);
       const end = endDate || new Date();
-      const validDims = dimensions.filter((d) =>
-        ['supplier', 'category', 'time', 'department', 'region'].includes(d),
-      );
-      if (validDims.length === 0) return { dimensions: [], data: [] };
+      const allowed = ['supplier', 'category', 'time', 'department', 'region'];
+      if (!Array.isArray(dimensions) || !dimensions.length || dimensions.some(d => !allowed.includes(d)))
+        throw new BadRequestException('Invalid spend dimensions');
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end)
+        throw new BadRequestException('Invalid spend period');
+      const validDims = [...new Set(dimensions)];
       // Select and GROUP BY must use identical expressions: PostgreSQL rejects
       // grouping by a COALESCE() that differs from the selected column.
       const expression = (d: string) => {
@@ -957,20 +960,22 @@ export class AnalyticsService {
       const groupList = validDims.map((d) => expression(d)).join(', ');
       const result = await this.runRawQuery(
         `SELECT ${selectList},
-                COUNT(*) as po_count,
+                po.currency as currency, COUNT(*) as po_count,
                 COALESCE(SUM(po.total_amount), 0) as total_spend,
                 COALESCE(AVG(po.total_amount), 0) as avg_spend
          FROM procurement_purchase_orders po
          WHERE po.organization_id = $1 AND po.created_at BETWEEN $2 AND $3
-         GROUP BY ${groupList}
-         ORDER BY total_spend DESC`,
+         GROUP BY po.currency, ${groupList}
+         ORDER BY po.currency, total_spend DESC, ${groupList}`,
         [orgId, start.toISOString(), end.toISOString()],
       );
-      return { dimensions: validDims, data: result };
-    } catch (err) {
-      this.logger.error(`Spend cube error: ${err.message}`);
-      return { dimensions, data: [] };
-    }
+      return { dimensions: validDims, start: start.toISOString(), end: end.toISOString(), data: result };
+  }
+
+  async exportSpendCube(orgId: string, dimensions: Parameters<AnalyticsService['getSpendCube']>[1], start?: Date, end?: Date) {
+    const cube = await this.getSpendCube(orgId, dimensions, start, end);
+    const keys = [...cube.dimensions, 'currency', 'po_count', 'total_spend', 'avg_spend'];
+    return serializeCsv(keys.map(key => ({ header: key, key })), cube.data);
   }
 
   // ============================================================

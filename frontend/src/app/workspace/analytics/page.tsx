@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
 import { ProcurementReports } from '@/components/procurement-reports';
+import { SpendCube } from '@/components/spend-cube';
 
 interface AnalyticsSummary {
   total_procurement_value: number;
@@ -110,6 +111,7 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-6">
       <Toaster position="top-right" />
+      <SpendCube />
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-text">Analytics Dashboard</h2>

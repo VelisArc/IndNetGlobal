@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -272,15 +273,40 @@ export class AnalyticsController {
 
   @Get('spend-cube')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
-  async getSpendCube(@Req() req: any, @Query('dimensions') dimensions: string) {
-    const dims = (dimensions || 'supplier,category').split(',') as (
+  async getSpendCube(@Req() req: any, @Query('dimensions') dimensions?: string,
+    @Query('start') start?: string, @Query('end') end?: string) {
+    const options = this.spendCubeOptions(dimensions, start, end);
+    return this.analyticsService.getSpendCube(req.user.organization_id, ...options);
+  }
+
+  @Get('spend-cube/export')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.FINANCE_VIEWER)
+  async exportSpendCube(@Req() req: any, @Res() res: Response, @Query('dimensions') dimensions?: string,
+    @Query('start') start?: string, @Query('end') end?: string) {
+    const content = await this.analyticsService.exportSpendCube(req.user.organization_id, ...this.spendCubeOptions(dimensions, start, end));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="spend-cube.csv"');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(content);
+  }
+
+  private spendCubeOptions(dimensions?: string, start?: string, end?: string) {
+    const dims = (dimensions || 'supplier,category').split(',').map(d => d.trim()) as (
       | 'supplier'
       | 'category'
       | 'time'
       | 'department'
       | 'region'
     )[];
-    return this.analyticsService.getSpendCube(req.user.organization_id, dims);
+    if (Boolean(start) !== Boolean(end)) throw new BadRequestException('Provide both start and end dates');
+    const parseDay = (value: string) => {
+      const date = new Date(value + 'T00:00:00.000Z');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value)
+        throw new BadRequestException('Invalid spend period date');
+      return date;
+    };
+    return [dims, start ? parseDay(start) : undefined,
+      end ? new Date(parseDay(end).getTime() + 86400000 - 1) : undefined] as const;
   }
 
   @Get('savings')

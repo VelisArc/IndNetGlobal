@@ -2149,6 +2149,55 @@
   "roles": "...adminRoles"
  },
  {
+  "file": "backend\\src\\geo\\geo-route-plan.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/geo/route-plans/stops",
+  "pub": false,
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\geo\\geo-route-plan.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/geo/route-plans/preview",
+  "pub": false,
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\geo\\geo-route-plan.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/geo/route-plans",
+  "pub": false,
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\geo\\geo-route-plan.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/geo/route-plans",
+  "pub": false,
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\geo\\geo-route-plan.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/geo/route-plans/:id",
+  "pub": false,
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\geo\\geo-route-plan.controller.ts",
+  "method": "PUT",
+  "path": "/api/v1/geo/route-plans/:id",
+  "pub": false,
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
+ },
+ {
+  "file": "backend\\src\\geo\\geo-route-plan.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/geo/route-plans/:id/archive",
+  "pub": false,
+  "roles": "Role.OWNER, Role.WORKSPACE_OWNER, Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.PLATFORM_ADMIN, Role.SUPER_ADMIN"
+ },
+ {
   "file": "backend\\src\\geo\\geo.controller.ts",
   "method": "GET",
   "path": "/api/v1/geo/hierarchy",

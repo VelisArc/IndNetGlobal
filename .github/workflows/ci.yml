@@ -110,6 +110,7 @@ jobs:
             test/po-automation.integration.cjs
             test/geo.integration.cjs
             test/geo-workflow.integration.cjs
+            test/geo-route-plans.integration.cjs
             test/inventory-reservations.integration.cjs
             test/gateway-refund.integration.cjs
             test/dispute-revisions.integration.cjs

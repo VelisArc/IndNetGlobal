@@ -250,3 +250,41 @@ export class GeoSavedSearch {
   @CreateDateColumn()
   created_at: Date;
 }
+
+
+export type GeoRoutePoint = { lat: number; lng: number };
+export type GeoRouteStop = GeoRoutePoint & { listing_id: string; title: string; location_name: string };
+export type GeoRouteSnapshot = {
+  origin: GeoRoutePoint; return_to_origin: boolean; stops: GeoRouteStop[];
+  distance_km: number; original_distance_km: number; method: 'haversine_2opt_v1';
+};
+
+@Entity('geo_route_plans')
+@Index('IDX_geo_route_plans_org_updated', ['organization_id', 'updated_at'])
+@Index('UQ_geo_route_plans_request', ['organization_id', 'client_request_id'], { unique: true })
+export class GeoRoutePlan {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column() organization_id: string;
+  @Column({ length: 36 }) client_request_id: string;
+  @Column({ length: 64 }) request_hash: string;
+  @Column({ length: 160 }) name: string;
+  @Column({ length: 20, default: 'active' }) status: string;
+  @Column({ type: 'simple-json' }) snapshot: GeoRouteSnapshot;
+  @Column({ default: 1 }) version: number;
+  @Column() created_by: string;
+  @Column() updated_by: string;
+  @CreateDateColumn() created_at: Date;
+  @UpdateDateColumn() updated_at: Date;
+}
+
+@Entity('geo_route_plan_events')
+@Index('IDX_geo_route_plan_events_history', ['plan_id', 'created_at'])
+@Index('UQ_geo_route_plan_events_version', ['plan_id', 'plan_version'], { unique: true })
+export class GeoRoutePlanEvent {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column('uuid') plan_id: string;
+  @Column() actor_id: string;
+  @Column({ length: 20 }) kind: string;
+  @Column() plan_version: number;
+  @CreateDateColumn() created_at: Date;
+}

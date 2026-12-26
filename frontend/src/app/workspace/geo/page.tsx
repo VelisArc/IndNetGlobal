@@ -18,6 +18,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { getAvatarGradient } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { WorkspaceGeoListings } from '@/components/geo-listing-directory';
+import { GeoRoutePlanner } from '@/components/geo-route-planner';
 import { GeoLeadInbox } from '@/components/geo-lead-inbox';
 import { GeoLocationExplorer } from '@/components/geo-location-explorer';
 
@@ -898,6 +899,7 @@ export default function WorkspaceGeoPage() {
           <h2 className="mt-1 text-lg font-bold text-slate-900">Listings and enquiries</h2>
           <p className="mt-1 text-sm text-slate-600">Manage published locations and follow up with interested buyers.</p>
         </div>
+        <GeoRoutePlanner />
         <WorkspaceGeoListings />
         <GeoLeadInbox />
       </section>}

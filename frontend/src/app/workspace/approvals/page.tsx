@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, ThumbsUp, ThumbsDown, Eye, FileText, Clock } from 'lucide-react';
 import { ApprovalPolicyManager } from '@/components/approval-policy-manager';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, getStatusBadge } from '@/components/ui/badge';
@@ -17,38 +17,52 @@ import type { Approval } from '@/lib/types';
 export default function ApprovalsPage() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<Approval | null>(null);
   const [approvalComment, setApprovalComment] = useState('');
   const [busy, setBusy] = useState(false);
+  const decisionInFlight = useRef(false);
+  const loadSequence = useRef(0);
 
-  const fetchApprovals = async () => {
-    try { const data = await apiGet<Approval[]>('/private/procurement/approvals'); setApprovals(data); }
-    catch { toast.error('Failed to load approvals'); }
-    finally { setLoading(false); }
-  };
+  const fetchApprovals = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const data = await apiGet<Approval[]>('/private/procurement/approvals');
+      if (!Array.isArray(data)) throw new Error('Invalid approvals response');
+      if (sequence === loadSequence.current) setApprovals(data);
+    } catch (error) {
+      if (sequence === loadSequence.current) setLoadError(apiErrorMessage(error, 'Failed to load approvals'));
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchApprovals();
-  }, []);
+  }, [fetchApprovals]);
 
   const decide = async (id: string, status: 'approved' | 'rejected', comment?: string) => {
-    if (busy) return;
+    if (decisionInFlight.current) return;
+    decisionInFlight.current = true;
     setBusy(true);
     try { const result = await apiPost<Approval>(`/private/procurement/approvals/${id}/decision`, { status, comment });
       toast.success(result.status === 'approved' || result.status === 'rejected' ? `Approval ${result.status}` : 'Approval vote recorded');
-      setSelected(null); setApprovalComment(''); fetchApprovals(); }
-    catch { toast.error('Failed to process decision'); }
-    finally { setBusy(false); }
+      setSelected(null); setApprovalComment(''); await fetchApprovals(); }
+    catch (error) { toast.error(apiErrorMessage(error, 'Failed to process decision')); }
+    finally { decisionInFlight.current = false; setBusy(false); }
   };
 
   const escalate = async (id: string) => {
-    if (busy || !approvalComment.trim()) return;
+    if (decisionInFlight.current || !approvalComment.trim()) return;
+    decisionInFlight.current = true;
     setBusy(true);
     try {
       await apiPost(`/private/procurement/approvals/${id}/escalate`, { reason: approvalComment.trim() });
       toast.success('Approval escalated'); setSelected(null); setApprovalComment(''); await fetchApprovals();
-    } catch { toast.error('Failed to escalate approval'); }
-    finally { setBusy(false); }
+    } catch (error) { toast.error(apiErrorMessage(error, 'Failed to escalate approval')); }
+    finally { decisionInFlight.current = false; setBusy(false); }
   };
 
   return (
@@ -68,6 +82,13 @@ export default function ApprovalsPage() {
 
       {loading ? (
         <div className="space-y-4">{[1, 2, 3].map((i) => (<Card key={i}><Skeleton variant="text" className="w-1/3 mb-3" /><Skeleton variant="text" className="w-1/2" /></Card>))}</div>
+      ) : loadError ? (
+        <Card>
+          <div role="alert" className="space-y-3">
+            <p className="text-sm text-text">{loadError}</p>
+            <Button variant="outline" onClick={() => void fetchApprovals()}>Retry loading approvals</Button>
+          </div>
+        </Card>
       ) : approvals.length === 0 ? (
         <EmptyState icon={<CheckCircle className="w-8 h-8 text-text-light" />} title="No pending approvals"
           description="All caught up! Approval requests will appear here." />

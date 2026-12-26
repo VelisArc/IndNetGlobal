@@ -37,7 +37,8 @@ describe('owner capability discovery', () => {
   });
   it('marks missing routes instead of treating them as available', () => {
     const discovery = { getControllers: () => [{ metatype: ExampleController }] };
-    const result = new OwnerCapabilitiesService(discovery as any).getRegister();
+    const auth = { describePlatformKeyAccess: () => ({ mode: 'unavailable', scope: null }) };
+    const result = new OwnerCapabilitiesService(discovery as any, auth as any).getRegister();
     expect(result.pages.flatMap(page => page.routes).some(route => !route.registered)).toBe(true);
   });
   it('has unique page paths and nonempty route lists', () => {

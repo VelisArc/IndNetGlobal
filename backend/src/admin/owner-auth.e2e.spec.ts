@@ -1,6 +1,7 @@
 import 'reflect-metadata';
+import { createHash } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { DiscoveryModule } from '@nestjs/core';
+import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -23,12 +24,21 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { MetricsService } from '../observability/metrics.service';
 import { JobHealthService } from '../observability/job-health.service';
+import { PlatformApiKeysController } from '../auth/api-keys.controller';
+import { ApiKeyService } from '../auth/services/api-key.service';
 
 describe('owner API authentication', () => {
   let app: INestApplication;
   let jwt: JwtService;
   const users: Record<string, any> = {};
   const org = { id: 'org-test', status: 'active', type: 'company' };
+  const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+  const keys: Record<string, any> = {
+    [hash('owner-read')]: { id: 'key-1', owner_user_id: 'owner', key_scope: 'platform', scopes: ['analytics:read', 'configuration:read'] },
+    [hash('support-read')]: { id: 'key-2', owner_user_id: 'platform_support', key_scope: 'platform', scopes: ['analytics:read', 'configuration:read'] },
+    [hash('workspace-read')]: { id: 'key-3', owner_user_id: 'org_admin', organization_id: org.id, key_scope: 'workspace', scopes: ['analytics:read'] },
+    [hash('revoked')]: { id: 'key-4', owner_user_id: 'owner', key_scope: 'platform', revoked_at: new Date(), scopes: ['analytics:read'] },
+  };
   for (const role of ['owner', 'platform_admin', 'platform_support', 'platform_viewer', 'org_admin']) {
     users[role] = { id: role, email: role + '@example.test', role, status: 'active',
       organization_id: org.id, organization: org, credential_version: 2 };
@@ -37,17 +47,26 @@ describe('owner API authentication', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [DiscoveryModule, JwtModule.register({ secret: appConfig.jwtSecret })],
-      controllers: [OwnerCapabilitiesController, AdminController],
+      controllers: [OwnerCapabilitiesController, AdminController, PlatformApiKeysController],
       providers: [
         JwtAuthGuard, RolesGuard, OrgScopeGuard, JwtUtil, OwnerCapabilitiesService, OwnerActionCenterService,
+        { provide: APP_GUARD, useExisting: JwtAuthGuard },
         { provide: AdminService, useValue: { getOverview: async () => ({ stats: { users: { total: 5 } } }) } },
         { provide: MetricsService, useValue: {} },
         { provide: JobHealthService, useValue: {} },
+        { provide: ApiKeyService, useValue: { list: async () => [] } },
         { provide: SessionService, useValue: { validateSession: async () => true } },
         { provide: getRepositoryToken(User), useValue: { findOne: async ({ where }: any) => users[where.id] || null } },
         { provide: getRepositoryToken(Organization), useValue: { findOne: async () => org } },
         { provide: getRepositoryToken(CompanyProfile), useValue: { findOne: async () => null } },
-        { provide: getRepositoryToken(ApiKey), useValue: {} },
+        { provide: getRepositoryToken(ApiKey), useValue: {
+          createQueryBuilder: () => {
+            let keyHash = '';
+            return { addSelect() { return this; }, where(_sql: string, params: any) { keyHash = params.hash; return this; },
+              getOne: async () => keys[keyHash] || null };
+          },
+          update: async () => undefined,
+        } },
         { provide: DataSource, useValue: { getRepository: () => ({
           createQueryBuilder: () => ({ where: () => ({ getCount: async () => 2 }) }),
         }) } },
@@ -95,5 +114,27 @@ describe('owner API authentication', () => {
     expect(viewer.body.action_center).toEqual([]);
     await request(app.getHttpServer()).get(url)
       .set('Authorization', 'Bearer ' + token('org_admin')).expect(403);
+  });
+
+  it('enforces key scope, current role, revocation and session-only key management over HTTP', async () => {
+    const server = request(app.getHttpServer());
+    const url = '/api/v1/private/admin/action-center';
+    await server.get(url).set('x-api-key', 'owner-read').expect(200);
+    await server.get(url).set('x-api-key', 'support-read').expect(200);
+    await server.get('/api/v1/private/admin/capabilities').set('x-api-key', 'support-read').expect(403);
+    await server.get(url).set('x-api-key', 'workspace-read').expect(403);
+    await server.get(url).set('x-api-key', 'revoked').expect(401);
+    await server.get(url).set('x-api-key', 'unknown').expect(401);
+    await server.get('/api/v1/private/admin/payments').set('x-api-key', 'owner-read').expect(403);
+    const role = users.owner.role;
+    try {
+      users.owner.role = 'org_admin';
+      await server.get(url).set('x-api-key', 'owner-read').expect(403);
+    } finally {
+      users.owner.role = role;
+    }
+    await server.get(url).set('x-api-key', 'owner-read').set('Authorization', 'Bearer ' + token('owner')).expect(401);
+    await server.get('/api/v1/private/admin/api-keys').set('x-api-key', 'owner-read').expect(403);
+    await server.get('/api/v1/private/admin/api-keys').set('Authorization', 'Bearer ' + token('owner')).expect(200);
   });
 });

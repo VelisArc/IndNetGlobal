@@ -1,9 +1,8 @@
 // Exercise dual approvals against an isolated transactional database.
 require('reflect-metadata');
 const assert = require('node:assert/strict');
-const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { DataSource } = require('typeorm');
+const { openIsolatedDatabase } = require('./support/isolated-database.cjs');
 const { ProcurementService } = require('../dist/procurement/procurement.service');
 const { Approval } = require('../dist/procurement/entities/approval.entity');
 const { ApprovalPolicy } = require('../dist/procurement/entities/approval-policy.entity');
@@ -11,9 +10,7 @@ const { PurchaseOrder } = require('../dist/procurement/entities/purchase-order.e
 const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
 
 (async () => {
-  const db = new DataSource({ type: 'better-sqlite3', database: ':memory:',
-    entities: [join(__dirname, '../dist/**/entities/*.js')], synchronize: true });
-  await db.initialize();
+  const { db, close } = await openIsolatedDatabase({ prefix: 'approval_policy' });
   try {
     const org = randomUUID();
     const policy = await db.getRepository(ApprovalPolicy).save({ organization_id: org, name: 'Dual',
@@ -55,6 +52,19 @@ const { AuditLog } = require('../dist/audit/entities/audit-log.entity');
     await assert.rejects(service.decideApproval(org, single.id, { status: 'approved' }, 'requester'));
     assert.equal((await service.decideApproval(org, single.id, { status: 'approved' }, 'reviewer-1')).status, 'approved');
     assert.equal((await db.getRepository(PurchaseOrder).findOneByOrFail({ id: singlePo.id })).status, 'pending_acknowledgement');
-    console.log('PASS dual approval: separation of duties, tenant isolation, duplicate prevention and release');
-  } finally { await db.destroy(); }
+    if (db.options.type === 'postgres') {
+      const concurrentPo = await db.getRepository(PurchaseOrder).save({ organization_id: org, po_number: 'PO-CONCURRENT',
+        status: 'pending_approval', total_amount: 200, currency: 'INR', supplier_id: randomUUID() });
+      const concurrent = await db.getRepository(Approval).save({ organization_id: org, resource_type: 'purchase_order',
+        resource_id: concurrentPo.id, policy_id: policy.id, requested_by_user_id: 'requester', status: 'pending',
+        metadata: { required_approvers: 2 } });
+      await Promise.all(['reviewer-1', 'reviewer-2'].map(actor =>
+        service.decideApproval(org, concurrent.id, { status: 'approved' }, actor)));
+      const final = await db.getRepository(Approval).findOneByOrFail({ id: concurrent.id });
+      assert.equal(final.status, 'approved');
+      assert.equal(final.metadata.approval_votes.length, 2);
+      assert.equal((await db.getRepository(PurchaseOrder).findOneByOrFail({ id: concurrentPo.id })).status, 'pending_acknowledgement');
+    }
+    console.log('PASS purchase order approvals (' + db.options.type + '): separation of duties, tenant isolation and atomic release');
+  } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

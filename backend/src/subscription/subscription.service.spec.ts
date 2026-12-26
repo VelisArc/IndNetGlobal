@@ -16,7 +16,8 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
     process.env.RAZORPAY_WEBHOOK_SECRET = 'test-secret';
     webhookRepo = {
       insert: jest.fn().mockResolvedValue({}),
-      update: jest.fn().mockResolvedValue({}),
+      findOneBy: jest.fn().mockResolvedValue({ status: 'processed' }),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
       delete: jest.fn().mockResolvedValue({}),
     };
     subRepo = { findOne: jest.fn().mockResolvedValue(null) };
@@ -61,7 +62,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
     await service.handleRazorpayWebhook(payload, 'sig', 'evt-new');
 
     expect(webhookRepo.update).toHaveBeenCalledWith(
-      { event_id: 'evt-new' },
+      { id: expect.any(String), status: 'processing' },
       expect.objectContaining({ status: 'processed' }),
     );
   });
@@ -96,7 +97,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
       service.handleRazorpayWebhook(captured, 'sig', 'evt-retry'),
     ).rejects.toThrow('database down');
 
-    expect(webhookRepo.delete).toHaveBeenCalledWith({ event_id: 'evt-retry' });
+    expect(webhookRepo.delete).toHaveBeenCalledWith({ id: expect.any(String), status: 'processing' });
   });
 
   describe('PayU webhook idempotency & processing', () => {
@@ -143,7 +144,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
         undefined,
       );
       expect(webhookRepo.update).toHaveBeenCalledWith(
-        { event_id: 'payu:payu_999:success' },
+        { id: expect.any(String), status: 'processing' },
         expect.objectContaining({ status: 'processed' }),
       );
     });
@@ -192,7 +193,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
       });
       expect(activate).not.toHaveBeenCalled();
       expect(webhookRepo.update).toHaveBeenCalledWith(
-        { event_id: 'payu:payu_amount:success' },
+        { id: expect.any(String), status: 'processing' },
         expect.objectContaining({ status: 'rejected' }),
       );
       expect(auditService.log).toHaveBeenCalledWith(
@@ -247,7 +248,7 @@ describe('SubscriptionService Razorpay webhook idempotency', () => {
         expect.objectContaining({ amount: 2999, amount_subunits: 299900 }),
       );
       expect(webhookRepo.update).toHaveBeenCalledWith(
-        { event_id: 'payu:payu_ok:success' },
+        { id: expect.any(String), status: 'processing' },
         expect.objectContaining({ status: 'processed' }),
       );
     });
@@ -452,7 +453,8 @@ describe('SubscriptionService PayU browser verification', () => {
     process.env.PAYU_MERCHANT_SALT = 'test-salt';
     webhookRepo = {
       insert: jest.fn().mockResolvedValue({}),
-      update: jest.fn().mockResolvedValue({}),
+      findOneBy: jest.fn().mockResolvedValue({ status: 'processed' }),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
       delete: jest.fn().mockResolvedValue({}),
     };
     gateway = {

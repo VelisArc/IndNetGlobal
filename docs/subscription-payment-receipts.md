@@ -23,3 +23,14 @@ Run `node test/subscription-payments.integration.cjs` after the backend build.
 The isolated PostgreSQL mode also exercises concurrent activation and database
 immutability. The default SQLite run covers replay, tenant isolation and
 transaction rollback.
+
+# Webhook recovery
+
+Verified Razorpay and PayU callbacks share a durable receipt claim. A duplicate
+of a completed or rejected event returns its recorded outcome. An active claim
+returns HTTP 503 so the provider can retry. Claims older than 15 minutes can be
+replaced on a subsequent delivery. Completion and cleanup are scoped to the
+claim's row ID, so a late attempt cannot overwrite a replacement. Subscription
+activation has its own transactional payment receipt and remains idempotent.
+Recovery requires another provider delivery or, for PayU, a verified browser
+return. Monitor provider retry limits when investigating prolonged outages.

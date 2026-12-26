@@ -17,6 +17,7 @@ import {
 } from './entities/subscription.entity';
 import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { RazorpayWebhookEvent } from './entities/razorpay-webhook-event.entity';
+import { claimWebhookReceipt, completeWebhookReceipt } from './webhook-receipt';
 import { SubscriptionPayment } from './entities/subscription-payment.entity';
 import { AuditService } from '../audit/audit.service';
 import { PaymentGatewayService } from '../payment/payment-gateway.service';
@@ -1404,20 +1405,13 @@ export class SubscriptionService implements OnModuleInit {
     )
       .trim()
       .slice(0, 200);
-    try {
-      await this.webhookEventRepo.insert({
-        event_id: eventKey,
-        event_type: payload?.event || null,
-        order_id: orderId || null,
-        payment_id: payment?.id || null,
-        status: 'processing',
-      });
-    } catch (error) {
-      if ((error as { code?: string })?.code === '23505') {
-        return { received: true };
-      }
-      throw error;
-    }
+    const receipt = await claimWebhookReceipt(this.webhookEventRepo, {
+      event_id: eventKey,
+      event_type: payload?.event || null,
+      order_id: orderId || null,
+      payment_id: payment?.id || null,
+    });
+    if ('duplicate' in receipt) return { received: true };
 
     try {
       if (payload?.event === 'payment.captured' && orgId && orderId) {
@@ -1461,13 +1455,10 @@ export class SubscriptionService implements OnModuleInit {
         });
       }
 
-      await this.webhookEventRepo.update(
-        { event_id: eventKey },
-        { status: 'processed', processed_at: new Date() },
-      );
+      await completeWebhookReceipt(this.webhookEventRepo, receipt.id, 'processed');
     } catch (error) {
       await this.webhookEventRepo
-        .delete({ event_id: eventKey })
+        .delete({ id: receipt.id, status: 'processing' })
         .catch(() => undefined);
       throw error;
     }
@@ -1711,19 +1702,16 @@ export class SubscriptionService implements OnModuleInit {
 
     // Durable idempotency receipt
     const eventKey = `payu:${paymentId || orderId}:${status}`.slice(0, 200);
-    try {
-      await this.webhookEventRepo.insert({
-        event_id: eventKey,
-        event_type: `payu.payment.${status}`,
-        order_id: orderId || null,
-        payment_id: paymentId || null,
-        status: 'processing',
-      });
-    } catch (error) {
-      if ((error as { code?: string })?.code === '23505') {
-        return { status: 'success', message: 'Event already processed' };
-      }
-      throw error;
+    const receipt = await claimWebhookReceipt(this.webhookEventRepo, {
+      event_id: eventKey,
+      event_type: `payu.payment.${status}`,
+      order_id: orderId || null,
+      payment_id: paymentId || null,
+    });
+    if ('duplicate' in receipt) {
+      return receipt.duplicate === 'rejected'
+        ? { status: 'rejected', message: 'PayU amount does not match the pending payment' }
+        : { status: 'success', message: 'Event already processed' };
     }
 
     try {
@@ -1765,10 +1753,7 @@ export class SubscriptionService implements OnModuleInit {
                   expected_amount: pendingPayment.amount,
                 },
               });
-              await this.webhookEventRepo.update(
-                { event_id: eventKey },
-                { status: 'rejected', processed_at: new Date() },
-              );
+              await completeWebhookReceipt(this.webhookEventRepo, receipt.id, 'rejected');
               // A distinct status so the browser-return handler never reports
               // `payment=success` for a rejected (amount-mismatched) payment.
               return {
@@ -1820,13 +1805,10 @@ export class SubscriptionService implements OnModuleInit {
         });
       }
 
-      await this.webhookEventRepo.update(
-        { event_id: eventKey },
-        { status: 'processed', processed_at: new Date() },
-      );
+      await completeWebhookReceipt(this.webhookEventRepo, receipt.id, 'processed');
     } catch (error) {
       await this.webhookEventRepo
-        .delete({ event_id: eventKey })
+        .delete({ id: receipt.id, status: 'processing' })
         .catch(() => undefined);
       throw error;
     }

@@ -6,6 +6,8 @@ const { Subscription } = require('../dist/subscription/entities/subscription.ent
 const { Organization } = require('../dist/iam/entities/organization.entity');
 const { SubscriptionPayment } = require('../dist/subscription/entities/subscription-payment.entity');
 const { SubscriptionService } = require('../dist/subscription/subscription.service');
+const { RazorpayWebhookEvent } = require('../dist/subscription/entities/razorpay-webhook-event.entity');
+const { claimWebhookReceipt, completeWebhookReceipt } = require('../dist/subscription/webhook-receipt');
 const { SubscriptionPayments20261227210000 } = require('../dist/migrations/20261227210000-SubscriptionPayments');
 
 (async () => {
@@ -13,6 +15,16 @@ const { SubscriptionPayments20261227210000 } = require('../dist/migrations/20261
     prefix: 'sub_pay_test', migrations: [SubscriptionPayments20261227210000],
   });
   try {
+    const webhookRepo = db.getRepository(RazorpayWebhookEvent);
+    const event = { event_id: 'test:recovery', event_type: 'payment.captured', order_id: 'order', payment_id: 'pay' };
+    const firstClaim = await claimWebhookReceipt(webhookRepo, event);
+    await assert.rejects(claimWebhookReceipt(webhookRepo, event), error => error.status === 503);
+    await webhookRepo.update(firstClaim.id, { received_at: new Date(0) });
+    const recovered = await claimWebhookReceipt(webhookRepo, event);
+    assert.notEqual(recovered.id, firstClaim.id);
+    await assert.rejects(completeWebhookReceipt(webhookRepo, firstClaim.id, 'processed'), error => error.status === 503);
+    await completeWebhookReceipt(webhookRepo, recovered.id, 'processed');
+    assert.deepEqual(await claimWebhookReceipt(webhookRepo, event), { duplicate: 'processed' });
     const repo = db.getRepository(Subscription);
     const receipts = db.getRepository(SubscriptionPayment);
     const org = randomUUID(), otherOrg = randomUUID();

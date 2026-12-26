@@ -33,6 +33,9 @@ exports.openIsolatedDatabase = async function ({ prefix, migrations = [], extraE
         throw new Error('Use an explicitly configured disposable PostgreSQL database');
       connection = {
         type: 'postgres',
+        // Each isolated schema supplies its own UUID default. Avoid attempting
+        // database-wide extension installation from the test search path.
+        installExtensions: false,
         url,
         host: url ? undefined : env.DB_HOST || 'localhost',
         port: Number(env.DB_PORT || 5432),

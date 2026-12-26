@@ -202,7 +202,16 @@ export default function AdminUsersPage() {
       <AdminPageHeader
         title="Users"
         description="Review platform users and account status. Each company manages its own members’ workspace roles."
-        action={<div className="flex gap-2">
+        action={<div className="flex flex-wrap gap-2">
+          <Button
+            variant={status === 'deleted' ? 'primary' : 'outline'}
+            size="sm"
+            onClick={() => setStatus((cur) => (cur === 'deleted' ? '' : 'deleted'))}
+            leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+            className="!rounded-none"
+          >
+            {status === 'deleted' ? 'Showing Recovery Queue' : '180d Recovery Queue'}
+          </Button>
           <Button variant="outline" size="sm" onClick={() => void exportUsers()} disabled={exporting} leftIcon={<Download className="h-3.5 w-3.5" />} className="!rounded-none">
             {exporting ? 'Exporting…' : 'Export CSV'}
           </Button>

@@ -144,6 +144,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let message = 'Internal server error';
     let error = 'InternalServerError';
     let code: string | undefined;
+    let extra: Record<string, unknown> = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -158,6 +159,29 @@ export class AllExceptionsFilter implements ExceptionFilter {
         // client route the person instead of parsing prose.
         if (typeof (exResponse as any).code === 'string') {
           code = (exResponse as any).code;
+        }
+        // Preserve safe account lifecycle metadata so the login screen can
+        // route deactivated users (<=30d) to OTP reactivation and block
+        // post-30d deleted users with their support recovery deadline.
+        if (
+          status < 500 &&
+          code &&
+          ['ACCOUNT_DEACTIVATED', 'ACCOUNT_DELETED', 'ACCOUNT_DEACTIVATED_BY_ADMIN'].includes(code)
+        ) {
+          const allowedKeys = [
+            'can_self_reactivate',
+            'email',
+            'deletion_requested_at',
+            'scheduled_deletion_at',
+            'deletion_applied_at',
+            'permanent_purge_at',
+            'requires_2fa',
+          ] as const;
+          for (const key of allowedKeys) {
+            if ((exResponse as any)[key] !== undefined) {
+              extra[key] = (exResponse as any)[key];
+            }
+          }
         }
       }
 
@@ -238,13 +262,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
         error = 'InternalServerError';
       }
     }
-    if (Number(status) >= 500) code = undefined;
+    if (Number(status) >= 500) {
+      code = undefined;
+      extra = {};
+    }
 
     response.status(status).json({
       statusCode: status,
       error,
       message,
       ...(code ? { code } : {}),
+      ...extra,
       timestamp: new Date().toISOString(),
       path: safePath,
       method: request.method,

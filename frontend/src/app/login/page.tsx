@@ -221,22 +221,42 @@ export default function LoginPage() {
       router.replace('/workspace');
     } catch (err: any) {
       const payload = err?.response?.data;
-      if (payload?.code === 'ACCOUNT_DEACTIVATED' && payload?.can_self_reactivate) {
+      if (payload?.code === 'ACCOUNT_DEACTIVATED') {
+        const deadlineMs = payload?.scheduled_deletion_at
+          ? new Date(payload.scheduled_deletion_at).getTime()
+          : NaN;
+        const withinGracePeriod =
+          payload?.can_self_reactivate !== false &&
+          !Number.isNaN(deadlineMs) &&
+          deadlineMs > Date.now();
         clearError();
         setDeactivatedBanner(false);
-        setReactivation({
-          email: data.email.trim().toLowerCase(),
-          password: data.password,
-          scheduledDeletionAt: payload.scheduled_deletion_at,
-          permanentPurgeAt: payload.permanent_purge_at,
-          requires2FA: Boolean(payload.requires_2fa),
-          otpSent: false,
-          maskedEmail: data.email.trim().toLowerCase(),
-          otp: '',
-          mfaToken: '',
-          resendCooldown: 0,
-          busy: false,
-          error: '',
+        if (withinGracePeriod) {
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', '/login?mode=reactivate');
+          }
+          setReactivation({
+            email: (payload.email || data.email).trim().toLowerCase(),
+            password: data.password,
+            scheduledDeletionAt: payload.scheduled_deletion_at,
+            permanentPurgeAt: payload.permanent_purge_at,
+            requires2FA: Boolean(payload.requires_2fa),
+            otpSent: false,
+            maskedEmail: (payload.email || data.email).trim().toLowerCase(),
+            otp: '',
+            mfaToken: '',
+            resendCooldown: 0,
+            busy: false,
+            error: '',
+          });
+          return;
+        }
+        setBlockedNotice({
+          code: 'ACCOUNT_DELETED',
+          message:
+            'Account deletion has been applied after the 30-day deactivation window. Contact Customer Support to restore your account within the 180-day retention period.',
+          deletionAppliedAt: payload?.scheduled_deletion_at || null,
+          permanentPurgeAt: payload?.permanent_purge_at || null,
         });
         return;
       }
@@ -379,7 +399,12 @@ export default function LoginPage() {
 
           <button
             type="button"
-            onClick={() => setReactivation(null)}
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                window.history.replaceState(null, '', '/login');
+              }
+              setReactivation(null);
+            }}
             className="flex w-full items-center justify-center gap-1.5 pt-2 text-xs font-semibold text-slate-600 hover:text-slate-900"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Sign In

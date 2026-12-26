@@ -26,12 +26,18 @@ import { Organization } from '../iam/entities/organization.entity';
 import { AuditModule } from '../audit/audit.module';
 import { PublicProfileModule } from '../public-profile/public-profile.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { JobHealthModule } from '../observability/job-health.module';
+import { PoAutomationJob } from './entities/po-automation-job.entity';
+import { PoAutomationService } from './po-automation.service';
+import { PoAutomationWorker } from './po-automation.worker';
+import { PoAutomationController } from './po-automation.controller';
 
 @Module({
   imports: [
     AuditModule,
     PublicProfileModule,
     NotificationsModule,
+    JobHealthModule,
     TypeOrmModule.forFeature([
       Blueprint,
       BlueprintItem,
@@ -44,6 +50,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
       ApprovalPolicy,
       ApprovalStep,
       PurchaseOrder,
+      PoAutomationJob,
       OrderItem,
       Shipment,
       ShipmentItem,
@@ -56,8 +63,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
       Organization,
     ]),
   ],
-  controllers: [ProcurementController],
-  providers: [ProcurementService],
+  controllers: [ProcurementController, PoAutomationController],
+  providers: [ProcurementService, PoAutomationService, PoAutomationWorker],
   exports: [ProcurementService],
 })
 export class ProcurementModule {}

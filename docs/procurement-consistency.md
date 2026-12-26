@@ -39,3 +39,23 @@ GROUP BY inquiry_id HAVING count(*) > 1;
 
 Run migrations before serving the updated application. Existing POs created
 before this change may require a separate review for missing approval requests.
+
+## Purchase order automation
+
+The platform flag `instant_po_generation` is disabled by default. A platform
+operator can enable it in the feature flag console after reviewing workspace
+approval policies. Existing advisory settings are migrated to disabled.
+Enabling the flag affects newly accepted quotes across the platform.
+Manual PO creation remains available.
+
+Quote acceptance and creation of the automation job share a transaction.
+The worker uses the existing PO creation workflow, including approval policy
+routing and supplier notifications. It checks the buyer's current workspace
+permission before creating a new PO. A unique quote key prevents duplicate
+orders when a worker restarts or a buyer creates the PO manually.
+
+The Orders workspace shows job status and permits authorized buyers to retry
+failed jobs. Transient failures are retried up to five times with increasing
+delays. Turning the flag off pauses queued work. Re-enabling it resumes
+outstanding jobs. Failed jobs require an explicit retry. The platform
+monitoring view includes the worker's scheduled-job health.

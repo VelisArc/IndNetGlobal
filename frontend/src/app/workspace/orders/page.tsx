@@ -19,6 +19,7 @@ import { Toaster, toast } from 'sonner';
 import type { PurchaseOrder } from '@/lib/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { PurchaseInvoiceForm } from '@/components/purchase-invoice-form';
+import { PoAutomationPanel } from '@/components/po-automation-panel';
 
 type MatchResult = {
   matched: boolean;
@@ -168,6 +169,7 @@ export default function OrdersPage() {
   return (
     <div className="space-y-6">
       <Toaster position="top-right" />
+      {canRecordInvoice && <PoAutomationPanel />}
       <ConfirmationDialog
         isOpen={!!confirmCancelPONumber}
         onClose={() => setConfirmCancelPONumber(null)}

@@ -5,6 +5,7 @@ import {
   ConflictException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Repository, DataSource, EntityManager, In, Not } from 'typeorm';
@@ -48,6 +49,8 @@ import { CostCenter } from './entities/cost-center.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { SupplierBlacklist } from './entities/supplier-blacklist.entity';
 import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
+import { PlatformFlagsService } from '../platform-flags/platform-flags.service';
+import { PoAutomationJob } from './entities/po-automation-job.entity';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { Organization } from '../iam/entities/organization.entity';
 import { User } from '../iam/entities/user.entity';
@@ -249,6 +252,7 @@ export class ProcurementService {
     private readonly organizationRepo: Repository<Organization>,
     private readonly auditService: AuditService,
     private readonly notificationService: NotificationService,
+    @Optional() private readonly flags?: PlatformFlagsService,
   ) {}
 
   // ============================================================
@@ -1141,6 +1145,12 @@ export class ProcurementService {
       }
       quote.status = 'accepted';
       const saved = await quotes.save(quote);
+      if (await this.flags?.isEnforcedEnabled('instant_po_generation', manager)) {
+        if (!actorId) throw new ForbiddenException('An authenticated buyer is required for automatic ordering');
+        await manager.getRepository(PoAutomationJob).save({
+          organization_id: orgId, quote_id: quote.id, actor_id: actorId, status: 'pending',
+        });
+      }
       if (request) {
         request.status = 'awarded';
         await manager.getRepository(QuoteRequest).save(request);

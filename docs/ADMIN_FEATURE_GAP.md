@@ -42,8 +42,8 @@ Owner decisions that remain in force:
 2. **Feature flags** are persisted in `platform_feature_flags` and cached for 15
    seconds per instance. Enforced flags gate registration, email-verification
    login, direct messaging, RFQ blueprints, geo radius search, the AI assistant and
-   maintenance mode. Advisory flags (`instant_po_generation`) document intent only
-   and are labelled as such in the console.
+   maintenance mode. Automatic PO generation is opt-in and uses the purchase
+   order approval workflow. See [procurement consistency](procurement-consistency.md).
 3. **Chat moderation** accepts partner reports from the chat header; reports are
    stored in `chat_reports` with reporter/reported organisation, conversation,
    optional message id, reason and details. Duplicate pending reports are rejected.

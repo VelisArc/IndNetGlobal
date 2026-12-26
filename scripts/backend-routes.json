@@ -4011,6 +4011,20 @@
   "roles": ""
  },
  {
+  "file": "backend\\src\\procurement\\po-automation.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/procurement/po-automation",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\procurement\\po-automation.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/procurement/po-automation/:id/retry",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
   "file": "backend\\src\\procurement\\procurement.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/procurement/blueprints",

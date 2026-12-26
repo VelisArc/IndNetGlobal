@@ -3,9 +3,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { PlatformFeatureFlag } from './entities/platform-feature-flag.entity';
 
 export interface FeatureFlagDefault {
@@ -53,10 +54,10 @@ export const FEATURE_FLAG_DEFAULTS: FeatureFlagDefault[] = [
     key: 'instant_po_generation',
     label: 'Automatic Purchase Order Generation',
     description:
-      'Instantly generate standard Purchase Orders upon buyer quotation acceptance. Advisory flag: no automatic generator is wired yet.',
+      'Generate purchase orders after quote acceptance through the approval workflow.',
     category: 'Procurement',
-    enabled: true,
-    enforced: false,
+    enabled: false,
+    enforced: true,
   },
   {
     key: 'rfq_attachments',
@@ -165,6 +166,18 @@ export class PlatformFlagsService {
       expiresAt: Date.now() + this.cacheTtlMs,
     });
     return value;
+  }
+
+  /** Financial automation must be explicitly enabled in the persisted flag. */
+  async isEnforcedEnabled(key: string, manager?: EntityManager): Promise<boolean> {
+    try {
+      const repo = manager ? manager.getRepository(PlatformFeatureFlag) : this.repo;
+      const row = await repo.findOne({ where: { key }, select: ['enabled', 'enforced'] });
+      return row?.enabled === true && row.enforced === true;
+    } catch {
+      this.logger.warn(`Could not verify enforced feature flag ` + key);
+      throw new ServiceUnavailableException('Could not verify purchase order automation settings');
+    }
   }
 
   async list(): Promise<PlatformFeatureFlag[]> {

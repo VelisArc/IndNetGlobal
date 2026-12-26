@@ -104,6 +104,7 @@ jobs:
             test/api-key-rotation.integration.cjs
             test/notification-delivery-history.integration.cjs
             test/notification-queue.integration.cjs
+            test/po-automation.integration.cjs
             test/geo.integration.cjs
             test/geo-workflow.integration.cjs
             test/inventory-reservations.integration.cjs

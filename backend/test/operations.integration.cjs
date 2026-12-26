@@ -13,6 +13,9 @@ const {
   OperationTask,
 } = require('../dist/operations/entities/operation-task.entity');
 const { Organization } = require('../dist/iam/entities/organization.entity');
+const { Product } = require('../dist/catalog/entities/product.entity');
+const { ProductVariant } = require('../dist/catalog/entities/product-variant.entity');
+const { VariantStockEvent } = require('../dist/catalog/entities/variant-stock-event.entity');
 const { User } = require('../dist/iam/entities/user.entity');
 const {
   Notification,
@@ -188,6 +191,23 @@ const { GeoEntity, GeoListing, GeoLead } = require('../dist/geo/entities');
       resource_id: stock.id,
     });
     assert.equal(followup.id, repeated.id);
+    const listingProduct = await db.getRepository(Product).save({ organization_id: org.id, name: 'Catalog steel',
+      status: 'active', visibility: 'public', base_price: 100 });
+    const variant = await db.getRepository(ProductVariant).save({ product_id: listingProduct.id,
+      name: 'Large', sku: 'STOCK-DRIFT', price: 100, stock_quantity: 3 });
+    await db.getRepository(VariantStockEvent).save({ organization_id: org.id, product_id: listingProduct.id,
+      variant_id: variant.id, sequence: 1, type: 'opening', quantity_before: 0, quantity_after: 5, quantity_change: 5 });
+    const stockSignal = (await operations.signals(actor)).items.find(item => item.resource_id === variant.id);
+    assert.equal(stockSignal.resource_type, 'variant_stock');
+    assert.equal((await operations.signals(outsider)).totals.variant_stock, 0);
+    await assert.rejects(operations.triage(outsider, { resource_type: 'variant_stock', resource_id: variant.id }), /not found/);
+    const stockTask = await operations.triage(actor, { resource_type: 'variant_stock', resource_id: variant.id });
+    assert.equal((await operations.triage(actor, { resource_type: 'variant_stock', resource_id: variant.id })).id, stockTask.id);
+    assert.equal((await operations.detail(actor, stockTask.id)).linked_href,
+      `/workspace/products?variantProduct=${listingProduct.id}&variant=${variant.id}`);
+    await db.getRepository(ProductVariant).update(variant.id, { stock_quantity: 5 });
+    assert.equal((await operations.signals(actor)).totals.variant_stock, 0);
+    await assert.rejects(operations.triage(actor, { resource_type: 'variant_stock', resource_id: variant.id }), /no longer/);
     const due = await operations.create(actor, {
       title: 'Urgent deadline',
       assignee_id: member.id,

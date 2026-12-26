@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiErrorMessage, apiGet, apiPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 
@@ -11,8 +11,8 @@ type StockEvent = {
 };
 type History = { items: StockEvent[]; next_before: number | null; current_quantity: number; history_matches_stock: boolean | null; history_continuous: boolean | null };
 
-export function VariantStockHistory({ productId, variantId }: { productId: string; variantId: string }) {
-  const [open, setOpen] = useState(false);
+export function VariantStockHistory({ productId, variantId, initialOpen = false }: { productId: string; variantId: string; initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   const [history, setHistory] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -34,6 +34,7 @@ export function VariantStockHistory({ productId, variantId }: { productId: strin
     } catch (err) { setError(apiErrorMessage(err, 'Unable to load stock history.')); }
     finally { setBusy(false); }
   };
+  useEffect(() => { if (initialOpen) void load(); }, [initialOpen, productId, variantId]);
   return <div className="col-span-2 space-y-2">
     <Button variant="outline" disabled={busy} onClick={() => { setOpen(!open); if (!open) void load(); }}>
       {open ? 'Hide stock history' : 'Stock history'}

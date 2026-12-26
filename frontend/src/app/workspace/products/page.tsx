@@ -137,7 +137,7 @@ export default function ProductsPage() {
   const [profile, setProfile] = useState<any>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pricingProduct, setPricingProduct] = useState<{ id: string; name: string } | null>(null);
-  const [variantProduct, setVariantProduct] = useState<{ id: string; name: string } | null>(null);
+  const [variantProduct, setVariantProduct] = useState<{ id: string; name: string; focusVariantId?: string } | null>(null);
 
   const triggerCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -223,6 +223,10 @@ export default function ProductsPage() {
 
   useEffect(() => {
     loadData();
+    const params = new URLSearchParams(window.location.search);
+    const productId = params.get('variantProduct');
+    if (productId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId))
+      setVariantProduct({ id: productId, name: 'Catalog product', focusVariantId: params.get('variant') || undefined });
   }, []);
 
   const locationOptions = useMemo(() => {
@@ -916,7 +920,7 @@ export default function ProductsPage() {
 
       {pricingProduct && <ProductPriceTiers productId={pricingProduct.id} name={pricingProduct.name}
         onClose={() => setPricingProduct(null)} />}
-      {variantProduct && <ProductVariants productId={variantProduct.id} name={variantProduct.name}
+      {variantProduct && <ProductVariants productId={variantProduct.id} name={variantProduct.name} focusVariantId={variantProduct.focusVariantId}
         onClose={() => setVariantProduct(null)} />}
       <Modal
         isOpen={showListing}

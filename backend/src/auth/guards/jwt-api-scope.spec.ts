@@ -15,6 +15,35 @@ describe('workspace API key scope routing', () => {
   it('does not grant assistant writes through a read-only scope', () => {
     expect(scope('assistant/search', 'POST')).toBeNull();
   });
+
+  it('keeps analytics, payment and shipment scopes from being shadowed', () => {
+    expect(scope('analytics/suppliers/performance')).toBe('analytics:read');
+    expect(scope('analytics/inventory')).toBe('analytics:read');
+    expect(scope('analytics/top-suppliers')).toBe('analytics:read');
+    expect(scope('shipments/id/expedite-quote')).toBe('shipments:read');
+    expect(scope('payment/gateway/fees')).toBe('payments:read');
+    expect(scope('audit/checkpoints', 'POST')).toBe('audit:write');
+    expect(scope('search/synonyms')).toBe('products:read');
+  });
+
+  it('blocks workspace keys from platform payment gateway endpoints', () => {
+    for (const [path, method] of [
+      ['payment/gateway/providers', 'GET'],
+      ['payment/gateway/orders', 'POST'],
+      ['payment/gateway/orders/order_123', 'GET'],
+      ['payment/gateway/orders/order_123/capture', 'POST'],
+      ['payment/gateway/orders/order_123/cancel', 'POST'],
+      ['payment/gateway/refunds', 'POST'],
+      ['payment/gateway/orders/order_123/refunds', 'GET'],
+      ['payment/gateway/orders/order_123/refunds/ref_1/reconcile', 'POST'],
+      ['payment/gateway/refund-reviews', 'GET'],
+    ]) {
+      expect(scope(path, method)).toBeNull();
+      expect(guard.isStrictPlatformOnlyPath(`/api/v1/private/${path}`)).toBe(true);
+    }
+    expect(guard.isStrictPlatformOnlyPath('/api/v1/private/search/synonyms')).toBe(false);
+    expect(guard.isPlatformOnlyPath('/api/v1/private/search/synonyms')).toBe(true);
+  });
 });
 
 describe('platform API key scope routing', () => {
@@ -28,7 +57,14 @@ describe('platform API key scope routing', () => {
     expect(scope('private/admin/capabilities', 'GET', 'workspace')).toBeNull();
   });
 
-  it('requires platform payment scopes for gateway refund reviews', () => {
+  it('requires platform payment scopes for gateway endpoints', () => {
+    expect(scope('private/payment/gateway/providers')).toBe('payments:read');
+    expect(scope('private/payment/gateway/orders', 'POST')).toBe('payments:write');
+    expect(scope('private/payment/gateway/orders/order_123')).toBe('payments:read');
+    expect(scope('private/payment/gateway/orders/order_123/capture', 'POST')).toBe('payments:write');
+    expect(scope('private/payment/gateway/orders/order_123/cancel', 'POST')).toBe('payments:write');
+    expect(scope('private/payment/gateway/refunds', 'POST')).toBe('payments:write');
+    expect(scope('private/payment/gateway/orders/order_123/refunds')).toBe('payments:read');
     const path = 'private/payment/gateway/refund-reviews';
     expect(scope(path)).toBe('payments:read');
     expect(scope(path + '/id/review', 'POST')).toBe('payments:write');

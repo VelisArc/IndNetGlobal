@@ -52,6 +52,12 @@ describe('ApiKeyService scope separation', () => {
       ApiKeyService.roleCanUseScope('workspace', 'owner', 'products:read'),
     ).toBe(true);
     expect(
+      ApiKeyService.roleCanUseScope('workspace', 'org_admin', 'audit:write'),
+    ).toBe(true);
+    expect(
+      ApiKeyService.roleCanUseScope('workspace', 'viewer', 'audit:write'),
+    ).toBe(false);
+    expect(
       ApiKeyService.roleCanUseScope('workspace', 'viewer', 'products:write'),
     ).toBe(false);
   });

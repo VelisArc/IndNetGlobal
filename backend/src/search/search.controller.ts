@@ -132,12 +132,13 @@ export class SearchController {
     if (!Array.isArray(body.synonyms)) {
       throw new BadRequestException('synonyms must be an array');
     }
-    // Only platform administrators may publish shared synonyms; every other
-    // tenant is restricted to its own scope.
+    // Only platform administrators acting via a session or platform-scoped key
+    // may publish shared synonyms; workspace keys and tenants stay org-scoped.
     const requestedScope = body.scope || 'org';
-    const scope = ['super_admin', 'owner'].includes(req.user.role)
-      ? requestedScope
-      : 'org';
+    const canPublishShared =
+      (!req.apiKeyContext || req.apiKeyContext.key_scope === 'platform') &&
+      ['super_admin', 'owner', 'platform_admin'].includes(req.user.role);
+    const scope = canPublishShared ? requestedScope : 'org';
     return this.searchService.addSynonym(
       requireString(body.term, 'term', { max: 200 }),
       body.synonyms,

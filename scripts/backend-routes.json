@@ -3483,14 +3483,14 @@
   "method": "POST",
   "path": "/api/v1/private/payment/gateway/orders",
   "pub": false,
-  "roles": "...PLATFORM_PAYMENT_ROLES"
+  "roles": "...PLATFORM_REFUND_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
   "method": "GET",
   "path": "/api/v1/private/payment/gateway/orders/:orderId",
   "pub": false,
-  "roles": ""
+  "roles": "...PLATFORM_PAYMENT_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",
@@ -3504,7 +3504,7 @@
   "method": "POST",
   "path": "/api/v1/private/payment/gateway/orders/:orderId/cancel",
   "pub": false,
-  "roles": "...PLATFORM_PAYMENT_ROLES"
+  "roles": "...PLATFORM_REFUND_ROLES"
  },
  {
   "file": "backend\\src\\payment\\payment-gateway.controller.ts",

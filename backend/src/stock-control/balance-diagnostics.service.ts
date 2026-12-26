@@ -13,10 +13,10 @@ export class BalanceDiagnosticsService {
     const org = actor.organization_id;
     const incoming = `(SELECT COALESCE(SUM(p.expected_quantity - p.accepted_quantity), 0)
       FROM inventory_inbound_plans p WHERE p.item_id = item.id
-      AND p.organization_id = :org AND p.status IN (:...open))`;
+      AND p.organization_id = :orgText AND p.status IN (:...open))`;
     const qb = this.db.getRepository(InventoryItem).createQueryBuilder('item')
       .innerJoin('item.warehouse', 'warehouse')
-      .where('warehouse.organization_id = :org', { org, open: OPEN_INBOUND_STATUSES })
+      .where('warehouse.organization_id = :org', { org, orgText: String(org), open: OPEN_INBOUND_STATUSES })
       .andWhere(`(ROUND(item.quantity_on_hand - item.quantity_reserved - item.quantity_available, 4) <> 0
         OR ROUND(item.quantity_on_hand - item.quantity_reserved, 4) < 0
         OR ROUND(item.quantity_on_order - ${incoming}, 4) < 0)`)

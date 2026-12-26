@@ -65,6 +65,7 @@ const WORKSPACE_SCOPES = [
   'notifications:write',
   'assistant:read',
   'audit:read',
+  'audit:write',
   'subscription:read',
   'subscription:write',
 ];

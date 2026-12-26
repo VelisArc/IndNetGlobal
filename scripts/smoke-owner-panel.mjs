@@ -39,6 +39,7 @@ if (!role) {
     const register = await check('/private/admin/capabilities', body => Array.isArray(body?.pages));
     if (register) {
       const routes = new Set();
+      const sessionOnly = new Set();
       for (const page of register.pages) for (const route of page.routes) {
         if (!route.registered || (route.roles?.length && !route.role_guard) ||
           (route.method !== 'GET' && (!route.roles?.length || !route.role_guard))) {
@@ -47,7 +48,14 @@ if (!role) {
         }
         if (route.method !== 'GET' || route.path.includes(':') || route.conditional) continue;
         if (!route.roles?.some(r => canonical(r) === canonical(role)) && canonical(role) !== 'owner') continue;
+        if (!config.platformToken && route.platform_key?.mode === 'session_only') {
+          sessionOnly.add(route.path);
+          continue;
+        }
         routes.add(route.path);
+      }
+      for (const path of sessionOnly) {
+        console.log(`SKIP ${path} (session-only; requires QA_PLATFORM_TOKEN)`);
       }
       for (const path of routes) {
         if (['/private/admin/overview', '/private/admin/action-center', '/private/admin/capabilities'].includes(path)) continue;

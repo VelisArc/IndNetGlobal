@@ -24,7 +24,8 @@ const labels: Record<string, string> = {
   'inquiries:write': 'Manage inquiries', 'quotes:read': 'View quotes', 'quotes:write': 'Manage quotes',
   'orders:read': 'View orders', 'orders:write': 'Manage orders', 'inventory:read': 'View inventory',
   'inventory:write': 'Manage inventory', 'shipments:read': 'View shipments', 'shipments:write': 'Manage shipments',
-  'documents:read': 'View documents', 'documents:write': 'Manage documents', 'analytics:read': 'View analytics',
+  'documents:read': 'View documents', 'documents:write': 'Manage documents', 'analytics:read': 'View analytics', 'analytics:write': 'Manage analytics',
+  'disputes:read': 'View disputes', 'disputes:write': 'Manage disputes',
   'payments:read': 'View payments', 'payments:write': 'Manage payment operations', 'feedback:write': 'Submit feedback', 'organizations:read': 'View organizations',
   'organizations:write': 'Manage organizations', 'users:read': 'View users', 'users:write': 'Manage users',
   'teams:read': 'View teams', 'teams:write': 'Manage teams', 'catalog:read': 'View platform catalog',
@@ -35,7 +36,7 @@ const labels: Record<string, string> = {
   'team:read': 'View workspace team', 'team:write': 'Manage workspace team', 'settings:read': 'View settings', 'settings:write': 'Manage settings',
   'favorites:read': 'View saved items', 'favorites:write': 'Manage saved items', 'geo:read': 'View location data', 'geo:write': 'Manage location data',
   'chat:read': 'View messages', 'chat:write': 'Manage messages', 'notifications:read': 'View notifications', 'notifications:write': 'Manage notifications',
-  'assistant:read': 'Use AI insights', 'subscription:read': 'View subscription', 'subscription:write': 'Manage subscription',
+  'assistant:read': 'Use AI insights', 'audit:write': 'Create audit checkpoints', 'subscription:read': 'View subscription', 'subscription:write': 'Manage subscription',
   'verifications:read': 'View verification requests', 'verifications:write': 'Review and decide verifications',
 };
 

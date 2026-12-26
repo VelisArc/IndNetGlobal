@@ -58,7 +58,7 @@ export class PaymentGatewayController {
   }
 
   @Post('orders')
-  @Roles(...PLATFORM_PAYMENT_ROLES)
+  @Roles(...PLATFORM_REFUND_ROLES)
   async createOrder(
     @Body()
     body: {
@@ -71,6 +71,7 @@ export class PaymentGatewayController {
     },
     @Req() req: any,
   ) {
+    this.assertPlatformKey(req);
     return this.gatewayService.createOrder(
       req.user.organization_id,
       body,
@@ -79,7 +80,9 @@ export class PaymentGatewayController {
   }
 
   @Get('orders/:orderId')
+  @Roles(...PLATFORM_PAYMENT_ROLES)
   async getOrder(@Param('orderId') orderId: string, @Req() req: any) {
+    this.assertPlatformKey(req);
     // Gateway order ids are provider strings (`order_…`, `tx_…`, `OFFLINE-…`),
     // not UUIDs; a UUID pipe rejected every real order with 400.
     return this.gatewayService.getOrder(
@@ -95,6 +98,7 @@ export class PaymentGatewayController {
     @Body() body: { payment_id: string },
     @Req() req: any,
   ) {
+    this.assertPlatformKey(req);
     requireFields(body, ['payment_id']);
     return this.gatewayService.captureOrder(
       req.user.organization_id,
@@ -108,12 +112,13 @@ export class PaymentGatewayController {
   }
 
   @Post('orders/:orderId/cancel')
-  @Roles(...PLATFORM_PAYMENT_ROLES)
+  @Roles(...PLATFORM_REFUND_ROLES)
   async cancelOrder(
     @Param('orderId') orderId: string,
     @Body() body: { reason: string },
     @Req() req: any,
   ) {
+    this.assertPlatformKey(req);
     requireFields(body, ['reason']);
     return this.gatewayService.cancelOrder(
       req.user.organization_id,

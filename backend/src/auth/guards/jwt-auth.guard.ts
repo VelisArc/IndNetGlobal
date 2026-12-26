@@ -135,7 +135,8 @@ export class JwtAuthGuard implements CanActivate {
         // reachable with a workspace key, even when its role has every
         // workspace scope. Say so explicitly instead of the generic message.
         const platformOnly =
-          key.key_scope !== 'platform' && this.isPlatformOnlyPath(request.path);
+          key.key_scope !== 'platform' &&
+          this.isStrictPlatformOnlyPath(request.path);
         throw new ForbiddenException(
           platformOnly
             ? 'This endpoint requires a platform-scoped API key'
@@ -263,12 +264,19 @@ export class JwtAuthGuard implements CanActivate {
     }
   }
 
-  private isPlatformOnlyPath(path: string): boolean {
+  private isStrictPlatformOnlyPath(path: string): boolean {
     return (
       path.includes('/private/admin/') ||
-        /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/search\/synonyms|private\/payment\/gateway\/refund-reviews(?:\/|$))/i.test(
+      /\/api\/v1\/(admin\/|verifications|geo\/entities|private\/payment\/gateway\/(?:providers|refunds|refund-reviews|orders)(?:\/|$))/i.test(
         path,
       )
+    );
+  }
+
+  private isPlatformOnlyPath(path: string): boolean {
+    return (
+      this.isStrictPlatformOnlyPath(path) ||
+      /\/api\/v1\/private\/search\/synonyms(?:\/|$)/i.test(path)
     );
   }
 
@@ -289,7 +297,7 @@ export class JwtAuthGuard implements CanActivate {
         ? 'read'
         : 'write';
     if (keyScope === 'workspace') {
-      if (/\/private\/payment\/gateway\/refund-reviews(?:\/|$)/i.test(path)) return null;
+      if (this.isStrictPlatformOnlyPath(path)) return null;
       const isWorkspaceRoute =
         /\/api\/v1\/(geo(?:\/|$)|me\/|subscription(?:\/|$)|inquiries(?:\/|$)|shipments(?:\/|$)|auth\/(update-profile|update-address|invite|invitations|sessions|devices|login-history|security|gdpr|sso|2fa\/status)|public\/catalog\/admin(?:\/|$))/i.test(
           path,
@@ -303,9 +311,9 @@ export class JwtAuthGuard implements CanActivate {
         [/private\/inbound(?:\/|$)/i, 'inbound'],
         [/private\/inventory-control(?:\/|$)/i, 'stock-control'],
         [/private\/operations(?:\/|$)/i, 'operations'],
-        // Key management is a workspace-administration capability, covered by
-        // the settings scopes that every owner/admin role already holds.
-        [/api-keys/i, 'settings'],
+        [/\/private\/analytics(?:\/|$)/i, 'analytics'],
+        [/\/private\/payment(?:\/|$)/i, 'payments'],
+        [/\/private\/shipments(?:\/|$)/i, 'shipments'],
         [/catalog|products|bom|blueprint/i, 'products'],
         [/supplier-profile/i, 'profile'],
         [/supplier/i, 'suppliers'],
@@ -368,13 +376,10 @@ export class JwtAuthGuard implements CanActivate {
     const mappings: Array<[RegExp, string]> = [
       [/\/private\/admin\/action-center(?:\/|$)/i, 'analytics'],
       [/\/private\/admin\/capabilities(?:\/|$)/i, 'configuration'],
-      [/\/private\/payment\/gateway\/refund-reviews(?:\/|$)/i, 'payments'],
+      [/\/private\/payment\/gateway\/(?:providers|refunds|refund-reviews|orders)(?:\/|$)/i, 'payments'],
       [/\/disputes(?:\/|$)/i, 'disputes'],
       [/\/geo\/entities(?:\/|$)/i, 'geo'],
       [/\/trials(?:\/|$)/i, 'billing'],
-      // Platform key management rides on the configuration scopes held by
-      // platform administrators.
-      [/api-keys/i, 'configuration'],
       [/organizations/i, 'organizations'],
       [/users/i, 'users'],
       [/teams|platform-team/i, 'teams'],
@@ -382,7 +387,6 @@ export class JwtAuthGuard implements CanActivate {
       [/catalog|products/i, 'catalog'],
       [/payments/i, 'payments'],
       [/feedback/i, 'feedback'],
-      [/disputes/i, 'feedback'],
       [/chat/i, 'chat'],
       [/broadcast|notifications/i, 'notifications'],
       [/audit|activity/i, 'audit'],

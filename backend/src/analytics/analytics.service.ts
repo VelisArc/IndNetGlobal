@@ -428,8 +428,8 @@ export class AnalyticsService {
          FROM procurement_purchase_orders po
          LEFT JOIN procurement_quotes q ON po.quote_id = q.id::text AND q.currency = po.currency
            AND (q.organization_id = po.organization_id
-             OR EXISTS (SELECT 1 FROM inquiries qi WHERE qi.id::text = q.inquiry_id AND qi.buyer_org_id = po.organization_id)
-             OR EXISTS (SELECT 1 FROM procurement_quote_requests qr WHERE qr.id::text = q.quote_request_id AND qr.organization_id = po.organization_id))
+             OR EXISTS (SELECT 1 FROM inquiries qi WHERE qi.id${isPostgres ? '::text' : ''} = q.inquiry_id AND qi.buyer_org_id${isPostgres ? '::text' : ''} = po.organization_id${isPostgres ? '::text' : ''})
+             OR EXISTS (SELECT 1 FROM procurement_quote_requests qr WHERE qr.id${isPostgres ? '::text' : ''} = q.quote_request_id AND qr.organization_id = po.organization_id))
          WHERE po.organization_id = $1 AND po.created_at >= $2 AND po.currency = $3
          GROUP BY month
          ORDER BY month ASC`,

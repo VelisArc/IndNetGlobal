@@ -11,6 +11,7 @@ const { AuditIntegrityCheckpoint } = require('../dist/audit/entities/audit-integ
 const { AuditService } = require('../dist/audit/audit.service');
 const { IntegrationDeliveries20270101090000 } = require('../dist/migrations/20270101090000-IntegrationDeliveries');
 const { IntegrationDeliveryRecovery20270102100000 } = require('../dist/migrations/20270102100000-IntegrationDeliveryRecovery');
+const { IntegrationDeliveryHistory20270103100000 } = require('../dist/migrations/20270103100000-IntegrationDeliveryHistory');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'integration_events' });
@@ -23,6 +24,8 @@ const { IntegrationDeliveryRecovery20270102100000 } = require('../dist/migration
         await new IntegrationDeliveries20270101090000().up(runner);
         await new IntegrationDeliveryRecovery20270102100000().up(runner);
         await new IntegrationDeliveryRecovery20270102100000().up(runner);
+        await new IntegrationDeliveryHistory20270103100000().up(runner);
+        await new IntegrationDeliveryHistory20270103100000().up(runner);
       } finally { await runner.release(); }
     }
     const repo = e => db.getRepository(e);
@@ -57,20 +60,33 @@ const { IntegrationDeliveryRecovery20270102100000 } = require('../dist/migration
     assert.equal(first.events.length + second.events.length, 1);
     assert.equal('metadata' in claimed.events[0], false);
     const id = claimed.events[0].id;
+    const leasedHistory = await service.history(org, sub.id, 1, 25, 'leased');
+    assert.equal(leasedHistory.total, 1);
+    assert.equal(leasedHistory.items[0].state, 'leased');
+    assert.equal('lease_token' in leasedHistory.items[0], false);
+    await assert.rejects(service.history(other, sub.id, 1, 25));
+    await assert.rejects(service.history(org, sub.id, 1, 25, 'invalid'));
     await assert.rejects(service.settle(other, key.id, claimed.lease_token, [id], 'acknowledge'));
     await service.settle(org, key.id, claimed.lease_token, [id], 'retry');
+    assert.equal((await service.history(org, sub.id, 1, 25, 'retrying')).total, 1);
     assert.equal((await service.claim(org, key.id, 10)).events.length, 0);
     await repo(IntegrationDelivery).update(id, { available_at: new Date(Date.now() - 1000) });
     const retried = await service.claim(org, key.id, 10);
     assert.equal(retried.events[0].attempt, 2);
     await assert.rejects(service.settle(org, key.id, claimed.lease_token, [id], 'acknowledge'));
     await service.settle(org, key.id, retried.lease_token, [id], 'acknowledge');
+    assert.equal((await service.history(org, sub.id, 1, 25, 'acknowledged')).total, 1);
     await service.settle(org, key.id, retried.lease_token, [id], 'acknowledge');
     await audit.log(event);
     const exhausted = await repo(IntegrationDelivery).findOneByOrFail({ subscription_id: sub.id, acknowledged_at: require('typeorm').IsNull() });
     await repo(IntegrationDelivery).update(exhausted.id, { attempts: 10 });
     assert.equal((await service.claim(org, key.id, 10)).events.length, 0);
     assert.equal((await service.configuration(org)).subscriptions[0].dead_lettered, 1);
+    assert.equal((await service.history(org, sub.id, 1, 25, 'failed')).total, 1);
+    const historyPage = await service.history(org, sub.id, 2, 1);
+    assert.equal(historyPage.total, 2);
+    assert.equal(historyPage.totalPages, 2);
+    assert.equal(historyPage.items.length, 1);
     await assert.rejects(service.requeue(other, actor, sub.id));
     assert.equal((await service.requeue(org, actor, sub.id)).requeued, 1);
     const recovered = await service.claim(org, key.id, 10);

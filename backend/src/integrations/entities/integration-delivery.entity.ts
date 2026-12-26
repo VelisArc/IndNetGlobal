@@ -8,6 +8,7 @@ import { IntegrationSubscription } from './integration-subscription.entity';
 @Index('IDX_integration_delivery_pending', ['organization_id', 'api_key_id', 'acknowledged_at', 'lease_until'])
 @Index('IDX_integration_delivery_retention', ['acknowledged_at', 'id'])
 @Index('IDX_integration_delivery_available', ['organization_id', 'api_key_id', 'dead_lettered_at', 'acknowledged_at', 'available_at'])
+@Index('IDX_integration_delivery_history', ['organization_id', 'subscription_id', 'created_at', 'id'])
 export class IntegrationDelivery {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() organization_id: string;

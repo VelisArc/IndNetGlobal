@@ -10,6 +10,7 @@ import { INTEGRATION_TOPICS, IntegrationTopic, isIntegrationTopic } from './inte
 
 const MAX_ATTEMPTS = 10;
 const retryDelay = (attempt: number) => Math.min(3600000, 5000 * 2 ** Math.max(0, attempt - 1));
+const DELIVERY_STATES = ['pending', 'leased', 'retrying', 'failed', 'acknowledged'] as const;
 
 @Injectable()
 export class IntegrationDeliveryService {
@@ -175,5 +176,38 @@ export class IntegrationDeliveryService {
         resource_type: 'integration_subscription', resource_id: id, metadata: { count: rows.length } }, manager);
       return { requeued: rows.length };
     });
+  }
+
+  async history(org: string, id: string, page: number, limit: number, state?: string) {
+    requireUuid(id, 'subscription_id');
+    if (!org || !Number.isInteger(page) || page < 1 || page > 1000000 ||
+        !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+        (state !== undefined && !DELIVERY_STATES.includes(state as typeof DELIVERY_STATES[number])))
+      throw new BadRequestException('Invalid delivery history query');
+    const subscription = await this.db.getRepository(IntegrationSubscription).findOneBy({ id, organization_id: org });
+    if (!subscription) throw new NotFoundException('Subscription not found');
+    const now = new Date();
+    const query = this.db.getRepository(IntegrationDelivery).createQueryBuilder('d')
+      .where('d.organization_id = :org AND d.subscription_id = :id', { org, id });
+    if (state === 'acknowledged') query.andWhere('d.acknowledged_at IS NOT NULL');
+    if (state === 'failed') query.andWhere('d.acknowledged_at IS NULL AND d.dead_lettered_at IS NOT NULL');
+    if (state === 'leased' || state === 'retrying' || state === 'pending') {
+      query.andWhere('d.acknowledged_at IS NULL AND d.dead_lettered_at IS NULL');
+      if (state === 'leased') query.andWhere('d.lease_until > :now', { now });
+      else {
+        query.andWhere('(d.lease_until IS NULL OR d.lease_until <= :now)', { now });
+        query.andWhere(state === 'retrying' ? 'd.available_at > :now' : 'd.available_at <= :now', { now });
+      }
+    }
+    const [rows, total] = await query.orderBy('d.created_at', 'DESC').addOrderBy('d.id', 'DESC')
+      .skip((page - 1) * limit).take(limit).getManyAndCount();
+    return { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)),
+      items: rows.map(row => ({ id: row.id, event_id: row.audit_event_id, topic: row.topic,
+        action: row.action, resource_type: row.resource_type, resource_id: row.resource_id,
+        occurred_at: row.occurred_at, attempts: row.attempts, available_at: row.available_at,
+        acknowledged_at: row.acknowledged_at, dead_lettered_at: row.dead_lettered_at,
+        state: row.acknowledged_at ? 'acknowledged' : row.dead_lettered_at ? 'failed' :
+          row.lease_until && +new Date(row.lease_until) > +now ? 'leased' :
+          +new Date(row.available_at) > +now ? 'retrying' : 'pending' })) };
   }
 }

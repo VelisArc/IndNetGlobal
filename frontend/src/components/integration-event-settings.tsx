@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { apiGet, apiPatch, apiPost, apiErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { IntegrationDeliveryHistory } from './integration-delivery-history';
 
 type Subscription = { id: string; api_key_id: string; topic: string; enabled: boolean; pending: number; dead_lettered: number; oldest_pending: string | null };
 type Configuration = {
@@ -18,6 +19,7 @@ export function IntegrationEventSettings() {
   const [key, setKey] = useState('');
   const [topic, setTopic] = useState('');
   const [busy, setBusy] = useState(false);
+  const [historyId, setHistoryId] = useState('');
   const load = useCallback(async () => {
     try { setConfig(await apiGet<Configuration>('/private/integrations/subscriptions')); }
     catch (error) { toast.error(apiErrorMessage(error, 'Could not load event subscriptions')); }
@@ -75,12 +77,17 @@ export function IntegrationEventSettings() {
       {!config.keys.length && <p className="text-sm text-slate-600">Create a workspace key with the Business event consumer template first.</p>}
       {config.truncated && <p className="text-sm text-amber-700">This view shows the 500 most recent keys and subscriptions.</p>}
       <div className="divide-y">
-        {config.subscriptions.map(sub => <div key={sub.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+        {config.subscriptions.map(sub => <div key={sub.id} className="py-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
           <span>{config.keys.find(k => k.id === sub.api_key_id)?.name || sub.api_key_id} · {sub.topic} · {sub.enabled ? 'Active' : 'Paused'} · {sub.pending} pending
             {sub.dead_lettered > 0 && ` · ${sub.dead_lettered} failed`}
             {sub.oldest_pending && ` · Oldest ${new Date(sub.oldest_pending).toLocaleString()}`}</span>
           {sub.dead_lettered > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => void requeue(sub)}>Requeue</Button>}
+          <Button variant="outline" size="sm" aria-expanded={historyId === sub.id}
+            onClick={() => setHistoryId(historyId === sub.id ? '' : sub.id)}>History</Button>
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void toggle(sub)}>{sub.enabled ? 'Pause' : 'Resume'}</Button>
+          </div>
+          {historyId === sub.id && <IntegrationDeliveryHistory key={sub.id} subscriptionId={sub.id} />}
         </div>)}
       </div>
     </>}

@@ -1,10 +1,10 @@
-import { Controller, ForbiddenException, Get, Patch, Post, Body, Param, Req, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Patch, Post, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgScopeGuard } from '../guards/org-scope.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../auth/dto/login.dto';
-import { parseBoundedInt } from '../utils/validation.util';
+import { parseBoundedInt, parsePagination } from '../utils/validation.util';
 import { IntegrationDeliveryService } from './integration-delivery.service';
 
 @Controller('api/v1/private/integrations')
@@ -40,6 +40,13 @@ export class IntegrationDeliveryController {
   requeue(@Req() req: any, @Param('id') id: string) {
     this.session(req);
     return this.service.requeue(req.user.organization_id, req.user.id, id);
+  }
+
+  @Get('subscriptions/:id/deliveries')
+  history(@Req() req: any, @Param('id') id: string, @Query() query: any) {
+    this.session(req);
+    const { page, limit } = parsePagination(query, { defaultLimit: 25, maxLimit: 100 });
+    return this.service.history(req.user.organization_id, id, page, limit, query.state);
   }
 
   @Post('events/claim')

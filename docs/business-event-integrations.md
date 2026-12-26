@@ -42,6 +42,13 @@ again. Acknowledged
 deliveries are removed after 90 days by the retention sweep. Unacknowledged
 deliveries are retained until acknowledged.
 
+Workspace administrators can inspect delivery history in the settings view or
+with GET `/api/v1/private/integrations/subscriptions/:id/deliveries`.
+The optional `state` filter accepts pending, leased, retrying, failed, or
+acknowledged. Use `page` and `limit` for pagination, with a maximum limit of
+100. History excludes lease tokens and audit metadata.
+
 Apply `IntegrationDeliveries20270101090000` before starting the release.
 Apply `IntegrationDeliveryRecovery20270102100000` for retry and recovery state.
+Apply `IntegrationDeliveryHistory20270103100000` for the history lookup index.
 Rollback refuses to remove populated subscription or delivery history.

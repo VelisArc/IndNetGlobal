@@ -3025,6 +3025,13 @@
  },
  {
   "file": "backend\\src\\integrations\\integration-delivery.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/private/integrations/subscriptions/:id/deliveries",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN"
+ },
+ {
+  "file": "backend\\src\\integrations\\integration-delivery.controller.ts",
   "method": "POST",
   "path": "/api/v1/private/integrations/events/claim",
   "pub": false,

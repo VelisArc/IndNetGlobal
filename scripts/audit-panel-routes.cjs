@@ -38,8 +38,6 @@ let missing = 0;
 for (const file of roots.flatMap(files).filter((name) => /\.[jt]sx?$/.test(name))) {
   const source = fs.readFileSync(file, 'utf8');
   for (const match of source.matchAll(/\bapi(Get|Post|Put|Patch|Delete|Upload)\s*(?:<[^\n]*?>)?\s*\(\s*(['"`])([^'"`]+)\2/g)) {
-    // A concatenated URL needs data-flow analysis to determine its full path.
-    if (source.slice(match.index + match[0].length).trimStart().startsWith('+')) continue;
     const method = match[1] === 'Upload' ? 'POST' : match[1].toUpperCase();
     // Calls also use concatenation, for example '/users/' + member.id.
     // Preserve the dynamic segment when the literal ends at a slash.

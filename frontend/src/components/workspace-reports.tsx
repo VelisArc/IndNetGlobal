@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Eye, FileSpreadsheet, Play, Plus, Trash2, X } from 'lucide-react';
+import { Download, Eye, FileSpreadsheet, History, Play, Plus, Trash2, X } from 'lucide-react';
 import api, { apiDelete, apiGet, apiPost } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 import { Button } from '@/components/ui/button';
@@ -42,6 +42,9 @@ export function WorkspaceReports({ range, currency }: { range: string; currency:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<Report | null>(null);
+  const [history, setHistory] = useState<{
+    definition: Report; items: Report[]; page: number; total_pages: number; total: number;
+  } | null>(null);
 
   const reload = useCallback(async () => {
     const rows = await apiGet<Report[]>('/private/analytics/reports', { type, summary: true });
@@ -53,6 +56,7 @@ export function WorkspaceReports({ range, currency }: { range: string; currency:
     setLoading(true);
     setReports([]);
     setPreview(null);
+    setHistory(null);
     setError('');
     apiGet<Report[]>('/private/analytics/reports', { type, summary: true })
       .then((rows) => {
@@ -103,11 +107,20 @@ export function WorkspaceReports({ range, currency }: { range: string; currency:
       await reload();
     });
 
+  const loadHistory = (definition: Report, page = 1) =>
+    run(async () => {
+      const result = await apiGet<{ items: Report[]; page: number; total_pages: number; total: number }>(
+        '/private/analytics/reports/' + definition.id + '/history', { page, limit: 25 },
+      );
+      setHistory({ definition, ...result });
+    });
+
   const remove = (id: string) => {
     if (!window.confirm('Delete this report? This cannot be undone.')) return;
     void run(async () => {
       await apiDelete(`/private/analytics/reports/${id}`);
       setPreview(null);
+      setHistory(null);
       await reload();
     });
   };
@@ -258,6 +271,14 @@ export function WorkspaceReports({ range, currency }: { range: string; currency:
                       Generate
                     </Button>
                   )}
+                  {report.status === 'saved' && (
+                    <Button variant="outline" size="sm" disabled={busy}
+                      onClick={() => void loadHistory(report)}
+                      leftIcon={<History className="h-3 w-3" />}
+                      className="h-8 rounded-lg border-slate-200 text-xs font-semibold">
+                      History
+                    </Button>
+                  )}
                   {report.status === 'generated' && (
                     <>
                       <Button
@@ -304,6 +325,43 @@ export function WorkspaceReports({ range, currency }: { range: string; currency:
           </ul>
         )}
 
+        {history && (
+          <section className="mt-4 rounded-xl border border-slate-200 p-4" aria-label="Report snapshot history">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">{history.definition.name} history</h3>
+              <button type="button" onClick={() => setHistory(null)} className="text-xs text-slate-600">Close</button>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">{history.total} snapshots</p>
+            {history.items.length === 0 ? (
+              <p className="mt-3 text-xs text-slate-600">Generate a snapshot to start this history.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-slate-100">
+                {history.items.map(item => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span className="text-xs text-slate-700">{new Date(item.created_at).toLocaleString()}</span>
+                    <div className="flex gap-3">
+                      <button type="button" disabled={busy} className="text-xs font-semibold text-slate-700"
+                        onClick={() => void run(async () => setPreview(await apiGet<Report>('/private/analytics/reports/' + item.id)))}>
+                        Preview
+                      </button>
+                      <button type="button" disabled={busy} className="text-xs font-semibold text-slate-700"
+                        onClick={() => void download(item)}>CSV</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {history.total_pages > 1 && (
+              <div className="mt-3 flex items-center gap-3 text-xs">
+                <button type="button" disabled={busy || history.page <= 1}
+                  onClick={() => void loadHistory(history.definition, history.page - 1)}>Previous</button>
+                <span>Page {history.page} of {history.total_pages}</span>
+                <button type="button" disabled={busy || history.page >= history.total_pages}
+                  onClick={() => void loadHistory(history.definition, history.page + 1)}>Next</button>
+              </div>
+            )}
+          </section>
+        )}
         {preview && (
           <section className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
             <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">

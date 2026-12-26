@@ -80,6 +80,16 @@ export class AnalyticsController {
     return { deleted: true };
   }
 
+  @Get('reports/:id/history')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER)
+  async reportHistory(
+    @Req() req: any, @Param('id', ParseUUIDPipe) id: string,
+    @Query('page') page: string, @Query('limit') limit: string,
+  ) {
+    return this.analyticsService.getReportHistory(req.user.organization_id, id,
+      parseBoundedInt(page, 1, 1, 100000), parseBoundedInt(limit, 25, 1, 100));
+  }
+
   @Post('reports/:id/generate')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async generateSavedReport(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {

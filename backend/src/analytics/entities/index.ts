@@ -9,12 +9,16 @@ import {
 
 @Entity('analytics_reports')
 @Index(['organization_id', 'type'])
+@Index('IDX_analytics_report_definition_history', ['organization_id', 'definition_id', 'created_at'])
 export class Report {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column()
   organization_id: string;
+
+  @Column('uuid', { nullable: true })
+  definition_id: string | null;
 
   @Column({ length: 200 })
   name: string;

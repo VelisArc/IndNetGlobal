@@ -9,10 +9,11 @@ import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn 
 @Index('UQ_lot_issue_reversal', ['reversal_movement_id'], { unique: true })
 @Check('CHK_lot_issue_evidence', 'quantity > 0 AND ((reversed_at IS NULL AND reversed_by IS NULL AND reversal_reason IS NULL AND reversal_movement_id IS NULL) OR (reversed_at IS NOT NULL AND reversed_by IS NOT NULL AND reversal_reason IS NOT NULL AND reversal_movement_id IS NOT NULL))')
 @Check('CHK_lot_disposition', "(disposition = 'issue' AND disposal_category IS NULL) OR (disposition = 'disposal' AND disposal_category IS NOT NULL AND disposal_category IN ('expired', 'damaged', 'contaminated', 'recalled', 'other') AND reservation_id IS NULL AND reversed_at IS NULL)")
+@Check('CHK_issue_lot_or_reservation', "lot_id IS NOT NULL OR (reservation_id IS NOT NULL AND disposition = 'issue')")
 export class InventoryLotIssue {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column('uuid') item_id: string;
-  @Column('uuid') lot_id: string;
+  @Column('uuid', { nullable: true }) lot_id: string | null;
   @Column('varchar', { length: 20, default: 'issue' }) disposition: 'issue' | 'disposal';
   @Column('varchar', { length: 20, nullable: true }) disposal_category: string | null;
   @Column('uuid', { nullable: true }) reservation_id: string;

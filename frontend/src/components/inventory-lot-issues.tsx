@@ -191,13 +191,13 @@ export function InventoryLotIssues({ item, initialLotId, onClose, onChange }: {
         <h3 className="font-semibold">Issue history</h3>
         {history && !history.items.length && <p className="text-sm">No lot issues recorded.</p>}
         {history?.items.map(i => <article key={i.id} className="border border-border p-3 text-sm">
-          <p className="font-semibold">{i.disposition === "disposal" ? `Disposal (${i.disposal_category}) · ` : ""}{i.lot_number} · {Number(i.quantity)} units · {i.reference}</p>
+          <p className="font-semibold">{i.disposition === "disposal" ? `Disposal (${i.disposal_category}) · ` : ""}{i.lot_number || 'Untracked stock'} · {Number(i.quantity)} units · {i.reference}</p>
           <p>{new Date(i.created_at).toLocaleString()} · {i.reason}</p>
           {i.reservation_reference && <p>Reservation · {i.reservation_reference}</p>}
           {i.disposition === "disposal" ? <p>Physical disposal recorded</p> : i.reversed_at ? <p>Reversed · {i.reversal_reason}</p> : reverseId === i.id ?
             <form className="mt-3 space-y-2" onSubmit={reverse}>
               <Input label="Reversal reason" minLength={3} maxLength={2000} required value={reverseReason} onChange={e => setReverseReason(e.target.value)} />
-              <label className="flex gap-2"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Physical stock returned to this lot</label>
+              <label className="flex gap-2"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Physical stock returned</label>
               <div className="flex gap-2"><Button type="submit" disabled={busy || !confirmed || reverseReason.trim().length < 3}>Confirm reversal</Button>
                 <Button type="button" variant="outline" onClick={() => setReverseId(null)}>Cancel</Button></div>
             </form> : <Button size="sm" variant="outline" onClick={() => { setReverseId(i.id); setReverseReason(""); setConfirmed(false); }}>Reverse issue</Button>}

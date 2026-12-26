@@ -9,7 +9,7 @@ type Reservation = { id: string; reference: string; reference_type: string; quan
   released_quantity: number | string; origin: string; created_at: string };
 type Ledger = { reservations: Reservation[]; total: number; unallocated_quantity: number };
 type Release = { id: string; quantity: number | string; created_at: string; request_id: string };
-type Fulfillment = { id: string; quantity: number | string; reference: string; created_at: string; reversed_at: string | null };
+type Fulfillment = { id: string; lot_id: string | null; quantity: number | string; reference: string; created_at: string; reversed_at: string | null };
 const field = 'w-full rounded-lg border border-border bg-white px-3 py-2 text-sm';
 const base = (id: string) => '/private/inventory/items/' + id;
 
@@ -28,6 +28,10 @@ function ReservationRow({ itemId, row, refresh }: { itemId: string; row: Reserva
   const [page, setPage] = useState(1);
   const [fulfillments, setFulfillments] = useState<{ items: Fulfillment[]; total: number; page: number } | null>(null);
   const pending = useRef<{ id: string; quantity: number } | null>(null);
+  const pendingFulfillment = useRef<{ id: string; details: string } | null>(null);
+  const [reverseId, setReverseId] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [reverseReason, setReverseReason] = useState('');
   const remaining = Math.round((Number(row.quantity) - Number(row.released_quantity)) * 10000) / 10000;
   async function release(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -56,6 +60,32 @@ function ReservationRow({ itemId, row, refresh }: { itemId: string; row: Reserva
     catch (err) { setError(apiErrorMessage(err, 'Could not load fulfillment history')); }
     finally { setBusy(false); }
   }
+  async function fulfill(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget, data = new FormData(form);
+    const details = { quantity: Number(data.get('quantity')), reference: String(data.get('reference')), reason: String(data.get('reason')) };
+    const fingerprint = JSON.stringify(details);
+    if (!pendingFulfillment.current || pendingFulfillment.current.details !== fingerprint)
+      pendingFulfillment.current = { id: inventoryRequestId(), details: fingerprint };
+    setBusy(true); setError('');
+    try {
+      await apiPost(base(itemId) + '/reservations/' + row.id + '/fulfill', {
+        ...details, client_request_id: pendingFulfillment.current.id,
+      });
+      pendingFulfillment.current = null; form.reset(); refresh();
+    } catch (err) { setError(apiErrorMessage(err, 'Could not fulfill reservation')); }
+    finally { setBusy(false); }
+  }
+  async function reverse(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      await apiPost(base(itemId) + '/lot-issues/' + reverseId + '/reverse', { reason: reverseReason, physical_stock_confirmed: confirmed });
+      setReverseId(''); setConfirmed(false); setReverseReason('');
+      await loadFulfillments(fulfillments?.page || 1); refresh();
+    } catch (err) { setError(apiErrorMessage(err, 'Could not reverse fulfillment')); }
+    finally { setBusy(false); }
+  }
   return <article className="space-y-3 rounded-lg border border-border p-3">
     <div><strong>{row.reference}</strong> · {row.reference_type} · {row.origin}
       <p className="text-sm text-text-muted">{remaining} remaining of {Number(row.quantity)}</p></div>
@@ -64,11 +94,28 @@ function ReservationRow({ itemId, row, refresh }: { itemId: string; row: Reserva
         min="0.0001" max={remaining} step="0.0001" defaultValue={remaining} required /></label>
       <Button type="submit" size="sm" disabled={busy}>Release</Button>
     </form>}
+    {remaining > 0 && <details className="space-y-2 text-sm"><summary>Fulfill stock without a lot</summary>
+      <p className="text-text-muted">For lot-tracked stock, use the lot issue workflow.</p>
+      <form className="space-y-2" onSubmit={fulfill}>
+        <label className="block">Quantity<input className={field} name="quantity" type="number" min="0.0001" max={remaining} step="0.0001" required /></label>
+        <label className="block">Dispatch reference<input className={field} name="reference" maxLength={200} required /></label>
+        <label className="block">Reason<input className={field} name="reason" minLength={3} maxLength={2000} required /></label>
+        <Button type="submit" size="sm" disabled={busy}>Fulfill reservation</Button>
+      </form>
+    </details>}
     <Button variant="outline" size="sm" disabled={busy} onClick={() => void loadHistory(1)}>Release history</Button>
-    <Button variant="outline" size="sm" disabled={busy} onClick={() => void loadFulfillments(1)}>Lot fulfillment history</Button>
+    <Button variant="outline" size="sm" disabled={busy} onClick={() => void loadFulfillments(1)}>Fulfillment history</Button>
     {fulfillments && <div className="space-y-1 text-sm">
-      {fulfillments.items.length ? fulfillments.items.map(f => <p key={f.id}>{Number(f.quantity)} · {f.reference} ·
-        {f.reversed_at ? ' Reversed' : ' Fulfilled'} · {new Date(f.created_at).toLocaleString()}</p>) : <p>No lot fulfillments recorded.</p>}
+      {fulfillments.items.length ? fulfillments.items.map(f => <div key={f.id} className="space-y-2 border-t py-2">
+        <p>{Number(f.quantity)} · {f.reference} · {f.lot_id ? 'Lot' : 'Untracked'} ·
+          {f.reversed_at ? ' Reversed' : ' Fulfilled'} · {new Date(f.created_at).toLocaleString()}</p>
+        {!f.reversed_at && (reverseId === f.id ? <form className="space-y-2" onSubmit={reverse}>
+          <label className="block">Reason<input className={field} value={reverseReason} onChange={e => setReverseReason(e.target.value)} minLength={3} maxLength={2000} required /></label>
+          <label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} required />Physical stock returned</label>
+          <Button type="submit" size="sm" disabled={busy || !confirmed}>Confirm reversal</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setReverseId('')}>Cancel</Button>
+        </form> : <Button size="sm" variant="outline" onClick={() => { setReverseId(f.id); setConfirmed(false); setReverseReason(''); }}>Reverse fulfillment</Button>)}
+      </div>) : <p>No fulfillments recorded.</p>}
       <div className="flex items-center gap-2">
         <Button size="sm" variant="outline" disabled={busy || fulfillments.page <= 1} onClick={() => void loadFulfillments(fulfillments.page - 1)}>Previous</Button>
         <span>Page {fulfillments.page}</span>

@@ -29,9 +29,22 @@ release history accept a `page` parameter. A release can include
 `reference_type` to disambiguate references and `request_id` for retry safety.
 Clients that omit the request ID cannot safely retry partial releases after an
 ambiguous network failure.
+
+For stock without a lot record, use
+`POST /items/:itemId/reservations/:reservationId/fulfill` with a
+`client_request_id` UUID, `quantity`, `reference` and `reason`. The issue
+atomically reduces on-hand and reserved stock and records movement evidence.
+Only the untracked portion of on-hand stock can be fulfilled this way. Use the
+lot issue workflow for lot-tracked stock. Both appear in fulfillment history.
+Reverse an issue through `POST /items/:itemId/lot-issues/:issueId/reverse` with
+`reason` and `physical_stock_confirmed: true` after the physical return. The
+reservation is restored with the stock. Retrying the same fulfillment request
+with identical details returns the original issue.
 Use `GET /api/v1/private/inventory/transfers` for paginated transfer history,
 `POST` on the same path to dispatch, and `POST /transfers/:id/receive` to receive.
 
 Apply `InventoryReservationLedger20261226230000` before deploying the API.
+Apply `UntrackedReservationFulfillment20270104100000` to enable untracked
+fulfillment. Rollback refuses to discard untracked issue history.
 The focused inventory integration check covers SQLite and the CI PostgreSQL
 schema. Existing unallocated reservations require manual ownership verification.

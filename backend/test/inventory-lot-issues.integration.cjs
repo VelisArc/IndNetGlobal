@@ -6,6 +6,7 @@ const { InventoryLotIssues20261227140000 } = require('../dist/migrations/2026122
 const { LotReservationFulfillment20261227150000 } = require('../dist/migrations/20261227150000-LotReservationFulfillment');
 const { InventoryTransferLots20261227170000 } = require('../dist/migrations/20261227170000-InventoryTransferLots');
 const { InventoryReservationLedger20261226230000 } = require('../dist/migrations/20261226230000-InventoryReservationLedger');
+const { UntrackedReservationFulfillment20270104100000 } = require('../dist/migrations/20270104100000-UntrackedReservationFulfillment');
 const { InventoryReservationsService } = require('../dist/inventory/inventory-reservations.service');
 const { InventoryItem, InventoryLot, InventoryMovement, Warehouse } = require('../dist/inventory/entities');
 const { InventoryConsistencySubscriber } = require('../dist/inventory/inventory-consistency.subscriber');
@@ -19,7 +20,7 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'lot_issue_test', migrations: [
     InventoryReservationLedger20261226230000, InventoryLotIssues20261227140000, LotReservationFulfillment20261227150000,
-    InventoryTransferLots20261227170000,
+    InventoryTransferLots20261227170000, UntrackedReservationFulfillment20270104100000,
   ] });
   new InventoryConsistencySubscriber(db);
   try {
@@ -114,6 +115,27 @@ const { Organization } = require('../dist/iam/entities/organization.entity');
     assert.equal(Number(destItem.quantity_on_hand), 2);
     assert.equal(Number(destLot.quantity), 2);
     assert.equal((await service.trace(org, destItem.id, destLot.id)).transfer_count, 1);
+    const mixed = await items.save({ warehouse_id: wh.id, sku: 'MIXED', name: 'Mixed stock',
+      quantity_on_hand: 10, quantity_reserved: 0, quantity_available: 10 });
+    await lots.save({ item_id: mixed.id, lot_number: 'M1', quantity: 4 });
+    await reservations.reserve(org, mixed.id, 6, 'ORDER-2', 'sales_order', actor);
+    const mixedReservation = (await reservations.list(org, mixed.id)).reservations[0];
+    const untracked = { client_request_id: randomUUID(), quantity: 3, reference: 'SHIP-2', reason: 'Dispatch untracked stock' };
+    await assert.rejects(service.fulfillUntracked(randomUUID(), mixed.id, mixedReservation.id, actor, untracked));
+    await assert.rejects(service.fulfillUntracked(org, mixed.id, mixedReservation.id, actor, { ...untracked, quantity: 7 }));
+    const fulfilled = await service.fulfillUntracked(org, mixed.id, mixedReservation.id, actor, untracked);
+    assert.equal(fulfilled.lot_id, null);
+    assert.equal((await service.fulfillUntracked(org, mixed.id, mixedReservation.id, actor, untracked)).id, fulfilled.id);
+    await assert.rejects(service.fulfillUntracked(org, mixed.id, mixedReservation.id, actor, { ...untracked, quantity: 2 }));
+    await assert.rejects(service.fulfillUntracked(org, mixed.id, mixedReservation.id, actor, { ...untracked, client_request_id: randomUUID(), quantity: 4 }));
+    let mixedBalance = await items.findOneBy({ id: mixed.id });
+    assert.equal(Number(mixedBalance.quantity_on_hand), 7);
+    assert.equal(Number(mixedBalance.quantity_reserved), 3);
+    assert.equal((await service.fulfillments(org, mixed.id, mixedReservation.id)).total, 1);
+    await service.reverse(org, mixed.id, fulfilled.id, actor, 'Physical return verified', true);
+    mixedBalance = await items.findOneBy({ id: mixed.id });
+    assert.equal(Number(mixedBalance.quantity_on_hand), 10);
+    assert.equal(Number(mixedBalance.quantity_reserved), 6);
     console.log('Inventory lot issue integration passed (' + db.options.type + ')');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

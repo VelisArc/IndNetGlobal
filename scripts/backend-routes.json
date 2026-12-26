@@ -3236,6 +3236,13 @@
  {
   "file": "backend\\src\\inventory\\inventory.controller.ts",
   "method": "POST",
+  "path": "/api/v1/private/inventory/items/:itemId/reservations/:reservationId/fulfill",
+  "pub": false,
+  "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"
+ },
+ {
+  "file": "backend\\src\\inventory\\inventory.controller.ts",
+  "method": "POST",
   "path": "/api/v1/private/inventory/items/:itemId/lot-issues",
   "pub": false,
   "roles": "Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER"

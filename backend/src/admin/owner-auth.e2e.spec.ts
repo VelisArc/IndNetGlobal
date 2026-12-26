@@ -55,7 +55,7 @@ describe('owner API authentication', () => {
         { provide: MetricsService, useValue: {} },
         { provide: JobHealthService, useValue: {} },
         { provide: ApiKeyService, useValue: { list: async () => [] } },
-        { provide: SessionService, useValue: { validateSession: async () => true } },
+        { provide: SessionService, useValue: { validateSession: async (id: string) => id === 'session-active' } },
         { provide: getRepositoryToken(User), useValue: { findOne: async ({ where }: any) => users[where.id] || null } },
         { provide: getRepositoryToken(Organization), useValue: { findOne: async () => org } },
         { provide: getRepositoryToken(CompanyProfile), useValue: { findOne: async () => null } },
@@ -77,14 +77,15 @@ describe('owner API authentication', () => {
     jwt = module.get(JwtService);
   });
   afterAll(async () => { if (app) await app.close(); });
-  const token = (role: string, version = 2) => jwt.sign({
-    sub: role, organization_id: org.id, credential_version: version,
+  const token = (role: string, version = 2, session = 'session-active') => jwt.sign({
+    sub: role, organization_id: org.id, credential_version: version, session_id: session,
   });
 
   it('requires valid current credentials and rejects workspace roles', async () => {
     const url = '/api/v1/private/admin/action-center';
     await request(app.getHttpServer()).get(url).expect(401);
     await request(app.getHttpServer()).get(url).set('Authorization', 'Bearer ' + token('owner', 1)).expect(401);
+    await request(app.getHttpServer()).get(url).set('Authorization', 'Bearer ' + token('owner', 2, 'session-revoked')).expect(401);
     await request(app.getHttpServer()).get(url).set('Authorization', 'Bearer ' + token('org_admin')).expect(403);
   });
 

@@ -56,7 +56,7 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
     const realtime = { emitNotification() {}, emitNewMessage: (_id, message) => events.push(message.id) };
     const service = new ChatService(realtime, repo(Conversation), repo(Message), repo(ConversationParticipant),
       repo(ChatNotification), repo(ChatReport), repo(User), repo(OrganizationConnection), repo(Inquiry), {}, {});
-    const drafts = new ChatDraftService(db);
+    const drafts = new ChatDraftService(db, service);
     await assert.rejects(drafts.get(conversation.id, outsider.id), /membership/);
     const draft = await drafts.save(conversation.id, sender.id, 'Private draft', 0);
     assert.equal((await drafts.get(conversation.id, sender.id)).request_id, draft.request_id);
@@ -141,6 +141,21 @@ const { Inquiry } = require('../dist/subscription/entities/subscription.entity')
       file_url: '/uploads/chat/' + randomUUID() + '.pdf', file_name: 'private.pdf',
       file_size: 80, mime_type: 'application/pdf',
     });
+    await assert.rejects(drafts.save(conversation.id, sender.id, '', 0, undefined, undefined, [foreign]), /Chat upload not found/);
+    await assert.rejects(drafts.save(conversation.id, sender.id, '', 0, undefined, undefined, [upload, upload]), /duplicate/);
+    const fileDraft = await drafts.save(conversation.id, sender.id, '', 0, undefined, randomUUID(),
+      [{ ...upload, file_name: 'spoofed.exe', file_size: 999 }]);
+    assert.equal(fileDraft.attachments[0].file_name, 'review.pdf');
+    assert.equal(fileDraft.attachments[0].file_size, 42);
+    await assert.rejects(drafts.get(conversation.id, recipient.id), /membership/);
+    const changed = await drafts.save(conversation.id, sender.id, 'Caption', fileDraft.revision, fileDraft.id,
+      fileDraft.request_id, [upload]);
+    assert.notEqual(changed.request_id, fileDraft.request_id);
+    await assert.rejects(drafts.send(conversation.id, sender.id, fileDraft.id, fileDraft.revision, fileDraft.request_id), e => e.status === 409);
+    const sentDraft = await drafts.send(conversation.id, sender.id, changed.id, changed.revision, changed.request_id);
+    assert.equal(sentDraft.attachments[0].file_name, 'review.pdf');
+    assert.equal(await drafts.get(conversation.id, sender.id), null);
+    assert.equal((await drafts.send(conversation.id, sender.id, changed.id, changed.revision, changed.request_id)).id, sentDraft.id);
     await assert.rejects(service.sendMessage({ ...request, clientRequestId: randomUUID(),
       attachments: [foreign] }), /Chat upload not found/);
     const attached = await service.sendMessage({ ...request, clientRequestId: randomUUID(),

@@ -365,13 +365,15 @@ export default function ChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const draftFileInputRef = useRef<HTMLInputElement>(null);
   const sendingRef = useRef(false);
   const selectedIdRef = useRef<string | undefined>(undefined);
   selectedIdRef.current = selected?.id;
   const pendingTextIds = useRef(new Map<string, string>());
-  const [savedDraft, setSavedDraft] = useState<{ id: string; conversation_id: string; content: string; request_id: string; revision: number } | null>(null);
+  const [savedDraft, setSavedDraft] = useState<{ id: string; conversation_id: string; content: string; request_id: string; revision: number; attachments?: ChatAttachment[] | null } | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
+  const [draftUploading, setDraftUploading] = useState(false);
   const [draftReload, setDraftReload] = useState(0);
   useEffect(() => {
     const id = selected?.id;
@@ -383,21 +385,62 @@ export default function ChatPage() {
     return () => { live = false; };
   }, [selected?.id, draftReload]);
 
-  const saveChatDraft = async () => {
-    if (!selected?.id || !messageText.trim() || !draftReady || draftBusy) return;
-    const id = selected.id, content = messageText.trim();
+  const saveChatDraft = async (files = savedDraft?.attachments || [], content = messageText.trim()) => {
+    if (!selected?.id || (!content && !files.length) || !draftReady || draftBusy) return;
+    const id = selected.id;
     if (savedDraft && savedDraft.conversation_id !== id) return;
-    const key = JSON.stringify([id, content]);
+    const urls = files.map(attachmentUrl);
+    const sameFiles = JSON.stringify(urls) === JSON.stringify((savedDraft?.attachments || []).map(attachmentUrl));
+    const key = JSON.stringify(files.length ? [id, content, urls] : [id, content]);
     const requestId = pendingTextIds.current.get(key) ||
-      (savedDraft?.content === content ? savedDraft.request_id : newChatRequestId());
+      (savedDraft?.content === content && sameFiles ? savedDraft.request_id : newChatRequestId());
     setDraftBusy(true);
     try {
       const draft = await apiPut<any>(`/private/chat/conversations/${id}/draft`, {
-        content, revision: savedDraft?.revision || 0, draft_id: savedDraft?.id, request_id: requestId,
+        content, attachments: files, revision: savedDraft?.revision || 0, draft_id: savedDraft?.id, request_id: requestId,
       });
       if (selectedIdRef.current === id) setSavedDraft(draft);
       toast.success('Draft saved privately.');
     } catch (err) { toast.error(apiErrorMessage(err, 'Could not save draft. Reload to check for changes.')); }
+    finally { setDraftBusy(false); }
+  };
+
+  const addDraftFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!selected || !draftReady || draftBusy || draftUploading || !files.length) return;
+    const existing = savedDraft?.attachments || [];
+    if (existing.length + files.length > 10 || files.some(file => file.size > 10 * 1024 * 1024)) {
+      toast.error('A draft can hold 10 files, each up to 10 MB.'); return;
+    }
+    setDraftUploading(true);
+    try {
+      const uploaded: ChatAttachment[] = [];
+      for (const file of files) {
+        const form = new FormData(); form.append('file', file);
+        uploaded.push(await apiUpload<ChatAttachment>('/private/chat/upload', form));
+      }
+      await saveChatDraft([...existing, ...uploaded], savedDraft?.content ?? messageText.trim());
+    } catch (err) { toast.error(apiErrorMessage(err, 'Could not upload draft attachments.')); }
+    finally { setDraftUploading(false); }
+  };
+
+  const sendSavedDraft = async () => {
+    if (!selected || !savedDraft || draftBusy) return;
+    const id = selected.id, draft = savedDraft;
+    setDraftBusy(true);
+    try {
+      const message = await apiPost<any>(`/private/chat/conversations/${id}/draft/send`, {
+        draft_id: draft.id, revision: draft.revision, request_id: draft.request_id,
+      });
+      if (selectedIdRef.current === id) {
+        appendMessage(message);
+        setSavedDraft(current => current?.id === draft.id && current.revision === draft.revision ? null : current);
+        setMessageText(current => current.trim() === draft.content ? '' : current);
+      }
+      loadConversationsSilent();
+      toast.success('Saved draft sent.');
+    } catch (err) { toast.error(apiErrorMessage(err, 'Delivery is unconfirmed. Retry the saved draft safely.')); }
     finally { setDraftBusy(false); }
   };
 
@@ -1133,7 +1176,9 @@ export default function ChatPage() {
 
     const content = messageText.trim();
     const conversationId = selected.id;
-    const key = JSON.stringify([conversationId, content]);
+    const attachmentDraft = savedDraft && savedDraft.conversation_id === conversationId && savedDraft.attachments?.length ? savedDraft : null;
+    const key = JSON.stringify(attachmentDraft
+      ? [conversationId, content, attachmentDraft.attachments!.map(attachmentUrl)] : [conversationId, content]);
     const sendingDraft = savedDraft && savedDraft.conversation_id === conversationId && savedDraft.content === content ? savedDraft : null;
     let requestId = sendingDraft?.request_id || pendingTextIds.current.get(key);
     if (!requestId) {
@@ -1144,15 +1189,21 @@ export default function ChatPage() {
     setMessageText(''); // Clear input box instantly
 
     try {
-      const newMsg = await apiPost<any>(`/private/chat/conversations/${conversationId}/messages`, {
+      const newMsg = sendingDraft?.attachments?.length
+        ? await apiPost<any>(`/private/chat/conversations/${conversationId}/draft/send`, {
+            draft_id: sendingDraft.id, revision: sendingDraft.revision, request_id: sendingDraft.request_id,
+          })
+        : await apiPost<any>(`/private/chat/conversations/${conversationId}/messages`, {
         content,
         message_type: 'text',
+        ...(attachmentDraft ? { attachments: attachmentDraft.attachments } : {}),
         client_request_id: requestId,
       });
       pendingTextIds.current.delete(key);
-      if (sendingDraft) {
-        void apiDelete(`/private/chat/conversations/${conversationId}/draft?revision=${sendingDraft.revision}&draft_id=${sendingDraft.id}`)
-          .then(() => { if (selectedIdRef.current === conversationId) setSavedDraft(current => current?.id === sendingDraft.id && current.revision === sendingDraft.revision ? null : current); })
+      const consumedDraft = sendingDraft || attachmentDraft;
+      if (consumedDraft) {
+        void apiDelete(`/private/chat/conversations/${conversationId}/draft?revision=${consumedDraft.revision}&draft_id=${consumedDraft.id}`)
+          .then(() => { if (selectedIdRef.current === conversationId) setSavedDraft(current => current?.id === consumedDraft.id && current.revision === consumedDraft.revision ? null : current); })
           .catch(() => { if (selectedIdRef.current === conversationId) setDraftReload(value => value + 1); });
       }
       failedDrafts.current.delete(conversationId);
@@ -1890,6 +1941,17 @@ export default function ChatPage() {
               onSubmit={handleSendMessage}
               className="chat-composer"
             >
+              {savedDraft?.attachments?.length ? <div className="mb-2 space-y-1 text-xs" aria-label="Saved draft attachments">
+                <p className="font-semibold">Saved draft attachments</p>
+                {savedDraft.attachments.map(file => <div key={attachmentUrl(file)} className="flex items-center gap-2">
+                  <span className="flex-1">{attachmentName(file)}</span>
+                  <button type="button" disabled={draftBusy || draftUploading} className="underline" onClick={() => {
+                    const remaining = (savedDraft.attachments || []).filter(item => attachmentUrl(item) !== attachmentUrl(file));
+                    if (!remaining.length && !savedDraft.content.trim()) void discardChatDraft();
+                    else void saveChatDraft(remaining, savedDraft.content);
+                  }}>Remove</button>
+                </div>)}
+              </div> : null}
               {pendingAttachment && <div className="mb-2 flex flex-wrap items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 <span className="min-w-0 flex-1">Unconfirmed attachment · {pendingAttachment.file.file_name}
                   {pendingAttachment.conversationId !== selected.id ? ' · another conversation' : ''}</span>
@@ -1900,6 +1962,8 @@ export default function ChatPage() {
                 <button type="button" disabled={uploading} className="font-semibold underline" onClick={() => setPendingAttachment(null)}>Dismiss</button>
               </div>}
               <div className="chat-compose-box">
+                <input ref={draftFileInputRef} type="file" multiple className="hidden" onChange={addDraftFiles}
+                  accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" />
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1943,12 +2007,16 @@ export default function ChatPage() {
                 <details className="chat-draft-options">
                   <summary aria-label="Draft options" title="Draft options"><Ellipsis className="h-4 w-4" /></summary>
                   <div className="chat-draft-menu">
-                    <button type="button" disabled={!draftReady || draftBusy || !messageText.trim()} onClick={() => void saveChatDraft()}>Save draft</button>
+                    <button type="button" disabled={!draftReady || draftBusy || draftUploading || (!messageText.trim() && !savedDraft?.attachments?.length)} onClick={() => void saveChatDraft()}>Save draft</button>
+                    <button type="button" disabled={!draftReady || draftBusy || draftUploading} onClick={() => draftFileInputRef.current?.click()}>
+                      {draftUploading ? 'Uploading files…' : 'Add files to saved draft'}
+                    </button>
                     {savedDraft && <>
+                      <button type="button" disabled={draftBusy || draftUploading} onClick={() => void sendSavedDraft()}>Send saved draft</button>
                       <button type="button" onClick={() => {
                         if (!messageText || window.confirm('Replace the current text with the saved draft?')) setMessageText(savedDraft.content);
                       }}>Restore saved draft</button>
-                      <button type="button" disabled={draftBusy} onClick={() => void discardChatDraft()}>Discard saved draft</button>
+                      <button type="button" disabled={draftBusy || draftUploading} onClick={() => void discardChatDraft()}>Discard saved draft</button>
                     </>}
                     <button type="button" onClick={() => setDraftReload(value => value + 1)}>Reload draft</button>
                   </div>

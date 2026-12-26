@@ -1387,6 +1387,13 @@
  },
  {
   "file": "backend\\src\\chat\\chat-draft.controller.ts",
+  "method": "POST",
+  "path": "/api/v1/private/chat/conversations/:id/draft/send",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\chat\\chat-draft.controller.ts",
   "method": "DELETE",
   "path": "/api/v1/private/chat/conversations/:id/draft",
   "pub": false,

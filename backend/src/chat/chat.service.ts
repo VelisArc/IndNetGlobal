@@ -9,6 +9,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { ChatUpload } from './entities/chat-upload.entity';
+import { ChatMessageDraft } from './entities/chat-draft.entity';
+import { resolveChatAttachments } from './chat-attachment';
 import { createHash } from 'node:crypto';
 import {
   Conversation,
@@ -33,6 +35,8 @@ export interface SendMessageDto {
   messageType?: string;
   attachments?: any[];
   clientRequestId?: string;
+  /** Internal snapshot guard used when sending a saved draft. */
+  draft?: { id: string; revision: number };
 }
 
 export interface CreateConversationDto {
@@ -489,9 +493,7 @@ export class ChatService {
     if (rawAttachments.length > 10) {
       throw new BadRequestException('A message can carry up to 10 attachments');
     }
-    const attachments = await Promise.all(rawAttachments.map((attachment: any) =>
-      this.resolveOwnedAttachment(dto.senderId, attachment),
-    ));
+    const attachments = await resolveChatAttachments(this.messageRepo.manager, dto.senderId, rawAttachments);
     const content = requireString(dto.content, 'content', { max: 20000 });
     if (!content && attachments.length === 0) {
       throw new BadRequestException(
@@ -519,13 +521,26 @@ export class ChatService {
         const repo = manager.getRepository(Message);
         if (dto.clientRequestId && hash) {
           const existing = await this.findMessageRequest(repo, dto, hash);
-          if (existing) return { message: existing, created: false, notifications: [] as ChatNotification[] };
+          if (existing) {
+            if (dto.draft) await manager.getRepository(ChatMessageDraft).delete({ id: dto.draft.id,
+              revision: dto.draft.revision, conversation_id: dto.conversationId, user_id: dto.senderId,
+              request_id: dto.clientRequestId });
+            return { message: existing, created: false, notifications: [] as ChatNotification[] };
+          }
+        }
+        const drafts = manager.getRepository(ChatMessageDraft);
+        if (dto.draft) {
+          const draft = await drafts.findOne({ where: { id: dto.draft.id, revision: dto.draft.revision,
+            conversation_id: dto.conversationId, user_id: dto.senderId, request_id: dto.clientRequestId },
+            ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+          if (!draft) throw new ConflictException('Draft changed. Reload before sending.');
         }
         const message = await repo.save(repo.create({
           conversation_id: dto.conversationId, sender_id: dto.senderId,
           content: content || '', message_type: messageType, attachments,
           client_request_id: dto.clientRequestId || null, request_hash: hash,
         }));
+        if (dto.draft) await drafts.delete({ id: dto.draft.id, revision: dto.draft.revision });
         await manager.getRepository(Conversation).update(dto.conversationId, { updated_at: new Date() });
         const participants = await manager.getRepository(ConversationParticipant).find({
           where: { conversation_id: dto.conversationId, is_active: true },
@@ -1050,13 +1065,7 @@ export class ChatService {
   }
 
   private async resolveOwnedAttachment(owner: string, attachment: any) {
-    const normalized = this.normalizeAttachment(attachment);
-    const upload = await this.messageRepo.manager.getRepository(ChatUpload).findOneBy({
-      file_url: normalized.file_url, owner_user_id: owner,
-    });
-    if (!upload) throw new NotFoundException('Chat upload not found');
-    return { file_name: upload.file_name, file_url: upload.file_url,
-      file_size: upload.file_size, mime_type: upload.mime_type };
+    return (await resolveChatAttachments(this.messageRepo.manager, owner, [attachment]))[0];
   }
 
   async addAttachment(

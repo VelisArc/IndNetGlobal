@@ -79,6 +79,21 @@ export class AnalyticsController {
     return { deleted: true };
   }
 
+  @Post('reports/:id/generate')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  async generateSavedReport(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.analyticsService.generateSavedReport(req.user.organization_id, id, req.user.id);
+  }
+
+  @Get('reports/:id/export')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER)
+  async exportSavedReport(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const result = await this.analyticsService.exportSavedReport(req.user.organization_id, id);
+    res.setHeader('Content-Type', result.mime_type);
+    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+    res.send(result.content);
+  }
+
   @Post('reports/generate')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   async generateReport(
@@ -227,8 +242,14 @@ export class AnalyticsController {
     Role.APPROVER,
     Role.FINANCE_VIEWER,
   )
-  async getDashboard(@Req() req: any, @Query('range') range = 'year') {
-    return this.analyticsService.getDashboard(req.user.organization_id, range);
+  async getDashboard(@Req() req: any, @Query('range') range = 'year', @Query('currency') currency = 'INR') {
+    return this.analyticsService.getDashboard(req.user.organization_id, range, currency);
+  }
+
+  @Get('dashboard/currencies')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER, Role.APPROVER, Role.FINANCE_VIEWER)
+  async getDashboardCurrencies(@Req() req: any) {
+    return this.analyticsService.getDashboardCurrencies(req.user.organization_id);
   }
 
   @Get('cohort')
@@ -292,10 +313,13 @@ export class AnalyticsController {
     @Res() res: Response,
     @Query('type') type: string,
     @Query('report') report: string,
+    @Query('range') range?: string,
+    @Query('currency') currency?: string,
   ) {
     const result = await this.analyticsService.exportToCSV(
       req.user.organization_id,
       type || report,
+      { range, currency },
     );
     res.setHeader('Content-Type', result.mime_type);
     res.setHeader(

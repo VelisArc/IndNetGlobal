@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Toaster, toast } from 'sonner';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
+import { ProcurementReports } from '@/components/procurement-reports';
 
 interface AnalyticsSummary {
   total_procurement_value: number;
@@ -21,6 +22,7 @@ interface AnalyticsSummary {
 
 interface AnalyticsDashboard {
   range: string;
+  currency: string;
   generated_at: string;
   summary: AnalyticsSummary;
   purchase_orders: { by_status: Array<{ status: string; count: number; total: number }> };
@@ -38,32 +40,32 @@ export default function AnalyticsPage() {
   const [dashboard, setDashboard] = useState<AnalyticsDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [dateRange, setDateRange] = useState('year');
+  const [currency, setCurrency] = useState('INR');
+  const [currencies, setCurrencies] = useState<string[]>(['INR']);
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
-  const loadDashboard = async (range = dateRange) => {
-    setLoading(true);
-    try {
-      const data = await apiGet<AnalyticsDashboard>('/private/analytics/dashboard', { range });
-      setDashboard(data);
-    } catch {
-      toast.error('Failed to load analytics dashboard');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    apiGet<string[]>('/private/analytics/dashboard/currencies').then(setCurrencies).catch(() => {});
+  }, []);
 
   useEffect(() => {
-    loadDashboard(dateRange);
-  }, [dateRange]);
+    let active = true;
+    setLoading(true);
+    apiGet<AnalyticsDashboard>('/private/analytics/dashboard', { range: dateRange, currency })
+      .then(data => { if (active) setDashboard(data); })
+      .catch(() => { if (active) { setDashboard(null); toast.error('Failed to load analytics dashboard'); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [dateRange, currency]);
 
   const exportProcurement = async () => {
     try {
       const response = await api.get('/private/analytics/export', {
-        params: { type: 'procurement' },
+        params: { type: 'procurement', range: dateRange, currency },
         responseType: 'blob',
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -88,11 +90,13 @@ export default function AnalyticsPage() {
   ];
 
   const formatValue = (value: number, format: string) => {
-    if (format === 'currency') return `INR ${Number(value).toLocaleString()}`;
+    if (format === 'currency') return formatMoney(value);
     if (format === 'percent') return `${value}%`;
     if (format === 'days') return `${value} days`;
     return Number(value).toLocaleString();
   };
+  const formatMoney = (value: unknown) =>
+    `${currency} ${Number(value).toLocaleString('en-IN')}`;
 
   const orderStatusData = dashboard?.purchase_orders.by_status.map((item) => ({
     name: item.status,
@@ -112,13 +116,17 @@ export default function AnalyticsPage() {
           <p className="mt-1 text-sm text-text-muted">Live procurement analytics from product inquiries, quotes, approvals and purchase orders.</p>
         </div>
         <div className="flex items-center gap-3">
+          <select aria-label="Order currency" value={currency} onChange={event => setCurrency(event.target.value)}
+            className="rounded-lg border border-border bg-white px-3 py-2 text-sm">
+            {currencies.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
           <select
             value={dateRange}
             onChange={(event) => setDateRange(event.target.value)}
             className="rounded-lg border border-border bg-white px-3 py-2 text-sm text-text outline-none focus:ring-2 focus:ring-primary-500"
           >
             <option value="month">Last 30 Days</option>
-            <option value="quarter">Last Quarter</option>
+            <option value="quarter">Last 90 Days</option>
             <option value="year">Last 12 Months</option>
             <option value="all">All Time</option>
           </select>
@@ -167,7 +175,7 @@ export default function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
                     <XAxis dataKey="month" tick={{ fontSize: 11 }} tickLine={false} />
                     <YAxis tick={{ fontSize: 11 }} tickLine={false} />
-                    <Tooltip formatter={(value, name) => [name === 'spend' ? `INR ${Number(value).toLocaleString()}` : Number(value).toLocaleString(), name]} />
+                    <Tooltip formatter={(value, name) => [name === 'spend' ? formatMoney(value) : Number(value).toLocaleString(), name]} />
                     <Line type="monotone" dataKey="spend" stroke="#0f172a" strokeWidth={3} activeDot={{ r: 5 }} />
                     <Line type="monotone" dataKey="orders" stroke="#2563eb" strokeWidth={2} />
                   </LineChart>
@@ -211,7 +219,7 @@ export default function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                     <XAxis dataKey="supplier" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} />
-                    <Tooltip formatter={(value) => [`INR ${Number(value).toLocaleString()}`, 'Spend']} />
+                    <Tooltip formatter={(value) => [formatMoney(value), 'Spend']} />
                     <Bar dataKey="spend" fill="#2563eb" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -233,7 +241,7 @@ export default function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                     <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} />
-                    <Tooltip formatter={(value) => [`INR ${Number(value).toLocaleString()}`, 'Savings']} />
+                    <Tooltip formatter={(value) => [formatMoney(value), 'Savings']} />
                     <Bar dataKey="savings" fill="#059669" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -242,6 +250,7 @@ export default function AnalyticsPage() {
           </Card>
         </div>
       )}
+      <ProcurementReports range={dateRange} currency={currency} />
     </div>
   );
 }

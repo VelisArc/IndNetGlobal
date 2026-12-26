@@ -70,6 +70,7 @@ export class AnalyticsService {
     ) {
       throw new BadRequestException('parameters must be an object');
     }
+    this.validateReportParameters(data.type, parameters);
     const report = this.reportRepo.create({
       organization_id: data.organization_id,
       name,
@@ -95,7 +96,7 @@ export class AnalyticsService {
     actorId?: string,
     parameters: Record<string, any> = {},
   ): Promise<Report> {
-    const data = await this.generateReport(orgId, type);
+    const data = await this.generateReport(orgId, type, parameters);
     const report = this.reportRepo.create({
       organization_id: orgId,
       name: `${type} report`,
@@ -107,6 +108,73 @@ export class AnalyticsService {
       generated_by: actorId ?? null,
     } as DeepPartial<Report>);
     return this.reportRepo.save(report);
+  }
+
+  async generateSavedReport(orgId: string, id: string, actorId: string): Promise<Report> {
+    const definition = await this.getReport(id, orgId);
+    if (definition.status !== 'saved') throw new BadRequestException('Only saved definitions can be generated');
+    const data = await this.generateReport(orgId, definition.type, definition.parameters || {});
+    return this.reportRepo.save(this.reportRepo.create({
+      organization_id: orgId, name: definition.name, type: definition.type,
+      parameters: definition.parameters || {}, data, format: 'json',
+      status: 'generated', generated_by: actorId,
+    }));
+  }
+
+  private validateReportParameters(type: string, parameters: Record<string, any>) {
+    if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters))
+      throw new BadRequestException('Report parameters must be an object');
+    const allowed = type === 'procurement' ? ['range', 'currency'] : [];
+    if (Object.keys(parameters).some(key => !allowed.includes(key)))
+      throw new BadRequestException('Unsupported report parameters');
+    if (parameters.range !== undefined && !['month', 'quarter', 'year', 'all'].includes(parameters.range))
+      throw new BadRequestException('Invalid analytics range');
+    if (parameters.currency !== undefined &&
+      (typeof parameters.currency !== 'string' || !/^[A-Z]{3}$/.test(parameters.currency)))
+      throw new BadRequestException('Invalid currency');
+  }
+
+  async exportSavedReport(orgId: string, id: string) {
+    const report = await this.getReport(id, orgId);
+    if (report.status !== 'generated' || report.data == null)
+      throw new BadRequestException('Generate the report before exporting it');
+    const data = report.data;
+    let rows: any[], columns: string[];
+    switch (report.type) {
+      case 'procurement':
+        rows = (data.purchase_orders?.by_status || []).map((r: any) => ({
+          Status: r.status, Count: r.count, Total: r.total,
+          Currency: data.currency || 'unspecified', Range: data.range || 'unspecified',
+        }));
+        columns = ['Status', 'Count', 'Total', 'Currency', 'Range'];
+        break;
+      case 'supplier_performance':
+        rows = (Array.isArray(data) ? data : []).map((r: any) => ({
+          SupplierID: r.supplier_profile_id, Reliability: r.reliability_score,
+          LeadTime: r.lead_time_days, UnitCost: r.unit_cost,
+          Delivery: r.delivery_rating, Quality: r.quality_rating,
+        }));
+        columns = ['SupplierID', 'Reliability', 'LeadTime', 'UnitCost', 'Delivery', 'Quality'];
+        break;
+      case 'financial':
+        rows = [
+          { Metric: 'Invoice total', Amount: data.invoices?.total },
+          { Metric: 'Invoice paid', Amount: data.invoices?.paid },
+          { Metric: 'Invoice pending', Amount: data.invoices?.pending },
+          { Metric: 'Payments received', Amount: data.payments?.total_payments },
+          { Metric: 'Payment count', Amount: data.payments?.payment_count },
+        ];
+        columns = ['Metric', 'Amount'];
+        break;
+      case 'inventory':
+        rows = (data.by_status || []).map((r: any) => ({
+          Status: r.status, Count: r.count, Quantity: r.total_quantity,
+        }));
+        columns = ['Status', 'Count', 'Quantity'];
+        break;
+      default: throw new BadRequestException('Unsupported report type');
+    }
+    return { filename: `${report.type}-${report.id}.csv`, content: this.toCSV(rows, columns), mime_type: 'text/csv' };
   }
 
   /** Supported report types for validation and documentation. */
@@ -258,14 +326,18 @@ export class AnalyticsService {
   // Analytics Computations
   // ============================================================
 
-  async getDashboard(orgId: string, range: string = 'year'): Promise<any> {
+  async getDashboard(orgId: string, range: string = 'year', currency = 'INR'): Promise<any> {
+    if (!['month', 'quarter', 'year', 'all'].includes(range))
+      throw new BadRequestException('Invalid analytics range');
+    if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency))
+      throw new BadRequestException('Invalid currency');
     const start = this.getRangeStart(range);
     const isPostgres =
       this.poRepo.metadata.connection.options.type === 'postgres';
     const monthFormatter = isPostgres
       ? `to_char(created_at, 'YYYY-MM')`
       : `strftime('%Y-%m', created_at)`;
-    const startStr = start.toISOString();
+    const startStr = isPostgres ? start.toISOString() : start.toISOString().replace('T', ' ').replace('Z', '');
 
     const [
       poSummary,
@@ -284,15 +356,15 @@ export class AnalyticsService {
            COUNT(*) as total_orders, 
            COUNT(DISTINCT COALESCE(supplier_id, supplier_name)) as active_suppliers 
          FROM procurement_purchase_orders 
-         WHERE organization_id = $1 AND created_at >= $2`,
-        [orgId, startStr],
+         WHERE organization_id = $1 AND created_at >= $2 AND currency = $3`,
+        [orgId, startStr, currency],
       ),
       this.runRawQuery(
         `SELECT status, COUNT(*) as count, COALESCE(SUM(total_amount), 0) as total 
          FROM procurement_purchase_orders 
-         WHERE organization_id = $1 AND created_at >= $2 
+         WHERE organization_id = $1 AND created_at >= $2 AND currency = $3
          GROUP BY status`,
-        [orgId, startStr],
+        [orgId, startStr, currency],
       ),
       this.runRawQuery(
         `SELECT status, COUNT(*) as count 
@@ -305,50 +377,51 @@ export class AnalyticsService {
         `SELECT q.status, COUNT(*) as count, COALESCE(SUM(q.total_amount), 0) as total 
          FROM procurement_quotes q 
          LEFT JOIN inquiries i ON q.inquiry_id = i.id::text
-         WHERE (q.organization_id = $1::text OR i.buyer_org_id::text = $1::text) AND q.created_at >= $2 
+         LEFT JOIN procurement_quote_requests qr ON q.quote_request_id = qr.id::text
+         WHERE (q.organization_id = $1::text OR i.buyer_org_id::text = $1::text OR qr.organization_id = $1::text) AND q.created_at >= $2 AND q.currency = $3
          GROUP BY q.status`,
-        [orgId, startStr],
+        [orgId, startStr, currency],
       ),
       this.runRawQuery(
         `SELECT status, COUNT(*) as count 
          FROM procurement_approvals 
-         WHERE organization_id = $1 AND created_at >= $2 
+         WHERE organization_id = $1 AND created_at >= $2
          GROUP BY status`,
         [orgId, startStr],
       ),
       this.runRawQuery(
         `SELECT ${monthFormatter} as month, COALESCE(SUM(total_amount), 0) as spend, COUNT(*) as orders 
          FROM procurement_purchase_orders 
-         WHERE organization_id = $1 AND created_at >= $2 
+         WHERE organization_id = $1 AND created_at >= $2 AND currency = $3
          GROUP BY month 
          ORDER BY month ASC`,
-        [orgId, startStr],
+        [orgId, startStr, currency],
       ),
       this.runRawQuery(
         `SELECT COALESCE(supplier_name, supplier_id, 'Unassigned supplier') as supplier, 
                 COALESCE(SUM(total_amount), 0) as spend, 
                 COUNT(*) as orders 
          FROM procurement_purchase_orders 
-         WHERE organization_id = $1 AND created_at >= $2 
+         WHERE organization_id = $1 AND created_at >= $2 AND currency = $3
          GROUP BY supplier 
          ORDER BY spend DESC 
          LIMIT 10`,
-        [orgId, startStr],
+        [orgId, startStr, currency],
       ),
       isPostgres
         ? this.runRawQuery(
             `SELECT COALESCE(AVG(EXTRACT(DAY FROM (COALESCE(actual_delivery_date, expected_delivery_date, delivery_date) - created_at))), 0) as avg_lead_time 
              FROM procurement_purchase_orders 
-             WHERE organization_id = $1 AND created_at >= $2 
+             WHERE organization_id = $1 AND created_at >= $2 AND currency = $3
                AND COALESCE(actual_delivery_date, expected_delivery_date, delivery_date) IS NOT NULL`,
-            [orgId, startStr],
+            [orgId, startStr, currency],
           )
         : this.runRawQuery(
             `SELECT COALESCE(AVG(julianday(COALESCE(actual_delivery_date, expected_delivery_date, delivery_date)) - julianday(created_at)), 0) as avg_lead_time 
              FROM procurement_purchase_orders 
-             WHERE organization_id = $1 AND created_at >= $2 
+             WHERE organization_id = $1 AND created_at >= $2 AND currency = $3
                AND COALESCE(actual_delivery_date, expected_delivery_date, delivery_date) IS NOT NULL`,
-            [orgId, startStr],
+            [orgId, startStr, currency],
           ),
       this.runRawQuery(
         `SELECT 
@@ -356,11 +429,14 @@ export class AnalyticsService {
            COALESCE(SUM(CASE WHEN q.total_amount > po.total_amount THEN q.total_amount - po.total_amount ELSE 0 END), 0) as savings,
            COALESCE(SUM(po.total_amount), 0) as spend
          FROM procurement_purchase_orders po
-         LEFT JOIN procurement_quotes q ON po.quote_id = q.id::text
-         WHERE po.organization_id = $1 AND po.created_at >= $2
+         LEFT JOIN procurement_quotes q ON po.quote_id = q.id::text AND q.currency = po.currency
+           AND (q.organization_id = po.organization_id
+             OR EXISTS (SELECT 1 FROM inquiries qi WHERE qi.id::text = q.inquiry_id AND qi.buyer_org_id = po.organization_id)
+             OR EXISTS (SELECT 1 FROM procurement_quote_requests qr WHERE qr.id::text = q.quote_request_id AND qr.organization_id = po.organization_id))
+         WHERE po.organization_id = $1 AND po.created_at >= $2 AND po.currency = $3
          GROUP BY month
          ORDER BY month ASC`,
-        [orgId, startStr],
+        [orgId, startStr, currency],
       ),
     ]);
 
@@ -391,6 +467,7 @@ export class AnalyticsService {
 
     return {
       range,
+      currency,
       generated_at: new Date().toISOString(),
       summary: {
         total_procurement_value: totalSpend,
@@ -447,11 +524,20 @@ export class AnalyticsService {
   private getRangeStart(range: string): Date {
     const now = new Date();
     const start = new Date(now);
-    if (range === 'month') start.setMonth(now.getMonth() - 1);
-    else if (range === 'quarter') start.setMonth(now.getMonth() - 3);
-    else if (range === 'all') start.setFullYear(1970);
-    else start.setFullYear(now.getFullYear() - 1);
+    if (range === 'month') start.setUTCDate(now.getUTCDate() - 30);
+    else if (range === 'quarter') start.setUTCDate(now.getUTCDate() - 90);
+    else if (range === 'all') return new Date('1970-01-01T00:00:00Z');
+    else start.setUTCDate(now.getUTCDate() - 365);
     return start;
+  }
+
+  async getDashboardCurrencies(orgId: string): Promise<string[]> {
+    const rows = await this.poRepo.createQueryBuilder('po')
+      .select('DISTINCT po.currency', 'currency')
+      .where('po.organization_id = :orgId', { orgId })
+      .orderBy('po.currency', 'ASC').take(100).getRawMany();
+    return [...new Set(['INR', ...rows.map(row => String(row.currency))
+      .filter(value => /^[A-Z]{3}$/.test(value))])];
   }
 
   private groupCount<T extends Record<string, any>>(
@@ -745,10 +831,11 @@ export class AnalyticsService {
     };
   }
 
-  async generateReport(orgId: string, type: string): Promise<any> {
+  async generateReport(orgId: string, type: string, parameters: Record<string, any> = {}): Promise<any> {
+    this.validateReportParameters(type, parameters);
     switch (type) {
       case 'procurement':
-        return this.getProcurementAnalytics(orgId);
+        return this.getDashboard(orgId, parameters.range ?? 'all', parameters.currency ?? 'INR');
       case 'supplier_performance':
         return this.getSupplierPerformance(orgId);
       case 'inventory':
@@ -965,6 +1052,7 @@ export class AnalyticsService {
   async exportToCSV(
     orgId: string,
     reportType: string,
+    scope: { range?: string; currency?: string } = {},
   ): Promise<{ filename: string; content: string; mime_type: string }> {
     const normalizedType = (reportType || '').trim().toLowerCase();
     if (!normalizedType) {
@@ -985,13 +1073,15 @@ export class AnalyticsService {
     let columns: string[] = [];
     switch (normalizedType) {
       case 'procurement':
-        const proc = await this.getProcurementAnalytics(orgId);
+        const proc = await this.getDashboard(orgId, scope.range || 'all', scope.currency || 'INR');
         data = (proc.purchase_orders?.by_status || []).map((r: any) => ({
           Status: r.status,
           Count: r.count,
           Total: r.total,
+          Currency: proc.currency,
+          Range: proc.range,
         }));
-        columns = ['Status', 'Count', 'Total'];
+        columns = ['Status', 'Count', 'Total', 'Currency', 'Range'];
         break;
       case 'supplier_performance':
         const suppliers = await this.getSupplierPerformance(orgId);

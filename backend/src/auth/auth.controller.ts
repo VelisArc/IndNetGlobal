@@ -22,6 +22,7 @@ import { SessionService } from './services/session.service';
 import { TOTPService } from './services/totp.service';
 import { AuthSecurityService } from './services/auth-security.service';
 import { PrivacyDeletionService } from './services/privacy-deletion.service';
+import { AccountDataExportService } from './services/account-data-export.service';
 import { EmailService } from './services/email.service';
 import { Public } from './decorators/public.decorator';
 import { Roles } from './decorators/roles.decorator';
@@ -89,6 +90,7 @@ export class AuthController {
     private readonly totpService: TOTPService,
     private readonly authSecurityService: AuthSecurityService,
     private readonly privacyDeletion: PrivacyDeletionService,
+    private readonly accountExport: AccountDataExportService,
     private readonly emailService: EmailService,
   ) {}
 
@@ -841,7 +843,13 @@ export class AuthController {
 
   @Get('gdpr/export')
   async gdprExport(@Req() req: any) {
-    return await this.authSecurityService.exportUserDataGDPR(req.user.id);
+    const account = await this.authSecurityService.exportUserDataGDPR(req.user.id);
+    return { ...account, records: await this.accountExport.firstPages(req.user.id, req.user.organization_id) };
+  }
+
+  @Get('gdpr/export/records/:section')
+  async gdprExportRecords(@Req() req: any, @Param('section') section: string, @Query('cursor') cursor?: string) {
+    return this.accountExport.records(req.user.id, req.user.organization_id, section, cursor);
   }
 
   @Post('gdpr/delete/request')

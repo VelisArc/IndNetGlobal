@@ -1149,6 +1149,13 @@
  },
  {
   "file": "backend\\src\\auth\\auth.controller.ts",
+  "method": "GET",
+  "path": "/api/v1/auth/gdpr/export/records/:section",
+  "pub": false,
+  "roles": ""
+ },
+ {
+  "file": "backend\\src\\auth\\auth.controller.ts",
   "method": "POST",
   "path": "/api/v1/auth/gdpr/delete/request",
   "pub": false,

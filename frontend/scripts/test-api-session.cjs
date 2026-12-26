@@ -57,5 +57,17 @@ function client(post, options = {}) {
   } });
   assert.equal(stale.headers.Authorization, 'Bearer ' + jwt('new'));
   assert.equal(rotations, 1, 'an already rotated request must not rotate again');
+  const otherAccount = 'a.' + Buffer.from(JSON.stringify({ sub: 'other', organization_id: 'other-org' })).toString('base64url') + '.c';
+  values.set('access_token', otherAccount);
+  values.set('refresh_token', 'other-refresh');
+  await assert.rejects(tabA.responseError({ response: { status: 401 }, config: {
+    method: 'post', url: '/private/example', headers: { Authorization: 'Bearer ' + jwt('old') },
+  } }), { code: 'ERR_CANCELED' });
+  assert.equal(rotations, 1, 'an old request must not refresh or replay under another account');
+  assert.equal(values.get('refresh_token'), 'other-refresh');
+  values.clear();
+  await assert.rejects(tabA.responseError({ response: { status: 401 }, config: {
+    url: '/private/example', headers: { Authorization: 'Bearer ' + jwt('old') },
+  } }), { code: 'ERR_CANCELED' });
   console.log('PASS API sessions: outage, rejection, logout race, concurrent requests and cross-tab rotation');
 })().catch(error => { console.error(error); process.exitCode = 1; });

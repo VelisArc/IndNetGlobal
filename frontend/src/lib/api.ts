@@ -364,6 +364,15 @@ api.interceptors.response.use(
       originalRequest._indnetRetry = true;
 
       if (typeof window !== 'undefined') {
+        // An in-flight request may belong to a previous login. Never refresh
+        // or replay it using a different account's credentials.
+        const sent = originalRequest.headers?.Authorization;
+        const sentToken = typeof sent === 'string' ? sent.replace(/^Bearer\s+/i, '') : null;
+        const currentToken = safeReadStorage('access_token');
+        if (sentToken && currentToken !== sentToken &&
+          (!currentToken || !sameTokenIdentity(sentToken, currentToken))) {
+          return Promise.reject(new axios.CanceledError('Session changed during request'));
+        }
         // Guests hitting public endpoints should simply receive the error;
         // only protected areas send the user to the login screen.
         const hasRefreshToken = (() => {
@@ -389,9 +398,6 @@ api.interceptors.response.use(
           // A different tab or a realtime reconnect may already have rotated
           // the session while this request was in flight. Retry with that
           // token instead of consuming the replacement refresh token again.
-          const sent = originalRequest.headers?.Authorization;
-          const sentToken = typeof sent === 'string' ? sent.replace(/^Bearer\s+/i, '') : null;
-          const currentToken = localStorage.getItem('access_token');
           if (currentToken && currentToken !== sentToken && sameTokenIdentity(sentToken, currentToken)) {
             originalRequest.headers.Authorization = `Bearer ${currentToken}`;
             return api(originalRequest);

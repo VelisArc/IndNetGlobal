@@ -86,7 +86,6 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     if (canViewVersions) void fetchDocs();
-    else setLoading(false);
   }, [canViewVersions]);
 
   const filtered = docs.filter((doc) => {
@@ -213,6 +212,7 @@ export default function DocumentsPage() {
 
   if (!canViewVersions) return <div className="space-y-4">
     <h2 className="text-2xl font-bold text-text">Documents</h2>
+    <p className="text-sm text-text-muted">Your role can access shared documents here.</p>
     <SharedDocumentsInbox />
   </div>;
 
@@ -251,9 +251,7 @@ export default function DocumentsPage() {
           />
         </div>
 
-        {!canViewVersions ? (
-          <div role="alert" className="text-sm text-text-secondary">You do not have permission to view documents.</div>
-        ) : loading ? (
+        {loading ? (
           <div className="space-y-3">{[1, 2, 3].map((i) => (<Skeleton key={i} variant="card" />))}</div>
         ) : loadError ? (
           <div role="alert" className="space-y-2">

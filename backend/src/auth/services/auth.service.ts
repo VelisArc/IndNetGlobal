@@ -238,8 +238,6 @@ export class AuthService {
     }
 
     if (pending.attempts >= 5) {
-      pending.consumed_at = new Date();
-      await this.registrationOtpRepository.save(pending);
       throw new HttpException(
         'Too many incorrect attempts. Request a new code.',
         HttpStatus.TOO_MANY_REQUESTS,
@@ -247,25 +245,39 @@ export class AuthService {
     }
 
     if (new Date() > new Date(pending.expires_at)) {
-      pending.consumed_at = new Date();
-      await this.registrationOtpRepository.save(pending);
       throw new BadRequestException(
         'This verification code has expired. Request a new one.',
       );
     }
 
     if (!this.registrationOtpMatches(pending.otp_hash, otp)) {
-      pending.attempts = (pending.attempts || 0) + 1;
-      if (pending.attempts >= 5) {
-        pending.consumed_at = new Date();
-      }
-      await this.registrationOtpRepository.save(pending);
+      // Increment in the database so concurrent guesses cannot overwrite one
+      // another or revive a code that was already used or retired.
+      await this.registrationOtpRepository
+        .createQueryBuilder()
+        .update(RegistrationOtp)
+        .set({
+          attempts: () => 'attempts + 1',
+          consumed_at: () => 'CASE WHEN attempts >= 4 THEN CURRENT_TIMESTAMP ELSE consumed_at END',
+        })
+        .where('id = :id AND consumed_at IS NULL AND verified_at IS NULL AND attempts < 5 AND expires_at > CURRENT_TIMESTAMP', {
+          id: pending.id,
+        })
+        .execute();
       throw new BadRequestException('Incorrect verification code.');
     }
 
-    pending.verified_at = new Date();
-    pending.attempts = 0;
-    await this.registrationOtpRepository.save(pending);
+    const verified = await this.registrationOtpRepository
+      .createQueryBuilder()
+      .update(RegistrationOtp)
+      .set({ verified_at: new Date(), attempts: 0 })
+      .where('id = :id AND consumed_at IS NULL AND attempts < 5 AND expires_at > CURRENT_TIMESTAMP', {
+        id: pending.id,
+      })
+      .execute();
+    if (!verified.affected) {
+      throw new BadRequestException('Request a new verification code to continue.');
+    }
 
     return {
       verified: true,

@@ -16,6 +16,9 @@ const { SavedSearchAlertsService } = require('../dist/search/saved-search-alerts
 const { JobHealthService } = require('../dist/observability/job-health.service');
 const { User } = require('../dist/iam/entities/user.entity');
 const { Notification } = require('../dist/notifications/entities/notification.entity');
+const { NotificationDeliveryLog } = require('../dist/notifications/entities/notification-delivery-log.entity');
+const { NotificationDeliveryJob } = require('../dist/notifications/entities/notification-delivery-job.entity');
+const { NotificationService } = require('../dist/notifications/services/notification.service');
 
 (async () => {
   const { db, close } = await openIsolatedDatabase({ prefix: 'search_test', migrations: [WorkspaceSavedSearches20261226210000, SavedSearchAlerts20261227200000, SavedSearchAlertRecovery20261229220000] });
@@ -64,14 +67,16 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     const alert = await saved.save(tenantA, user, { name: 'Steel alert', query: 'steel', types: ['product'] });
     await assert.rejects(() => saved.setAlert(tenantB, user, alert.id, true));
     await saved.setAlert(tenantA, user, alert.id, true);
-    const worker = new SavedSearchAlertsService(db, service, new JobHealthService());
+    const notifications = new NotificationService(db.getRepository(Notification), db.getRepository(User),
+      db.getRepository(NotificationDeliveryLog), { emitNotification() {} });
+    const worker = new SavedSearchAlertsService(db, service, new JobHealthService(), notifications);
     assert.deepEqual(await worker.run(), { notified: 0, failures: 0 });
     await products.save({ ...base, name: 'Steel cable', sku: 'S6' });
     assert.deepEqual(await worker.run(), { notified: 1, failures: 0 });
     assert.deepEqual(await worker.run(), { notified: 0, failures: 0 });
     assert.equal(await db.getRepository(Notification).countBy({ user_id: user, type: 'saved_search_alert' }), 1);
     const beforeFailure = await saved.get(tenantA, user, alert.id);
-    const brokenWorker = new SavedSearchAlertsService(db, { globalSearch: async () => { throw new Error('unavailable'); } }, new JobHealthService());
+    const brokenWorker = new SavedSearchAlertsService(db, { globalSearch: async () => { throw new Error('unavailable'); } }, new JobHealthService(), notifications);
     assert.deepEqual(await brokenWorker.run(), { notified: 0, failures: 1 });
     const failed = await saved.get(tenantA, user, alert.id);
     assert.equal(failed.consecutive_failures, 1);
@@ -81,6 +86,15 @@ const { Notification } = require('../dist/notifications/entities/notification.en
     assert.equal((await saved.get(tenantA, user, alert.id)).last_attempt_at.getTime(), 0);
     assert.deepEqual(await worker.run(), { notified: 0, failures: 0 });
     assert.equal((await saved.get(tenantA, user, alert.id)).consecutive_failures, 0);
+    await db.getRepository(User).update(user, { email_verified: true, preferences: {
+      notifications: { email_enabled: true, per_type: { saved_search_alert: { email: true } } },
+    } });
+    await products.save({ ...base, name: 'Steel fitting', sku: 'S7' });
+    assert.deepEqual(await worker.run(), { notified: 1, failures: 0 });
+    const jobs = await db.getRepository(NotificationDeliveryJob).findBy({ recipient_user_id: user });
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].channel, 'email');
+    assert.equal(jobs[0].subject, 'Discovery alert');
     assert.equal((await service.getRecentSearches(tenantA, user)).length, 1);
     await saved.setAlert(tenantA, user, alert.id, false);
     assert.equal((await saved.get(tenantA, user, alert.id)).alert_enabled, false);

@@ -2,9 +2,9 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { DataSource } from 'typeorm';
 import { WorkspaceSavedSearch } from './entities/saved-search.entity';
 import { GlobalSearchService } from './global-search.service';
-import { Notification } from '../notifications/entities/notification.entity';
 import { User } from '../iam/entities/user.entity';
 import { JobHealthService } from '../observability/job-health.service';
+import { NotificationService, StagedNotifications } from '../notifications/services/notification.service';
 
 @Injectable()
 export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
@@ -13,7 +13,7 @@ export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
   private inFlight?: Promise<{ notified: number; failures: number }>;
   private stopping = false;
   constructor(private readonly db: DataSource, private readonly search: GlobalSearchService,
-    private readonly health: JobHealthService) {}
+    private readonly health: JobHealthService, private readonly notifications: NotificationService) {}
 
   onModuleInit() {
     if (process.env.SAVED_SEARCH_ALERTS_ENABLED === 'false') return;
@@ -64,6 +64,7 @@ export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
         .where('s.alert_enabled = :enabled', { enabled: true })
         .orderBy('COALESCE(s.last_attempt_at, s.last_checked_at)', 'ASC', 'NULLS FIRST').addOrderBy('s.id', 'ASC').take(50).getMany();
       for (const candidate of candidates) {
+        let staged: StagedNotifications | undefined;
         if (this.stopping) break;
         let keys: string[] | undefined;
         try {
@@ -94,12 +95,18 @@ export class SavedSearchAlertsService implements OnModuleInit, OnModuleDestroy {
             row.consecutive_failures = 0;
             await repo.save(row);
             if (!added) return false;
-            await manager.getRepository(Notification).save({ user_id: row.user_id, type: 'saved_search_alert', priority: 'normal',
-              title: ('Discovery search: ' + row.name).slice(0, 300),
-              body: `${added} new result(s) appeared in the top 100 matches. Open your saved search to review.`,
-              action_data: { action: `/workspace/discovery?search=${row.id}`, saved_search_id: row.id } });
-            return true;
+            const body = `${added} new result(s) appeared in the top 100 matches. Open your saved search to review.`;
+            const metadata = { action: `/workspace/discovery?search=${row.id}`, saved_search_id: row.id };
+            // Saved searches belong to one user. Never send their events to a workspace webhook.
+            staged = await this.notifications.stageWorkspaceNotification(manager, row.organization_id,
+              { type: 'saved_search_alert', priority: 'normal', title: 'Discovery alert', body, metadata },
+              { userId: row.user_id, workspaceWebhook: false });
+            return staged.rows.length > 0 || staged.queued > 0;
           });
+          if (staged) {
+            try { await this.notifications.publishStaged([staged]); }
+            catch { this.logger.warn(`Could not publish saved search update ${candidate.id}`); }
+          }
           if (sent) notified++;
         } catch (error) {
           failures++;

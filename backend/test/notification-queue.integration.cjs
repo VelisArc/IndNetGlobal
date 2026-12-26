@@ -98,6 +98,42 @@ const { Approval } = require('../dist/procurement/entities/approval.entity');
     assert.equal(await repo(Notification).countBy({ user_id: a.id, type: 'approval_required' }), 1);
     assert.equal((await repo(Notification).findOneByOrFail({ user_id: a.id, type: 'approval_required' })).action_data.approval_id,
       savedApproval.id);
+    // Exercise the real transactional outbox without contacting an external provider.
+    const admin = await repo(User).save({ email: 'webhook-admin@example.test', password_hash: 'unused',
+      first_name: 'Webhook', last_name: 'Admin', organization_id: org.id, role: 'org_admin', status: 'active',
+      preferences: { webhookConsent: true, notifications: { in_app_enabled: false } } });
+    const oldConfig = process.env.WORKSPACE_WEBHOOKS_JSON;
+    const oldFetch = global.fetch;
+    const requests = [];
+    try {
+      process.env.WORKSPACE_WEBHOOKS_JSON = JSON.stringify({ [org.id]: 'https://hooks.slack.com/services/T/B/test' });
+      global.fetch = async (url, options) => { requests.push({ url: String(url), options }); return { ok: true }; };
+      const event = await db.transaction(manager => notifications.stageWorkspaceNotification(manager, org.id,
+        { type: 'approval_required', title: 'Private title', body: 'Private content' }, { userId: admin.id }));
+      assert.equal(event.queued, 1);
+      const webhookJob = await jobs.findOneByOrFail({ recipient_org_id: org.id, channel: 'webhook' });
+      assert.equal(webhookJob.body, 'Event type: approval_required');
+      const webhookWorker = new NotificationDeliveryWorker(jobs, repo(User), notifications, health, audit);
+      const claimed = await webhookWorker.claim(webhookJob.id, new Date(Date.now() + 2000));
+      assert.ok(claimed);
+      assert.equal(await webhookWorker.deliver(claimed, new Date()), 'sent');
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].options.redirect, 'error');
+      assert.doesNotMatch(requests[0].options.body, /Private/);
+      const next = await db.transaction(manager => notifications.stageWorkspaceNotification(manager, org.id,
+        { type: 'quote_received', title: 'Private title', body: 'Private content' }, { userId: admin.id }));
+      assert.equal(next.queued, 1);
+      const pendingWebhook = await jobs.findOneByOrFail({ recipient_org_id: org.id, channel: 'webhook', status: 'pending' });
+      await repo(User).update(admin.id, { preferences: { webhookConsent: false } });
+      const revoked = await webhookWorker.claim(pendingWebhook.id, new Date(Date.now() + 2000));
+      assert.equal(await webhookWorker.deliver(revoked, new Date()), 'skipped');
+      assert.equal(requests.length, 1);
+      assert.equal(await jobs.countBy({ recipient_org_id: other.id, channel: 'webhook' }), 0);
+    } finally {
+      global.fetch = oldFetch;
+      if (oldConfig === undefined) delete process.env.WORKSPACE_WEBHOOKS_JSON;
+      else process.env.WORKSPACE_WEBHOOKS_JSON = oldConfig;
+    }
     console.log('Notification queue integration passed');
   } finally { await close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

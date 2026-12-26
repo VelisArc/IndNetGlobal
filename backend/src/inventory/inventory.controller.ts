@@ -356,6 +356,11 @@ export class InventoryController {
     @Param('reservationId', ParseUUIDPipe) reservationId: string, @Req() req: any, @Query('page') page?: string) {
     return this.lotIssues.fulfillments(this.getOrgId(req), itemId, reservationId, parseBoundedInt(page, 1, 1, 100000));
   }
+  @Post('items/:itemId/reservations/:reservationId/fulfill') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  fulfillUntracked(@Param('itemId', ParseUUIDPipe) itemId: string, @Param('reservationId', ParseUUIDPipe) reservationId: string,
+    @Req() req: any, @Body() body: any) {
+    return this.lotIssues.fulfillUntracked(this.getOrgId(req), itemId, reservationId, this.getActorId(req), body);
+  }
   @Post('items/:itemId/lot-issues') @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   issueLot(@Param('itemId', ParseUUIDPipe) itemId: string, @Req() req: any, @Body() body: any) {
     return this.lotIssues.issue(this.getOrgId(req), itemId, this.getActorId(req), body);

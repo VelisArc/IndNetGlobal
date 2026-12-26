@@ -1,9 +1,10 @@
 /** Only explicitly approved audit actions become integration events. */
 export const INTEGRATION_TOPICS = {
   orders: { scope: 'orders:read', actions: {
-    'po.create': 'purchase_order', 'po.received': 'purchase_order',
+    'po.create': 'purchase_order', 'po.received': 'purchase_order', 'po.bulk_status': 'purchase_order',
     'marketplace.order_created': 'marketplace_order', 'marketplace.order_cancelled': 'marketplace_order',
-    'marketplace.order_status_changed': 'marketplace_order',
+    'marketplace.order_status_changed': 'marketplace_order', 'marketplace.order_payment_received': 'marketplace_order',
+    'marketplace.order_refunded': 'marketplace_order', 'marketplace.shipping_accepted': 'marketplace_order',
   } },
   inventory: { scope: 'inventory:read', actions: {
     'stock_movement.create': 'inventory_movement', 'stock_adjustment.create': 'inventory_adjustment',
@@ -14,7 +15,9 @@ export const INTEGRATION_TOPICS = {
   } },
   invoices: { scope: 'payments:read', actions: {
     'invoice.create': 'invoice', 'invoice.credit_note': 'invoice', 'invoice.debit_note': 'invoice',
-    'invoice.paid': 'invoice', 'invoice.cancelled': 'invoice',
+    'invoice.issued': 'invoice', 'invoice.sent': 'invoice', 'invoice.partial': 'invoice',
+    'invoice.paid': 'invoice', 'invoice.overdue': 'invoice', 'invoice.cancelled': 'invoice',
+    'invoice.refunded': 'invoice', 'invoice.balance_changed': 'invoice', 'invoice.tax_line': 'invoice',
   } },
 } as const;
 

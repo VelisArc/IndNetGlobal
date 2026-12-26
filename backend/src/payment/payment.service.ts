@@ -307,24 +307,25 @@ export class PaymentService {
       amount_paid: 0,
       amount_remaining: Number(total) / 100,
     });
-    let saved: Invoice;
     try {
-      saved = await this.invoiceRepo.save(invoice);
+      return await this.dataSource.transaction(async manager => {
+        const saved = await manager.getRepository(Invoice).save(invoice);
+        await this.auditService.log({
+          organization_id: dto.organization_id,
+          actor_user_id: actorId,
+          action: 'invoice.create',
+          resource_type: 'invoice',
+          resource_id: saved.id,
+          metadata: { po_id: purchaseOrder?.id, total: saved.total_amount },
+        }, manager);
+        return saved;
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException('An invoice with that number already exists in this workspace');
       }
       throw error;
     }
-    await this.auditService.log({
-      organization_id: dto.organization_id,
-      actor_user_id: actorId,
-      action: 'invoice.create',
-      resource_type: 'invoice',
-      resource_id: saved.id,
-      metadata: { po_id: purchaseOrder?.id, total: saved.total_amount },
-    });
-    return saved;
   }
 
   async getInvoices(
@@ -364,8 +365,13 @@ export class PaymentService {
     if (!allowedStatuses.includes(status)) {
       throw new BadRequestException('Invalid invoice status');
     }
-    const invoice = await this.getInvoiceById(id, orgId);
-    if (invoice.status !== status) {
+    if (!orgId) throw new BadRequestException('Workspace required');
+    return this.dataSource.transaction(async manager => {
+      const repo = manager.getRepository(Invoice);
+      const invoice = await repo.findOne({ where: { id, organization_id: orgId },
+        ...(this.dataSource.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!invoice) throw new NotFoundException('Invoice not found');
+      if (invoice.status === status) return invoice;
       const allowedNext =
         this.ALLOWED_INVOICE_TRANSITIONS[invoice.status] || [];
       if (!allowedNext.includes(status)) {
@@ -373,28 +379,26 @@ export class PaymentService {
           `Cannot transition invoice from '${invoice.status}' to '${status}'`,
         );
       }
-    }
-    invoice.status = status;
-    if (status === 'paid') {
-      // Keep the money fields consistent with the status. Marking an invoice
-      // paid without a recorded transaction used to leave the full balance
-      // outstanding, which allowed a second full payment to be recorded.
-      invoice.amount_paid = Number(invoice.total_amount || 0);
-      invoice.amount_remaining = 0;
-      invoice.paid_at = new Date();
-    }
-    if (status === 'refunded' || status === 'cancelled') {
-      invoice.amount_remaining = 0;
-    }
-    const saved = await this.invoiceRepo.save(invoice);
-    await this.auditService.log({
-      organization_id: invoice.organization_id,
-      actor_user_id: actorId,
-      action: `invoice.${status}`,
-      resource_type: 'invoice',
-      resource_id: id,
+      invoice.status = status;
+      if (status === 'paid') {
+        // Keep the balance consistent when an invoice is marked paid manually.
+        invoice.amount_paid = Number(invoice.total_amount || 0);
+        invoice.amount_remaining = 0;
+        invoice.paid_at = new Date();
+      }
+      if (status === 'refunded' || status === 'cancelled') {
+        invoice.amount_remaining = 0;
+      }
+      const saved = await repo.save(invoice);
+      await this.auditService.log({
+        organization_id: invoice.organization_id,
+        actor_user_id: actorId,
+        action: `invoice.${status}`,
+        resource_type: 'invoice',
+        resource_id: id,
+      }, manager);
+      return saved;
     });
-    return saved;
   }
 
   // ============================================================
@@ -498,6 +502,11 @@ export class PaymentService {
           invoice.paid_at = new Date();
         }
         await invoiceRepo.save(invoice);
+        await this.auditService.log({
+          organization_id: dto.organization_id, actor_user_id: actorId,
+          action: 'invoice.balance_changed', resource_type: 'invoice', resource_id: invoice.id,
+          metadata: { status: invoice.status, payment_id: saved.id },
+        }, manager);
       }
 
       await this.auditService.log({
@@ -511,7 +520,7 @@ export class PaymentService {
           method: dto.payment_method,
           invoice_id: dto.invoice_id,
         },
-      });
+      }, manager);
 
       return saved;
     });
@@ -623,6 +632,11 @@ export class PaymentService {
         original.status = 'partial';
       }
       await invoiceRepo.save(original);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId,
+        action: 'invoice.balance_changed', resource_type: 'invoice', resource_id: original.id,
+        metadata: { status: original.status, credit_note_id: saved.id },
+      }, manager);
       await this.auditService.log(
         {
           organization_id: orgId,
@@ -714,6 +728,11 @@ export class PaymentService {
       }
       await invoiceRepo.save(original);
       await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId,
+        action: 'invoice.balance_changed', resource_type: 'invoice', resource_id: original.id,
+        metadata: { status: original.status, debit_note_id: saved.id },
+      }, manager);
+      await this.auditService.log({
         organization_id: orgId,
         actor_user_id: actorId,
         action: 'invoice.debit_note',
@@ -724,7 +743,7 @@ export class PaymentService {
           amount: data.amount,
           reason: data.reason,
         },
-      });
+      }, manager);
       return saved;
     });
   }
@@ -799,6 +818,7 @@ export class PaymentService {
       if (original.invoice_id) {
         const invoice = await invoiceRepo.findOne({
           where: { id: original.invoice_id, organization_id: orgId },
+          ...(useLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
         });
         if (invoice) {
           invoice.amount_paid = Math.max(
@@ -817,6 +837,11 @@ export class PaymentService {
             invoice.status = 'issued';
           }
           await invoiceRepo.save(invoice);
+          await this.auditService.log({
+            organization_id: orgId, actor_user_id: actorId,
+            action: 'invoice.balance_changed', resource_type: 'invoice', resource_id: invoice.id,
+            metadata: { status: invoice.status, refund_id: savedRefund.id },
+          }, manager);
         }
       }
       await this.auditService.log({
@@ -830,7 +855,7 @@ export class PaymentService {
           amount: data.amount,
           reason: data.reason,
         },
-      });
+      }, manager);
       return savedRefund;
     });
   }
@@ -850,44 +875,41 @@ export class PaymentService {
     },
     actorId?: string,
   ): Promise<Invoice> {
-    const invoice = await this.invoiceRepo.findOne({
-      where: { id: invoiceId, organization_id: orgId },
+    const taxType = requireString(data?.tax_type, 'tax_type', { required: true, max: 100 });
+    const rate = invoiceCents(data?.tax_rate);
+    const base = invoiceCents(data?.taxable_amount);
+    const notes = requireString(data?.notes, 'notes', { max: 1000 });
+    if (rate === undefined || rate > 10000n || base === undefined)
+      throw new BadRequestException('Tax rate must be 0 to 100 and taxable amount must be nonnegative, with at most two decimal places');
+    const taxCents = (base * rate + 5000n) / 10000n;
+    return this.dataSource.transaction(async manager => {
+      const repo = manager.getRepository(Invoice);
+      const invoice = await repo.findOne({ where: { id: invoiceId, organization_id: orgId },
+        ...(this.dataSource.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!invoice) throw new NotFoundException('Invoice not found');
+      if (invoice.type !== 'standard' || ['paid', 'cancelled', 'refunded'].includes(invoice.status))
+        throw new ConflictException('Tax lines cannot be added to this invoice');
+      const previousTax = invoiceCents(invoice.tax_amount) ?? 0n;
+      const total = (invoiceCents(invoice.total_amount) ?? 0n) + taxCents;
+      const paid = invoiceCents(invoice.amount_paid) ?? 0n;
+      if (total >= 1_000_000_000_000_000n || paid > total)
+        throw new BadRequestException('Invoice balance is outside the supported range');
+      const taxAmount = Number(taxCents) / 100;
+      invoice.line_items = [...(Array.isArray(invoice.line_items) ? invoice.line_items : []), {
+        type: 'tax', tax_type: taxType, tax_rate: Number(rate) / 100,
+        taxable_amount: Number(base) / 100, tax_amount: taxAmount, notes, added_at: new Date().toISOString(),
+      }];
+      invoice.tax_amount = Number(previousTax + taxCents) / 100;
+      invoice.total_amount = Number(total) / 100;
+      invoice.amount_remaining = Number(total - paid) / 100;
+      const saved = await repo.save(invoice);
+      await this.auditService.log({
+        organization_id: orgId, actor_user_id: actorId, action: 'invoice.tax_line',
+        resource_type: 'invoice', resource_id: invoiceId,
+        metadata: { tax_type: taxType, tax_rate: Number(rate) / 100, amount: taxAmount },
+      }, manager);
+      return saved;
     });
-    if (!invoice) throw new NotFoundException('Invoice not found');
-    const taxAmount = (data.taxable_amount * data.tax_rate) / 100;
-    const items = Array.isArray(invoice.line_items) ? invoice.line_items : [];
-    items.push({
-      type: 'tax',
-      tax_type: data.tax_type,
-      tax_rate: data.tax_rate,
-      taxable_amount: data.taxable_amount,
-      tax_amount: taxAmount,
-      notes: data.notes,
-      added_at: new Date().toISOString(),
-    });
-    invoice.line_items = items;
-    invoice.tax_amount = (Number(invoice.tax_amount) || 0) + taxAmount;
-    invoice.total_amount =
-      (Number(invoice.subtotal) || 0) +
-      invoice.tax_amount +
-      (Number(invoice.shipping_amount) || 0) -
-      (Number(invoice.discount_amount) || 0);
-    invoice.amount_remaining =
-      invoice.total_amount - (Number(invoice.amount_paid) || 0);
-    const saved = await this.invoiceRepo.save(invoice);
-    await this.auditService.log({
-      organization_id: orgId,
-      actor_user_id: actorId,
-      action: 'invoice.tax_line',
-      resource_type: 'invoice',
-      resource_id: invoiceId,
-      metadata: {
-        tax_type: data.tax_type,
-        tax_rate: data.tax_rate,
-        amount: taxAmount,
-      },
-    });
-    return saved;
   }
 
   // ============================================================
@@ -1673,7 +1695,12 @@ export class PaymentService {
             amount_paid: 0,
             amount_remaining: template.total_amount,
           } as any);
-          await invoices.save(inv);
+          const saved = (await invoices.save(inv)) as unknown as Invoice;
+          await this.auditService.log({
+            organization_id: schedule.organization_id, action: 'invoice.create',
+            resource_type: 'invoice', resource_id: saved.id,
+            metadata: { recurring_schedule_id: schedule.id, template_invoice_id: template.id },
+          }, manager);
           schedule.runs_count += 1;
           schedule.last_run = new Date().toISOString();
           schedule.next_run = next;

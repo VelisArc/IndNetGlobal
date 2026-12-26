@@ -400,7 +400,8 @@ export class MarketplaceService {
     const saved = await this.saveOrderTransition(order, expected, {
       audience: 'seller', title: 'Order cancelled',
       body: `${order.buyer_name} cancelled the order for ${order.product_name}.`,
-    }, user.id);
+    }, user.id, { action: 'marketplace.order_cancelled', audience: 'buyer',
+      metadata: { seller_org_id: order.seller_org_id } });
     if (order.payment_order_id && order.payment_provider === 'razorpay') {
       try {
         await this.paymentGateway.cancelOrder(
@@ -416,14 +417,6 @@ export class MarketplaceService {
     }
     // A cancelled order cannot be shipped: withdraw any live request so the
     // logistics partner is not left quoting freight that can never be used.
-    await this.auditService.log({
-      organization_id: saved.buyer_org_id,
-      actor_user_id: user.id,
-      action: 'marketplace.order_cancelled',
-      resource_type: 'marketplace_order',
-      resource_id: saved.id,
-      metadata: { seller_org_id: saved.seller_org_id },
-    });
     return this.toDto(saved);
   }
 
@@ -463,18 +456,8 @@ export class MarketplaceService {
     const saved = await this.saveOrderTransition(order, expected, {
       audience: 'buyer', title: `Order ${target.replace(/_/g, ' ')}`,
       body: `${order.seller_name} updated your order for ${order.product_name}.`,
-    }, user.id);
-    if (target === 'cancelled') {
-      }
-
-    await this.auditService.log({
-      organization_id: saved.seller_org_id,
-      actor_user_id: user.id,
-      action: 'marketplace.order_status_changed',
-      resource_type: 'marketplace_order',
-      resource_id: saved.id,
-      metadata: { status: target, buyer_org_id: saved.buyer_org_id },
-    });
+    }, user.id, { action: 'marketplace.order_status_changed',
+      metadata: { status: target, buyer_org_id: order.buyer_org_id } });
     return this.toDto(saved);
   }
 
@@ -509,21 +492,10 @@ export class MarketplaceService {
     const saved = await this.saveOrderTransition(order, expected, {
       audience: 'buyer', title: 'Payment confirmed',
       body: `${order.seller_name} confirmed your payment for ${order.product_name}. The order will be processed now.`,
-    }, user.id);
-
-    await this.auditService.log({
-      organization_id: saved.seller_org_id,
-      actor_user_id: user.id,
-      action: 'marketplace.order_payment_received',
-      resource_type: 'marketplace_order',
-      resource_id: saved.id,
-      metadata: {
-        buyer_org_id: saved.buyer_org_id,
-        amount: Number(saved.total_amount),
-        currency: saved.currency,
-        provider: saved.payment_provider,
-      },
-    });
+    }, user.id, { action: 'marketplace.order_payment_received', metadata: {
+      buyer_org_id: order.buyer_org_id, amount: Number(order.total_amount),
+      currency: order.currency, provider: order.payment_provider,
+    } });
     return this.toDto(saved);
   }
 
@@ -603,24 +575,10 @@ export class MarketplaceService {
               : 'Cash collected on delivery is returned directly by the seller.'
           }`
         : `${order.seller_name} refunded ${order.currency} ${amount.toFixed(2)} for ${order.product_name}. The amount will return to your original payment method.`,
-    }, user.id);
-
-    await this.auditService.log({
-      organization_id: saved.seller_org_id,
-      actor_user_id: user.id,
-      action: 'marketplace.order_refunded',
-      resource_type: 'marketplace_order',
-      resource_id: saved.id,
-      metadata: {
-        buyer_org_id: saved.buyer_org_id,
-        amount,
-        currency: saved.currency,
-        payment_method: saved.payment_method,
-        refund_id: refundId,
-        manual,
-        reason,
-      },
-    });
+    }, user.id, { action: 'marketplace.order_refunded', metadata: {
+      buyer_org_id: order.buyer_org_id, amount, currency: order.currency,
+      payment_method: order.payment_method, refund_id: refundId, manual, reason,
+    } });
 
     return this.toDto(saved);
   }
@@ -1152,7 +1110,8 @@ export class MarketplaceService {
   }
 
   private async saveOrderTransition(order: MarketplaceOrder, expected: MarketplaceOrder,
-    notification?: { audience: 'buyer' | 'seller'; title: string; body: string }, actorId?: string) {
+    notification?: { audience: 'buyer' | 'seller'; title: string; body: string }, actorId?: string,
+    auditEvent?: { action: string; audience?: 'buyer' | 'seller'; metadata: Record<string, unknown> }) {
     const result = await coordinatedTransaction(this.orderRepo.manager, async manager => {
       const repo = manager.getRepository(MarketplaceOrder);
       const current = await repo.findOne({ where: { id: order.id },
@@ -1178,6 +1137,11 @@ export class MarketplaceService {
         });
       }
       const saved = await repo.save(order);
+      if (auditEvent) await this.auditService.log({
+        organization_id: auditEvent.audience === 'buyer' ? saved.buyer_org_id : saved.seller_org_id,
+        actor_user_id: actorId, action: auditEvent.action,
+        resource_type: 'marketplace_order', resource_id: saved.id, metadata: auditEvent.metadata,
+      }, manager);
       const staged: StagedNotifications[] = [];
       if (notification) staged.push(await this.stageOrderNotification(manager, saved, notification));
       if (order.status === 'cancelled' || order.status === 'refunded')

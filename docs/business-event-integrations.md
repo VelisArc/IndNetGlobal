@@ -14,6 +14,9 @@ the audit event ID, action, resource type and ID, and timestamp. Audit metadata,
 personal information and credentials are excluded. Fetch the resource through
 its authorized domain API when additional details are needed. Events do not
 backfill history or cover writes without a matching audit insert.
+Invoice events include balance changes from recorded payments, refunds and
+credit or debit notes, as well as tax lines and status changes. Marketplace
+order events include payment confirmations and recorded refunds.
 
 ## Consumer protocol
 

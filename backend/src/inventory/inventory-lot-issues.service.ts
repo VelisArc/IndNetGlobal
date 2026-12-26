@@ -13,7 +13,7 @@ import { ReceiptLotAllocation } from '../inbound/entities/receipt-lot-allocation
 import { InventoryReservation } from './entities/reservation.entity';
 import { InventoryTransferLot } from './entities/transfer-lot.entity';
 
-type IssueInput = { client_request_id: string; lot_id: string; reservation_id?: string; quantity: number; reference: string; reason: string };
+type IssueInput = { client_request_id: string; lot_id?: string; reservation_id?: string; quantity: number; reference: string; reason: string };
 const DISPOSAL_CATEGORIES = ['expired', 'damaged', 'contaminated', 'recalled', 'other'];
 const TRACE_SECTIONS = ['receipts', 'allocations', 'returns', 'issues', 'transfers'] as const;
 type TraceSection = typeof TRACE_SECTIONS[number];
@@ -91,12 +91,13 @@ export class InventoryLotIssuesService {
     const [issues, total] = await this.db.getRepository(InventoryLotIssue).findAndCount({
       where: { item_id: itemId }, order: { created_at: 'DESC', id: 'DESC' }, take: 25, skip: (page - 1) * 25,
     });
-    const lots = issues.length ? await this.db.getRepository(InventoryLot).findBy({ id: In(issues.map(i => i.lot_id)) }) : [];
+    const lotIds = issues.map(i => i.lot_id).filter((id): id is string => !!id);
+    const lots = lotIds.length ? await this.db.getRepository(InventoryLot).findBy({ id: In(lotIds) }) : [];
     const byId = new Map(lots.map(l => [l.id, l.lot_number]));
     const reservationIds = issues.map(i => i.reservation_id).filter(Boolean);
     const reservations = reservationIds.length ? await this.db.getRepository(InventoryReservation).findBy({ id: In(reservationIds), item_id: itemId }) : [];
     const refs = new Map(reservations.map(r => [r.id, r.reference]));
-    return { items: issues.map(i => ({ ...i, lot_number: byId.get(i.lot_id), reservation_reference: refs.get(i.reservation_id) || null })), total, page };
+    return { items: issues.map(i => ({ ...i, lot_number: i.lot_id ? byId.get(i.lot_id) : null, reservation_reference: refs.get(i.reservation_id) || null })), total, page };
   }
 
   async fulfillments(org: string, itemId: string, reservationId: string, page = 1) {
@@ -170,10 +171,18 @@ export class InventoryLotIssuesService {
     return this.issue(org, itemId, actor, input, 'disposal', input.disposal_category);
   }
 
-  async issue(org: string, itemId: string, actor: string, input: IssueInput, disposition: 'issue' | 'disposal' = 'issue', category: string | null = null) {
+  async fulfillUntracked(org: string, itemId: string, reservationId: string, actor: string, input: IssueInput) {
+    requireUuid(reservationId, 'reservation_id');
+    if (!input || input.lot_id || input.reservation_id) throw new BadRequestException('Provide fulfillment details without a lot or reservation ID');
+    return this.issue(org, itemId, actor, { ...input, reservation_id: reservationId }, 'issue', null, true);
+  }
+
+  async issue(org: string, itemId: string, actor: string, input: IssueInput, disposition: 'issue' | 'disposal' = 'issue', category: string | null = null, untracked = false) {
     if (!actor) throw new BadRequestException('Actor required');
     if (!input || typeof input !== 'object') throw new BadRequestException('Issue details required');
-    requireUuid(input.client_request_id, 'client_request_id'); requireUuid(input.lot_id, 'lot_id');
+    requireUuid(input.client_request_id, 'client_request_id');
+    if (!untracked) requireUuid(input.lot_id, 'lot_id');
+    if (untracked && !input.reservation_id) throw new BadRequestException('A reservation is required for untracked fulfillment');
     if (input.reservation_id) requireUuid(input.reservation_id, 'reservation_id');
     const reference = requireString(input.reference, 'reference', { required: true, min: 1, max: 200 });
     const reason = requireString(input.reason, 'reason', { required: true, min: 3, max: 2000 });
@@ -182,7 +191,7 @@ export class InventoryLotIssuesService {
         qty > stockUnits(MAX_STOCK_QUANTITY) || Math.abs(input.quantity - stockQuantity(qty)) > 1e-9) {
       throw new BadRequestException('Quantity must be positive with at most four decimal places');
     }
-    const fingerprintParts: unknown[] = [actor, input.lot_id, qty, reference, reason];
+    const fingerprintParts: unknown[] = [actor, input.lot_id || null, qty, reference, reason];
     if (input.reservation_id) fingerprintParts.push(input.reservation_id);
     if (disposition === 'disposal') fingerprintParts.push('disposal', category);
     const fingerprint = createHash('sha256').update(JSON.stringify(fingerprintParts)).digest('hex');
@@ -195,13 +204,15 @@ export class InventoryLotIssuesService {
         return prior;
       }
       if (!item.is_active && disposition !== 'disposal') throw new ConflictException('Inventory item is inactive');
-      const lot = await this.lot(manager, item.id, input.lot_id);
-      if (disposition === 'issue' && this.expired(lot)) throw new ConflictException('Expired lots cannot be issued');
-      if (disposition === 'disposal' && category === 'expired' && !this.expired(lot)) {
+      const lot = untracked ? null : await this.lot(manager, item.id, input.lot_id!);
+      if (lot && disposition === 'issue' && this.expired(lot)) throw new ConflictException('Expired lots cannot be issued');
+      if (lot && disposition === 'disposal' && category === 'expired' && !this.expired(lot)) {
         throw new ConflictException('The lot has not expired');
       }
       const onHand = stockUnits(item.quantity_on_hand), reserved = stockUnits(item.quantity_reserved);
-      if (await this.tracked(manager, item.id) > onHand) throw new ConflictException('Tracked lots exceed on-hand stock; reconcile first');
+      const tracked = await this.tracked(manager, item.id);
+      if (tracked > onHand) throw new ConflictException('Tracked lots exceed on-hand stock; reconcile first');
+      if (untracked && qty > onHand - tracked) throw new ConflictException('Insufficient stock without a lot record');
       let reservation: InventoryReservation | null = null;
       if (input.reservation_id) {
         await this.checkReservationBalance(manager, item);
@@ -209,8 +220,8 @@ export class InventoryLotIssuesService {
         const remaining = stockUnits(reservation.quantity) - stockUnits(reservation.released_quantity);
         if (qty > remaining || qty > reserved) throw new ConflictException('Issue exceeds the remaining reservation');
       } else if (qty > onHand - reserved) throw new ConflictException('Insufficient unreserved stock');
-      if (qty > stockUnits(lot.quantity)) throw new ConflictException('Insufficient stock in this lot');
-      await manager.getRepository(InventoryLot).update(lot.id, { quantity: stockQuantity(stockUnits(lot.quantity) - qty) });
+      if (lot && qty > stockUnits(lot.quantity)) throw new ConflictException('Insufficient stock in this lot');
+      if (lot) await manager.getRepository(InventoryLot).update(lot.id, { quantity: stockQuantity(stockUnits(lot.quantity) - qty) });
       if (reservation) {
         reservation.released_quantity = stockQuantity(stockUnits(reservation.released_quantity) + qty);
         await manager.getRepository(InventoryReservation).save(reservation);
@@ -218,7 +229,7 @@ export class InventoryLotIssuesService {
       }
       await this.saveItem(manager, item, onHand - qty);
       const movement = await this.movement(manager, item, 'out', qty, reference, actor);
-      const issue = await repo.save(repo.create({ item_id: item.id, lot_id: lot.id, disposition, disposal_category: category, reservation_id: reservation?.id || null,
+      const issue = await repo.save(repo.create({ item_id: item.id, lot_id: lot?.id || null, disposition, disposal_category: category, reservation_id: reservation?.id || null,
         client_request_id: input.client_request_id,
         request_fingerprint: fingerprint, quantity: stockQuantity(qty), reference, reason, movement_id: movement.id, issued_by: actor }));
       await this.auditEvent(manager, org, actor, issue, disposition === 'disposal' ? 'inventory.lot_disposal' : 'inventory.lot_issue');
@@ -239,12 +250,12 @@ export class InventoryLotIssuesService {
       if (!issue) throw new NotFoundException('Lot issue not found');
       if (issue.disposition === 'disposal') throw new ConflictException('Physical disposals cannot be reversed');
       if (issue.reversed_at) return issue;
-      const lot = await this.lot(manager, itemId, issue.lot_id);
-      if (!item.is_active || this.expired(lot)) throw new ConflictException('Reconcile inactive or expired stock before reversing');
+      const lot = issue.lot_id ? await this.lot(manager, itemId, issue.lot_id) : null;
+      if (!item.is_active || (lot && this.expired(lot))) throw new ConflictException('Reconcile inactive or expired stock before reversing');
       if (await this.tracked(manager, itemId) > stockUnits(item.quantity_on_hand)) {
         throw new ConflictException('Tracked lots exceed on-hand stock; reconcile first');
       }
-      const qty = stockUnits(issue.quantity), nextLot = stockUnits(lot.quantity) + qty;
+      const qty = stockUnits(issue.quantity), nextLot = lot ? stockUnits(lot.quantity) + qty : 0;
       if (nextLot > stockUnits(MAX_STOCK_QUANTITY)) throw new ConflictException('Lot exceeds supported capacity');
       if (issue.reservation_id) {
         await this.checkReservationBalance(manager, item);
@@ -255,7 +266,7 @@ export class InventoryLotIssuesService {
         await manager.getRepository(InventoryReservation).save(reservation);
         item.quantity_reserved = stockQuantity(stockUnits(item.quantity_reserved) + qty);
       }
-      await manager.getRepository(InventoryLot).update(lot.id, { quantity: stockQuantity(nextLot) });
+      if (lot) await manager.getRepository(InventoryLot).update(lot.id, { quantity: stockQuantity(nextLot) });
       await this.saveItem(manager, item, stockUnits(item.quantity_on_hand) + qty);
       const movement = await this.movement(manager, item, 'in', qty, issue.reference, actor);
       issue.reversed_at = new Date(); issue.reversed_by = actor; issue.reversal_reason = note; issue.reversal_movement_id = movement.id;

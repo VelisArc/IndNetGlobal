@@ -25,8 +25,10 @@ describe('owner capability endpoint', () => {
     const module = await Test.createTestingModule({
       imports: [DiscoveryModule],
       controllers: [OwnerCapabilitiesController, RegisteredExampleController],
-      providers: [OwnerCapabilitiesService, { provide: OwnerActionCenterService, useValue: { getQueues: async () => [] } }],
+      providers: [OwnerCapabilitiesService, { provide: JwtAuthGuard, useValue: Object.create(JwtAuthGuard.prototype) }, { provide: OwnerActionCenterService, useValue: { getQueues: async () => [] } }],
     }).overrideGuard(JwtAuthGuard).useValue({
+      describePlatformKeyAccess: (path: string, method: string) =>
+        Object.create(JwtAuthGuard.prototype).describePlatformKeyAccess(path, method),
       canActivate(context: any) {
         const req = context.switchToHttp().getRequest();
         if (!req.headers['x-test-role']) return false;

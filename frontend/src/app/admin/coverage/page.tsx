@@ -8,7 +8,8 @@ import { ADMIN_ROLE_PATHS, canAccessAdminPath, PLATFORM_ROLE_LABELS } from '@/li
 import { useAuthStore } from '@/stores/auth-store';
 import { AdminPageHeader } from '@/components/admin/admin-ui';
 
-type Route = { method: string; path: string; registered: boolean; roles: string[] | null; role_guard: boolean; conditional?: boolean };
+type Route = { method: string; path: string; registered: boolean; roles: string[] | null; role_guard: boolean; conditional?: boolean;
+  platform_key?: { mode: 'scoped' | 'session_only' | 'unavailable'; scope: string | null; roles: string[] } };
 type Page = { path: string; label: string; area: string; routes: Route[] };
 type Register = { generated_at: string; pages: Page[] };
 const roleLabels: Record<string, string> = { owner: 'Owner', super_admin: 'Super admin', ...PLATFORM_ROLE_LABELS };
@@ -94,8 +95,11 @@ export default function AdminCoveragePage() {
           <ul className="divide-y divide-slate-100">
             {page.routes.map(route => {
               const status = routeAccess(route, role);
+              const key = route.platform_key;
               return <li key={route.method + route.path} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="break-all font-mono text-[11px] text-slate-700">{route.method} {route.path}{route.conditional ? ' (conditional action)' : ''}</span>
+                <div className="min-w-0"><span className="break-all font-mono text-[11px] text-slate-700">{route.method} {route.path}{route.conditional ? ' (conditional action)' : ''}</span>
+                  {key && <p className="mt-1 text-[11px] text-slate-500">Platform key · {key.mode === 'session_only' ? 'Session required' : key.mode === 'unavailable' ? 'Unavailable' : `${key.scope} · ${key.roles.includes(role) ? 'Role eligible' : 'Role restricted'}`}</p>}
+                </div>
                 <span className={`text-[11px] ${status === 'Role allowed' ? 'text-emerald-700' : status === 'Missing route' ? 'text-rose-700' : 'text-slate-500'}`}>{status}</span>
               </li>;
             })}

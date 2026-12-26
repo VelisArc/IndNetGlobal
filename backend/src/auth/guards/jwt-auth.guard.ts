@@ -272,6 +272,13 @@ export class JwtAuthGuard implements CanActivate {
     );
   }
 
+  /** Describe the same platform-key policy used during request authentication. */
+  describePlatformKeyAccess(path: string, method: string): { mode: 'scoped' | 'session_only' | 'unavailable'; scope: string | null } {
+    if (/\/private\/admin\/api-keys(?:\/|$)/i.test(path)) return { mode: 'session_only', scope: null };
+    const scope = this.requiredApiScope(path, method, 'platform');
+    return { mode: scope ? 'scoped' : 'unavailable', scope };
+  }
+
   private requiredApiScope(
     path: string,
     method: string,

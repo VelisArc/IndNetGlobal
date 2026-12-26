@@ -21,7 +21,7 @@ describe('registered owner workflows', () => {
     PlatformApiKeysController, SubscriptionController, DisputeController, FeedbackController,
     GeoController, PublicProfileController, PaymentGatewayController];
   const discovery = { getControllers: () => controllers.map(metatype => ({ metatype })) };
-  const pages = new OwnerCapabilitiesService(discovery as any).getRegister().pages;
+  const pages = new OwnerCapabilitiesService(discovery as any, Object.create(JwtAuthGuard.prototype)).getRegister().pages;
 
   it('resolves every declared workflow to a registered Nest handler', () => {
     const missing = pages.flatMap(page => page.routes.filter(route => !route.registered)
@@ -76,5 +76,15 @@ describe('registered owner workflows', () => {
       }
     }
     expect(mismatches).toEqual([]);
+  });
+
+  it('reports platform key restrictions using the authentication policy', () => {
+    const routes = pages.flatMap(page => page.routes);
+    expect(routes.find(route => route.path === '/private/admin/capabilities')?.platform_key)
+      .toMatchObject({ mode: 'scoped', scope: 'configuration:read' });
+    expect(routes.find(route => route.path === '/private/admin/api-keys')?.platform_key)
+      .toMatchObject({ mode: 'session_only', scope: null, roles: [] });
+    expect(routes.find(route => route.path === '/private/admin/action-center')?.platform_key.roles)
+      .toContain('platform_support');
   });
 });

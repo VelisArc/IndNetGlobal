@@ -3,6 +3,8 @@ import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/
 import { DiscoveryService } from '@nestjs/core';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiKeyService } from '../auth/services/api-key.service';
 import { OWNER_CAPABILITIES } from './owner-capabilities.registry';
 
 export interface RegisteredCapabilityRoute {
@@ -51,7 +53,7 @@ const routeKey = (method: string, path: string) =>
 
 @Injectable()
 export class OwnerCapabilitiesService {
-  constructor(private readonly discovery: DiscoveryService) {}
+  constructor(private readonly discovery: DiscoveryService, private readonly auth: JwtAuthGuard) {}
 
   getRegister() {
     const registered = collectCapabilityRoutes(this.discovery.getControllers()
@@ -63,7 +65,9 @@ export class OwnerCapabilitiesService {
         path: page.path, label: page.label, area: page.area,
         routes: page.routes.map(([method, path, access]) => {
           const route = index.get(routeKey(method, path));
-          return { method, path, conditional: access === 'conditional', registered: !!route, roles: route?.roles ?? null, role_guard: route?.roleGuard ?? false };
+          const keyAccess = this.auth.describePlatformKeyAccess('/api/v1' + path, method);
+          return { method, path, conditional: access === 'conditional', registered: !!route, roles: route?.roles ?? null, role_guard: route?.roleGuard ?? false,
+            platform_key: { ...keyAccess, roles: keyAccess.scope ? (route?.roles || []).filter(role => ApiKeyService.roleCanUseScope('platform', role, keyAccess.scope!)) : [] } };
         }),
       })),
     };

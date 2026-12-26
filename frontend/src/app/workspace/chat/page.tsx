@@ -170,7 +170,7 @@ function ChatImage({
       .then((response) => {
         if (cancelled) return;
         const blob = response.data instanceof Blob
-          ? response.data : new Blob([response.data], { type: response.headers['content-type'] || 'image/png' });
+          ? response.data : new Blob([response.data], { type: typeof response.headers['content-type'] === 'string' ? response.headers['content-type'] : 'image/png' });
         objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       })

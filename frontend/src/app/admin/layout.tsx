@@ -23,7 +23,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const { user, hasHydrated, isAuthenticated, isLoading, loadUser, updateUser } = useAuthStore();
   const [profile, setProfile] = useState<any>(null);
-  const [ready, setReady] = useState(false);
+  const [readyFor, setReadyFor] = useState<string | null>(null);
+  const ready = !!user?.id && readyFor === user.id;
 
   useEffect(() => {
     loadUser();
@@ -41,7 +42,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
     if (!user?.id) return;
-    setReady(false);
+    const userId = user.id;
+    setReadyFor(null);
     let alive = true;
     apiGet<any>('/private/iam/users/me')
       .then((me) => {
@@ -58,7 +60,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         if (alive) setProfile(user);
       })
       .finally(() => {
-        if (alive) setReady(true);
+        if (alive) setReadyFor(userId);
       });
 
     return () => {

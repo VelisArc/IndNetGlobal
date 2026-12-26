@@ -18,7 +18,7 @@ import { apiGet } from '@/lib/api';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { OwnerActionCenter } from '@/components/admin/owner-action-center';
+import { OwnerActionCenter, type OwnerQueue } from '@/components/admin/owner-action-center';
 import { Toaster, toast } from 'sonner';
 import {
   AdminPageHeader,
@@ -32,6 +32,7 @@ import {
 } from '@/components/admin/admin-ui';
 
 interface Overview {
+  action_center?: OwnerQueue[];
   stats: {
     users: { total: number; active: number; new_last_7d: number };
     organizations: { total: number; active: number; verified: number; personal: number; company: number };
@@ -205,7 +206,7 @@ export default function AdminOverviewPage() {
         />
       </div>
 
-      <OwnerActionCenter />
+      <OwnerActionCenter queues={data.action_center} refreshing={refreshing} onRefresh={() => void load(true)} />
 
       <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
         <Card className="!rounded-none border-slate-200 shadow-none">

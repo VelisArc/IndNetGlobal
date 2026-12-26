@@ -33,6 +33,7 @@ import {
   PLATFORM_TEAM_READ_ROLES,
   PLATFORM_USER_READ_ROLES,
 } from './platform-team.constants';
+import { OwnerActionCenterService } from './owner-action-center.service';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,6 +59,7 @@ export class AdminController {
     private readonly metricsService: MetricsService,
     private readonly jobHealth: JobHealthService,
     private readonly dataSource: DataSource,
+    private readonly actionCenter: OwnerActionCenterService,
   ) {}
 
   @Get('monitoring')
@@ -245,8 +247,12 @@ export class AdminController {
 
   @Get('overview')
   @Roles(...PLATFORM_READ_ROLES)
-  async overview() {
-    return this.adminService.getOverview();
+  async overview(@Req() req: any) {
+    const [overview, actionCenter] = await Promise.all([
+      this.adminService.getOverview(),
+      this.actionCenter.getQueues(req.user.role),
+    ]);
+    return { ...overview, action_center: actionCenter };
   }
 
   @Get('organizations')

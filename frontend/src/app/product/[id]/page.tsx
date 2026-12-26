@@ -130,7 +130,7 @@ export default function ProductDetailPage() {
     if (!product) return 0;
     const tiers = (product.price_tiers || [])
       .filter((tier) => tier.is_active !== false && Number(tier.unit_price) > 0)
-      .sort((a, b) => Number(a.min_quantity) - Number(b.min_quantity));
+      .sort((a, b) => Number(b.min_quantity) - Number(a.min_quantity));
     const quantity = Math.max(1, Number(buyQuantity) || 1);
     const matching = tiers.find(
       (tier) =>
@@ -138,10 +138,6 @@ export default function ProductDetailPage() {
         (!tier.max_quantity || quantity <= Number(tier.max_quantity)),
     );
     if (matching) return Number(matching.unit_price);
-    const highestBelow = [...tiers]
-      .reverse()
-      .find((tier) => quantity >= Number(tier.min_quantity));
-    if (highestBelow) return Number(highestBelow.unit_price);
     return Number(product.base_price || 0);
   };
 

@@ -10,6 +10,7 @@ import { randomBytes } from 'crypto';
 import { In, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { Product } from '../catalog/entities/product.entity';
+import { resolveCatalogPrice } from '../catalog/catalog-pricing';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
 import { Organization } from '../iam/entities/organization.entity';
@@ -143,7 +144,7 @@ export class MarketplaceService {
       );
     }
 
-    const unitPrice = this.resolveUnitPrice(product, quantity);
+    const unitPrice = resolveCatalogPrice(product, quantity);
     if (!(unitPrice > 0)) {
       throw new BadRequestException(
         'This listing has no purchase price yet. Request a quote instead.',
@@ -1239,23 +1240,6 @@ export class MarketplaceService {
     const link = /^https?:\/\//i.test(rawLink) ? rawLink : null;
     if (!upi_id && !link) return null;
     return { upi_id, link, notes: profile?.payment_notes?.trim() || null };
-  }
-
-  private resolveUnitPrice(product: Product, quantity: number): number {
-    const tiers = (product.price_tiers || [])
-      .filter((tier) => tier.is_active !== false && Number(tier.unit_price) > 0)
-      .sort((a, b) => Number(a.min_quantity) - Number(b.min_quantity));
-    const matching = tiers.find(
-      (tier) =>
-        quantity >= Number(tier.min_quantity) &&
-        (!tier.max_quantity || quantity <= Number(tier.max_quantity)),
-    );
-    if (matching) return Number(matching.unit_price);
-    const highestBelow = [...tiers]
-      .reverse()
-      .find((tier) => quantity >= Number(tier.min_quantity));
-    if (highestBelow) return Number(highestBelow.unit_price);
-    return Number(product.base_price || 0);
   }
 
   private normalizeAddress(input?: Partial<ShippingAddress>): ShippingAddress {

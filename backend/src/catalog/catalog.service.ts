@@ -20,6 +20,8 @@ import { ProductImage } from './entities/product-image.entity';
 import { CompanyLogoAsset } from '../public-profile/entities/company-logo-asset.entity';
 import { CompanyProfile } from '../public-profile/entities/company-profile.entity';
 import { isCompanyProfileComplete } from '../public-profile/company-profile-completeness';
+import { PriceTier } from './entities/price-tier.entity';
+import { normalizePriceTiers, priceTierRevision } from './catalog-pricing';
 
 const defaultIndustryCategories = [
   'Agriculture & Farming',
@@ -60,6 +62,36 @@ export class CatalogService {
     private readonly auditService: AuditService,
     private readonly entitlements: EntitlementsService,
   ) {}
+
+  async getPriceTiers(org: string, id: string) {
+    await this.getOwnedProduct(id, org);
+    const tiers = await this.productRepo.manager.getRepository(PriceTier).find({
+      where: { product_id: id }, order: { min_quantity: 'ASC' },
+    });
+    return { tiers, revision: priceTierRevision(tiers) };
+  }
+
+  async replacePriceTiers(org: string, id: string, actor: string, input: unknown, revision: string) {
+    if (!org || !actor || !/^[a-f0-9]{64}$/.test(revision || ''))
+      throw new BadRequestException('Workspace, actor and price revision are required');
+    const tiers = normalizePriceTiers(input);
+    return this.productRepo.manager.transaction(async manager => {
+      const products = manager.getRepository(Product);
+      const product = await products.findOne({ where: { id, organization_id: org, is_active: true },
+        ...(manager.connection.options.type === 'postgres' ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+      if (!product) throw new NotFoundException('Product not found');
+      const repo = manager.getRepository(PriceTier);
+      const existing = await repo.find({ where: { product_id: id }, order: { min_quantity: 'ASC' } });
+      if (priceTierRevision(existing) !== revision) throw new ConflictException('Price tiers changed. Reload before saving.');
+      const nextRevision = priceTierRevision(tiers);
+      if (nextRevision === revision) return { tiers: existing, revision };
+      await repo.delete({ product_id: id });
+      const saved = tiers.length ? await repo.save(tiers.map(tier => repo.create({ ...tier, product_id: id }))) : [];
+      await this.auditService.log({ organization_id: org, actor_user_id: actor, action: 'catalog.product.price_tiers_updated',
+        resource_type: 'product', resource_id: id, metadata: { previous_revision: revision, revision: nextRevision, tiers } }, manager);
+      return { tiers: saved, revision: nextRevision };
+    });
+  }
 
   async ensureDefaultCategories(organizationId: string): Promise<void> {
     const existing = await this.categoryRepo.count({

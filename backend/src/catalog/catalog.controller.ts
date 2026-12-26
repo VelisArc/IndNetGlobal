@@ -159,6 +159,19 @@ export class CatalogController {
     );
   }
 
+  @Get('admin/products/:id/price-tiers')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  getPriceTiers(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.catalogService.getPriceTiers(req.user.organization_id, id);
+  }
+
+  @Put('admin/products/:id/price-tiers')
+  @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
+  replacePriceTiers(@Req() req: any, @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { tiers: unknown; revision: string }) {
+    return this.catalogService.replacePriceTiers(req.user.organization_id, id, req.user.id, body?.tiers, body?.revision);
+  }
+
   @Post('admin/products/:id/duplicate')
   @Roles(Role.ORG_ADMIN, Role.PROCUREMENT_MANAGER)
   duplicateProduct(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {

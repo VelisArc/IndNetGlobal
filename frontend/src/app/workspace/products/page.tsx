@@ -47,6 +47,7 @@ import {
   SELLER_LISTING_NOTIFICATION,
 } from '@/lib/seller-onboarding';
 import { CompanyProfileRequiredModal } from '@/components/company-profile-required-modal';
+import { ProductPriceTiers } from '@/components/product-price-tiers';
 
 interface CatalogProduct extends Product {
   base_price?: number;
@@ -134,6 +135,7 @@ export default function ProductsPage() {
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<any>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pricingProduct, setPricingProduct] = useState<{ id: string; name: string } | null>(null);
 
   const triggerCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -814,6 +816,11 @@ export default function ProductsPage() {
                       ))}
                     </div>
                     <div className="flex items-center gap-1">
+                      <button type="button" title="Manage quantity pricing"
+                        onClick={() => setPricingProduct({ id: product.id, name: product.name })}
+                        className="p-2 text-slate-500 hover:bg-slate-100">
+                        <Coins className="h-4 w-4" />
+                      </button>
                       <Link 
                         title="Public Sourcing View" 
                         href={`/product/${product.id}`} 
@@ -900,6 +907,8 @@ export default function ProductsPage() {
         )}
       </div>
 
+      {pricingProduct && <ProductPriceTiers productId={pricingProduct.id} name={pricingProduct.name}
+        onClose={() => setPricingProduct(null)} />}
       <Modal
         isOpen={showListing}
         onClose={() => {

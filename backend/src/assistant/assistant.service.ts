@@ -6,7 +6,7 @@ import { PurchaseOrder } from '../procurement/entities/purchase-order.entity';
 import { BlueprintItem } from '../procurement/entities/blueprint-item.entity';
 import { Blueprint } from '../procurement/entities/blueprint.entity';
 import { SupplierProductMatch } from '../procurement/entities/supplier-product-match.entity';
-import { InventoryItem, Warehouse } from '../inventory/entities';
+import { InventoryItem, InventoryLot, Warehouse } from '../inventory/entities';
 import { Inquiry } from '../subscription/entities/subscription.entity';
 import { SupplierProfile } from '../public-profile/entities/supplier-profile.entity';
 import { InboundPlan } from '../inbound/entities/inbound.entity';
@@ -14,8 +14,11 @@ import { Stocktake } from '../stock-control/entities/stocktake.entity';
 import { OperationTask } from '../operations/entities/operation-task.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
 import { Dispute } from '../dispute/entities/dispute.entity';
+import { InboundReturn } from '../inbound/entities/inbound-return.entity';
+import { Invoice } from '../payment/entities';
 
 const DISPUTE_ROLES = new Set(['owner', 'super_admin', 'workspace_owner', 'org_admin', 'procurement_manager']);
+const FINANCE_ROLES = new Set(['owner', 'super_admin', 'workspace_owner', 'org_admin', 'finance_viewer']);
 
 type Severity = 'high' | 'medium' | 'low';
 
@@ -225,7 +228,7 @@ export class AssistantService {
         .where('po.organization_id = :org AND po.created_at >= :since AND po.created_at <= :now', { org: organizationId, since: in30, now })
         .groupBy('po.currency').getRawMany(),
       this.supplierSignals(organizationId),
-      this.operationalSignals(organizationId, now, DISPUTE_ROLES.has(role || '')),
+      this.operationalSignals(organizationId, now, DISPUTE_ROLES.has(role || ''), FINANCE_ROLES.has(role || '')),
     ]);
 
     const spendByCurrency: Record<string, string> = Object.create(null);
@@ -259,6 +262,11 @@ export class AssistantService {
       { count: operational.shipmentExceptions, type: 'shipment_exceptions', severity: 'high', title: 'lost or returned shipment(s) updated in 30 days', source: 'Shipments', condition: 'Status lost or returned, updated in the last 30 days', action: 'Review shipments', route: '/workspace/shipments' },
       { count: operational.disputeActions, type: 'dispute_actions', severity: 'high', title: 'dispute case(s) awaiting your workspace', source: 'Disputes', condition: 'Seller proposal or buyer decision is pending', action: 'Review dispute cases', route: '/workspace/disputes' },
       { count: operational.settlementActions, type: 'settlement_actions', severity: 'high', title: 'dispute fulfillment action(s) pending', source: 'Dispute settlements', condition: 'Seller evidence or buyer fulfillment review is pending', action: 'Review dispute fulfillment', route: '/workspace/disputes' },
+      { count: operational.expiredLots, type: 'expired_lots', severity: 'high', title: 'expired stock lot(s) with remaining quantity', source: 'Inventory lots', condition: 'Positive lot quantity and expiry before today (UTC)', action: 'Review lot disposition', route: '/workspace/inventory' },
+      { count: operational.expiringLots, type: 'expiring_lots', severity: 'medium', title: 'stock lot(s) expiring within 7 days', source: 'Inventory lots', condition: 'Positive lot quantity and expiry from today through the next 7 days (UTC)', action: 'Review expiring lots', route: '/workspace/inventory' },
+      { count: operational.overdueReturns, type: 'overdue_returns', severity: 'high', title: 'supplier return(s) past resolution date', source: 'Inbound returns', condition: 'Open return with expected resolution before today (UTC)', action: 'Review supplier returns', route: '/workspace/inbound?tab=returns' },
+      { count: operational.pendingCredits, type: 'pending_return_credits', severity: 'medium', title: 'return credit claim(s) pending', source: 'Inbound returns', condition: 'Credit status pending claim', action: 'Review return credits', route: '/workspace/inbound?tab=returns' },
+      { count: operational.overdueInvoices, type: 'overdue_invoices', severity: 'high', title: 'unpaid invoice(s) past due', source: 'Invoices', condition: 'Issued, sent, partial or overdue invoice with positive balance and due date before today (UTC)', action: 'Review invoices', route: '/workspace/payments' },
     ];
     for (const item of operationalItems) if (item.count > 0) attention.push({ type: item.type, severity: item.severity,
       count: item.count, title: item.count + ' ' + item.title, detail: item.condition, action: item.action, route: item.route,
@@ -303,6 +311,9 @@ export class AssistantService {
         overdue_inbound: operational.overdueInbound, submitted_stocktakes: operational.submittedStocktakes,
         overdue_operations: operational.overdueTasks, blocked_operations: operational.blockedTasks,
         shipment_exceptions: operational.shipmentExceptions,
+        expired_lots: operational.expiredLots, expiring_lots: operational.expiringLots,
+        overdue_returns: operational.overdueReturns, pending_return_credits: operational.pendingCredits,
+        ...(FINANCE_ROLES.has(role || '') ? { overdue_invoices: operational.overdueInvoices } : {}),
         ...(DISPUTE_ROLES.has(role || '') ? { dispute_actions: operational.disputeActions, settlement_actions: operational.settlementActions } : {}),
       },
       spend_by_currency: spendByCurrency,
@@ -316,16 +327,23 @@ export class AssistantService {
     };
   }
 
-  private async operationalSignals(org: string, now: Date, canReadDisputes: boolean) {
+  private async operationalSignals(org: string, now: Date, canReadDisputes: boolean, canReadFinance: boolean) {
     const today = now.toISOString().slice(0, 10);
     const since = new Date(now.getTime() - 30 * 86400000);
+    const dayStart = new Date(today + 'T00:00:00.000Z');
+    const nextWeek = new Date(dayStart.getTime() + 8 * 86400000);
+    const lots = () => this.ds.getRepository(InventoryLot).createQueryBuilder('lot')
+      .innerJoin(InventoryItem, 'item', 'item.id = lot.item_id')
+      .innerJoin(Warehouse, 'warehouse', 'warehouse.id = item.warehouse_id')
+      .where('warehouse.organization_id = :org AND lot.quantity > 0', { org });
     const tasks = () => {
       const query = this.ds.getRepository(OperationTask).createQueryBuilder('t').where('t.organization_id = :org', { org });
       if (!canReadDisputes) query.andWhere('(t.resource_type IS NULL OR t.resource_type NOT IN (:...restricted))',
         { restricted: ['dispute_case', 'dispute_settlement'] });
       return query;
     };
-    const [overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions, disputeActions, settlementActions] = await Promise.all([
+    const [overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions, disputeActions, settlementActions,
+      expiredLots, expiringLots, overdueReturns, pendingCredits, overdueInvoices] = await Promise.all([
       this.ds.getRepository(InboundPlan).createQueryBuilder('p').where('p.organization_id = :org', { org })
         .andWhere('p.status IN (:...open) AND p.expected_date < :today', { open: ['expected', 'partial'], today }).getCount(),
       this.ds.getRepository(Stocktake).countBy({ organization_id: org, status: 'submitted' }),
@@ -340,8 +358,18 @@ export class AssistantService {
       canReadDisputes ? this.ds.getRepository(Dispute).createQueryBuilder('d')
         .where('(d.seller_org_id = :org AND d.settlement_status = :pending) OR (d.buyer_org_id = :org AND d.settlement_status = :submitted)',
           { org, pending: 'pending', submitted: 'submitted' }).getCount() : 0,
+      lots().andWhere('lot.expiry_date < :dayStart', { dayStart }).getCount(),
+      lots().andWhere('lot.expiry_date >= :dayStart AND lot.expiry_date < :nextWeek', { dayStart, nextWeek }).getCount(),
+      this.ds.getRepository(InboundReturn).createQueryBuilder('r').where('r.organization_id = :org', { org })
+        .andWhere('r.status IN (:...open) AND r.expected_resolution_date < :today',
+          { open: ['requested', 'dispatched', 'acknowledged'], today }).getCount(),
+      this.ds.getRepository(InboundReturn).countBy({ organization_id: org, credit_status: 'pending_claim' }),
+      canReadFinance ? this.ds.getRepository(Invoice).createQueryBuilder('i').where('i.organization_id = :org', { org })
+        .andWhere('i.type IN (:...types) AND i.status IN (:...open) AND i.amount_remaining > 0 AND i.due_date < :today',
+          { types: ['standard', 'recurring'], open: ['issued', 'sent', 'partial', 'overdue'], today }).getCount() : 0,
     ]);
-    return { overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions, disputeActions, settlementActions };
+    return { overdueInbound, submittedStocktakes, overdueTasks, blockedTasks, shipmentExceptions, disputeActions, settlementActions,
+      expiredLots, expiringLots, overdueReturns, pendingCredits, overdueInvoices };
   }
 
   private async supplierSignals(org: string): Promise<SupplierSignal[]> {

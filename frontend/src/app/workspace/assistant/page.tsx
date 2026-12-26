@@ -261,6 +261,11 @@ export default function AssistantPage() {
               <MetricTile icon={Package} label="Stocktakes to review" value={String(m.submitted_stocktakes ?? 0)} tone={m.submitted_stocktakes > 0 ? "warn" : "default"} />
               <MetricTile icon={AlertTriangle} label="Overdue tasks" value={String(m.overdue_operations ?? 0)} tone={m.overdue_operations > 0 ? "warn" : "default"} />
               <MetricTile icon={AlertTriangle} label="Shipment exceptions" value={String(m.shipment_exceptions ?? 0)} tone={m.shipment_exceptions > 0 ? "warn" : "default"} />
+              <MetricTile icon={AlertTriangle} label="Expired lots" value={String(m.expired_lots ?? 0)} tone={m.expired_lots > 0 ? 'danger' : 'default'} />
+              <MetricTile icon={Package} label="Lots expiring soon" value={String(m.expiring_lots ?? 0)} tone={m.expiring_lots > 0 ? 'warn' : 'default'} />
+              <MetricTile icon={AlertTriangle} label="Overdue returns" value={String(m.overdue_returns ?? 0)} tone={m.overdue_returns > 0 ? 'warn' : 'default'} />
+              <MetricTile icon={CircleDollarSign} label="Pending return credits" value={String(m.pending_return_credits ?? 0)} tone={m.pending_return_credits > 0 ? 'warn' : 'default'} />
+              {m.overdue_invoices !== undefined && <MetricTile icon={CircleDollarSign} label="Overdue invoices" value={String(m.overdue_invoices)} tone={m.overdue_invoices > 0 ? 'danger' : 'default'} />}
             </div>
           </div>
 

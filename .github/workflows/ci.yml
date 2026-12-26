@@ -133,6 +133,8 @@ jobs:
         working-directory: .
       - run: python3 scripts/test-recovery-audit.py
         working-directory: .
+      - run: python3 scripts/test-recovery-point.py
+        working-directory: .
       - name: Check main before backend deployment
         id: release_head
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -154,9 +156,9 @@ jobs:
           if [ -d backend/templates ]; then cp -r backend/templates .release-pkg/templates; fi
           cp backend/package.json backend/package-lock.json .release-pkg/
           cp scripts/check-production-config.cjs scripts/backup-db.sh .release-pkg/scripts/
-          cp scripts/backup-files.py scripts/run-file-backup.sh scripts/audit-recovery.py scripts/restore-drill.sh .release-pkg/scripts/
+          cp scripts/backup-files.py scripts/run-file-backup.sh scripts/audit-recovery.py scripts/restore-drill.sh scripts/recovery-point.py .release-pkg/scripts/
           mkdir -p .release-pkg/scripts/systemd
-          cp scripts/systemd/indnet-{backup,files-backup,recovery-audit}.{service,timer} .release-pkg/scripts/systemd/
+          cp scripts/systemd/indnet-{backup,files-backup,recovery-audit,recovery-point}.{service,timer} .release-pkg/scripts/systemd/
           ITEMS=(dist package.json package-lock.json scripts)
           if [ -d .release-pkg/templates ]; then ITEMS+=(templates); fi
           tar -czf backend-release.tgz -C .release-pkg "${ITEMS[@]}"

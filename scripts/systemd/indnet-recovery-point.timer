@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily IndNetGlobal paired recovery point
+
+[Timer]
+OnCalendar=*-*-* 22:30:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+Unit=indnet-recovery-point.service
+
+[Install]
+WantedBy=timers.target

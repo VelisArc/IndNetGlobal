@@ -1,0 +1,21 @@
+[Unit]
+Description=IndNetGlobal paired recovery point
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+StateDirectory=indnetglobal/recovery-points
+StateDirectoryMode=0700
+EnvironmentFile=-/etc/indnetglobal/database-backup.env
+EnvironmentFile=-/etc/indnetglobal/file-backup.env
+EnvironmentFile=-/etc/indnetglobal/recovery-audit.env
+EnvironmentFile=-/etc/indnetglobal/recovery-point.env
+ExecStart=/usr/bin/python3 /opt/indnetglobal/scripts/recovery-point.py create
+Nice=10
+IOSchedulingClass=idle

@@ -209,13 +209,14 @@ sudo -n -u postgres env DB_NAME="$backup_database" BACKUP_DIR="$DB_BACKUP_DIR" \
 
 # Install recovery tooling and units before removing the release scripts.
 # Enable timers only after the new application slot is healthy.
-for file in backup-files.py run-file-backup.sh audit-recovery.py restore-drill.sh; do
+for file in backup-files.py run-file-backup.sh audit-recovery.py restore-drill.sh recovery-point.py; do
   [ -f "$stage/scripts/$file" ] || fail "recovery tool missing: $file"
   sudo -n install -m 755 "$stage/scripts/$file" "$SCRIPTS_DIR/$file"
 done
 for unit in indnet-backup.service indnet-backup.timer \
   indnet-files-backup.service indnet-files-backup.timer \
-  indnet-recovery-audit.service indnet-recovery-audit.timer; do
+  indnet-recovery-audit.service indnet-recovery-audit.timer \
+  indnet-recovery-point.service indnet-recovery-point.timer; do
   [ -f "$stage/scripts/systemd/$unit" ] || fail "recovery unit missing: $unit"
   sudo -n install -m 644 "$stage/scripts/systemd/$unit" "$SYSTEMD_DIR/$unit"
 done
@@ -303,7 +304,7 @@ sudo -n systemctl enable "indnet-backend@$next_slot" >/dev/null 2>&1 || true
 # Mark healthy so trap won't roll back the live slot.
 healthy=1
 
-for timer in indnet-backup.timer indnet-files-backup.timer indnet-recovery-audit.timer; do
+for timer in indnet-backup.timer indnet-files-backup.timer indnet-recovery-audit.timer indnet-recovery-point.timer; do
   sudo -n systemctl enable --now "$timer" || fail "$timer could not be enabled; new slot is live, check systemd"
 done
 

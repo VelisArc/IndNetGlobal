@@ -71,12 +71,13 @@ if (process.env.SCENARIO === 'config_fail') process.exit(1);
 console.log(process.argv.includes('--local-backup-target') ? 'indnet_test' : 'configuration valid');
 JS
 printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/artifact/scripts/backup-db.sh"
-for file in backup-files.py run-file-backup.sh audit-recovery.py restore-drill.sh; do
+for file in backup-files.py run-file-backup.sh audit-recovery.py restore-drill.sh recovery-point.py; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/artifact/scripts/$file"
 done
 mkdir -p "$scratch/artifact/scripts/systemd"
 for unit in indnet-backup.service indnet-backup.timer indnet-files-backup.service \
-  indnet-files-backup.timer indnet-recovery-audit.service indnet-recovery-audit.timer; do
+  indnet-files-backup.timer indnet-recovery-audit.service indnet-recovery-audit.timer \
+  indnet-recovery-point.service indnet-recovery-point.timer; do
   printf '[Unit]\nDescription=Test fixture\n' > "$scratch/artifact/scripts/systemd/$unit"
 done
 tar -czf "$scratch/release.tgz" -C "$scratch/artifact" dist package.json package-lock.json scripts

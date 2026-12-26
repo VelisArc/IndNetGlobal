@@ -35,11 +35,14 @@ def fresh(stamp, max_hours, now):
     return round(age, 2)
 
 
-def db_snapshot(directory, database, min_tables, max_hours, now):
+def db_snapshot(directory, database, min_tables, max_hours, now, marker_name=None):
     if directory.is_symlink():
         raise ValueError("Database snapshot directory cannot be a symlink")
     pattern = re.compile(re.escape(database) + r"-(\d{8}T\d{15}Z)\.dump\.sha256")
-    candidates = [(pattern.fullmatch(p.name), p) for p in directory.iterdir()]
+    if marker_name is not None and not pattern.fullmatch(marker_name):
+        raise ValueError("Invalid database snapshot name")
+    candidates = [(pattern.fullmatch(p.name), p) for p in directory.iterdir()
+                  if marker_name is None or p.name == marker_name]
     candidates = [(m, p) for m, p in candidates if m]
     if not candidates:
         raise ValueError("No completed database snapshot")
@@ -65,8 +68,13 @@ def db_snapshot(directory, database, min_tables, max_hours, now):
     return {"snapshot": archive.name, "age_hours": age, "sha256": digest, "tables": tables}
 
 
-def file_snapshot(directory, max_hours, now):
-    candidates = [(FILE_NAME.fullmatch(p.name), p) for p in directory.iterdir()]
+def file_snapshot(directory, max_hours, now, snapshot_name=None):
+    if directory.is_symlink():
+        raise ValueError("File snapshot directory cannot be a symlink")
+    if snapshot_name is not None and not FILE_NAME.fullmatch(snapshot_name):
+        raise ValueError("Invalid file snapshot name")
+    candidates = [(FILE_NAME.fullmatch(p.name), p) for p in directory.iterdir()
+                  if snapshot_name is None or p.name == snapshot_name]
     candidates = [(m, p) for m, p in candidates if m and not p.is_symlink() and p.is_dir()]
     if not candidates:
         raise ValueError("No completed file snapshot")

@@ -115,3 +115,5 @@ runs. The audit reads and hashes full archives, so allow for disk and replica
 I/O. It cannot prove that PostgreSQL can restore the data. Continue running
 the isolated restore drill and periodically rehearse coordinated file and
 database recovery.
+
+For paired database and file recovery windows, see [paired recovery points](paired-recovery-points.md).
